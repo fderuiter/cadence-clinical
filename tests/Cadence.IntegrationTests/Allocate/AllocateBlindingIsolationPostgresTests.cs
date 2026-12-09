@@ -37,6 +37,7 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
         "allocate_treatment_arms",
         "allocate_randomization_allocations",
         "allocate_unblinding_events",
+        "allocate_unblinding_notifications",
         "allocate_supply_kits",
     ];
 
@@ -45,6 +46,7 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
         "allocate_treatment_arms",
         "allocate_randomization_allocations",
         "allocate_unblinding_events",
+        "allocate_unblinding_notifications",
     ];
 
     [Fact]
@@ -105,6 +107,9 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
             $"cadence_it_assure_{suffix}",
             $"cadence_it_workspace_{suffix}",
             $"cadence_it_platform_{suffix}",
+            $"cadence_it_blueprint_{suffix}",
+            $"cadence_it_vigil_{suffix}",
+            $"cadence_it_lens_{suffix}",
         ];
         string allocateMemberRole = $"cadence_it_alloc_{suffix}";
         var createdRoles = new List<string>(nonAllocateRoles) { allocateMemberRole };

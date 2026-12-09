@@ -65,6 +65,7 @@ public static partial class AllocateEndpoints
         group.MapPost("/unblinding/emergency", ExecuteEmergencyUnblindingAsync)
             .WithName("AllocateEmergencyUnblinding")
             .RequireGxPCapability(AllocateUnblindingService.EmergencyUnblindCapability)
+            .RequireGxPProductSignature("EMERGENCY_UNBLIND", static http => http.Request.Path.Value ?? "/api/v1/allocate/unblinding/emergency")
             .Produces<EmergencyUnblindingReceipt>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -200,9 +201,25 @@ public static partial class AllocateEndpoints
             return TenantMismatchProblem();
         }
 
+        string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? verifiedTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
+        if (string.IsNullOrWhiteSpace(verifiedTokenId))
+        {
+            return ProblemResponse(
+                StatusCodes.Status401Unauthorized,
+                "REAUTHENTICATION_REQUIRED",
+                "A verified single-use X-Sig-Token is required for emergency unblinding.");
+        }
+
+        EmergencyUnblindingRequest verifiedRequest = request with
+        {
+            SignerDisplayName = verifiedSignerDisplayName,
+            StepUpVerificationToken = verifiedTokenId,
+        };
+
         try
         {
-            return TypedResults.Ok(await service.ExecuteEmergencyUnblindingAsync(caller, request, cancellationToken).ConfigureAwait(false));
+            return TypedResults.Ok(await service.ExecuteEmergencyUnblindingAsync(caller, verifiedRequest, cancellationToken).ConfigureAwait(false));
         }
         catch (UnauthorizedAccessException ex)
         {

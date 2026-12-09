@@ -34,6 +34,7 @@ builder.AddCadenceWebDefaults();
 builder.Services.AddCadenceSecurity();
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddCadenceCoreGxP();
+builder.Services.AddCoreGxPDurableSignatureTokens(builder.Configuration);
 builder.Services.AddCadenceProductModule<BlueprintModule>(builder.Configuration);
 builder.Services.AddCadenceProductModule<FolioModule>(builder.Configuration);
 builder.Services.AddCadenceProductModule<AtlasModule>(builder.Configuration);

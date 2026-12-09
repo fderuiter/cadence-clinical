@@ -9,9 +9,11 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
 using Cadence.Products.Assure;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Endpoints;
+using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
@@ -21,6 +23,8 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
@@ -80,6 +84,13 @@ public sealed class AssureModuleIntegrationTests
         var admin = TestSecurityContext.Identity("assure-admin-01", "sysadmin") with { TenantId = tenantKey.ToString() };
         using HttpClient adminClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(admin));
 
+        // Grant explicit study-scoped DoA capabilities (static sysadmin has no implicit bypass).
+        IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        authorityStore.Grant(tenantKey, admin.UserId, "assure.ctq.write", studyKey.ToString());
+        authorityStore.Grant(tenantKey, admin.UserId, "assure.lock.readiness", studyKey.ToString());
+        authorityStore.Grant(tenantKey, admin.UserId, "assure.lock.enforce", studyKey.ToString());
+        authorityStore.Grant(tenantKey, admin.UserId, "assure.inspection.export", studyKey.ToString());
+
         // 1. Register CtQ factor.
         HttpResponseMessage ctqResponse = await adminClient.PostAsJsonAsync(
             "/api/v1/assure/ctq",
@@ -102,16 +113,57 @@ public sealed class AssureModuleIntegrationTests
         readiness!.IsLockReady.Should().BeTrue();
         readiness.ReadinessScorePercent.Should().Be(100);
 
-        // 3. Enforce study lock.
-        HttpResponseMessage lockResponse = await adminClient.PostAsJsonAsync(
+        // 3. Enforce study lock: missing X-Sig-Token must return 401.
+        HttpResponseMessage unsignedLock = await adminClient.PostAsJsonAsync(
             "/api/v1/assure/lock",
-            new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "QA Director", "Database lock"),
+            new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "Spoofed Body Signer", "Database lock"),
             SnakeCaseJson,
             ct);
-        lockResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        StudyLockEnforcementResult? lockResult = await lockResponse.Content.ReadFromJsonAsync<StudyLockEnforcementResult>(SnakeCaseJson, ct);
-        lockResult.Should().NotBeNull();
-        lockResult!.IsLocked.Should().BeTrue();
+        unsignedLock.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // Wrong semantic action in X-Sig-Token must return 401.
+        using (var wrongActionReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/lock")
+        {
+            Content = JsonContent.Create(
+                new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "Spoofed Body Signer", "Database lock"),
+                options: SnakeCaseJson),
+        })
+        {
+            wrongActionReq.Headers.Add(
+                GatewayHeaders.SigToken,
+                TestSecurityContext.CreateSigToken(admin.UserId, "/api/v1/assure/lock", "ATTEST_INSPECTION_BINDER"));
+            HttpResponseMessage wrongActionResp = await adminClient.SendAsync(wrongActionReq, ct);
+            wrongActionResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        // Valid single-use X-Sig-Token succeeds; replaying the same token returns 401.
+        string lockSigToken = TestSecurityContext.CreateSigToken(admin.UserId, "/api/v1/assure/lock", "LOCK_STUDY_DATABASE");
+        using (var lockReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/lock")
+        {
+            Content = JsonContent.Create(
+                new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "Spoofed Body Signer", "Database lock"),
+                options: SnakeCaseJson),
+        })
+        {
+            lockReq.Headers.Add(GatewayHeaders.SigToken, lockSigToken);
+            HttpResponseMessage lockResponse = await adminClient.SendAsync(lockReq, ct);
+            lockResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+            StudyLockEnforcementResult? lockResult = await lockResponse.Content.ReadFromJsonAsync<StudyLockEnforcementResult>(SnakeCaseJson, ct);
+            lockResult.Should().NotBeNull();
+            lockResult!.IsLocked.Should().BeTrue();
+        }
+
+        using (var replayLockReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/lock")
+        {
+            Content = JsonContent.Create(
+                new AssureEndpoints.StudyLockRequest(tenantKey, studyKey, "Spoofed Body Signer", "Replay lock"),
+                options: SnakeCaseJson),
+        })
+        {
+            replayLockReq.Headers.Add(GatewayHeaders.SigToken, lockSigToken);
+            HttpResponseMessage replayLockResp = await adminClient.SendAsync(replayLockReq, ct);
+            replayLockResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
 
         // 4. Subsequent write to locked study fails with 409 LOCK_ACTIVE.
         HttpResponseMessage lockedWrite = await adminClient.PostAsJsonAsync(
@@ -123,18 +175,42 @@ public sealed class AssureModuleIntegrationTests
         string conflictBody = await lockedWrite.Content.ReadAsStringAsync(ct);
         conflictBody.Should().Contain("LOCK_ACTIVE");
 
-        // 5. Assemble Merkle-verified inspection binder.
-        HttpResponseMessage binderResponse = await adminClient.PostAsJsonAsync(
+        // 5. Assemble Merkle-verified inspection binder: missing X-Sig-Token fails with 401.
+        HttpResponseMessage unsignedBinder = await adminClient.PostAsJsonAsync(
             "/api/v1/assure/inspection-binder",
-            new AssureEndpoints.InspectionBinderRequest(tenantKey, studyKey, "QA Director", "Inspection export"),
+            new AssureEndpoints.InspectionBinderRequest(tenantKey, studyKey, "Spoofed Binder Signer", "Inspection export"),
             SnakeCaseJson,
             ct);
-        binderResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        InspectionEvidenceBinder? binder = await binderResponse.Content.ReadFromJsonAsync<InspectionEvidenceBinder>(SnakeCaseJson, ct);
-        binder.Should().NotBeNull();
-        binder!.MerkleChainValid.Should().BeTrue();
-        binder.IsStudyLocked.Should().BeTrue();
-        binder.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
+        unsignedBinder.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        string binderSigToken = TestSecurityContext.CreateSigToken(admin.UserId, "/api/v1/assure/inspection-binder", "ATTEST_INSPECTION_BINDER");
+        using (var binderReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/inspection-binder")
+        {
+            Content = JsonContent.Create(
+                new AssureEndpoints.InspectionBinderRequest(tenantKey, studyKey, "Spoofed Binder Signer", "Inspection export"),
+                options: SnakeCaseJson),
+        })
+        {
+            binderReq.Headers.Add(GatewayHeaders.SigToken, binderSigToken);
+            HttpResponseMessage binderResponse = await adminClient.SendAsync(binderReq, ct);
+            binderResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+            InspectionEvidenceBinder? binder = await binderResponse.Content.ReadFromJsonAsync<InspectionEvidenceBinder>(SnakeCaseJson, ct);
+            binder.Should().NotBeNull();
+            binder!.MerkleChainValid.Should().BeTrue();
+            binder.IsStudyLocked.Should().BeTrue();
+            binder.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
+        }
+
+        // Replaying the inspection binder X-Sig-Token must fail with 401.
+        using var replayBinderReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/assure/inspection-binder")
+        {
+            Content = JsonContent.Create(
+                new AssureEndpoints.InspectionBinderRequest(tenantKey, studyKey, "Spoofed Binder Signer", "Replay export"),
+                options: SnakeCaseJson),
+        };
+        replayBinderReq.Headers.Add(GatewayHeaders.SigToken, binderSigToken);
+        HttpResponseMessage replayBinderResp = await adminClient.SendAsync(replayBinderReq, ct);
+        replayBinderResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory() =>
@@ -156,6 +232,7 @@ public sealed class AssureModuleIntegrationTests
             builder.ConfigureServices((context, services) =>
             {
                 services.AddCadenceProductModule<AssureModule>(context.Configuration);
+                services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
             });
         });
 }

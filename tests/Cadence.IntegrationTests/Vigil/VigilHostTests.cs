@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.IntegrationTests.Database;
 using Cadence.Products.Folio.Contracts;
@@ -69,12 +70,14 @@ public sealed class VigilHostTests(ThrowawayPostgresDatabase database) : IClassF
     public async Task VigilE2b_UsesExistingIchTemplateAndReturnsValidatedEscapedXml()
     {
         await using var host = CreateFactory(NonLiveConnection);
+        ClinicalTenantId tenant = ClinicalTenantId.New();
         GatewayIdentity identity = TestSecurityContext.Identity("vigil-export-reviewer", "sysadmin") with
         {
-            TenantId = ClinicalTenantId.New().ToString(),
+            TenantId = tenant.ToString(),
             StudyIds = ["STUDY-FIX"],
             SiteIds = ["*"],
         };
+        host.Services.GetRequiredService<IGxPAuthorityStore>().Grant(tenant, identity.UserId, "vigil.e2b.export");
         using HttpClient client = host.CreateSignedClient(identity);
         using var report = new StringContent(
             """
@@ -146,6 +149,20 @@ public sealed class VigilHostTests(ThrowawayPostgresDatabase database) : IClassF
             StudyIds = [study.ToString()],
             SiteIds = [site.ToString()],
         };
+        IGxPAuthorityStore authorityStore = host.Services.GetRequiredService<IGxPAuthorityStore>();
+        foreach (string capability in new[]
+        {
+            "vigil.safety.manage",
+            "vigil.reconciliation.run",
+            "vigil.cec.manage",
+            "vigil.cec.adjudicate",
+            "folio.forms.write",
+            "folio.forms.sign",
+        })
+        {
+            authorityStore.Grant(tenant, actor, capability);
+        }
+
         using HttpClient client = host.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(identity));
         var onset = new DateOnly(2026, 11, 30);
 
@@ -234,8 +251,17 @@ public sealed class VigilHostTests(ThrowawayPostgresDatabase database) : IClassF
         await using (var postgres = new NpgsqlConnection(connection))
         {
             await postgres.OpenAsync(ct).ConfigureAwait(false);
-            await using var configureSchema = new NpgsqlCommand("CREATE SCHEMA IF NOT EXISTS vigil", postgres);
+            await using var configureSchema = new NpgsqlCommand("CREATE SCHEMA IF NOT EXISTS vigil; CREATE SCHEMA IF NOT EXISTS core;", postgres);
             await configureSchema.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        var coreTokenOptions = new DbContextOptionsBuilder<CoreSignatureTokenDbContext>()
+            .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", CoreSignatureTokenDbContext.CoreSchemaName))
+            .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+            .Options;
+        await using (var coreTokenContext = new CoreSignatureTokenDbContext(coreTokenOptions))
+        {
+            await coreTokenContext.Database.MigrateAsync(ct).ConfigureAwait(false);
         }
 
         var options = new DbContextOptionsBuilder<VigilDbContext>()

@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Security;
 using Cadence.Platform.Host;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -17,6 +19,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
@@ -56,8 +59,18 @@ public sealed class PlatformHostIntegrationTests
         var ct = TestContext.Current.CancellationToken;
         await using var factory = CreateFactory();
 
-        var identity = TestSecurityContext.Identity("platform-admin-01", "sysadmin");
+        ClinicalTenantId tenantId = ClinicalTenantId.New();
+        var identity = TestSecurityContext.Identity("platform-admin-01", "sysadmin") with { TenantId = tenantId.ToString() };
         using HttpClient adminClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(identity));
+
+        // Fail-closed: static sysadmin role without explicit DoA grant must be denied (403).
+        HttpResponseMessage ungrantedResponse = await adminClient.GetAsync("/api/v1/core/modules", ct);
+        ungrantedResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Grant explicit capabilities via IGxPAuthorityStore.
+        IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        authorityStore.Grant(tenantId, identity.UserId, "core.modules.read");
+        authorityStore.Grant(tenantId, identity.UserId, "core.audit.verify");
 
         HttpResponseMessage modulesResponse = await adminClient.GetAsync("/api/v1/core/modules", ct);
         modulesResponse.StatusCode.Should().Be(HttpStatusCode.OK);

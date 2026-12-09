@@ -7,26 +7,42 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Allocate.Contracts;
+using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Allocate.Security;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Cadence.Products.Allocate.Randomization;
 
 /// <summary>
-/// Blinded-safe randomization scheme and participant assignment service for Cadence Allocate.
+/// Blinded-safe randomization scheme and participant assignment service for Cadence Allocate
+/// persisted in schema <c>allocate</c> with AES-256-GCM encrypted arm assignments at rest.
 /// </summary>
 public sealed class AllocateRandomizationService(
     IGxPClock clock,
     IGxPMerkleAuditService auditService,
-    AllocateStateStore store) : IAllocateRandomizationService
+    AllocateDbContext db,
+    IAllocationProtector protector) : IAllocateRandomizationService
 {
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
-    private readonly AllocateStateStore _store = store ?? throw new ArgumentNullException(nameof(store));
+    private readonly AllocateDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
+    private readonly IAllocationProtector _protector = protector ?? throw new ArgumentNullException(nameof(protector));
+
+    internal sealed record ProtectedArmPayload(string ArmCode, string ArmLabel);
+
+    internal static string BuildArmProtectionPurpose(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey) =>
+        $"allocate.arm.v1:{tenantKey.Value:D}:{studyKey.Value:D}:{participantKey.Value:D}";
 
     /// <inheritdoc />
-    public Task<RandomizationSchemeSummary> RegisterSchemeAsync(
+    public async Task<RandomizationSchemeSummary> RegisterSchemeAsync(
         GxPCallerContext caller,
         RandomizationSchemeRegistration request,
         CancellationToken cancellationToken = default)
@@ -44,20 +60,41 @@ public sealed class AllocateRandomizationService(
         }
 
         var normalizedArms = new List<TreatmentArmDefinition>(request.Arms.Count);
+        var seenArmCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (TreatmentArmDefinition arm in request.Arms)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(arm.ArmCode);
             ArgumentException.ThrowIfNullOrWhiteSpace(arm.ArmLabel);
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(arm.AllocationRatio, 0);
-            normalizedArms.Add(new TreatmentArmDefinition(arm.ArmCode.Trim(), arm.ArmLabel.Trim(), arm.AllocationRatio));
+            string trimmedCode = arm.ArmCode.Trim();
+            if (!seenArmCodes.Add(trimmedCode))
+            {
+                throw new ArgumentException($"Duplicate treatment arm code '{trimmedCode}'.", nameof(request));
+            }
+
+            normalizedArms.Add(new TreatmentArmDefinition(trimmedCode, arm.ArmLabel.Trim(), arm.AllocationRatio));
         }
 
-        string scopeKey = AllocateStateStore.StudyScopeKey(request.TenantKey, request.StudyKey);
-        lock (_store.GetGate(scopeKey))
+        string schemeCode = request.SchemeCode.Trim();
+        string reasonForChange = request.ReasonForChange.Trim();
+
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            bool exists = await _db.RandomizationSchemes
+                .AsNoTracking()
+                .AnyAsync(
+                    s => s.TenantId == request.TenantKey
+                        && s.StudyKey == request.StudyKey
+                        && s.SchemeCode == schemeCode,
+                    ct)
+                .ConfigureAwait(false);
+            if (exists)
+            {
+                throw new InvalidOperationException($"Randomization scheme '{schemeCode}' already exists for this study.");
+            }
+
             Guid schemeId = Guid.CreateVersion7();
             DateTimeOffset nowUtc = _clock.UtcNow;
-            string schemeCode = request.SchemeCode.Trim();
 
             string payloadJson = JsonSerializer.Serialize(new
             {
@@ -74,11 +111,46 @@ public sealed class AllocateRandomizationService(
                 "REGISTER_SCHEME",
                 "AllocateRandomizationScheme",
                 schemeId.ToString("D"),
-                request.ReasonForChange.Trim(),
+                reasonForChange,
                 payloadJson,
                 nowUtc));
 
-            var summary = new RandomizationSchemeSummary(
+            var schemeEntity = new AllocateRandomizationScheme
+            {
+                Id = schemeId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                SchemeCode = schemeCode,
+                BlockSize = request.BlockSize,
+                AuditBlockHash = auditEntry.BlockHash,
+                RegisteredAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = reasonForChange,
+                VersionIndex = 1,
+            };
+
+            _db.RandomizationSchemes.Add(schemeEntity);
+
+            foreach (TreatmentArmDefinition arm in normalizedArms)
+            {
+                _db.TreatmentArms.Add(new AllocateTreatmentArm
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = request.TenantKey,
+                    StudyKey = request.StudyKey,
+                    SchemeId = schemeId,
+                    ArmCode = arm.ArmCode,
+                    ArmLabel = arm.ArmLabel,
+                    AllocationRatio = arm.AllocationRatio,
+                    CreatedAt = nowUtc.UtcDateTime,
+                    CreatedBy = caller.ActorId,
+                    ReasonForChange = reasonForChange,
+                    VersionIndex = 1,
+                });
+            }
+
+            return new RandomizationSchemeSummary(
                 schemeId,
                 request.TenantKey,
                 request.StudyKey,
@@ -87,14 +159,11 @@ public sealed class AllocateRandomizationService(
                 normalizedArms.Count,
                 auditEntry.BlockHash,
                 nowUtc);
-
-            _store.AddScheme(scopeKey, new AllocateStateStore.StoredScheme(summary, normalizedArms));
-            return Task.FromResult(summary);
-        }
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public Task<RandomizationReceipt> AssignParticipantAsync(
+    public async Task<RandomizationReceipt> AssignParticipantAsync(
         GxPCallerContext caller,
         RandomizationAssignmentRequest request,
         CancellationToken cancellationToken = default)
@@ -117,24 +186,65 @@ public sealed class AllocateRandomizationService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.KitReference);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
 
-        string scopeKey = AllocateStateStore.StudyScopeKey(request.TenantKey, request.StudyKey);
-        lock (_store.GetGate(scopeKey))
-        {
-            AllocateStateStore.StoredScheme scheme = _store.FindScheme(scopeKey, request.SchemeId)
-                ?? throw new KeyNotFoundException($"Randomization scheme '{request.SchemeId:D}' was not found.");
+        string stratumKey = request.StratumKey.Trim();
+        string kitReference = request.KitReference.Trim();
+        string reasonForChange = request.ReasonForChange.Trim();
 
-            if (_store.HasParticipantAllocation(scopeKey, request.ParticipantKey))
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
+        {
+            bool schemeExists = await _db.RandomizationSchemes
+                .AsNoTracking()
+                .AnyAsync(
+                    s => s.TenantId == request.TenantKey
+                        && s.StudyKey == request.StudyKey
+                        && s.Id == request.SchemeId,
+                    ct)
+                .ConfigureAwait(false);
+            if (!schemeExists)
+            {
+                throw new KeyNotFoundException($"Randomization scheme '{request.SchemeId:D}' was not found.");
+            }
+
+            bool duplicateParticipant = await _db.RandomizationAllocations
+                .AsNoTracking()
+                .AnyAsync(
+                    a => a.TenantId == request.TenantKey
+                        && a.StudyKey == request.StudyKey
+                        && a.ParticipantKey == request.ParticipantKey,
+                    ct)
+                .ConfigureAwait(false);
+            if (duplicateParticipant)
             {
                 throw new InvalidOperationException($"Participant '{request.ParticipantKey}' is already randomized in this study.");
             }
 
-            int sequenceNumber = _store.NextSequenceNumber(scopeKey, request.SchemeId);
-            TreatmentArmDefinition selectedArm = SelectArmByRatio(scheme.Arms, sequenceNumber);
+            List<AllocateTreatmentArm> arms = await _db.TreatmentArms
+                .AsNoTracking()
+                .Where(a => a.TenantId == request.TenantKey && a.StudyKey == request.StudyKey && a.SchemeId == request.SchemeId)
+                .OrderBy(a => a.Id)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            if (arms.Count == 0)
+            {
+                throw new InvalidOperationException($"Randomization scheme '{request.SchemeId:D}' has no treatment arms configured.");
+            }
+
+            int sequenceNumber = (await _db.RandomizationAllocations
+                .AsNoTracking()
+                .Where(a => a.TenantId == request.TenantKey && a.SchemeId == request.SchemeId)
+                .Select(a => (int?)a.SequenceNumber)
+                .MaxAsync(ct)
+                .ConfigureAwait(false) ?? 0) + 1;
+
+            AllocateTreatmentArm selectedArm = SelectArmByRatio(arms, sequenceNumber);
 
             Guid allocationId = Guid.CreateVersion7();
             DateTimeOffset nowUtc = _clock.UtcNow;
-            string stratumKey = request.StratumKey.Trim();
-            string kitReference = request.KitReference.Trim();
+
+            string armPayloadJson = JsonSerializer.Serialize(new ProtectedArmPayload(selectedArm.ArmCode, selectedArm.ArmLabel));
+            string armCiphertext = _protector.Protect(
+                armPayloadJson,
+                BuildArmProtectionPurpose(request.TenantKey, request.StudyKey, request.ParticipantKey));
 
             // Blinded audit payload: never includes treatment arm code or label.
             string blindedPayloadJson = JsonSerializer.Serialize(new
@@ -154,39 +264,42 @@ public sealed class AllocateRandomizationService(
                 "RANDOMIZE_PARTICIPANT",
                 "AllocateRandomizationAllocation",
                 allocationId.ToString("D"),
-                request.ReasonForChange.Trim(),
+                reasonForChange,
                 blindedPayloadJson,
                 nowUtc));
 
-            var blindedSummary = new BlindedAllocationSummary(
+            _db.RandomizationAllocations.Add(new AllocateRandomizationAllocation
+            {
+                Id = allocationId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                SchemeId = request.SchemeId,
+                TreatmentArmId = selectedArm.Id,
+                ArmCiphertext = armCiphertext,
+                ParticipantKey = request.ParticipantKey,
+                StratumKey = stratumKey,
+                KitReference = kitReference,
+                SequenceNumber = sequenceNumber,
+                AuditBlockHash = auditEntry.BlockHash,
+                AllocatedAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = reasonForChange,
+                VersionIndex = 1,
+            });
+
+            return new RandomizationReceipt(
                 allocationId,
-                request.TenantKey,
-                request.StudyKey,
-                request.ParticipantKey,
                 kitReference,
                 stratumKey,
                 sequenceNumber,
                 auditEntry.BlockHash,
                 nowUtc);
-
-            _store.AddAllocation(
-                scopeKey,
-                new AllocateStateStore.StoredAllocation(blindedSummary, selectedArm.ArmCode, selectedArm.ArmLabel));
-
-            var receipt = new RandomizationReceipt(
-                allocationId,
-                kitReference,
-                stratumKey,
-                sequenceNumber,
-                auditEntry.BlockHash,
-                nowUtc);
-
-            return Task.FromResult(receipt);
-        }
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<BlindedAllocationSummary>> ListBlindedAllocationsAsync(
+    public async Task<IReadOnlyList<BlindedAllocationSummary>> ListBlindedAllocationsAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         CancellationToken cancellationToken = default)
@@ -194,22 +307,34 @@ public sealed class AllocateRandomizationService(
         cancellationToken.ThrowIfCancellationRequested();
         if (tenantKey.IsEmpty || studyKey.IsEmpty)
         {
-            return Task.FromResult<IReadOnlyList<BlindedAllocationSummary>>([]);
+            return [];
         }
 
-        string scopeKey = AllocateStateStore.StudyScopeKey(tenantKey, studyKey);
-        lock (_store.GetGate(scopeKey))
-        {
-            return Task.FromResult(_store.GetBlindedAllocations(scopeKey));
-        }
+        // Blinded projection: never selects ArmCiphertext or joins TreatmentArm.
+        return await _db.RandomizationAllocations
+            .AsNoTracking()
+            .Where(a => a.TenantId == tenantKey && a.StudyKey == studyKey)
+            .OrderBy(a => a.SequenceNumber)
+            .Select(a => new BlindedAllocationSummary(
+                a.Id,
+                a.TenantId,
+                a.StudyKey,
+                a.ParticipantKey,
+                a.KitReference,
+                a.StratumKey,
+                a.SequenceNumber,
+                a.AuditBlockHash,
+                a.AllocatedAtUtc))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
-    private static TreatmentArmDefinition SelectArmByRatio(IReadOnlyList<TreatmentArmDefinition> arms, int sequenceNumber)
+    private static AllocateTreatmentArm SelectArmByRatio(IReadOnlyList<AllocateTreatmentArm> arms, int sequenceNumber)
     {
         int totalWeight = arms.Sum(static a => a.AllocationRatio);
         int slot = (sequenceNumber - 1) % totalWeight;
         int cursor = 0;
-        foreach (TreatmentArmDefinition arm in arms)
+        foreach (AllocateTreatmentArm arm in arms)
         {
             cursor += arm.AllocationRatio;
             if (slot < cursor)

@@ -1,32 +1,38 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Allocate.Contracts;
+using Cadence.Products.Allocate.Persistence;
 using Cadence.Products.Allocate.Randomization;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Cadence.Products.Allocate.SupplyCustody;
 
 /// <summary>
-/// Clinical supply kit custody lifecycle service (receive, dispense, reconcile) for Cadence Allocate.
+/// Clinical supply kit custody lifecycle service (receive, dispense, reconcile) for Cadence Allocate
+/// persisted in schema <c>allocate</c>.
 /// </summary>
 public sealed class AllocateSupplyCustodyService(
     IGxPClock clock,
     IGxPMerkleAuditService auditService,
-    AllocateStateStore store) : IAllocateSupplyCustodyService
+    AllocateDbContext db) : IAllocateSupplyCustodyService
 {
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
-    private readonly AllocateStateStore _store = store ?? throw new ArgumentNullException(nameof(store));
+    private readonly AllocateDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
 
     /// <inheritdoc />
-    public Task<SupplyKitCustodySummary> ReceiveKitAsync(
+    public async Task<SupplyKitCustodySummary> ReceiveKitAsync(
         GxPCallerContext caller,
         SupplyKitReceiptRequest request,
         CancellationToken cancellationToken = default)
@@ -50,12 +56,26 @@ public sealed class AllocateSupplyCustodyService(
             throw new ArgumentException("Supply kit expiration timestamp must be in the future.", nameof(request));
         }
 
-        string scopeKey = AllocateStateStore.StudyScopeKey(request.TenantKey, request.StudyKey);
-        lock (_store.GetGate(scopeKey))
+        string kitReference = request.KitReference.Trim();
+        string lotNumber = request.LotNumber.Trim();
+        string reasonForChange = request.ReasonForChange.Trim();
+
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            bool exists = await _db.SupplyKits
+                .AsNoTracking()
+                .AnyAsync(
+                    k => k.TenantId == request.TenantKey
+                        && k.StudyKey == request.StudyKey
+                        && k.KitReference == kitReference,
+                    ct)
+                .ConfigureAwait(false);
+            if (exists)
+            {
+                throw new InvalidOperationException($"Supply kit '{kitReference}' is already registered for this study.");
+            }
+
             Guid kitId = Guid.CreateVersion7();
-            string kitReference = request.KitReference.Trim();
-            string lotNumber = request.LotNumber.Trim();
 
             string payloadJson = JsonSerializer.Serialize(new
             {
@@ -74,30 +94,36 @@ public sealed class AllocateSupplyCustodyService(
                 "RECEIVE_SUPPLY_KIT",
                 "AllocateSupplyKit",
                 kitId.ToString("D"),
-                request.ReasonForChange.Trim(),
+                reasonForChange,
                 payloadJson,
                 nowUtc));
 
-            var summary = new SupplyKitCustodySummary(
-                kitId,
-                request.TenantKey,
-                request.StudyKey,
-                request.SiteKey,
-                kitReference,
-                lotNumber,
-                "Received",
-                null,
-                request.ExpiresAtUtc,
-                auditEntry.BlockHash,
-                nowUtc);
+            var entity = new AllocateSupplyKit
+            {
+                Id = kitId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                SiteKey = request.SiteKey,
+                KitReference = kitReference,
+                LotNumber = lotNumber,
+                Status = "Received",
+                DispensedToParticipantKey = null,
+                ExpiresAtUtc = request.ExpiresAtUtc,
+                AuditBlockHash = auditEntry.BlockHash,
+                UpdatedAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = reasonForChange,
+                VersionIndex = 1,
+            };
 
-            _store.AddKit(scopeKey, summary);
-            return Task.FromResult(summary);
-        }
+            _db.SupplyKits.Add(entity);
+            return ToSummary(entity);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public Task<SupplyKitCustodySummary> DispenseKitAsync(
+    public async Task<SupplyKitCustodySummary> DispenseKitAsync(
         GxPCallerContext caller,
         SupplyKitDispenseRequest request,
         CancellationToken cancellationToken = default)
@@ -117,58 +143,63 @@ public sealed class AllocateSupplyCustodyService(
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
+        string reasonForChange = request.ReasonForChange.Trim();
 
-        string scopeKey = AllocateStateStore.StudyScopeKey(request.TenantKey, request.StudyKey);
-        lock (_store.GetGate(scopeKey))
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            AllocateSupplyKit existing = await _db.SupplyKits
+                .FirstOrDefaultAsync(
+                    k => k.TenantId == request.TenantKey
+                        && k.StudyKey == request.StudyKey
+                        && k.Id == request.KitId,
+                    ct)
+                .ConfigureAwait(false)
+                ?? throw new KeyNotFoundException($"Supply kit '{request.KitId:D}' was not found.");
+
             DateTimeOffset nowUtc = _clock.UtcNow;
-            SupplyKitCustodySummary updated = _store.UpdateKit(scopeKey, request.KitId, existing =>
+            if (!string.Equals(existing.Status, "Received", StringComparison.Ordinal))
             {
-                if (!string.Equals(existing.Status, "Received", StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException(
-                        $"Supply kit '{existing.KitReference}' cannot be dispensed from status '{existing.Status}'.");
-                }
+                throw new InvalidOperationException(
+                    $"Supply kit '{existing.KitReference}' cannot be dispensed from status '{existing.Status}'.");
+            }
 
-                if (existing.ExpiresAtUtc <= nowUtc)
-                {
-                    throw new InvalidOperationException($"Supply kit '{existing.KitReference}' is expired.");
-                }
+            if (existing.ExpiresAtUtc <= nowUtc)
+            {
+                throw new InvalidOperationException($"Supply kit '{existing.KitReference}' is expired.");
+            }
 
-                string payloadJson = JsonSerializer.Serialize(new
-                {
-                    kit_id = existing.KitId,
-                    study_key = request.StudyKey.Value,
-                    kit_reference = existing.KitReference,
-                    participant_key = request.ParticipantKey.Value,
-                    status = "Dispensed",
-                });
-
-                GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
-                    request.TenantKey,
-                    caller.ActorId,
-                    "DISPENSE_SUPPLY_KIT",
-                    "AllocateSupplyKit",
-                    existing.KitId.ToString("D"),
-                    request.ReasonForChange.Trim(),
-                    payloadJson,
-                    nowUtc));
-
-                return existing with
-                {
-                    Status = "Dispensed",
-                    DispensedToParticipantKey = request.ParticipantKey,
-                    AuditBlockHash = auditEntry.BlockHash,
-                    UpdatedAtUtc = nowUtc,
-                };
+            string payloadJson = JsonSerializer.Serialize(new
+            {
+                kit_id = existing.Id,
+                study_key = request.StudyKey.Value,
+                kit_reference = existing.KitReference,
+                participant_key = request.ParticipantKey.Value,
+                status = "Dispensed",
             });
 
-            return Task.FromResult(updated);
-        }
+            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+                request.TenantKey,
+                caller.ActorId,
+                "DISPENSE_SUPPLY_KIT",
+                "AllocateSupplyKit",
+                existing.Id.ToString("D"),
+                reasonForChange,
+                payloadJson,
+                nowUtc));
+
+            existing.Status = "Dispensed";
+            existing.DispensedToParticipantKey = request.ParticipantKey;
+            existing.AuditBlockHash = auditEntry.BlockHash;
+            existing.UpdatedAtUtc = nowUtc;
+            existing.ReasonForChange = reasonForChange;
+            existing.VersionIndex += 1;
+
+            return ToSummary(existing);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public Task<SupplyKitCustodySummary> ReconcileKitAsync(
+    public async Task<SupplyKitCustodySummary> ReconcileKitAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
@@ -185,51 +216,56 @@ public sealed class AllocateSupplyCustodyService(
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(reasonForChange);
+        string trimmedReason = reasonForChange.Trim();
 
-        string scopeKey = AllocateStateStore.StudyScopeKey(tenantKey, studyKey);
-        lock (_store.GetGate(scopeKey))
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            AllocateSupplyKit existing = await _db.SupplyKits
+                .FirstOrDefaultAsync(
+                    k => k.TenantId == tenantKey
+                        && k.StudyKey == studyKey
+                        && k.Id == kitId,
+                    ct)
+                .ConfigureAwait(false)
+                ?? throw new KeyNotFoundException($"Supply kit '{kitId:D}' was not found.");
+
             DateTimeOffset nowUtc = _clock.UtcNow;
-            SupplyKitCustodySummary updated = _store.UpdateKit(scopeKey, kitId, existing =>
+            if (!string.Equals(existing.Status, "Dispensed", StringComparison.Ordinal))
             {
-                if (!string.Equals(existing.Status, "Dispensed", StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException(
-                        $"Supply kit '{existing.KitReference}' cannot be reconciled from status '{existing.Status}'.");
-                }
+                throw new InvalidOperationException(
+                    $"Supply kit '{existing.KitReference}' cannot be reconciled from status '{existing.Status}'.");
+            }
 
-                string payloadJson = JsonSerializer.Serialize(new
-                {
-                    kit_id = existing.KitId,
-                    study_key = studyKey.Value,
-                    kit_reference = existing.KitReference,
-                    status = "Reconciled",
-                });
-
-                GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
-                    tenantKey,
-                    caller.ActorId,
-                    "RECONCILE_SUPPLY_KIT",
-                    "AllocateSupplyKit",
-                    existing.KitId.ToString("D"),
-                    reasonForChange.Trim(),
-                    payloadJson,
-                    nowUtc));
-
-                return existing with
-                {
-                    Status = "Reconciled",
-                    AuditBlockHash = auditEntry.BlockHash,
-                    UpdatedAtUtc = nowUtc,
-                };
+            string payloadJson = JsonSerializer.Serialize(new
+            {
+                kit_id = existing.Id,
+                study_key = studyKey.Value,
+                kit_reference = existing.KitReference,
+                status = "Reconciled",
             });
 
-            return Task.FromResult(updated);
-        }
+            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+                tenantKey,
+                caller.ActorId,
+                "RECONCILE_SUPPLY_KIT",
+                "AllocateSupplyKit",
+                existing.Id.ToString("D"),
+                trimmedReason,
+                payloadJson,
+                nowUtc));
+
+            existing.Status = "Reconciled";
+            existing.AuditBlockHash = auditEntry.BlockHash;
+            existing.UpdatedAtUtc = nowUtc;
+            existing.ReasonForChange = trimmedReason;
+            existing.VersionIndex += 1;
+
+            return ToSummary(existing);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<SupplyKitCustodySummary>> ListKitsAsync(
+    public async Task<IReadOnlyList<SupplyKitCustodySummary>> ListKitsAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         CancellationToken cancellationToken = default)
@@ -237,13 +273,40 @@ public sealed class AllocateSupplyCustodyService(
         cancellationToken.ThrowIfCancellationRequested();
         if (tenantKey.IsEmpty || studyKey.IsEmpty)
         {
-            return Task.FromResult<IReadOnlyList<SupplyKitCustodySummary>>([]);
+            return [];
         }
 
-        string scopeKey = AllocateStateStore.StudyScopeKey(tenantKey, studyKey);
-        lock (_store.GetGate(scopeKey))
-        {
-            return Task.FromResult(_store.GetKits(scopeKey));
-        }
+        return await _db.SupplyKits
+            .AsNoTracking()
+            .Where(k => k.TenantId == tenantKey && k.StudyKey == studyKey)
+            .OrderBy(k => k.KitReference)
+            .Select(k => new SupplyKitCustodySummary(
+                k.Id,
+                k.TenantId,
+                k.StudyKey,
+                k.SiteKey,
+                k.KitReference,
+                k.LotNumber,
+                k.Status,
+                k.DispensedToParticipantKey,
+                k.ExpiresAtUtc,
+                k.AuditBlockHash,
+                k.UpdatedAtUtc))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
+
+    private static SupplyKitCustodySummary ToSummary(AllocateSupplyKit entity) =>
+        new(
+            entity.Id,
+            entity.TenantId,
+            entity.StudyKey,
+            entity.SiteKey,
+            entity.KitReference,
+            entity.LotNumber,
+            entity.Status,
+            entity.DispensedToParticipantKey,
+            entity.ExpiresAtUtc,
+            entity.AuditBlockHash,
+            entity.UpdatedAtUtc);
 }

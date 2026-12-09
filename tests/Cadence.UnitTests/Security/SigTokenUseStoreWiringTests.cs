@@ -2,7 +2,10 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 
+using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Security;
 using Cadence.Database.Signatures;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -16,6 +19,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -65,8 +69,30 @@ public sealed class SigTokenUseStoreWiringTests
             .UseTestPostgresConnectionString()
             .ConfigureTestServices(services => services.RemoveBackgroundHostedServices()));
 
-        host.Services.GetRequiredService<ISigTokenUseStore>()
-            .Should().BeAssignableTo<IDurableSigTokenUseStore>();
+        ISigTokenUseStore store = host.Services.GetRequiredService<ISigTokenUseStore>();
+        store.Should().BeAssignableTo<IDurableSigTokenUseStore>();
+        store.Should().BeOfType<PostgresSigTokenUseStore<CoreSignatureTokenDbContext>>(
+            "Platform Host must centralize single-use signature token persistence on CoreSignatureTokenDbContext regardless of product module registration order");
+    }
+
+    /// <summary>Product module opt-in registration never overwrites Core's already-registered durable store.</summary>
+    [Fact]
+    public void ProductSignatureTokenRegistration_PreservesExistingCoreDurableStore()
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddCoreGxPDurableSignatureTokens(configuration);
+        services.AddGxPProductSignatureTokens<AssureDbContext>();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        provider.GetRequiredService<ISigTokenUseStore>()
+            .Should().BeOfType<PostgresSigTokenUseStore<CoreSignatureTokenDbContext>>();
     }
 
     /// <summary>Outside Development, a signed route over the process-local store fails startup and names the route.</summary>
