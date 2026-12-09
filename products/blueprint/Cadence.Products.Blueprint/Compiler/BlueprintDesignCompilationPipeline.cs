@@ -1,0 +1,407 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Identity;
+using Cadence.Kernel;
+using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Protocol.Design;
+using Cadence.Kernel.Protocol.Import;
+using Cadence.Products.Blueprint.Contracts;
+
+using Microsoft.AspNetCore.Http;
+
+namespace Cadence.Products.Blueprint.Compiler;
+
+internal sealed record BlueprintCompilationOutput(
+    string CanonicalPayload,
+    string[] ScheduleOfActivities,
+    string[] EditCheckRuleIds,
+    string Fingerprint,
+    CompiledProtocolForm? CompiledForm,
+    IReadOnlyList<string> ImportNotes);
+
+/// <summary>
+/// Orchestrates CDISC USDM v4 JSON and ODM v1.3.2 XML import via <see cref="IProtocolDesignImporter"/>
+/// and deterministic OpenRosa / DDF-IR / ODM form compilation via <see cref="IProtocolFormCompiler"/>.
+/// </summary>
+internal static class BlueprintDesignCompilationPipeline
+{
+    public static async Task<BlueprintCompilationOutput> ExecuteAsync(
+        BlueprintCompilationRequest request,
+        string version,
+        IProtocolDesignImporter? designImporter,
+        IProtocolFormCompiler? formCompiler,
+        IConceptRegistry? conceptRegistry,
+        CancellationToken cancellationToken)
+    {
+        string rawPayload = request.UsdmCanonicalJson.Trim();
+        ProtocolImportFormat format = ResolveFormat(request.PayloadFormat, request.FileName, rawPayload);
+
+        bool shouldImportDesign = format == ProtocolImportFormat.OdmXml
+            || IsStructuredUsdmPayload(rawPayload, request.PayloadFormat);
+
+        if (!shouldImportDesign)
+        {
+            string canonicalJson = CanonicalizeJson(rawPayload);
+            string[] normalizedSoa = NormalizeDistinctSorted(request.ScheduleOfActivities);
+            string[] normalizedRules = NormalizeDistinctSorted(request.EditCheckRuleIds);
+            string fingerprint = ComputeDeterministicFingerprint(
+                request.StudyKey,
+                version,
+                canonicalJson,
+                compiledFormHash: null,
+                normalizedSoa,
+                normalizedRules);
+
+            return new BlueprintCompilationOutput(
+                canonicalJson,
+                normalizedSoa,
+                normalizedRules,
+                fingerprint,
+                CompiledForm: null,
+                ImportNotes: []);
+        }
+
+        if (designImporter is null)
+        {
+            throw new InvalidOperationException(
+                "IProtocolDesignImporter is required to compile USDM v4 JSON or ODM v1.3.2 XML protocol payloads.");
+        }
+
+        if (format == ProtocolImportFormat.UsdmJson)
+        {
+            // Validate JSON syntax early so malformed JSON returns BLUEPRINT.INVALID_USDM_JSON.
+            _ = CanonicalizeJson(rawPayload);
+        }
+
+        byte[] payloadBytes = Encoding.UTF8.GetBytes(rawPayload);
+        TenantId kernelTenant = TenantId.FromGuid(request.TenantKey.Value);
+
+        ProtocolDesignImportResult importResult = await designImporter.ImportAsync(
+            new ProtocolDesignImportRequest(
+                RawBytes: payloadBytes,
+                FileName: request.FileName,
+                Format: format,
+                FallbackTitle: $"Study {request.StudyKey.Value:D} {version}"),
+            resolveConcept: (candidate, ct) => ResolveConceptAsync(kernelTenant, candidate, conceptRegistry, ct),
+            cancellationToken: cancellationToken,
+            resolveTerminology: (candidate, _) => ResolveTerminologyAsync(kernelTenant, candidate))
+            .ConfigureAwait(false);
+
+        string[] formattedNotes = [.. importResult.Notes
+            .Select(static n => $"{n.Source}: {n.Message}")
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(static n => n, StringComparer.Ordinal)];
+
+        if (importResult.PayloadTooLarge)
+        {
+            throw new BlueprintCompilationException(
+                "BLUEPRINT.PAYLOAD_TOO_LARGE",
+                importResult.Problems.FirstOrDefault() ?? "Uploaded protocol payload exceeds the 10 MB synchronous import limit.",
+                importResult.Problems,
+                formattedNotes,
+                StatusCodes.Status413PayloadTooLarge);
+        }
+
+        if (!importResult.IsSuccess || importResult.Design is null)
+        {
+            string errorCode = format == ProtocolImportFormat.OdmXml
+                ? "BLUEPRINT.INVALID_ODM_XML"
+                : "BLUEPRINT.INVALID_USDM_DESIGN";
+            string detail = importResult.Problems.Count > 0
+                ? string.Join("; ", importResult.Problems)
+                : "Protocol design import failed validation.";
+            throw new BlueprintCompilationException(
+                errorCode,
+                detail,
+                importResult.Problems,
+                formattedNotes,
+                StatusCodes.Status400BadRequest);
+        }
+
+        CompiledProtocolForm? compiledForm = null;
+        if (formCompiler is not null)
+        {
+            try
+            {
+                compiledForm = formCompiler.Compile(
+                    importResult.Design,
+                    request.StudyKey.Value.ToString("D"),
+                    version);
+            }
+            catch (Exception ex) when (string.Equals(ex.GetType().Name, "AccessibilityValidationException", StringComparison.Ordinal))
+            {
+                throw new BlueprintCompilationException(
+                    "BLUEPRINT.ACCESSIBILITY_VALIDATION_FAILED",
+                    ex.Message,
+                    [ex.Message],
+                    formattedNotes,
+                    StatusCodes.Status400BadRequest,
+                    ex);
+            }
+        }
+
+        string canonicalDesignJson = CanonicalizeJson(ProtocolDesignDocument.Write(importResult.Design));
+        IEnumerable<string> derivedSoa = importResult.Design.PlannedActivities.Select(static a => a.Id);
+        string[] mergedSoa = NormalizeDistinctSorted([.. (request.ScheduleOfActivities ?? []), .. derivedSoa]);
+
+        IEnumerable<string> derivedRules = ExtractImportedRuleIds(importResult.RulePack);
+        string[] mergedRules = NormalizeDistinctSorted([.. (request.EditCheckRuleIds ?? []), .. derivedRules]);
+
+        string buildFingerprint = ComputeDeterministicFingerprint(
+            request.StudyKey,
+            version,
+            canonicalDesignJson,
+            compiledForm?.FormHash,
+            mergedSoa,
+            mergedRules);
+
+        return new BlueprintCompilationOutput(
+            canonicalDesignJson,
+            mergedSoa,
+            mergedRules,
+            buildFingerprint,
+            compiledForm,
+            formattedNotes);
+    }
+
+    private static ProtocolImportFormat ResolveFormat(string? payloadFormat, string? fileName, string trimmedPayload)
+    {
+        if (!string.IsNullOrWhiteSpace(payloadFormat))
+        {
+            string normalized = payloadFormat.Trim().ToLowerInvariant();
+            if (normalized is "odm" or "odm-xml" or "odmxml" or "xml")
+            {
+                return ProtocolImportFormat.OdmXml;
+            }
+
+            if (normalized is "usdm" or "usdm-json" or "usdmjson" or "json")
+            {
+                return ProtocolImportFormat.UsdmJson;
+            }
+        }
+
+        if (trimmedPayload.StartsWith('<')
+            || (!string.IsNullOrWhiteSpace(fileName) && fileName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
+        {
+            return ProtocolImportFormat.OdmXml;
+        }
+
+        return ProtocolImportFormat.UsdmJson;
+    }
+
+    private static bool IsStructuredUsdmPayload(string trimmedPayload, string? explicitFormat)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitFormat)
+            && explicitFormat.Trim().Equals("usdm", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!trimmedPayload.StartsWith('{'))
+        {
+            return false;
+        }
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(trimmedPayload);
+            JsonElement root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (root.TryGetProperty("usdmVersion", out _))
+            {
+                return true;
+            }
+
+            if (root.TryGetProperty("study", out JsonElement study) && study.ValueKind == JsonValueKind.Object)
+            {
+                return study.TryGetProperty("versions", out _)
+                    || study.TryGetProperty("instanceType", out _);
+            }
+
+            return false;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static async ValueTask<ProtocolConceptResolution> ResolveConceptAsync(
+        TenantId tenant,
+        ProtocolConceptCandidate candidate,
+        IConceptRegistry? conceptRegistry,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(candidate.BiomedicalConceptCode) && conceptRegistry is not null)
+        {
+            string code = candidate.BiomedicalConceptCode.Trim();
+            var found = await conceptRegistry
+                .FindBiomedicalConceptAsync(tenant, code, cancellationToken)
+                .ConfigureAwait(false);
+            if (found is not null && found.Status != ConceptStatus.Deprecated)
+            {
+                return new ProtocolConceptResolution(found.Concept, UsedFallbackSponsorConcept: false);
+            }
+        }
+
+        Guid derivedGuid = DeriveDeterministicGuid(
+            tenant.Value,
+            "blueprint-concept",
+            !string.IsNullOrWhiteSpace(candidate.BiomedicalConceptCode)
+                ? candidate.BiomedicalConceptCode.Trim()
+                : candidate.StableKey);
+        var conceptRef = new ConceptRef(ConceptId.FromGuid(derivedGuid), 1);
+        bool usedFallback = !string.IsNullOrWhiteSpace(candidate.BiomedicalConceptCode);
+        return new ProtocolConceptResolution(conceptRef, UsedFallbackSponsorConcept: usedFallback);
+    }
+
+    private static ValueTask<ProtocolTerminologyResolution> ResolveTerminologyAsync(
+        TenantId tenant,
+        ProtocolTerminologyCandidate candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate.CodelistCode) && candidate.Entries.Count == 0)
+        {
+            return ValueTask.FromResult(new ProtocolTerminologyResolution(null));
+        }
+
+        Guid derivedGuid = DeriveDeterministicGuid(tenant.Value, "blueprint-codelist", candidate.SourceKey);
+        var binding = new TerminologyBinding(
+            CodeSystemVersionId.FromGuid(derivedGuid),
+            string.IsNullOrWhiteSpace(candidate.CodelistCode) ? candidate.SourceKey : candidate.CodelistCode.Trim());
+        return ValueTask.FromResult(new ProtocolTerminologyResolution(binding));
+    }
+
+    private static IEnumerable<string> ExtractImportedRuleIds(ImportedRulePack? rulePack)
+    {
+        if (rulePack is null || rulePack.Content.ValueKind != JsonValueKind.Object)
+        {
+            return [];
+        }
+
+        if (!rulePack.Content.TryGetProperty("rules", out JsonElement rules) || rules.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var ids = new List<string>();
+        foreach (JsonElement rule in rules.EnumerateArray())
+        {
+            if (rule.ValueKind == JsonValueKind.Object
+                && rule.TryGetProperty("id", out JsonElement idProp)
+                && idProp.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(idProp.GetString()))
+            {
+                ids.Add(idProp.GetString()!.Trim());
+            }
+        }
+
+        return ids;
+    }
+
+    internal static string[] NormalizeDistinctSorted(IReadOnlyList<string>? values)
+    {
+        if (values is null || values.Count == 0)
+        {
+            return [];
+        }
+
+        return [.. values
+            .Where(static v => !string.IsNullOrWhiteSpace(v))
+            .Select(static v => v.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(static v => v, StringComparer.Ordinal)];
+    }
+
+    internal static string CanonicalizeJson(string rawJson)
+    {
+        using JsonDocument document = JsonDocument.Parse(rawJson);
+        using var buffer = new System.IO.MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            WriteCanonicalElement(writer, document.RootElement);
+        }
+
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    private static void WriteCanonicalElement(Utf8JsonWriter writer, JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (JsonProperty property in element.EnumerateObject().OrderBy(static p => p.Name, StringComparer.Ordinal))
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteCanonicalElement(writer, property.Value);
+                }
+
+                writer.WriteEndObject();
+                break;
+
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (JsonElement item in element.EnumerateArray())
+                {
+                    WriteCanonicalElement(writer, item);
+                }
+
+                writer.WriteEndArray();
+                break;
+
+            default:
+                element.WriteTo(writer);
+                break;
+        }
+    }
+
+    private static string ComputeDeterministicFingerprint(
+        ClinicalStudyId studyKey,
+        string protocolVersion,
+        string canonicalPayload,
+        string? compiledFormHash,
+        string[] normalizedSoa,
+        string[] normalizedRules)
+    {
+        string raw = string.IsNullOrWhiteSpace(compiledFormHash)
+            ? string.Join(
+                '|',
+                studyKey.Value.ToString("D"),
+                protocolVersion,
+                canonicalPayload,
+                string.Join(',', normalizedSoa),
+                string.Join(',', normalizedRules))
+            : string.Join(
+                '|',
+                studyKey.Value.ToString("D"),
+                protocolVersion,
+                canonicalPayload,
+                compiledFormHash,
+                string.Join(',', normalizedSoa),
+                string.Join(',', normalizedRules));
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
+        return Convert.ToHexStringLower(hash);
+    }
+
+    private static Guid DeriveDeterministicGuid(Guid tenantId, string scope, string key)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{tenantId:D}|{scope}|{key}"));
+        Span<byte> bytes = stackalloc byte[16];
+        hash.AsSpan(0, 16).CopyTo(bytes);
+        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x50);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new Guid(bytes);
+    }
+}

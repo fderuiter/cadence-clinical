@@ -9,6 +9,7 @@ namespace Cadence.Products.Allocate.Persistence;
 /// Append-only restricted evidence record for failed, denied, or replayed emergency unblinding attempts
 /// in schema <c>allocate</c>, protected by <c>cadence_allocate_role</c>, RESTRICTIVE blinding RLS,
 /// and a PostgreSQL <c>23000</c> insert-only immutability trigger.
+/// Never stores treatment arm codes, labels, or ciphertext.
 /// </summary>
 public sealed class AllocateUnblindingAttempt : IGxPAuditable
 {

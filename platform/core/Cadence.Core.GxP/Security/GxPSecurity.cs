@@ -258,6 +258,27 @@ internal sealed class DefaultGxPAuthorityEvaluator(
     IGxPClock? clock = null,
     IKernelTrustReader? trustReader = null) : IGxPAuthorityEvaluator
 {
+    private static readonly HashSet<string> ExplicitHumanStudyGrantOnlyCapabilities = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "allocate.unblind.emergency",
+        "allocate.unblind.evidence.read",
+    };
+
+    private static readonly HashSet<string> ServiceIdentityRoles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SYSTEM_SERVICE",
+        "etmf_service",
+        "service",
+        "cadence_folio_role",
+        "cadence_atlas_role",
+        "cadence_beacon_role",
+        "cadence_workspace_role",
+        "cadence_assure_role",
+        "cadence_vigil_role",
+        "cadence_blueprint_role",
+        "cadence_lens_role",
+    };
+
     private readonly IGxPAuthorityStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private readonly IGxPClock? _clock = clock;
     private readonly IKernelTrustReader? _trustReader = trustReader;
@@ -276,13 +297,17 @@ internal sealed class DefaultGxPAuthorityEvaluator(
             return false;
         }
 
-        if (_store.IsRevoked(caller.TenantId, caller.ActorId, capability, scopeKey))
+        bool restrictedHumanOnly = ExplicitHumanStudyGrantOnlyCapabilities.Contains(capability.Trim());
+        bool isRestrictedBlinding = restrictedHumanOnly || IsRestrictedBlindingCapability(capability);
+        if (isRestrictedBlinding
+            && (caller.IsParticipant
+                || IsOrdinaryProductServiceIdentity(caller)
+                || (restrictedHumanOnly && string.IsNullOrWhiteSpace(scopeKey))))
         {
             return false;
         }
 
-        bool isRestrictedBlinding = IsRestrictedBlindingCapability(capability);
-        if (isRestrictedBlinding && (caller.IsParticipant || IsOrdinaryProductServiceIdentity(caller)))
+        if (_store.IsRevoked(caller.TenantId, caller.ActorId, capability, scopeKey))
         {
             return false;
         }
@@ -309,13 +334,17 @@ internal sealed class DefaultGxPAuthorityEvaluator(
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return grants.Any(grant => MatchesGrant(grant, capability, scopeKey, allowWildcardCapability: !isRestrictedBlinding));
+        return grants.Any(grant => MatchesGrant(grant, capability, scopeKey, restrictedHumanOnly: isRestrictedBlinding));
     }
 
-    private static bool IsRestrictedBlindingCapability(string capability) =>
-        capability.StartsWith("allocate.unblind.", StringComparison.OrdinalIgnoreCase)
-        || capability.StartsWith("allocate.treatment_arm.", StringComparison.OrdinalIgnoreCase)
-        || capability.StartsWith("allocate.blinding_key.", StringComparison.OrdinalIgnoreCase);
+    private static bool IsRestrictedBlindingCapability(string capability)
+    {
+        string trimmed = capability.Trim();
+        return ExplicitHumanStudyGrantOnlyCapabilities.Contains(trimmed)
+            || trimmed.StartsWith("allocate.unblind.", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("allocate.treatment_arm.", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("allocate.blinding_key.", StringComparison.OrdinalIgnoreCase);
+    }
 
     internal static bool IsOrdinaryProductServiceIdentity(GxPCallerContext caller)
     {
@@ -323,15 +352,15 @@ internal sealed class DefaultGxPAuthorityEvaluator(
         if (string.Equals(actor, "system", StringComparison.OrdinalIgnoreCase)
             || actor.StartsWith("svc:", StringComparison.OrdinalIgnoreCase)
             || actor.StartsWith("service:", StringComparison.OrdinalIgnoreCase)
-            || actor.StartsWith("service-", StringComparison.OrdinalIgnoreCase))
+            || actor.StartsWith("service-", StringComparison.OrdinalIgnoreCase)
+            || actor.StartsWith("system:", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
         return caller.Roles.Any(static role =>
             !string.IsNullOrWhiteSpace(role)
-            && (string.Equals(role, "SYSTEM_SERVICE", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(role, "service", StringComparison.OrdinalIgnoreCase)
+            && (ServiceIdentityRoles.Contains(role)
                 || role.EndsWith("_service", StringComparison.OrdinalIgnoreCase)
                 || role.EndsWith("-service", StringComparison.OrdinalIgnoreCase)));
     }
@@ -340,18 +369,21 @@ internal sealed class DefaultGxPAuthorityEvaluator(
         KernelGrantReadModel grant,
         string capability,
         string? scopeKey,
-        bool allowWildcardCapability)
+        bool restrictedHumanOnly)
     {
         if (!grant.InEffect || grant.Revoked)
         {
             return false;
         }
 
-        bool capabilityMatches = string.Equals(grant.Capability, capability, StringComparison.OrdinalIgnoreCase)
-            || (allowWildcardCapability && string.Equals(grant.Capability, "*", StringComparison.Ordinal))
-            || grant.Capabilities.Any(c =>
-                string.Equals(c, capability, StringComparison.OrdinalIgnoreCase)
-                || (allowWildcardCapability && string.Equals(c, "*", StringComparison.Ordinal)));
+        bool capabilityMatches = restrictedHumanOnly
+            ? string.Equals(grant.Capability, capability, StringComparison.OrdinalIgnoreCase)
+                || grant.Capabilities.Any(c => string.Equals(c, capability, StringComparison.OrdinalIgnoreCase))
+            : string.Equals(grant.Capability, capability, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(grant.Capability, "*", StringComparison.Ordinal)
+                || grant.Capabilities.Any(c =>
+                    string.Equals(c, capability, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(c, "*", StringComparison.Ordinal));
         if (!capabilityMatches)
         {
             return false;
@@ -359,7 +391,7 @@ internal sealed class DefaultGxPAuthorityEvaluator(
 
         if (grant.ScopeLevel == ScopeLevel.Tenant)
         {
-            return true;
+            return !restrictedHumanOnly;
         }
 
         if (string.IsNullOrWhiteSpace(scopeKey))

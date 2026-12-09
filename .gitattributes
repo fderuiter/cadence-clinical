@@ -34,3 +34,4 @@ docs/parity/03-tier3-backend-parity-rtm.md linguist-generated=true
 docs/parity/protection-ledger.md linguist-generated=true
 **/Migrations/*.Designer.cs linguist-generated=true
 **/*ModelSnapshot.cs linguist-generated=true
+**/*ModelSnapshot.*.cs linguist-generated=true

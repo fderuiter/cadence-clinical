@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Cadence.Products.Allocate.Persistence.Migrations;
 
 [DbContext(typeof(AllocateDbContext))]
-[Migration("20261209020000_ConsolidateUnblindingVaultAndEncryptedKitArms")]
+[Migration("20261209030000_ConsolidateUnblindingVaultAndEncryptedKitArms")]
 public sealed partial class ConsolidateUnblindingVaultAndEncryptedKitArms
 {
     /// <inheritdoc />

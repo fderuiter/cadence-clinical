@@ -131,9 +131,8 @@ public sealed class AllocateBlindingAndCustodyUnitTests
             }
         }
 
-        // RandomizationSchemeResponse exposes only ArmCount (int), never plaintext Arms ratios.
+        // RandomizationSchemeResponse exposes ArmCount (int) for all callers and redacts Arms to empty for blinded callers.
         PropertyInfo[] schemeProps = typeof(RandomizationSchemeResponse).GetProperties(BindingFlags.Public | BindingFlags.Instance);
-        schemeProps.Should().NotContain(p => string.Equals(p.Name, "Arms", StringComparison.OrdinalIgnoreCase));
         schemeProps.Should().ContainSingle(p => p.Name == nameof(RandomizationSchemeResponse.ArmCount) && p.PropertyType == typeof(int));
     }
 

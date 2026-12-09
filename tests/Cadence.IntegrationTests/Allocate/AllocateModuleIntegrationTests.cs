@@ -141,7 +141,7 @@ public sealed class AllocateModuleIntegrationTests
         authorityStore.Grant(tenantKey, approver.UserId, AllocateUnblindingVault.OversightReadCapability);
         authorityStore.Grant(tenantKey, approver.UserId, AllocateUnblindingVault.OversightReadCapability, studyCode);
 
-        // 1. Draft randomization scheme and assert response redacts plaintext arm ratios.
+        // 1. Draft randomization scheme as unblinded_statistician and verify blinded callers receive redacted arms.
         HttpResponseMessage schemeResponse = await drafterClient.PostAsJsonAsync(
             "/api/v1/allocate/randomization/schemes",
             new RandomizationSchemeDraftRequest(
@@ -155,11 +155,26 @@ public sealed class AllocateModuleIntegrationTests
             ct);
         schemeResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         string rawSchemeJson = await schemeResponse.Content.ReadAsStringAsync(ct);
-        rawSchemeJson.Should().NotContain("ARM-SECRET-DRUG");
-        rawSchemeJson.Should().NotContain("ARM-SECRET-PLACEBO");
         RandomizationSchemeResponse? scheme = JsonSerializer.Deserialize<RandomizationSchemeResponse>(rawSchemeJson, SnakeCaseJson);
         scheme.Should().NotBeNull();
         scheme!.ArmCount.Should().Be(2);
+
+        var blindedReader = TestSecurityContext.Identity("allocate-blinded-reader-01", "sponsor_dm") with
+        {
+            TenantId = tenantKey.ToString(),
+            StudyIds = [studyCode],
+            SiteIds = ["SITE-IT-01"],
+        };
+        authorityStore.Grant(tenantKey, blindedReader.UserId, "allocate.randomization.read", studyCode);
+        using HttpClient blindedClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(blindedReader));
+        HttpResponseMessage blindedListResp = await blindedClient.GetAsync(
+            $"/api/v1/allocate/randomization/schemes?studyCode={studyCode}",
+            ct);
+        blindedListResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        string blindedListJson = await blindedListResp.Content.ReadAsStringAsync(ct);
+        blindedListJson.Should().NotContain("ARM-SECRET-DRUG");
+        blindedListJson.Should().NotContain("ARM-SECRET-PLACEBO");
+        blindedListJson.Should().Contain("\"arm_count\":2");
 
         // 2. Second-person approve randomization scheme with X-Sig-Token.
         string approvePath = $"/api/v1/allocate/randomization/schemes/{scheme.Id:D}/approve";

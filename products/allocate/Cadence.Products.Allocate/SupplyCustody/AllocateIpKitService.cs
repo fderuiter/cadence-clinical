@@ -38,6 +38,30 @@ internal sealed class AllocateIpKitService(
         string kitNumber) =>
         $"allocate:kit_arm:v1:{tenantId.Value:D}:{studyCode}:{siteCode}:{kitNumber}";
 
+    internal static string? ProtectKitArm(
+        IAllocationProtector allocationProtector,
+        ClinicalTenantId tenantId,
+        string studyCode,
+        string siteCode,
+        string kitNumber,
+        string? treatmentArm) =>
+        string.IsNullOrWhiteSpace(treatmentArm)
+            ? null
+            : allocationProtector.Protect(
+                treatmentArm.Trim(),
+                BuildKitArmPurpose(tenantId, studyCode, siteCode, kitNumber));
+
+    internal static string RevealKitArm(
+        IAllocationProtector allocationProtector,
+        ClinicalTenantId tenantId,
+        string studyCode,
+        string siteCode,
+        string kitNumber,
+        string storedTreatmentArm) =>
+        allocationProtector.Reveal(
+            storedTreatmentArm,
+            BuildKitArmPurpose(tenantId, studyCode, siteCode, kitNumber));
+
     public async Task<IpKitScanValidateResponse> ValidateScannedBarcodeAsync(
         GxPCallerContext caller,
         IpKitScanValidateRequest request,

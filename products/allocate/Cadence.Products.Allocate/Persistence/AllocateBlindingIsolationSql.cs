@@ -126,7 +126,8 @@ public static class AllocateBlindingIsolationSql
 
     /// <summary>
     /// Returns PostgreSQL DDL creating insert-only immutability triggers on
-    /// <c>allocate_randomization_allocations</c> and <c>allocate_unblinding_events</c>.
+    /// <c>allocate_randomization_allocations</c>, <c>allocate_unblinding_events</c>,
+    /// and <c>allocate_unblinding_attempts</c>.
     /// </summary>
     public static string EnableImmutabilityTriggersSql()
     {

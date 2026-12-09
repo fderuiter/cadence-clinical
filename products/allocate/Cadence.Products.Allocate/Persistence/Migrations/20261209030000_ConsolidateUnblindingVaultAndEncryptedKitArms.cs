@@ -1,7 +1,5 @@
 using System;
 
-using Cadence.Core.GxP.Persistence;
-
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -10,9 +8,9 @@ namespace Cadence.Products.Allocate.Persistence.Migrations;
 
 /// <summary>
 /// Consolidates emergency unblinding evidence onto <c>randomization_allocations</c>,
-/// adds append-only <c>allocate_unblinding_attempts</c>, widens <c>ip_kit_inventory_items.TreatmentArm</c>
-/// for AES-256-GCM ciphertext storage, and attaches RESTRICTIVE blinding RLS policies and
-/// <c>23000</c> immutability triggers across governed Allocate tables.
+/// aligns <c>allocate_unblinding_attempts</c> with the dedicated unblinding vault schema,
+/// widens <c>ip_kit_inventory_items.TreatmentArm</c> to 2048 chars for AES-256-GCM ciphertext storage,
+/// and attaches RESTRICTIVE blinding RLS policies across governed Allocate tables.
 /// </summary>
 public sealed partial class ConsolidateUnblindingVaultAndEncryptedKitArms : Migration
 {
@@ -27,8 +25,8 @@ public sealed partial class ConsolidateUnblindingVaultAndEncryptedKitArms : Migr
             maxLength: 2048,
             nullable: true,
             oldClrType: typeof(string),
-            oldType: "character varying(255)",
-            oldMaxLength: 255,
+            oldType: "character varying(1024)",
+            oldMaxLength: 1024,
             oldNullable: true);
 
         migrationBuilder.DropForeignKey(
@@ -98,30 +96,47 @@ public sealed partial class ConsolidateUnblindingVaultAndEncryptedKitArms : Migr
             principalColumn: "Id",
             onDelete: ReferentialAction.Restrict);
 
-        migrationBuilder.CreateTable(
-            name: "allocate_unblinding_attempts",
+        migrationBuilder.DropIndex(
+            name: "IX_allocate_unblinding_attempts_tenant_id_study_key_AttemptedAtUtc",
             schema: "allocate",
-            columns: table => new
-            {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                tenant_id = table.Column<Guid>(type: "uuid", nullable: false),
-                StudyCode = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
-                allocation_id = table.Column<Guid>(type: "uuid", nullable: true),
-                ActorId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                Outcome = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                FailureReason = table.Column<string>(type: "character varying(1024)", maxLength: 1024, nullable: false),
-                AttestationTokenHash = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
-                AuditBlockHash = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
-                AttemptedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                CreatedBy = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
-                ReasonForChange = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
-                VersionIndex = table.Column<long>(type: "bigint", nullable: false),
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_allocate_unblinding_attempts", x => x.Id);
-            });
+            table: "allocate_unblinding_attempts");
+
+        migrationBuilder.DropColumn(
+            name: "study_key",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts");
+
+        migrationBuilder.AddColumn<string>(
+            name: "StudyCode",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            type: "character varying(255)",
+            maxLength: 255,
+            nullable: false,
+            defaultValue: string.Empty);
+
+        migrationBuilder.RenameColumn(
+            name: "FailureDetail",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            newName: "FailureReason");
+
+        migrationBuilder.AlterColumn<string>(
+            name: "FailureReason",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            type: "character varying(1024)",
+            maxLength: 1024,
+            nullable: false,
+            oldClrType: typeof(string),
+            oldType: "character varying(512)",
+            oldMaxLength: 512);
+
+        migrationBuilder.RenameColumn(
+            name: "StepUpTokenHash",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            newName: "AttestationTokenHash");
 
         migrationBuilder.CreateIndex(
             name: "IX_allocate_unblinding_attempts_tenant_id_StudyCode_AttemptedAtUtc",
@@ -129,9 +144,7 @@ public sealed partial class ConsolidateUnblindingVaultAndEncryptedKitArms : Migr
             table: "allocate_unblinding_attempts",
             columns: new[] { "tenant_id", "StudyCode", "AttemptedAtUtc" });
 
-        migrationBuilder.Sql(GxPTenantRlsSql.EnableForTenantColumn("allocate", "allocate_unblinding_attempts"));
         migrationBuilder.Sql(AllocateBlindingIsolationSql.EnableBlindingRoleBarrierSql());
-        migrationBuilder.Sql(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("allocate_unblinding_attempts"));
         migrationBuilder.Sql(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("randomization_schemes"));
         migrationBuilder.Sql(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("randomization_list_slots"));
         migrationBuilder.Sql(AllocateBlindingIsolationSql.EnableRestrictiveBlindingRlsPolicy("randomization_allocations"));
@@ -146,9 +159,53 @@ public sealed partial class ConsolidateUnblindingVaultAndEncryptedKitArms : Migr
         migrationBuilder.Sql(AllocateBlindingIsolationSql.DisableRestrictiveBlindingRlsPolicy("randomization_allocations"));
         migrationBuilder.Sql(AllocateBlindingIsolationSql.DisableRestrictiveBlindingRlsPolicy("randomization_list_slots"));
         migrationBuilder.Sql(AllocateBlindingIsolationSql.DisableRestrictiveBlindingRlsPolicy("randomization_schemes"));
-        migrationBuilder.Sql(AllocateBlindingIsolationSql.DisableRestrictiveBlindingRlsPolicy("allocate_unblinding_attempts"));
-        migrationBuilder.Sql(GxPTenantRlsSql.DisableForTenantColumn("allocate", "allocate_unblinding_attempts"));
-        migrationBuilder.DropTable(name: "allocate_unblinding_attempts", schema: "allocate");
+
+        migrationBuilder.DropIndex(
+            name: "IX_allocate_unblinding_attempts_tenant_id_StudyCode_AttemptedAtUtc",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts");
+
+        migrationBuilder.RenameColumn(
+            name: "AttestationTokenHash",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            newName: "StepUpTokenHash");
+
+        migrationBuilder.AlterColumn<string>(
+            name: "FailureReason",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            type: "character varying(512)",
+            maxLength: 512,
+            nullable: false,
+            oldClrType: typeof(string),
+            oldType: "character varying(1024)",
+            oldMaxLength: 1024);
+
+        migrationBuilder.RenameColumn(
+            name: "FailureReason",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            newName: "FailureDetail");
+
+        migrationBuilder.DropColumn(
+            name: "StudyCode",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts");
+
+        migrationBuilder.AddColumn<Guid>(
+            name: "study_key",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            type: "uuid",
+            nullable: false,
+            defaultValue: Guid.Empty);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_allocate_unblinding_attempts_tenant_id_study_key_AttemptedAtUtc",
+            schema: "allocate",
+            table: "allocate_unblinding_attempts",
+            columns: new[] { "tenant_id", "study_key", "AttemptedAtUtc" });
 
         migrationBuilder.DropForeignKey(
             name: "FK_allocate_unblinding_events_randomization_allocations_allocation_id",
@@ -176,8 +233,8 @@ public sealed partial class ConsolidateUnblindingVaultAndEncryptedKitArms : Migr
             name: "TreatmentArm",
             schema: "allocate",
             table: "ip_kit_inventory_items",
-            type: "character varying(255)",
-            maxLength: 255,
+            type: "character varying(1024)",
+            maxLength: 1024,
             nullable: true,
             oldClrType: typeof(string),
             oldType: "character varying(2048)",
