@@ -37,8 +37,13 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
         "allocate_treatment_arms",
         "allocate_randomization_allocations",
         "allocate_unblinding_events",
+        "allocate_unblinding_attempts",
         "allocate_unblinding_notifications",
         "allocate_supply_kits",
+        "randomization_schemes",
+        "randomization_list_slots",
+        "randomization_allocations",
+        "ip_kit_inventory_items",
     ];
 
     private static readonly string[] BlindingProtectedTables =
@@ -46,7 +51,12 @@ public sealed class AllocateBlindingIsolationPostgresTests(ThrowawayPostgresData
         "allocate_treatment_arms",
         "allocate_randomization_allocations",
         "allocate_unblinding_events",
+        "allocate_unblinding_attempts",
         "allocate_unblinding_notifications",
+        "randomization_schemes",
+        "randomization_list_slots",
+        "randomization_allocations",
+        "ip_kit_inventory_items",
     ];
 
     [Fact]

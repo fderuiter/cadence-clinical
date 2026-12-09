@@ -13,6 +13,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Allocate.SupplyCustody;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -169,17 +170,29 @@ internal sealed partial class AllocateSchemeGovernanceService
                     return DomainError.Validation("ALLOCATE.SITE_REQUIRED", "SiteCode is required when scheme requires kit dispensation.");
                 }
 
-                AllocateIpKitItem? kit = await db.IpKitInventoryItems
+                List<AllocateIpKitItem> candidateKits = await db.IpKitInventoryItems
                     .Where(k => k.TenantId == caller.TenantId
                         && k.StudyCode == studyCode
                         && k.SiteCode == siteCode
                         && k.Status == "AVAILABLE"
-                        && k.ExpirationDate > nowOffset
-                        && (k.TreatmentArm == null || k.TreatmentArm == assignedArm))
+                        && k.ExpirationDate > nowOffset)
                     .OrderBy(k => k.ExpirationDate)
                     .ThenBy(k => k.KitNumber)
-                    .FirstOrDefaultAsync(ct)
+                    .ToListAsync(ct)
                     .ConfigureAwait(false);
+
+                AllocateIpKitItem? kit = candidateKits.FirstOrDefault(k =>
+                {
+                    if (string.IsNullOrWhiteSpace(k.TreatmentArm))
+                    {
+                        return true;
+                    }
+
+                    string revealedKitArm = protector.Reveal(
+                        k.TreatmentArm,
+                        AllocateIpKitService.BuildKitArmPurpose(caller.TenantId, studyCode, siteCode, k.KitNumber));
+                    return string.Equals(revealedKitArm, assignedArm, StringComparison.Ordinal);
+                });
 
                 if (kit is null)
                 {
@@ -460,7 +473,7 @@ internal sealed partial class AllocateSchemeGovernanceService
             Version: scheme.Version,
             Method: scheme.Method == AllocateSchemeMethod.PermutedBlock ? "permuted_block" : "minimization",
             Status: scheme.Status.ToString().ToUpperInvariant(),
-            Arms: arms,
+            ArmCount: arms.Count,
             StratificationFactors: factors,
             BlockSizes: blockSizes,
             SlotsPerStratum: scheme.SlotsPerStratum,

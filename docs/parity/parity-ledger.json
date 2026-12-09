@@ -19564,10 +19564,12 @@
       "platform/core/Cadence.Core.GxP/Security/GxPSecurity.cs",
       "products/allocate/Cadence.Products.Allocate/Endpoints/AllocateEndpoints.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateBlindingIsolationSql.cs",
+      "products/allocate/Cadence.Products.Allocate/Persistence/AllocateUnblindingAttemptEntity.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateUnblindingNotificationEntity.cs",
-      "products/allocate/Cadence.Products.Allocate/Randomization/AllocateRandomizationService.cs",
+      "products/allocate/Cadence.Products.Allocate/Randomization/AllocateSchemeGovernanceService.cs",
+      "products/allocate/Cadence.Products.Allocate/SupplyCustody/AllocateIpKitService.cs",
       "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingNotificationDispatcher.cs",
-      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingService.cs",
+      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingVault.cs",
       "products/assure/Cadence.Products.Assure/Endpoints/AssureEndpoints.cs"
     ],
     "test_evidence": [
@@ -19764,7 +19766,7 @@
       "packages/kernel/src/Cadence.Kernel.Persistence/Authorization/KernelAuthorityStore.cs",
       "products/allocate/Cadence.Products.Allocate/Endpoints/AllocateEndpoints.cs",
       "products/allocate/Cadence.Products.Allocate/Persistence/AllocateBlindingIsolationSql.cs",
-      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingService.cs",
+      "products/allocate/Cadence.Products.Allocate/Unblinding/AllocateUnblindingVault.cs",
       "products/beacon/portal/ParticipantPortalAuth.cs",
       "products/beacon/portal/Program.cs"
     ],

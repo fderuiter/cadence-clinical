@@ -29,6 +29,8 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
 
     public DbSet<AllocateUnblindingEvent> UnblindingEvents => Set<AllocateUnblindingEvent>();
 
+    public DbSet<AllocateUnblindingAttempt> UnblindingAttempts => Set<AllocateUnblindingAttempt>();
+
     public DbSet<AllocateUnblindingNotification> UnblindingNotifications => Set<AllocateUnblindingNotification>();
 
     public DbSet<AllocateSupplyKit> SupplyKits => Set<AllocateSupplyKit>();
@@ -103,10 +105,15 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
             entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.StudyCode).HasMaxLength(255).IsRequired();
             entity.Property(e => e.AllocationId).HasColumnName("allocation_id").HasColumnType("uuid").IsRequired();
             entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasColumnType("uuid").HasConversion(ParticipantConverter).IsRequired();
+            entity.Property(e => e.SubjectCode).HasMaxLength(255).IsRequired();
             entity.Property(e => e.SignerDisplayName).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ClinicalJustification).HasMaxLength(1024).IsRequired();
+            entity.Property(e => e.ApprovalsJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.PolicyVersion).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.Decision).HasMaxLength(32).IsRequired();
             entity.Property(e => e.SignatureReceiptId).HasMaxLength(128).IsRequired();
             entity.Property(e => e.SignatureHash).HasMaxLength(128).IsRequired();
             entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
@@ -118,6 +125,24 @@ public sealed partial class AllocateDbContext(DbContextOptions<AllocateDbContext
                 .HasForeignKey(e => e.AllocationId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(e => new { e.TenantId, e.AllocationId, e.UnblindedAtUtc });
+        });
+
+        modelBuilder.Entity<AllocateUnblindingAttempt>(entity =>
+        {
+            entity.ToTable("allocate_unblinding_attempts", AllocateSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyCode).HasMaxLength(255).IsRequired();
+            entity.Property(e => e.AllocationId).HasColumnName("allocation_id").HasColumnType("uuid");
+            entity.Property(e => e.ActorId).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.Outcome).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.FailureReason).HasMaxLength(1024).IsRequired();
+            entity.Property(e => e.AttestationTokenHash).HasMaxLength(128);
+            entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyCode, e.AttemptedAtUtc });
         });
 
         modelBuilder.Entity<AllocateUnblindingNotification>(entity =>

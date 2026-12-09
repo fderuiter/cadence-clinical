@@ -50,6 +50,7 @@ public sealed class AllocateSchemeGovernanceTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.Version.Should().Be(1);
         result.Value.Status.Should().Be("DRAFT");
+        result.Value.ArmCount.Should().Be(2);
         result.Value.ListSize.Should().Be(32); // 4 strata * 8 slots
 
         List<string> strata = await db.ListSlots.AsNoTracking()

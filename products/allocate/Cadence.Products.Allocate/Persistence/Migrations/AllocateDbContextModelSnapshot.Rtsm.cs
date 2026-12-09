@@ -102,7 +102,7 @@ internal sealed partial class AllocateDbContextModelSnapshot
             b.Property<string>("SiteCode").IsRequired().HasMaxLength(255).HasColumnType("character varying(255)");
             b.Property<string>("Status").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
             b.Property<string>("StudyCode").IsRequired().HasMaxLength(255).HasColumnType("character varying(255)");
-            b.Property<string>("TreatmentArm").HasMaxLength(255).HasColumnType("character varying(255)");
+            b.Property<string>("TreatmentArm").HasMaxLength(2048).HasColumnType("character varying(2048)");
             b.HasIndex("AssignedRandomizationId").IsUnique().HasFilter("\"AssignedRandomizationId\" IS NOT NULL");
             b.HasIndex("TenantId", "StudyCode", "SiteCode", "KitNumber").IsUnique();
             b.ToTable("ip_kit_inventory_items", "allocate");
