@@ -76,7 +76,8 @@ In feature PRs, edit only the JSON ledgers (`docs/parity/parity-ledger.json`,
 and validate rendering with `node scripts/generate-parity-views.mjs --dry-run`.
 Derived markdown views (`docs/parity/README.md`, `docs/parity/protection-ledger.md`,
 and `docs/parity/01..03-*-parity-rtm.md`) are regenerated automatically post-merge
-on `main` by `.github/workflows/sync-parity-views.yml`. To regenerate or verify
+when `.github/workflows/sync-parity-views.yml` opens or updates the rolling sync PR
+targeting `main`. To regenerate or verify
 on-disk markdown views manually, run `node scripts/generate-parity-views.mjs` or
 `node scripts/generate-parity-views.mjs --check`.
 
