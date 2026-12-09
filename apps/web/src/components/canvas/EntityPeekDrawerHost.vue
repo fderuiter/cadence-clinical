@@ -1,63 +1,69 @@
 <template>
   <ClinicalDrawer
-    :open="state.open"
     :model-value="state.open"
-    :docked="effectiveDocked"
-    :desktop-mode="effectiveDocked ? 'docked' : 'modal'"
-    mobile-bottom-sheet
-    overlay-class="entity-peek-drawer-overlay"
     :title="drawerTitle"
+    :subtitle="drawerSubtitle"
+    width="480px"
+    :docked="effectiveDocked"
+    :overlay-class="'entity-peek-drawer-overlay'"
+    :panel-class="'entity-peek-drawer-panel'"
+    :close-on-backdrop="true"
+    :close-on-escape="true"
+    :restore-focus="restoreFocusTarget"
+    fallback-focus="#btn-open-palette"
     @close="closePeek"
     @update:model-value="(val) => !val && closePeek()"
   >
+    <template #header="{ close, titleId }">
+      <PeekDrawerHeader
+        :title-id="titleId"
+        :title="drawerTitle"
+        :subtitle="drawerSubtitle"
+        :docked="Boolean(state.docked)"
+        :opened-over-modal="Boolean(state.openedOverModal)"
+        :history-count="state.history.length"
+        @toggle-docked="toggleDocked"
+        @close="close"
+        @step-back="stepBack"
+      />
+    </template>
+
     <div
       v-if="resolved"
       class="entity-peek-host"
       data-testid="entity-peek-drawer"
     >
-      <div class="entity-peek-host__toolbar">
-        <button
-          v-if="state.history.length > 0"
-          type="button"
-          class="entity-peek-host__btn"
-          @click="stepBack"
-        >
-          <ArrowLeft
-            :size="16"
-            :stroke-width="1.75"
-            aria-hidden="true"
-            focusable="false"
-          />
-          <span>Previous ({{ state.history.length }})</span>
-        </button>
-        <button
-          v-if="!state.openedOverModal"
-          type="button"
-          class="entity-peek-host__btn"
-          :aria-pressed="state.docked"
-          @click="toggleDocked"
-        >
-          <PanelRight
-            :size="16"
-            :stroke-width="1.75"
-            aria-hidden="true"
-            focusable="false"
-          />
-          <span>{{ state.docked ? "Undock panel" : "Dock on desktop" }}</span>
-        </button>
-      </div>
-      <dl class="entity-peek-host__meta">
-        <div>
-          <dt>Kernel NodeRef</dt>
-          <dd class="entity-peek-host__mono">{{ resolved.nodeRef }}</dd>
-        </div>
-        <div v-if="preservedScopeLabel">
-          <dt>Preserved scope</dt>
-          <dd class="entity-peek-host__mono">{{ preservedScopeLabel }}</dd>
-        </div>
-      </dl>
-      <p class="entity-peek-host__summary">{{ resolved.summary }}</p>
-      <div v-if="resolved.fullViewLocation" class="entity-peek-host__actions">
+      <PeekDrawerStatePanel
+        v-if="panelStateMode"
+        :mode="panelStateMode"
+        :preserved-scope-label="preservedScopeLabel"
+        :error-message="errorMessage"
+        @retry="onRetry"
+      />
+      <SubjectPeekPresenter
+        v-else-if="payload?.category === 'subject'"
+        :data="payload.data"
+        @inspect-entity="onInspectNestedEntity"
+      />
+      <SitePeekPresenter
+        v-else-if="payload?.category === 'site'"
+        :data="payload.data"
+      />
+      <ProtocolPeekPresenter
+        v-else-if="payload?.category === 'protocol'"
+        :data="payload.data"
+        @inspect-entity="onInspectNestedEntity"
+      />
+      <GenericPeekPresenter
+        v-else
+        :data="resolvedGenericData"
+        :preserved-scope-label="preservedScopeLabel"
+        :summary="resolved.summary"
+      />
+    </div>
+
+    <template v-if="resolved?.fullViewLocation && accessState === 'ok'" #footer>
+      <div class="entity-peek-footer">
         <router-link
           v-if="resolved.contextLinkLabel"
           v-slot="{ href, navigate }"
@@ -69,33 +75,24 @@
             :data-testid="
               resolved.contextLinkTestId || 'entity-peek-context-link'
             "
-            class="entity-peek-host__btn entity-peek-host__link"
+            class="entity-peek-footer__cta"
             @click="onFollowContextLink($event, navigate)"
           >
-            <ExternalLink
-              :size="16"
-              :stroke-width="1.75"
-              aria-hidden="true"
-              focusable="false"
-            />
-            <span>{{ resolved.contextLinkLabel }}</span>
+            {{ resolved.contextLinkLabel }}
           </a>
         </router-link>
         <button
+          v-else
           type="button"
-          class="entity-peek-host__btn"
+          class="entity-peek-footer__cta"
+          data-testid="entity-peek-full-view-btn"
           @click="openFullView"
         >
-          <ExternalLink
-            :size="16"
-            :stroke-width="1.75"
-            aria-hidden="true"
-            focusable="false"
-          />
-          <span>Open full view</span>
+          Open full view
         </button>
+        <p class="entity-peek-footer__hint">Esc to close and return focus</p>
       </div>
-    </div>
+    </template>
   </ClinicalDrawer>
 </template>
 
@@ -103,13 +100,31 @@
 import { computed } from "vue";
 import { getActivePinia } from "pinia";
 import { useRoute, useRouter } from "vue-router";
-import { ArrowLeft, ExternalLink, PanelRight } from "lucide-vue-next";
 import { ClinicalDrawer } from "ui";
 import { resolveEntityPeek } from "../../canvas/entityPeekResolver";
+import {
+  closeGovernanceDrawers,
+  deriveHydratedScope,
+  derivePeekDrawerSubtitle,
+  derivePeekDrawerTitle,
+  formatPreservedScopeLabel,
+  resolvePeekRestoreFocus,
+} from "../../canvas/peek/peekHostHelpers";
 import { resolveWorkspaceNavigationScope } from "../../canvas/paletteScope";
 import { useActiveStudyScope } from "../../composables/useActiveStudyScope";
-import { useEntityPeekDrawer } from "../../composables/useEntityPeekDrawer";
+import {
+  getEntityPeekTriggerEl,
+  useEntityPeekDrawer,
+} from "../../composables/useEntityPeekDrawer";
+import { useEntityPeekQuery } from "../../composables/useEntityPeekQuery";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
+import GenericPeekPresenter from "./peek/GenericPeekPresenter.vue";
+import PeekDrawerHeader from "./peek/PeekDrawerHeader.vue";
+import PeekDrawerStatePanel from "./peek/PeekDrawerStatePanel.vue";
+import ProtocolPeekPresenter from "./peek/ProtocolPeekPresenter.vue";
+import SitePeekPresenter from "./peek/SitePeekPresenter.vue";
+import SubjectPeekPresenter from "./peek/SubjectPeekPresenter.vue";
+import "./peek/peekPresenter.css";
 
 const route = useRoute();
 const router = useRouter();
@@ -118,11 +133,12 @@ const activeCanvasStore = computed(() => {
   const pinia = getActivePinia();
   return pinia ? useStudyCanvasStore(pinia) : null;
 });
-const { state, closePeek, stepBack, toggleDocked } = useEntityPeekDrawer();
+const { state, openPeek, closePeek, stepBack, toggleDocked } =
+  useEntityPeekDrawer();
+
 const effectiveDocked = computed(
   () => Boolean(state.docked) && !state.openedOverModal
 );
-
 const workspaceScope = computed(() =>
   resolveWorkspaceNavigationScope(
     route,
@@ -131,59 +147,142 @@ const workspaceScope = computed(() =>
     activeStudyCode.value
   )
 );
+const effectiveStudyCode = computed(
+  () => state.current?.studyCode || workspaceScope.value.studyCode || ""
+);
+const currentNodeRef = computed(() => state.current?.nodeRef || "");
+const currentFallbackLabel = computed(() => state.current?.label || "");
 
-const resolved = computed(() =>
-  state.current?.nodeRef
+const baseResolved = computed(() =>
+  currentNodeRef.value
     ? resolveEntityPeek(
-        state.current.nodeRef,
+        currentNodeRef.value,
         (route?.query || {}) as Record<string, unknown>,
         {
-          studyCode: workspaceScope.value.studyCode,
+          studyCode: effectiveStudyCode.value,
           workspaceScope: workspaceScope.value,
         }
       )
     : null
 );
-const drawerTitle = computed(
-  () => state.current?.label || resolved.value?.title || "Record Inspector"
+const entityCategory = computed(
+  () => baseResolved.value?.entityCategory ?? "generic"
 );
-const preservedScopeLabel = computed(() => {
-  const q = (route?.query || {}) as Record<string, unknown>;
-  const scope = workspaceScope.value;
-  return [
-    scope.studyCode || q.studyId || q.study_id || q.study,
-    scope.siteId || q.siteId || q.site_id || q.site,
-    scope.subjectCode ||
-      scope.participantRef ||
-      q.subjectId ||
-      q.subject_id ||
-      q.subject ||
-      q.participant ||
-      q.participantId,
-    q.visitId || q.visit_id,
-  ]
-    .filter(Boolean)
-    .join(" | ");
+const kindLabel = computed(
+  () => baseResolved.value?.kindLabel ?? "Clinical record"
+);
+const queryEnabled = computed(() =>
+  Boolean(state.open && currentNodeRef.value)
+);
+
+const {
+  data: payload,
+  isPending,
+  isError,
+  error,
+  refetch,
+} = useEntityPeekQuery({
+  nodeRef: currentNodeRef,
+  category: entityCategory,
+  studyCode: effectiveStudyCode,
+  fallbackLabel: currentFallbackLabel,
+  kindLabel,
+  enabled: queryEnabled,
 });
+
+const accessState = computed(() => payload.value?.data.accessState ?? "ok");
+const panelStateMode = computed<
+  "loading" | "error" | "masked" | "unauthorized" | null
+>(() => {
+  if (isPending.value) return "loading";
+  if (isError.value) return "error";
+  if (accessState.value === "masked" || accessState.value === "unauthorized") {
+    return accessState.value;
+  }
+  return null;
+});
+
+const resolved = computed(() => {
+  if (!currentNodeRef.value) return null;
+  const hydrated = deriveHydratedScope(
+    payload.value,
+    effectiveStudyCode.value,
+    workspaceScope.value.siteId || ""
+  );
+  return resolveEntityPeek(
+    currentNodeRef.value,
+    (route?.query || {}) as Record<string, unknown>,
+    {
+      studyCode: hydrated.studyCode,
+      siteCode: hydrated.siteCode,
+      workspaceScope: workspaceScope.value,
+    }
+  );
+});
+
+const resolvedGenericData = computed(() => {
+  if (payload.value?.category === "generic") return payload.value.data;
+  return {
+    accessState: "ok" as const,
+    title: resolved.value?.title || "Record Inspector",
+    kindLabel: resolved.value?.kindLabel || "Clinical record",
+    statusLabel: "",
+    studyCode: effectiveStudyCode.value,
+    siteCode: "",
+  };
+});
+
+const drawerTitle = computed(() =>
+  derivePeekDrawerTitle(
+    payload.value,
+    state.current?.label,
+    resolved.value?.title,
+    resolved.value?.kindLabel
+  )
+);
+
+const drawerSubtitle = computed(() =>
+  derivePeekDrawerSubtitle(payload.value, resolved.value?.kindLabel)
+);
+
+const errorMessage = computed(() =>
+  error.value instanceof Error && error.value.message
+    ? error.value.message
+    : "The clinical service did not respond. Retry to reload this record."
+);
+
+const preservedScopeLabel = computed(() =>
+  formatPreservedScopeLabel(
+    workspaceScope.value,
+    (route?.query || {}) as Record<string, unknown>
+  )
+);
+
+const restoreFocusTarget = () =>
+  resolvePeekRestoreFocus(getEntityPeekTriggerEl());
+const onRetry = () => {
+  void refetch();
+};
+const onInspectNestedEntity = (next: {
+  nodeRef: string;
+  label?: string;
+  studyCode?: string;
+}) => openPeek(next);
+
 function onFollowContextLink(
   event: MouseEvent,
   navigate: (e?: MouseEvent) => Promise<unknown>
 ) {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("cadence:close-governance-drawers"));
-  }
+  closeGovernanceDrawers();
   void navigate(event);
   closePeek();
 }
 
 function openFullView() {
-  if (resolved.value?.fullViewLocation) {
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("cadence:close-governance-drawers"));
-    }
-    router.push(resolved.value.fullViewLocation);
-    closePeek();
-  }
+  if (!resolved.value?.fullViewLocation) return;
+  closeGovernanceDrawers();
+  router.push(resolved.value.fullViewLocation);
+  closePeek();
 }
 </script>
 
@@ -191,59 +290,7 @@ function openFullView() {
 :deep(.entity-peek-drawer-overlay) {
   z-index: 10005; /* deid-ignore: CSS stacking z-index, not a postal code */
 }
-
-.entity-peek-host {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  font-family: var(--font-sans);
-  color: var(--color-text);
-}
-.entity-peek-host__toolbar,
-.entity-peek-host__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.entity-peek-host__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  padding: 0.375rem 0.75rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--border-control, var(--color-border));
-  background: var(--color-surface);
-  color: var(--color-text);
-  text-decoration: none;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-.entity-peek-host__link {
-  border-color: var(--color-primary, var(--accent));
-  color: var(--color-primary, var(--accent));
-}
-.entity-peek-host__meta {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.entity-peek-host__meta dt {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-.entity-peek-host__meta dd {
-  margin: 0;
-}
-.entity-peek-host__mono {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-}
-.entity-peek-host__summary {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.5;
+:deep(.entity-peek-drawer-panel) {
+  box-shadow: var(--shadow-drawer-right, var(--shadow-drawer-left));
 }
 </style>

@@ -113,12 +113,21 @@ async function handleGo(target: PaletteTarget) {
       document.querySelector<HTMLElement>("main, [role='main']");
     fallback?.focus?.();
   }
+  const triggerEl =
+    typeof document !== "undefined"
+      ? ((document.getElementById("btn-open-palette") as HTMLElement | null) ??
+        (document.activeElement instanceof HTMLElement &&
+        document.activeElement !== document.body
+          ? document.activeElement
+          : null))
+      : null;
   await executePaletteTarget(target, {
     router,
     currentRouteName: route?.name,
     currentQuery: route?.query,
     activeStudyCode: priorStudyCode,
     workspaceScope: priorScope,
+    triggerEl,
     onAction: handleAction,
     onFocusInspector: (nodeRef) =>
       canvasStore.requestInspectorFocus({

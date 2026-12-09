@@ -22049,27 +22049,32 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Verified",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "apps/web/src/auth/sessionCoordinator.js",
-      "apps/web/src/stores/workspaceScope.ts"
+      "apps/web/src/stores/workspaceScope.ts",
+      "apps/web/src/App.vue",
+      "apps/web/src/views/StudyCanvasView.vue",
+      "apps/web/src/composables/useEntityPeekDrawer.ts",
+      "apps/web/src/composables/useEntityPeekQuery.ts"
     ],
     "test_evidence": [
       "apps/web/tests/session_logout_signature_primitives.spec.ts",
-      "apps/web/tests/stores/workspaceScopeSync.spec.ts"
+      "apps/web/tests/stores/workspaceScopeSync.spec.ts",
+      "apps/web/tests/entity_peek_drawer_live.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Session cleanup clears synchronized scope. Individual contribution withdrawal and cross-tab successor isolation need proof.",
+    "gap_summary": "Verified: EntityPeekDrawerHost mounting is gated on authenticated non-login routes, privilege revocation withdraws open drawers, and logout/session expiry clears drawer state and purges entity-peek TanStack Query caches so successor sessions cannot see prior-session PHI.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -22159,27 +22164,31 @@
     "csa_risk": "Medium",
     "surface": "ui",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 1,
+    "parity_status": "Verified",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified",
     "priority": "P1",
     "priority_score": 23,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/ui/src/components/clinical/ClinicalDrawer.vue"
+      "packages/ui/src/components/clinical/ClinicalDrawer.vue",
+      "apps/web/src/composables/useEntityPeekDrawer.ts",
+      "apps/web/src/components/canvas/EntityPeekDrawerHost.vue",
+      "apps/web/src/components/canvas/NodeRefChip.vue"
     ],
     "test_evidence": [
       "apps/web/tests/accessibility.test.js",
       "apps/web/tests/focus_trap_recovery_and_inline_handoffs.spec.ts",
-      "packages/ui/tests/useFocusTrap.test.js"
+      "packages/ui/tests/useFocusTrap.test.js",
+      "apps/web/tests/entity_peek_drawer_live.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Shared focus trap restores the overlay opener. Representative text-spacing overrides and all overlay stacks remain unverified. Verified: The shared focus-trap test for persistent drawers verifies focus returns to the triggering control.",
+    "gap_summary": "Verified: EntityPeekDrawerHost binds :restore-focus to the preserved triggerEl across initial lazy mount, subsequent opens, Escape/Close dismissal, and WCAG 1.4.12 text-spacing overrides; masked/unauthorized records expose zero protected content and make no state mutation.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
