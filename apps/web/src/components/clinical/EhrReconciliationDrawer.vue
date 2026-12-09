@@ -889,6 +889,7 @@ import {
   Zap,
 } from "lucide-vue-next";
 import { interopService } from "../../api/interop";
+import { useUnsavedNavigationGuard } from "../../composables/useUnsavedNavigationGuard";
 import SkeletonLoader from "../common/SkeletonLoader.vue";
 
 export type EhrCandidate = NonNullable<
@@ -1130,7 +1131,38 @@ onMounted(() => {
   }
 });
 
-function closeDrawer() {
+const isDrawerDirty = computed(
+  () =>
+    props.isOpen &&
+    (selectedCandidateIds.value.length > 0 ||
+      rejectReasonInput.value.trim().length > 0 ||
+      batchRejectReasonInput.value.trim().length > 0 ||
+      queryExplanationInput.value.trim().length > 0)
+);
+
+const { confirmDrawerClose } = useUnsavedNavigationGuard({
+  contextLabel: "EHR reconciliation drawer",
+  isDirty: isDrawerDirty,
+  guardNavigation: () => props.isOpen,
+  dialogCopy: {
+    title: "Unsaved EHR Reconciliation Changes",
+    message:
+      "You have unselected or unsaved EHR reconciliation decisions in this drawer. Leave without saving?",
+    confirmLabel: "Discard and close",
+    cancelLabel: "Stay in drawer",
+  },
+  onConfirmedDiscard: () => {
+    clearSelection();
+    rejectReasonInput.value = "";
+    batchRejectReasonInput.value = "";
+    queryExplanationInput.value = "";
+  },
+});
+
+async function closeDrawer() {
+  if (isSubmitting.value) return;
+  const allowClose = await confirmDrawerClose();
+  if (!allowClose) return;
   emit("close");
 }
 

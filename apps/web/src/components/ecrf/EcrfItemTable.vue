@@ -695,6 +695,16 @@
       </div>
     </div>
 
+    <ClinicalSaveIndicator
+      v-if="uncertainIndicatorState"
+      data-testid="ecrf-save-uncertain-strip"
+      class="ecrf-uncertain-indicator"
+      :state="uncertainIndicatorState"
+      :reconciling="formState.reconciling"
+      @verify="formState.reconcilePendingSave()"
+      @retry="formState.retryPendingSave()"
+    />
+
     <div v-if="!formState.locked" class="ecrf-form-row ecrf-form-row--save">
       <label for="ecrf-save-reason">Reason for change</label>
       <div class="ecrf-reason-input-group">
@@ -755,7 +765,7 @@
   </form>
 
   <div
-    v-if="formState.outcome"
+    v-if="formState.outcome && formState.outcome.kind !== 'uncertain'"
     data-testid="ecrf-form-outcome"
     :class="[
       'ecrf-form-outcome',
@@ -809,6 +819,8 @@ import {
 } from "vue";
 import { AlertCircle, AlertTriangle } from "lucide-vue-next";
 import { ClinicalAnchorLink, ClinicalDataTable, handoffFocus } from "ui";
+import { ClinicalSaveIndicator } from "ui/clinical";
+import type { EcrfState } from "ui/workflows";
 import type { RouteLocationRaw } from "vue-router";
 import { isUnrecordedValue, MISSING_REASONS } from "../../api/observationValue";
 import type { EcrfFormItem } from "../../api/ecrfFormsApi";
@@ -883,6 +895,24 @@ const itemColumns = [
 ];
 
 const reason = ref("");
+const uncertainIndicatorState = computed<EcrfState<unknown> | null>(() => {
+  if (props.formState.outcome?.kind !== "uncertain") return null;
+  const current = props.formState.form;
+  return {
+    status: "uncertain",
+    draft: props.formState.entries,
+    base: {
+      values: {},
+      revision: {
+        version: String(current?.version ?? "0"),
+        recordedAt: "",
+      },
+    },
+    message: props.formState.outcome.message,
+    attemptedAt: props.formState.outcome.attemptedAt,
+    timezone: props.formState.outcome.timezone,
+  };
+});
 const raising = ref<RaisingQueryTarget | null>(null);
 const raiseText = ref("");
 const raiseReason = ref("");

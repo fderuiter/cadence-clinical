@@ -21237,27 +21237,36 @@
     "csa_risk": "Medium",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P1",
     "priority_score": 23,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "apps/web/src/components/shell/AppShellHeader.vue",
-      "apps/web/src/stores/workspaceScope.ts"
+      "apps/web/src/stores/workspaceScope.ts",
+      "apps/web/src/components/clinical/StudySubjectsBar.vue",
+      "apps/web/src/composables/useEcrfForm.ts"
     ],
     "test_evidence": [
       "apps/web/tests/clinical_context_bar_route_scope.spec.ts",
-      "apps/web/tests/stores/workspaceScopeSync.spec.ts"
+      "apps/web/tests/stores/workspaceScopeSync.spec.ts",
+      "apps/web/tests/stores/workspaceScopeAtomic.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Scoped navigation carries tasks and context. Compatible task windows and out-of-group launch refusal need evidence.",
+    "adr_refs": [
+      "ADR-2651",
+      "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
+    ],
+    "amb_refs": [
+      "WORK-ADR-701",
+      "WORK-AMB-701"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -21299,26 +21308,37 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "apps/web/src/composables/useEcrfForm.ts",
-      "apps/web/src/composables/useUnsavedNavigationGuard.ts"
+      "apps/web/src/composables/useUnsavedNavigationGuard.ts",
+      "apps/web/src/components/AppShell.vue",
+      "apps/web/src/views/EcrfView.vue",
+      "apps/web/src/views/DocumentManagerView.vue",
+      "apps/web/src/views/TicketsView.vue",
+      "apps/web/src/views/KnowledgeView.vue",
+      "apps/web/src/components/clinical/EhrReconciliationDrawer.vue",
+      "apps/web/src/components/clinical/ip-reconciliation/useIpKitReconciliation.ts",
+      "apps/web/src/components/clinical/UsdmConceptStagingDrawer.vue"
     ],
     "test_evidence": [
-      "apps/web/tests/ecrf_drafts_navigation.spec.js"
+      "apps/web/tests/ecrf_drafts_navigation.spec.js",
+      "apps/web/tests/unsaved_navigation_guard_branch.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-2671",
+      "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
+    ],
     "amb_refs": [],
-    "gap_summary": "Dirty navigation confirmation and draft retention exist. Branch-wide detection and exactly-once closure need evidence.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -21497,26 +21517,35 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "packages/ui/src/workflows/ecrf-editing.ts",
+      "packages/ui/src/clinical/ClinicalSaveIndicator.vue",
       "apps/web/src/composables/useEcrfForm.ts",
-      "packages/ui/src/clinical/ClinicalSaveIndicator.vue"
+      "apps/web/src/components/ecrf/EcrfItemTable.vue"
     ],
     "test_evidence": [
-      "apps/web/tests/ecrf_drafts_navigation.spec.js"
+      "packages/ui/tests/clinical-workflows.test.ts",
+      "packages/ui/tests/clinical-primitives.test.ts",
+      "apps/web/tests/ecrf_drafts_navigation.spec.js",
+      "apps/web/tests/ecrf_uncertain_write_reconcile.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Form drafts and save feedback exist. Lost acknowledgement remains unreconciled against authoritative status on reconnect.",
+    "adr_refs": [
+      "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
+    ],
+    "amb_refs": [
+      "WORK-AMB-701"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
