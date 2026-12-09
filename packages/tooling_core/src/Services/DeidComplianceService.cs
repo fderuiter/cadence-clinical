@@ -59,6 +59,17 @@ public static partial class DeidComplianceService
         "opensource.org", "creativecommons.org", "mozilla.org", "npmjs.org", "nuget.org",
     ];
 
+    // Public references in the byte-pinned standards export cannot carry inline allowlist comments.
+    private static readonly HashSet<string> CleanRoomStandardReferences = new(StringComparer.Ordinal)
+    {
+        "https://docs.arc42.org", // deid-ignore: public standards reference.
+        "https://eur-lex.europa.eu/eli/reg/2016/679/oj", // deid-ignore: public standards reference.
+        "https://www.hhs.gov/hipaa/for-professionals/security/index.html", // deid-ignore: public standards reference.
+        "https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services", // deid-ignore: public standards reference.
+        "https://health.ec.europa.eu/medicinal-products/eudralex/eudralex-volume-4_en", // deid-ignore: public standards reference.
+        "https://www.dicomstandard.org/current", // deid-ignore: public standards reference.
+    };
+
     private static readonly HashSet<string> AllowedZipValues = new(StringComparer.Ordinal)
     {
         "12345", "65537", "65536", "65535", "86400", "30000", "27001", "29463", "10000", "00000", "32601", "32700",
@@ -332,6 +343,8 @@ public static partial class DeidComplianceService
         {
             DetectorCategory.Urls =>
                 AllowedUrlFragments.Any(f => val.Contains(f, StringComparison.Ordinal)) ||
+                (path == "docs/clean-room-baseline/00-governance/standards-baseline.md" &&
+                    CleanRoomStandardReferences.Contains(val)) ||
                 line.Contains("brand_domain", StringComparison.Ordinal),
             DetectorCategory.Email =>
                 !val.Contains('@', StringComparison.Ordinal) || IsApprovedSyntheticEmail(val),

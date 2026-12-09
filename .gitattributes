@@ -12,6 +12,9 @@
 packages/kernel/src/Cadence.Standards/Seed/*.json -text
 packages/kernel/src/Cadence.Standards/Blocks/*.json -text
 
+# Preserve the exact bytes of the checksum-verified clean-room export.
+docs/clean-room-baseline/** -text whitespace=-blank-at-eol,-blank-at-eof
+
 # Machine-generated artifacts (collapse in GitHub PR diffs and exclude from Linguist language stats)
 pnpm-lock.yaml linguist-generated=true
 docs/openapi/*.json linguist-generated=true
