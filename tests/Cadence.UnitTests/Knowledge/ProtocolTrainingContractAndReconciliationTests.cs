@@ -359,6 +359,51 @@ public sealed class ProtocolTrainingContractAndReconciliationTests
         (await db.OrgAuditLogs.CountAsync(Ct)).Should().Be(auditCountAfterPass1);
     }
 
+    [Fact]
+    public async Task RegisterTrainingQualification_WithNonPositiveProtocolVersion_RecordsGeneralTrainingAndDoesNotCoerceToVersionOne()
+    {
+        var clock = new FakeClock(T0);
+        await using var kernel = await LiveKernelTrustHarness.CreateAsync(clock, Ct);
+        var trustClient = CreateHttpTrustClient(kernel.HttpClient, clock);
+
+        var registration = await trustClient.RegisterTrainingQualificationAsync(
+            kernel.Tenant,
+            TenantCode,
+            StudyCode,
+            protocolVersionNumber: 0,
+            qualificationCode: "gcp_general",
+            holderId: CrcUserId,
+            title: "General GCP Certificate",
+            sha256Hex: new string('a', 64),
+            sizeBytes: 512,
+            etmfDocumentId: "DOC-050204-GCP-1",
+            completedAt: T0,
+            reasonForChange: "Completed non-protocol GCP training",
+            idempotencyKey: "general-gcp-001",
+            Ct);
+
+        registration.QualificationRef.Should().StartWith("qualification:");
+        var stored = kernel.Qualifications.Values.Should().ContainSingle().Subject;
+        stored.Kind.Should().Be(QualificationKind.Training);
+        stored.ProtocolVersionId.Should().BeNull();
+        stored.Code.Should().Be("gcp_general");
+
+        Func<Task> invalidProtocolCall = () => trustClient.RecordProtocolTrainingQualificationAsync(
+            kernel.Tenant,
+            TenantCode,
+            StudyCode,
+            protocolVersionNumber: 0,
+            qualificationCode: "protocol_training",
+            holderId: CrcUserId,
+            evidenceArtifactVersionRef: registration.ArtifactVersionRef,
+            validFrom: T0,
+            reasonForChange: "Invalid protocol version number",
+            idempotencyKey: "invalid-pv-001",
+            Ct);
+
+        await invalidProtocolCall.Should().ThrowAsync<ArgumentOutOfRangeException>();
+    }
+
     private static async Task AssertAllSixCaptureCapabilitiesAsync(
         LiveKernelTrustHarness kernel,
         ProtocolVersionId versionId,

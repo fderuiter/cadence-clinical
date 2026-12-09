@@ -58,6 +58,35 @@ public sealed record KernelRecordQualificationContract(
             ValidTo: validTo,
             QualificationId: qualificationId);
     }
+
+    /// <summary>
+    /// Constructs a strongly typed non-protocol <see cref="QualificationKind.Training"/> wire request
+    /// with no protocol version selectors so Core persists it with <c>protocol_version_id = null</c>.
+    /// </summary>
+    public static KernelRecordQualificationContract ForGeneralTraining(
+        string holderId,
+        string evidenceRef,
+        DateTimeOffset validFrom,
+        string code = "training",
+        string holderKind = "Person",
+        DateTimeOffset? validTo = null,
+        QualificationId? qualificationId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(holderId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(evidenceRef);
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        ArgumentException.ThrowIfNullOrWhiteSpace(holderKind);
+
+        return new KernelRecordQualificationContract(
+            HolderId: holderId.Trim(),
+            HolderKind: holderKind.Trim(),
+            Kind: nameof(QualificationKind.Training),
+            Code: code.Trim(),
+            EvidenceRef: evidenceRef.Trim(),
+            ValidFrom: validFrom,
+            ValidTo: validTo,
+            QualificationId: qualificationId);
+    }
 }
 
 /// <summary>

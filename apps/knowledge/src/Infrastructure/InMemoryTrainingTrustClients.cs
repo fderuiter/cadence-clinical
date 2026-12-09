@@ -84,15 +84,24 @@ public sealed class InMemoryKnowledgeKernelTrustClient : IKnowledgeKernelTrustCl
     {
         Guid artifactVersionId = DeriveGuid($"artifact:{tenantId}:{idempotencyKey}");
         string artifactVersionRef = $"artifact_version:{artifactVersionId:D}";
-        string qualificationRef = RecordProtocolTrainingQualificationCore(
-            tenantId,
-            studyCode,
-            protocolVersionNumber > 0 ? protocolVersionNumber : 1,
-            qualificationCode,
-            holderId,
-            artifactVersionRef,
-            completedAt,
-            $"{idempotencyKey}:qualification");
+        bool isProtocolTraining = !string.IsNullOrWhiteSpace(studyCode) && protocolVersionNumber > 0;
+        string qualificationRef = isProtocolTraining
+            ? RecordProtocolTrainingQualificationCore(
+                tenantId,
+                studyCode.Trim(),
+                protocolVersionNumber,
+                qualificationCode,
+                holderId,
+                artifactVersionRef,
+                completedAt,
+                $"{idempotencyKey}:qualification")
+            : RecordGeneralTrainingQualificationCore(
+                tenantId,
+                qualificationCode,
+                holderId,
+                artifactVersionRef,
+                completedAt,
+                $"{idempotencyKey}:qualification");
         var registration = new KnowledgeQualificationRegistration(artifactVersionRef, qualificationRef);
         _qualifications.Add((tenantId, studyCode, holderId, qualificationCode, registration));
         return Task.FromResult(registration);
@@ -174,6 +183,9 @@ public sealed class InMemoryKnowledgeKernelTrustClient : IKnowledgeKernelTrustCl
         DateTimeOffset validFrom,
         string idempotencyKey)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(studyCode);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(protocolVersionNumber);
+
         var qualId = QualificationId.FromGuid(DeriveGuid($"qual:{tenantId}:{idempotencyKey}"));
         var pvId = ProtocolVersionId.FromGuid(DeriveGuid($"pv:{tenantId}:{studyCode}:{protocolVersionNumber}"));
         var evId = NodeRef.TryParse(evidenceArtifactVersionRef, out var evNode)
@@ -189,9 +201,46 @@ public sealed class InMemoryKnowledgeKernelTrustClient : IKnowledgeKernelTrustCl
             Code: string.IsNullOrWhiteSpace(qualificationCode) ? "protocol_training" : qualificationCode.Trim(),
             ProtocolVersionRef: NodeRef.For(pvId).ToString(),
             ProtocolVersionId: pvId,
-            ProtocolVersionNumber: protocolVersionNumber > 0 ? protocolVersionNumber : 1,
+            ProtocolVersionNumber: protocolVersionNumber,
             StudyId: null,
             StudyCode: studyCode,
+            EvidenceArtifactRef: null,
+            EvidenceArtifactVersionRef: evidenceArtifactVersionRef,
+            EvidenceArtifactVersionId: evId,
+            RecordedBy: TrustOperators.KnowledgeTrainingOperator.ToString(),
+            InEffect: true,
+            ValidFrom: validFrom,
+            ValidTo: null,
+            Revoked: false,
+            Periods: [new KernelBitemporalPeriodContract(validFrom, null, validFrom, null)]);
+        return qualRef;
+    }
+
+    private string RecordGeneralTrainingQualificationCore(
+        TenantId tenantId,
+        string qualificationCode,
+        string holderId,
+        string evidenceArtifactVersionRef,
+        DateTimeOffset validFrom,
+        string idempotencyKey)
+    {
+        var qualId = QualificationId.FromGuid(DeriveGuid($"qual:{tenantId}:{idempotencyKey}"));
+        var evId = NodeRef.TryParse(evidenceArtifactVersionRef, out var evNode)
+            ? ArtifactVersionId.FromGuid(evNode.Id)
+            : ArtifactVersionId.FromGuid(DeriveGuid(evidenceArtifactVersionRef));
+        string qualRef = $"qualification:{qualId.Value:D}";
+        _qualificationRecords[qualId] = new KernelQualificationContract(
+            Ref: qualRef,
+            QualificationId: qualId,
+            HolderKind: "Person",
+            HolderId: holderId,
+            Kind: nameof(QualificationKind.Training),
+            Code: string.IsNullOrWhiteSpace(qualificationCode) ? "training" : qualificationCode.Trim(),
+            ProtocolVersionRef: null,
+            ProtocolVersionId: null,
+            ProtocolVersionNumber: null,
+            StudyId: null,
+            StudyCode: null,
             EvidenceArtifactRef: null,
             EvidenceArtifactVersionRef: evidenceArtifactVersionRef,
             EvidenceArtifactVersionId: evId,
