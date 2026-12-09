@@ -19,6 +19,7 @@ import ClinicalQueryFlag from "./components/clinical/ClinicalQueryFlag.vue";
 import ClinicalQueryPanel from "./components/clinical/ClinicalQueryPanel.vue";
 import ClinicalRadioGroup from "./components/clinical/ClinicalRadioGroup.vue";
 import ClinicalRecordCard from "./components/clinical/ClinicalRecordCard.vue";
+import ClinicalSignatureModal from "./components/clinical/ClinicalSignatureModal.vue";
 import ClinicalTabs from "./components/clinical/ClinicalTabs.vue";
 import ClinicalThemeToggle from "./components/clinical/ClinicalThemeToggle.vue";
 import ClinicalToastHost from "./components/clinical/ClinicalToastHost.vue";
@@ -100,6 +101,7 @@ export {
   ClinicalQueryPanel,
   ClinicalRadioGroup,
   ClinicalRecordCard,
+  ClinicalSignatureModal,
   ClinicalTabs,
   ClinicalThemeToggle,
   ClinicalToastHost,

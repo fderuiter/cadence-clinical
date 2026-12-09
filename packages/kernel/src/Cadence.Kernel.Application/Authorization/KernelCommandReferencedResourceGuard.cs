@@ -45,6 +45,14 @@ public sealed class KernelCommandReferencedResourceGuard(INodeVisibility visibil
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(command);
 
+        // Host-local module projection operator (svc:execution-queries) mirrors FormQuery steps into kernel
+        // assertions after the originating user command has already been authorized and scoped to the enrollment.
+        // It operates via host-local operator capability without a row in kernel.grants.
+        if (actor == KernelAuthorityOptions.ExecutionQueryProjectionOperator && command is RetractAssertion)
+        {
+            return null;
+        }
+
         var referenced = ExtractReferencedResources(command);
         if (referenced.Count == 0)
         {

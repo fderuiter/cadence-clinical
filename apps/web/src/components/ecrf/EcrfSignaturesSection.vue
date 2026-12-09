@@ -154,6 +154,7 @@
   <SignatureCaptureModal
     v-if="showSignModal"
     :is-open="showSignModal"
+    :attestation="ecrfAttestation"
     :username="signerUsername"
     :signer-name="signerFullName"
     signer-role="Investigator"
@@ -163,11 +164,15 @@
     :on-sign="signWithToken"
     @cancel="showSignModal = false"
     @success="showSignModal = false"
+    @unavailable-action="
+      showSignModal = false;
+      emit('reload-stale');
+    "
   />
 </template>
 
 <script setup lang="ts">
-import { getCurrentInstance, toRef } from "vue";
+import { computed, getCurrentInstance, toRef } from "vue";
 import { ClinicalDataTable } from "ui";
 import type { RouteLocationRaw } from "vue-router";
 import { formatObservationValue } from "../../api/observationValue";
@@ -180,6 +185,11 @@ import {
 } from "../../api/ecrfFormsApi";
 import type { EcrfSignOutcome } from "../../composables/useEcrfForm";
 import { useEcrfSignatures } from "../../composables/useEcrfSignatures";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../features/signatures/attestation";
+import { useAuthStore } from "../../stores/auth";
 import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 
 const props = defineProps<{
@@ -242,6 +252,50 @@ const {
   signing: toRef(props, "signing"),
   sign: (meaning, sigToken, signingReason) =>
     props.sign(meaning, sigToken, signingReason),
+});
+
+const authStore = useAuthStore();
+const ecrfAttestation = computed(() => {
+  const isStale = props.signOutcome?.kind === "changed";
+  const formRecord = props.form as {
+    form_title?: string;
+    title?: string;
+    collection_title?: string;
+    revision?: string | number;
+    version?: string | number;
+    content_hash?: string;
+    subject_code?: string;
+  };
+  const formTitle =
+    formRecord.form_title ||
+    formRecord.title ||
+    formRecord.collection_title ||
+    "eCRF Clinical Form";
+  const formVersion = formatShortRevisionLabel(
+    formRecord.revision ?? formRecord.version ?? 1,
+    formRecord.content_hash
+  );
+  return buildWorkspaceAttestation({
+    authStore,
+    username: signerUsername.value,
+    signerName: signerFullName.value,
+    verifiedRole: "Investigator",
+    recordTitle: formTitle,
+    recordType: "eCRF Form",
+    recordVersion: formVersion,
+    recordScope: formRecord.subject_code || undefined,
+    reasons: ECRF_INVESTIGATOR_REASONS,
+    ...(isStale
+      ? {
+          availability: {
+            canSign: false as const,
+            reason:
+              "This eCRF form revision has changed since it was loaded. Reload the latest revision before signing.",
+            actionLabel: "Reload form",
+          },
+        }
+      : {}),
+  });
 });
 </script>
 

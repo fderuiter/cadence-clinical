@@ -1,166 +1,206 @@
 <template>
-  <ClinicalModal
+  <ClinicalSignatureModal
+    ref="modalRef"
     id="signature-capture-modal"
     :is-open="isOpen"
-    :teleport="false"
-    :dismissible="!busy"
-    size="sm"
+    :attestation="effectiveAttestation"
+    :busy="busy"
+    :error="error"
+    :fallback-focus="fallbackFocus"
     backdrop-class="signature-capture-backdrop"
-    dialog-class="modal signature-capture-dialog"
-    title="Electronic Signature & Identity Verification"
-    aria-label="Electronic Signature Capture Modal"
-    close-label="Close electronic signature dialog"
-    @close="cancel"
-  >
-    <div ref="bodyRootRef" class="signature-capture-fields">
-      <p class="modal-desc">
-        To comply with <strong>FDA 21 CFR Part 11 / EU Annex 11</strong>, you
-        must re-verify your credentials and select a controlled signing reason
-        to apply this digital signature.
-      </p>
-
-      <!-- Signer Identity & Role Fields -->
-      <div class="form-group">
-        <label for="sig-signer-name">Signer Full Name</label>
-        <input
-          id="sig-signer-name"
-          v-model="signerNameVal"
-          type="text"
-          placeholder="e.g. John Doe"
-          :disabled="busy"
-          class="form-control"
-        />
-      </div>
-
-      <div class="form-group">
-        <label for="sig-role">Signer Role</label>
-        <select
-          id="sig-role"
-          v-model="signerRoleVal"
-          :disabled="busy || lockSignerRole"
-        >
-          <option value="Subject">Subject / Participant</option>
-          <option value="PI">PI / Principal Investigator</option>
-          <option value="Site CRC">Site CRC</option>
-          <option value="Investigator">Investigator</option>
-          <option value="Sponsor Admin">Sponsor Admin</option>
-          <option value="Trial Data Manager">Trial Data Manager</option>
-          <option value="Sponsor Designer">Sponsor Designer</option>
-          <option value="Unblinded Statistician">Unblinded Statistician</option>
-          <option value="Pharmacist">Pharmacist</option>
-          <option value="Data Manager">Data Manager</option>
-          <option value="Auditor">Auditor</option>
-        </select>
-        <span
-          v-if="lockSignerRole"
-          class="verified-role-hint"
-          data-testid="sig-verified-oidc-role"
-        >
-          Bound to verified OIDC role ({{ signerRoleVal }})
-        </span>
-      </div>
-
-      <!-- Reuse GxpCredentialsInput -->
-      <!-- prettier-ignore -->
-      <GxpCredentialsInput
-        v-model:username="usernameVal"
-        v-model:totp="totp"
-        :password-reentry-required="needsPasswordReentry"
-        data-pragma="pragma: allowlist secret"
-        :disabled="busy"
-        @keyup-enter="confirm"
-        v-model:password="password"/><!-- pragma: allowlist secret -->
-
-      <div class="form-group last-group">
-        <label for="sig-reason">Meaning of Signing / Signing Reason</label>
-        <select
-          id="sig-reason"
-          v-model="signingReason"
-          data-testid="sig-meaning-select"
-          :disabled="busy"
-        >
-          <option value="" disabled>-- Select Meaning / Reason --</option>
-          <option v-for="r in availableReasons" :key="r" :value="r">
-            {{ r }}
-          </option>
-        </select>
-      </div>
-
-      <ModalErrorAlert
-        id="sig-error-msg"
-        :error="error"
-        retry-label="Retry"
-        dismiss-label="Dismiss"
-        @retry="handleRetry"
-        @dismiss="error = ''"
-      />
-    </div>
-
-    <template #footer>
-      <button
-        id="btn-cancel-sig"
-        type="button"
-        class="btn btn-cancel"
-        :disabled="busy"
-        @click="cancel"
-      >
-        Cancel
-      </button>
-      <button
-        id="btn-confirm-sig"
-        type="button"
-        class="btn btn-primary"
-        :disabled="busy"
-        @click="confirm"
-      >
-        {{ busy ? "Signing..." : "Verify & Sign" }}
-      </button>
-    </template>
-  </ClinicalModal>
+    :allow-legacy-identity-edit="!hasExplicitAttestation"
+    :show-legacy-username="!hasExplicitAttestation"
+    :show-legacy-role-select="!hasExplicitAttestation"
+    @submit="handleSubmit"
+    @cancel="cancel"
+    @dismiss-error="error = ''"
+    @unavailable-action="$emit('unavailable-action')"
+  />
 </template>
 
-<script>
+<script lang="ts">
+import type { PropType } from "vue";
+import type { Part11AttestationContext, Part11SigningMeaning } from "ui";
+
+export type SignatureFallbackFocus =
+  | string
+  | HTMLElement
+  | (() => HTMLElement | null)
+  | Record<string, unknown>
+  | undefined;
+
+export type SignatureOnSignCallback = (
+  sigToken: string,
+  meaningCode: string,
+  metadata: {
+    signerName: string;
+    signerRole: string;
+    meaningOfSigning: string;
+    signingReason: string;
+    meaningLabel: string;
+  }
+) => unknown;
+
 export const SHARED_SIGNATURE_MODAL_PROPS = {
+  attestation: {
+    type: Object as PropType<Part11AttestationContext | null>,
+    default: null,
+  },
+  fallbackFocus: {
+    type: [String, Object, Function] as PropType<SignatureFallbackFocus>,
+    default: undefined,
+  },
   username: { type: String, default: "" },
   signerName: { type: String, default: "" },
   signerRole: { type: String, default: "" },
   role: { type: String, default: "" },
   lockSignerRole: { type: Boolean, default: false },
   semanticAction: { type: String, default: "" },
-  onSign: { type: Function, default: null },
-  reasons: { type: Array, default: null },
+  onSign: {
+    type: Function as PropType<SignatureOnSignCallback | null>,
+    default: null,
+  },
+  reasons: {
+    type: Array as PropType<ReadonlyArray<
+      string | Part11SigningMeaning
+    > | null>,
+    default: null,
+  },
 };
 </script>
 
-<script setup>
-import { computed, ref, watch, inject } from "vue";
-import { ClinicalModal, deriveSignerRoleFromClaims, ModalErrorAlert } from "ui";
+<script setup lang="ts">
+import { computed, inject, ref, watch } from "vue";
+import {
+  ClinicalSignatureModal,
+  DEFAULT_PART11_SIGNING_MEANINGS,
+  deriveSignerRoleFromClaims,
+  normalizeSigningMeanings,
+  type CanonicalSignerRole,
+  type ClinicalSignatureSubmitPayload,
+} from "ui";
 import { useAuthStore } from "../../../stores/auth.js";
-import GxpCredentialsInput from "./GxpCredentialsInput.vue";
 
-const props = defineProps({
-  ...SHARED_SIGNATURE_MODAL_PROPS,
-  isOpen: {
-    type: Boolean,
-    required: true,
+interface SignatureServiceLike {
+  verifySignature: (payload: {
+    username: string;
+    password: string;
+    totp: string | null;
+    action: string;
+    semanticAction?: string;
+  }) => Promise<{ sig_token: string }>;
+  signDocument: (
+    documentId: string,
+    body: { signingReason: string },
+    options: { changeReason: string; sigToken: string }
+  ) => Promise<unknown>;
+}
+
+interface ExposedSignatureModalInstance {
+  password: string;
+  totp: string;
+  legacySignerName: string;
+  selectedRole: string;
+  selectedMeaningCode: string;
+  needsPasswordReentry: boolean;
+}
+
+interface SignoffOutcomeLike {
+  error?: unknown;
+  persisted?: boolean;
+  kind?: string;
+  status?: string;
+  message?: unknown;
+}
+
+interface SignatureErrorLike {
+  message?: string;
+  response?: {
+    status?: number;
+    data?: {
+      detail?: string;
+    };
+  };
+}
+
+const LEGACY_ECONSENT_MEANINGS = [
+  { code: "I agree to participate", label: "I agree to participate" },
+  {
+    code: "Investigator Certification",
+    label: "Investigator Certification",
   },
-  actionUrl: {
-    type: String,
-    required: true,
+  {
+    code: "I have read, understood, and agree to participate in this research study",
+    label:
+      "I have read, understood, and agree to participate in this research study",
   },
+  ...DEFAULT_PART11_SIGNING_MEANINGS,
+];
+
+interface SignatureCaptureModalProps {
+  isOpen: boolean;
+  actionUrl: string;
+  attestation?: Part11AttestationContext | null;
+  fallbackFocus?: SignatureFallbackFocus;
+  username?: string;
+  signerName?: string;
+  signerRole?: string;
+  role?: string;
+  lockSignerRole?: boolean;
+  semanticAction?: string;
+  onSign?: SignatureOnSignCallback | null;
+  reasons?: ReadonlyArray<string | Part11SigningMeaning> | null;
+}
+
+const props = withDefaults(defineProps<SignatureCaptureModalProps>(), {
+  attestation: null,
+  fallbackFocus: undefined,
+  username: "",
+  signerName: "",
+  signerRole: "",
+  role: "",
+  lockSignerRole: false,
+  semanticAction: "",
+  onSign: null,
+  reasons: null,
 });
 
-const emit = defineEmits(["cancel", "success", "error"]);
+const emit = defineEmits<{
+  cancel: [];
+  success: [result: unknown];
+  error: [err: unknown];
+  "unavailable-action": [];
+}>();
 
-const bodyRootRef = ref(null);
+const modalRef = ref<ExposedSignatureModalInstance | null>(null);
+const busy = ref(false);
+const error = ref("");
+const warnedLegacyDeprecation = ref(false);
 
-function resolveDefaultSignerRole() {
+const signatureService = inject<SignatureServiceLike | null>(
+  "signatureService",
+  null
+);
+
+const hasExplicitAttestation = computed(() =>
+  Boolean(
+    props.attestation &&
+    props.attestation.recordTitle &&
+    props.attestation.recordVersion
+  )
+);
+
+function resolveDefaultSignerRole(): CanonicalSignerRole {
   const explicit = props.signerRole || props.role;
   if (explicit) {
-    return explicit;
+    return explicit as CanonicalSignerRole;
   }
   try {
-    const authStore = useAuthStore();
+    const authStore = useAuthStore() as {
+      rawRoles?: unknown[];
+      roles?: unknown[];
+      user?: { username?: string; roles?: unknown[] } | null;
+    };
     const roles = [
       ...(Array.isArray(authStore.rawRoles) ? authStore.rawRoles : []),
       ...(Array.isArray(authStore.roles) ? authStore.roles : []),
@@ -172,148 +212,76 @@ function resolveDefaultSignerRole() {
         roles,
       },
       "Subject"
-    );
+    ) as CanonicalSignerRole;
   } catch {
     return deriveSignerRoleFromClaims(
       { username: props.username || "", roles: [] },
       "Subject"
-    );
+    ) as CanonicalSignerRole;
   }
 }
 
-const usernameVal = ref(props.username);
-const signerNameVal = ref(props.signerName || props.username || "");
-const signerRoleVal = ref(resolveDefaultSignerRole());
-const password = ref("");
-const totp = ref("");
-const signingReason = ref("");
-const busy = ref(false);
-const error = ref("");
-const needsPasswordReentry = ref(false);
-
-// Inject dynamic decoupled signature service
-const signatureService = inject("signatureService", null);
-
-const DEFAULT_REASONS = [
-  "I agree to participate",
-  "Investigator Certification",
-  "I have read, understood, and agree to participate in this research study",
-  "AUTHOR",
-  "REVIEW",
-  "APPROVAL",
-  "SPONSOR_APPROVAL",
-  "INVESTIGATOR_SIGNATURE",
-  "TECHNICAL_QC",
-  "CLINICAL_QC",
-  "DATA_LOCK",
-  "SYSTEM_SEAL",
-];
-
-const availableReasons = computed(() =>
-  Array.isArray(props.reasons) && props.reasons.length > 0
-    ? props.reasons
-    : DEFAULT_REASONS
-);
-
-watch(availableReasons, (nextReasons) => {
-  if (signingReason.value && !nextReasons.includes(signingReason.value)) {
-    signingReason.value = "";
+const effectiveAttestation = computed<Part11AttestationContext>(() => {
+  if (props.attestation) {
+    return props.attestation;
   }
+  const meaningOptions =
+    Array.isArray(props.reasons) && props.reasons.length > 0
+      ? normalizeSigningMeanings(props.reasons)
+      : LEGACY_ECONSENT_MEANINGS;
+  return {
+    recordTitle: "Regulated Clinical Record",
+    recordType: "21 CFR Part 11 Signature",
+    recordVersion: "Current Revision",
+    authenticatedSigner: {
+      fullName: props.signerName || props.username || "",
+      username: props.username || "",
+    },
+    verifiedRole: resolveDefaultSignerRole(),
+    allowRoleSelection: !props.lockSignerRole,
+    meaningOptions,
+  };
 });
 
 watch(
   () => props.isOpen,
-  (newVal) => {
-    if (newVal) {
-      usernameVal.value = props.username;
-      signerNameVal.value = props.signerName || props.username || "";
-      signerRoleVal.value = resolveDefaultSignerRole();
-      password.value = "";
-      totp.value = "";
-      signingReason.value = "";
+  (open) => {
+    if (open) {
       busy.value = false;
       error.value = "";
-      needsPasswordReentry.value = false;
+      if (!hasExplicitAttestation.value && !warnedLegacyDeprecation.value) {
+        warnedLegacyDeprecation.value = true;
+        console.warn(
+          "[SignatureCaptureModal] Deprecated loose props used without structured `attestation: Part11AttestationContext`. Migrate to `ClinicalSignatureModal` or pass `:attestation`."
+        );
+      }
     }
-  }
-);
-
-watch(password, (nextPassword) => {
-  if (nextPassword) {
-    needsPasswordReentry.value = false;
-  }
-});
-
-watch(
-  () => props.username,
-  (newVal) => {
-    usernameVal.value = newVal;
-    if (!signerNameVal.value) {
-      signerNameVal.value = newVal;
-    }
-  }
-);
-
-watch(
-  () => props.signerName,
-  (newVal) => {
-    if (newVal) signerNameVal.value = newVal;
-  }
-);
-
-watch(
-  () => props.signerRole || props.role,
-  () => {
-    signerRoleVal.value = resolveDefaultSignerRole();
-  }
+  },
+  { immediate: true }
 );
 
 function cancel() {
-  password.value = "";
-  totp.value = "";
   error.value = "";
   busy.value = false;
-  needsPasswordReentry.value = false;
   emit("cancel");
 }
 
-function focusModalField(selector) {
-  const el =
-    bodyRootRef.value?.querySelector(selector) ||
-    (typeof document !== "undefined" ? document.querySelector(selector) : null);
-  if (el && typeof el.focus === "function") {
-    el.focus();
-  }
-}
-
-async function handleRetry() {
-  if (!usernameVal.value) {
-    focusModalField("#sig-username");
-    return;
-  }
-  if (!password.value) {
-    needsPasswordReentry.value = true;
-    focusModalField("#sig-password");
-    return;
-  }
-  await confirm();
-}
-
-function isFailedSignoffOutcome(result) {
+function isFailedSignoffOutcome(result: unknown): boolean {
   if (result === false) return true;
   if (!result || typeof result !== "object") return false;
-  if (result.error || result.persisted === false) return true;
+  const outcome = result as SignoffOutcomeLike;
+  if (outcome.error || outcome.persisted === false) return true;
   if (
-    typeof result.kind === "string" &&
-    result.kind !== "signed" &&
-    result.kind !== "saved"
+    typeof outcome.kind === "string" &&
+    outcome.kind !== "signed" &&
+    outcome.kind !== "saved"
   ) {
     return true;
   }
   if (
-    typeof result.status === "string" &&
+    typeof outcome.status === "string" &&
     ["FAILED", "ERROR", "REJECTED", "DENIED"].includes(
-      result.status.toUpperCase()
+      outcome.status.toUpperCase()
     )
   ) {
     return true;
@@ -321,45 +289,54 @@ function isFailedSignoffOutcome(result) {
   return false;
 }
 
-async function confirm() {
-  if (!usernameVal.value) {
-    error.value = "Username is required.";
-    return;
-  }
-  if (!password.value) {
-    error.value = "Password is required.";
-    return;
-  }
-  if (!signingReason.value) {
-    error.value = "Signing reason is required.";
-    return;
-  }
+function formatSignatureError(err: unknown): string {
+  const typedErr = (err ?? {}) as SignatureErrorLike;
+  const errMessage =
+    typeof typedErr.message === "string" ? typedErr.message : "";
+  const errResponse = typedErr.response ?? {};
+  const errDetail =
+    typeof errResponse.data?.detail === "string" ? errResponse.data.detail : "";
 
-  const u = usernameVal.value;
-  const p = password.value;
-  const t = totp.value || null;
-  const r = signingReason.value;
-  const sName = signerNameVal.value || u;
-  const sRole = signerRoleVal.value || resolveDefaultSignerRole();
+  if (
+    errMessage.includes("ROLE_INSUFFICIENT") ||
+    errDetail === "ROLE_INSUFFICIENT"
+  ) {
+    return "Forbidden: Your role does not possess permissions to sign documents.";
+  }
+  if (
+    errMessage.includes("REAUTHENTICATION_REQUIRED") ||
+    errDetail === "REAUTHENTICATION_REQUIRED" ||
+    errMessage.includes("expired") ||
+    errDetail.includes("expired")
+  ) {
+    return "Identity verification expired or invalid. Please try again.";
+  }
+  if (
+    errMessage.includes("Invalid credentials") ||
+    errDetail === "Invalid credentials" ||
+    errMessage.includes("401") ||
+    errResponse.status === 401
+  ) {
+    return "Identity verification failed: Invalid credentials.";
+  }
+  if (errDetail) return `Signing failed: ${errDetail}`;
+  if (errMessage) return `Signing failed: ${errMessage}`;
+  return "An unexpected error occurred during digital signing.";
+}
 
-  // IMMEDIATELY clear sensitive fields to comply with GxP no-leak mandates
-  password.value = "";
-  totp.value = "";
-  needsPasswordReentry.value = false;
+async function handleSubmit(payload: ClinicalSignatureSubmitPayload) {
   error.value = "";
   busy.value = true;
 
   try {
-    const service = signatureService;
-    if (!service) {
+    if (!signatureService) {
       throw new Error("No decoupled signature service is provided.");
     }
 
-    // Step 1: Gateway step-up re-authentication
-    const reauthRes = await service.verifySignature({
-      username: u,
-      password: p,
-      totp: t,
+    const reauthRes = await signatureService.verifySignature({
+      username: payload.username,
+      password: payload.password,
+      totp: payload.totp,
       action: props.actionUrl,
       semanticAction:
         props.semanticAction ||
@@ -369,28 +346,30 @@ async function confirm() {
     });
 
     const sigToken = reauthRes.sig_token;
-
-    // Step 2: Call document sign-off (either via props callback or internal client)
-    let signoffResult;
+    let signoffResult: unknown;
     const metadata = {
-      signerName: sName,
-      signerRole: sRole,
-      meaningOfSigning: r,
-      signingReason: r,
+      signerName: payload.signerName,
+      signerRole: payload.signerRole,
+      meaningOfSigning: payload.meaningCode,
+      signingReason: payload.meaningCode,
+      meaningLabel: payload.meaningLabel,
     };
 
     if (props.onSign) {
-      signoffResult = await props.onSign(sigToken, r, metadata);
+      signoffResult = await props.onSign(
+        sigToken,
+        payload.meaningCode,
+        metadata
+      );
       if (isFailedSignoffOutcome(signoffResult)) {
+        const outcome = (signoffResult ?? {}) as SignoffOutcomeLike;
         const failureMsg =
-          (signoffResult &&
-            typeof signoffResult === "object" &&
-            (signoffResult.message || signoffResult.error)) ||
+          outcome.message ||
+          outcome.error ||
           "Signature action could not be completed.";
         throw new Error(String(failureMsg));
       }
     } else {
-      // Extract document ID from actionUrl if possible, or assume it's handled by caller
       const docIdMatch = props.actionUrl.match(
         /\/documents\/([^/]+)\/sign-off/
       );
@@ -398,64 +377,65 @@ async function confirm() {
         throw new Error("Unable to extract document ID from action URL.");
       }
       const documentId = docIdMatch[1];
-      signoffResult = await service.signDocument(
+      signoffResult = await signatureService.signDocument(
         documentId,
-        { signingReason: r },
+        { signingReason: payload.meaningCode },
         {
-          changeReason: `Part 11 Document Sign-off: Reason - ${r}`,
+          changeReason: `Part 11 Document Sign-off: Reason - ${payload.meaningCode}`,
           sigToken,
         }
       );
     }
 
     emit("success", signoffResult);
-  } catch (err) {
+  } catch (err: unknown) {
     console.error("Signature verification / sign-off error:", err);
-
-    // Map invalid credentials, ROLE_INSUFFICIENT, expired/missing step-up token, and signing failures to actionable UI messages.
-    let displayError = "An unexpected error occurred during digital signing.";
-
-    const errMessage = err.message || "";
-    const errResponse = err.response || {};
-    const errData = errResponse.data || {};
-    const errDetail = errData.detail || "";
-
-    if (
-      errMessage.includes("ROLE_INSUFFICIENT") ||
-      errDetail === "ROLE_INSUFFICIENT"
-    ) {
-      displayError =
-        "Forbidden: Your role does not possess permissions to sign documents.";
-    } else if (
-      errMessage.includes("REAUTHENTICATION_REQUIRED") ||
-      errDetail === "REAUTHENTICATION_REQUIRED" ||
-      errMessage.includes("expired") ||
-      errDetail.includes("expired")
-    ) {
-      displayError =
-        "Identity verification expired or invalid. Please try again.";
-    } else if (
-      errMessage.includes("Invalid credentials") ||
-      errDetail.includes("Invalid credentials") ||
-      errMessage.includes("401") ||
-      errResponse.status === 401
-    ) {
-      displayError = "Identity verification failed: Invalid credentials.";
-    } else if (errDetail) {
-      displayError = `Signing failed: ${errDetail}`;
-    } else if (errMessage) {
-      displayError = `Signing failed: ${errMessage}`;
-    }
-
-    error.value = displayError;
-    needsPasswordReentry.value = !password.value;
+    error.value = formatSignatureError(err);
     emit("error", err);
   } finally {
     busy.value = false;
   }
 }
 
-// Expose internal state variables for compatibility with test assertions
+const password = computed({
+  get: () => modalRef.value?.password ?? "",
+  set: (val: string) => {
+    if (modalRef.value) modalRef.value.password = val;
+  },
+});
+
+const totp = computed({
+  get: () => modalRef.value?.totp ?? "",
+  set: (val: string) => {
+    if (modalRef.value) modalRef.value.totp = val;
+  },
+});
+
+const signerNameVal = computed({
+  get: () => modalRef.value?.legacySignerName ?? "",
+  set: (val: string) => {
+    if (modalRef.value) modalRef.value.legacySignerName = val;
+  },
+});
+
+const signerRoleVal = computed({
+  get: () => modalRef.value?.selectedRole ?? "",
+  set: (val: string) => {
+    if (modalRef.value) modalRef.value.selectedRole = val;
+  },
+});
+
+const signingReason = computed({
+  get: () => modalRef.value?.selectedMeaningCode ?? "",
+  set: (val: string) => {
+    if (modalRef.value) modalRef.value.selectedMeaningCode = val;
+  },
+});
+
+const needsPasswordReentry = computed(() =>
+  Boolean(modalRef.value?.needsPasswordReentry)
+);
+
 defineExpose({
   password,
   totp,
@@ -465,113 +445,3 @@ defineExpose({
   needsPasswordReentry,
 });
 </script>
-
-<style scoped>
-:deep(.signature-capture-dialog) {
-  max-width: 450px;
-  color: var(--semantic-color-text-dark);
-}
-
-.signature-capture-fields {
-  min-width: 0;
-}
-
-.modal-desc {
-  margin: 0 0 16px 0;
-  font-size: 13px;
-  color: var(--semantic-color-text-body);
-  line-height: 1.4;
-}
-
-.form-group {
-  margin-bottom: 12px;
-}
-
-.form-group.last-group {
-  margin-bottom: 16px;
-}
-
-.verified-role-hint {
-  display: block;
-  margin-top: 4px;
-  font-size: var(--font-size-2xs);
-  color: var(--semantic-color-text-secondary);
-}
-
-label {
-  display: block;
-  font-weight: 500;
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: var(--semantic-color-text-secondary);
-}
-
-.form-control,
-select {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding: 8px;
-  font-size: 13px;
-  background: var(--semantic-color-surface);
-  color: var(--semantic-color-text);
-  border: 1px solid var(--semantic-color-border-control);
-  border-radius: var(--radius-sm, 4px);
-}
-
-.btn {
-  padding: 6px 12px;
-  font-size: 13px;
-  cursor: pointer;
-  border-radius: var(--radius-sm, 4px);
-  font-weight: 500;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.btn-cancel {
-  border: 1px solid var(--semantic-color-border-control);
-  background: var(--semantic-color-surface);
-  color: var(--semantic-color-text-dark);
-}
-
-.btn-primary {
-  background: var(--semantic-color-primary);
-  color: var(--semantic-color-text-on-primary);
-  border: 1px solid var(--semantic-color-primary-dark);
-}
-
-.btn-primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-/* Accessible focus outline ring */
-select:focus:not(:focus-visible),
-button:focus:not(:focus-visible) {
-  outline: none;
-}
-
-select:focus-visible,
-button:focus-visible {
-  outline: var(--focus-ring-width, 3px) solid
-    var(--focus-ring-color, var(--accent));
-  outline-offset: var(--focus-ring-offset, 2px);
-  box-shadow: 0 0 0 2px
-    var(--focus-ring-halo-color, var(--semantic-color-text-on-solid));
-}
-
-/* Touch Target Sizes for mobile and tablet devices */
-@media (max-width: 1024px) {
-  select,
-  .btn {
-    min-height: 48px;
-    padding: 10px 14px;
-    font-size: 16px;
-  }
-}
-
-:deep(.signature-capture-backdrop) {
-  z-index: 10010; /* deid-ignore: CSS stacking z-index, not a postal code */
-}
-</style>

@@ -22,13 +22,10 @@ Cadence Folio has **zero** dependency on `Cadence.Products.Allocate` and **zero*
 
 ## Vertical Slices
 
-1. **Forms (`Forms/FolioFormService.cs`):** Opens participant eCRF forms, records clinical observations with optimistic concurrency (`VersionIndex`), and binds investigator 21 CFR Part 11 e-signatures via `IGxPESignatureService`.
-2. **Edit Checks (`EditChecks/FolioEditCheckService.cs`):** Executes deterministic range/completeness edit-check rules against captured form observations and records Merkle-audited findings.
-3. **Queries (`Queries/FolioQueryService.cs`):** Manages discrepancy queries through `Open -> Answered -> Closed` transitions with mandatory non-system actor attribution and reason for change.
-4. **SDV (`Sdv/FolioSdvService.cs`):** Records monitor Source Data Verification attestations against specific form revisions (`FormVersionIndex`).
-5. **eSource (`ESource/FolioESourceService.cs`):** Attests direct electronic source records with SHA-256 payload digests and Part 11 e-signatures.
-6. **Subjects & Core Enrollment Sync (`Subjects/FolioEnrollmentSyncService.cs`, `1f920117`):** Synchronizes participant screening and lifecycle status transitions (`Screening -> Enrolled | ScreenFailed | Withdrawn`, `Enrolled -> Randomized | Active | Withdrawn`, `Active -> Completed | Withdrawn`) through Core's `IGxPEnrollmentService` so `ASSURE.SCREENING_ENROLLMENTS` and Kernel `ScreeningEnrollment` lock-readiness blockers clear deterministically before Final Database Lock.
-7. **Medical Coding Synonyms (`Coding/SynonymImportService.cs`, Phase 5C-2):** Persists `SynonymRule` and `BulkSynonymImportJob` records in schema `folio` (`FolioDbContext`) and exposes preflight validation, bulk import, rule listing, job status, and audited deactivation under `/api/v1/folio/coding/synonyms/*`.
+1. **Core EDC (`Cadence.Products.Folio.Ecrf`, `/api/v1/execution/forms/*`, ADR-PLATFORM-20261209):** Canonical Kernel-atomic eCRF form capture, automated and on-demand edit-check execution, bitemporal discrepancy queries, form-level SDV verification (`VerifyObservation`), form-level medical review (`ReviewObservation`), SDV invalidation alerts, and single-use `X-Sig-Token` Part 11 form signing.
+2. **eSource (`ESource/FolioESourceService.cs`):** Scoped PostgreSQL-backed service persisting direct electronic source attestations to `folio.folio_esource_attestations` via `ExecuteGxPProductWriteAsync` with forced tenant RLS, `IGxPClinicalWriteLock` (`423 Locked`), duplicate external-record conflict guards (`409 Conflict`), SHA-256 payload digests, Merkle audit entries, and single-use `X-Sig-Token` step-up verification (`folio.consumed_signature_tokens`).
+3. **Subjects & Core Enrollment Sync (`Subjects/FolioEnrollmentSyncService.cs`, `1f920117`):** Synchronizes participant screening and lifecycle status transitions (`Screening -> Enrolled | ScreenFailed | Withdrawn`, `Enrolled -> Randomized | Active | Withdrawn`, `Active -> Completed | Withdrawn`) through Core's `IGxPEnrollmentService` so `ASSURE.SCREENING_ENROLLMENTS` and Kernel `ScreeningEnrollment` lock-readiness blockers clear deterministically before Final Database Lock.
+4. **Medical Coding Synonyms (`Coding/SynonymImportService.cs`, Phase 5C-2):** Persists `SynonymRule` and `BulkSynonymImportJob` records in schema `folio` (`FolioDbContext`) and exposes preflight validation, bulk import, rule listing, job status, and audited deactivation under `/api/v1/folio/coding/synonyms/*`.
 
 ## Kernel eCRF Module (`Cadence.Products.Folio.Ecrf`)
 

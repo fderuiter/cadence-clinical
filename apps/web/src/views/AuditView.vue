@@ -1293,6 +1293,7 @@
     <!-- Signature Capture Modal Dialog -->
     <SignatureCaptureModal
       :is-open="showSignModal"
+      :attestation="auditSignAttestation"
       :username="currentUserId"
       :action-url="signActionUrl"
       @cancel="handleSignCancel"
@@ -1302,9 +1303,17 @@
 </template>
 
 <script setup>
-import { ClinicalDataTable, ClinicalIcon } from "ui";
+import {
+  ClinicalDataTable,
+  ClinicalIcon,
+  DEFAULT_PART11_SIGNING_MEANINGS,
+} from "ui";
 import { ref, reactive, computed, onMounted } from "vue";
 import { useAuthStore } from "../stores/auth";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../features/signatures/attestation";
 import { auditorService } from "../api/auditor";
 import { requestGatewayResponse, requestGatewayStream } from "../api/client";
 import { etmfService } from "../api/etmf";
@@ -1331,6 +1340,25 @@ const signActionUrl = computed(() => {
     ? `/api/v1/etmf/documents/${docToSign.value.id}/sign-off`
     : "";
 });
+
+const auditSignAttestation = computed(() =>
+  buildWorkspaceAttestation({
+    authStore,
+    username: currentUserId.value,
+    fallbackRole: "Auditor",
+    recordTitle:
+      docToSign.value?.title ||
+      docToSign.value?.filename ||
+      "eTMF Regulatory Document",
+    recordType: "eTMF Document",
+    recordVersion: formatShortRevisionLabel(
+      docToSign.value?.version || "1.0",
+      docToSign.value?.sha256_hash
+    ),
+    recordScope: docToSign.value?.study_id || undefined,
+    reasons: DEFAULT_PART11_SIGNING_MEANINGS,
+  })
+);
 
 function openSignModal(doc) {
   docToSign.value = doc;

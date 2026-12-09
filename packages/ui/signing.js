@@ -856,6 +856,245 @@ export function resolveSignatureReason(selectedReason, customReason = "") {
   };
 }
 
+/**
+ * Canonical 21 CFR Part 11 clinical signer roles supported by `ClinicalSignatureModal`.
+ */
+export const CANONICAL_SIGNER_ROLES = /* @__PURE__ */ Object.freeze([
+  "Subject",
+  "PI",
+  "Site CRC",
+  "Investigator",
+  "Sponsor Admin",
+  "Trial Data Manager",
+  "Sponsor Designer",
+  "Study Designer",
+  "Clinical Research Associate",
+  "Unblinded Statistician",
+  "Pharmacist",
+  "Data Manager",
+  "Auditor",
+]);
+
+/**
+ * Curated human-readable 21 CFR Part 11 signing meanings paired with exact backend wire codes.
+ */
+export const DEFAULT_PART11_SIGNING_MEANINGS = /* @__PURE__ */ Object.freeze([
+  /* @__PURE__ */ Object.freeze({
+    code: "APPROVAL",
+    label: "Approval",
+    statement: "I approve this clinical record for controlled release.",
+  }),
+  /* @__PURE__ */ Object.freeze({
+    code: "SPONSOR_APPROVAL",
+    label: "Sponsor Approval",
+    statement: "I grant formal sponsor approval for this protocol version.",
+  }),
+  /* @__PURE__ */ Object.freeze({
+    code: "AUTHOR",
+    label: "Author Attestation",
+    statement: "I attest that I authored and verified this clinical record.",
+  }),
+  /* @__PURE__ */ Object.freeze({
+    code: "REVIEW",
+    label: "Review Attestation",
+    statement: "I have reviewed this record for clinical completeness.",
+  }),
+  /* @__PURE__ */ Object.freeze({
+    code: "INVESTIGATOR_SIGNATURE",
+    label: "Investigator Certification",
+    statement:
+      "I certify the accuracy and completeness of these clinical data.",
+  }),
+  /* @__PURE__ */ Object.freeze({
+    code: "TECHNICAL_QC",
+    label: "Technical Quality Control",
+    statement: "I confirm technical quality control review is complete.",
+  }),
+  /* @__PURE__ */ Object.freeze({
+    code: "CLINICAL_QC",
+    label: "Clinical Quality Control",
+    statement: "I confirm clinical quality control review is complete.",
+  }),
+  /* @__PURE__ */ Object.freeze({
+    code: "DATA_LOCK",
+    label: "Data Lock",
+    statement: "I authorize locking this clinical scope against further edits.",
+  }),
+  /* @__PURE__ */ Object.freeze({
+    code: "SYSTEM_SEAL",
+    label: "System Seal",
+    statement: "I apply a permanent regulatory seal to this record revision.",
+  }),
+]);
+
+const KNOWN_SIGNING_MEANING_LABELS = /* @__PURE__ */ Object.freeze({
+  APPROVAL: "Approval",
+  SPONSOR_APPROVAL: "Sponsor Approval",
+  AUTHOR: "Author Attestation",
+  REVIEW: "Review Attestation",
+  INVESTIGATOR_SIGNATURE: "Investigator Certification",
+  TECHNICAL_QC: "Technical Quality Control",
+  CLINICAL_QC: "Clinical Quality Control",
+  DATA_LOCK: "Data Lock",
+  SYSTEM_SEAL: "System Seal",
+  WITHDRAWAL: "Protocol Withdrawal",
+  REJECTION: "Rejection",
+});
+
+/**
+ * Converts a wire signing meaning code (such as `SPONSOR_APPROVAL` or `DATA_LOCK`)
+ * into a human-readable clinical label without exposing raw screaming-snake codes.
+ *
+ * @param {string | null | undefined} code
+ * @returns {string}
+ */
+export function formatSigningMeaningLabel(code) {
+  const raw = typeof code === "string" ? code.trim() : "";
+  if (!raw) {
+    return "";
+  }
+  if (KNOWN_SIGNING_MEANING_LABELS[raw]) {
+    return KNOWN_SIGNING_MEANING_LABELS[raw];
+  }
+  if (/^[A-Z0-9_]+$/.test(raw)) {
+    return raw
+      .split("_")
+      .filter(Boolean)
+      .map((part) => {
+        if (
+          part === "QC" ||
+          part === "PI" ||
+          part === "ICF" ||
+          part === "CRC"
+        ) {
+          return part;
+        }
+        return part.charAt(0) + part.slice(1).toLowerCase();
+      })
+      .join(" ");
+  }
+  return raw;
+}
+
+/**
+ * Normalizes caller-supplied signing meaning strings or structured objects into
+ * `{ code, label, statement? }` options while preserving exact backend wire codes.
+ *
+ * @param {ReadonlyArray<string | { code: string, label?: string, statement?: string }> | null | undefined} meanings
+ * @returns {Array<{ code: string, label: string, statement?: string }>}
+ */
+export function normalizeSigningMeanings(meanings) {
+  if (!Array.isArray(meanings) || meanings.length === 0) {
+    return DEFAULT_PART11_SIGNING_MEANINGS.map((item) => ({ ...item }));
+  }
+  const normalized = [];
+  const seen = new Set();
+  for (const item of meanings) {
+    if (typeof item === "string") {
+      const code = item.trim();
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      const catalogMatch = DEFAULT_PART11_SIGNING_MEANINGS.find(
+        (entry) => entry.code === code
+      );
+      normalized.push({
+        code,
+        label: catalogMatch?.label || formatSigningMeaningLabel(code),
+        ...(catalogMatch?.statement
+          ? { statement: catalogMatch.statement }
+          : {}),
+      });
+    } else if (
+      item &&
+      typeof item === "object" &&
+      typeof item.code === "string"
+    ) {
+      const code = item.code.trim();
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      const label =
+        typeof item.label === "string" && item.label.trim().length > 0
+          ? item.label.trim()
+          : formatSigningMeaningLabel(code);
+      normalized.push({
+        code,
+        label,
+        ...(typeof item.statement === "string" && item.statement.trim()
+          ? { statement: item.statement.trim() }
+          : {}),
+      });
+    }
+  }
+  return normalized.length > 0
+    ? normalized
+    : DEFAULT_PART11_SIGNING_MEANINGS.map((item) => ({ ...item }));
+}
+
+/**
+ * Formats an attestation timestamp in UTC alongside an explicit IANA site timezone
+ * label (e.g., `2026-12-09 17:56 UTC (12:56 EST · America/New_York)`).
+ *
+ * @param {Date | string | number} [dateInput=new Date()]
+ * @param {string | null | undefined} [siteTimezone]
+ * @returns {string}
+ */
+export function formatAttestationTimestamp(
+  dateInput = new Date(),
+  siteTimezone
+) {
+  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(date.getTime())) {
+    return "Invalid timestamp";
+  }
+
+  const pad = (n) => String(n).padStart(2, "0");
+  const utcStr = `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(
+    date.getUTCDate()
+  )} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
+
+  const resolvedTz =
+    typeof siteTimezone === "string" && siteTimezone.trim().length > 0
+      ? siteTimezone.trim()
+      : (() => {
+          try {
+            return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+          } catch {
+            return "";
+          }
+        })();
+
+  if (
+    !resolvedTz ||
+    resolvedTz.toUpperCase() === "UTC" ||
+    resolvedTz.toUpperCase() === "ETC/UTC"
+  ) {
+    return `${utcStr} · UTC`;
+  }
+
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: resolvedTz,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZoneName: "short",
+    }).formatToParts(date);
+    const hour = parts.find((p) => p.type === "hour")?.value ?? "";
+    const minute = parts.find((p) => p.type === "minute")?.value ?? "";
+    const tzAbbr = parts.find((p) => p.type === "timeZoneName")?.value ?? "";
+    if (hour && minute) {
+      const localClock = tzAbbr
+        ? `${hour}:${minute} ${tzAbbr}`
+        : `${hour}:${minute}`;
+      return `${utcStr} (${localClock} · ${resolvedTz})`;
+    }
+  } catch {
+    // Invalid IANA timezone string: fall back cleanly to UTC.
+  }
+
+  return `${utcStr} · ${resolvedTz}`;
+}
+
 const CLAIM_TO_SIGNER_ROLE_PRIORITY = [
   {
     matches: ["pi", "principal_investigator", "principal investigator"],
@@ -891,14 +1130,21 @@ const CLAIM_TO_SIGNER_ROLE_PRIORITY = [
     signerRole: "Trial Data Manager",
   },
   {
-    matches: [
-      "sponsor_designer",
-      "sponsor designer",
-      "study_designer",
-      "study designer",
-      "designer",
-    ],
+    matches: ["study_designer", "study designer"],
+    signerRole: "Study Designer",
+  },
+  {
+    matches: ["sponsor_designer", "sponsor designer", "designer"],
     signerRole: "Sponsor Designer",
+  },
+  {
+    matches: [
+      "clinical_research_associate",
+      "clinical research associate",
+      "cra",
+      "monitor",
+    ],
+    signerRole: "Clinical Research Associate",
   },
   {
     matches: ["data_manager", "data manager"],
@@ -909,7 +1155,11 @@ const CLAIM_TO_SIGNER_ROLE_PRIORITY = [
     signerRole: "Unblinded Statistician",
   },
   {
-    matches: ["auditor", "cra", "monitor"],
+    matches: ["pharmacist"],
+    signerRole: "Pharmacist",
+  },
+  {
+    matches: ["auditor"],
     signerRole: "Auditor",
   },
   {
