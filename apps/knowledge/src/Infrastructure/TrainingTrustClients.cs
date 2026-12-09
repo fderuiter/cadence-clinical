@@ -1,12 +1,9 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,6 +12,7 @@ using Cadence.Kernel;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
+using Cadence.Kernel.Trust;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
 
@@ -55,6 +53,37 @@ public interface IKnowledgeKernelTrustClient
         long sizeBytes,
         string etmfDocumentId,
         DateTimeOffset completedAt,
+        string reasonForChange,
+        string idempotencyKey,
+        CancellationToken ct);
+
+    Task<IReadOnlyList<KernelQualificationContract>> ListQualificationsAsync(
+        TenantId tenantId,
+        string? tenantCode,
+        string? holderId,
+        string? code,
+        string? studyCode,
+        bool includeInactive,
+        CancellationToken ct);
+
+    Task<string> RecordProtocolTrainingQualificationAsync(
+        TenantId tenantId,
+        string? tenantCode,
+        string studyCode,
+        int protocolVersionNumber,
+        string qualificationCode,
+        string holderId,
+        string evidenceArtifactVersionRef,
+        DateTimeOffset validFrom,
+        string reasonForChange,
+        string idempotencyKey,
+        CancellationToken ct);
+
+    Task RevokeQualificationAsync(
+        TenantId tenantId,
+        string? tenantCode,
+        string qualificationRef,
+        DateTimeOffset effectiveAt,
         string reasonForChange,
         string idempotencyKey,
         CancellationToken ct);
@@ -174,39 +203,130 @@ public sealed class HttpKnowledgeKernelTrustClient(
             throw new InvalidOperationException("Kernel artifact registration returned no artifact version reference.");
         }
 
-        bool isProtocolTraining = !string.IsNullOrWhiteSpace(trimmedStudy) && protocolVersionNumber > 0;
-        using var qualReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/kernel/qualifications")
-        {
-            Content = JsonContent.Create(new
-            {
-                holderId,
-                holderKind = "Person",
-                kind = isProtocolTraining ? nameof(QualificationKind.ProtocolTraining) : nameof(QualificationKind.Training),
-                code = string.IsNullOrWhiteSpace(qualificationCode) ? "protocol_training" : qualificationCode.Trim(),
-                evidenceRef = artifactVersionRef,
-                studyCode = isProtocolTraining ? trimmedStudy : null,
-                protocolVersionNumber = isProtocolTraining ? protocolVersionNumber : (int?)null,
-                validFrom = completedAt,
-            }, options: SnakeJson),
-        };
-        AttachOperatorHeaders(qualReq, effectiveTenant, reasonForChange, $"{idempotencyKey}:qualification");
-        using var qualRes = await httpClient.SendAsync(qualReq, ct).ConfigureAwait(false);
-        qualRes.EnsureSuccessStatusCode();
-        var qual = await qualRes.Content.ReadFromJsonAsync<WireQualificationResponse>(SnakeJson, ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("Kernel qualification recording returned an empty payload.");
-        if (isProtocolTraining
-            && string.IsNullOrWhiteSpace(qual.ProtocolVersionRef)
-            && (qual.ProtocolVersionId is null || qual.ProtocolVersionId == Guid.Empty))
-        {
-            throw new InvalidOperationException(
-                "Kernel qualification recording returned no protocol version reference for a ProtocolTraining qualification.");
-        }
-
-        string qualificationRef = !string.IsNullOrWhiteSpace(qual.Ref)
-            ? qual.Ref!
-            : $"qualification:{qual.QualificationId:D}";
+        string qualificationRef = await RecordProtocolTrainingQualificationAsync(
+            tenantId,
+            tenantCode,
+            trimmedStudy,
+            protocolVersionNumber > 0 ? protocolVersionNumber : 1,
+            string.IsNullOrWhiteSpace(qualificationCode) ? "protocol_training" : qualificationCode.Trim(),
+            holderId,
+            artifactVersionRef,
+            completedAt,
+            reasonForChange,
+            $"{idempotencyKey}:qualification",
+            ct).ConfigureAwait(false);
 
         return new KnowledgeQualificationRegistration(artifactVersionRef, qualificationRef);
+    }
+
+    public async Task<IReadOnlyList<KernelQualificationContract>> ListQualificationsAsync(
+        TenantId tenantId,
+        string? tenantCode,
+        string? holderId,
+        string? code,
+        string? studyCode,
+        bool includeInactive,
+        CancellationToken ct)
+    {
+        string effectiveTenant = ResolveTenantHeader(tenantId, tenantCode);
+        if (string.IsNullOrWhiteSpace(effectiveTenant))
+        {
+            return [];
+        }
+
+        var queryParts = new List<string> { $"include_inactive={(includeInactive ? "true" : "false")}" };
+        if (!string.IsNullOrWhiteSpace(holderId))
+        {
+            queryParts.Add($"holder_id={Uri.EscapeDataString(holderId.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            queryParts.Add($"code={Uri.EscapeDataString(code.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(studyCode))
+        {
+            queryParts.Add($"study_code={Uri.EscapeDataString(studyCode.Trim())}");
+        }
+
+        string url = $"/api/v1/kernel/qualifications?{string.Join('&', queryParts)}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        AttachOperatorHeaders(request, effectiveTenant, changeReason: null, idempotencyKey: null);
+
+        using var response = await httpClient.SendAsync(request, ct).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return [];
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<KernelQualificationContract>>(SnakeJson, ct).ConfigureAwait(false) ?? [];
+    }
+
+    public async Task<string> RecordProtocolTrainingQualificationAsync(
+        TenantId tenantId,
+        string? tenantCode,
+        string studyCode,
+        int protocolVersionNumber,
+        string qualificationCode,
+        string holderId,
+        string evidenceArtifactVersionRef,
+        DateTimeOffset validFrom,
+        string reasonForChange,
+        string idempotencyKey,
+        CancellationToken ct)
+    {
+        string effectiveTenant = ResolveTenantHeader(tenantId, tenantCode);
+        var payload = KernelRecordQualificationContract.ForProtocolTraining(
+            holderId: holderId,
+            studyCode: studyCode,
+            protocolVersionNumber: protocolVersionNumber > 0 ? protocolVersionNumber : 1,
+            evidenceRef: evidenceArtifactVersionRef,
+            validFrom: validFrom,
+            code: string.IsNullOrWhiteSpace(qualificationCode) ? "protocol_training" : qualificationCode.Trim());
+
+        using var qualReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/kernel/qualifications")
+        {
+            Content = JsonContent.Create(payload, options: SnakeJson),
+        };
+        AttachOperatorHeaders(qualReq, effectiveTenant, reasonForChange, idempotencyKey);
+        using var qualRes = await httpClient.SendAsync(qualReq, ct).ConfigureAwait(false);
+        qualRes.EnsureSuccessStatusCode();
+        var qual = await qualRes.Content.ReadFromJsonAsync<KernelQualificationContract>(SnakeJson, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Kernel qualification recording returned an empty payload.");
+        if (qual.ProtocolVersionId is not { IsEmpty: false })
+        {
+            throw new InvalidOperationException("Kernel protocol-training qualification recording returned a null or empty protocol version (protocol_version_id).");
+        }
+
+        return !string.IsNullOrWhiteSpace(qual.Ref)
+            ? qual.Ref
+            : $"qualification:{qual.QualificationId:D}";
+    }
+
+    public async Task RevokeQualificationAsync(
+        TenantId tenantId,
+        string? tenantCode,
+        string qualificationRef,
+        DateTimeOffset effectiveAt,
+        string reasonForChange,
+        string idempotencyKey,
+        CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(qualificationRef);
+        string effectiveTenant = ResolveTenantHeader(tenantId, tenantCode);
+        var payload = new KernelRevokeQualificationContract(effectiveAt);
+
+        using var revokeReq = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"/api/v1/kernel/qualifications/{Uri.EscapeDataString(qualificationRef.Trim())}/revoke")
+        {
+            Content = JsonContent.Create(payload, options: SnakeJson),
+        };
+        AttachOperatorHeaders(revokeReq, effectiveTenant, reasonForChange, idempotencyKey);
+        using var revokeRes = await httpClient.SendAsync(revokeReq, ct).ConfigureAwait(false);
+        revokeRes.EnsureSuccessStatusCode();
     }
 
     private static string ResolveTenantHeader(TenantId tenantId, string? tenantCode)
@@ -288,92 +408,6 @@ public sealed class HttpKnowledgeKernelTrustClient(
 
         return null;
     }
-
-    private sealed record WireQualificationResponse(
-        string? Ref,
-        Guid QualificationId,
-        string? ProtocolVersionRef,
-        Guid? ProtocolVersionId);
-}
-
-public sealed class InMemoryKnowledgeKernelTrustClient : IKnowledgeKernelTrustClient
-{
-    private readonly ConcurrentDictionary<(TenantId TenantId, string StudyCode, string SiteCode, string UserId), KnowledgeStaffGrantRecord> _grants = new();
-    private readonly ConcurrentBag<(TenantId TenantId, string StudyCode, string HolderId, string QualificationCode, KnowledgeQualificationRegistration Registration)> _qualifications = [];
-
-    public IReadOnlyCollection<(TenantId TenantId, string StudyCode, string HolderId, string QualificationCode, KnowledgeQualificationRegistration Registration)> RecordedQualifications =>
-        _qualifications.ToArray();
-
-    public void SeedGrant(
-        TenantId tenantId,
-        string studyCode,
-        string siteCode,
-        string userId,
-        string? userName = null,
-        string role = "SITE_CRC",
-        Guid? grantId = null)
-    {
-        var record = new KnowledgeStaffGrantRecord(
-            UserId: userId,
-            UserName: string.IsNullOrWhiteSpace(userName) ? userId : userName!,
-            SiteId: siteCode,
-            Role: role,
-            GrantId: grantId ?? DeriveGuid($"{tenantId}:{studyCode}:{siteCode}:{userId}:{role}"));
-        _grants[(tenantId, studyCode, siteCode, userId)] = record;
-    }
-
-    public void Clear() => _grants.Clear();
-
-    public Task<IReadOnlyList<KnowledgeStaffGrantRecord>> ListStudyStaffGrantsAsync(
-        TenantId tenantId,
-        string? tenantCode,
-        string studyCode,
-        CancellationToken ct)
-    {
-        var items = _grants
-            .Where(kvp => (kvp.Key.TenantId == tenantId || kvp.Key.TenantId.IsEmpty || tenantId.IsEmpty)
-                && string.Equals(kvp.Key.StudyCode, studyCode, StringComparison.Ordinal))
-            .Select(kvp => kvp.Value)
-            .OrderBy(r => r.SiteId.Raw, StringComparer.Ordinal)
-            .ThenBy(r => r.UserId, StringComparer.Ordinal)
-            .ToList();
-        return Task.FromResult<IReadOnlyList<KnowledgeStaffGrantRecord>>(items);
-    }
-
-    public Task<KnowledgeQualificationRegistration> RegisterTrainingQualificationAsync(
-        TenantId tenantId,
-        string? tenantCode,
-        string studyCode,
-        int protocolVersionNumber,
-        string qualificationCode,
-        string holderId,
-        string title,
-        string sha256Hex,
-        long sizeBytes,
-        string etmfDocumentId,
-        DateTimeOffset completedAt,
-        string reasonForChange,
-        string idempotencyKey,
-        CancellationToken ct)
-    {
-        Guid artifactVersionId = DeriveGuid($"artifact:{tenantId}:{idempotencyKey}");
-        Guid qualificationId = DeriveGuid($"qual:{tenantId}:{idempotencyKey}");
-        var registration = new KnowledgeQualificationRegistration(
-            $"artifact_version:{artifactVersionId:D}",
-            $"qualification:{qualificationId:D}");
-        _qualifications.Add((tenantId, studyCode, holderId, qualificationCode, registration));
-        return Task.FromResult(registration);
-    }
-
-    private static Guid DeriveGuid(string seed)
-    {
-        Span<byte> hash = stackalloc byte[32];
-        SHA256.HashData(Encoding.UTF8.GetBytes(seed), hash);
-        var bytes = hash[..16];
-        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x80);
-        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
-        return new Guid(bytes, bigEndian: true);
-    }
 }
 
 public sealed class HttpEtmfTrainingIngestClient(
@@ -453,29 +487,6 @@ public sealed class HttpEtmfTrainingIngestClient(
     }
 
     private sealed record WireEtmfDocument(string? Id);
-}
-
-public sealed class InMemoryEtmfTrainingIngestClient : IEtmfTrainingIngestClient
-{
-    private readonly ConcurrentBag<(string StudyCode, string SiteCode, string AssignmentId, string DocumentId, int ByteLength)> _ingested = [];
-
-    public IReadOnlyCollection<(string StudyCode, string SiteCode, string AssignmentId, string DocumentId, int ByteLength)> IngestedDocuments =>
-        _ingested.ToArray();
-
-    public Task<string> IngestTrainingCertificateAsync(
-        string? tenantCode,
-        string studyCode,
-        string siteCode,
-        string assignmentId,
-        byte[] signedPdfBytes,
-        string reasonForChange,
-        CancellationToken ct)
-    {
-        string shortHash = Convert.ToHexString(SHA256.HashData(signedPdfBytes))[..8];
-        string docId = $"DOC-050204-{shortHash}";
-        _ingested.Add((studyCode, siteCode, assignmentId, docId, signedPdfBytes.Length));
-        return Task.FromResult(docId);
-    }
 }
 
 public static class KnowledgeTrainingServiceCollectionExtensions

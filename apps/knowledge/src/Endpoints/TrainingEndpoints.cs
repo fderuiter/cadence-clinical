@@ -105,6 +105,13 @@ public static class TrainingEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces<List<ArchivedDutyEndorsementDto>>(StatusCodes.Status200OK);
 
+        group.MapPost("/qualifications/reconcile", ReconcileProtocolTrainingQualificationsAsync)
+            .WithName("ReconcileProtocolTrainingQualifications")
+            .RequireDynamicCapability("training_curriculum:assign").RequireCallerStudyScope()
+            .Produces<ReconcileTrainingQualificationsResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
         return app;
     }
 
@@ -186,4 +193,11 @@ public static class TrainingEndpoints
             known_at,
             httpContext,
             cancellationToken);
+
+    private static Task<IResult> ReconcileProtocolTrainingQualificationsAsync(
+        ReconcileTrainingQualificationsRequest request,
+        [FromServices] ITrainingCurriculumService curriculumService,
+        HttpContext httpContext,
+        CancellationToken cancellationToken) =>
+        curriculumService.ReconcileProtocolTrainingQualificationsAsync(request, httpContext, cancellationToken);
 }
