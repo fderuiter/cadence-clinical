@@ -8,7 +8,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Platform | 16 | 16 | 1 | 0 | 10 | 3 | 2 | 0 | 0 | 6.3% | 6 |
 | Core | 102 | 102 | 0 | 0 | 62 | 40 | 0 | 0 | 0 | 0.0% | 0 |
-| Workspace | 94 | 94 | 19 | 0 | 61 | 14 | 0 | 0 | 0 | 20.2% | 0 |
+| Workspace | 94 | 94 | 20 | 0 | 60 | 14 | 0 | 0 | 0 | 21.3% | 0 |
 | Blueprint | 111 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 111 | 0.0% | 0 |
 | Folio | 88 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 0.0% | 0 |
 | Atlas | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 92 | 0.0% | 0 |
@@ -17,7 +17,7 @@ Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirement
 | Allocate | 47 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 47 | 0.0% | 0 |
 | Vigil | 39 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 39 | 0.0% | 0 |
 | Lens | 68 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 0.0% | 0 |
-| Total | 814 | 212 | 20 | 0 | 133 | 57 | 2 | 0 | 602 | 2.5% | 6 |
+| Total | 814 | 212 | 21 | 0 | 132 | 57 | 2 | 0 | 602 | 2.6% | 6 |
 
 ## Top P0 and P1 candidates
 

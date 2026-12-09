@@ -8,8 +8,8 @@ The audit uses the reviewed candidate from the parity ledger. Each count covers 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Platform | 16 | 16 | 1 | 0 | 10 | 3 | 2 | 0 | 0 | 6.3% | 6 |
 | Core | 102 | 102 | 0 | 0 | 62 | 40 | 0 | 0 | 0 | 0.0% | 0 |
-| Workspace | 94 | 94 | 19 | 0 | 61 | 14 | 0 | 0 | 0 | 20.2% | 0 |
-| Total | 212 | 212 | 20 | 0 | 133 | 57 | 2 | 0 | 0 | 9.4% | 6 |
+| Workspace | 94 | 94 | 20 | 0 | 60 | 14 | 0 | 0 | 0 | 21.3% | 0 |
+| Total | 212 | 212 | 21 | 0 | 132 | 57 | 2 | 0 | 0 | 9.9% | 6 |
 
 ## Requirement assessments
 
@@ -133,7 +133,7 @@ The audit uses the reviewed candidate from the parity ledger. Each count covers 
 | PLAT-NFR-706 | The service shall achieve 99.9% monthly eligible success. Measure successes over eligible attempts and document dependency, timeout and maintenance treatment. | Missing | 0/3 | No | Unassessed | `packages/telemetry/src/CadenceTelemetryExtensions.cs` | `tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs` | — | Probes and telemetry lack a 99.9% monthly eligible success result and treatment of dependencies and maintenance. |
 | PLAT-NFR-707 | The service shall sustain zero deployment-caused failed critical transactions during the compatible overlap exercise. | Partial | 0/1 | No | Unassessed | `packages/telemetry/src/CadenceTelemetryExtensions.cs`, `packages/tooling_core/src/Services/OpenApiDriftValidatorService.cs` | `tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs` | — | OpenAPI drift checks exist. Qualify simultaneous old and new critical transactions during rollout. |
 | PLAT-NFR-708 | The service shall preserve instant, offset and zone semantics where required through import and export. Exercise daylight-saving gaps and repeated times, historic offsets and date-only values. | Partial | 0/7 | No | Unassessed | `packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs`, `packages/ui/src/clinical/field-values.ts` | `packages/ui/tests/clinical-primitives.test.ts`, `tests/Cadence.UnitTests/Kernel/ExpectedScheduleTests.cs` | `ADR-2487`, `ADR-2507` | Site-local calendars exist. Qualify exact instant, offset, zone, DST gap and fold, historic offsets and date precision through audit import and export. |
-| WORK-FEAT-701 | Resolve registered destinations | Partial | 0/5 | No | Unassessed | `apps/web/src/components/shell/AppShellHeader.vue`, `apps/web/src/router/availability.js`, `apps/web/src/router/index.js`, `apps/web/src/stores/workspaceScope.ts` | `apps/web/tests/clinical_context_bar_route_scope.spec.ts`, `apps/web/tests/router_rbac.test.js`, `apps/web/tests/stores/workspaceScopeSync.spec.ts` | — | Static role-gated routes lack admitted-declaration precedence and a revocation-safe late response check across scope transitions. |
+| WORK-FEAT-701 | Resolve registered destinations | Implemented | 5/5 | No | Verified-Complete | `apps/web/src/components/AppShell.vue`, `apps/web/src/components/shell/AppShellHeader.vue`, `apps/web/src/router/availability.js`, `apps/web/src/router/destinationRegistry.ts`, `apps/web/src/router/index.js`, `apps/web/src/router/productShell.ts`, `apps/web/src/stores/workspaceScope.ts` | `apps/web/tests/clinical_context_bar_route_scope.spec.ts`, `apps/web/tests/destination_registry_work_feat_701.spec.ts`, `apps/web/tests/router_rbac.test.js`, `apps/web/tests/stores/workspaceScopeSync.spec.ts` | — | — |
 | WORK-FEAT-702 | Inspect deployment overrides | Missing | 0/5 | No | Unassessed | — | — | — | No delegated next-load override inspection with deployment revision, expiry and context invalidation. |
 | WORK-FEAT-703 | Share pending module loads | Partial | 0/3 | No | Unassessed | `apps/web/src/router/availability.js`, `apps/web/src/router/index.js` | `apps/web/tests/router_rbac.test.js` | — | Lazy route imports exist. Scoped same-binding concurrency, failure reset and denied operator acceptance lack tests. |
 | WORK-FEAT-704 | Compose eligible placements | Missing | 0/3 | No | Unassessed | — | — | — | No dynamic placement registry with placement-specific options, tie-break ordering and guarded detachment. |
@@ -369,7 +369,6 @@ The audit uses the reviewed candidate from the parity ledger. Each count covers 
 | CORE-FEAT-756 | P1 | 27 | Partial | CI links verification to release artifacts. Qualify target configuration identity and mandatory requalification after change. | Unassessed |
 | CORE-FEAT-757 | P1 | 27 | Missing | No deployed version-overlap oracle demonstrating accepted-state readability before rollback was located. | Unassessed |
 | CORE-NFR-707 | P1 | 27 | Missing | No representative drain, overlap and rollback exercise proving zero deployment-caused critical failures was located. | Unassessed |
-| WORK-FEAT-701 | P1 | 27 | Partial | Static role-gated routes lack admitted-declaration precedence and a revocation-safe late response check across scope transitions. | Unassessed |
 | WORK-FEAT-725 | P1 | 27 | Partial | Account and tenant isolate capture drafts. Form-design recovery and explicit decisions preserving editor state need proof. | Unassessed |
 | WORK-FEAT-765 | P1 | 27 | Partial | Items use typed UCUM units. Numeric concept lookup with a clean nonnumeric outcome needs proof. | Unassessed |
 | WORK-NFR-703 | P1 | 27 | Partial | Automated accessibility and drawer tests exist. Qualify focus, errors, announcements, accessible sign-in, reordering, zoom, reflow and contrast across the full WCAG matrix. | Unassessed |
