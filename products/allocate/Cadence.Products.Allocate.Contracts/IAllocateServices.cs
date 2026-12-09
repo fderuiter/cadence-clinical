@@ -59,6 +59,29 @@ public interface IAllocateUnblindingService
         GxPCallerContext caller,
         EmergencyUnblindingRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Persists an append-only restricted evidence record for a failed, unauthorized, or replayed
+    /// emergency unblinding attempt with zero treatment disclosure.
+    /// </summary>
+    Task RecordFailedUnblindingAttemptAsync(
+        GxPCallerContext caller,
+        ClinicalStudyId studyKey,
+        Guid? allocationId,
+        string outcome,
+        string failureDetail,
+        string? rawStepUpToken,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Re-verifies current study restricted-evidence authority and returns the restricted unblinding
+    /// evidence metadata referenced by an opaque safety/oversight notification.
+    /// </summary>
+    Task<RestrictedUnblindingEvidenceSummary> GetRestrictedUnblindingEvidenceAsync(
+        GxPCallerContext caller,
+        ClinicalStudyId studyKey,
+        Guid unblindingEventId,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
