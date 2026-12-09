@@ -195,7 +195,7 @@ export function describeQueryError(error: unknown): string {
     return "The value is locked (Locked), so its queries cannot change until the lock is released.";
   }
   if (code === SUBSCRIPTION_EXPIRED) {
-    return "Your Capture subscription is inactive or expired, so query updates are currently read-only.";
+    return "Your Folio subscription is inactive or expired, so query updates are currently read-only.";
   }
   if (code === AUTHORIZATION_DENIED || status === 403) {
     return "You are not allowed to do this on this participant's queries.";

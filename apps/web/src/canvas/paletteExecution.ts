@@ -8,6 +8,10 @@ import {
   isScreenAvailable,
   listDemoCatalogModules,
 } from "../router/availability.js";
+import {
+  STAFF_PRODUCT_DEFINITIONS,
+  buildProductSwitcherItems,
+} from "../router/productShell";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { formatNodeRef, parseNodeRef } from "./nodeRef";
 import {
@@ -50,6 +54,29 @@ export function buildWorkspacePaletteItems(options: {
   const roles = options.normalizedRoles || [];
   const items: WorkspacePaletteOption[] = [];
   const includedRoutes = new Set<string>();
+
+  const productItems = buildProductSwitcherItems({
+    roles,
+    scope: {
+      studyCode: options.activeStudyCode,
+      siteId: options.activeSiteId,
+      subjectCode: options.activeSubjectCode,
+      participantRef: options.activeParticipantRef,
+    },
+    activeProduct: "core",
+  });
+  for (const productItem of productItems) {
+    const def = STAFF_PRODUCT_DEFINITIONS.find(
+      (entry) => entry.id === productItem.product
+    );
+    items.push({
+      key: `product:${productItem.product}`,
+      group: "Products",
+      label: productItem.label,
+      detail: def?.description || `Switch to ${productItem.label}`,
+      target: { routePath: productItem.to },
+    });
+  }
 
   if (isScreenAvailable("study")) {
     includedRoutes.add("study");

@@ -12,6 +12,8 @@ using Cadence.Products.Beacon.Persistence;
 using Cadence.Products.Beacon.Security;
 using Cadence.Products.Beacon.Subjects;
 
+using MassTransit;
+
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +25,7 @@ namespace Cadence.Products.Beacon;
 /// Cadence Beacon modular monolith registration exposing staff workflows under <c>/api/v1/beacon</c>
 /// and schema <c>beacon</c>. Participant ingress is isolated in <c>Cadence.Beacon.Portal</c>.
 /// </summary>
-public sealed class BeaconModule : ICadenceProductModule
+public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitModule
 {
     public string ModuleName => "beacon";
 
@@ -60,6 +62,20 @@ public sealed class BeaconModule : ICadenceProductModule
         services.TryAddSingleton<IBeaconConsentService, BeaconConsentService>();
         services.TryAddSingleton<IBeaconOfflineReplayService, BeaconOfflineReplayService>();
         services.TryAddScoped<IBeaconEproIngestionService, BeaconEproIngestionService>();
+    }
+
+    public void ConfigureMassTransit(IBusRegistrationConfigurator bus, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        bus.AddEntityFrameworkOutbox<BeaconDbContext>(o =>
+        {
+            o.UsePostgres();
+            o.UseBusOutbox();
+        });
+
+        bus.AddConsumer<EConsentCompletedConsumer>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

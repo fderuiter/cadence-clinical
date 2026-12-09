@@ -63,7 +63,7 @@
     >
       Grant financials, CRA workload allocation, recruitment target updates, and
       adaptive dose escalation remain gated to demo builds in this pre-release
-      environment (Orbit and Allocate roadmap). See <PlansRoadmapLink />.
+      environment (Atlas and Allocate roadmap). See <PlansRoadmapLink />.
     </p>
   </div>
 </template>
