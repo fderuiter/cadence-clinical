@@ -303,7 +303,8 @@ public sealed class BeaconConsentAndOfflineReplayTests
         blocked.StatusCode.Should().Be(409);
         blocked.DenialCode.Should().Be("BEACON.RECONSENT_REQUIRED");
 
-        // Signing v2.0 satisfies the re-consent gate and allows subsequent offline replay.
+        // Sign the amendment at a later instant so the latest revision is deterministic.
+        clock.Advance(TimeSpan.FromMinutes(1));
         (await consent.SubmitConsentAsync(
             participant,
             new ParticipantConsentSubmissionRequest(
