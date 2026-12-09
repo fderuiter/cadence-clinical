@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,6 +41,9 @@ public sealed class AllocateRandomizationService(
         ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey) =>
         $"allocate.arm.v1:{tenantKey.Value:D}:{studyKey.Value:D}:{participantKey.Value:D}";
+
+    internal static string BuildTreatmentArmDefinitionPurpose(Guid schemeId, Guid armId) =>
+        $"allocate:arm:{schemeId:D}:{armId:D}";
 
     /// <inheritdoc />
     public async Task<RandomizationSchemeSummary> RegisterSchemeAsync(
@@ -134,14 +138,16 @@ public sealed class AllocateRandomizationService(
 
             foreach (TreatmentArmDefinition arm in normalizedArms)
             {
+                Guid armId = Guid.CreateVersion7();
+                string armPurpose = BuildTreatmentArmDefinitionPurpose(schemeId, armId);
                 _db.TreatmentArms.Add(new AllocateTreatmentArm
                 {
-                    Id = Guid.CreateVersion7(),
+                    Id = armId,
                     TenantId = request.TenantKey,
                     StudyKey = request.StudyKey,
                     SchemeId = schemeId,
-                    ArmCode = arm.ArmCode,
-                    ArmLabel = arm.ArmLabel,
+                    ArmCode = _protector.Protect(arm.ArmCode, armPurpose),
+                    ArmLabel = _protector.Protect(arm.ArmLabel, armPurpose),
                     AllocationRatio = arm.AllocationRatio,
                     CreatedAt = nowUtc.UtcDateTime,
                     CreatedBy = caller.ActorId,
@@ -192,18 +198,15 @@ public sealed class AllocateRandomizationService(
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
-            bool schemeExists = await _db.RandomizationSchemes
+            AllocateRandomizationScheme scheme = await _db.RandomizationSchemes
                 .AsNoTracking()
-                .AnyAsync(
+                .FirstOrDefaultAsync(
                     s => s.TenantId == request.TenantKey
                         && s.StudyKey == request.StudyKey
                         && s.Id == request.SchemeId,
                     ct)
-                .ConfigureAwait(false);
-            if (!schemeExists)
-            {
-                throw new KeyNotFoundException($"Randomization scheme '{request.SchemeId:D}' was not found.");
-            }
+                .ConfigureAwait(false)
+                ?? throw new KeyNotFoundException($"Randomization scheme '{request.SchemeId:D}' was not found.");
 
             bool duplicateParticipant = await _db.RandomizationAllocations
                 .AsNoTracking()
@@ -236,12 +239,26 @@ public sealed class AllocateRandomizationService(
                 .MaxAsync(ct)
                 .ConfigureAwait(false) ?? 0) + 1;
 
-            AllocateTreatmentArm selectedArm = SelectArmByRatio(arms, sequenceNumber);
+            List<Guid> priorStratumArmIds = await _db.RandomizationAllocations
+                .AsNoTracking()
+                .Where(a => a.TenantId == request.TenantKey
+                    && a.SchemeId == request.SchemeId
+                    && a.StratumKey == stratumKey)
+                .OrderBy(a => a.SequenceNumber)
+                .Select(a => a.TreatmentArmId)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+
+            AllocateTreatmentArm selectedArm = SelectArmByCsprngPermutedBlock(arms, scheme.BlockSize, priorStratumArmIds);
 
             Guid allocationId = Guid.CreateVersion7();
             DateTimeOffset nowUtc = _clock.UtcNow;
 
-            string armPayloadJson = JsonSerializer.Serialize(new ProtectedArmPayload(selectedArm.ArmCode, selectedArm.ArmLabel));
+            string armDefPurpose = BuildTreatmentArmDefinitionPurpose(request.SchemeId, selectedArm.Id);
+            string decryptedArmCode = _protector.Reveal(selectedArm.ArmCode, armDefPurpose);
+            string decryptedArmLabel = _protector.Reveal(selectedArm.ArmLabel, armDefPurpose);
+
+            string armPayloadJson = JsonSerializer.Serialize(new ProtectedArmPayload(decryptedArmCode, decryptedArmLabel));
             string armCiphertext = _protector.Protect(
                 armPayloadJson,
                 BuildArmProtectionPurpose(request.TenantKey, request.StudyKey, request.ParticipantKey));
@@ -329,21 +346,48 @@ public sealed class AllocateRandomizationService(
             .ConfigureAwait(false);
     }
 
-    private static AllocateTreatmentArm SelectArmByRatio(IReadOnlyList<AllocateTreatmentArm> arms, int sequenceNumber)
+    private static AllocateTreatmentArm SelectArmByCsprngPermutedBlock(
+        IReadOnlyList<AllocateTreatmentArm> arms,
+        int configuredBlockSize,
+        IReadOnlyList<Guid> priorStratumArmIds)
     {
         int totalWeight = arms.Sum(static a => a.AllocationRatio);
-        int slot = (sequenceNumber - 1) % totalWeight;
-        int cursor = 0;
+        int effectiveBlockSize = configuredBlockSize >= totalWeight && configuredBlockSize % totalWeight == 0
+            ? configuredBlockSize
+            : totalWeight;
+        int multiplier = effectiveBlockSize / totalWeight;
+
+        int blockStart = (priorStratumArmIds.Count / effectiveBlockSize) * effectiveBlockSize;
+        var usedInCurrentBlock = new Dictionary<Guid, int>();
+        for (int i = blockStart; i < priorStratumArmIds.Count; i++)
+        {
+            Guid armId = priorStratumArmIds[i];
+            usedInCurrentBlock[armId] = usedInCurrentBlock.GetValueOrDefault(armId, 0) + 1;
+        }
+
+        var remainingSlots = new List<AllocateTreatmentArm>(effectiveBlockSize);
         foreach (AllocateTreatmentArm arm in arms)
         {
-            cursor += arm.AllocationRatio;
-            if (slot < cursor)
+            int targetCount = arm.AllocationRatio * multiplier;
+            int remaining = Math.Max(0, targetCount - usedInCurrentBlock.GetValueOrDefault(arm.Id, 0));
+            for (int c = 0; c < remaining; c++)
             {
-                return arm;
+                remainingSlots.Add(arm);
             }
         }
 
-        return arms[^1];
+        if (remainingSlots.Count == 0)
+        {
+            foreach (AllocateTreatmentArm arm in arms)
+            {
+                for (int c = 0; c < arm.AllocationRatio; c++)
+                {
+                    remainingSlots.Add(arm);
+                }
+            }
+        }
+
+        return remainingSlots[RandomNumberGenerator.GetInt32(remainingSlots.Count)];
     }
 
     internal static void ValidateCallerAndScope(

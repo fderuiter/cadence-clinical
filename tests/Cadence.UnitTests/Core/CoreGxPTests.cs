@@ -233,6 +233,44 @@ public sealed class CoreGxPTests
     }
 
     [Fact]
+    [KernelRule("K-AUTH-4")]
+    public async Task AuthorityEvaluator_RejectsServiceIdentitiesAndUnscopedGrantsForEmergencyUnblinding()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new ServiceCollection()
+            .AddCadenceCoreGxP()
+            .BuildServiceProvider();
+
+        var store = provider.GetRequiredService<IGxPAuthorityStore>();
+        var evaluator = provider.GetRequiredService<IGxPAuthorityEvaluator>();
+        var tenantId = ClinicalTenantId.New();
+        string studyScope = ClinicalStudyId.New().ToString();
+
+        var serviceCaller = new GxPCallerContext(
+            "svc:folio",
+            tenantId,
+            new HashSet<string>(["SYSTEM_SERVICE"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+        store.Grant(tenantId, serviceCaller.ActorId, "allocate.unblind.emergency", studyScope);
+        (await evaluator.IsAuthorizedAsync(serviceCaller, "allocate.unblind.emergency", studyScope, ct)).Should().BeFalse();
+
+        var humanCaller = new GxPCallerContext(
+            "clinician-01",
+            tenantId,
+            new HashSet<string>(["investigator"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+        store.Grant(tenantId, humanCaller.ActorId, "allocate.unblind.emergency", studyScope);
+        (await evaluator.IsAuthorizedAsync(humanCaller, "allocate.unblind.emergency", null, ct)).Should().BeFalse();
+        (await evaluator.IsAuthorizedAsync(humanCaller, "allocate.unblind.emergency", studyScope, ct)).Should().BeTrue();
+    }
+
+    [Fact]
     [KernelRule("K-AUTH-1")]
     [KernelRule("K-SCOPE-1")]
     public async Task AuthorityEvaluator_DeniesStaticSysadminAndSponsorAdminWithoutExplicitGrant()
