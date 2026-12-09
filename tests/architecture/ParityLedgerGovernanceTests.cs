@@ -28,6 +28,21 @@ public sealed partial class ParityLedgerGovernanceTests
             ["LENS"] = ("lens", "tier-3"),
         };
 
+    /// <summary>
+    /// Single toggle controlling the Tier 3 (Allocate, Vigil, Lens) UI freeze.
+    /// Flip to <see langword="false"/> only after Tier 1 achieves external pilot readiness.
+    /// </summary>
+    public const bool Tier3UiFreezeActive = true;
+
+    private static readonly string[] ExpectedGeneratedViews =
+    [
+        "docs/parity/README.md",
+        "docs/parity/protection-ledger.md",
+        "docs/parity/01-foundation-parity-rtm.md",
+        "docs/parity/02-tier1-wedge-parity-rtm.md",
+        "docs/parity/03-tier2-3-parity-rtm.md",
+    ];
+
     private static readonly string[] ParityStatuses =
         ["Unassessed", "Implemented", "Exceeds-Benchmark", "Partial", "Missing", "Divergent", "Cadence-Unique"];
     private static readonly string[] Dispositions =
@@ -171,6 +186,11 @@ public sealed partial class ParityLedgerGovernanceTests
     [Fact]
     public void TierThreeUiRemainsFrozen()
     {
+        if (!Tier3UiFreezeActive)
+        {
+            return;
+        }
+
         using var ledger = Open("docs/parity/parity-ledger.json");
         foreach (JsonElement row in ledger.RootElement.EnumerateArray().Where(row =>
                      Text(row, "product") is "allocate" or "vigil" or "lens" && Text(row, "surface") == "ui"))
@@ -183,6 +203,11 @@ public sealed partial class ParityLedgerGovernanceTests
     [Fact]
     public async Task GeneratedViewsAreCurrent()
     {
+        foreach (string viewPath in ExpectedGeneratedViews)
+        {
+            Assert.True(File.Exists(Path.Combine(Root, viewPath)), $"Missing generated parity view: {viewPath}");
+        }
+
         var start = new ProcessStartInfo("node")
         {
             WorkingDirectory = Root,

@@ -1,21 +1,42 @@
 name: Stitch Loop Steer Sync
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "AGENTS.md"
+      - "DESIGN.md"
+      - "docs/product-matrix.md"
+      - "docs/adr/README.md"
+      - "docs/parity/README.md"
+      - "docs/parity/protection-ledger.md"
+      - "docs/parity/01-foundation-parity-rtm.md"
+      - "docs/parity/02-tier1-wedge-parity-rtm.md"
+      - "docs/parity/03-tier2-3-parity-rtm.md"
+      - "products/*/PRODUCT.md"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Validate payloads and preview mutations without sending live data"
         type: boolean
         default: true
+      mode:
+        description: "Sync mode: distilled standing files in-place (default) or JSON streams"
+        type: choice
+        default: standing-files
+        options:
+          - standing-files
+          - streams
       stream:
-        description: "Steer governance stream to sync"
+        description: "Steer governance stream to sync (when mode=streams)"
         type: choice
         default: all
         options:
           - all
           - adr-governance
           - steer-foundation-docs
-          - steer-domain-charters
+          - steer-parity-queue
           - steer-product-charters
   schedule:
     # Weekly Monday 13:00 UTC refresh when STITCH_API_KEY secret is configured
@@ -66,14 +87,17 @@ jobs:
           STITCH_API_KEY: ${{ secrets.STITCH_API_KEY }}
           STITCH_WORKSPACE: ${{ vars.STITCH_WORKSPACE || '5d34a130-b5fd-4cdc-be20-246a7a98fa84' }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_MODE: ${{ inputs.mode || 'standing-files' }}
           INPUT_STREAM: ${{ inputs.stream }}
           HAS_KEY: ${{ steps.auth.outputs.has_key }}
         run: |
           ARGS=()
+          if [ "$INPUT_MODE" = "standing-files" ]; then
+            ARGS+=(--standing-files)
+          elif [ -n "$INPUT_STREAM" ] && [ "$INPUT_STREAM" != "all" ]; then
+            ARGS+=(--stream "$INPUT_STREAM")
+          fi
           if [ "$HAS_KEY" != "true" ] || [ "$INPUT_DRY_RUN" = "true" ]; then
             ARGS+=(--dry-run)
-          fi
-          if [ -n "$INPUT_STREAM" ] && [ "$INPUT_STREAM" != "all" ]; then
-            ARGS+=(--stream "$INPUT_STREAM")
           fi
           node scripts/stitch-sync.mjs "${ARGS[@]}"

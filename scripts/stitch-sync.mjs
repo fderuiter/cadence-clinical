@@ -29,20 +29,113 @@ const FOUNDATION_DOC_PATHS = [
   "AGENTS.md",
   "DESIGN.md",
   "docs/product-matrix.md",
-  "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md",
-  "docs/adr/platform/2026-12-01-non-commercial-capability-dispositions.md",
-  "docs/adr/frontend/2026-12-01-vue-frontend-constitution.md",
 ];
 
-const DOMAIN_CHARTER_PATHS = [
-  "docs/architecture/INDEX.md",
-  "docs/architecture/kernel.md",
-  "docs/architecture/gxp-lifecycle.md",
-  "docs/architecture/workspace-ia.md",
-  "docs/architecture/beacon-portal.md",
-  "docs/architecture/ai-harness.md",
-  "docs/architecture/frontend-constitution.md",
+const PARITY_QUEUE_PATHS = [
+  "docs/parity/README.md",
+  "docs/parity/protection-ledger.md",
 ];
+
+const FORBIDDEN_STANDING_PATTERNS = [
+  /^CONTEXT\.md$/i,
+  /^ARCHITECTURE\.md$/i,
+  /^docs\/clean-room-baseline\//i,
+  /^docs\/sdlc\//i,
+  /^\.stitch/i,
+  /^docs\/adr\/[^/]+\/.+\.md$/i,
+];
+
+const CORE_STANDING_FILES = [
+  {
+    path: "AGENTS.md",
+    summary:
+      "Canonical contributor and agent guide (2+8 taxonomy, .NET 11, Vue 3, 0/0/0 ratchets, clinical truth and perimeter rules).",
+  },
+  {
+    path: "DESIGN.md",
+    summary:
+      "Visual contract (Core Charcoal #1E293B, Crisp Neutral, semantic product accents, Clinical* primitives, WCAG 2.2 AA).",
+  },
+  {
+    path: "docs/product-matrix.md",
+    summary:
+      "Locked 2+8 product matrix, 85/15/0 capacity split, and 3 Aspire hosts.",
+  },
+  {
+    path: "docs/adr/README.md",
+    summary: "Verified institutional decision register.",
+  },
+  {
+    path: "docs/parity/README.md",
+    summary:
+      "Clean-room parity scorecard and Loop-Mapped Next-Up Build Queue (814 canonical IDs).",
+  },
+  {
+    path: "docs/parity/protection-ledger.md",
+    summary:
+      "Protected Cadence-Unique and Exceeds-Benchmark capabilities (zero-regression lock).",
+  },
+  {
+    path: "docs/parity/01-foundation-parity-rtm.md",
+    summary:
+      "Audited Foundation (PLAT/CORE/WORK) parity rows and ranked P0/P1 gaps.",
+  },
+  {
+    path: "docs/parity/02-tier1-wedge-parity-rtm.md",
+    summary:
+      "Tier 1 wedge (Blueprint, Folio, Atlas, Beacon) parity ledger view.",
+  },
+  {
+    path: "docs/parity/03-tier2-3-parity-rtm.md",
+    summary:
+      "Tier 2 (Assure) and Tier 3 (Allocate, Vigil, Lens) parity ledger view.",
+  },
+];
+
+export function assertAllowedStandingPath(relPath) {
+  const normalized = String(relPath).replaceAll("\\", "/").replace(/^\.\//, "");
+  for (const pattern of FORBIDDEN_STANDING_PATTERNS) {
+    if (pattern.test(normalized)) {
+      throw new Error(
+        `Refusing to sync forbidden or legacy path to Stitch context: ${normalized}`
+      );
+    }
+  }
+  return normalized;
+}
+
+export function discoverStandingFileSpecs(repoRoot) {
+  const productSpecs = discoverProductCharterPaths(repoRoot).map((relPath) => ({
+    path: relPath,
+    summary: `Product charter (${relPath}).`,
+  }));
+  const allSpecs = [...CORE_STANDING_FILES, ...productSpecs];
+  for (const spec of allSpecs) {
+    assertAllowedStandingPath(spec.path);
+  }
+  return allSpecs;
+}
+
+export function findMatchingStandingContextIds(existingContexts, relPath) {
+  if (!Array.isArray(existingContexts)) {
+    return [];
+  }
+  const normalized = assertAllowedStandingPath(relPath);
+  const exactPrefix = `Cadence Clinical Phase 6B v2 Steer: ${normalized}`;
+  return existingContexts
+    .filter((item) => {
+      if (!item?.id) return false;
+      if (item?.annotations?.file === normalized) return true;
+      const desc = String(item?.description ?? "");
+      return (
+        desc.startsWith(exactPrefix) ||
+        desc.includes(` ${normalized},`) ||
+        desc.includes(` ${normalized}.`) ||
+        desc.includes(` ${normalized} —`)
+      );
+    })
+    .map((item) => item.id);
+}
 
 function sha256(content) {
   return crypto.createHash("sha256").update(content, "utf8").digest("hex");
@@ -259,7 +352,7 @@ export const STREAMS = [
     id: "steer-foundation-docs",
     dataSource: "cadence-steer-foundation",
     summary:
-      "Foundation Steer documents (AGENTS.md, DESIGN.md, product-matrix, taxonomy/dispositions/frontend ADRs)",
+      "Distilled foundation Steer documents (AGENTS.md, DESIGN.md, docs/product-matrix.md)",
     collect: (repoRoot, meta) =>
       collectDocumentBundle(repoRoot, meta, {
         streamId: "steer-foundation-docs",
@@ -269,16 +362,16 @@ export const STREAMS = [
       }),
   },
   {
-    id: "steer-domain-charters",
-    dataSource: "cadence-steer-charters",
+    id: "steer-parity-queue",
+    dataSource: "cadence-steer-parity-queue",
     summary:
-      "Active domain charters from docs/architecture/ (kernel, GxP, Workspace IA, Beacon portal, AI harness, Frontend Constitution)",
+      "Clean-room parity scorecard, Loop-Mapped Next-Up Build Queue, and Protection Ledger (docs/parity/README.md, protection-ledger.md)",
     collect: (repoRoot, meta) =>
       collectDocumentBundle(repoRoot, meta, {
-        streamId: "steer-domain-charters",
-        dataSource: "cadence-steer-charters",
-        title: "Active domain architecture charters",
-        paths: DOMAIN_CHARTER_PATHS,
+        streamId: "steer-parity-queue",
+        dataSource: "cadence-steer-parity-queue",
+        title: "Clean-room parity Next-Up Queue and protection ledger",
+        paths: PARITY_QUEUE_PATHS,
       }),
   },
   {
@@ -411,6 +504,7 @@ export function planSyncActions(collectedItems, existingContexts) {
 export function parseArgs(argv) {
   const options = {
     dryRun: false,
+    standingFiles: false,
     streams: [],
     workspace: null,
     expireDays: null,
@@ -426,6 +520,8 @@ export function parseArgs(argv) {
     const arg = argv[index];
     if (arg === "--dry-run") {
       options.dryRun = true;
+    } else if (arg === "--standing-files") {
+      options.standingFiles = true;
     } else if (arg === "--json") {
       options.json = true;
     } else if (arg === "--list") {
@@ -498,10 +594,12 @@ export function parseArgs(argv) {
 }
 
 function defaultExecStitch(args, cwd) {
-  const stdout = execFileSync("stitch", args, {
+  const command = process.platform === "win32" ? "stitch.cmd" : "stitch";
+  const stdout = execFileSync(command, args, {
     cwd,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
+    shell: process.platform === "win32",
   });
   return JSON.parse(stdout);
 }
@@ -561,7 +659,8 @@ export function runSync(options, deps = {}) {
   const workspace = options.workspace || process.env.STITCH_WORKSPACE || null;
 
   if (options.uploadFile) {
-    const targetPath = path.resolve(repoRoot, options.uploadFile);
+    const normalizedRel = assertAllowedStandingPath(options.uploadFile);
+    const targetPath = path.resolve(repoRoot, normalizedRel);
     if (!fs.existsSync(targetPath)) {
       throw new Error(`Upload file not found: ${options.uploadFile}`);
     }
@@ -582,6 +681,105 @@ export function runSync(options, deps = {}) {
       dryRun: Boolean(options.dryRun),
       file: path.relative(repoRoot, targetPath),
       response,
+    };
+  }
+
+  if (options.standingFiles) {
+    let existingContexts = [];
+    let lookupWarning = null;
+    try {
+      const listArgs = applyWorkspaceFlag(
+        [
+          "find",
+          "contexts",
+          "--fields",
+          "id,dataSource,annotations,description",
+          "--limit",
+          "100",
+          "--json",
+        ],
+        workspace
+      );
+      const listed = execStitch(listArgs);
+      existingContexts = listed?.data?.items ?? [];
+    } catch (error) {
+      if (!options.dryRun) {
+        throw error;
+      }
+      lookupWarning =
+        "Skipped existing context lookup during dry-run (not authenticated or offline); planning as create.";
+    }
+
+    const meta = getGitMeta();
+    const specs = discoverStandingFileSpecs(repoRoot);
+    const results = [];
+
+    for (const spec of specs) {
+      const absPath = path.resolve(repoRoot, spec.path);
+      if (!fs.existsSync(absPath)) {
+        throw new Error(`Missing standing Steer file: ${spec.path}`);
+      }
+      const supersededIds = findMatchingStandingContextIds(
+        existingContexts,
+        spec.path
+      );
+      const description = `Cadence Clinical Phase 6B v2 Steer: ${spec.path} — ${spec.summary}`;
+      let uploadArgs = [
+        "upload",
+        "file",
+        absPath,
+        "--name",
+        spec.path,
+        "--description",
+        description,
+        "--json",
+      ];
+      if (options.dryRun) {
+        uploadArgs.push("--dry-run");
+      }
+      uploadArgs = applyWorkspaceFlag(uploadArgs, workspace);
+      const uploadResponse = execStitch(uploadArgs);
+      const newContextId = uploadResponse?.data?.id ?? null;
+
+      const deletedIds = [];
+      for (const oldId of supersededIds) {
+        if (oldId === newContextId) continue;
+        let deleteArgs = [
+          "delete",
+          "context",
+          "--id",
+          oldId,
+          "--yes",
+          "--json",
+        ];
+        if (options.dryRun) {
+          deleteArgs.push("--dry-run");
+        }
+        deleteArgs = applyWorkspaceFlag(deleteArgs, workspace);
+        execStitch(deleteArgs);
+        deletedIds.push(oldId);
+      }
+
+      results.push({
+        file: spec.path,
+        verb: supersededIds.length > 0 ? "replace" : "upload",
+        contextId: newContextId,
+        supersededIds: deletedIds,
+        status: options.dryRun ? "dry-run" : "synced",
+      });
+    }
+
+    return {
+      mode: "standing-files",
+      dryRun: Boolean(options.dryRun),
+      workspace,
+      git: {
+        sha: meta.gitSha,
+        branch: meta.branch,
+      },
+      collectedAt: meta.collectedAt,
+      lookupWarning,
+      results,
     };
   }
 
@@ -703,6 +901,28 @@ ${STREAMS.map((s) => `  ${s.id.padEnd(24)} ${s.summary}`).join("\n")}`);
 function printReport(report) {
   if (report.mode === "upload-file") {
     console.log(`${report.dryRun ? "[DRY-RUN]" : "[UPLOADED]"} ${report.file}`);
+    return;
+  }
+
+  if (report.mode === "standing-files") {
+    const header = report.dryRun
+      ? "Stitch Loop Standing Files Sync (DRY RUN)"
+      : "Stitch Loop Standing Files Sync";
+    console.log(header);
+    console.log("=".repeat(header.length));
+    if (report.lookupWarning) {
+      console.log(`Note: ${report.lookupWarning}`);
+    }
+    for (const item of report.results) {
+      const verbLabel = item.verb.toUpperCase().padEnd(7);
+      const pruned = item.supersededIds.length
+        ? ` (pruned ${item.supersededIds.length})`
+        : "";
+      console.log(`  ${verbLabel}  ${item.file}${pruned}`);
+    }
+    console.log(
+      `\n${report.results.length} standing file(s) ${report.dryRun ? "validated (dry-run)" : "synced in-place"} from ${report.git.branch ?? "HEAD"}@${report.git.sha ?? "unknown"}.`
+    );
     return;
   }
 

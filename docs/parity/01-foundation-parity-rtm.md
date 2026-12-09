@@ -228,7 +228,7 @@ The audit uses the reviewed candidate from the parity ledger. Each count covers 
 | WORK-NFR-716 | Assurance — The assurance owner shall link every in-scope high-risk use to objective acceptance evidence. | Partial | 0/5 | No | Unassessed | `.github/workflows/ci.yml` | `tests/Cadence.UnitTests/Validation/GxPComplianceSuiteTests.cs`, `tests/architecture/GxpComplianceTests.cs` | — | Qualification CI exists. Document applicability, supplier and migration assessment, continuity, periodic review and exceptions for every high-risk use. |
 | WORK-NFR-717 | Interoperability — The exchange shall preserve every clinically meaningful relationship, value and unit across a supported round trip. | Partial | 0/4 | No | Unassessed | `apps/web/src/components/canvas/ProtocolImportPanel.vue`, `packages/kernel/src/Cadence.Kernel.Application/Evidence/CollectionCommandHandlers.cs` | `apps/web/tests/views/StudyCanvasImport.spec.js`, `tests/Cadence.IntegrationTests/Kernel/KernelCollectionPostgresTests.cs` | — | Protocol intake and projections exist. Pin profiles and verify round trips, units and relationships, denials, partial failures and acknowledgments. |
 
-## Foundation ambiguities and master decisions
+## Ambiguities and architectural decisions
 
 | ID | Status | Existing ADRs | Decision and rationale |
 | --- | --- | --- | --- |
@@ -367,21 +367,6 @@ The audit uses the reviewed candidate from the parity ledger. Each count covers 
 | WORK-NFR-713 | P0 | 27 | Partial | Date and record times are displayed. Qualify source zone and offset, event and receipt time and partial dates around DST and historical offsets. | Unassessed |
 | WORK-NFR-715 | P0 | 27 | Partial | Route restrictions and CSP exist. Qualify admitted origin, exact integrity, rendering and denial of unapproved contributions. | Unassessed |
 | WORK-NFR-716 | P0 | 27 | Partial | Qualification CI exists. Document applicability, supplier and migration assessment, continuity, periodic review and exceptions for every high-risk use. | Unassessed |
-| CORE-FEAT-731 | P0 | 25 | Partial | SMART client assertions and scoped grants exist independently. Patient launch scope intersection and revoked refresh remain unqualified. | Unassessed |
-| CORE-FEAT-758 | P0 | 25 | Partial | Health probes and telemetry exist. Verify scoped incident history without sensitive fields across handoffs. | Unassessed |
-| CORE-NFR-709 | P0 | 25 | Partial | Telemetry wiring and safeguards exist. Qualify correlation and zero sensitive markers across async signals. | Unassessed |
-| CORE-NFR-713 | P0 | 25 | Partial | Injected clocks and typed observations exist. Qualify zones and offsets, separate receipt time and date and wall-time round trips. | Unassessed |
-| PLAT-FEAT-707 | P0 | 25 | Partial | W3C propagation and OTLP are wired. Verify sanitization, fail-closed export suppression and scoped retrieval with test markers. | Unassessed |
-| PLAT-NFR-703 | P0 | 25 | Missing | No design-basis zero-RPO qualification for every acknowledged commit and audit transition was located. | Unassessed |
-| PLAT-NFR-704 | P0 | 25 | Missing | No timed restore, pre-release rehearsal or applicable quarterly evidence was located. | Unassessed |
-| WORK-FEAT-744 | P0 | 25 | Missing | No reasoned void of one identifier while another still resolves the patient was located. | Unassessed |
-| WORK-FEAT-752 | P0 | 25 | Missing | No reasoned encounter void and restore selectively cascades through providers and observation descendants. | Unassessed |
-| WORK-FEAT-759 | P0 | 25 | Missing | No group void cascades only through active members and rolls back on invalid reasons. | Unassessed |
-| WORK-FEAT-768 | P0 | 25 | Partial | Delegation bounds capability and scope. Verify atomic account creation under permitted grants and no account on excessive privilege. | Unassessed |
-| WORK-FEAT-769 | P0 | 25 | Partial | The realm configures timed lockout. Scoped reporting, expiry and accepted and denied outcomes need proof. | Unassessed |
-| WORK-FEAT-770 | P0 | 25 | Missing | No scoped administrator action clears an account's lock and attempts. | Unassessed |
-| WORK-FEAT-771 | P0 | 25 | Missing | No version-checked security update rejects changes after a newer identity-service revision. | Unassessed |
-| WORK-FEAT-774 | P0 | 25 | Missing | No authorized inbox persists distinct archive and parse-error outcomes and prevents duplicate success. | Unassessed |
 | CORE-FEAT-701 | P1 | 27 | Partial | Study registration and protocol import are separate operations. Prove initial revision, conformance and original replay receipt under one sponsor-scoped submission. | Unassessed |
 | CORE-FEAT-703 | P1 | 27 | Partial | Forking preserves the parent. Prove stale writes are rejected under expected-current concurrency and conformance. | Unassessed |
 | CORE-FEAT-704 | P1 | 27 | Partial | Import replays keys. Qualify complete delegated scope, changed intent and original receipt time after acknowledgment loss. | Unassessed |
@@ -400,6 +385,21 @@ The audit uses the reviewed candidate from the parity ledger. Each count covers 
 | WORK-FEAT-725 | P1 | 27 | Partial | Account and tenant isolate capture drafts. Form-design recovery and explicit decisions preserving editor state need proof. | Unassessed |
 | WORK-FEAT-765 | P1 | 27 | Partial | Items use typed UCUM units. Numeric concept lookup with a clean nonnumeric outcome needs proof. | Unassessed |
 | WORK-NFR-703 | P1 | 27 | Partial | Automated accessibility and drawer tests exist. Qualify focus, errors, announcements, accessible sign-in, reordering, zoom, reflow and contrast across the full WCAG matrix. | Unassessed |
+| CORE-FEAT-731 | P0 | 25 | Partial | SMART client assertions and scoped grants exist independently. Patient launch scope intersection and revoked refresh remain unqualified. | Unassessed |
+| CORE-FEAT-758 | P0 | 25 | Partial | Health probes and telemetry exist. Verify scoped incident history without sensitive fields across handoffs. | Unassessed |
+| CORE-NFR-709 | P0 | 25 | Partial | Telemetry wiring and safeguards exist. Qualify correlation and zero sensitive markers across async signals. | Unassessed |
+| CORE-NFR-713 | P0 | 25 | Partial | Injected clocks and typed observations exist. Qualify zones and offsets, separate receipt time and date and wall-time round trips. | Unassessed |
+| PLAT-FEAT-707 | P0 | 25 | Partial | W3C propagation and OTLP are wired. Verify sanitization, fail-closed export suppression and scoped retrieval with test markers. | Unassessed |
+| PLAT-NFR-703 | P0 | 25 | Missing | No design-basis zero-RPO qualification for every acknowledged commit and audit transition was located. | Unassessed |
+| PLAT-NFR-704 | P0 | 25 | Missing | No timed restore, pre-release rehearsal or applicable quarterly evidence was located. | Unassessed |
+| WORK-FEAT-744 | P0 | 25 | Missing | No reasoned void of one identifier while another still resolves the patient was located. | Unassessed |
+| WORK-FEAT-752 | P0 | 25 | Missing | No reasoned encounter void and restore selectively cascades through providers and observation descendants. | Unassessed |
+| WORK-FEAT-759 | P0 | 25 | Missing | No group void cascades only through active members and rolls back on invalid reasons. | Unassessed |
+| WORK-FEAT-768 | P0 | 25 | Partial | Delegation bounds capability and scope. Verify atomic account creation under permitted grants and no account on excessive privilege. | Unassessed |
+| WORK-FEAT-769 | P0 | 25 | Partial | The realm configures timed lockout. Scoped reporting, expiry and accepted and denied outcomes need proof. | Unassessed |
+| WORK-FEAT-770 | P0 | 25 | Missing | No scoped administrator action clears an account's lock and attempts. | Unassessed |
+| WORK-FEAT-771 | P0 | 25 | Missing | No version-checked security update rejects changes after a newer identity-service revision. | Unassessed |
+| WORK-FEAT-774 | P0 | 25 | Missing | No authorized inbox persists distinct archive and parse-error outcomes and prevents duplicate success. | Unassessed |
 | CORE-FEAT-739 | P1 | 25 | Missing | No exact governed attachment resolution from its clinical parent and policy-safe denial were located. Essential file custody follows the typed Atlas port. General-purpose file sharing is frozen. [Capability disposition](../adr/platform/2026-12-01-non-commercial-capability-dispositions.md) | Unassessed |
 | CORE-FEAT-740 | P1 | 25 | Partial | Storage supports object- and lifetime-limited links. Qualify parent authority, version and revocation at delivery. Essential file custody follows the typed Atlas port. General-purpose file sharing is frozen. [Capability disposition](../adr/platform/2026-12-01-non-commercial-capability-dispositions.md) | Unassessed |
 | CORE-FEAT-761 | P1 | 25 | Missing | No Core FHIR mutation pipeline with required profile assessment and zero version or success event on failure was located. | Unassessed |

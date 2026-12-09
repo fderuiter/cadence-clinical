@@ -41,6 +41,38 @@ const classifications = [
 const foundation = new Set(
   scopes.filter((s) => s.tier === "foundation").map((s) => s.product)
 );
+const stitchLoops = [
+  {
+    number: 1,
+    id: "ZAGKkzqYXfU",
+    title: "Clinical OS Shell, Workspace Parity & Universal Drawers",
+    products: ["workspace"],
+  },
+  {
+    number: 2,
+    id: "BwjThACQ-1M",
+    title: "Tier 1 Golden Path: Blueprint, Folio & Atlas Workflows",
+    products: ["blueprint", "folio", "atlas"],
+  },
+  {
+    number: 3,
+    id: "DmZfRd1i97U",
+    title: "Participant Edge: Mobile/Tablet eConsent, Portal & eCOA",
+    products: ["beacon"],
+  },
+  {
+    number: 4,
+    id: "TYeXNq6Vffo",
+    title: "Inspection Readiness, Lock Score & Auditor Trust",
+    products: ["assure"],
+  },
+  {
+    number: 5,
+    id: "C_AK0GZgpwc",
+    title: "Clean-Room Foundation Parity, Interop & Real-Stack Assurance",
+    products: ["platform", "core", "allocate", "vigil", "lens"],
+  },
+];
 const ledgerNames = [
   "parity-ledger.json",
   "protection-ledger.json",
@@ -278,9 +310,9 @@ function code(items) {
   return items.map((item) => `\`${item}\``).join(", ");
 }
 
-function queue(entries, limit = entries.length) {
+function rankedGaps(entries, limit = entries.length) {
   const eligible = ["Partial", "Missing", "Divergent"];
-  const gaps = entries
+  return entries
     .filter(
       (row) =>
         eligible.includes(row.parity_status) &&
@@ -293,16 +325,18 @@ function queue(entries, limit = entries.length) {
           "Closed-RTM",
         ].includes(row.disposition)
     )
-    .sort((a, b) =>
-      a.priority < b.priority
-        ? -1
-        : a.priority > b.priority
-          ? 1
-          : b.priority_score - a.priority_score ||
-            Number(b.critical_failure) - Number(a.critical_failure) ||
-            byId(a, b)
+    .sort(
+      (a, b) =>
+        b.priority_score - a.priority_score ||
+        (a.priority < b.priority ? -1 : a.priority > b.priority ? 1 : 0) ||
+        Number(b.critical_failure) - Number(a.critical_failure) ||
+        byId(a, b)
     )
     .slice(0, limit);
+}
+
+function queue(entries, limit = entries.length) {
+  const gaps = rankedGaps(entries, limit);
   return gaps.length === 0
     ? "No ranked candidates."
     : table(
@@ -316,6 +350,120 @@ function queue(entries, limit = entries.length) {
           row.disposition,
         ])
       );
+}
+
+function oneLine(text, maxLength = 140) {
+  if (!text) return "—";
+  const compact = String(text).replaceAll(/\s+/g, " ").trim();
+  return compact.length > maxLength
+    ? `${compact.slice(0, maxLength - 1)}…`
+    : compact;
+}
+
+function loopQueueSection(all) {
+  const scopeByProduct = new Map(scopes.map((s) => [s.product, s]));
+  const blocks = stitchLoops.map((loop) => {
+    const productSet = new Set(loop.products);
+    const scoped = all.filter((row) => productSet.has(row.product));
+    const unassessedCounts = loop.products
+      .map((product) => {
+        const count = scoped.filter(
+          (row) => row.product === product && row.parity_status === "Unassessed"
+        ).length;
+        const scope = scopeByProduct.get(product);
+        return count > 0 ? `\`${scope.prefix}\` ${count}` : null;
+      })
+      .filter(Boolean);
+    const unassessedLine = unassessedCounts.length
+      ? `**Unassessed audit backlog:** ${unassessedCounts.join(", ")} (specs under \`docs/clean-room-baseline/02-cadence-specs/\`).`
+      : "**Unassessed audit backlog:** 0 (all IDs audited).";
+    const gaps = rankedGaps(scoped, 15);
+    const body =
+      gaps.length === 0
+        ? "No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a spec-grounded M-sized implementation PR from `docs/clean-room-baseline/02-cadence-specs/`."
+        : table(
+            ["ID", "Product", "Priority", "Score", "Spec", "Gap"],
+            gaps.map((row) => [
+              row.id,
+              row.product,
+              row.priority,
+              row.priority_score,
+              `\`${row.spec_path}\``,
+              oneLine(row.gap_summary),
+            ])
+          );
+    return `### Loop ${loop.number} (\`${loop.id}\`) — ${loop.title}\n\n${unassessedLine}\n\n${body}`;
+  });
+  return blocks.join("\n\n");
+}
+
+function renderWaveRtm(
+  title,
+  intro,
+  waveScopes,
+  all,
+  protectedRows,
+  ambiguities,
+  includeMasterAdrs = false
+) {
+  const waveProducts = new Set(waveScopes.map((scope) => scope.product));
+  const waveRows = all.filter((row) => waveProducts.has(row.product));
+  const waveProtections = protectedRows.filter((row) =>
+    waveProducts.has(row.product)
+  );
+  const waveDecisions = ambiguities.filter(
+    (row) =>
+      waveProducts.has(row.product) || (includeMasterAdrs && row.kind === "ADR")
+  );
+  return view(
+    title,
+    intro,
+    scorecard(waveRows, waveProtections, waveScopes),
+    section(
+      "Requirement assessments",
+      table(
+        [
+          "ID",
+          "Requirement",
+          "Status",
+          "Assertions passed",
+          "Critical failure",
+          "Disposition",
+          "Code",
+          "Tests",
+          "ADRs and AMBs",
+          "Evidence gap",
+        ],
+        waveRows.map((row) => [
+          row.id,
+          row.title,
+          row.parity_status,
+          `${row.assertions_passed}/${row.assertions_total}`,
+          row.critical_failure ? "Yes" : "No",
+          row.disposition,
+          code(row.code_evidence),
+          code(row.test_evidence),
+          code([...row.adr_refs, ...row.amb_refs]),
+          row.gap_summary,
+        ])
+      )
+    ),
+    section(
+      "Ambiguities and architectural decisions",
+      waveDecisions.length
+        ? table(
+            ["ID", "Status", "Existing ADRs", "Decision and rationale"],
+            waveDecisions.map((row) => [
+              row.id,
+              row.status,
+              code(row.linked_adr_ids),
+              row.rationale ?? row.summary,
+            ])
+          )
+        : "No open ambiguities or pending decisions in this wave."
+    ),
+    section("P0 and P1 candidate triage", queue(waveRows))
+  );
 }
 
 function scorecard(all, protectedRows, selected = scopes) {
@@ -362,12 +510,12 @@ function render() {
   const [all, protectedRows, ambiguities] = ledgerNames.map((file) =>
     json(`${parity}/${file}`).sort(byId)
   );
-  const assessed = all.filter((row) => foundation.has(row.product));
-  const foundationProtections = protectedRows.filter((row) =>
-    foundation.has(row.product)
+  const foundationScopes = scopes.filter(
+    (scope) => scope.tier === "foundation"
   );
-  const bindingDecisions = ambiguities.filter(
-    (row) => row.kind === "ADR" || foundation.has(row.product)
+  const tier1Scopes = scopes.filter((scope) => scope.tier === "tier-1");
+  const tier23Scopes = scopes.filter(
+    (scope) => scope.tier === "tier-2" || scope.tier === "tier-3"
   );
   return {
     "README.md": view(
@@ -375,7 +523,8 @@ function render() {
       "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.",
       scorecard(all, protectedRows),
       section("Top P0 and P1 candidates", queue(all, 10)),
-      "[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Protection ledger](protection-ledger.md)"
+      section("Next-Up Build Queue by Stitch Loop", loopQueueSection(all)),
+      "[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 wedge parity](02-tier1-wedge-parity-rtm.md) · [Tier 2 & 3 parity](03-tier2-3-parity-rtm.md) · [Protection ledger](protection-ledger.md)"
     ),
     "protection-ledger.md": view(
       "Cadence protection ledger",
@@ -407,56 +556,32 @@ function render() {
           )
         : "No protection claims recorded."
     ),
-    "01-foundation-parity-rtm.md": view(
+    "01-foundation-parity-rtm.md": renderWaveRtm(
       "Foundation parity evidence",
       "The audit uses the reviewed candidate from the parity ledger. Each count covers named acceptance outcomes or independently testable NFR measures. A passing component test contributes only when its setup and observed outcome match an acceptance assertion. Missing deployment qualification stays visible even when implementation and component tests exist.",
-      scorecard(
-        assessed,
-        foundationProtections,
-        scopes.filter((scope) => scope.tier === "foundation")
-      ),
-      section(
-        "Requirement assessments",
-        table(
-          [
-            "ID",
-            "Requirement",
-            "Status",
-            "Assertions passed",
-            "Critical failure",
-            "Disposition",
-            "Code",
-            "Tests",
-            "ADRs and AMBs",
-            "Evidence gap",
-          ],
-          assessed.map((row) => [
-            row.id,
-            row.title,
-            row.parity_status,
-            `${row.assertions_passed}/${row.assertions_total}`,
-            row.critical_failure ? "Yes" : "No",
-            row.disposition,
-            code(row.code_evidence),
-            code(row.test_evidence),
-            code([...row.adr_refs, ...row.amb_refs]),
-            row.gap_summary,
-          ])
-        )
-      ),
-      section(
-        "Foundation ambiguities and master decisions",
-        table(
-          ["ID", "Status", "Existing ADRs", "Decision and rationale"],
-          bindingDecisions.map((row) => [
-            row.id,
-            row.status,
-            code(row.linked_adr_ids),
-            row.rationale ?? row.summary,
-          ])
-        )
-      ),
-      section("P0 and P1 candidate triage", queue(assessed))
+      foundationScopes,
+      all,
+      protectedRows,
+      ambiguities,
+      true
+    ),
+    "02-tier1-wedge-parity-rtm.md": renderWaveRtm(
+      "Tier 1 wedge parity evidence",
+      "Stage C-2 parity ledger view for Tier 1 flagship wedge products (Blueprint, Folio, Atlas, Beacon). Unassessed rows stay explicitly visible until audited against code and test evidence.",
+      tier1Scopes,
+      all,
+      protectedRows,
+      ambiguities,
+      false
+    ),
+    "03-tier2-3-parity-rtm.md": renderWaveRtm(
+      "Tier 2 and Tier 3 parity evidence",
+      "Stage C-3 parity ledger view for Tier 2 (Assure) and Tier 3 (Allocate, Vigil, Lens). Tier 3 UI surfaces remain frozen (ui_allowed = false) until Tier 1 achieves external pilot readiness.",
+      tier23Scopes,
+      all,
+      protectedRows,
+      ambiguities,
+      false
     ),
   };
 }
