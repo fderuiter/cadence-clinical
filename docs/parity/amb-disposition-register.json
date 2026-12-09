@@ -1275,9 +1275,13 @@
     "product": "folio",
     "kind": "AMB",
     "summary": "Capture completeness, missing-form justification, independent reviewer validation and service acceptance are distinct. Empty mandatory sets, justified completion, requiredness transitions and eligibility for incomplete-review exceptions need policy. · Capture and quality owners. Compare blocked, optional, justified-missing and incomplete forms across entry, reporting and validation with required and zero-required visits. FOLI-ADR-708.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2622",
+      "ADR-2623"
+    ],
+    "rationale": "Canonical form capture, completeness, reasoned null-flavor exceptions, and readiness checks are consolidated onto Cadence.Products.Folio.Ecrf (/api/v1/execution/forms/*) over kernel collection instances; retired in-memory /api/v1/folio/* stubs."
   },
   {
     "id": "FOLI-AMB-704",
@@ -1293,27 +1297,38 @@
     "product": "folio",
     "kind": "AMB",
     "summary": "Range checks and exception reasons are visible. Boundary inclusion, permitted units and rounding, locale, partial dates, calculation dependencies and atomic exception behavior across import and entry are incompletely established. · Capture validation owner. Exercise both endpoints and precision, test interrupted submission and compare capture and import results.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2622",
+      "ADR-2623"
+    ],
+    "rationale": "Collection validation, draft preview, explicit form edit-check runs (POST /api/v1/execution/forms/{formId}/edit-checks/run), and automated System discrepancy query reconciliation execute through ICollectionValidationService and kernel rule packs."
   },
   {
     "id": "FOLI-AMB-706",
     "product": "folio",
     "kind": "AMB",
     "summary": "Same-thread reopening and linked successor both preserve closure history with different worklist semantics. Clinical correction may make closure evidence stale. · Monitoring owner. Verify repeat challenge, attribution and whether an amendment triggers fresh review. FOLI-ADR-703.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621"
+    ],
+    "rationale": "Bitemporal discrepancy queries (FormQuery lifecycle: Open, Answered, Reopened, Closed, Cancelled) and revision-bound SDV/SDR assertions (VerifyObservation, ReviewObservation) preserve closure history and supersede stale assertions upon clinical correction."
   },
   {
     "id": "FOLI-AMB-707",
     "product": "folio",
     "kind": "AMB",
     "summary": "Definition protection and record protection differ. Authorized unlock, version-wide versus field-level conflicts, competing copy resolution, and recording identifiable rejected attempts remain open. · Data integrity owner. Race competing edits and locks in both orders and determine authority, protected retention, and conflict visibility. FOLI-ADR-704.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2621",
+      "ADR-2622"
+    ],
+    "rationale": "Effective record protection is enforced fail-closed (423 Locked) by kernel hard locks across form saves, queries, signatures, verifications, reviews, and edit-check runs, and by IGxPClinicalWriteLock on durable Folio eSource attestations."
   },
   {
     "id": "FOLI-AMB-708",
@@ -1365,9 +1380,12 @@
     "product": "folio",
     "kind": "AMB",
     "summary": "Identity owner. Common identity, assurance, privileged lifecycle, delegation and revocation. Folio binds the resulting operation rights to site staff and investigator actions. · Qualify current account, stale session, step-up, recovery and revoked queued write. Map existing study grants without widening authority.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2515"
+    ],
+    "rationale": "All canonical eCRF operations authorize via kernel capability grants at study/site/enrollment scope with step-up X-Sig-Token verification for signatures and durable eSource attestations backed by single-use consumed_signature_tokens."
   },
   {
     "id": "FOLI-AMB-714",
@@ -1383,9 +1401,13 @@
     "product": "folio",
     "kind": "AMB",
     "summary": "Audit and signing owners. Shared integrity, actor identity, retention and signing manifestation. Folio supplies clinical version, eligibility, meaning and post-amendment status. · Verify prior and current histories and signatures after correction, export and restore. Include a one-byte change and a mismatched association.",
-    "status": "Unassessed",
-    "linked_adr_ids": [],
-    "rationale": null
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "ADR-2515",
+      "ADR-2621"
+    ],
+    "rationale": "Investigator signatures bind exact observation revisions and content hashes via kernel SignCollectionInstance (superseding on amendment and rejecting stale hashes with 409); eSource attestations persist SHA-256 digests, Part 11 signatures, and Merkle audit blocks in PostgreSQL."
   },
   {
     "id": "FOLI-AMB-716",

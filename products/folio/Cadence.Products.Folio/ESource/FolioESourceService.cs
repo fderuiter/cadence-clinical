@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -8,26 +7,43 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Folio.Contracts;
+using Cadence.Products.Folio.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+using Npgsql;
 
 namespace Cadence.Products.Folio.ESource;
 
-/// <summary>Attests electronic source (eSource) captures with SHA-256 digests and 21 CFR Part 11 e-signatures.</summary>
+/// <summary>Thrown when an eSource attestation targets a locked clinical scope (423 Locked).</summary>
+public sealed class FolioClinicalScopeLockedException(string message) : InvalidOperationException(message);
+
+/// <summary>Thrown when an eSource attestation duplicates an existing external record (409 Conflict).</summary>
+public sealed class FolioESourceDuplicateException(string message) : InvalidOperationException(message);
+
+/// <summary>
+/// Scoped PostgreSQL-backed service attesting electronic source (eSource) captures with SHA-256 digests,
+/// 21 CFR Part 11 e-signatures, forced tenant RLS, clinical write-lock checks, and duplicate record guards.
+/// </summary>
 public sealed class FolioESourceService(
-    IFolioFormService formService,
+    FolioDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService auditService,
-    IGxPESignatureService signatureService) : IFolioESourceService
+    IGxPESignatureService signatureService,
+    IGxPScopeGuard? scopeGuard = null,
+    IGxPClinicalWriteLock? writeLock = null) : IFolioESourceService
 {
-    private readonly IFolioFormService _formService = formService ?? throw new ArgumentNullException(nameof(formService));
+    private readonly FolioDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
-    private readonly ConcurrentDictionary<string, List<FolioESourceSummary>> _attestationsByStudy = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, object> _gates = new(StringComparer.Ordinal);
+    private readonly IGxPScopeGuard? _scopeGuard = scopeGuard;
+    private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
 
     /// <inheritdoc />
     public async Task<FolioESourceSummary> AttestSourceAsync(
@@ -54,75 +70,108 @@ public sealed class FolioESourceService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.PayloadCanonicalJson);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SignerDisplayName);
 
-        FolioFormSummary? form = await _formService
-            .GetFormAsync(request.TenantKey, request.FormId, cancellationToken)
-            .ConfigureAwait(false);
-        if (form is null || form.StudyKey != request.StudyKey)
+        if (_scopeGuard is not null && !_scopeGuard.CanAccessStudy(caller, request.StudyKey.ToString()))
         {
-            throw new KeyNotFoundException($"Form '{request.FormId:D}' was not found in study '{request.StudyKey}'.");
+            throw new UnauthorizedAccessException($"Caller '{caller.ActorId}' is not authorized for study '{request.StudyKey}'.");
+        }
+
+        if (_writeLock is not null
+            && !await _writeLock.IsWritableAsync(request.StudyKey.ToString(), null, null, cancellationToken).ConfigureAwait(false))
+        {
+            throw new FolioClinicalScopeLockedException(
+                $"Clinical scope for study '{request.StudyKey}' is locked; eSource attestation is rejected.");
         }
 
         Guid attestationId = Guid.CreateVersion7();
         DateTimeOffset nowUtc = _clock.UtcNow;
+        string actorId = caller.ActorId.Trim();
         string sourceSystem = request.SourceSystem.Trim();
         string externalRecordId = request.ExternalRecordId.Trim();
+        string signerDisplayName = request.SignerDisplayName.Trim();
+        string reasonForChange = request.ReasonForChange.Trim();
         string payloadSha256 = FolioGuard.ComputeSha256(request.PayloadCanonicalJson);
 
-        GxPSignatureReceipt receipt = _signatureService.Sign(new GxPSignatureRequest(
-            request.TenantKey,
-            caller.ActorId.Trim(),
-            request.SignerDisplayName.Trim(),
-            "ATTEST_ESOURCE_ORIGIN",
-            "FolioESourceAttestation",
-            attestationId.ToString("D"),
-            1,
-            payloadSha256,
-            request.ReasonForChange.Trim()));
-
-        string payloadJson = JsonSerializer.Serialize(new
+        try
         {
-            attestation_id = attestationId,
-            form_id = request.FormId,
-            source_system = sourceSystem,
-            external_record_id = externalRecordId,
-            payload_sha256 = payloadSha256,
-            signature_receipt_id = receipt.SignatureId,
-        });
+            return await _db.ExecuteGxPProductWriteAsync(async ct =>
+            {
+                bool duplicateExists = await _db.ESourceAttestations
+                    .AsNoTracking()
+                    .AnyAsync(
+                        e => e.TenantId == request.TenantKey
+                            && e.StudyKey == request.StudyKey
+                            && e.SourceSystem == sourceSystem
+                            && e.ExternalRecordId == externalRecordId,
+                        ct)
+                    .ConfigureAwait(false);
+                if (duplicateExists)
+                {
+                    throw new FolioESourceDuplicateException(
+                        $"eSource record '{externalRecordId}' from source system '{sourceSystem}' is already attested for study '{request.StudyKey}'.");
+                }
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId.Trim(),
-            "ATTEST_ESOURCE",
-            "FolioESourceAttestation",
-            attestationId.ToString("D"),
-            request.ReasonForChange.Trim(),
-            payloadJson,
-            nowUtc));
+                GxPSignatureReceipt receipt = _signatureService.Sign(new GxPSignatureRequest(
+                    request.TenantKey,
+                    actorId,
+                    signerDisplayName,
+                    "ATTEST_ESOURCE_ORIGIN",
+                    "FolioESourceAttestation",
+                    attestationId.ToString("D"),
+                    1,
+                    payloadSha256,
+                    reasonForChange));
 
-        var summary = new FolioESourceSummary(
-            attestationId,
-            request.TenantKey,
-            request.StudyKey,
-            request.FormId,
-            sourceSystem,
-            externalRecordId,
-            payloadSha256,
-            receipt.SignatureId.ToString("D"),
-            auditEntry.BlockHash,
-            nowUtc);
+                string payloadJson = JsonSerializer.Serialize(new
+                {
+                    attestation_id = attestationId,
+                    form_id = request.FormId,
+                    source_system = sourceSystem,
+                    external_record_id = externalRecordId,
+                    payload_sha256 = payloadSha256,
+                    signature_receipt_id = receipt.SignatureId,
+                });
 
-        string studyKey = $"{request.TenantKey.Value:D}:{request.StudyKey.Value:D}";
-        lock (_gates.GetOrAdd(studyKey, static _ => new object()))
-        {
-            List<FolioESourceSummary> list = _attestationsByStudy.GetOrAdd(studyKey, static _ => []);
-            list.Add(summary);
+                GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+                    request.TenantKey,
+                    actorId,
+                    "ATTEST_ESOURCE",
+                    "FolioESourceAttestation",
+                    attestationId.ToString("D"),
+                    reasonForChange,
+                    payloadJson,
+                    nowUtc));
+
+                var entity = new FolioESourceAttestation
+                {
+                    Id = attestationId,
+                    TenantId = request.TenantKey,
+                    StudyKey = request.StudyKey,
+                    FormId = request.FormId,
+                    SourceSystem = sourceSystem,
+                    ExternalRecordId = externalRecordId,
+                    PayloadSha256 = payloadSha256,
+                    SignatureReceiptId = receipt.SignatureId.ToString("D"),
+                    AuditBlockHash = auditEntry.BlockHash,
+                    AttestedAtUtc = nowUtc,
+                    CreatedAt = nowUtc.UtcDateTime,
+                    CreatedBy = actorId,
+                    ReasonForChange = reasonForChange,
+                    VersionIndex = 1,
+                };
+
+                _db.ESourceAttestations.Add(entity);
+                return ToSummary(entity);
+            }, cancellationToken).ConfigureAwait(false);
         }
-
-        return summary;
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new FolioESourceDuplicateException(
+                $"eSource record '{externalRecordId}' from source system '{sourceSystem}' is already attested for study '{request.StudyKey}'.");
+        }
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<FolioESourceSummary>> ListAttestationsAsync(
+    public async Task<IReadOnlyList<FolioESourceSummary>> ListAttestationsAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         CancellationToken cancellationToken = default)
@@ -130,14 +179,29 @@ public sealed class FolioESourceService(
         cancellationToken.ThrowIfCancellationRequested();
         if (tenantKey.IsEmpty || studyKey.IsEmpty)
         {
-            return Task.FromResult<IReadOnlyList<FolioESourceSummary>>([]);
+            return [];
         }
 
-        string key = $"{tenantKey.Value:D}:{studyKey.Value:D}";
-        lock (_gates.GetOrAdd(key, static _ => new object()))
-        {
-            return Task.FromResult<IReadOnlyList<FolioESourceSummary>>(
-                _attestationsByStudy.TryGetValue(key, out List<FolioESourceSummary>? items) ? items.ToList() : []);
-        }
+        List<FolioESourceAttestation> rows = await _db.ESourceAttestations
+            .AsNoTracking()
+            .Where(e => e.TenantId == tenantKey && e.StudyKey == studyKey)
+            .OrderBy(e => e.AttestedAtUtc)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return [.. rows.Select(ToSummary)];
     }
+
+    private static FolioESourceSummary ToSummary(FolioESourceAttestation entity) =>
+        new(
+            entity.Id,
+            entity.TenantId,
+            entity.StudyKey,
+            entity.FormId,
+            entity.SourceSystem,
+            entity.ExternalRecordId,
+            entity.PayloadSha256,
+            entity.SignatureReceiptId,
+            entity.AuditBlockHash,
+            entity.AttestedAtUtc);
 }

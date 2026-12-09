@@ -152,7 +152,7 @@ internal static class VigilEndpoints
     }
 
     private static async Task<IResult> ReconcileCaseAsync(Guid studyKey, Guid siteKey, Guid caseId,
-        ReconcileSae request, VigilDbContext db, IFolioFormService folio, IGxPScopeGuard scope, IGxPClock clock,
+        ReconcileSae request, VigilDbContext db, IFolioFormReader folio, IGxPScopeGuard scope, IGxPClock clock,
         HttpContext http, CancellationToken ct)
     {
         if (request.FolioFormId == Guid.Empty || request.ExpectedFolioRevision < 1 || string.IsNullOrWhiteSpace(request.Reason))

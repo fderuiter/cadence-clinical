@@ -5,33 +5,25 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Core.GxP.Audit;
-using Cadence.Core.GxP.Commands;
 using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
-using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Quality;
 using Cadence.Products.Folio;
 using Cadence.Products.Folio.Contracts;
-using Cadence.Products.Folio.EditChecks;
-using Cadence.Products.Folio.ESource;
-using Cadence.Products.Folio.Forms;
 using Cadence.Products.Folio.Persistence;
 using Cadence.Products.Folio.Persistence.Migrations;
-using Cadence.Products.Folio.Queries;
-using Cadence.Products.Folio.Sdv;
 using Cadence.Products.Folio.Subjects;
 using Cadence.Testing;
 
 using FluentAssertions;
 
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
@@ -39,9 +31,9 @@ using Xunit;
 namespace Cadence.UnitTests.Folio;
 
 /// <summary>
-/// Unit proofs for Cadence Folio vertical slices (Forms, EditChecks, Queries, SDV, eSource, Subjects),
-/// Core enrollment transition rules, Folio -> Core -> Assure lock-readiness synchronization (1f920117),
-/// FolioDbContext RLS DDL, and zero Allocate assembly coupling.
+/// Unit proofs for Cadence Folio module registration (canonical EDC consolidated onto <c>Cadence.Products.Folio.Ecrf</c>,
+/// scoped durable eSource/form-reader services, zero volatile EDC singletons), Core enrollment transition rules,
+/// Folio -> Core -> Assure lock-readiness synchronization (1f920117), FolioDbContext RLS DDL, and zero Allocate coupling.
 /// </summary>
 public sealed class FolioModuleUnitTests
 {
@@ -50,11 +42,6 @@ public sealed class FolioModuleUnitTests
         var services = new ServiceCollection();
         services.AddSingleton<IGxPClock>(clock ?? new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
         services.AddCadenceCoreGxP();
-        services.AddSingleton<IFolioFormService, FolioFormService>();
-        services.AddSingleton<IFolioEditCheckService, FolioEditCheckService>();
-        services.AddSingleton<IFolioQueryService, FolioQueryService>();
-        services.AddSingleton<IFolioSdvService, FolioSdvService>();
-        services.AddSingleton<IFolioESourceService, FolioESourceService>();
         services.AddSingleton<IFolioEnrollmentSyncService, FolioEnrollmentSyncService>();
         services.AddSingleton<IAssureQualityService, AssureQualityService>();
         return services.BuildServiceProvider();
@@ -72,108 +59,28 @@ public sealed class FolioModuleUnitTests
 
     [Fact]
     [KernelRule("K-TRUTH-1")]
-    [KernelRule("K-PROV-1")]
     [KernelRule("K-TX-1")]
-    public async Task FormsEditChecksQueriesSdvAndESource_EndToEndVerticalSlices_MaintainMerkleAuditAndSignatures()
+    public void FolioModule_RegistersScopedESourceAndFormReader_AndRetiresInMemoryEdcSingletons()
     {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        using ServiceProvider sp = CreateServiceProvider();
-        ClinicalTenantId tenantKey = ClinicalTenantId.New();
-        ClinicalStudyId studyKey = ClinicalStudyId.New();
-        ClinicalSiteId siteKey = ClinicalSiteId.New();
-        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
-        GxPCallerContext caller = SiteCoordinatorCaller(tenantKey);
+        var services = new ServiceCollection();
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = "Host=localhost;Database=cadence_unit_test;Username=postgres;Password=postgres",
+            })
+            .Build();
+        new FolioModule().RegisterServices(services, config);
 
-        IFolioFormService forms = sp.GetRequiredService<IFolioFormService>();
-        IFolioEditCheckService editChecks = sp.GetRequiredService<IFolioEditCheckService>();
-        IFolioQueryService queries = sp.GetRequiredService<IFolioQueryService>();
-        IFolioSdvService sdv = sp.GetRequiredService<IFolioSdvService>();
-        IFolioESourceService eSource = sp.GetRequiredService<IFolioESourceService>();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        services.Should().ContainSingle(d =>
+            d.ServiceType == typeof(IFolioESourceService) && d.Lifetime == ServiceLifetime.Scoped);
+        services.Should().ContainSingle(d =>
+            d.ServiceType == typeof(IFolioFormReader) && d.Lifetime == ServiceLifetime.Scoped);
 
-        // 1. Open form, record observation with optimistic concurrency, and sign under 21 CFR Part 11.
-        FolioFormSummary opened = await forms.OpenFormAsync(
-            caller,
-            new FolioOpenFormRequest(tenantKey, studyKey, siteKey, participantKey, "VISIT-1", "VITALS", "Initial visit entry"),
-            ct);
-        opened.Status.Should().Be("Draft");
-        opened.VersionIndex.Should().Be(1);
-
-        FolioFormSummary recorded = await forms.RecordObservationAsync(
-            caller,
-            new FolioRecordObservationRequest(tenantKey, opened.FormId, "SYSBP", "124", ExpectedVersionIndex: 1, "Record seated blood pressure"),
-            ct);
-        recorded.Status.Should().Be("Completed");
-        recorded.VersionIndex.Should().Be(2);
-        recorded.Observations["SYSBP"].Should().Be("124");
-
-        // Stale concurrency version fails closed.
-        Func<Task> staleWrite = () => forms.RecordObservationAsync(
-            caller,
-            new FolioRecordObservationRequest(tenantKey, opened.FormId, "SYSBP", "130", ExpectedVersionIndex: 1, "Stale write"),
-            ct);
-        await staleWrite.Should().ThrowAsync<InvalidOperationException>();
-
-        FolioFormSummary signed = await forms.SignFormAsync(
-            caller,
-            new FolioSignFormRequest(tenantKey, opened.FormId, "Dr. Jane PI", "Investigator sign-off"),
-            ct);
-        signed.Status.Should().Be("Signed");
-        signed.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
-        signed.VersionIndex.Should().Be(3);
-
-        // 2. Edit checks: in-range passes, out-of-range fails deterministically.
-        FolioEditCheckSummary passedCheck = await editChecks.EvaluateAsync(
-            caller,
-            new FolioEvaluateEditCheckRequest(tenantKey, studyKey, opened.FormId, "EC-BP-RANGE", "SYSBP", 70, 180, true, "Range validation"),
-            ct);
-        passedCheck.Passed.Should().BeTrue();
-
-        FolioEditCheckSummary failedCheck = await editChecks.EvaluateAsync(
-            caller,
-            new FolioEvaluateEditCheckRequest(tenantKey, studyKey, opened.FormId, "EC-BP-STRICT", "SYSBP", 70, 110, true, "Strict threshold check"),
-            ct);
-        failedCheck.Passed.Should().BeFalse();
-        failedCheck.Severity.Should().Be("Error");
-
-        // 3. Query lifecycle: Open -> Answered -> Closed.
-        FolioQuerySummary raised = await queries.RaiseQueryAsync(
-            caller,
-            new FolioRaiseQueryRequest(tenantKey, studyKey, opened.FormId, "SYSBP", "Confirm cuff size used", "DM discrepancy review"),
-            ct);
-        raised.Status.Should().Be("Open");
-
-        FolioQuerySummary answered = await queries.AnswerQueryAsync(
-            caller,
-            new FolioAnswerQueryRequest(tenantKey, raised.QueryId, "Standard adult cuff confirmed in chart", "Site query response"),
-            ct);
-        answered.Status.Should().Be("Answered");
-
-        FolioQuerySummary closed = await queries.CloseQueryAsync(
-            caller,
-            new FolioCloseQueryRequest(tenantKey, raised.QueryId, "Verified against source chart", "Query closed by CRA"),
-            ct);
-        closed.Status.Should().Be("Closed");
-
-        // 4. SDV verification binds to exact form revision.
-        FolioSdvSummary verified = await sdv.RecordVerificationAsync(
-            caller,
-            new FolioRecordSdvRequest(tenantKey, studyKey, opened.FormId, "EHR-CHART-9981", "Verified", "Monitor SDV pass"),
-            ct);
-        verified.FormVersionIndex.Should().Be(signed.VersionIndex);
-        verified.VerifiedBy.Should().Be(caller.ActorId);
-
-        // 5. eSource attestation computes SHA-256 digest and binds Part 11 signature.
-        FolioESourceSummary attested = await eSource.AttestSourceAsync(
-            caller,
-            new FolioESourceAttestationRequest(
-                tenantKey, studyKey, opened.FormId, "EHR-FHIR-R4", "OBS-7712",
-                "{\"code\":\"8480-6\",\"value\":124}", "Dr. Jane PI", "Direct eSource capture"),
-            ct);
-        attested.PayloadSha256.Should().HaveLength(64);
-        attested.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
-
-        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        Assembly folioAssembly = typeof(FolioModule).Assembly;
+        string[] retiredTypes = ["FolioFormService", "FolioEditCheckService", "FolioQueryService", "FolioSdvService"];
+        folioAssembly.GetTypes()
+            .Select(static t => t.Name)
+            .Should().NotContain(name => retiredTypes.Contains(name, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -308,7 +215,7 @@ public sealed class FolioModuleUnitTests
     public void FolioAssembly_HasZeroReferenceToAllocate()
     {
         Assembly folioAssembly = typeof(FolioModule).Assembly;
-        Assembly contractsAssembly = typeof(IFolioFormService).Assembly;
+        Assembly contractsAssembly = typeof(IFolioESourceService).Assembly;
 
         folioAssembly.GetReferencedAssemblies()
             .Select(static a => a.Name)

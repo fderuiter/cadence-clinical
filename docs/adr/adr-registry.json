@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 610,
-    "active": 388,
+    "total": 611,
+    "active": 389,
     "byStatus": {
-      "Accepted": 130,
+      "Accepted": 131,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 276,
+    "activeWithConcreteEnforcement": 277,
     "activeWithScheduledEnforcement": 100,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 71.13
+    "enforcementCoveragePercent": 71.21
   },
   "adrs": [
     {
@@ -14889,6 +14889,42 @@
         "Directory.Build.props",
         ".github/workflows/ci.yml",
         "tests/Cadence.UnitTests/Testing/ContainerImagePinTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
+      "title": "Canonical Folio EDC Surface and Retirement of In-Memory `/api/v1/folio/*` Core EDC Stubs",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-09-folio-ecrf-canonical-edc-surface.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Folio"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity",
+        "Blinding/RLS"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary",
+        "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction",
+        "ADR-2600",
+        "ADR-2601",
+        "ADR-2621",
+        "ADR-2622",
+        "ADR-2515"
+      ],
+      "enforcedBy": [
+        "tests/architecture/ModuleBoundaryTests.cs",
+        "tests/architecture/GxpComplianceTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs"
       ]
     },
     {
