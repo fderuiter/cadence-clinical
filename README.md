@@ -7,15 +7,6 @@
   <p>Unifying protocol design, electronic data capture, site operations, eTMF, participant eConsent/eCOA, and inspection readiness on one immutable, 21 CFR Part 11-native clinical kernel.</p>
 
   <p>
-    <a href="https://github.com/fderuiter/cadence-clinical/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/fderuiter/cadence-clinical/ci.yml?branch=main&style=for-the-badge&label=CI&color=0F766E&labelColor=1E293B" alt="CI Status" /></a> <!-- deid-ignore -->
-    <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-11%20%7C%20C%23%2015-4338CA?style=for-the-badge&labelColor=1E293B" alt=".NET 11 | C# 15" /></a> <!-- deid-ignore -->
-    <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-18%20RLS-1D4ED8?style=for-the-badge&labelColor=1E293B" alt="PostgreSQL 18 RLS" /></a> <!-- deid-ignore -->
-    <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue%203-Vite-047857?style=for-the-badge&labelColor=1E293B" alt="Vue 3 + Vite" /></a> <!-- deid-ignore -->
-    <a href="docs/SDLC/SDLC_Documentation_Suite.md"><img src="https://img.shields.io/badge/21%20CFR%20Part%2011-ICH%20E6(R3)-854D0E?style=for-the-badge&labelColor=1E293B" alt="21 CFR Part 11 · ICH E6(R3)" /></a> <!-- deid-ignore -->
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Proprietary-475569?style=for-the-badge&labelColor=1E293B" alt="License: Proprietary" /></a> <!-- deid-ignore -->
-  </p>
-
-  <p>
     <a href="#mission">Mission</a> &middot;
     <a href="#platform-suite">Platform Suite</a> &middot;
     <a href="#architecture">Architecture</a> &middot;
@@ -24,6 +15,11 @@
     <a href="#documentation">Documentation</a>
   </p>
 </div>
+
+[![.NET 11](docs/badges/dotnet-11.svg)](https://dotnet.microsoft.com/)
+[![C# 15](docs/badges/csharp-15.svg)](https://learn.microsoft.com/en-us/dotnet/csharp/)
+[![CDISC USDM](docs/badges/cdisc-usdm.svg)](https://www.cdisc.org/standards/data-exchange/usdm)
+[![License: Proprietary](docs/badges/license-proprietary.svg)](LICENSE)
 
 > [!IMPORTANT]
 > **Pre-release evaluation platform.** Cadence Clinical is in active development and is not yet validated for live patient trials. Local containers, identity realms, and seed data are synthetic. Explore the [documentation portal](https://fderuiter.github.io/cadence-clinical/), [interactive staff demo](https://fderuiter.github.io/cadence-clinical/demo/), and [participant portal demo](https://fderuiter.github.io/cadence-clinical/subject-portal/) directly in your browser, or see [SUPPORT.md](SUPPORT.md) for pilot and commercial inquiries.

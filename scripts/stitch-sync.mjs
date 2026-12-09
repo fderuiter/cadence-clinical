@@ -651,6 +651,34 @@ function applyWorkspaceFlag(args, workspace) {
   return args;
 }
 
+function listExistingContexts(execStitch, workspace, dryRun) {
+  try {
+    const listArgs = applyWorkspaceFlag(
+      [
+        "find",
+        "contexts",
+        "--fields",
+        "id,dataSource,annotations,description",
+        "--limit",
+        "100",
+        "--json",
+      ],
+      workspace
+    );
+    const listed = execStitch(listArgs);
+    return { existingContexts: listed?.data?.items ?? [], lookupWarning: null };
+  } catch (error) {
+    if (!dryRun) {
+      throw error;
+    }
+    return {
+      existingContexts: [],
+      lookupWarning:
+        "Skipped existing context lookup during dry-run (not authenticated or offline); planning as create.",
+    };
+  }
+}
+
 export function runSync(options, deps = {}) {
   const repoRoot = options.repoRoot;
   const execStitch =
@@ -685,30 +713,11 @@ export function runSync(options, deps = {}) {
   }
 
   if (options.standingFiles) {
-    let existingContexts = [];
-    let lookupWarning = null;
-    try {
-      const listArgs = applyWorkspaceFlag(
-        [
-          "find",
-          "contexts",
-          "--fields",
-          "id,dataSource,annotations,description",
-          "--limit",
-          "100",
-          "--json",
-        ],
-        workspace
-      );
-      const listed = execStitch(listArgs);
-      existingContexts = listed?.data?.items ?? [];
-    } catch (error) {
-      if (!options.dryRun) {
-        throw error;
-      }
-      lookupWarning =
-        "Skipped existing context lookup during dry-run (not authenticated or offline); planning as create.";
-    }
+    const { existingContexts, lookupWarning } = listExistingContexts(
+      execStitch,
+      workspace,
+      options.dryRun
+    );
 
     const meta = getGitMeta();
     const specs = discoverStandingFileSpecs(repoRoot);
@@ -791,30 +800,11 @@ export function runSync(options, deps = {}) {
     );
   }
 
-  let existingContexts = [];
-  let lookupWarning = null;
-  try {
-    const listArgs = applyWorkspaceFlag(
-      [
-        "find",
-        "contexts",
-        "--fields",
-        "id,dataSource,annotations,description",
-        "--limit",
-        "100",
-        "--json",
-      ],
-      workspace
-    );
-    const listed = execStitch(listArgs);
-    existingContexts = listed?.data?.items ?? [];
-  } catch (error) {
-    if (!options.dryRun) {
-      throw error;
-    }
-    lookupWarning =
-      "Skipped existing context lookup during dry-run (not authenticated or offline); planning as create.";
-  }
+  const { existingContexts, lookupWarning } = listExistingContexts(
+    execStitch,
+    workspace,
+    options.dryRun
+  );
 
   const meta = getGitMeta();
   const expireTime = options.expireDays
