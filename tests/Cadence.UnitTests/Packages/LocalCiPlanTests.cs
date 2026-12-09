@@ -1337,9 +1337,13 @@ public partial class LocalCiPlanTests
         docsE2eStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter subject-portal test:e2e:docs-portal");
 
         var workflowStep = e2eJob.Steps.Single(s => s.Name == "Run Web Application E2E Workflow Tests");
-        workflowStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter web test:e2e:workflows");
+        workflowStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter web test:e2e:demo-workflows");
         workflowStep.Environment.Should().Contain("CADENCE_TEST_BROWSER", "1")
-            .And.Contain("DEMO_MODE", "false");
+            .And.Contain("DEMO_MODE", "true");
+
+        var liveStackStep = e2eJob.Steps.Single(s => s.Name == "Run Live Postgres SigningProxy E2E Workflow Tests");
+        liveStackStep.NeedsPostgres.Should().BeTrue();
+        liveStackStep.Environment.Should().Contain("CADENCE_TEST_BROWSER", "1");
 
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         var e2eBlocks = ExtractJobStepBlocks(lines, "accessibility-e2e"); // deid-ignore: ci.yml job key
@@ -1349,8 +1353,11 @@ public partial class LocalCiPlanTests
             .Should().Contain("run: pnpm --filter subject-portal test:e2e:docs-portal");
         string workflowBlock = e2eBlocks
             .Single(b => b.Contains("name: Run Web Application E2E Workflow Tests", StringComparison.Ordinal));
-        workflowBlock.Should().Contain("DEMO_MODE: \"false\"")
-            .And.Contain("run: pnpm --filter web test:e2e:workflows");
+        workflowBlock.Should().Contain("DEMO_MODE: \"true\"")
+            .And.Contain("run: pnpm --filter web test:e2e:demo-workflows");
+        string liveStackBlock = e2eBlocks
+            .Single(b => b.Contains("name: Run Live Postgres SigningProxy E2E Workflow Tests", StringComparison.Ordinal));
+        liveStackBlock.Should().Contain("FullyQualifiedName~LiveStackBrowserE2ETests");
     }
 
     [Fact]

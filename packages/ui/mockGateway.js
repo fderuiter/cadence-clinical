@@ -43,23 +43,174 @@ export const SIGNATURE_GATED_PATTERNS = [
 ];
 
 /**
- * Checks if a route path is signature-gated.
+ * Canonical signed endpoints from docs/SDLC/Signature_Token_Cryptographic_Contract.md
+ * (generated from RequireElectronicSignature call sites across all .NET hosts).
+ */
+export const SIGNED_ENDPOINT_CONTRACTS = Object.freeze([
+  Object.freeze({ method: "POST", path: "/api/v1/ctms/doa/sign-off" }),
+  Object.freeze({
+    method: "GET",
+    path: "/api/v1/ctms/doa/sites/{site_id}/export-pdf",
+  }),
+  Object.freeze({ method: "POST", path: "/api/v1/ctms/letters/compile" }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/ctms/monitoring-visits/{visit_id}/sign-off",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/ctms/startup/matrix/batch-certify",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/ctms/startup/sites/{siteId}/greenlight/certify",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/econsent/templates/{template_id}/capture-consent",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/econsent/templates/{template_id}/versions/{version_index}/capture-consent",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/imaging/adjudications/{sessionId}/chair-adjudicate",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/interop/esource/reconcile/accept",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/interop/esource/reconcile/batch-accept",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/interop/esource/reconcile/batch-reject",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/interop/esource/reconcile/reject",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/ai/tasks/{key}/versions/{version}/qualification",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/execution/forms/{formId}/signatures",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/kernel/artifact-versions/{artifactVersionRef}/review",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/kernel/library-items/{itemRef}/approve",
+  }),
+  Object.freeze({ method: "POST", path: "/api/v1/kernel/locks" }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/kernel/locks/{lockRef}/release",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/kernel/proposals/{proposalRef}/approval",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/kernel/protocol-versions/{versionRef}/approve",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/kernel/protocol-versions/{versionRef}/withdraw",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/kernel/validation/findings/{findingRef}/accept",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/kernel/validation/findings/{findingRef}/explain",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/training/assignments/{assignment_id}/complete",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/payments/invoices/batch-compile",
+  }),
+  Object.freeze({ method: "POST", path: "/api/v1/payments/invoices/compile" }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/payments/invoices/{id}/approve",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/payments/invoices/{id}/remittance-advice/sign",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/safety/dsur/{id}/approve",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/safety/periodic-reports/{id}/approve",
+  }),
+  Object.freeze({ method: "POST", path: "/api/v1/tickets/{ticket_id}/sign" }),
+]);
+
+const COMPILED_SIGNED_ENDPOINT_CONTRACTS = SIGNED_ENDPOINT_CONTRACTS.map(
+  (entry) => {
+    const normalized = entry.path.replace(/^\/+/, "").toLowerCase();
+    const pattern = normalized
+      .split("/")
+      .map((seg) =>
+        seg.startsWith("{") && seg.endsWith("}")
+          ? "[^/]+"
+          : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      )
+      .join("/");
+    return {
+      method: entry.method.toUpperCase(),
+      regex: new RegExp(`^${pattern}$`),
+    };
+  }
+);
+
+/**
+ * Checks if a route path + HTTP method matches the canonical signature contract or legacy gated patterns.
  *
  * @param {string} pathLower - Lowercase HTTP route path.
+ * @param {string} [methodUpper="POST"] - Uppercase HTTP method.
  * @returns {boolean} True if signature-gated.
  */
-export function isPathSignatureGated(pathLower) {
+export function isPathSignatureGated(pathLower, methodUpper = "POST") {
   if (!pathLower) return false;
-  if (pathLower.includes("capture-consent")) return true;
-  if (pathLower.includes("econsent")) return false; // eConsent handles internal subject consent
+  const cleanPath = stripGatewayPathPrefix(pathLower.replace(/^\/+/, ""));
+  const method = (methodUpper || "POST").toUpperCase();
+
+  for (const contract of COMPILED_SIGNED_ENDPOINT_CONTRACTS) {
+    if (contract.method === method && contract.regex.test(cleanPath)) {
+      return true;
+    }
+  }
+
+  const isMutation = ["POST", "PUT", "DELETE", "PATCH"].includes(method);
+  if (!isMutation) return false;
+
+  if (cleanPath.includes("capture-consent")) return true;
+  if (cleanPath.includes("econsent")) return false; // eConsent handles internal subject consent
 
   for (const pattern of SIGNATURE_GATED_PATTERNS) {
     if (pattern === "sign") {
-      const segments = pathLower.split("/");
-      if (segments.includes("sign") || pathLower.endsWith("/sign")) {
+      const segments = cleanPath.split("/");
+      if (segments.includes("sign") || cleanPath.endsWith("/sign")) {
         return true;
       }
-    } else if (pathLower.includes(pattern)) {
+    } else if (cleanPath.includes(pattern)) {
       return true;
     }
   }
@@ -330,10 +481,9 @@ export async function validateGatewayRequest(req, options = {}) {
   }
 
   // 3. Signature Gating & Dual-Signature Header Validation
-  const isMutation = ["POST", "PUT", "DELETE", "PATCH"].includes(methodUpper);
-  const isGated = isPathSignatureGated(pathLower);
+  const isGated = isPathSignatureGated(pathLower, methodUpper);
 
-  if (isMutation && isGated) {
+  if (isGated) {
     const sigToken = getHeader("X-Sig-Token") || getHeader("x-sig-token");
     if (!sigToken) {
       console.error(
@@ -622,6 +772,59 @@ export function createMswWorkerStarter(config = {}) {
     startPromise = runStart();
     return startPromise;
   };
+}
+
+/**
+ * Evaluates a request BEFORE route-specific MSW handlers run so fail-closed
+ * gateway checks (prefix validation, Subject-role blocking, X-Sig-Token on all
+ * signed endpoints, X-Gateway-Signature verification, and demo off-origin guard)
+ * cannot be bypassed by specific route handlers.
+ *
+ * Returns `{ blocked: false }` when the request is valid and should continue to
+ * specific route handlers.
+ *
+ * @param {Request} request
+ * @param {{ demoActive?: boolean, appLabel?: string, secret?: string }} [options]
+ */
+export async function evaluatePreHandlerGatewayBoundary(request, options = {}) {
+  const url = new URL(request.url);
+  const demoActive = Boolean(options.demoActive);
+  const appLabel = options.appLabel || "demo";
+
+  if (!isGatewayApiCall(url)) {
+    const offOrigin =
+      typeof globalThis.location?.origin === "string" &&
+      globalThis.location.origin.startsWith("http")
+        ? url.origin !== globalThis.location.origin
+        : url.port === "8000" || url.port === "8080";
+
+    if (demoActive && offOrigin) {
+      return {
+        blocked: true,
+        status: 503,
+        body: {
+          title: "Off-origin request blocked in demo mode",
+          status: 503,
+          error: "DEMO_OFF_ORIGIN_BLOCKED",
+          detail: `Isolated ${appLabel} build blocked external/off-origin request to ${url.origin}${url.pathname}.`,
+        },
+        headers: { "Content-Type": "application/json" },
+      };
+    }
+    return { blocked: false };
+  }
+
+  const validation = await validateGatewayRequest(request, options);
+  if (!validation.valid) {
+    return {
+      blocked: true,
+      status: validation.status,
+      body: validation.body,
+      headers: { "Content-Type": "application/json" },
+    };
+  }
+
+  return { blocked: false };
 }
 
 /**

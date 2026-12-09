@@ -76,6 +76,31 @@ async function bootstrapApp() {
     if (isDemoBuild()) {
       authStore.startDemoSession();
       setSessionEndedHandler(handleSessionEnded);
+    } else if (import.meta.env.VITE_E2E_PROXY_AUTH === "true") {
+      try {
+        const resp = await fetch("/__e2e__/session", {
+          credentials: "same-origin",
+        });
+        if (resp.ok) {
+          const session = await resp.json();
+          authStore.setAuth({
+            authenticated: Boolean(session.authenticated),
+            token: "e2e-signing-proxy-session",
+            tokenParsed: {
+              sub: session.user_id || "",
+              preferred_username: session.username || session.user_id || "",
+              tenant_id: session.tenant_id || "",
+              site_id: session.site_ids || [],
+              study_ids: session.study_ids || ["*"],
+              realm_access: { roles: session.roles || [] },
+              exp: Math.floor(Date.now() / 1000) + 3600,
+            },
+          });
+        }
+      } catch (err) {
+        console.error("E2E signing proxy session bootstrap failed:", err);
+      }
+      setSessionEndedHandler(handleSessionEnded);
     } else {
       const { default: Keycloak } = await import("keycloak-js");
       await initKeycloakAuth({
