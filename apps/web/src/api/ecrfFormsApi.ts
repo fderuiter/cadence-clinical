@@ -161,10 +161,15 @@ export const ecrfFormsApi = {
   },
 
   /** A form with its items in layout order, completeness, locks, assertions and signatures (GET /api/v1/execution/forms/{formId}). */
-  getForm(formId: string): Promise<EcrfForm> {
+  getForm(
+    formId: string,
+    options?: EcrfFormPreviewOptions | AbortSignal
+  ): Promise<EcrfForm> {
+    const signal = options && "aborted" in options ? options : options?.signal;
     return unwrapResponse(
       client.GET("/api/v1/execution/forms/{formId}", {
         params: { path: { formId } },
+        ...(signal ? { signal } : {}),
       })
     );
   },

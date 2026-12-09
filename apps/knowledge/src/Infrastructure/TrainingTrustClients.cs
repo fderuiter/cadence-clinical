@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Commands;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
@@ -296,7 +297,7 @@ public sealed class HttpKnowledgeKernelTrustClient(
             ?? throw new InvalidOperationException("Kernel qualification recording returned an empty payload.");
         if (qual.ProtocolVersionId is not { IsEmpty: false })
         {
-            throw new InvalidOperationException("Kernel protocol-training qualification recording returned a null or empty protocol_version_id.");
+            throw new InvalidOperationException("Kernel protocol-training qualification recording returned a null or empty protocol version (protocol_version_id).");
         }
 
         return !string.IsNullOrWhiteSpace(qual.Ref)

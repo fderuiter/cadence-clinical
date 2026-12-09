@@ -1144,6 +1144,7 @@ import {
   replaceRouteQueryParams,
   resolveRouteAndRouter,
 } from "../composables/useRouteScopeSync";
+import { useUnsavedNavigationGuard } from "../composables/useUnsavedNavigationGuard";
 import { useAuthStore, PERSONA_PRESETS } from "../stores/auth.js";
 import { useToastStore } from "../stores/toasts.js";
 import {
@@ -1258,6 +1259,37 @@ export default {
     const actionReason = ref("");
     const actionVersionLabel = ref("");
     const actionButtonLabel = ref("Confirm");
+
+    const hasUnsavedKnowledgeDraft = computed(
+      () =>
+        (isCreateArticleModalOpen.value &&
+          (newArticleForm.value.title.trim().length > 0 ||
+            newArticleForm.value.body_markdown.trim().length > 0)) ||
+        isEditDraftModalOpen.value ||
+        (isCreateCategoryModalOpen.value &&
+          newCategoryForm.value.name.trim().length > 0) ||
+        (isReasonModalOpen.value && actionReason.value.trim().length > 0)
+    );
+
+    useUnsavedNavigationGuard({
+      contextLabel: "Knowledge SOP editor",
+      isDirty: hasUnsavedKnowledgeDraft,
+      shouldPromptOnUpdate: () => false,
+      dialogCopy: {
+        title: "Unsaved Knowledge Draft",
+        message:
+          "You have unsaved SOP authoring or review changes. Leave without saving?",
+        confirmLabel: "Leave Without Saving",
+        cancelLabel: "Stay on Knowledge Hub",
+      },
+      onConfirmedDiscard: () => {
+        isCreateArticleModalOpen.value = false;
+        isEditDraftModalOpen.value = false;
+        isCreateCategoryModalOpen.value = false;
+        isReasonModalOpen.value = false;
+        actionReason.value = "";
+      },
+    });
     const actionButtonClass = ref("btn-primary");
 
     // Persona & Role Checking
