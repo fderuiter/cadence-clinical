@@ -19,6 +19,10 @@ namespace Cadence.Products.Atlas.Contracts;
 /// <param name="TrainingComplete">True when protocol and GCP training records are verified.</param>
 /// <param name="SupplyReady">True when site operational readiness prerequisites are confirmed.</param>
 /// <param name="ReasonForChange">Mandatory 21 CFR Part 11 reason for greenlight evaluation or certification.</param>
+/// <param name="StudyCode">Optional human-readable study code correlating with eTMF <c>SiteComplianceCache</c>.</param>
+/// <param name="SiteCode">Optional human-readable site code correlating with eTMF <c>SiteComplianceCache</c>.</param>
+/// <param name="IsOverridden">Optional sponsor medical/QA override flag for greenlight certification.</param>
+/// <param name="OverrideJustification">Mandatory justification when <paramref name="IsOverridden"/> is true.</param>
 public sealed record SiteGreenlightRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -30,7 +34,11 @@ public sealed record SiteGreenlightRequest(
     bool StaffDelegated,
     bool TrainingComplete,
     bool SupplyReady,
-    string ReasonForChange);
+    string ReasonForChange,
+    string? StudyCode = null,
+    string? SiteCode = null,
+    bool IsOverridden = false,
+    string? OverrideJustification = null);
 
 /// <summary>
 /// Evaluated and audited site greenlight readiness state for a clinical site.
@@ -42,9 +50,17 @@ public sealed record SiteGreenlightRequest(
 /// <param name="CountryCode">ISO-3166 country code.</param>
 /// <param name="CompletedFacetCount">Number of completed greenlight checklist facets out of 6.</param>
 /// <param name="IsGreenlit">True when all 6 facets are satisfied and the site is certified active.</param>
-/// <param name="Status">Lifecycle status (<c>Pending</c> or <c>Greenlit</c>).</param>
+/// <param name="Status">Lifecycle status (<c>Pending</c>, <c>Ready</c>, or <c>Greenlit</c>).</param>
 /// <param name="AuditBlockHash">Merkle audit chain block hash proving tamper-evident persistence.</param>
 /// <param name="EvaluatedAtUtc">UTC timestamp recorded via the clinical clock.</param>
+/// <param name="StudyCode">Optional human-readable study code.</param>
+/// <param name="SiteCode">Optional human-readable site code.</param>
+/// <param name="GreenlightToken">HMAC-SHA256 greenlight token issued upon Part 11 certification.</param>
+/// <param name="CertifiedBy">Verified Part 11 signer who certified the site greenlight.</param>
+/// <param name="CertifiedAtUtc">UTC timestamp when greenlight certification was completed.</param>
+/// <param name="SignatureReceiptId">Verified single-use Part 11 signature token receipt identifier.</param>
+/// <param name="IsOverridden">True when certified under an explicit audited override.</param>
+/// <param name="UnfulfilledFacets">Structured diagnostics for any unverified or incomplete greenlight facets.</param>
 public sealed record SiteGreenlightStatus(
     Guid GreenlightRecordId,
     ClinicalTenantId TenantKey,
@@ -55,7 +71,15 @@ public sealed record SiteGreenlightStatus(
     bool IsGreenlit,
     string Status,
     string AuditBlockHash,
-    DateTimeOffset EvaluatedAtUtc);
+    DateTimeOffset EvaluatedAtUtc,
+    string? StudyCode = null,
+    string? SiteCode = null,
+    string? GreenlightToken = null,
+    string? CertifiedBy = null,
+    DateTimeOffset? CertifiedAtUtc = null,
+    string? SignatureReceiptId = null,
+    bool IsOverridden = false,
+    IReadOnlyList<string>? UnfulfilledFacets = null);
 
 /// <summary>
 /// Request payload to grant a live Delegation of Authority (DoA) capability to a site staff member.

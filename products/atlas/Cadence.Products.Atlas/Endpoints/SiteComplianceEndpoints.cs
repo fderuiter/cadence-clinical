@@ -49,7 +49,8 @@ public static class SiteComplianceEndpoints
             .RequireGxPCapability("atlas.startup.write")
             .Produces<AtlasOperationEnvelopeResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         atlas.MapGet("/sites/{siteId}/compliance-status", GetSiteComplianceStatusAsync)
             .WithName("AtlasGetSiteComplianceStatus")
@@ -281,7 +282,7 @@ public static class SiteComplianceEndpoints
             ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
             ErrorType.Forbidden => StatusCodes.Status403Forbidden,
             ErrorType.Conflict => StatusCodes.Status409Conflict,
-            ErrorType.Validation => error.Code == "SITE_ACTIVATION_GATE_FAILED"
+            ErrorType.Validation => error.Code is "SITE_ACTIVATION_GATE_FAILED" or "BLOCKED_ACTIVATION"
                 ? StatusCodes.Status422UnprocessableEntity
                 : StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status400BadRequest,

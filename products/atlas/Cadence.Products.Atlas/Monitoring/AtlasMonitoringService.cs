@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -8,22 +7,28 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Persistence;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Cadence.Products.Atlas.Monitoring;
 
 /// <summary>
-/// Risk-based clinical monitoring visit scheduling, report filing, and findings tracking service.
+/// Risk-based clinical monitoring visit scheduling, report filing, and findings tracking service
+/// persisted in <see cref="AtlasDbContext"/>.
 /// </summary>
 public sealed class AtlasMonitoringService(
+    AtlasDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService auditService) : IAtlasMonitoringService
 {
+    private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
-    private readonly ConcurrentDictionary<Guid, MonitoringVisitSummary> _visits = new();
 
     public Task<MonitoringVisitSummary> ScheduleVisitAsync(
         GxPCallerContext caller,
@@ -53,46 +58,58 @@ public sealed class AtlasMonitoringService(
         DateTimeOffset nowUtc = _clock.UtcNow;
         string visitType = request.VisitType.Trim().ToUpperInvariant();
         string monitorActor = request.MonitorActorId.Trim();
+        string trimmedReason = request.ReasonForChange.Trim();
+        DateTimeOffset scheduledDateUtc = request.ScheduledDateUtc.ToUniversalTime();
         string[] findings = request.Findings is null
             ? []
             : request.Findings.Where(static f => !string.IsNullOrWhiteSpace(f)).Select(static f => f.Trim()).ToArray();
+        string findingsJson = JsonSerializer.Serialize(findings);
 
-        string payloadJson = JsonSerializer.Serialize(new
+        return _db.ExecuteGxPProductWriteAsync(async ct =>
         {
-            visit_id = visitId,
-            study_key = request.StudyKey.Value,
-            site_key = request.SiteKey.Value,
-            visit_type = visitType,
-            monitor_actor_id = monitorActor,
-            scheduled_date_utc = request.ScheduledDateUtc,
-            findings_count = findings.Length,
-        });
+            string payloadJson = JsonSerializer.Serialize(new
+            {
+                visit_id = visitId,
+                study_key = request.StudyKey.Value,
+                site_key = request.SiteKey.Value,
+                visit_type = visitType,
+                monitor_actor_id = monitorActor,
+                scheduled_date_utc = scheduledDateUtc,
+                findings_count = findings.Length,
+            });
 
-        GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId,
-            "SCHEDULE_MONITORING_VISIT",
-            "AtlasMonitoringVisitRecord",
-            visitId.ToString("D"),
-            request.ReasonForChange.Trim(),
-            payloadJson,
-            nowUtc));
+            GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+                request.TenantKey,
+                caller.ActorId,
+                "SCHEDULE_MONITORING_VISIT",
+                "AtlasMonitoringVisitRecord",
+                visitId.ToString("D"),
+                trimmedReason,
+                payloadJson,
+                nowUtc));
 
-        var summary = new MonitoringVisitSummary(
-            visitId,
-            request.TenantKey,
-            request.StudyKey,
-            request.SiteKey,
-            visitType,
-            monitorActor,
-            "Scheduled",
-            request.ScheduledDateUtc.ToUniversalTime(),
-            null,
-            findings,
-            audit.BlockHash);
+            var entity = new AtlasMonitoringVisitRecord
+            {
+                Id = visitId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                SiteKey = request.SiteKey,
+                VisitType = visitType,
+                MonitorActorId = monitorActor,
+                Status = "Scheduled",
+                ScheduledDateUtc = scheduledDateUtc,
+                CompletedAtUtc = null,
+                FindingsJson = findingsJson,
+                AuditBlockHash = audit.BlockHash,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId,
+                ReasonForChange = trimmedReason,
+                VersionIndex = 1,
+            };
 
-        _visits[visitId] = summary;
-        return Task.FromResult(summary);
+            await _db.MonitoringVisitRecords.AddAsync(entity, ct).ConfigureAwait(false);
+            return MapToSummary(entity, findings);
+        }, cancellationToken);
     }
 
     public Task<MonitoringVisitSummary> FileVisitReportAsync(
@@ -110,61 +127,104 @@ public sealed class AtlasMonitoringService(
         EnsureValidCallerAndTenant(caller, tenantKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(reasonForChange);
 
-        if (!_visits.TryGetValue(visitId, out MonitoringVisitSummary? existing) || existing.TenantKey != tenantKey)
-        {
-            throw new KeyNotFoundException($"Monitoring visit '{visitId:D}' was not found in the caller tenant scope.");
-        }
-
-        DateTimeOffset completedAtUtc = _clock.UtcNow;
+        string trimmedReason = reasonForChange.Trim();
         string[] normalizedFindings = findings
             .Where(static f => !string.IsNullOrWhiteSpace(f))
             .Select(static f => f.Trim())
             .ToArray();
+        string findingsJson = JsonSerializer.Serialize(normalizedFindings);
+        DateTimeOffset completedAtUtc = _clock.UtcNow;
 
-        string payloadJson = JsonSerializer.Serialize(new
+        return _db.ExecuteGxPProductWriteAsync(async ct =>
         {
-            visit_id = visitId,
-            status = "Reported",
-            completed_at_utc = completedAtUtc,
-            findings = normalizedFindings,
-        });
+            AtlasMonitoringVisitRecord? existing = await _db.MonitoringVisitRecords
+                .FirstOrDefaultAsync(v => v.Id == visitId && v.TenantId == tenantKey, ct)
+                .ConfigureAwait(false);
 
-        GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
-            tenantKey,
-            caller.ActorId,
-            "FILE_MONITORING_REPORT",
-            "AtlasMonitoringVisitRecord",
-            visitId.ToString("D"),
-            reasonForChange.Trim(),
-            payloadJson,
-            completedAtUtc));
+            if (existing is null)
+            {
+                throw new KeyNotFoundException($"Monitoring visit '{visitId:D}' was not found in the caller tenant scope.");
+            }
 
-        MonitoringVisitSummary updated = existing with
-        {
-            Status = "Reported",
-            CompletedAtUtc = completedAtUtc,
-            Findings = normalizedFindings,
-            AuditBlockHash = audit.BlockHash,
-        };
+            string payloadJson = JsonSerializer.Serialize(new
+            {
+                visit_id = visitId,
+                status = "Reported",
+                completed_at_utc = completedAtUtc,
+                findings = normalizedFindings,
+            });
 
-        _visits[visitId] = updated;
-        return Task.FromResult(updated);
+            GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+                tenantKey,
+                caller.ActorId,
+                "FILE_MONITORING_REPORT",
+                "AtlasMonitoringVisitRecord",
+                visitId.ToString("D"),
+                trimmedReason,
+                payloadJson,
+                completedAtUtc));
+
+            existing.Status = "Reported";
+            existing.CompletedAtUtc = completedAtUtc;
+            existing.FindingsJson = findingsJson;
+            existing.AuditBlockHash = audit.BlockHash;
+            existing.ReasonForChange = trimmedReason;
+            existing.VersionIndex++;
+
+            return MapToSummary(existing, normalizedFindings);
+        }, cancellationToken);
     }
 
-    public Task<IReadOnlyList<MonitoringVisitSummary>> ListVisitsAsync(
+    public async Task<IReadOnlyList<MonitoringVisitSummary>> ListVisitsAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalSiteId? siteKey,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        MonitoringVisitSummary[] results = _visits.Values
-            .Where(v => v.TenantKey == tenantKey
-                && v.StudyKey == studyKey
-                && (!siteKey.HasValue || v.SiteKey == siteKey.Value))
+        if (tenantKey.IsEmpty || studyKey.IsEmpty)
+        {
+            return [];
+        }
+
+        IQueryable<AtlasMonitoringVisitRecord> query = _db.MonitoringVisitRecords
+            .AsNoTracking()
+            .Where(v => v.TenantId == tenantKey && v.StudyKey == studyKey);
+
+        if (siteKey.HasValue)
+        {
+            ClinicalSiteId targetSite = siteKey.Value;
+            query = query.Where(v => v.SiteKey == targetSite);
+        }
+
+        List<AtlasMonitoringVisitRecord> records = await query
             .OrderBy(static v => v.ScheduledDateUtc)
-            .ToArray();
-        return Task.FromResult<IReadOnlyList<MonitoringVisitSummary>>(results);
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return records.Select(static r => MapToSummary(r)).ToArray();
+    }
+
+    private static MonitoringVisitSummary MapToSummary(
+        AtlasMonitoringVisitRecord record,
+        IReadOnlyList<string>? findingsOverride = null)
+    {
+        IReadOnlyList<string> findings = findingsOverride
+            ?? JsonSerializer.Deserialize<string[]>(record.FindingsJson)
+            ?? [];
+
+        return new MonitoringVisitSummary(
+            record.Id,
+            record.TenantId,
+            record.StudyKey,
+            record.SiteKey,
+            record.VisitType,
+            record.MonitorActorId,
+            record.Status,
+            record.ScheduledDateUtc,
+            record.CompletedAtUtc,
+            findings,
+            record.AuditBlockHash);
     }
 
     private static void EnsureValidCallerAndTenant(GxPCallerContext caller, ClinicalTenantId tenantKey)
