@@ -39,8 +39,8 @@ public sealed partial class ParityLedgerGovernanceTests
         "docs/parity/README.md",
         "docs/parity/protection-ledger.md",
         "docs/parity/01-foundation-parity-rtm.md",
-        "docs/parity/02-tier1-wedge-parity-rtm.md",
-        "docs/parity/03-tier2-3-parity-rtm.md",
+        "docs/parity/02-tier1-tier2-parity-rtm.md",
+        "docs/parity/03-tier3-backend-parity-rtm.md",
     ];
 
     private static readonly string[] ParityStatuses =
@@ -193,10 +193,13 @@ public sealed partial class ParityLedgerGovernanceTests
 
         using var ledger = Open("docs/parity/parity-ledger.json");
         foreach (JsonElement row in ledger.RootElement.EnumerateArray().Where(row =>
-                     Text(row, "product") is "allocate" or "vigil" or "lens" && Text(row, "surface") == "ui"))
+                     Text(row, "product") is "allocate" or "vigil" or "lens"))
         {
             Assert.False(row.GetProperty("ui_allowed").GetBoolean(), Text(row, "id"));
-            Assert.Contains(Text(row, "disposition"), new[] { "Unassessed", "Triaged-Defer-PostV1", "Triaged-OutOfScope" });
+            if (Text(row, "surface") == "ui")
+            {
+                Assert.Contains(Text(row, "disposition"), new[] { "Unassessed", "Triaged-Defer-PostV1", "Triaged-OutOfScope" });
+            }
         }
     }
 

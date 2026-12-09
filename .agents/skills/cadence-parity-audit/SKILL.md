@@ -10,7 +10,7 @@ Work from the checksum-verified baseline and the declared candidate revision.
 Record the intended use, supported profiles, applicable obligations, exclusions
 and evidence owners. Use the master comparison rubric and NFR matrix for each
 scope. Stage C-1 assesses Platform, Core and Workspace. Stage C-2 covers
-Blueprint, Folio, Atlas and Beacon. Stage C-3 covers Assure, Allocate, Vigil and Lens.
+Blueprint, Folio, Atlas, Beacon and Assure. Stage C-3 covers Allocate, Vigil and Lens (backend-only; UI frozen).
 Keep future-wave rows `Unassessed` on both axes.
 
 ## Axis A — Benchmark parity

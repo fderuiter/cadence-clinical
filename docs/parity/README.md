@@ -98,4 +98,4 @@ No audited P0/P1 candidates yet — run a focused 1-product parity-audit PR or a
 | CORE-FEAT-755 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-07-runtime-and-recovery.md` | No recovery promotion gate that fences old write authority and verifies the candidate was located. |
 | CORE-FEAT-785 | core | P0 | 27 | `docs/clean-room-baseline/02-cadence-specs/cadence-core/features/bc-06-evidence-and-delivery-bindings.md` | Participant consent and command audit exist. Prove disclosure decision audit and authorized masked retrieval. |
 
-[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 wedge parity](02-tier1-wedge-parity-rtm.md) · [Tier 2 & 3 parity](03-tier2-3-parity-rtm.md) · [Protection ledger](protection-ledger.md)
+[Foundation audit and evidence](01-foundation-parity-rtm.md) · [Tier 1 & 2 parity](02-tier1-tier2-parity-rtm.md) · [Tier 3 backend parity](03-tier3-backend-parity-rtm.md) · [Protection ledger](protection-ledger.md)
