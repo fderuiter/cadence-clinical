@@ -61,7 +61,7 @@ public static class StandaloneTenantModelExtensions
     {
         ArgumentNullException.ThrowIfNull(entityType);
         string clrName = entityType.ClrType.Name;
-        return clrName is "AuditLogEntry" or "TransactionalOutboxMessage" or "TmfAuditLedgerSeal" or "TmfDocumentQcTransition"
+        return clrName is "AuditLogEntry" or "TransactionalOutboxMessage" or "TmfAuditLedgerSeal" or "TmfDocumentQcTransition" or "ElectronicSignatureReceiptRecord"
             || clrName.EndsWith("AuditLog", StringComparison.Ordinal)
             || clrName.EndsWith("Revision", StringComparison.Ordinal);
     }

@@ -93,6 +93,7 @@ public sealed record SiteGreenlightStatus(
 /// <param name="SignerDisplayName">Printed name of the Principal Investigator executing the Part 11 e-signature.</param>
 /// <param name="SigningIntent">Explicit 21 CFR Part 11 signing meaning.</param>
 /// <param name="ReasonForChange">Mandatory reason for granting the delegation.</param>
+/// <param name="SignatureTokenId">Optional verified single-use <c>X-Sig-Token</c> <c>jti</c> claim bound by the HTTP endpoint.</param>
 public sealed record DoaAssignmentRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -102,7 +103,8 @@ public sealed record DoaAssignmentRequest(
     string? ScopeKey,
     string SignerDisplayName,
     string SigningIntent,
-    string ReasonForChange);
+    string ReasonForChange,
+    string? SignatureTokenId = null);
 
 /// <summary>
 /// Request payload to revoke an existing Delegation of Authority (DoA) capability immediately.
@@ -116,6 +118,7 @@ public sealed record DoaAssignmentRequest(
 /// <param name="SignerDisplayName">Printed name of the signer authorizing the revocation.</param>
 /// <param name="SigningIntent">Explicit 21 CFR Part 11 signing meaning.</param>
 /// <param name="ReasonForChange">Mandatory reason for revoking the delegation.</param>
+/// <param name="SignatureTokenId">Optional verified single-use <c>X-Sig-Token</c> <c>jti</c> claim bound by the HTTP endpoint.</param>
 public sealed record DoaRevocationRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -125,7 +128,8 @@ public sealed record DoaRevocationRequest(
     string? ScopeKey,
     string SignerDisplayName,
     string SigningIntent,
-    string ReasonForChange);
+    string ReasonForChange,
+    string? SignatureTokenId = null);
 
 /// <summary>
 /// Receipt confirming live in-process Delegation of Authority propagation to Core RBAC with Part 11 e-signature and audit proof.

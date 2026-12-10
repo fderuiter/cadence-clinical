@@ -84,16 +84,6 @@ public sealed class AtlasDelegationService(
         DateTimeOffset recordedAtUtc = _clock.UtcNow;
 
         string digest = ComputeRecordDigest(recordId, request.TenantKey, request.StudyKey, request.SiteKey, assignee, capability, scopeKey, "Active");
-        GxPSignatureReceipt signature = _signatureService.Sign(new GxPSignatureRequest(
-            request.TenantKey,
-            caller.ActorId,
-            request.SignerDisplayName.Trim(),
-            request.SigningIntent.Trim(),
-            "AtlasDoaAssignmentRecord",
-            recordId.ToString("D"),
-            1,
-            digest,
-            reason));
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         _authorityStore.Grant(request.TenantKey, assignee, capability, scopeKey);
@@ -105,52 +95,77 @@ public sealed class AtlasDelegationService(
         stopwatch.Stop();
 
         double latencyMs = stopwatch.Elapsed.TotalMilliseconds;
-        string payloadJson = JsonSerializer.Serialize(new
+
+        try
         {
-            assignment_record_id = recordId,
-            study_key = request.StudyKey.Value,
-            site_key = request.SiteKey.Value,
-            assignee_actor_id = assignee,
-            capability,
-            scope_key = scopeKey,
-            status = "Active",
-            effective_immediately = effectiveNow,
-            propagation_latency_ms = latencyMs,
-            signature_receipt_id = signature.SignatureId,
-        });
-
-        GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId,
-            "GRANT_DOA",
-            "AtlasDoaAssignmentRecord",
-            recordId.ToString("D"),
-            reason,
-            payloadJson,
-            recordedAtUtc));
-
-        return await PersistRecordAsync(
-            new AtlasDoaAssignmentRecord
+            return await _db.ExecuteGxPProductWriteAsync(async ct =>
             {
-                Id = recordId,
-                TenantId = request.TenantKey,
-                StudyKey = request.StudyKey,
-                SiteKey = request.SiteKey,
-                AssigneeActorId = assignee,
-                Capability = capability,
-                ScopeKey = scopeKey,
-                Status = "Active",
-                EffectiveImmediately = effectiveNow,
-                PropagationLatencyMs = latencyMs,
-                SignatureReceiptId = signature.SignatureId.ToString("D"),
-                AuditBlockHash = audit.BlockHash,
-                RecordedAtUtc = recordedAtUtc,
-                CreatedAt = recordedAtUtc.UtcDateTime,
-                CreatedBy = caller.ActorId,
-                ReasonForChange = reason,
-                VersionIndex = 1,
-            },
-            cancellationToken).ConfigureAwait(false);
+                GxPSignatureReceipt signature = _signatureService.Sign(new GxPSignatureRequest(
+                    request.TenantKey,
+                    caller.ActorId,
+                    request.SignerDisplayName.Trim(),
+                    request.SigningIntent.Trim(),
+                    "AtlasDoaAssignmentRecord",
+                    recordId.ToString("D"),
+                    1,
+                    digest,
+                    reason,
+                    request.SignatureTokenId));
+
+                string payloadJson = JsonSerializer.Serialize(new
+                {
+                    assignment_record_id = recordId,
+                    study_key = request.StudyKey.Value,
+                    site_key = request.SiteKey.Value,
+                    assignee_actor_id = assignee,
+                    capability,
+                    scope_key = scopeKey,
+                    status = "Active",
+                    effective_immediately = effectiveNow,
+                    propagation_latency_ms = latencyMs,
+                    signature_receipt_id = signature.SignatureId,
+                    signature_token_id = signature.SignatureTokenId,
+                });
+
+                GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "GRANT_DOA",
+                    "AtlasDoaAssignmentRecord",
+                    recordId.ToString("D"),
+                    reason,
+                    payloadJson,
+                    recordedAtUtc));
+
+                var record = new AtlasDoaAssignmentRecord
+                {
+                    Id = recordId,
+                    TenantId = request.TenantKey,
+                    StudyKey = request.StudyKey,
+                    SiteKey = request.SiteKey,
+                    AssigneeActorId = assignee,
+                    Capability = capability,
+                    ScopeKey = scopeKey,
+                    Status = "Active",
+                    EffectiveImmediately = effectiveNow,
+                    PropagationLatencyMs = latencyMs,
+                    SignatureReceiptId = signature.SignatureId.ToString("D"),
+                    AuditBlockHash = audit.BlockHash,
+                    RecordedAtUtc = recordedAtUtc,
+                    CreatedAt = recordedAtUtc.UtcDateTime,
+                    CreatedBy = caller.ActorId,
+                    ReasonForChange = reason,
+                    VersionIndex = 1,
+                };
+                await _db.DoaAssignmentRecords.AddAsync(record, ct).ConfigureAwait(false);
+                return MapToReceipt(record);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _authorityStore.Revoke(request.TenantKey, assignee, capability, scopeKey);
+            throw;
+        }
     }
 
     public async Task<DoaPropagationReceipt> RevokeDelegationAsync(
@@ -177,16 +192,6 @@ public sealed class AtlasDelegationService(
         DateTimeOffset recordedAtUtc = _clock.UtcNow;
 
         string digest = ComputeRecordDigest(recordId, request.TenantKey, request.StudyKey, request.SiteKey, assignee, capability, scopeKey, "Revoked");
-        GxPSignatureReceipt signature = _signatureService.Sign(new GxPSignatureRequest(
-            request.TenantKey,
-            caller.ActorId,
-            request.SignerDisplayName.Trim(),
-            request.SigningIntent.Trim(),
-            "AtlasDoaAssignmentRecord",
-            recordId.ToString("D"),
-            2,
-            digest,
-            reason));
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         _authorityStore.Revoke(request.TenantKey, assignee, capability, scopeKey);
@@ -199,52 +204,77 @@ public sealed class AtlasDelegationService(
 
         bool effectiveImmediately = !stillAuthorized;
         double latencyMs = stopwatch.Elapsed.TotalMilliseconds;
-        string payloadJson = JsonSerializer.Serialize(new
+
+        try
         {
-            assignment_record_id = recordId,
-            study_key = request.StudyKey.Value,
-            site_key = request.SiteKey.Value,
-            assignee_actor_id = assignee,
-            capability,
-            scope_key = scopeKey,
-            status = "Revoked",
-            effective_immediately = effectiveImmediately,
-            propagation_latency_ms = latencyMs,
-            signature_receipt_id = signature.SignatureId,
-        });
-
-        GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId,
-            "REVOKE_DOA",
-            "AtlasDoaAssignmentRecord",
-            recordId.ToString("D"),
-            reason,
-            payloadJson,
-            recordedAtUtc));
-
-        return await PersistRecordAsync(
-            new AtlasDoaAssignmentRecord
+            return await _db.ExecuteGxPProductWriteAsync(async ct =>
             {
-                Id = recordId,
-                TenantId = request.TenantKey,
-                StudyKey = request.StudyKey,
-                SiteKey = request.SiteKey,
-                AssigneeActorId = assignee,
-                Capability = capability,
-                ScopeKey = scopeKey,
-                Status = "Revoked",
-                EffectiveImmediately = effectiveImmediately,
-                PropagationLatencyMs = latencyMs,
-                SignatureReceiptId = signature.SignatureId.ToString("D"),
-                AuditBlockHash = audit.BlockHash,
-                RecordedAtUtc = recordedAtUtc,
-                CreatedAt = recordedAtUtc.UtcDateTime,
-                CreatedBy = caller.ActorId,
-                ReasonForChange = reason,
-                VersionIndex = 1,
-            },
-            cancellationToken).ConfigureAwait(false);
+                GxPSignatureReceipt signature = _signatureService.Sign(new GxPSignatureRequest(
+                    request.TenantKey,
+                    caller.ActorId,
+                    request.SignerDisplayName.Trim(),
+                    request.SigningIntent.Trim(),
+                    "AtlasDoaAssignmentRecord",
+                    recordId.ToString("D"),
+                    2,
+                    digest,
+                    reason,
+                    request.SignatureTokenId));
+
+                string payloadJson = JsonSerializer.Serialize(new
+                {
+                    assignment_record_id = recordId,
+                    study_key = request.StudyKey.Value,
+                    site_key = request.SiteKey.Value,
+                    assignee_actor_id = assignee,
+                    capability,
+                    scope_key = scopeKey,
+                    status = "Revoked",
+                    effective_immediately = effectiveImmediately,
+                    propagation_latency_ms = latencyMs,
+                    signature_receipt_id = signature.SignatureId,
+                    signature_token_id = signature.SignatureTokenId,
+                });
+
+                GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+                    request.TenantKey,
+                    caller.ActorId,
+                    "REVOKE_DOA",
+                    "AtlasDoaAssignmentRecord",
+                    recordId.ToString("D"),
+                    reason,
+                    payloadJson,
+                    recordedAtUtc));
+
+                var record = new AtlasDoaAssignmentRecord
+                {
+                    Id = recordId,
+                    TenantId = request.TenantKey,
+                    StudyKey = request.StudyKey,
+                    SiteKey = request.SiteKey,
+                    AssigneeActorId = assignee,
+                    Capability = capability,
+                    ScopeKey = scopeKey,
+                    Status = "Revoked",
+                    EffectiveImmediately = effectiveImmediately,
+                    PropagationLatencyMs = latencyMs,
+                    SignatureReceiptId = signature.SignatureId.ToString("D"),
+                    AuditBlockHash = audit.BlockHash,
+                    RecordedAtUtc = recordedAtUtc,
+                    CreatedAt = recordedAtUtc.UtcDateTime,
+                    CreatedBy = caller.ActorId,
+                    ReasonForChange = reason,
+                    VersionIndex = 1,
+                };
+                await _db.DoaAssignmentRecords.AddAsync(record, ct).ConfigureAwait(false);
+                return MapToReceipt(record);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _authorityStore.Grant(request.TenantKey, assignee, capability, scopeKey);
+            throw;
+        }
     }
 
     public async Task<IReadOnlyList<DoaPropagationReceipt>> ListDelegationsAsync(
@@ -269,15 +299,6 @@ public sealed class AtlasDelegationService(
 
         return records.Select(MapToReceipt).ToArray();
     }
-
-    private Task<DoaPropagationReceipt> PersistRecordAsync(
-        AtlasDoaAssignmentRecord record,
-        CancellationToken cancellationToken) =>
-        _db.ExecuteGxPProductWriteAsync(async ct =>
-        {
-            await _db.DoaAssignmentRecords.AddAsync(record, ct).ConfigureAwait(false);
-            return MapToReceipt(record);
-        }, cancellationToken);
 
     private static DoaPropagationReceipt MapToReceipt(AtlasDoaAssignmentRecord record) =>
         new(
