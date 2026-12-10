@@ -256,10 +256,12 @@ public sealed class AssureDbContext(DbContextOptions<AssureDbContext> options)
             entity.Property(e => e.LockCertificateRef).HasMaxLength(256);
             entity.Property(e => e.CasebookDigestsJson).IsRequired();
             entity.Property(e => e.CsaManifestJson).IsRequired();
+            entity.Property(e => e.ManifestDigestSha256).HasMaxLength(128);
             entity.Property(e => e.SignerActorId).HasMaxLength(256).IsRequired();
             entity.Property(e => e.SignerDisplayName).HasMaxLength(256).IsRequired();
             entity.Property(e => e.SignatureReceiptId).HasMaxLength(128).IsRequired();
             entity.Property(e => e.SignatureHash).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.SignatureKeyId).HasMaxLength(64);
             entity.Property(e => e.SignatureTokenId).HasMaxLength(128);
             entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();

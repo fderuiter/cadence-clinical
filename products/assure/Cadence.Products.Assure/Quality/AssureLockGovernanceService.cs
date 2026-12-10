@@ -37,6 +37,7 @@ public interface IAssureLockGovernanceService
         string reasonForChange,
         string? sigToken = null,
         string? idempotencyKey = null,
+        string? signatureTokenId = null,
         CancellationToken cancellationToken = default);
 
     Task<StudyLockEnforcementResult> CheckStudyWriteAllowedAsync(
@@ -168,6 +169,7 @@ internal sealed class AssureLockGovernanceService(
         string reasonForChange,
         string? sigToken = null,
         string? idempotencyKey = null,
+        string? signatureTokenId = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -267,16 +269,23 @@ internal sealed class AssureLockGovernanceService(
 
         string lockDigest = AssureValidation.ComputeSha256(
             $"{tenantKey.Value:D}|{studyKey.Value:D}|LOCK|{coreLock.LockRef ?? string.Empty}|{coreLock.CertificateId ?? string.Empty}");
-        GxPSignatureReceipt receipt = _signatureService.Sign(new GxPSignatureRequest(
-            tenantKey,
-            caller.ActorId,
-            signerDisplayName.Trim(),
-            "LOCK_STUDY_DATABASE",
-            "AssureStudyLock",
-            studyKey.Value.ToString("D"),
-            1,
-            lockDigest,
-            trimmedReason));
+        string trimmedSignerDisplayName = signerDisplayName.Trim();
+
+        GxPSignatureReceipt receipt = await _db.ExecuteGxPProductWriteAsync(_ =>
+        {
+            GxPSignatureReceipt signed = _signatureService.Sign(new GxPSignatureRequest(
+                tenantKey,
+                caller.ActorId,
+                trimmedSignerDisplayName,
+                "LOCK_STUDY_DATABASE",
+                "AssureStudyLock",
+                studyKey.Value.ToString("D"),
+                1,
+                lockDigest,
+                trimmedReason,
+                signatureTokenId));
+            return Task.FromResult(signed);
+        }, cancellationToken).ConfigureAwait(false);
 
         return new StudyLockEnforcementResult(
             studyKey,

@@ -1,4 +1,6 @@
-using Cadence.Core.GxP.Signatures;
+using System;
+using System.Collections.Generic;
+
 using Cadence.Kernel.Abstractions.Documents;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Persistence;
@@ -6,6 +8,7 @@ using Cadence.Products.Assure.Persistence;
 namespace Cadence.Products.Assure.Quality;
 
 internal sealed record AssureBinderPdfRenderInput(
+    Guid BinderId,
     string BinderCode,
     string StudyCode,
     IReadOnlyList<AssureCtqFactor> Factors,
@@ -19,8 +22,9 @@ internal sealed record AssureBinderPdfRenderInput(
     string MerkleRoot,
     IReadOnlyList<InspectionBinderMerkleProof> MerkleProofs,
     string CsaManifestDigest,
-    GxPSignatureReceipt Receipt,
+    string SignerActorId,
     string SignerDisplayName,
+    string SigningIntent,
     string ReasonForChange,
     DateTimeOffset AssembledAtUtc,
     string Producer);
@@ -66,9 +70,10 @@ internal static class AssureBinderPdfRenderer
 
         lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Body, 10, string.Empty));
         lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Subheading, 11, "4. 21 CFR PART 11 ELECTRONIC SIGNATURE ATTESTATION"));
-        lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Body, 10, $"Signed By: {input.SignerDisplayName} ({input.Receipt.SignerId})"));
-        lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Body, 10, $"Signing Meaning: {input.Receipt.Intent} | Reason: {input.ReasonForChange}"));
-        lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Mono, 8, $"Receipt ID: {input.Receipt.SignatureId:D} | Binding Hash: {input.Receipt.SignatureHash}"));
+        lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Body, 10, $"Signed By: {input.SignerDisplayName} ({input.SignerActorId})"));
+        lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Body, 10, $"Signing Meaning: {input.SigningIntent} | Reason: {input.ReasonForChange}"));
+        lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Body, 10, $"Signed At (UTC): {input.AssembledAtUtc.ToUniversalTime():yyyy-MM-dd HH:mm:ss} UTC"));
+        lines.Add(new PdfA2BStyledLine(PdfA2BFontRole.Mono, 8, $"Binder ID: {input.BinderId:D} | Manifest SHA-256: {input.CsaManifestDigest}"));
 
         var metadata = new PdfA2BDocumentMetadata(
             Title: $"Inspection Evidence Binder {input.BinderCode} - {input.StudyCode}",
@@ -107,14 +112,14 @@ internal static class AssureBinderPdfRenderer
             return "RFC 6962 Merkle inclusion proof verification failed.";
         }
 
-        if (!signatureReceiptValid)
-        {
-            return "21 CFR Part 11 signature receipt metadata is incomplete or invalid.";
-        }
-
         if (!csaManifestValid)
         {
             return "CSA / Lock Certificate manifest digest mismatch.";
+        }
+
+        if (!signatureReceiptValid)
+        {
+            return "21 CFR Part 11 cryptographic signature receipt verification failed.";
         }
 
         return anchorFailure ?? "Kernel seal anchor verification failed.";

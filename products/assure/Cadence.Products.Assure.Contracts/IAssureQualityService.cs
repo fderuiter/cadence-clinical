@@ -82,6 +82,7 @@ public interface IAssureQualityService
     /// <param name="reasonForChange">Mandatory 21 CFR Part 11 reason for study lock.</param>
     /// <param name="sigToken">Optional caller single-use <c>X-Sig-Token</c> forwarded to Core's <c>ApplyLock</c>.</param>
     /// <param name="idempotencyKey">Optional command idempotency key forwarded to Core's <c>ApplyLock</c>.</param>
+    /// <param name="signatureTokenId">Optional verified step-up <c>X-Sig-Token</c> <c>jti</c> bound to the Part 11 signature receipt.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task<StudyLockEnforcementResult> LockStudyAsync(
         GxPCallerContext caller,
@@ -91,6 +92,7 @@ public interface IAssureQualityService
         string reasonForChange,
         string? sigToken = null,
         string? idempotencyKey = null,
+        string? signatureTokenId = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Evaluates whether a write operation is permitted for the specified study, returning <c>LOCK_ACTIVE</c> when locked.</summary>

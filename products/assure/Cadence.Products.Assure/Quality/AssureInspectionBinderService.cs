@@ -86,6 +86,7 @@ internal sealed class AssureInspectionBinderService(
     private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
     private readonly IGxPClock? _clock = clock;
     private readonly IGxPDurableAuditVerifier? _durableAuditVerifier = durableAuditVerifier;
+    private readonly AssureInspectionBinderVerifier _verifier = new(signatureService, clock, durableAuditVerifier);
 
     public async Task<InspectionEvidenceBinder> AssembleInspectionBinderAsync(
         GxPCallerContext caller,
@@ -184,20 +185,12 @@ internal sealed class AssureInspectionBinderService(
         });
 
         string manifestDigest = AssureValidation.ComputeSha256(csaManifestJson);
-        GxPSignatureReceipt receipt = _signatureService.Sign(new GxPSignatureRequest(
-            tenantKey,
-            caller.ActorId,
-            signerDisplayName.Trim(),
-            "ATTEST_INSPECTION_BINDER",
-            "AssureInspectionBinder",
-            binderId.ToString("D"),
-            1,
-            manifestDigest,
-            reasonForChange.Trim()));
-
-        DateTimeOffset assembledAt = _clock?.UtcNow ?? receipt.SignedAtUtc;
+        string trimmedSignerDisplayName = signerDisplayName.Trim();
+        string trimmedReason = reasonForChange.Trim();
+        DateTimeOffset renderTimestamp = AssureInspectionBinderVerifier.NormalizeToMicroseconds(_clock?.UtcNow ?? DateTimeOffset.UnixEpoch);
 
         byte[] pdfBytes = AssureBinderPdfRenderer.Render(new AssureBinderPdfRenderInput(
+            binderId,
             binderCode,
             resolvedStudyCode,
             factors,
@@ -211,73 +204,94 @@ internal sealed class AssureInspectionBinderService(
             merkleRoot,
             merkleProofs,
             manifestDigest,
-            receipt,
-            signerDisplayName.Trim(),
-            reasonForChange.Trim(),
-            assembledAt,
+            caller.ActorId.Trim(),
+            trimmedSignerDisplayName,
+            AssureInspectionBinderVerifier.AttestInspectionBinderIntent,
+            trimmedReason,
+            renderTimestamp,
             BinderProducer));
 
         string pdfSha256 = Convert.ToHexStringLower(SHA256.HashData(pdfBytes));
+        string compositeRecordDigest = AssureInspectionBinderVerifier.ComputeCompositeRecordDigest(manifestDigest, pdfSha256);
         string proofsJson = JsonSerializer.Serialize(merkleProofs);
         string casebooksJson = JsonSerializer.Serialize(casebookDigests);
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
-            tenantKey,
-            caller.ActorId,
-            "ASSEMBLE_INSPECTION_BINDER",
-            "AssureInspectionBinder",
-            binderCode,
-            reasonForChange.Trim(),
-            JsonSerializer.Serialize(new
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
+        {
+            GxPSignatureReceipt receipt = _signatureService.Sign(new GxPSignatureRequest(
+                tenantKey,
+                caller.ActorId,
+                trimmedSignerDisplayName,
+                AssureInspectionBinderVerifier.AttestInspectionBinderIntent,
+                AssureInspectionBinderVerifier.TargetEntityName,
+                binderId.ToString("D"),
+                1,
+                compositeRecordDigest,
+                trimmedReason,
+                signatureTokenId));
+
+            DateTimeOffset signedAtUtc = AssureInspectionBinderVerifier.NormalizeToMicroseconds(receipt.SignedAtUtc);
+
+            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+                tenantKey,
+                caller.ActorId,
+                "ASSEMBLE_INSPECTION_BINDER",
+                AssureInspectionBinderVerifier.AuditStreamEntityName,
+                binderCode,
+                trimmedReason,
+                JsonSerializer.Serialize(new
+                {
+                    binder_id = binderId,
+                    binder_code = binderCode,
+                    study_code = resolvedStudyCode,
+                    manifest_digest_sha256 = manifestDigest,
+                    pdf_sha256 = pdfSha256,
+                    composite_digest_sha256 = compositeRecordDigest,
+                    merkle_root_sha256 = merkleRoot,
+                    signature_receipt_id = receipt.SignatureId,
+                    signature_token_id = receipt.SignatureTokenId,
+                }),
+                signedAtUtc));
+
+            var entity = new AssureInspectionBinder
             {
-                binder_id = binderId,
-                binder_code = binderCode,
-                study_code = resolvedStudyCode,
-                pdf_sha256 = pdfSha256,
-                merkle_root_sha256 = merkleRoot,
-                signature_receipt_id = receipt.SignatureId,
-            }),
-            assembledAt));
+                Id = binderId,
+                TenantId = tenantKey,
+                StudyKey = studyKey,
+                BinderCode = binderCode,
+                StudyCode = resolvedStudyCode,
+                Format = ArchivalFormat,
+                CtqFactorCount = factors.Count,
+                CapaCount = capas.Count,
+                OpenCapaCount = openCapas,
+                IsStudyLocked = isLocked,
+                MerkleChainValid = chainValid,
+                VerifiedAuditEntries = Math.Max(verifiedCount, 1),
+                LatestKernelSealSequence = latestSeal,
+                MerkleRootSha256 = merkleRoot,
+                BinderDigestSha256 = pdfSha256,
+                PdfContentBytes = pdfBytes,
+                MerkleProofsJson = proofsJson,
+                LockCertificateRef = lockCertRef,
+                CasebookDigestsJson = casebooksJson,
+                CsaManifestJson = csaManifestJson,
+                ManifestDigestSha256 = manifestDigest,
+                SignerActorId = caller.ActorId.Trim(),
+                SignerDisplayName = trimmedSignerDisplayName,
+                SignatureReceiptId = receipt.SignatureId.ToString("D"),
+                SignatureHash = receipt.SignatureHash,
+                SignatureKeyId = receipt.KeyId,
+                SignatureTokenId = receipt.SignatureTokenId,
+                AuditBlockHash = auditEntry.BlockHash,
+                AssembledAtUtc = signedAtUtc,
+                CreatedAt = signedAtUtc.UtcDateTime,
+                CreatedBy = caller.ActorId.Trim(),
+                ReasonForChange = trimmedReason,
+                VersionIndex = 1,
+            };
 
-        var entity = new AssureInspectionBinder
-        {
-            Id = binderId,
-            TenantId = tenantKey,
-            StudyKey = studyKey,
-            BinderCode = binderCode,
-            StudyCode = resolvedStudyCode,
-            Format = ArchivalFormat,
-            CtqFactorCount = factors.Count,
-            CapaCount = capas.Count,
-            OpenCapaCount = openCapas,
-            IsStudyLocked = isLocked,
-            MerkleChainValid = chainValid,
-            VerifiedAuditEntries = Math.Max(verifiedCount, 1),
-            LatestKernelSealSequence = latestSeal,
-            MerkleRootSha256 = merkleRoot,
-            BinderDigestSha256 = pdfSha256,
-            PdfContentBytes = pdfBytes,
-            MerkleProofsJson = proofsJson,
-            LockCertificateRef = lockCertRef,
-            CasebookDigestsJson = casebooksJson,
-            CsaManifestJson = csaManifestJson,
-            SignerActorId = caller.ActorId,
-            SignerDisplayName = signerDisplayName.Trim(),
-            SignatureReceiptId = receipt.SignatureId.ToString("D"),
-            SignatureHash = receipt.SignatureHash,
-            SignatureTokenId = signatureTokenId,
-            AuditBlockHash = auditEntry.BlockHash,
-            AssembledAtUtc = assembledAt,
-            CreatedAt = assembledAt.UtcDateTime,
-            CreatedBy = caller.ActorId,
-            ReasonForChange = reasonForChange.Trim(),
-            VersionIndex = 1,
-        };
-
-        return await _db.ExecuteGxPProductWriteAsync(_ =>
-        {
-            _db.InspectionBinders.Add(entity);
-            return Task.FromResult(AssureBinderPdfRenderer.ToSummary(entity));
+            await _db.InspectionBinders.AddAsync(entity, ct).ConfigureAwait(false);
+            return AssureBinderPdfRenderer.ToSummary(entity);
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -324,7 +338,7 @@ internal sealed class AssureInspectionBinderService(
             return null;
         }
 
-        IReadOnlyList<InspectionBinderMerkleProof> proofs = DeserializeProofs(row.MerkleProofsJson);
+        IReadOnlyList<InspectionBinderMerkleProof> proofs = AssureInspectionBinderVerifier.DeserializeProofs(row.MerkleProofsJson);
         string[] casebooks = JsonSerializer.Deserialize<string[]>(row.CasebookDigestsJson) ?? [];
         return new InspectionBinderDetail(
             AssureBinderPdfRenderer.ToSummary(row),
@@ -367,77 +381,9 @@ internal sealed class AssureInspectionBinderService(
             .SingleOrDefaultAsync(b => b.TenantId == tenantKey && b.Id == binderId, cancellationToken)
             .ConfigureAwait(false);
 
-        if (row is null)
-        {
-            return null;
-        }
-
-        DateTimeOffset verifiedAt = _clock?.UtcNow ?? row.AssembledAtUtc;
-        string actualSha256 = Convert.ToHexStringLower(SHA256.HashData(row.PdfContentBytes));
-        bool pdfSha256Valid = string.Equals(actualSha256, row.BinderDigestSha256, StringComparison.OrdinalIgnoreCase);
-
-        bool signatureReceiptValid = !string.IsNullOrWhiteSpace(row.SignatureReceiptId)
-            && !string.IsNullOrWhiteSpace(row.SignatureHash)
-            && !string.IsNullOrWhiteSpace(row.SignerDisplayName);
-
-        IReadOnlyList<InspectionBinderMerkleProof> proofs = DeserializeProofs(row.MerkleProofsJson);
-        bool merkleProofsValid = proofs.Count > 0 && proofs.All(proof =>
-            string.Equals(proof.RootHash, row.MerkleRootSha256, StringComparison.OrdinalIgnoreCase)
-            && Rfc6962MerkleTree.VerifyInclusionProof(new Rfc6962InclusionProof(
-                proof.LeafIndex,
-                proof.TreeSize,
-                proof.LeafHash,
-                proof.RootHash,
-                proof.AuditPath)));
-
-        bool csaManifestValid = !string.IsNullOrWhiteSpace(row.CsaManifestJson)
-            && row.CsaManifestJson.Contains(row.MerkleRootSha256, StringComparison.OrdinalIgnoreCase);
-
-        bool kernelSealAnchorValid = true;
-        string? anchorFailure = null;
-        if (_durableAuditVerifier is not null)
-        {
-            GxPDurableAuditVerificationResult liveCheck = await _durableAuditVerifier
-                .VerifyAsync(tenantKey, entityName: null, cancellationToken)
-                .ConfigureAwait(false);
-            if (string.Equals(liveCheck.Status, GxPAuditVerificationStatus.Tampered, StringComparison.Ordinal))
-            {
-                kernelSealAnchorValid = false;
-                anchorFailure = liveCheck.FailureReason ?? "Live PostgreSQL audit chain tamper detected.";
-            }
-            else if (row.LatestKernelSealSequence > 0 && liveCheck.LatestSealSequence < row.LatestKernelSealSequence)
-            {
-                kernelSealAnchorValid = false;
-                anchorFailure = $"Kernel seal regression: binder anchored to seal #{row.LatestKernelSealSequence}, live seal is #{liveCheck.LatestSealSequence}.";
-            }
-        }
-
-        bool verified = pdfSha256Valid && signatureReceiptValid && merkleProofsValid && kernelSealAnchorValid && csaManifestValid;
-        string? failureReason = AssureBinderPdfRenderer.ResolveVerificationFailureReason(
-            verified,
-            pdfSha256Valid,
-            merkleProofsValid,
-            signatureReceiptValid,
-            csaManifestValid,
-            row.BinderDigestSha256,
-            actualSha256,
-            anchorFailure);
-
-        return new InspectionBinderVerificationResult(
-            verified,
-            row.Id,
-            row.BinderCode,
-            pdfSha256Valid,
-            signatureReceiptValid,
-            merkleProofsValid,
-            kernelSealAnchorValid,
-            csaManifestValid,
-            row.BinderDigestSha256,
-            actualSha256,
-            row.LatestKernelSealSequence,
-            row.SignerDisplayName,
-            verifiedAt,
-            failureReason);
+        return row is null
+            ? null
+            : await _verifier.VerifyAsync(row, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<(bool ChainValid, long VerifiedCount, long LatestSeal, string MerkleRoot, IReadOnlyList<InspectionBinderMerkleProof> Proofs)>
@@ -454,7 +400,7 @@ internal sealed class AssureInspectionBinderService(
         if (_durableAuditVerifier is not null)
         {
             GxPDurableAuditVerificationResult durable = await _durableAuditVerifier
-                .VerifyAsync(tenantKey, entityName: null, cancellationToken)
+                .VerifyAsync(tenantKey, entityName: AssureInspectionBinderVerifier.AuditStreamEntityName, cancellationToken)
                 .ConfigureAwait(false);
             chainValid = durable.Verified || string.Equals(durable.Status, GxPAuditVerificationStatus.UninitializedEmpty, StringComparison.Ordinal);
             verifiedCount = durable.VerifiedCount;
@@ -503,17 +449,5 @@ internal sealed class AssureInspectionBinderService(
         }
 
         return (chainValid, verifiedCount, latestSeal, root, proofs);
-    }
-
-    private static IReadOnlyList<InspectionBinderMerkleProof> DeserializeProofs(string json)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<InspectionBinderMerkleProof[]>(json) ?? [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
     }
 }

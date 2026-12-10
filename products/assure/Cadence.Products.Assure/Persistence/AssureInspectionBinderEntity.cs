@@ -51,6 +51,8 @@ public sealed class AssureInspectionBinder : IGxPAuditable
 
     public string CsaManifestJson { get; init; } = "{}";
 
+    public string? ManifestDigestSha256 { get; init; }
+
     public string SignerActorId { get; init; } = string.Empty;
 
     public string SignerDisplayName { get; init; } = string.Empty;
@@ -58,6 +60,8 @@ public sealed class AssureInspectionBinder : IGxPAuditable
     public string SignatureReceiptId { get; init; } = string.Empty;
 
     public string SignatureHash { get; init; } = string.Empty;
+
+    public string? SignatureKeyId { get; init; }
 
     public string? SignatureTokenId { get; init; }
 

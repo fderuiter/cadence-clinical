@@ -310,4 +310,246 @@ public sealed class AssureInspectionBinderAndMerkleTests
         merkleTampered.MerkleProofsValid.Should().BeFalse();
         merkleTampered.FailureReason.Should().Contain("Merkle inclusion proof");
     }
+
+    [Fact]
+    [KernelRule("K-PROV-1")]
+    [KernelRule("K-TRUTH-1")]
+    public async Task AssureInspectionBinderVerifier_RejectsForgedSignature_UnknownReceipt_ManifestTamper_PairedPdfSwap_AndTokenTamper()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync(ct);
+
+        DbContextOptions<AssureDbContext> options = new DbContextOptionsBuilder<AssureDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new AssureDbContext(options);
+        await db.Database.EnsureCreatedAsync(ct);
+
+        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 9, 15, 0, 0, TimeSpan.Zero));
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(clock);
+        services.AddCadenceCoreGxP();
+        await using ServiceProvider sp = services.BuildServiceProvider();
+
+        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
+        var writeLock = new StubWriteLock();
+        var binderService = new AssureInspectionBinderService(db, audit, signatures, writeLock, clock);
+
+        var tenantKey = ClinicalTenantId.New();
+        var studyKey = ClinicalStudyId.New();
+        GxPCallerContext caller = QualityLeadCaller(tenantKey);
+
+        InspectionBinderSummary summary = await binderService.AssemblePersistedBinderAsync(
+            caller,
+            tenantKey,
+            studyKey,
+            studyCode: "ONCO-401",
+            signerDisplayName: "Dr. Elena Vance",
+            reasonForChange: "Pre-inspection Part 11 cryptographic verification",
+            signatureTokenId: "jti-assure-binder-9001",
+            cancellationToken: ct);
+
+        AssureInspectionBinder original = await db.InspectionBinders.AsNoTracking()
+            .SingleAsync(r => r.Id == summary.BinderId, ct);
+        original.ManifestDigestSha256.Should().HaveLength(64);
+        original.SignatureKeyId.Should().NotBeNullOrWhiteSpace();
+        original.SignatureTokenId.Should().Be("jti-assure-binder-9001");
+
+        // Baseline intact verification succeeds.
+        InspectionBinderVerificationResult? baseline = await binderService.VerifyInspectionBinderAsync(tenantKey, summary.BinderId, ct);
+        baseline!.Verified.Should().BeTrue();
+        baseline.SignatureReceiptValid.Should().BeTrue();
+        baseline.CsaManifestValid.Should().BeTrue();
+
+        // 1. Paired PdfContentBytes + BinderDigestSha256 swap -> pdfSha256Valid is true, but composite signature MUST fail.
+        byte[] swappedPdf = Encoding.Latin1.GetBytes("%PDF-1.7\n%SWAPPED-FORGED-BINDER\n%%EOF\n");
+        string swappedDigest = Convert.ToHexStringLower(SHA256.HashData(swappedPdf));
+        await db.InspectionBinders.Where(r => r.Id == summary.BinderId).ExecuteUpdateAsync(
+            s => s
+                .SetProperty(r => r.PdfContentBytes, swappedPdf)
+                .SetProperty(r => r.BinderDigestSha256, swappedDigest),
+            ct);
+
+        InspectionBinderVerificationResult? swappedResult = await binderService.VerifyInspectionBinderAsync(tenantKey, summary.BinderId, ct);
+        swappedResult!.Verified.Should().BeFalse("paired PDF + digest swap must be caught by composite Part 11 signature");
+        swappedResult.PdfSha256Valid.Should().BeTrue();
+        swappedResult.CsaManifestValid.Should().BeTrue();
+        swappedResult.SignatureReceiptValid.Should().BeFalse();
+        swappedResult.FailureReason.Should().Contain("cryptographic signature receipt");
+
+        // Restore PDF + digest, then 2. Forge SignatureHash on assure.inspection_binders -> row-level HMAC MUST fail.
+        string forgedHash = new('f', 64);
+        await db.InspectionBinders.Where(r => r.Id == summary.BinderId).ExecuteUpdateAsync(
+            s => s
+                .SetProperty(r => r.PdfContentBytes, original.PdfContentBytes)
+                .SetProperty(r => r.BinderDigestSha256, original.BinderDigestSha256)
+                .SetProperty(r => r.SignatureHash, forgedHash),
+            ct);
+
+        InspectionBinderVerificationResult? forgedHashResult = await binderService.VerifyInspectionBinderAsync(tenantKey, summary.BinderId, ct);
+        forgedHashResult!.Verified.Should().BeFalse();
+        forgedHashResult.SignatureReceiptValid.Should().BeFalse();
+
+        // 3. Forged/unknown SignatureReceiptId -> VerifyPersistedAsync MUST fail.
+        await db.InspectionBinders.Where(r => r.Id == summary.BinderId).ExecuteUpdateAsync(
+            s => s
+                .SetProperty(r => r.SignatureHash, original.SignatureHash)
+                .SetProperty(r => r.SignatureReceiptId, Guid.CreateVersion7().ToString("D")),
+            ct);
+
+        InspectionBinderVerificationResult? unknownReceiptResult = await binderService.VerifyInspectionBinderAsync(tenantKey, summary.BinderId, ct);
+        unknownReceiptResult!.Verified.Should().BeFalse();
+        unknownReceiptResult.SignatureReceiptValid.Should().BeFalse();
+
+        // 4. Tamper SignatureTokenId (jti) on row -> row-level HMAC MUST fail.
+        await db.InspectionBinders.Where(r => r.Id == summary.BinderId).ExecuteUpdateAsync(
+            s => s
+                .SetProperty(r => r.SignatureReceiptId, original.SignatureReceiptId)
+                .SetProperty(r => r.SignatureTokenId, "jti-forged-token"),
+            ct);
+
+        InspectionBinderVerificationResult? tamperedTokenResult = await binderService.VerifyInspectionBinderAsync(tenantKey, summary.BinderId, ct);
+        tamperedTokenResult!.Verified.Should().BeFalse();
+        tamperedTokenResult.SignatureReceiptValid.Should().BeFalse();
+
+        // 5. Tamper CsaManifestJson while preserving MerkleRootSha256 substring -> structured + digest check MUST fail.
+        string tamperedManifest = original.CsaManifestJson.Replace("\"ctq_count\":0", "\"ctq_count\":999", StringComparison.Ordinal);
+        await db.InspectionBinders.Where(r => r.Id == summary.BinderId).ExecuteUpdateAsync(
+            s => s
+                .SetProperty(r => r.SignatureTokenId, original.SignatureTokenId)
+                .SetProperty(r => r.CsaManifestJson, tamperedManifest),
+            ct);
+
+        InspectionBinderVerificationResult? tamperedManifestResult = await binderService.VerifyInspectionBinderAsync(tenantKey, summary.BinderId, ct);
+        tamperedManifestResult!.Verified.Should().BeFalse();
+        tamperedManifestResult.CsaManifestValid.Should().BeFalse();
+        tamperedManifestResult.SignatureReceiptValid.Should().BeFalse();
+        tamperedManifestResult.FailureReason.Should().Contain("manifest digest mismatch");
+    }
+
+    [Fact]
+    [KernelRule("K-PROV-1")]
+    [KernelRule("K-TRUTH-1")]
+    public async Task AssureInspectionBinderVerifier_CryptographicallyVerifiesLegacyPreMigrationBinders()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync(ct);
+
+        DbContextOptions<AssureDbContext> options = new DbContextOptionsBuilder<AssureDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new AssureDbContext(options);
+        await db.Database.EnsureCreatedAsync(ct);
+
+        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 9, 15, 30, 0, TimeSpan.Zero));
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(clock);
+        services.AddCadenceCoreGxP();
+        await using ServiceProvider sp = services.BuildServiceProvider();
+
+        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
+        var writeLock = new StubWriteLock();
+        var binderService = new AssureInspectionBinderService(db, audit, signatures, writeLock, clock);
+
+        var tenantKey = ClinicalTenantId.New();
+        var studyKey = ClinicalStudyId.New();
+        Guid legacyBinderId = Guid.CreateVersion7();
+        string binderCode = "ASSU-BND-LEGACY";
+        string studyCode = "ONCO-LEGACY";
+        string[] leaves = [$"BINDER-GENESIS:{tenantKey.Value:D}"];
+        string merkleRoot = Rfc6962MerkleTree.ComputeRoot(leaves);
+        Rfc6962InclusionProof inclusionProof = Rfc6962MerkleTree.GenerateInclusionProof(leaves, 0);
+        string proofsJson = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new InspectionBinderMerkleProof(
+                inclusionProof.LeafIndex,
+                inclusionProof.TreeSize,
+                inclusionProof.LeafHash,
+                inclusionProof.RootHash,
+                inclusionProof.AuditPath),
+        });
+
+        string csaManifestJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            standard = "GAMP 5 CSA / 21 CFR Part 11 / ICH E6(R3) / ALCOA+",
+            binder_code = binderCode,
+            study_code = studyCode,
+            merkle_root_sha256 = merkleRoot,
+        });
+        string manifestDigest = AssureValidation.ComputeSha256(csaManifestJson);
+
+        // Legacy pre-migration binder signed directly over manifestDigest without SignatureTokenId in HMAC.
+        GxPSignatureReceipt legacyReceipt = signatures.Sign(new GxPSignatureRequest(
+            tenantKey,
+            "qa-legacy-auditor",
+            "Dr. Legacy QA",
+            AssureInspectionBinderVerifier.AttestInspectionBinderIntent,
+            AssureInspectionBinderVerifier.TargetEntityName,
+            legacyBinderId.ToString("D"),
+            1,
+            manifestDigest,
+            "Legacy pre-migration binder"));
+
+        byte[] pdfBytes = Encoding.Latin1.GetBytes("%PDF-1.7\n%LEGACY-BINDER\n%%EOF\n");
+        string pdfSha256 = Convert.ToHexStringLower(SHA256.HashData(pdfBytes));
+
+        db.InspectionBinders.Add(new AssureInspectionBinder
+        {
+            Id = legacyBinderId,
+            TenantId = tenantKey,
+            StudyKey = studyKey,
+            BinderCode = binderCode,
+            StudyCode = studyCode,
+            Format = "PDF/A-2b",
+            CtqFactorCount = 0,
+            CapaCount = 0,
+            OpenCapaCount = 0,
+            IsStudyLocked = false,
+            MerkleChainValid = true,
+            VerifiedAuditEntries = 1,
+            LatestKernelSealSequence = 0,
+            MerkleRootSha256 = merkleRoot,
+            BinderDigestSha256 = pdfSha256,
+            PdfContentBytes = pdfBytes,
+            MerkleProofsJson = proofsJson,
+            LockCertificateRef = "UNLOCKED-INTERIM",
+            CasebookDigestsJson = "[]",
+            CsaManifestJson = csaManifestJson,
+            ManifestDigestSha256 = null,
+            SignerActorId = "qa-legacy-auditor",
+            SignerDisplayName = "Dr. Legacy QA",
+            SignatureReceiptId = legacyReceipt.SignatureId.ToString("D"),
+            SignatureHash = legacyReceipt.SignatureHash,
+            SignatureKeyId = null,
+            SignatureTokenId = "legacy-http-jti",
+            AuditBlockHash = "legacy-audit-hash",
+            AssembledAtUtc = legacyReceipt.SignedAtUtc,
+            CreatedAt = legacyReceipt.SignedAtUtc.UtcDateTime,
+            CreatedBy = "qa-legacy-auditor",
+            ReasonForChange = "Legacy pre-migration binder",
+            VersionIndex = 1,
+        });
+        await db.SaveChangesAsync(ct);
+
+        InspectionBinderVerificationResult? legacyValid = await binderService.VerifyInspectionBinderAsync(tenantKey, legacyBinderId, ct);
+        legacyValid.Should().NotBeNull();
+        legacyValid!.Verified.Should().BeTrue("legacy pre-migration binders must still verify cryptographically");
+        legacyValid.SignatureReceiptValid.Should().BeTrue();
+        legacyValid.CsaManifestValid.Should().BeTrue();
+
+        // Tampering legacy binder's SignatureHash must still fail cryptographic verification.
+        await db.InspectionBinders.Where(r => r.Id == legacyBinderId).ExecuteUpdateAsync(
+            s => s.SetProperty(r => r.SignatureHash, new string('0', 64)),
+            ct);
+
+        InspectionBinderVerificationResult? legacyTampered = await binderService.VerifyInspectionBinderAsync(tenantKey, legacyBinderId, ct);
+        legacyTampered!.Verified.Should().BeFalse();
+        legacyTampered.SignatureReceiptValid.Should().BeFalse();
+    }
 }

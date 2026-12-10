@@ -28,6 +28,7 @@ public sealed class AssureRowSecurityPostgresTests(ThrowawayPostgresDatabase dat
         "assure_kri_signal_evaluations",
         "assure_kri_signal_reviews",
         "assure_release_dispositions",
+        "inspection_binders",
     ];
 
     [Fact]
