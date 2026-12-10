@@ -12938,8 +12938,18 @@
         "tags": [
           "Kernel"
         ],
-        "summary": "Lists visible studies in the caller\u0027s tenant.",
+        "summary": "Lists visible active studies in the caller\u0027s tenant. Authorized records custodians (protocol.withdraw) may pass include_withdrawn=true to include withdrawn studies under retention.",
         "operationId": "KernelListStudies",
+        "parameters": [
+          {
+            "name": "include_withdrawn",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -13176,6 +13186,254 @@
             "status": 503
           }
         ]
+      }
+    },
+    "/api/v1/kernel/studies/{studyRef}/withdraw": {
+      "post": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Records a 21 CFR Part 11 Withdrawn attestation bound to the study state and retires an active study under legal-hold retention (protocol.withdraw, CORE-FEAT-706).",
+        "operationId": "KernelWithdrawStudy",
+        "parameters": [
+          {
+            "name": "studyRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelWithdrawStudyRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelStudyWithdrawalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060, \u0060K.Trust.AuthenticationStale\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060, \u0060K.Trust.PersonRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Study.StudyUnknown\u0060, \u0060K.Trust.TargetUnknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060, \u0060K.Study.AlreadyWithdrawn\u0060, \u0060K.Trust.TargetContentChanged\u0060, \u0060K.Trust.TargetNotSignable\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Study.AttestationRejected\u0060, \u0060K.Study.RetentionPolicyInvalid\u0060, \u0060K.Trust.MethodRequired\u0060, \u0060K.Trust.TargetKindUnsupported\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Trust.AuthenticationStale",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Trust.PersonRequired",
+            "status": 403
+          },
+          {
+            "code": "K.Study.StudyUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Trust.TargetUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Study.AlreadyWithdrawn",
+            "status": 409
+          },
+          {
+            "code": "K.Trust.TargetContentChanged",
+            "status": 409
+          },
+          {
+            "code": "K.Trust.TargetNotSignable",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Study.AttestationRejected",
+            "status": 422
+          },
+          {
+            "code": "K.Study.RetentionPolicyInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Trust.MethodRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Trust.TargetKindUnsupported",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/studies/{studyRef}/retention": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Retrieves retained study withdrawal and protocol version history for authorized records custodians under retention policy (protocol.withdraw, CORE-FEAT-706).",
+        "operationId": "KernelGetStudyRetention",
+        "parameters": [
+          {
+            "name": "studyRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelStudyRetentionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/kernel/organizations": {
@@ -49180,6 +49438,51 @@
           }
         }
       },
+      "Kernel_KernelRetainedProtocolVersionResponse": {
+        "required": [
+          "ref",
+          "number",
+          "status",
+          "content_hash",
+          "approval_attestation_ref",
+          "withdrawal_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approval_attestation_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withdrawal_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelRetireQualificationRequirementRequest": {
         "type": "object",
         "properties": {
@@ -50462,6 +50765,85 @@
           }
         }
       },
+      "Kernel_KernelStudyRetentionResponse": {
+        "required": [
+          "ref",
+          "code",
+          "title",
+          "phase",
+          "status",
+          "is_active",
+          "withdrawn_at",
+          "withdrawal_reason",
+          "withdrawal_attestation_ref",
+          "legal_hold_active",
+          "retention_policy",
+          "retention_until",
+          "protocol_versions"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "withdrawn_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "withdrawal_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withdrawal_attestation_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legal_hold_active": {
+            "type": "boolean"
+          },
+          "retention_policy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retention_until": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "protocol_versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelRetainedProtocolVersionResponse"
+            }
+          }
+        }
+      },
       "Kernel_KernelStudyRulePacksResponse": {
         "required": [
           "study_ref",
@@ -50868,6 +51250,62 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "Kernel_KernelStudyWithdrawalResponse": {
+        "required": [
+          "ref",
+          "code",
+          "title",
+          "status",
+          "is_active",
+          "withdrawn_at",
+          "withdrawal_reason",
+          "withdrawal_attestation_ref",
+          "legal_hold_active",
+          "retention_policy",
+          "retention_until"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "withdrawn_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawal_reason": {
+            "type": "string"
+          },
+          "withdrawal_attestation_ref": {
+            "type": "string"
+          },
+          "legal_hold_active": {
+            "type": "boolean"
+          },
+          "retention_policy": {
+            "type": "string"
+          },
+          "retention_until": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -51367,6 +51805,41 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "Kernel_KernelWithdrawStudyRequest": {
+        "type": "object",
+        "properties": {
+          "meaning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attestation_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "legal_hold_active": {
+            "type": "boolean",
+            "default": true
+          },
+          "retention_policy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retention_until": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

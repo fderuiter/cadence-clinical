@@ -1,7 +1,79 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Trust;
 
 namespace Cadence.Kernel.Commands;
+
+/// <summary>Lifecycle status of a clinical study in the kernel registry (<c>CORE-FEAT-706</c>).</summary>
+public enum StudyStatus
+{
+    /// <summary>Active study visible in ordinary study discovery and full-text search.</summary>
+    Active = 0,
+
+    /// <summary>Withdrawn study excluded from ordinary discovery and search while retained under legal hold.</summary>
+    Withdrawn = 1,
+}
+
+/// <summary>Result of withdrawing a study with 21 CFR Part 11 attestation and legal-hold retention (<c>CORE-FEAT-706</c>).</summary>
+/// <param name="StudyId">Withdrawn study identifier.</param>
+/// <param name="Status">Resulting lifecycle status (<see cref="StudyStatus.Withdrawn"/>).</param>
+/// <param name="IsActive">False once the study is withdrawn.</param>
+/// <param name="WithdrawnAt">UTC timestamp when withdrawal was recorded via <c>IClock</c>.</param>
+/// <param name="WithdrawalReason">Attested reason for withdrawing the study.</param>
+/// <param name="WithdrawalAttestationId">Part 11 <c>Withdrawn</c> attestation identifier.</param>
+/// <param name="LegalHoldActive">True when the retired study is preserved under an active legal hold.</param>
+/// <param name="RetentionPolicy">Retention policy governing authorized custodian retrieval.</param>
+/// <param name="RetentionUntil">Optional UTC retention floor date.</param>
+public sealed record StudyWithdrawalState(
+    StudyId StudyId,
+    StudyStatus Status,
+    bool IsActive,
+    DateTimeOffset WithdrawnAt,
+    string WithdrawalReason,
+    AttestationId WithdrawalAttestationId,
+    bool LegalHoldActive,
+    string RetentionPolicy,
+    DateTimeOffset? RetentionUntil);
+
+/// <summary>
+/// Computes the deterministic SHA-256 content hash over a study's signable state for 21 CFR Part 11 withdrawal
+/// attestations (<c>CORE-FEAT-706</c>).
+/// </summary>
+public static class StudyContentHash
+{
+    private static readonly JsonSerializerOptions HashJson = new() { WriteIndented = false };
+
+    /// <summary>Default regulatory retention policy applied when a study is withdrawn without an explicit override.</summary>
+    public const string DefaultRetentionPolicy = "GCP-ICH-E6-25Y";
+
+    /// <summary>Computes the canonical SHA-256 hex digest of a study's current signable fields.</summary>
+    public static string Compute(
+        StudyId studyId,
+        TenantId tenantId,
+        OrganizationId sponsorId,
+        string studyCode,
+        string title,
+        string phase,
+        StudyStatus status,
+        bool isActive) =>
+        ContentHash.Compute(JsonSerializer.Serialize(
+            new SortedDictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["is_active"] = isActive,
+                ["phase"] = phase,
+                ["sponsor_id"] = sponsorId.ToString(),
+                ["status"] = status.ToString(),
+                ["study_code"] = studyCode,
+                ["study_id"] = studyId.ToString(),
+                ["tenant_id"] = tenantId.ToString(),
+                ["title"] = title,
+            },
+            HashJson));
+}
 
 /// <summary>
 /// Registers a study, owned by exactly one sponsor organization in the tenant (spec §3.1). The code is unique in the
@@ -113,6 +185,29 @@ public sealed record LinkSiteToStudy(
     string IdempotencyKey,
     string ReasonForChange) : ICommand<StudySiteId>;
 
+/// <summary>
+/// Retires an active study with a verified 21 CFR Part 11 <c>Withdrawn</c> attestation and legal-hold retention
+/// metadata (<c>CORE-FEAT-706</c>). Withdrawn studies are excluded from ordinary discovery and full-text search while
+/// remaining retrievable by authorized records custodians under the configured retention policy.
+/// </summary>
+[KernelCapability("protocol.withdraw", VerbClass.Approve, Resource = nameof(WithdrawStudy.StudyId))]
+[RaisesKernelErrors(
+    typeof(StudyErrors),
+    nameof(StudyErrors.StudyUnknown),
+    nameof(StudyErrors.AlreadyWithdrawn),
+    nameof(StudyErrors.AttestationRejected),
+    nameof(StudyErrors.RetentionPolicyInvalid))]
+[NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
+public sealed record WithdrawStudy(
+    TenantId TenantId,
+    StudyId StudyId,
+    AttestationId AttestationId,
+    string IdempotencyKey,
+    string ReasonForChange,
+    bool LegalHoldActive = true,
+    string? RetentionPolicy = null,
+    DateTimeOffset? RetentionUntil = null) : ICommand<StudyWithdrawalState>;
+
 /// <summary>Errors raised by the study and site commands.</summary>
 public static class StudyErrors
 {
@@ -148,4 +243,13 @@ public static class StudyErrors
 
     public static readonly KernelError AlreadyLinked =
         new("K.Study.AlreadyLinked", 409, "The site is already linked to the study.");
+
+    public static readonly KernelError AlreadyWithdrawn =
+        new("K.Study.AlreadyWithdrawn", 409, "The study has already been withdrawn.");
+
+    public static readonly KernelError AttestationRejected =
+        new("K.Study.AttestationRejected", 422, "Study withdrawal requires a verified Withdrawn attestation over the study.");
+
+    public static readonly KernelError RetentionPolicyInvalid =
+        new("K.Study.RetentionPolicyInvalid", 422, "The retention policy or retention floor date is invalid.");
 }

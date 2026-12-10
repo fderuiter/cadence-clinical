@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210185609_AddScopedIdempotencyRecordKey";
+    public override string LastMigrationId => "20261210220913_AddStudyWithdrawalAndLegalHoldRetention";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2087,6 +2087,12 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("is_active");
 
+                b.Property<bool>("LegalHoldActive")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("legal_hold_active");
+
                 b.Property<string>("Phase")
                     .IsRequired()
                     .HasMaxLength(32)
@@ -2099,9 +2105,26 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(1000)")
                     .HasColumnName("reason_for_change");
 
+                b.Property<string>("RetentionPolicy")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("retention_policy");
+
+                b.Property<DateTimeOffset?>("RetentionUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("retention_until");
+
                 b.Property<Guid>("SponsorId")
                     .HasColumnType("uuid")
                     .HasColumnName("sponsor_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasDefaultValue("Active")
+                    .HasColumnName("status");
 
                 b.Property<string>("StudyCode")
                     .IsRequired()
@@ -2124,12 +2147,27 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("version_index");
 
+                b.Property<Guid?>("WithdrawalAttestationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("withdrawal_attestation_id");
+
+                b.Property<string>("WithdrawalReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("withdrawal_reason");
+
+                b.Property<DateTimeOffset?>("WithdrawnAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("withdrawn_at");
+
                 b.HasKey("Id");
 
                 b.HasIndex("TenantId", "SponsorId");
 
                 b.HasIndex("TenantId", "StudyCode")
                     .IsUnique();
+
+                b.HasIndex("TenantId", "WithdrawalAttestationId");
 
                 b.ToTable("studies", "kernel");
             });
@@ -5248,6 +5286,12 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasPrincipalKey("TenantId", "Id")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("Cadence.Kernel.Domain.Entities.Attestation", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "WithdrawalAttestationId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Cadence.Kernel.Domain.Entities.StudySite", b =>

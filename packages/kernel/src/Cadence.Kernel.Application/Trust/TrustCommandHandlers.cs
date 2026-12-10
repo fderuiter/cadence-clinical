@@ -109,6 +109,15 @@ internal sealed class AttestHandler(IEnumerable<IAttestationTargetCheck> checks)
 
                 current = enrollment.SignableTarget;
                 break;
+            case NodeKinds.Study:
+                var study = await context.Work.ReadAsync<Study>(StudyId.FromGuid(target.Id), cancellationToken).ConfigureAwait(false);
+                if (study is null)
+                {
+                    return TrustErrors.TargetUnknown;
+                }
+
+                current = study.SignableTarget;
+                break;
             case NodeKinds.ArtifactVersion:
                 var versionId = ArtifactVersionId.FromGuid(target.Id);
                 var artifacts = await context.Work.ReadAllAsync<Artifact>(a => a.Versions.Any(v => v.Id == versionId), cancellationToken).ConfigureAwait(false);

@@ -58,8 +58,10 @@ public static class KernelStudyImportEndpoints
 
         group.MapGet("/studies", ListStudiesAsync)
             .WithName("KernelListStudies")
-            .WithSummary("Lists visible studies in the caller's tenant.")
+            .WithSummary("Lists visible active studies in the caller's tenant. Authorized records custodians (protocol.withdraw) may pass include_withdrawn=true to include withdrawn studies under retention.")
             .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        KernelStudyWithdrawalEndpoints.MapRoutes(group);
 
         group.MapGet("/organizations", ListOrganizationsAsync)
             .WithName("KernelListOrganizations")
@@ -219,7 +221,8 @@ public static class KernelStudyImportEndpoints
         HttpContext context,
         INodeVisibility visibility,
         ICurrentActor actor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [Microsoft.AspNetCore.Mvc.FromQuery(Name = "include_withdrawn")] bool includeWithdrawn = false)
     {
         var directory = context.RequestServices.GetService<IStudyDirectory>();
         if (directory is null)
@@ -228,16 +231,43 @@ public static class KernelStudyImportEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        var entries = await directory.ListStudiesAsync(tenant, cancellationToken).ConfigureAwait(false);
+        var entries = await directory.ListStudiesAsync(tenant, includeWithdrawn, cancellationToken).ConfigureAwait(false);
+        var probe = includeWithdrawn ? context.RequestServices.GetService<IAuthorizationProbe>() : null;
+
+        var filtered = new List<StudyDirectoryEntry>(entries.Count);
+        foreach (var entry in entries)
+        {
+            if (entry.IsActive)
+            {
+                filtered.Add(entry);
+                continue;
+            }
+
+            if (!includeWithdrawn || probe is null)
+            {
+                continue;
+            }
+
+            var canInspect = await probe.CanIAsync(
+                tenant,
+                KernelStudyWithdrawalEndpoints.WithdrawStudyCapability,
+                NodeRef.For(entry.StudyId),
+                cancellationToken).ConfigureAwait(false);
+            if (canInspect.Permitted)
+            {
+                filtered.Add(entry);
+            }
+        }
+
         var masks = await KernelReadMasking.MaskAsync(
             visibility,
             actor,
             tenant,
-            entries.Select(e => NodeRef.For(e.StudyId)),
+            filtered.Select(e => NodeRef.For(e.StudyId)),
             cancellationToken).ConfigureAwait(false);
 
         return TypedResults.Ok<IReadOnlyList<KernelStudySummaryResponse>>(
-            [.. entries.Where(e => masks.For(NodeRef.For(e.StudyId)) is null).Select(KernelStudySummaryResponse.From)]);
+            [.. filtered.Where(e => masks.For(NodeRef.For(e.StudyId)) is null).Select(KernelStudySummaryResponse.From)]);
     }
 
     internal static async Task<Results<Ok<IReadOnlyList<KernelOrganizationSummaryResponse>>, ProblemHttpResult>> ListOrganizationsAsync(
