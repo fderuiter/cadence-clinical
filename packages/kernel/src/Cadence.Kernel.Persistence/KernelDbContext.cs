@@ -125,6 +125,8 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
 
     public DbSet<BiostatExportAuditLog> BiostatExportAuditLogs => Set<BiostatExportAuditLog>();
 
+    public DbSet<RecoveryEpochRecord> RecoveryEpochs => Set<RecoveryEpochRecord>();
+
     public DbSet<LineageNodeRecord> LineageNodes => Set<LineageNodeRecord>();
 
     public DbSet<LineageEdgeRecord> LineageEdges => Set<LineageEdgeRecord>();

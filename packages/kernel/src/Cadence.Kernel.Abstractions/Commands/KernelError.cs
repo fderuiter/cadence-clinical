@@ -75,11 +75,14 @@ public static class KernelErrors
     public static readonly KernelError ReferencedResourceNotFound =
         new("K.Command.ReferencedResourceNotFound", 404, "A referenced resource does not exist or is outside the caller's scope.");
 
+    public static readonly KernelError WriteAuthorityFenced =
+        new("K.Recovery.WriteAuthorityFenced", 409, "This host's write authority epoch has been fenced by a newer recovery epoch.");
+
     /// <summary>
     /// The errors the command pipeline itself can return for any command, before or after its handler runs: a missing
     /// tenant, idempotency key or reason for change, an unresolved actor, a failed validation, a denied authorization,
-    /// an expired trial subscription, a reused idempotency key and a commit-time concurrency conflict. A command's
-    /// declared errors (<see cref="RaisesKernelErrorsAttribute"/>) add to these.
+    /// an expired trial subscription, a reused idempotency key, a commit-time concurrency conflict, and write-authority
+    /// epoch fencing. A command's declared errors (<see cref="RaisesKernelErrorsAttribute"/>) add to these.
     /// </summary>
     public static IReadOnlyList<KernelError> CommandPipeline { get; } =
     [
@@ -92,6 +95,7 @@ public static class KernelErrors
         SubscriptionExpired,
         IdempotencyConflict,
         ConcurrencyConflict,
+        WriteAuthorityFenced,
     ];
 
     /// <summary>

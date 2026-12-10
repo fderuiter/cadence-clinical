@@ -29,10 +29,12 @@ using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Notifications;
 using Cadence.Kernel.Persistence.Outbox;
 using Cadence.Kernel.Persistence.Protocol;
+using Cadence.Kernel.Persistence.Recovery;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Persistence.Trust;
 using Cadence.Kernel.Persistence.WorkQueues;
 using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Trust;
 
@@ -78,6 +80,14 @@ public static class KernelPersistenceServiceCollectionExtensions
         });
         services.TryAddSingleton(new KernelConnectionString(connectionString));
         services.TryAddSingleton<KernelTenantDbContextFactory>();
+        services.TryAddSingleton<RecoverySigningOptions>();
+        services.TryAddSingleton<RecoveryManifestSigner>();
+        services.TryAddSingleton<IRecoveryScopeAuthorizer, RecoveryScopeAuthorizer>();
+        services.TryAddSingleton<KernelWriteAuthorityGuard>();
+        services.TryAddSingleton<IKernelWriteAuthorityGuard>(sp => sp.GetRequiredService<KernelWriteAuthorityGuard>());
+        services.TryAddSingleton<IKernelBackupCaptureService, KernelBackupCaptureService>();
+        services.TryAddSingleton<IKernelRecoveryReconciler, KernelRecoveryReconciler>();
+        services.TryAddSingleton<IKernelRecoveryActivationService, KernelRecoveryActivationService>();
         services.TryAddSingleton<KernelUnitOfWorkFactory>();
         services.TryAddSingleton<IKernelUnitOfWorkFactory>(sp => sp.GetRequiredService<KernelUnitOfWorkFactory>());
         services.TryAddSingleton<KernelAuditChainVerifier>();

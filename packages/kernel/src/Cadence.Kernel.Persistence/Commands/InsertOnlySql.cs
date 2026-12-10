@@ -55,6 +55,9 @@ internal static class InsertOnlySql
 
         // Biostatistical export audit trail (PRD-CDR-006): immutable record of every study snapshot and casebook export.
         "biostat_export_audit_logs",
+
+        // Monotonic recovery-epoch control plane (CORE-FEAT-755): epochs advance monotonically and are never modified or removed.
+        "recovery_epochs",
     ];
 
     public static string CreateFunction(string schema) => Cadence.Kernel.Modules.ModuleInsertOnlySql.CreateFunction(schema);

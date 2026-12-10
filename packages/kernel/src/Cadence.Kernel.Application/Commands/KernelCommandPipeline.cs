@@ -23,6 +23,7 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Events;
 using Cadence.Kernel.Explanations;
 using Cadence.Kernel.Modules;
+using Cadence.Kernel.Recovery;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
@@ -100,7 +101,15 @@ public sealed class KernelCommandPipeline(
         if (!decision.Permitted)
         {
             var denial = decision with { Reason = decision.Reason ?? KernelErrors.AuthorizationDenied.Message };
-            await transaction.RecordDenialAsync(denial, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await transaction.RecordDenialAsync(denial, cancellationToken).ConfigureAwait(false);
+            }
+            catch (WriteAuthorityFencedException)
+            {
+                return KernelErrors.WriteAuthorityFenced;
+            }
+
             var targetResource = ResolveCommandTarget(command, commandType);
             return KernelErrors.AuthorizationDenied.WithMessage(denial.Reason!) with
             {
@@ -113,7 +122,15 @@ public sealed class KernelCommandPipeline(
         if (services.GetService<ICommandReferencedResourceGuard>() is { } refGuard
             && await refGuard.CheckAsync(actor, command, cancellationToken).ConfigureAwait(false) is { } refError)
         {
-            await transaction.RecordRefusalAsync(refError, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await transaction.RecordRefusalAsync(refError, cancellationToken).ConfigureAwait(false);
+            }
+            catch (WriteAuthorityFencedException)
+            {
+                return KernelErrors.WriteAuthorityFenced;
+            }
+
             return refError;
         }
 
@@ -148,7 +165,14 @@ public sealed class KernelCommandPipeline(
             // A refusal the handler explains was decided by a condition, as a denial is by authorization: it is audited.
             if (result.Error is { Explanation: not null } refusal)
             {
-                await transaction.RecordRefusalAsync(refusal, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await transaction.RecordRefusalAsync(refusal, cancellationToken).ConfigureAwait(false);
+                }
+                catch (WriteAuthorityFencedException)
+                {
+                    return KernelErrors.WriteAuthorityFenced;
+                }
             }
 
             return result;
@@ -160,6 +184,8 @@ public sealed class KernelCommandPipeline(
         {
             case CommitOutcome.Committed:
                 return result;
+            case CommitOutcome.WriteAuthorityFenced:
+                return KernelErrors.WriteAuthorityFenced;
             case CommitOutcome.ConcurrencyConflict:
                 // The aggregate changed under us; if the change was a same-key command, its outcome is the answer.
                 return await ReplayAsync<TResult>(transaction, execution, cancellationToken).ConfigureAwait(false)

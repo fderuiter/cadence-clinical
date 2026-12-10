@@ -186,3 +186,18 @@ internal sealed class BiostatExportAuditLogConfiguration : IEntityTypeConfigurat
         builder.HasIndex(x => x.ActivityId);
     }
 }
+
+internal sealed class RecoveryEpochConfiguration : IEntityTypeConfiguration<RecoveryEpochRecord>
+{
+    public void Configure(EntityTypeBuilder<RecoveryEpochRecord> builder)
+    {
+        builder.ToTable("recovery_epochs");
+        builder.HasKey(x => x.EpochNumber);
+        builder.Property(x => x.EpochNumber).ValueGeneratedNever();
+        builder.Property(x => x.CandidateDigest).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.ActivatedBy).HasMaxLength(256).IsRequired();
+        builder.Property(x => x.ReasonForChange).HasMaxLength(2000).IsRequired();
+        builder.HasIndex(x => x.BackupId);
+        builder.HasIndex(x => x.CertificateId).IsUnique();
+    }
+}
