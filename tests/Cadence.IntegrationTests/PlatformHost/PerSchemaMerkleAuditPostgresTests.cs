@@ -500,6 +500,110 @@ public sealed class PerSchemaMerkleAuditPostgresTests(PlatformHostPostgresFixtur
         combinedDiagnostics.Should().NotContain("AllocateRandomizationAllocation");
     }
 
+    [Fact]
+    [GxPRequirement("PLAT-NFR-703")]
+    [GxPRequirement("CORE-NFR-703")]
+    [KernelRule("K-PROV-1")]
+    public async Task AuditVerifier_FailsClosedOnMissingStorageAndMissingDbContext_AndAllowsExistingEmptyLedger()
+    {
+        fixture.SkipIfUnavailable();
+        string conn = fixture.ConnectionString!;
+        await MigrateAllProductAndCoreSchemasAsync(conn, Ct);
+
+        ClinicalTenantId tenantId = ClinicalTenantId.New();
+
+        // 1. Existing schema with NO audit_log_entries table (PostgreSQL 42P01 UndefinedTable).
+        const string missingTableSchema = "audit_missing_table_test";
+        await using (var pg = new NpgsqlConnection(conn))
+        {
+            await pg.OpenAsync(Ct);
+            await using var dropSchema = new NpgsqlCommand($"DROP SCHEMA IF EXISTS \"{missingTableSchema}\" CASCADE; CREATE SCHEMA \"{missingTableSchema}\";", pg);
+            await dropSchema.ExecuteNonQueryAsync(Ct);
+        }
+
+        try
+        {
+            await using ServiceProvider missingTableProvider = new ServiceCollection()
+                .AddDbContext<MissingTableAuditDbContext>(o => o.UseNpgsql(conn))
+                .BuildServiceProvider();
+
+            var missingTableVerifier = new PostgresGxPProductAuditVerifier<MissingTableAuditDbContext>(
+                missingTableProvider.GetRequiredService<IServiceScopeFactory>(),
+                new GxPProductAuditSchema<MissingTableAuditDbContext>(missingTableSchema));
+
+            await using (AsyncServiceScope scope = missingTableProvider.CreateAsyncScope())
+            {
+                MissingTableAuditDbContext db = scope.ServiceProvider.GetRequiredService<MissingTableAuditDbContext>();
+                GxPAuditChainVerificationOutcome directOutcome = await GxPAuditChainVerifier
+                    .VerifyDbContextChainAsync(db, tenantId, cancellationToken: Ct);
+                directOutcome.IsEmpty.Should().BeFalse("missing audit ledger table must never be classified as empty");
+                directOutcome.Result.IsValid.Should().BeFalse();
+                directOutcome.Result.FailureReason.Should().Contain(missingTableSchema);
+            }
+
+            GxPSchemaAuditVerificationResult missingTableResult = await missingTableVerifier
+                .VerifySchemaAsync(tenantId, cancellationToken: Ct);
+            missingTableResult.Verified.Should().BeFalse("missing audit ledger table must return Verified = false");
+            missingTableResult.Status.Should().Be(GxPAuditVerificationStatus.Tampered);
+            missingTableResult.FailureReason.Should().NotBeNullOrWhiteSpace();
+
+            // 2. Existing migrated empty ledger (lens.audit_log_entries with 0 rows for this tenant) -> Verified = true, UninitializedEmpty.
+            await using ServiceProvider existingEmptyProvider = new ServiceCollection()
+                .AddDbContext<LensDbContext>(o => o.UseNpgsql(conn))
+                .BuildServiceProvider();
+
+            var existingEmptyVerifier = new PostgresGxPProductAuditVerifier<LensDbContext>(
+                existingEmptyProvider.GetRequiredService<IServiceScopeFactory>(),
+                new GxPProductAuditSchema<LensDbContext>(LensDbContext.LensSchemaName));
+
+            await using (AsyncServiceScope scope = existingEmptyProvider.CreateAsyncScope())
+            {
+                LensDbContext db = scope.ServiceProvider.GetRequiredService<LensDbContext>();
+                GxPAuditChainVerificationOutcome emptyOutcome = await GxPAuditChainVerifier
+                    .VerifyDbContextChainAsync(db, tenantId, cancellationToken: Ct);
+                emptyOutcome.IsEmpty.Should().BeTrue("a completed zero-row query against an existing table is legitimately empty");
+            }
+
+            GxPSchemaAuditVerificationResult existingEmptyResult = await existingEmptyVerifier
+                .VerifySchemaAsync(tenantId, cancellationToken: Ct);
+            existingEmptyResult.Verified.Should().BeTrue("an existing empty ledger table should report Verified = true");
+            existingEmptyResult.Status.Should().Be(GxPAuditVerificationStatus.UninitializedEmpty);
+            existingEmptyResult.VerifiedCount.Should().Be(0);
+
+            // 3. Missing registered DbContext -> Verified = false (both generic product verifier and AllocateProductAuditVerifier).
+            await using ServiceProvider emptyServices = new ServiceCollection().BuildServiceProvider();
+            IServiceScopeFactory emptyScopeFactory = emptyServices.GetRequiredService<IServiceScopeFactory>();
+
+            var unregisteredProductVerifier = new PostgresGxPProductAuditVerifier<LensDbContext>(
+                emptyScopeFactory,
+                new GxPProductAuditSchema<LensDbContext>(LensDbContext.LensSchemaName));
+            GxPSchemaAuditVerificationResult unregisteredProductResult = await unregisteredProductVerifier
+                .VerifySchemaAsync(tenantId, cancellationToken: Ct);
+            unregisteredProductResult.Verified.Should().BeFalse("a missing registered DbContext must return Verified = false");
+            unregisteredProductResult.Status.Should().Be(GxPAuditVerificationStatus.Tampered);
+            unregisteredProductResult.FailureReason.Should().Contain(nameof(LensDbContext));
+
+            var unregisteredAllocateVerifier = new AllocateProductAuditVerifier(emptyScopeFactory);
+            GxPSchemaAuditVerificationResult unregisteredAllocateResult = await unregisteredAllocateVerifier
+                .VerifySchemaAsync(tenantId, cancellationToken: Ct);
+            unregisteredAllocateResult.Verified.Should().BeFalse("a missing registered AllocateDbContext must return Verified = false");
+            unregisteredAllocateResult.Status.Should().Be(GxPAuditVerificationStatus.Tampered);
+            unregisteredAllocateResult.FailureReason.Should().Be(AllocateProductAuditVerifier.RedactedTamperReason);
+        }
+        finally
+        {
+            await using var pg = new NpgsqlConnection(conn);
+            await pg.OpenAsync(Ct);
+            await using var cleanup = new NpgsqlCommand($"DROP SCHEMA IF EXISTS \"{missingTableSchema}\" CASCADE;", pg);
+            await cleanup.ExecuteNonQueryAsync(Ct);
+        }
+    }
+
+    private sealed class MissingTableAuditDbContext(DbContextOptions<MissingTableAuditDbContext> options)
+        : GxPModuleDbContext(options, "audit_missing_table_test")
+    {
+    }
+
     private static Task<GxPAuditChainEntry> AppendEntryAsync<TContext>(
         IServiceProvider services,
         ClinicalTenantId tenantId,

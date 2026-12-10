@@ -37,12 +37,14 @@ internal static class BeaconSubjectEndpoints
             .WithName("BeaconRecordConsentLegacy")
             .RequireGxPCapability("beacon.consent.write")
             .RequireGxPProductSignature("beacon.consent.record", static http => http.Request.Path.Value ?? "/api/v1/beacon/subjects/consent")
+            .Produces<SubjectConsentResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         staff.MapPost("/subjects/{subjectId}/consents", RecordConsentAsync)
             .WithName("BeaconRecordConsent")
             .RequireGxPCapability("beacon.consent.write")
             .RequireGxPProductSignature("beacon.consent.record", static http => http.Request.Path.Value ?? "/api/v1/beacon/subjects/consents")
+            .Produces<SubjectConsentResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         staff.MapPatch("/subjects/{subjectId}/state", UpdateSubjectStateAsync)

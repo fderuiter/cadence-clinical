@@ -39,10 +39,11 @@ public sealed class AllocateProductAuditVerifier(IServiceScopeFactory scopeFacto
         {
             return new GxPSchemaAuditVerificationResult(
                 SchemaName,
-                Verified: true,
-                Status: GxPAuditVerificationStatus.UninitializedEmpty,
+                Verified: false,
+                Status: GxPAuditVerificationStatus.Tampered,
                 VerifiedCount: 0,
-                SchemaMerkleRootSha256: Rfc6962MerkleTree.EmptyRootHash);
+                SchemaMerkleRootSha256: Rfc6962MerkleTree.EmptyRootHash,
+                FailureReason: RedactedTamperReason);
         }
 
         GxPAuditChainVerificationOutcome outcome = db.Database.IsNpgsql()

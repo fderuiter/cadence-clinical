@@ -204,7 +204,8 @@ internal sealed class FallbackGxPDurableAuditVerifier(
                 rootInputs.Add($"{result.SchemaName}:{result.SchemaMerkleRootSha256}");
             }
 
-            if (string.Equals(result.Status, GxPAuditVerificationStatus.Tampered, StringComparison.Ordinal))
+            if (!result.Verified
+                || string.Equals(result.Status, GxPAuditVerificationStatus.Tampered, StringComparison.Ordinal))
             {
                 return new GxPDurableAuditVerificationResult(
                     Verified: false,

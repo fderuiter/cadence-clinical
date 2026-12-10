@@ -113,7 +113,8 @@ internal sealed class PlatformDurableAuditVerifier(
             }
 
             if (firstTampered is null
-                && string.Equals(schemaResult.Status, GxPAuditVerificationStatus.Tampered, StringComparison.Ordinal))
+                && (!schemaResult.Verified
+                    || string.Equals(schemaResult.Status, GxPAuditVerificationStatus.Tampered, StringComparison.Ordinal)))
             {
                 firstTampered = schemaResult;
             }

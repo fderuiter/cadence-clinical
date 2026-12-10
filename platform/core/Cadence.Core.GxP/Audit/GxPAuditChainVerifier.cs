@@ -19,7 +19,7 @@ namespace Cadence.Core.GxP.Audit;
 /// <summary>Detailed outcome of cryptographic linked-list verification of a single <see cref="GxPModuleDbContext"/>.</summary>
 /// <param name="Result">Pass/fail verification summary.</param>
 /// <param name="OrderedBlockHashes">Block hashes in verified cryptographic linked-list order.</param>
-/// <param name="IsEmpty">True when zero rows exist in the queried scope.</param>
+/// <param name="IsEmpty">True only when the ledger query completed and returned zero rows.</param>
 public sealed record GxPAuditChainVerificationOutcome(
     GxPAuditVerificationResult Result,
     IReadOnlyList<string> OrderedBlockHashes,
@@ -45,7 +45,7 @@ public static class GxPAuditChainVerifier
             return new GxPAuditChainVerificationOutcome(
                 new GxPAuditVerificationResult(false, 0, "TenantId must be non-empty."),
                 [],
-                IsEmpty: true);
+                IsEmpty: false);
         }
 
         IQueryable<AuditLogEntry> query = db.AuditLogEntries.AsNoTracking()
@@ -69,7 +69,7 @@ public static class GxPAuditChainVerifier
             return new GxPAuditChainVerificationOutcome(
                 new GxPAuditVerificationResult(false, 0, $"Audit ledger schema '{db.SchemaName}' is not initialized."),
                 [],
-                IsEmpty: true);
+                IsEmpty: false);
         }
 
         return VerifyRows(rows);
@@ -96,7 +96,16 @@ public static class GxPAuditChainVerifier
             query = query.Where(e => e.EntityName == trimmed);
         }
 
-        List<AuditLogEntry> rows = query.ToList();
+        List<AuditLogEntry> rows;
+        try
+        {
+            rows = query.ToList();
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName)
+        {
+            return new GxPAuditVerificationResult(false, 0, $"Audit ledger schema '{db.SchemaName}' is not initialized.");
+        }
+
         return VerifyRows(rows).Result;
     }
 
@@ -329,10 +338,11 @@ public sealed class PostgresGxPProductAuditVerifier<TContext>(
         {
             return new GxPSchemaAuditVerificationResult(
                 SchemaName,
-                Verified: true,
-                Status: GxPAuditVerificationStatus.UninitializedEmpty,
+                Verified: false,
+                Status: GxPAuditVerificationStatus.Tampered,
                 VerifiedCount: 0,
-                SchemaMerkleRootSha256: Rfc6962MerkleTree.EmptyRootHash);
+                SchemaMerkleRootSha256: Rfc6962MerkleTree.EmptyRootHash,
+                FailureReason: $"Audit DbContext '{typeof(TContext).Name}' for schema '{SchemaName}' is not registered.");
         }
 
         GxPAuditChainVerificationOutcome outcome = await GxPAuditChainVerifier

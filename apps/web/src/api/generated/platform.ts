@@ -4849,6 +4849,7 @@ export interface components {
       /** @default false */
       is_paper_override: boolean;
     };
+    Platform_SubjectConsentResponse: unknown;
     Platform_SubjectCreateRequest: unknown;
     Platform_SubjectDemographicsUpdateRequest: {
       demographics:
@@ -8170,6 +8171,15 @@ export interface operations {
       };
     };
     responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_SubjectConsentResponse"];
+        };
+      };
       /** @description Unauthorized */
       401: {
         headers: {
@@ -8196,6 +8206,15 @@ export interface operations {
       };
     };
     responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_SubjectConsentResponse"];
+        };
+      };
       /** @description Unauthorized */
       401: {
         headers: {

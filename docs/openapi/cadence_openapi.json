@@ -28044,6 +28044,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SubjectConsentResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -28084,6 +28094,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SubjectConsentResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -62171,6 +62191,7 @@
           }
         }
       },
+      "Platform_SubjectConsentResponse": {},
       "Platform_SubjectCreateRequest": {},
       "Platform_SubjectDemographicsUpdateRequest": {
         "required": [
