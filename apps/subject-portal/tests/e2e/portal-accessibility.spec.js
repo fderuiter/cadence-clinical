@@ -276,7 +276,7 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     ).toEqual([]);
   });
 
-  test("should successfully bypass third-party login, expose only My Wallet with zero unbacked startup API calls, and pass WCAG 2.1 AA audits on landing page", async ({
+  test("should successfully bypass third-party login, expose My Consent and My Wallet with zero unbacked startup API calls, and pass WCAG 2.1 AA audits on landing page", async ({
     page,
   }) => {
     const unbackedStartupRequests = [];
@@ -284,7 +284,8 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       const url = req.url();
       if (
         url.includes("/api/v1/interop/") ||
-        url.includes("/api/v1/econsent/")
+        url.includes("/api/v1/econsent/") ||
+        url.includes("/api/v1/ai/")
       ) {
         unbackedStartupRequests.push(url);
       }
@@ -298,10 +299,11 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       "subject_mocked_001"
     );
 
-    // Outside demo mode, authenticated participants land on /wallet and see only My Wallet
-    await expect(page).toHaveURL(/\/subject-portal\/wallet(\?|$)/);
-    await expect(page.locator("#view-wallet")).toBeVisible();
-    await expect(page.locator('.nav-tabs [role="tab"]')).toHaveCount(1);
+    // Outside demo mode, authenticated participants with pending consent land on /consent and see My Consent + My Wallet
+    await expect(page).toHaveURL(/\/subject-portal\/consent(\?|$)/);
+    await expect(page.locator("#view-consent")).toBeVisible();
+    await expect(page.locator('.nav-tabs [role="tab"]')).toHaveCount(2);
+    await expect(page.locator("#btn-tab-btn-consent")).toBeVisible();
     await expect(page.locator("#btn-tab-btn-wallet")).toBeVisible();
     expect(unbackedStartupRequests).toEqual([]);
 
@@ -445,14 +447,10 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     await expect(syncStatusText).toHaveAttribute("role", "status");
     await expect(syncStatusText).toHaveAttribute("aria-live", "polite");
 
-    // 3. Unavailable workflow guard outside demo mode across all 6 demo-gated screens
-    for (const demoTabId of [
-      "tasks",
-      "compliance",
-      "inbox",
-      "consent",
-      "lay-summaries",
-    ]) {
+    // 3. Unavailable workflow guard outside demo mode across the 5 remaining demo-gated screens
+    await expect(page.locator("#tab-btn-consent")).toHaveCount(1);
+    await expect(page.locator("#tab-btn-wallet")).toHaveCount(1);
+    for (const demoTabId of ["tasks", "compliance", "inbox", "lay-summaries"]) {
       await expect(page.locator(`#tab-btn-${demoTabId}`)).toHaveCount(0);
     }
 
@@ -461,14 +459,13 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       "questionnaire",
       "compliance",
       "inbox",
-      "consent",
       "lay-summaries",
     ]) {
       await page.goto(`${PROD_PORTAL_URL}${blockedPath}`);
       await completeInitialPinSetupIfOpen(page);
       await expect(page.locator("#view-unavailable")).toBeVisible();
       await expect(page.locator("#btn-unavailable-return-tasks")).toContainText(
-        "Go to My Wallet"
+        "Go to My Consent"
       );
       if (blockedPath === "tasks") {
         await page.screenshot({
@@ -482,8 +479,8 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
         .analyze();
       expect(unavailableAudit.violations).toEqual([]);
       await page.click("#btn-unavailable-return-tasks");
-      await expect(page.locator("#view-wallet")).toBeVisible();
-      await expect(page).toHaveURL(/\/subject-portal\/wallet(\?|$)/);
+      await expect(page.locator("#view-consent")).toBeVisible();
+      await expect(page).toHaveURL(/\/subject-portal\/consent(\?|$)/);
     }
 
     // 4. Form wrappers and numeric input attributes in demo mode

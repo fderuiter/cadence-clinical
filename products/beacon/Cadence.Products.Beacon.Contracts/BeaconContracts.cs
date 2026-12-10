@@ -6,6 +6,30 @@ using Cadence.Core.GxP.Identity;
 namespace Cadence.Products.Beacon.Contracts;
 
 /// <summary>
+/// A localized clause within a pinned electronic informed consent document.
+/// </summary>
+/// <param name="ClauseId">Stable clause identifier.</param>
+/// <param name="Title">Plain-language clause heading.</param>
+/// <param name="Text">Approved localized clause body text.</param>
+/// <param name="VersionIndex">Clause revision number.</param>
+public sealed record ConsentClause(
+    string ClauseId,
+    string Title,
+    string Text,
+    int VersionIndex = 1);
+
+/// <summary>
+/// A comprehension check question presented to a participant without exposing the server-held expected answer key.
+/// </summary>
+/// <param name="Id">Stable question identifier.</param>
+/// <param name="Text">Localized question prompt.</param>
+/// <param name="Options">Allowed selectable answer options.</param>
+public sealed record ConsentComprehensionQuestion(
+    string Id,
+    string Text,
+    IReadOnlyList<string> Options);
+
+/// <summary>
 /// Pinned summary of a localized electronic informed consent template version.
 /// </summary>
 /// <param name="TemplateCode">Canonical template identifier.</param>
@@ -17,6 +41,10 @@ namespace Cadence.Products.Beacon.Contracts;
 /// <param name="RequiresReconsent">Indicates whether this revision gates clinical workflows pending re-consent.</param>
 /// <param name="PublishedAtUtc">UTC timestamp when this revision was published.</param>
 /// <param name="ComprehensionAnswerKey">Optional server-held comprehension quiz answer key (question ID to expected answer).</param>
+/// <param name="TemplateTitle">Optional participant-facing localized consent title.</param>
+/// <param name="Clauses">Optional localized consent clauses presented to the participant.</param>
+/// <param name="ComprehensionQuestions">Optional localized comprehension questions (without answer keys).</param>
+/// <param name="ChangeSummary">Optional plain-language protocol amendment summary for re-consent.</param>
 public sealed record ConsentTemplateSummary(
     string TemplateCode,
     string ConsentRevision,
@@ -26,7 +54,78 @@ public sealed record ConsentTemplateSummary(
     int MinimumComprehensionScore,
     bool RequiresReconsent,
     DateTimeOffset PublishedAtUtc,
-    IReadOnlyDictionary<string, string>? ComprehensionAnswerKey = null);
+    IReadOnlyDictionary<string, string>? ComprehensionAnswerKey = null,
+    string? TemplateTitle = null,
+    IReadOnlyList<ConsentClause>? Clauses = null,
+    IReadOnlyList<ConsentComprehensionQuestion>? ComprehensionQuestions = null,
+    string? ChangeSummary = null);
+
+/// <summary>
+/// Participant-safe localized consent template returned by the isolated participant edge (excludes server answer keys).
+/// </summary>
+/// <param name="TemplateCode">Canonical template identifier.</param>
+/// <param name="TemplateTitle">Participant-facing localized document title.</param>
+/// <param name="ConsentRevision">Pinned consent revision identifier.</param>
+/// <param name="Locale">Resolved BCP-47 locale tag.</param>
+/// <param name="ProtocolVersion">Protocol version bound to the consent document.</param>
+/// <param name="DocumentDigestSha256">Canonical SHA-256 digest of the localized consent document.</param>
+/// <param name="MinimumComprehensionScore">Minimum required comprehension score (0-100).</param>
+/// <param name="RequiresReconsent">Indicates whether this revision requires amendment re-consent.</param>
+/// <param name="PublishedAtUtc">UTC timestamp when this revision was published.</param>
+/// <param name="SupportedLocales">BCP-47 locales available for this study's consent template.</param>
+/// <param name="Clauses">Localized consent clauses.</param>
+/// <param name="Questions">Localized comprehension questions (answer keys excluded).</param>
+/// <param name="ChangeSummary">Optional plain-language summary of amendment changes.</param>
+public sealed record ParticipantConsentTemplate(
+    string TemplateCode,
+    string TemplateTitle,
+    string ConsentRevision,
+    string Locale,
+    string ProtocolVersion,
+    string DocumentDigestSha256,
+    int MinimumComprehensionScore,
+    bool RequiresReconsent,
+    DateTimeOffset PublishedAtUtc,
+    IReadOnlyList<string> SupportedLocales,
+    IReadOnlyList<ConsentClause> Clauses,
+    IReadOnlyList<ConsentComprehensionQuestion> Questions,
+    string? ChangeSummary = null);
+
+/// <summary>
+/// Request payload for participant-scoped camera liveness verification on the isolated participant edge.
+/// </summary>
+/// <param name="TenantKey">Typed tenant identifier.</param>
+/// <param name="StudyKey">Typed study identifier.</param>
+/// <param name="SiteKey">Typed site identifier.</param>
+/// <param name="ParticipantKey">Typed participant identifier.</param>
+/// <param name="VideoFrames">Base64-encoded PNG, JPEG, or WebP frames processed strictly in temporary memory.</param>
+/// <param name="ChallengeId">Optional liveness challenge identifier.</param>
+public sealed record ParticipantLivenessVerificationRequest(
+    ClinicalTenantId TenantKey,
+    ClinicalStudyId StudyKey,
+    ClinicalSiteId SiteKey,
+    ClinicalParticipantId ParticipantKey,
+    IReadOnlyList<string> VideoFrames,
+    string? ChallengeId = null);
+
+/// <summary>
+/// Result of participant-scoped camera liveness verification carrying a single-use 15-minute attestation token when verified.
+/// </summary>
+/// <param name="IsLive">True when anti-spoof verification passed.</param>
+/// <param name="AntiSpoofScore">Anti-spoof confidence score between 0 and 1.</param>
+/// <param name="LivenessToken">Single-use HMAC-SHA256 liveness attestation token when verified.</param>
+/// <param name="ExpiresAtUtc">UTC expiry timestamp (15 minutes from issue) when verified.</param>
+/// <param name="Status">Machine-readable verification status (VERIFIED, REJECTED, or UNAVAILABLE).</param>
+/// <param name="FailureCode">Optional machine-readable failure code.</param>
+/// <param name="FailureDetail">Optional human-readable guidance when rejected or unavailable.</param>
+public sealed record ParticipantLivenessVerificationOutcome(
+    bool IsLive,
+    decimal AntiSpoofScore,
+    string? LivenessToken,
+    DateTimeOffset? ExpiresAtUtc,
+    string Status,
+    string? FailureCode = null,
+    string? FailureDetail = null);
 
 /// <summary>
 /// Request payload for server-graded participant consent comprehension quiz attempts.

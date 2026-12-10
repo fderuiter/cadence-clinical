@@ -20,6 +20,7 @@ internal sealed class ParticipantPortalPerimeterMiddleware(
     internal static readonly string[] ForbiddenStaffPrefixes =
     [
         "/api/v1/beacon",
+        "/api/v1/ai",
         "/api/v1/core",
         "/api/v1/allocate",
         "/api/v1/atlas",

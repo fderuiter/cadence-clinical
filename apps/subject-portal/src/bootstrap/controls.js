@@ -6,9 +6,11 @@ import {
   ensureConsentLivenessFresh,
   isConsentLivenessExpired,
   loadConsentDetails,
+  renderConsentUI,
   submitConsentAnswers,
   verifyBiometricLiveness,
 } from "../features/consent.js";
+import { state } from "../stores/state.js";
 import { retryInbox } from "../features/inbox.js";
 import {
   requestCancelQuestionnaire,
@@ -58,46 +60,55 @@ export function bindPortalControls() {
   if (btnModalSign)
     btnModalSign.addEventListener("click", verifyAndSubmitSignature);
 
-  // eConsent visual element binding
-  const langSelector = document.getElementById("consent-lang-selector");
-  if (langSelector) {
-    langSelector.addEventListener("change", () => {
+  // eConsent visual element binding (supports both initial mount and lazy ConsentView mount)
+  const bindConsentControl = (id, eventName, handler) => {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.consentBound) {
+      el.dataset.consentBound = "true";
+      el.addEventListener(eventName, handler);
+    }
+  };
+
+  const bindConsentControls = () => {
+    bindConsentControl("consent-lang-selector", "change", () => {
       void loadConsentDetails();
     });
-  }
 
-  const btnRetryConsent = document.getElementById("btn-retry-consent");
-  if (btnRetryConsent) {
-    btnRetryConsent.addEventListener("click", () => {
-      loadConsentDetails();
+    bindConsentControl("btn-retry-consent", "click", () => {
+      void loadConsentDetails();
     });
-  }
 
-  const btnSubmitAnswers = document.getElementById(
-    "btn-submit-consent-answers"
-  );
-  if (btnSubmitAnswers) {
-    btnSubmitAnswers.addEventListener("click", () => {
-      submitConsentAnswers();
+    bindConsentControl("btn-submit-consent-answers", "click", () => {
+      void submitConsentAnswers();
     });
-  }
 
-  const btnVerifyLiveness = document.getElementById("btn-verify-liveness");
-  if (btnVerifyLiveness) {
-    btnVerifyLiveness.addEventListener("click", () => {
-      verifyBiometricLiveness();
+    bindConsentControl("btn-verify-liveness", "click", () => {
+      void verifyBiometricLiveness();
     });
-  }
 
-  const btnTriggerSign = document.getElementById("btn-trigger-consent-sign");
-  if (btnTriggerSign) {
-    btnTriggerSign.addEventListener("click", () => {
+    bindConsentControl("btn-trigger-consent-sign", "click", () => {
       if (isConsentLivenessExpired()) {
         ensureConsentLivenessFresh();
         return;
       }
       openSignatureModal("consent");
     });
+
+    if (
+      state.consentContent &&
+      document.getElementById("consent-template-title")
+    ) {
+      renderConsentUI();
+    }
+  };
+
+  bindConsentControls();
+  if (typeof window !== "undefined" && !window.__cadenceConsentMountListener) {
+    window.__cadenceConsentMountListener = true;
+    window.addEventListener(
+      "cadence:consent-view-mounted",
+      bindConsentControls
+    );
   }
 
   // Retry Handlers

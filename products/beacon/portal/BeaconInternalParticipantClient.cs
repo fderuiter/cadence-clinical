@@ -108,7 +108,9 @@ public sealed class BeaconInternalParticipantClient(
                 $"{BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} must be configured with at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters.");
         }
 
-        string path = $"{BeaconInternalEdgeProtocol.InternalRoutePrefix}/{internalSubPath.TrimStart('/')}";
+        string fullPathAndQuery = $"{BeaconInternalEdgeProtocol.InternalRoutePrefix}/{internalSubPath.TrimStart('/')}";
+        int queryIndex = fullPathAndQuery.IndexOf('?', StringComparison.Ordinal);
+        string canonicalPath = queryIndex >= 0 ? fullPathAndQuery[..queryIndex] : fullPathAndQuery;
         long timestamp = clock.UtcNow.ToUnixTimeSeconds();
         string tenantId = caller.TenantId.ToString();
         string subject = caller.ParticipantSubject;
@@ -120,7 +122,7 @@ public sealed class BeaconInternalParticipantClient(
         string signature = BeaconInternalEdgeProtocol.ComputeSignature(
             keyBytes,
             method.Method,
-            path,
+            canonicalPath,
             timestamp,
             tenantId,
             subject,
@@ -128,7 +130,7 @@ public sealed class BeaconInternalParticipantClient(
             displayName,
             verifiedSigTokenId);
 
-        var request = new HttpRequestMessage(method, path);
+        var request = new HttpRequestMessage(method, fullPathAndQuery);
         request.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);
         request.Headers.Add(BeaconInternalEdgeProtocol.SubjectHeader, subject);
         request.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studies);

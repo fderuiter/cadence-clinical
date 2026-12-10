@@ -147,7 +147,10 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     portal.showView("view-consent");
     expect(portal.state.consentLanguage).toBe("en");
 
-    // Change language to Spanish
+    // Change language to Spanish (wait for async ConsentView to finish mounting)
+    await vi.waitFor(() => {
+      expect(document.getElementById("consent-lang-selector")).not.toBeNull();
+    });
     const langSelect = document.getElementById("consent-lang-selector");
     langSelect.value = "es";
     langSelect.dispatchEvent(new Event("change"));
@@ -250,10 +253,12 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     portal.state.session.token = "jwt-demo-subject-session";
     portal.state.session.isOfflineMode = false;
     portal.state.session.isDemoMode = true;
-    globalThis.fetch.mockImplementationOnce((_url, init) => {
+    globalThis.fetch.mockImplementationOnce((url, init) => {
+      expect(String(url)).toContain("/api/v1/participant/studies/");
+      expect(String(url)).toContain("/consent/liveness");
+      expect(String(url)).not.toContain("/api/v1/ai/");
       const parsedBody = JSON.parse(init.body);
-      expect(parsedBody.fallback_mode).toBe(false);
-      expect(parsedBody.subject_pseudonym).toBe("subject_001");
+      expect(parsedBody.participant_key).toBe("subject_001");
       expect(Array.isArray(parsedBody.video_frames)).toBe(true);
       expect(parsedBody.video_frames.length).toBeGreaterThan(0);
       for (const frame of parsedBody.video_frames) {
@@ -269,7 +274,7 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
             liveness_token: "demo-camera-token",
             is_live: true,
             anti_spoof_score: 0.98,
-            expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+            expires_at_utc: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
             status: "VERIFIED",
           }),
       });
@@ -497,10 +502,12 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
         // 3d. Verified live backend token unlocks signing and stops camera tracks immediately
         stopTrack.mockClear();
         getUserMediaMock.mockClear();
-        globalThis.fetch.mockImplementationOnce((_url, init) => {
+        globalThis.fetch.mockImplementationOnce((url, init) => {
+          expect(String(url)).toContain("/api/v1/participant/studies/");
+          expect(String(url)).toContain("/consent/liveness");
+          expect(String(url)).not.toContain("/api/v1/ai/");
           const parsedBody = JSON.parse(init.body);
-          expect(parsedBody.fallback_mode).toBe(false);
-          expect(parsedBody.subject_pseudonym).toBe("subject_001");
+          expect(parsedBody.participant_key).toBe("subject_001");
           expect(parsedBody.video_frames).toEqual(livePngFrames);
           return Promise.resolve({
             ok: true,
@@ -509,7 +516,9 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
                 liveness_token: "verified-live-camera-token",
                 is_live: true,
                 anti_spoof_score: 0.99,
-                expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+                expires_at_utc: new Date(
+                  Date.now() + 15 * 60 * 1000
+                ).toISOString(),
                 status: "VERIFIED",
               }),
           });
@@ -635,12 +644,15 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
       clauses: [],
     };
     portal.renderConsentUI();
+    await Promise.resolve();
 
     const calls = [];
     let failStepUp = true;
     globalThis.fetch = vi.fn().mockImplementation(async (url, opts) => {
       calls.push({ url: String(url), opts });
-      if (String(url).includes("/api/v1/auth/signature-verification")) {
+      if (
+        String(url).includes("/api/v1/participant/auth/signature-verification")
+      ) {
         if (failStepUp) {
           return {
             ok: false,
@@ -654,15 +666,15 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
         };
       }
       if (
-        String(url).includes(
-          "/api/v1/econsent/templates/template-icf/versions/1/capture-consent"
-        )
+        String(url).includes("/api/v1/participant/studies/study_01/consent")
       ) {
         return {
           ok: true,
           json: async () => ({
             id: "consent-1",
             status: "ACTIVE",
+            consent_revision: "v1.0",
+            signed_at_utc: "2026-12-09T20:00:00Z",
           }),
         };
       }
@@ -684,45 +696,55 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
       "Signature Verification Rejected"
     );
 
-    // Retry with valid credentials sends full CaptureConsentRequest to /capture-consent
+    // Retry with valid credentials sends participant-edge capture request
     failStepUp = false;
     calls.length = 0;
     passwordInput.value = "correct-pin"; // pragma: allowlist secret
     await portal.verifyAndSubmitSignature();
 
+    expect(
+      calls.some(
+        (c) =>
+          c.url.includes("/api/v1/econsent/") || c.url.includes("/api/v1/ai/")
+      )
+    ).toBe(false);
+
     const stepUpCall = calls.find((c) =>
-      c.url.includes("/api/v1/auth/signature-verification")
+      c.url.includes("/api/v1/participant/auth/signature-verification")
     );
     expect(stepUpCall).toBeDefined();
     expect(JSON.parse(stepUpCall.opts.body)).toEqual({
       username: "subject_001",
       password: "correct-pin", // pragma: allowlist secret
-      action:
-        "/api/v1/econsent/templates/template-icf/versions/1/capture-consent",
-      semantic_action: "econsent.consent.capture",
+      action: "/api/v1/participant/studies/study_01/consent",
+      semantic_action: "beacon.consent.capture",
     });
 
-    const captureCall = calls.find((c) =>
-      c.url.includes(
-        "/api/v1/econsent/templates/template-icf/versions/1/capture-consent"
-      )
+    const captureCall = calls.find(
+      (c) =>
+        c.url.includes("/api/v1/participant/studies/study_01/consent") &&
+        c.opts?.method === "POST"
     );
     expect(captureCall).toBeDefined();
     expect(captureCall.opts.headers["X-Sig-Token"]).toBe("sig-token-live-1");
     const captureBody = JSON.parse(captureCall.opts.body);
     expect(captureBody).toMatchObject({
-      subject_pseudonym: "subject_001",
-      study_id: "study_01",
-      site_id: "site_alpha",
-      signer_name: "subject_001",
-      signer_role: "Subject",
-      meaning: "Enrollment Confirmation and Consent",
-      signing_reason: "Enrollment Confirmation and Consent",
-      protocol_version: "v1.0",
-      signature_data: "subject_001",
-      liveness_token: "live-liveness-token-001",
+      study_key: "study_01",
+      site_key: "site_alpha",
+      participant_key: "subject_001",
+      template_code: "template-icf",
+      consent_revision: "v1.0",
+      locale: "en",
+      signing_intent: "Enrollment Confirmation and Consent",
+      liveness_attestation_token: "live-liveness-token-001",
     });
-    expect(captureBody.digest_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(captureBody.document_digest_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(portal.state.consentSigned).toBe(true);
+    expect(portal.state.consentSignedReceipt).toMatchObject({
+      templateTitle: "Main Informed Consent Form",
+      revision: "v1.0",
+      locale: "en",
+    });
+    expect(portal.state.consentSignedReceipt.timeZone).toBeTruthy();
   });
 });

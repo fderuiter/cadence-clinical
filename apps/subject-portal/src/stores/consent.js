@@ -4,8 +4,13 @@ import { defineStore } from "pinia";
 export const useConsentStore = defineStore("consent", {
   state: () => ({
     consentLanguage: "en",
+    consentActiveStep: 1,
+    consentSupportedLocales: ["en", "es", "nl", "fr"],
+    consentLanguageAnnouncement: "",
     consentPassed: false,
+    consentComprehensionToken: null,
     consentSigned: false,
+    consentSignedReceipt: null,
     consentContent: null,
     consentCheck: null,
     pendingReconsent: null,

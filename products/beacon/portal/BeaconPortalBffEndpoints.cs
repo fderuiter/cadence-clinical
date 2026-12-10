@@ -31,12 +31,32 @@ public static class BeaconPortalBffEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        participant.MapGet("/studies/{studyKey:guid}/consent/template", GetConsentTemplateAsync)
+            .Produces<EdgeParticipantConsentTemplate>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         participant.MapPost("/studies/{studyKey:guid}/consent/comprehension-attempts", SubmitComprehensionAttemptAsync)
             .Produces<EdgeComprehensionAttemptOutcome>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        participant.MapPost("/studies/{studyKey:guid}/consent/comprehension", SubmitComprehensionAttemptAsync)
+            .Produces<EdgeComprehensionAttemptOutcome>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        participant.MapPost("/studies/{studyKey:guid}/consent/liveness", VerifyLivenessAsync)
+            .Produces<EdgeParticipantLivenessOutcome>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         participant.MapPost("/studies/{studyKey:guid}/consent", SubmitConsentAsync)
             .Produces<EdgeConsentConfirmation>(StatusCodes.Status200OK)
@@ -89,6 +109,49 @@ public static class BeaconPortalBffEndpoints
         return client.ForwardGetAsync<EdgeParticipantEligibilityStatus>(
             caller,
             $"studies/{studyKey:D}/eligibility",
+            cancellationToken);
+    }
+
+    private static Task<IResult> GetConsentTemplateAsync(
+        Guid studyKey,
+        string? locale,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        string subPath = string.IsNullOrWhiteSpace(locale)
+            ? $"studies/{studyKey:D}/consent/template"
+            : $"studies/{studyKey:D}/consent/template?locale={Uri.EscapeDataString(locale.Trim())}";
+
+        return client.ForwardGetAsync<EdgeParticipantConsentTemplate>(
+            caller,
+            subPath,
+            cancellationToken);
+    }
+
+    private static Task<IResult> VerifyLivenessAsync(
+        Guid studyKey,
+        [FromBody] EdgeParticipantLivenessRequest request,
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
+        {
+            return Task.FromResult(ForbiddenScope());
+        }
+
+        return client.ForwardPostAsync<EdgeParticipantLivenessRequest, EdgeParticipantLivenessOutcome>(
+            caller,
+            $"studies/{studyKey:D}/consent/liveness",
+            request,
+            verifiedDisplayNameOverride: null,
+            verifiedSigTokenId: null,
             cancellationToken);
     }
 

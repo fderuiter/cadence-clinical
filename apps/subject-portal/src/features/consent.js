@@ -10,10 +10,6 @@ import {
 } from "ui";
 
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
-import {
-  MOCK_APPROVED_CONTENT,
-  MOCK_COMPREHENSION_CHECK,
-} from "../data/mock-data.js";
 import { state } from "../stores/state.js";
 import { isDemoModeActive } from "../utils/demoMode.js";
 import {
@@ -31,6 +27,14 @@ import {
   markFieldInvalid,
 } from "../widgets/field-errors.js";
 import { showToast } from "../widgets/toast.js";
+import {
+  buildLocalizedDemoConsent,
+  normalizeParticipantTemplateResponse,
+  resolveConsentSiteKey,
+  resolveConsentStudyKey,
+  resolveConsentTenantKey,
+  setConsentActiveStep,
+} from "./consent-edge.js";
 
 // 5. My Consent (eConsent ICF Review, Comprehension, and Signature)
 
@@ -146,6 +150,7 @@ export async function loadConsentDetails() {
   if (failureEl) failureEl.style.display = "none";
   if (contentEl) contentEl.style.display = "none";
 
+  const previousLanguage = state.consentLanguage;
   if (langSelector && langSelector.value) {
     state.consentLanguage = langSelector.value;
   } else if (!state.consentLanguage) {
@@ -154,43 +159,33 @@ export async function loadConsentDetails() {
 
   try {
     if (isAuthenticatedSession()) {
-      // Fetch dynamic approved composed content from secure microservice
-      state.consentContent = await dispatchApi(
-        `api/v1/econsent/templates/template-icf/approved-content?language_code=${state.consentLanguage}`
+      const studyKey = resolveConsentStudyKey();
+      const rawTemplate = await dispatchApi(
+        `api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent/template?locale=${encodeURIComponent(state.consentLanguage)}`
       );
-      state.consentCheck = await dispatchApi(
-        `api/v1/econsent/templates/template-icf/versions/1/comprehension-checks`
+      const normalized = normalizeParticipantTemplateResponse(
+        rawTemplate,
+        studyKey,
+        state.consentLanguage
       );
+      state.consentContent = normalized.consentContent;
+      state.consentCheck = normalized.consentCheck;
+      state.consentSupportedLocales = normalized.supportedLocales;
     } else if (isDemoModeActive()) {
-      // Explicit demo mode fallback using language matched synthetic structures
-      const localApproved = JSON.parse(JSON.stringify(MOCK_APPROVED_CONTENT));
-      localApproved.language_code = state.consentLanguage;
-      if (state.consentLanguage === "es") {
-        localApproved.template_name =
-          "Formulario de Consentimiento Informado Principal";
-        localApproved.clauses = [
-          {
-            clause_id: "clause-risk",
-            title: "Riesgos y Efectos Secundarios",
-            text: "Existe el riesgo de dolor de cabeza leve y temporal.",
-            version_index: 1,
-          },
-          {
-            clause_id: "clause-benefit",
-            title: "Beneficios Esperados",
-            text: "Recibirá monitoreo médico experto y una posible mejoría de los síntomas.",
-            version_index: 1,
-          },
-        ];
-      }
-      state.consentContent = localApproved;
-      state.consentCheck = JSON.parse(JSON.stringify(MOCK_COMPREHENSION_CHECK));
+      const demoConsent = buildLocalizedDemoConsent(state.consentLanguage);
+      state.consentContent = demoConsent.consentContent;
+      state.consentCheck = demoConsent.consentCheck;
+      state.consentSupportedLocales = demoConsent.supportedLocales;
     } else {
       state.consentContent = null;
       state.consentCheck = null;
       throw new Error(
         "Please sign in with an active study connection to access your electronic consent documents."
       );
+    }
+
+    if (previousLanguage && previousLanguage !== state.consentLanguage) {
+      state.consentLanguageAnnouncement = `Consent document updated to ${formatConsentLanguageLabel(state.consentLanguage)}.`;
     }
 
     renderConsentUI();
@@ -282,10 +277,10 @@ export function renderConsentUI() {
   clausesContainer.innerHTML = clauseSections
     .map(
       (sec) => `
-    <div class="clause-view-box" style="border: 1px solid var(--semantic-color-border); padding: 16px; border-radius: 6px; background: var(--semantic-color-surface);">
-      <h3 style="margin-top: 0; font-size: 16px; color: var(--semantic-color-text); border-bottom: 1px dashed var(--semantic-color-border); padding-bottom: 6px;">${sec.title}</h3>
-      <p style="margin: 0; font-size: 14px;">${sec.content}</p>
-    </div>
+    <article class="consent-clause-item">
+      <h3 class="consent-clause-title">${sec.title}</h3>
+      <p class="consent-clause-body">${sec.content}</p>
+    </article>
   `
     )
     .join("");
@@ -380,26 +375,27 @@ export function updateConsentReadinessGuidance() {
   }
 
   if (!state.consentPassed && !state.livenessVerified) {
-    hintEl.innerHTML = `Before you can sign, please finish both quick checks above: <a href="#consent-comprehension-card" id="link-jump-comprehension" class="consent-step-link">Step 1: Quick Understanding Check</a> and <a href="#consent-liveness-card" id="link-jump-liveness" class="consent-step-link">Step 2: Quick Camera Check</a>.`;
+    hintEl.innerHTML = `Before you can sign, please finish both quick checks: <a href="#consent-comprehension-card" id="link-jump-comprehension" class="consent-step-link">Step 2: Quick Understanding Check</a> and <a href="#consent-liveness-card" id="link-jump-liveness" class="consent-step-link">Step 3: Quick Camera Check</a>.`;
   } else if (!state.consentPassed) {
-    hintEl.innerHTML = `Almost ready to sign! Please finish <a href="#consent-comprehension-card" id="link-jump-comprehension" class="consent-step-link">Step 1: Quick Understanding Check</a>.`;
+    hintEl.innerHTML = `Almost ready to sign! Please finish <a href="#consent-comprehension-card" id="link-jump-comprehension" class="consent-step-link">Step 2: Quick Understanding Check</a>.`;
   } else {
-    hintEl.innerHTML = `Almost ready to sign! Please finish <a href="#consent-liveness-card" id="link-jump-liveness" class="consent-step-link">Step 2: Quick Camera Check</a>.`;
+    hintEl.innerHTML = `Almost ready to sign! Please finish <a href="#consent-liveness-card" id="link-jump-liveness" class="consent-step-link">Step 3: Quick Camera Check</a>.`;
   }
 
-  const bindStepJump = (linkId, targetId) => {
+  const bindStepJump = (linkId, targetId, stepNumber) => {
     const linkEl = document.getElementById(linkId);
     if (!linkEl) return;
     linkEl.addEventListener("click", (event) => {
       event.preventDefault();
+      setConsentActiveStep(stepNumber, { focus: false });
       void handoffFocus(() => document.getElementById(targetId), {
         scrollIfOffscreen: true,
       });
     });
   };
 
-  bindStepJump("link-jump-comprehension", "consent-comprehension-card");
-  bindStepJump("link-jump-liveness", "consent-liveness-card");
+  bindStepJump("link-jump-comprehension", "consent-comprehension-card", 2);
+  bindStepJump("link-jump-liveness", "consent-liveness-card", 3);
 }
 
 const COORDINATOR_FALLBACK_GUIDANCE =
@@ -618,14 +614,21 @@ export async function verifyBiometricLiveness(isFallback = false) {
       }
 
       if (isAuthenticatedSession()) {
-        response = await dispatchApi("api/v1/ai/biometrics/verify-liveness", {
-          method: "POST",
-          body: JSON.stringify({
-            subject_pseudonym: state.session.userId,
-            video_frames: demoFrames,
-            fallback_mode: false,
-          }),
-        });
+        const studyKey = resolveConsentStudyKey();
+        response = await dispatchApi(
+          `api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent/liveness`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              tenant_key: resolveConsentTenantKey(),
+              study_key: studyKey,
+              site_key: resolveConsentSiteKey(),
+              participant_key: state.session.userId,
+              video_frames: demoFrames,
+              challenge_id: "blink-and-center",
+            }),
+          }
+        );
       } else if (allowUnbackedAction("Biometric liveness verification")) {
         const token = `mock_liveness_token_${state.session.userId}_camera_${Date.now()}`;
         response = {
@@ -651,25 +654,33 @@ export async function verifyBiometricLiveness(isFallback = false) {
         return;
       }
 
-      response = await dispatchApi("api/v1/ai/biometrics/verify-liveness", {
-        method: "POST",
-        body: JSON.stringify({
-          subject_pseudonym: state.session.userId,
-          video_frames: liveFrames,
-          fallback_mode: false,
-        }),
-      });
+      const studyKey = resolveConsentStudyKey();
+      response = await dispatchApi(
+        `api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent/liveness`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            tenant_key: resolveConsentTenantKey(),
+            study_key: studyKey,
+            site_key: resolveConsentSiteKey(),
+            participant_key: state.session.userId,
+            video_frames: liveFrames,
+            challenge_id: "blink-and-center",
+          }),
+        }
+      );
     }
 
-    const tokenValue =
-      typeof response?.liveness_token === "string"
-        ? response.liveness_token.trim()
-        : "";
+    const rawToken = response?.liveness_token ?? response?.livenessToken ?? "";
+    const tokenValue = typeof rawToken === "string" ? rawToken.trim() : "";
     const isSyntheticToken = tokenValue.startsWith("mock_liveness_token_");
     const responseStatus =
       typeof response?.status === "string"
         ? response.status.trim().toUpperCase()
         : "";
+    const isLiveFlag = response?.is_live === true || response?.isLive === true;
+    const antiSpoofScore =
+      response?.anti_spoof_score ?? response?.antiSpoofScore;
 
     if (responseStatus === "UNAVAILABLE") {
       setLivenessBlockedState(banner, LIVE_VERIFIER_UNAVAILABLE_GUIDANCE);
@@ -677,17 +688,17 @@ export async function verifyBiometricLiveness(isFallback = false) {
     }
 
     const hasPassingScore =
-      response?.anti_spoof_score === undefined ||
-      (typeof response.anti_spoof_score === "number" &&
-        Number.isFinite(response.anti_spoof_score) &&
-        response.anti_spoof_score >= 0.8 &&
-        response.anti_spoof_score <= 1.0);
+      antiSpoofScore === undefined ||
+      (typeof antiSpoofScore === "number" &&
+        Number.isFinite(antiSpoofScore) &&
+        antiSpoofScore >= 0.8 &&
+        antiSpoofScore <= 1.0);
     const hasVerifiedStatus =
       responseStatus === "" || responseStatus === "VERIFIED";
 
     if (
       response &&
-      response.is_live === true &&
+      isLiveFlag &&
       hasVerifiedStatus &&
       hasPassingScore &&
       tokenValue.length > 0 &&
@@ -695,6 +706,8 @@ export async function verifyBiometricLiveness(isFallback = false) {
     ) {
       const resolvedExpiresAt =
         response.expires_at ||
+        response.expires_at_utc ||
+        response.expiresAtUtc ||
         new Date(Date.now() + 15 * 60 * 1000).toISOString();
       state.consentLivenessToken = tokenValue;
       state.consentLivenessExpiresAt = resolvedExpiresAt;
@@ -710,6 +723,9 @@ export async function verifyBiometricLiveness(isFallback = false) {
         banner.style.backgroundColor = "var(--semantic-color-success-bg-soft)";
         banner.style.color = "var(--semantic-color-success-dark)";
         banner.style.border = "1px solid var(--semantic-color-success)";
+      }
+      if (state.livenessVerified && state.consentPassed) {
+        setConsentActiveStep(4);
       }
     } else {
       setLivenessBlockedState(banner, LIVE_VERIFICATION_FAILED_GUIDANCE);
@@ -732,6 +748,7 @@ export async function verifyBiometricLiveness(isFallback = false) {
   } catch (err) {
     const isVerifierUnavailable =
       err?.status === 503 ||
+      err?.code === "BEACON.LIVENESS_UNAVAILABLE" ||
       err?.code === "M.Intelligence.BiometricLiveness.Unavailable";
     setLivenessBlockedState(
       banner,
@@ -790,7 +807,7 @@ export async function submitConsentAnswers() {
   }
 
   // Shape submission payload using ui helper
-  const payload = shapeComprehensionAnswers(
+  shapeComprehensionAnswers(
     state.session.userId,
     answers,
     "Comprehension verification check submission"
@@ -800,11 +817,24 @@ export async function submitConsentAnswers() {
     let resultResponse;
 
     if (isAuthenticatedSession()) {
+      const studyKey = resolveConsentStudyKey();
+      const tpl = state.consentContent || {};
       resultResponse = await dispatchApi(
-        "api/v1/econsent/templates/template-icf/versions/1/submit-answers",
+        `api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent/comprehension`,
         {
           method: "POST",
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            tenant_key: resolveConsentTenantKey(),
+            study_key: studyKey,
+            participant_key: state.session.userId,
+            template_code: tpl.template_code || tpl.template_id || "ICF-MAIN",
+            consent_revision:
+              tpl.consent_revision || `v${tpl.version_index ?? 1}.0`,
+            locale: tpl.locale || tpl.language_code || state.consentLanguage,
+            document_digest_sha256:
+              tpl.document_digest_sha256 || tpl.digest_sha256 || "",
+            answers,
+          }),
         }
       );
     } else if (allowUnbackedAction("Consent comprehension verification")) {
@@ -820,9 +850,12 @@ export async function submitConsentAnswers() {
       resultResponse = {
         passed,
         score: (correct / check.questions.length) * 100,
+        attestation_token: passed
+          ? `demo_comprehension_token_${Date.now()}`
+          : null,
         next_step: passed ? "sign_consent" : "retry_checks",
         message: passed
-          ? "Congratulations! You have passed the comprehension check and can proceed to sign the consent form."
+          ? "Congratulations! You have passed the comprehension check and can proceed to the camera check."
           : `You got ${correct} out of ${check.questions.length} questions correct. The passing threshold is ${minRequired}. Please review the material and try again.`,
       };
     } else {
@@ -831,23 +864,59 @@ export async function submitConsentAnswers() {
       );
     }
 
-    // Interpret using ui helper
-    const decision = interpretComprehensionResult(resultResponse);
+    // Interpret using ui helper (also supports EdgeComprehensionAttemptOutcome fields)
+    const normalizedOutcome = {
+      ...resultResponse,
+      passed: Boolean(resultResponse?.passed),
+      message:
+        resultResponse?.message ||
+        resultResponse?.failure_detail ||
+        resultResponse?.failureDetail ||
+        (resultResponse?.passed
+          ? "Understanding check passed. You may now continue to the quick camera check."
+          : "Some answers did not match the consent document. Please review the study clauses and try again."),
+    };
+    const decision = interpretComprehensionResult(normalizedOutcome);
     state.consentPassed = decision.canSign;
+    state.consentComprehensionToken = decision.canSign
+      ? resultResponse?.attestation_token ||
+        resultResponse?.attestationToken ||
+        null
+      : null;
 
     // Display banner
     if (banner) {
-      banner.textContent = decision.message;
       banner.style.display = "block";
       if (decision.canSign) {
         banner.setAttribute("role", "status");
         banner.setAttribute("aria-live", "polite");
+        banner.textContent = decision.message;
         banner.style.backgroundColor = "var(--semantic-color-success-bg-soft)";
         banner.style.color = "var(--semantic-color-success-dark)";
         banner.style.border = "1px solid var(--semantic-color-success)";
+        setConsentActiveStep(3);
       } else {
         banner.setAttribute("role", "alert");
         banner.setAttribute("aria-live", "assertive");
+        banner.innerHTML = "";
+        const msgSpan = document.createElement("span");
+        msgSpan.textContent = decision.message;
+        banner.appendChild(msgSpan);
+        const reviewBtn = document.createElement("button");
+        reviewBtn.type = "button";
+        reviewBtn.id = "btn-review-clause-remediation";
+        reviewBtn.className = "consent-remediation-link";
+        reviewBtn.textContent = "Review consent clauses";
+        reviewBtn.addEventListener("click", () => {
+          setConsentActiveStep(1, { focus: false });
+          void handoffFocus(
+            ["#consent-clauses-container", "#consent-step-1-heading"],
+            {
+              scrollIfOffscreen: true,
+            }
+          );
+        });
+        banner.appendChild(reviewBtn);
         banner.style.backgroundColor = "var(--semantic-color-error-bg-soft)";
         banner.style.color = "var(--semantic-color-error-text-dark)";
         banner.style.border = "1px solid var(--semantic-color-error)";
@@ -858,6 +927,7 @@ export async function submitConsentAnswers() {
     renderConsentUI();
   } catch (err) {
     state.consentPassed = false;
+    state.consentComprehensionToken = null;
     const msg = "Answers submission failed: " + (err.message || err);
     if (banner) {
       banner.setAttribute("role", "alert");

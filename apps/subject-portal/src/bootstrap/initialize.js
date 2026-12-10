@@ -36,7 +36,10 @@ import {
   loadParticipantWallet,
   resetWalletHydrationAttempt,
 } from "../features/wallet.js";
-import { isScreenAvailable } from "../router/availability.js";
+import {
+  defaultPortalViewId,
+  isScreenAvailable,
+} from "../router/availability.js";
 import {
   getPortalRouter,
   isPortalRouterMounted,
@@ -115,15 +118,16 @@ export async function initializeApp() {
     }
   } else if (
     !isDemoModeActive() &&
-    isScreenAvailable("wallet") &&
+    (isScreenAvailable("consent") || isScreenAvailable("wallet")) &&
     (state.currentView === "view-tasks" ||
       (state.currentView === "view-unavailable" &&
         (!state.unavailableScreen ||
           state.unavailableScreen === "tasks" ||
+          state.unavailableScreen === "consent" ||
           state.unavailableScreen === "wallet")))
   ) {
     state.unavailableScreen = null;
-    showView("view-wallet");
+    showView(defaultPortalViewId());
   }
 
   // Hydrate available screens' data BEFORE mountPortal so cold reloads see hydrated state
@@ -241,11 +245,9 @@ export async function initializeApp() {
     await syncActiveRouteEntities(portalRouter.currentRoute.value);
   }
 
-  // Check for pending active re-consent only when the consent screen is available and signed in or in demo mode
-  if (
-    isScreenAvailable("consent") &&
-    (isAuthenticatedSession() || isDemoModeActive())
-  ) {
+  // Legacy /api/v1/econsent/reconsent/pending/* polling runs only in explicit demo mode;
+  // authenticated participant sessions use /api/v1/participant/studies/{studyKey}/consent/* exclusively.
+  if (isScreenAvailable("consent") && isDemoModeActive()) {
     if (!resolveReconsentStudyId() && initialWalletHydration) {
       await Promise.race([
         initialWalletHydration,

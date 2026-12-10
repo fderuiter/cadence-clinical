@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,6 +7,62 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 
 namespace Cadence.Products.Beacon.Contracts;
+
+/// <summary>Evaluation status returned by <see cref="IBeaconBiometricLivenessEvaluator"/>.</summary>
+public enum BeaconBiometricLivenessVerdictStatus
+{
+    /// <summary>Anti-spoof verification passed.</summary>
+    Verified,
+
+    /// <summary>Anti-spoof verification rejected the submitted frames.</summary>
+    Rejected,
+
+    /// <summary>No anti-spoof verification provider is currently available.</summary>
+    Unavailable,
+}
+
+/// <summary>Decoded ephemeral camera frame passed in temporary memory to <see cref="IBeaconBiometricLivenessEvaluator"/>.</summary>
+/// <param name="MediaType">Validated image media type (image/png, image/jpeg, or image/webp).</param>
+/// <param name="ImageBytes">Temporary pooled image bytes, zeroed immediately after verification.</param>
+public readonly record struct BeaconBiometricFrameInput(string MediaType, ReadOnlyMemory<byte> ImageBytes);
+
+/// <summary>Anti-spoof verification input evaluated for a participant consent liveness check.</summary>
+/// <param name="ParticipantKey">Typed participant identifier.</param>
+/// <param name="TenantKey">Typed tenant identifier.</param>
+/// <param name="StudyKey">Typed study identifier.</param>
+/// <param name="SiteKey">Typed site identifier.</param>
+/// <param name="ChallengeId">Optional liveness challenge identifier.</param>
+/// <param name="Frames">Decoded ephemeral camera frames.</param>
+public sealed record BeaconBiometricLivenessCheck(
+    ClinicalParticipantId ParticipantKey,
+    ClinicalTenantId TenantKey,
+    ClinicalStudyId StudyKey,
+    ClinicalSiteId SiteKey,
+    string? ChallengeId,
+    IReadOnlyList<BeaconBiometricFrameInput> Frames);
+
+/// <summary>Result of evaluating participant camera frames for biometric liveness.</summary>
+/// <param name="Status">Evaluation verdict status.</param>
+/// <param name="AntiSpoofScore">Anti-spoof confidence score between 0 and 1.</param>
+/// <param name="Reason">Optional diagnostic reason when rejected or unavailable.</param>
+public sealed record BeaconBiometricLivenessVerdict(
+    BeaconBiometricLivenessVerdictStatus Status,
+    decimal AntiSpoofScore,
+    string? Reason = null)
+{
+    /// <summary>True when anti-spoof verification passed and meets the minimum GxP threshold.</summary>
+    public bool IsVerified => Status == BeaconBiometricLivenessVerdictStatus.Verified
+        && AntiSpoofScore >= GxPAttestationConstants.MinimumLivenessAntiSpoofScore;
+}
+
+/// <summary>Internal anti-spoof liveness verifier port invoked by the participant-edge liveness proxy.</summary>
+public interface IBeaconBiometricLivenessEvaluator
+{
+    /// <summary>Evaluates decoded ephemeral camera frames strictly in memory and returns an anti-spoof verdict.</summary>
+    Task<BeaconBiometricLivenessVerdict> EvaluateAsync(
+        BeaconBiometricLivenessCheck check,
+        CancellationToken cancellationToken = default);
+}
 
 /// <summary>
 /// Public contract for Cadence Beacon multilingual eConsent, re-consent gating, and withdrawal workflows.
@@ -40,6 +97,35 @@ public interface IBeaconConsentService
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         string? locale = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns the participant-safe localized consent template for a study and locale without exposing answer keys.
+    /// </summary>
+    /// <param name="caller">Authenticated participant caller context.</param>
+    /// <param name="tenantKey">Typed tenant identifier.</param>
+    /// <param name="studyKey">Typed study identifier.</param>
+    /// <param name="locale">Requested BCP-47 locale tag.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Localized participant consent template, or null if no template is pinned.</returns>
+    Task<ParticipantConsentTemplate?> GetParticipantConsentTemplateAsync(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        string? locale = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Validates submitted camera frames in temporary memory, delegates anti-spoof verification,
+    /// and issues a participant-bound, single-use 15-minute liveness attestation token.
+    /// </summary>
+    /// <param name="caller">Authenticated participant caller context.</param>
+    /// <param name="request">Participant liveness verification request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Liveness verification outcome carrying a signed token or actionable failure status.</returns>
+    Task<ParticipantLivenessVerificationOutcome> VerifyParticipantLivenessAsync(
+        GxPCallerContext caller,
+        ParticipantLivenessVerificationRequest request,
         CancellationToken cancellationToken = default);
 
     /// <summary>

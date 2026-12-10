@@ -31,7 +31,9 @@ public sealed partial class BeaconConsentService(
     IGxPESignatureService signatureService,
     IGxPSingleUseTokenStore singleUseTokenStore,
     IGxPBiometricLivenessVerifier biometricLivenessVerifier,
-    IOptions<BeaconComprehensionOptions> comprehensionOptions) : IBeaconConsentService
+    IOptions<BeaconComprehensionOptions> comprehensionOptions,
+    IGxPBiometricLivenessIssuer? biometricLivenessIssuer = null,
+    IBeaconBiometricLivenessEvaluator? biometricLivenessEvaluator = null) : IBeaconConsentService
 {
     private readonly BeaconWorkflowStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -40,6 +42,8 @@ public sealed partial class BeaconConsentService(
     private readonly IGxPSingleUseTokenStore _singleUseTokenStore = singleUseTokenStore ?? throw new ArgumentNullException(nameof(singleUseTokenStore));
     private readonly IGxPBiometricLivenessVerifier _biometricLivenessVerifier = biometricLivenessVerifier ?? throw new ArgumentNullException(nameof(biometricLivenessVerifier));
     private readonly IOptions<BeaconComprehensionOptions> _comprehensionOptions = comprehensionOptions ?? throw new ArgumentNullException(nameof(comprehensionOptions));
+    private readonly IGxPBiometricLivenessIssuer? _biometricLivenessIssuer = biometricLivenessIssuer;
+    private readonly IBeaconBiometricLivenessEvaluator? _biometricLivenessEvaluator = biometricLivenessEvaluator;
 
     public Task<ConsentTemplateSummary> PinTemplateAsync(
         GxPCallerContext caller,

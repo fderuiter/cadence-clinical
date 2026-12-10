@@ -1,5 +1,4 @@
 // 21 CFR Part 11 electronic signature modal for ePRO and eConsent.
-import { DEFAULT_DEMO_SITE, DEMO_STUDY } from "demo-fixtures";
 import {
   SEMANTIC_ACTIONS,
   decryptAESGCM,
@@ -14,8 +13,18 @@ import {
   trapTabFocus,
 } from "ui";
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
-import { requestStepUpSignature } from "../api/signatureVerification.js";
+import {
+  PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT,
+  requestStepUpSignature,
+} from "../api/signatureVerification.js";
 import { state } from "../stores/state.js";
+import {
+  BEACON_CONSENT_SEMANTIC_ACTION,
+  formatLocalReceiptTimestamp,
+  resolveConsentSiteKey,
+  resolveConsentStudyKey,
+  resolveConsentTenantKey,
+} from "./consent-edge.js";
 import {
   createNonExtractableCryptoKey,
   deleteDraft,
@@ -461,11 +470,17 @@ export async function verifyAndSubmitSignature() {
       return;
     }
 
-    // eConsent GxP/Part 11 Step-up signature flow
+    // eConsent GxP/Part 11 Step-up signature flow on the participant edge
     const tpl = state.consentContent;
-    const templateId = tpl?.template_id || "template-icf";
+    const templateCode = tpl?.template_code || tpl?.template_id || "ICF-MAIN";
     const versionIndex = tpl?.version_index ?? 1;
-    const captureActionPath = `/api/v1/econsent/templates/${encodeURIComponent(templateId)}/versions/${versionIndex}/capture-consent`;
+    const consentRevision = tpl?.consent_revision || `v${versionIndex}.0`;
+    const studyKey = resolveConsentStudyKey();
+    const siteKey = resolveConsentSiteKey();
+    const tenantKey = resolveConsentTenantKey();
+    const locale =
+      tpl?.locale || tpl?.language_code || state.consentLanguage || "en";
+    const captureActionPath = `/api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent`;
 
     if (isAuthenticatedSession()) {
       const isDisallowedSyntheticLivenessToken = () =>
@@ -483,16 +498,19 @@ export async function verifyAndSubmitSignature() {
       }
 
       try {
-        // Step 1: obtain short-lived sig_token bound to exact gateway action & semantic_action
-        const tokenResponse = await requestStepUpSignature({
-          username: cleanUsername,
-          password: cleanPassword,
-          action: captureActionPath,
-          semanticAction: SEMANTIC_ACTIONS.ECONSENT_CAPTURE,
-        });
+        // Step 1: obtain short-lived sig_token bound to exact participant-edge action & semantic_action
+        const tokenResponse = await requestStepUpSignature(
+          {
+            username: cleanUsername,
+            password: cleanPassword,
+            action: captureActionPath,
+            semanticAction: BEACON_CONSENT_SEMANTIC_ACTION,
+          },
+          { endpoint: PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT }
+        );
         const sigToken = tokenResponse.sig_token;
 
-        // Re-check liveness freshness immediately before posting to capture-consent
+        // Re-check liveness freshness immediately before posting to participant consent capture
         if (
           isConsentLivenessExpired() ||
           !state.consentLivenessToken ||
@@ -507,58 +525,79 @@ export async function verifyAndSubmitSignature() {
         }
 
         const subjectPseudonym = state.session.userId || cleanUsername;
-        const studyId =
-          tpl?.study_id ||
-          state.session.studyId ||
-          (isDemoModeActive() ? DEMO_STUDY?.code || null : null);
-        const siteId =
-          tpl?.site_id ||
-          state.session.siteId ||
-          (isDemoModeActive() ? DEFAULT_DEMO_SITE?.code || null : null);
-        const protocolVersion = tpl?.protocol_version || "v1.0";
         const digestSha256 =
+          tpl?.document_digest_sha256 ||
           tpl?.digest_sha256 ||
           (await sha256(
             JSON.stringify(
               tpl || {
-                template_id: templateId,
-                version_index: versionIndex,
+                template_code: templateCode,
+                consent_revision: consentRevision,
               }
             )
           ));
 
-        // Step 2: Capture signed consent document per EconsentEndpoints CaptureConsentRequest
-        const signResponse = await dispatchApi(captureActionPath, {
-          method: "POST",
-          body: JSON.stringify({
-            subject_pseudonym: subjectPseudonym,
-            study_id: studyId,
-            site_id: siteId,
-            signer_name: cleanUsername,
-            signer_role: "Subject",
-            meaning: finalReason,
-            signing_reason: finalReason,
-            protocol_version: protocolVersion,
-            digest_sha256: digestSha256,
-            signature_data: cleanUsername,
-            liveness_token: state.consentLivenessToken,
-            device_timestamp: demoNowIso(),
-          }),
-          headers: {
-            "X-Sig-Token": sigToken,
-          },
-        });
+        // Step 2: Capture signed consent document on the isolated participant edge
+        const signResponse = await dispatchApi(
+          captureActionPath.replace(/^\/+/, ""),
+          {
+            method: "POST",
+            body: JSON.stringify({
+              tenant_key: tenantKey,
+              study_key: studyKey,
+              site_key: siteKey,
+              participant_key: subjectPseudonym,
+              template_code: templateCode,
+              consent_revision: consentRevision,
+              locale,
+              comprehension_attestation_token:
+                state.consentComprehensionToken || "",
+              liveness_attestation_token: state.consentLivenessToken,
+              signing_intent: finalReason,
+              document_digest_sha256: digestSha256,
+            }),
+            headers: {
+              "X-Sig-Token": sigToken,
+            },
+          }
+        );
 
         if (
           !signResponse ||
           typeof signResponse !== "object" ||
           signResponse.error ||
-          signResponse.persisted === false
+          signResponse.persisted === false ||
+          signResponse.succeeded === false
         ) {
           throw new Error(
             "Electronic consent persistence service is unavailable. Nothing was saved."
           );
         }
+
+        const confirmation = signResponse.confirmation || signResponse;
+        const receiptTs = formatLocalReceiptTimestamp(
+          confirmation?.signed_at_utc ||
+            confirmation?.signedAtUtc ||
+            demoNowIso()
+        );
+        state.consentSignedReceipt = {
+          templateTitle: tpl?.template_name || "Main Informed Consent Form",
+          revision:
+            confirmation?.consent_revision ||
+            confirmation?.consentRevision ||
+            consentRevision,
+          locale: confirmation?.locale || locale,
+          signedAtLocal: receiptTs.formatted,
+          timeZone: receiptTs.timeZone,
+          signatureReceiptId:
+            confirmation?.signature_receipt_id ||
+            confirmation?.signatureReceiptId ||
+            null,
+          auditBlockHash:
+            confirmation?.audit_block_hash ||
+            confirmation?.auditBlockHash ||
+            null,
+        };
 
         // Set local signed state ONLY after verified server persistence
         state.consentSigned = true;
@@ -567,8 +606,9 @@ export async function verifyAndSubmitSignature() {
         await logAuditRecord(
           "SIGN_CONSENT",
           {
-            template_id: templateId,
+            template_id: templateCode,
             version_index: versionIndex,
+            consent_revision: consentRevision,
             subject_pseudonym: subjectPseudonym,
           },
           `Informed Consent Signed and Verified: "${cleanUsername}" with declaration: "${finalReason}"`
@@ -591,13 +631,24 @@ export async function verifyAndSubmitSignature() {
       }
     } else if (allowUnbackedAction("Electronic consent signature")) {
       // Explicit demo mode only
+      const receiptTs = formatLocalReceiptTimestamp(demoNowIso());
+      state.consentSignedReceipt = {
+        templateTitle: tpl?.template_name || "Main Informed Consent Form",
+        revision: consentRevision,
+        locale,
+        signedAtLocal: receiptTs.formatted,
+        timeZone: receiptTs.timeZone,
+        signatureReceiptId: null,
+        auditBlockHash: null,
+      };
       state.consentSigned = true;
 
       await logAuditRecord(
         "SIGN_CONSENT",
         {
-          template_id: templateId,
+          template_id: templateCode,
           version_index: versionIndex,
+          consent_revision: consentRevision,
           subject_pseudonym: state.session.userId,
         },
         `Informed Consent Signed and Verified (Demo Mode): "${cleanUsername}" with declaration: "${finalReason}"`

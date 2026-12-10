@@ -785,7 +785,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Intelligence_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `M.Intelligence.Configuration.Changed`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`, `M.Intelligence.Configuration.Changed`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -853,7 +853,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Intelligence_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `M.Intelligence.Configuration.Changed`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`, `M.Intelligence.Configuration.Changed`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -986,7 +986,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Intelligence_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -1068,7 +1068,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Intelligence_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -1150,7 +1150,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Intelligence_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Trust.TargetContentChanged`, `K.Trust.TargetNotSignable`, `M.Intelligence.Configuration.Changed`, `M.Intelligence.Evaluation.IntegrityFailed`, `M.Intelligence.Qualification.AlreadyQualified`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`, `K.Trust.TargetContentChanged`, `K.Trust.TargetNotSignable`, `M.Intelligence.Configuration.Changed`, `M.Intelligence.Evaluation.IntegrityFailed`, `M.Intelligence.Qualification.AlreadyQualified`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -1221,7 +1221,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Intelligence_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `M.Intelligence.Agent.RunInProgress`, `M.Intelligence.Configuration.Changed`, `M.Intelligence.Configuration.Unqualified`, `M.Intelligence.Run.Completed`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`, `M.Intelligence.Agent.RunInProgress`, `M.Intelligence.Configuration.Changed`, `M.Intelligence.Configuration.Unqualified`, `M.Intelligence.Run.Completed`. */
       409: {
         headers: {
           [name: string]: unknown;

@@ -4,12 +4,12 @@ import { isDemoModeActive } from "../utils/demoMode.js";
 /**
  * Screens available to any session outside explicit demo builds (docs/web/API_MIGRATION.md).
  *
- * Python-era ePRO (`tasks`, `questionnaire`, `compliance`, `inbox`), eConsent
- * (`consent`), and plain-language trial results (`lay-summaries`) have no .NET
- * backend yet and live in `DEMO_AVAILABLE_SCREENS` (ADR-2819). Participant
- * wallet (`wallet`) is enabled for authenticated participants via signed
- * self-service endpoints (`/api/v1/payments/participant/me/*`) and in explicit
- * demo builds.
+ * Python-era ePRO (`tasks`, `questionnaire`, `compliance`, `inbox`) and
+ * plain-language trial results (`lay-summaries`) have no .NET backend yet and
+ * live in `DEMO_AVAILABLE_SCREENS` (ADR-2819). Participant eConsent (`consent`)
+ * and financial wallet (`wallet`) are enabled for authenticated participants
+ * via participant-scoped .NET endpoints (`/api/v1/participant/studies/{studyKey}/consent/*`
+ * and `/api/v1/payments/participant/me/*`) and in explicit demo builds.
  */
 export const AVAILABLE_SCREENS = new Set();
 
@@ -18,11 +18,10 @@ export const DEMO_AVAILABLE_SCREENS = new Set([
   "questionnaire",
   "compliance",
   "inbox",
-  "consent",
   "lay-summaries",
 ]);
 
-export const AUTHENTICATED_SCREENS = new Set(["wallet"]);
+export const AUTHENTICATED_SCREENS = new Set(["consent", "wallet"]);
 
 const ALWAYS_AVAILABLE = new Set(["unavailable"]);
 
@@ -65,13 +64,18 @@ export function isScreenAvailable(routeName, env = import.meta.env) {
 
 export function defaultPortalRouteName(env = import.meta.env) {
   if (isScreenAvailable("tasks", env)) return "tasks";
+  if (isScreenAvailable("consent", env) && !state.consentSigned) {
+    return "consent";
+  }
   if (isScreenAvailable("wallet", env)) return "wallet";
+  if (isScreenAvailable("consent", env)) return "consent";
   return "unavailable";
 }
 
 export function defaultPortalViewId(env = import.meta.env) {
   const routeName = defaultPortalRouteName(env);
   if (routeName === "tasks") return "view-tasks";
+  if (routeName === "consent") return "view-consent";
   if (routeName === "wallet") return "view-wallet";
   return "view-unavailable";
 }

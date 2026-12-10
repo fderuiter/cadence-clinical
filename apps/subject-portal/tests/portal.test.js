@@ -685,8 +685,8 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       // Initialize application under non-demo, online authenticated context
       await portal.initializeApp();
 
-      // Startup skips unbacked interop/econsent fetches outside demo mode, opens wallet, and loads zero mocks
-      expect(portal.state.currentView).toBe("view-wallet");
+      // Startup skips unbacked interop/econsent fetches outside demo mode, opens consent when pending, and loads zero mocks
+      expect(portal.state.currentView).toBe("view-consent");
       expect(portal.state.assignments).toEqual([]);
       expect(portal.state.notifications).toEqual([]);
       const startupUrls = globalThis.fetch.mock.calls.map((c) => String(c[0]));

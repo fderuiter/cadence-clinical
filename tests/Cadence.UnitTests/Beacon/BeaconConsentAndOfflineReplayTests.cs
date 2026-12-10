@@ -700,4 +700,186 @@ public sealed class BeaconConsentAndOfflineReplayTests
             efEntity.FindProperty(nameof(IGxPAuditable.VersionIndex))!.IsConcurrencyToken.Should().BeTrue();
         }
     }
+
+    private sealed class StubLivenessEvaluator(Func<BeaconBiometricLivenessCheck, BeaconBiometricLivenessVerdict> evaluate)
+        : IBeaconBiometricLivenessEvaluator
+    {
+        public Task<BeaconBiometricLivenessVerdict> EvaluateAsync(
+            BeaconBiometricLivenessCheck check,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(evaluate(check));
+    }
+
+    // Minimal valid 1x1 PNG header + bytes for in-memory frame validation tests.
+    private static readonly string ValidPngFrameBase64 = Convert.ToBase64String(
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+    ]);
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task ParticipantEdgeTemplateAndComprehensionAudit_ReturnsLocalizedClausesWithoutAnswerKeys_AndAuditsPassAndFail()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (consent, _, clock, audit, _, _) = CreateSut();
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+
+        await consent.PinTemplateAsync(
+            StaffCaller(tenantKey),
+            tenantKey,
+            studyKey,
+            new ConsentTemplateSummary(
+                "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey,
+                TemplateTitle: "Main Informed Consent",
+                Clauses: [new ConsentClause("c1", "Voluntary Participation", "Participation is voluntary.")],
+                ComprehensionQuestions: [new ConsentComprehensionQuestion("q1", "Is participation voluntary?", ["voluntary", "mandatory"])]),
+            ct);
+
+        await consent.PinTemplateAsync(
+            StaffCaller(tenantKey),
+            tenantKey,
+            studyKey,
+            new ConsentTemplateSummary(
+                "ICF-MAIN", "v1.0", "es-ES", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey,
+                TemplateTitle: "Consentimiento Informado Principal",
+                Clauses: [new ConsentClause("c1", "Participación Voluntaria", "Su participación es voluntaria.")],
+                ComprehensionQuestions: [new ConsentComprehensionQuestion("q1", "¿Es voluntaria su participación?", ["voluntary", "mandatory"])]),
+            ct);
+
+        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Maria Garcia");
+        ParticipantConsentTemplate? spanish = await consent.GetParticipantConsentTemplateAsync(
+            participant, tenantKey, studyKey, "es", ct);
+
+        spanish.Should().NotBeNull();
+        spanish!.Locale.Should().Be("es-ES");
+        spanish.TemplateTitle.Should().Be("Consentimiento Informado Principal");
+        spanish.DocumentDigestSha256.Should().Be(SampleDigestV1);
+        spanish.SupportedLocales.Should().Contain(["en-US", "es-ES"]);
+        spanish.Clauses.Should().ContainSingle(c => c.Title == "Participación Voluntaria");
+        spanish.Questions.Should().ContainSingle(q => q.Id == "q1");
+
+        ParticipantComprehensionAttemptOutcome failed = await consent.SubmitComprehensionAttemptAsync(
+            participant,
+            new ParticipantComprehensionAttemptRequest(
+                tenantKey, studyKey, participantKey, "ICF-MAIN", "v1.0", "es-ES", SampleDigestV1,
+                new Dictionary<string, string> { ["q1"] = "mandatory", ["q2"] = "wrong" }),
+            ct);
+        failed.Passed.Should().BeFalse();
+
+        ParticipantComprehensionAttemptOutcome passed = await consent.SubmitComprehensionAttemptAsync(
+            participant,
+            new ParticipantComprehensionAttemptRequest(
+                tenantKey, studyKey, participantKey, "ICF-MAIN", "v1.0", "es-ES", SampleDigestV1,
+                DefaultAnswerKey),
+            ct);
+        passed.Passed.Should().BeTrue();
+
+        IReadOnlyList<GxPAuditChainEntry> entries = audit.GetChain(tenantKey);
+        entries.Should().Contain(e => e.Action == "COMPREHENSION_GATE_FAILED");
+        entries.Should().Contain(e => e.Action == "COMPREHENSION_GATE_PASSED");
+        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task ParticipantEdgeLivenessProxy_IssuesFifteenMinuteSingleUseToken_AndFailsClosedOnInvalidOrUnavailable()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var initial = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var clock = new FakeGxPClock(initial);
+        var kernelClock = new FakeClock(initial);
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(clock);
+        services.AddCadenceCoreGxP();
+        ServiceProvider sp = services.BuildServiceProvider();
+
+        var store = new BeaconWorkflowStore();
+        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        var signatures = new RecordingSignatureService(sp.GetRequiredService<IGxPESignatureService>());
+        var sigTokenUseStore = new ReplayCache(kernelClock);
+        var livenessIssuer = new BiometricLivenessGxPIssuer(TestSecurityContext.BiometricLivenessOptions);
+        var livenessVerifier = new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions);
+        var evaluator = new StubLivenessEvaluator(check =>
+            check.ChallengeId == "unavailable"
+                ? new BeaconBiometricLivenessVerdict(BeaconBiometricLivenessVerdictStatus.Unavailable, 0m, "Upstream offline")
+                : new BeaconBiometricLivenessVerdict(BeaconBiometricLivenessVerdictStatus.Verified, 0.95m, null));
+
+        var consent = new BeaconConsentService(
+            store, clock, audit, signatures,
+            new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
+            livenessVerifier,
+            TestComprehensionOptions,
+            livenessIssuer,
+            evaluator);
+
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Elena Vance");
+
+        await consent.PinTemplateAsync(
+            StaffCaller(tenantKey), tenantKey, studyKey,
+            new ConsentTemplateSummary("ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
+            ct);
+
+        // 1. Invalid frame payload is rejected without invoking evaluator.
+        ParticipantLivenessVerificationOutcome invalidFrame = await consent.VerifyParticipantLivenessAsync(
+            participant,
+            new ParticipantLivenessVerificationRequest(tenantKey, studyKey, siteKey, participantKey, [Convert.ToBase64String(new byte[32])], "blink"),
+            ct);
+        invalidFrame.IsLive.Should().BeFalse();
+        invalidFrame.Status.Should().Be("REJECTED");
+        invalidFrame.FailureCode.Should().Be("BEACON.LIVENESS_FRAMES_INVALID");
+
+        // 2. Unavailable evaluator fails closed.
+        ParticipantLivenessVerificationOutcome unavailable = await consent.VerifyParticipantLivenessAsync(
+            participant,
+            new ParticipantLivenessVerificationRequest(tenantKey, studyKey, siteKey, participantKey, [ValidPngFrameBase64], "unavailable"),
+            ct);
+        unavailable.IsLive.Should().BeFalse();
+        unavailable.Status.Should().Be("UNAVAILABLE");
+        unavailable.FailureCode.Should().Be("BEACON.LIVENESS_UNAVAILABLE");
+
+        // 3. Valid frame issues a 15-minute single-use participant-bound liveness token.
+        ParticipantLivenessVerificationOutcome verified = await consent.VerifyParticipantLivenessAsync(
+            participant,
+            new ParticipantLivenessVerificationRequest(tenantKey, studyKey, siteKey, participantKey, [ValidPngFrameBase64], "blink"),
+            ct);
+        verified.IsLive.Should().BeTrue();
+        verified.AntiSpoofScore.Should().Be(0.95m);
+        verified.LivenessToken.Should().NotBeNullOrWhiteSpace();
+        verified.ExpiresAtUtc.Should().Be(clock.UtcNow.AddMinutes(15));
+        audit.GetChain(tenantKey).Should().Contain(e => e.Action == "LIVENESS_CHECK_PASSED");
+
+        // 4. Token succeeds once in SubmitConsentAsync and is rejected on replay.
+        string compToken = await GradeComprehensionAsync(
+            consent, participant, tenantKey, studyKey, participantKey, "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
+
+        ParticipantConsentCaptureOutcome firstCapture = await consent.SubmitConsentAsync(
+            participant,
+            new ParticipantConsentSubmissionRequest(
+                tenantKey, studyKey, siteKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", compToken, verified.LivenessToken!,
+                "I consent to participate", SampleDigestV1),
+            ct);
+        firstCapture.Succeeded.Should().BeTrue();
+
+        string compToken2 = await GradeComprehensionAsync(
+            consent, participant, tenantKey, studyKey, participantKey, "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
+        ParticipantConsentCaptureOutcome replayedCapture = await consent.SubmitConsentAsync(
+            participant,
+            new ParticipantConsentSubmissionRequest(
+                tenantKey, studyKey, siteKey, participantKey,
+                "ICF-MAIN", "v1.0", "en-US", compToken2, verified.LivenessToken!,
+                "I consent to participate again", SampleDigestV1),
+            ct);
+        replayedCapture.Succeeded.Should().BeFalse();
+        replayedCapture.FailureCode.Should().Be("BEACON.LIVENESS_REPLAYED");
+    }
 }

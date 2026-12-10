@@ -59,6 +59,87 @@ public readonly record struct EdgeParticipantId(Guid Value)
     public override string ToString() => Value.ToString("D");
 }
 
+/// <summary>A localized consent clause projected across the DB-free participant edge.</summary>
+/// <param name="ClauseId">Stable clause identifier.</param>
+/// <param name="Title">Plain-language clause heading.</param>
+/// <param name="Text">Approved localized clause text.</param>
+/// <param name="VersionIndex">Clause revision number.</param>
+public sealed record EdgeConsentClause(
+    string ClauseId,
+    string Title,
+    string Text,
+    int VersionIndex = 1);
+
+/// <summary>A comprehension check question projected across the DB-free participant edge (no answer keys).</summary>
+/// <param name="Id">Stable question identifier.</param>
+/// <param name="Text">Localized question prompt.</param>
+/// <param name="Options">Allowed selectable answer options.</param>
+public sealed record EdgeConsentComprehensionQuestion(
+    string Id,
+    string Text,
+    IReadOnlyList<string> Options);
+
+/// <summary>Participant-safe localized consent template returned by the public participant edge.</summary>
+/// <param name="TemplateCode">Canonical template identifier.</param>
+/// <param name="TemplateTitle">Participant-facing localized document title.</param>
+/// <param name="ConsentRevision">Pinned consent revision identifier.</param>
+/// <param name="Locale">Resolved BCP-47 locale tag.</param>
+/// <param name="ProtocolVersion">Protocol version bound to the consent document.</param>
+/// <param name="DocumentDigestSha256">Canonical SHA-256 digest of the localized consent document.</param>
+/// <param name="MinimumComprehensionScore">Minimum required comprehension score (0-100).</param>
+/// <param name="RequiresReconsent">Indicates whether this revision requires amendment re-consent.</param>
+/// <param name="PublishedAtUtc">UTC timestamp when this revision was published.</param>
+/// <param name="SupportedLocales">BCP-47 locales available for this study's consent template.</param>
+/// <param name="Clauses">Localized consent clauses.</param>
+/// <param name="Questions">Localized comprehension questions (answer keys excluded).</param>
+/// <param name="ChangeSummary">Optional plain-language summary of amendment changes.</param>
+public sealed record EdgeParticipantConsentTemplate(
+    string TemplateCode,
+    string TemplateTitle,
+    string ConsentRevision,
+    string Locale,
+    string ProtocolVersion,
+    string DocumentDigestSha256,
+    int MinimumComprehensionScore,
+    bool RequiresReconsent,
+    DateTimeOffset PublishedAtUtc,
+    IReadOnlyList<string> SupportedLocales,
+    IReadOnlyList<EdgeConsentClause> Clauses,
+    IReadOnlyList<EdgeConsentComprehensionQuestion> Questions,
+    string? ChangeSummary = null);
+
+/// <summary>Request payload for participant-scoped camera liveness verification on the public edge.</summary>
+/// <param name="TenantKey">Typed tenant identifier.</param>
+/// <param name="StudyKey">Typed study identifier.</param>
+/// <param name="SiteKey">Typed site identifier.</param>
+/// <param name="ParticipantKey">Typed participant identifier.</param>
+/// <param name="VideoFrames">Base64-encoded PNG, JPEG, or WebP camera frames.</param>
+/// <param name="ChallengeId">Optional liveness challenge identifier.</param>
+public sealed record EdgeParticipantLivenessRequest(
+    EdgeTenantId TenantKey,
+    EdgeStudyId StudyKey,
+    EdgeSiteId SiteKey,
+    EdgeParticipantId ParticipantKey,
+    IReadOnlyList<string> VideoFrames,
+    string? ChallengeId = null);
+
+/// <summary>Response payload from participant-scoped camera liveness verification.</summary>
+/// <param name="IsLive">True when anti-spoof verification passed.</param>
+/// <param name="AntiSpoofScore">Anti-spoof confidence score between 0 and 1.</param>
+/// <param name="LivenessToken">Single-use HMAC-SHA256 liveness attestation token when verified.</param>
+/// <param name="ExpiresAtUtc">UTC expiry timestamp (15 minutes from issue) when verified.</param>
+/// <param name="Status">Machine-readable verification status (VERIFIED, REJECTED, or UNAVAILABLE).</param>
+/// <param name="FailureCode">Optional machine-readable failure code.</param>
+/// <param name="FailureDetail">Optional human-readable guidance when rejected or unavailable.</param>
+public sealed record EdgeParticipantLivenessOutcome(
+    bool IsLive,
+    decimal AntiSpoofScore,
+    string? LivenessToken,
+    DateTimeOffset? ExpiresAtUtc,
+    string Status,
+    string? FailureCode = null,
+    string? FailureDetail = null);
+
 /// <summary>
 /// Request payload for server-graded participant consent comprehension quiz attempts.
 /// </summary>
