@@ -26791,6 +26791,16 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -26832,6 +26842,16 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -57052,6 +57072,12 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "signature_token_id": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -57155,6 +57181,12 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "signature_token_id": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

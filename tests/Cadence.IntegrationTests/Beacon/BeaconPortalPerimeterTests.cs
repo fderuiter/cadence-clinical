@@ -19,6 +19,7 @@ using Cadence.Beacon.Portal;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Core.GxP.Signatures;
 using Cadence.Kernel.Time;
 using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Beacon.Contracts;
@@ -131,6 +132,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
                     options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
                 services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
+                services.Replace(ServiceDescriptor.Singleton<IGxPSignatureReceiptStore, InMemoryGxPSignatureReceiptStore>());
                 services.Replace(ServiceDescriptor.Singleton<IBeaconBiometricLivenessEvaluator>(new PortalTestLivenessEvaluator()));
             });
         });

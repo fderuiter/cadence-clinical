@@ -1067,6 +1067,15 @@ export interface paths {
             "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
           };
         };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
         /** @description Forbidden */
         403: {
           headers: {
@@ -1117,6 +1126,15 @@ export interface paths {
         };
         /** @description Bad Request */
         400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
           headers: {
             [name: string]: unknown;
           };
@@ -3550,6 +3568,7 @@ export interface components {
       signer_display_name: string;
       signing_intent: string;
       reason_for_change: string;
+      signature_token_id?: null | string;
     };
     Platform_DoaPropagationReceipt: {
       /** Format: uuid */
@@ -3576,6 +3595,7 @@ export interface components {
       signer_display_name: string;
       signing_intent: string;
       reason_for_change: string;
+      signature_token_id?: null | string;
     };
     Platform_EditCheckRegressionCase: {
       rule_id: string;
