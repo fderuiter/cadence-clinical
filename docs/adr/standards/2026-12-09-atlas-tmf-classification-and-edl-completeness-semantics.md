@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-049`, `ADR-110`, `ADR-2193`, and `ADR-2288` establish DIA TMF Reference Model validation, inbound email routing, AI document classification assistance, and Expected Document Lists (EDLs). Two Atlas records-governance ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-049`, `ADR-110`, `ADR-2193`, and `ADR-2288` establish DIA TMF Reference Model validation, inbound email routing, AI document classification assistance, and Expected Document Lists (EDLs). Two Atlas records-governance ambiguities remain open:
 
 - **`ATLA-AMB-708`:** Interactive uploads, inbound email/collected items, and bulk ingestion can apply different classification rules, taxonomy editions, and required metadata checks.
 - **`ATLA-AMB-712`:** Exact DIA TMF taxonomy edition, EDL expectation rules, eligible document review states, effective date semantics, and completeness denominators require authoritative definition.

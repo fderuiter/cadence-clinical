@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2460` and `ADR-2470` establish tenant-scoped standards packages and pinned code-system versions, while `ADR-2252` and `ADR-2503` establish CDISC Biomedical Concepts (`ConceptRef`) and reusable `CollectionSpecification` library blocks. Two open Blueprint ambiguities remain:
+Under `PRD-SYS-001`, `ADR-2460` and `ADR-2470` establish tenant-scoped standards packages and pinned code-system versions, while `ADR-2252` and `ADR-2503` establish CDISC Biomedical Concepts (`ConceptRef`) and reusable `CollectionSpecification` library blocks. Two open Blueprint ambiguities remain:
 
 - **`BLUE-AMB-702`:** Edit, validation, and lock boundaries lack explicit gating rules for absent terminology terms, retired library definitions, and unresolved study requests, as well as historical snapshot stability after later library updates.
 - **`BLUE-AMB-719`:** Precedence between study-linked collection bindings and independently selected form inputs—and whether unmapped concepts block downstream handoff—remains undecided.

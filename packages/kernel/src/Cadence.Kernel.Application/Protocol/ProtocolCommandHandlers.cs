@@ -80,8 +80,11 @@ internal sealed class CreateProtocolDraftHandler(IProtocolConformanceGate? confo
     }
 }
 
-/// <summary>Handles <see cref="ForkProtocolVersion"/>: an amended draft numbered after every version in the study.</summary>
-internal sealed class ForkProtocolVersionHandler : ICommandHandler<ForkProtocolVersion, ProtocolVersionState>
+/// <summary>
+/// Handles <see cref="ForkProtocolVersion"/>: an amended draft numbered after every version in the study,
+/// guarded by expected-current optimistic concurrency (<c>CORE-FEAT-703</c>) and mandatory conformance (<c>CORE-FEAT-713</c>).
+/// </summary>
+internal sealed class ForkProtocolVersionHandler(IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<ForkProtocolVersion, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
         ForkProtocolVersion command, ICommandContext context, CancellationToken cancellationToken)
@@ -101,12 +104,31 @@ internal sealed class ForkProtocolVersionHandler : ICommandHandler<ForkProtocolV
         var studyId = parent.StudyId;
         await context.Work.LockAsync<Study>(studyId, cancellationToken).ConfigureAwait(false);
         var siblings = await context.Work.ReadAllAsync<ProtocolVersion>(v => v.StudyId == studyId, cancellationToken).ConfigureAwait(false);
+        var currentLatest = siblings.OrderByDescending(v => v.Number).FirstOrDefault();
+        if (command.ExpectedCurrentVersionId is { IsEmpty: false } expectedId
+            && (currentLatest is null || currentLatest.Id != expectedId))
+        {
+            return KernelErrors.ConcurrencyConflict;
+        }
+
+        var candidateContent = command.Content ?? parent.Content;
+        if (conformanceGate is not null
+            && await conformanceGate.EnforceAsync(command.TenantId, studyId, candidateContent, suppliedVerdict: null, cancellationToken).ConfigureAwait(false) is { } conformanceError)
+        {
+            return conformanceError;
+        }
+
         var number = siblings.Max(v => v.Number) + 1;
 
         var forked = ProtocolVersion.Fork(parent, command.ProtocolVersionId, number, command.Amendment);
         if (forked.Value is not { } version)
         {
             return forked.Error!;
+        }
+
+        if (command.Content is not null && version.Revise(command.Content, command.Amendment) is { } reviseError)
+        {
+            return reviseError;
         }
 
         context.Work.Add(version);
@@ -119,7 +141,7 @@ internal sealed class ForkProtocolVersionHandler : ICommandHandler<ForkProtocolV
     }
 }
 
-/// <summary>Handles <see cref="ReviseProtocolDraft"/>, gated by mandatory conformance (CORE-FEAT-713).</summary>
+/// <summary>Handles <see cref="ReviseProtocolDraft"/>, gated by expected-current concurrency and mandatory conformance (CORE-FEAT-703, CORE-FEAT-713).</summary>
 internal sealed class ReviseProtocolDraftHandler(IProtocolConformanceGate? conformanceGate = null) : ICommandHandler<ReviseProtocolDraft, ProtocolVersionState>
 {
     public async Task<CommandResult<ProtocolVersionState>> HandleAsync(
@@ -128,6 +150,17 @@ internal sealed class ReviseProtocolDraftHandler(IProtocolConformanceGate? confo
         if (await context.Work.FindAsync<ProtocolVersion>(command.ProtocolVersionId, cancellationToken).ConfigureAwait(false) is not { } version)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedCurrentVersionId is { IsEmpty: false } expectedId)
+        {
+            await context.Work.LockAsync<Study>(version.StudyId, cancellationToken).ConfigureAwait(false);
+            var siblings = await context.Work.ReadAllAsync<ProtocolVersion>(v => v.StudyId == version.StudyId, cancellationToken).ConfigureAwait(false);
+            var currentLatest = siblings.OrderByDescending(v => v.Number).FirstOrDefault();
+            if (currentLatest is null || currentLatest.Id != expectedId)
+            {
+                return KernelErrors.ConcurrencyConflict;
+            }
         }
 
         if (version.Status == ProtocolVersionStatus.Draft
@@ -1216,6 +1249,13 @@ internal sealed class ImportProtocolDraftHandler(IProtocolConformanceGate? confo
                     }
 
                     var siblings = await context.Work.ReadAllAsync<ProtocolVersion>(v => v.StudyId == studyId, cancellationToken).ConfigureAwait(false);
+                    var currentLatest = siblings.OrderByDescending(v => v.Number).FirstOrDefault();
+                    if (command.ExpectedCurrentVersionId is { IsEmpty: false } expectedId
+                        && (currentLatest is null || currentLatest.Id != expectedId))
+                    {
+                        return KernelErrors.ConcurrencyConflict;
+                    }
+
                     var number = siblings.Max(v => v.Number) + 1;
                     var forked = ProtocolVersion.Fork(parent, command.TargetVersionId, number, command.Amendment!);
                     if (forked.Value is not { } draft)
@@ -1273,7 +1313,7 @@ public static class ProtocolServiceCollectionExtensions
         services.AddTransient<ICommandHandler<ImportProtocolDraft, ProtocolVersionState>, ImportProtocolDraftHandler>();
         services.AddCommandValidator<ImportProtocolDraft, ImportProtocolDraftValidator>();
         services.TryAddSingleton<IProtocolConformanceContextProvider, DefaultProtocolConformanceContextProvider>();
-        services.TryAddSingleton<IProtocolConformanceEvaluator, DefaultProtocolConformanceEvaluator>();
+        services.TryAddSingleton<IProtocolConformanceEvaluator, ProtocolConformanceEvaluator>();
         services.TryAddSingleton<IProtocolConformanceGate, ProtocolConformanceGate>();
         return services;
     }

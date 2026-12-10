@@ -86,6 +86,7 @@ public sealed class KernelCommandPipeline(
             return fieldErrors;
         }
 
+        var canonicalizer = services.GetService<ISemanticPayloadCanonicalizer>() ?? SemanticPayloadCanonicalizer.Instance;
         var execution = new CommandExecution(
             command,
             commandType.Name,
@@ -93,7 +94,7 @@ public sealed class KernelCommandPipeline(
             KernelTimestamps.ToStoredPrecision(clock.UtcNow),
             Guid.CreateVersion7(),
             metadata ?? new CommandMetadata(Guid.CreateVersion7()),
-            ComputeRequestHash(command, commandType, metadata?.Proposal));
+            canonicalizer.ComputeDigest(command, commandType, metadata?.Proposal));
 
         await using var transaction = unitOfWorkFactory.Begin(execution);
 
@@ -183,7 +184,7 @@ public sealed class KernelCommandPipeline(
         switch (outcome)
         {
             case CommitOutcome.Committed:
-                return result;
+                return result.WithReceipt(execution.RecordedAt, execution.ActivityId);
             case CommitOutcome.WriteAuthorityFenced:
                 return KernelErrors.WriteAuthorityFenced;
             case CommitOutcome.ConcurrencyConflict:
@@ -251,19 +252,34 @@ public sealed class KernelCommandPipeline(
             return null;
         }
 
-        if (!string.Equals(prior.RequestHash, execution.RequestHash, StringComparison.Ordinal))
+        var expectedHash = prior.DigestVersion == IdempotencyDigestVersions.LegacyV0
+            ? ComputeLegacyRequestHash(execution.Command, execution.Command.GetType(), execution.Metadata.Proposal)
+            : execution.RequestHash;
+
+        if (!string.Equals(prior.RequestHash, expectedHash, StringComparison.Ordinal))
         {
             return KernelErrors.IdempotencyConflict;
         }
 
-        return CommandResult<TResult>.Replay(JsonSerializer.Deserialize<TResult>(prior.ResultJson, JsonOptions)!);
+        return CommandResult<TResult>.Replay(
+            JsonSerializer.Deserialize<TResult>(prior.ResultJson, JsonOptions)!,
+            prior.RecordedAt == default ? null : prior.RecordedAt,
+            prior.ActivityId == Guid.Empty ? null : prior.ActivityId);
     }
 
     /// <summary>
-    /// SHA-256 over the command type, its JSON payload and the proposal it executes, so the same key with a different
-    /// payload or under a different proposal is detectable.
+    /// SHA-256 over the command type, its canonical semantic JSON payload and the proposal it executes, so the same key
+    /// with a different payload or under a different proposal is detectable.
     /// </summary>
-    internal static string ComputeRequestHash(ICommand command, Type commandType, ProposalId? proposal = null)
+    internal static string ComputeRequestHash(ICommand command, Type commandType, ProposalId? proposal = null) =>
+        SemanticPayloadCanonicalizer.Instance.ComputeDigest(command, commandType, proposal);
+
+    /// <summary>
+    /// Legacy pre-migration SHA-256 over the raw <see cref="JsonOptions"/> serialization of a command and optional
+    /// proposal, used strictly to verify <see cref="IdempotencyDigestVersions.LegacyV0"/> receipts carried through the
+    /// scoped idempotency migration.
+    /// </summary>
+    internal static string ComputeLegacyRequestHash(ICommand command, Type commandType, ProposalId? proposal = null)
     {
         string serializedPayload;
         if (command is ImportProtocolDraft { RequestFingerprint: { Length: > 0 } } importDraft)
@@ -432,6 +448,7 @@ public sealed class KernelCommandPipeline(
         }
 
         if (command is RegisterStudy
+            or RegisterStudyWithInitialProtocol
             or RegisterSite
             or LinkSiteToStudy
             or DeclareEffectivity
@@ -478,6 +495,29 @@ public sealed class KernelCommandPipeline(
                     {
                         int currentStudies = await usageReader
                             .CountStudiesAsync(registerStudy.TenantId, registerStudy.StudyId, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (currentStudies >= scoping.ActiveStudyCount)
+                        {
+                            return $"The workspace subscription allows at most {scoping.ActiveStudyCount} active study(ies), and {currentStudies} already exist.";
+                        }
+                    }
+
+                    return null;
+                }
+
+            case RegisterStudyWithInitialProtocol registerWithProtocol:
+                {
+                    string trimmedPhase = registerWithProtocol.Phase?.Trim() ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(trimmedPhase)
+                        && !string.Equals(trimmedPhase, scoping.StudyPhase, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return $"Study phase '{trimmedPhase}' does not match the workspace subscription's contracted phase ('{scoping.StudyPhase}').";
+                    }
+
+                    if (usageReader is not null)
+                    {
+                        int currentStudies = await usageReader
+                            .CountStudiesAsync(registerWithProtocol.TenantId, registerWithProtocol.StudyId, cancellationToken)
                             .ConfigureAwait(false);
                         if (currentStudies >= scoping.ActiveStudyCount)
                         {
@@ -684,6 +724,7 @@ public static class KernelApplicationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IKernelCommandSender, KernelCommandPipeline>();
+        services.TryAddSingleton<ISemanticPayloadCanonicalizer>(SemanticPayloadCanonicalizer.Instance);
         services.TryAddScoped<IKernelExplanationMasker, KernelExplanationMasker>();
         services.TryAddScoped<ConsumerActor>();
         services.TryAddScoped<ModuleServiceActor>();

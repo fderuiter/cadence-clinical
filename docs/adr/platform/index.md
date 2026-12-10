@@ -13,6 +13,8 @@ Architectural Decision Record inventory for **1. Core Platform & Execution Engin
 - [ADR-PLATFORM-20261202-gxp-product-audited-write-transaction: GxP Product Audited Write Transaction](2026-12-02-gxp-product-audited-write-transaction.md) (2026-12-02)
 - [ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary: Folio eCRF Kernel Module Boundary](2026-12-04-folio-ecrf-kernel-module-boundary.md) (2026-12-04)
 - [ADR-PLATFORM-20261207-dotnet-11-platform-upgrade: .NET 11 Platform Upgrade](2026-12-07-dotnet-11-platform-upgrade.md) (2026-12-07)
+- [ADR-PLATFORM-20261209-beacon-portal-view-capabilities-and-reporting-scope: Beacon Portal Capability Views and Tier 1 Operational Reporting Boundary](2026-12-09-beacon-portal-view-capabilities-and-reporting-scope.md) (2026-12-09)
 - [ADR-PLATFORM-20261209-consent-disclosure-audit-and-subscription-activation-governance: Consent Disclosure Decision Auditing and Subscription Activation Governance](2026-12-09-consent-disclosure-audit-and-subscription-activation-governance.md) (2026-12-09)
 - [ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization: Cross-Tenant Delegation and Deferred Workload Reauthorization](2026-12-09-cross-tenant-delegation-and-deferred-workload-reauthorization.md) (2026-12-09)
+- [ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface: Canonical Folio EDC Surface and Retirement of In-Memory `/api/v1/folio/*` Core EDC Stubs](2026-12-09-folio-ecrf-canonical-edc-surface.md) (2026-12-09)
 - [ADR-PLATFORM-20261210-per-schema-typed-merkle-audit-and-multi-schema-verifier: Per-Schema Typed Merkle Audit, Advisory-Locked Chain Serialization, and Multi-Schema Durable Verification](2026-12-10-per-schema-typed-merkle-audit-and-multi-schema-verifier.md) (2026-12-10)

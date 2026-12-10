@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2472`, `ADR-2473`, and `ADR-2476` establish `ProtocolDesign` as the canonical kernel design representation with synchronous USDM v4 and ODM v1.3.2 draft import. Four related Blueprint interoperability ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-2472`, `ADR-2473`, and `ADR-2476` establish `ProtocolDesign` as the canonical kernel design representation with synchronous USDM v4 and ODM v1.3.2 draft import. Four related Blueprint interoperability ambiguities remain open:
 
 - **`BLUE-AMB-704`:** Exchange interface versions and USDM model editions vary independently without a pinned compatibility and mismatch policy.
 - **`BLUE-AMB-708`:** CDISC ODM v1.3.2 import profile boundaries and CDASH bindings lack an explicit metadata-only contract.

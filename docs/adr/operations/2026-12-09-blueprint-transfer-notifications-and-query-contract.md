@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-Three operational and API-contract ambiguities remain open for Cadence Blueprint:
+Under `PRD-SYS-001`, Three operational and API-contract ambiguities remain open for Cadence Blueprint:
 
 - **`BLUE-AMB-707`:** Operator transfer and time-bounded notice workflows lack explicit delivery, receipt, timeout, duplicate, resume, ordering, and replay guarantees.
 - **`BLUE-AMB-715`:** Release and stewardship notifications lack recipient re-authorization, draft-metadata redaction, and replay deduplication rules.

@@ -9781,6 +9781,78 @@
         }
       }
     },
+    "/api/v1/kernel/protocol-versions/{versionRef}/usdm-timeline": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Exports a protocol version\u0027s schedule as a lossless CDISC USDM 4.0 timeline JSON document (CORE-FEAT-710).",
+        "description": "Preserves epochs, encounters, activities, scheduled activity instances, and timing constraints. A version the caller may not see is refused (K-AUTH-4).",
+        "operationId": "KernelGetProtocolVersionUsdmTimeline",
+        "parameters": [
+          {
+            "name": "versionRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kernel/nodes/{nodeRef}/lineage": {
       "get": {
         "tags": [
@@ -12898,7 +12970,7 @@
         "tags": [
           "Kernel"
         ],
-        "summary": "Registers a new study in the caller\u0027s tenant with a signed reason for change (study.register) and optional one-step site link.",
+        "summary": "Registers a new study in the caller\u0027s tenant with a signed reason for change (study.register), optional atomic initial protocol revision (CORE-FEAT-701), and optional one-step site link.",
         "operationId": "KernelCreateStudy",
         "requestBody": {
           "content": {
@@ -12968,7 +13040,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060, \u0060K.Study.AlreadyLinked\u0060, \u0060K.Study.StudyCodeTaken\u0060.",
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Protocol.ConformanceContextMismatch\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060, \u0060K.Study.AlreadyLinked\u0060, \u0060K.Study.StudyCodeTaken\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -12978,7 +13050,17 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Identity.CodeRequired\u0060, \u0060K.Identity.NameRequired\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.TitleRequired\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Identity.CodeRequired\u0060, \u0060K.Identity.NameRequired\u0060, \u0060K.Protocol.ConformanceRejected\u0060, \u0060K.Protocol.ContentInvalid\u0060, \u0060K.Protocol.ContentRequired\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.TitleRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Kernel errors: \u0060K.Protocol.ConformanceIndeterminate\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -13030,6 +13112,10 @@
             "status": 409
           },
           {
+            "code": "K.Protocol.ConformanceContextMismatch",
+            "status": 409
+          },
+          {
             "code": "K.Recovery.WriteAuthorityFenced",
             "status": 409
           },
@@ -13066,12 +13152,28 @@
             "status": 422
           },
           {
+            "code": "K.Protocol.ConformanceRejected",
+            "status": 422
+          },
+          {
+            "code": "K.Protocol.ContentInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Protocol.ContentRequired",
+            "status": 422
+          },
+          {
             "code": "K.Study.CodeRequired",
             "status": 422
           },
           {
             "code": "K.Study.TitleRequired",
             "status": 422
+          },
+          {
+            "code": "K.Protocol.ConformanceIndeterminate",
+            "status": 503
           }
         ]
       }
@@ -14134,7 +14236,7 @@
         "tags": [
           "Kernel protocol governance"
         ],
-        "summary": "Forks an approved protocol version into the study\u0027s next numbered Draft protocol amendment without importing external files (protocol.amend).",
+        "summary": "Forks an approved protocol version into the study\u0027s next numbered Draft protocol amendment with optional expected-current concurrency and fail-closed conformance validation (protocol.amend, CORE-FEAT-703).",
         "operationId": "KernelForkProtocolVersion",
         "parameters": [
           {
@@ -14214,7 +14316,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Protocol.InvalidTransition\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Protocol.ConformanceContextMismatch\u0060, \u0060K.Protocol.InvalidTransition\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -14224,7 +14326,17 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Protocol.AmendmentInvalid\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Protocol.AmendmentInvalid\u0060, \u0060K.Protocol.ConformanceRejected\u0060, \u0060K.Protocol.ContentInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Kernel errors: \u0060K.Protocol.ConformanceIndeterminate\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -14264,6 +14376,10 @@
             "status": 409
           },
           {
+            "code": "K.Protocol.ConformanceContextMismatch",
+            "status": 409
+          },
+          {
             "code": "K.Protocol.InvalidTransition",
             "status": 409
           },
@@ -14290,6 +14406,18 @@
           {
             "code": "K.Protocol.AmendmentInvalid",
             "status": 422
+          },
+          {
+            "code": "K.Protocol.ConformanceRejected",
+            "status": 422
+          },
+          {
+            "code": "K.Protocol.ContentInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Protocol.ConformanceIndeterminate",
+            "status": 503
           }
         ]
       }
@@ -20114,6 +20242,103 @@
             "status": 422
           }
         ]
+      }
+    },
+    "/api/v1/kernel/validation/studies/validate": {
+      "post": {
+        "tags": [
+          "Kernel validation"
+        ],
+        "summary": "Evaluates a candidate study/protocol definition against structural, reference-integrity, and schedule conformance rules without persisting any durable state (CORE-FEAT-712).",
+        "operationId": "KernelValidateStudy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelValidateStudyRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelStudyValidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelStudyValidationResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/kernel/work-queues": {
@@ -44436,6 +44661,58 @@
           }
         }
       },
+      "Kernel_KernelConformanceContextResponse": {
+        "required": [
+          "model_release",
+          "rule_release",
+          "vocabulary_release",
+          "implementation_guide_profile",
+          "digest"
+        ],
+        "type": "object",
+        "properties": {
+          "model_release": {
+            "type": "string"
+          },
+          "rule_release": {
+            "type": "string"
+          },
+          "vocabulary_release": {
+            "type": "string"
+          },
+          "implementation_guide_profile": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelConformanceFindingResponse": {
+        "required": [
+          "rule_id",
+          "severity",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "rule_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelCorrectObservationRequest": {
         "required": [
           "enrollment_ref",
@@ -44573,6 +44850,25 @@
             ]
           },
           "initial_site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "initial_protocol_content": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "initial_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason_detail": {
             "type": [
               "null",
               "string"
@@ -45895,6 +46191,33 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "expected_current_version_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected_current_version_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "content": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason_detail": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -50484,6 +50807,67 @@
                 "$ref": "#/components/schemas/Kernel_KernelStudySiteSummaryResponse"
               }
             ]
+          },
+          "initial_version_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recorded_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "activity_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "Kernel_KernelStudyValidationResponse": {
+        "required": [
+          "status",
+          "accepted",
+          "candidate_digest",
+          "evaluated_at",
+          "context",
+          "findings"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "candidate_digest": {
+            "type": "string"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "context": {
+            "$ref": "#/components/schemas/Kernel_KernelConformanceContextResponse"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelConformanceFindingResponse"
+            }
+          },
+          "diagnostic_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -50681,6 +51065,47 @@
         "properties": {
           "tier": {
             "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelValidateStudyRequest": {
+        "required": [
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "study_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model_release": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rule_release": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vocabulary_release": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "implementation_guide_profile": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

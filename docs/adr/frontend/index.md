@@ -16,3 +16,4 @@ Architectural Decision Record inventory for **6. Frontend & Design System**. Use
 - [ADR-FRONTEND-20261201-vue-frontend-constitution: Vue Frontend Constitution](2026-12-01-vue-frontend-constitution.md) (2026-12-01)
 - [ADR-FRONTEND-20261202-restore-web-and-portal-bundle-budgets-with-a-vendor-openapi-chunk: Restore web and portal bundle budgets with a vendor-openapi chunk](2026-12-02-restore-web-and-portal-bundle-budgets-with-a-vendor-openapi-chunk.md) (2026-12-02)
 - [ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety: Atomic Workspace Scope Activation, Branch-Wide Dirty Guards, and Uncertain Write Reconciliation](2026-12-09-atomic-workspace-scope-activation-and-state-safety.md) (2026-12-09)
+- [ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract: Compile-Time-Enforced ClinicalSignatureModal and Part 11 Attestation Contract](2026-12-09-clinical-signature-modal-part11-attestation-contract.md) (2026-12-09)

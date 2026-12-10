@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2452` governs protocol version lifecycle transitions (`Draft → InReview → Approved`) and `ADR-2455` governs bitemporal kernel authority grants. Two Blueprint governance ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-2452` governs protocol version lifecycle transitions (`Draft → InReview → Approved`) and `ADR-2455` governs bitemporal kernel authority grants. Two Blueprint governance ambiguities remain open:
 
 - **`BLUE-AMB-703`:** Independent review enforcement, self-approval prohibition, delegated approval grants, and mandatory version-specific amendment rationale linkage are not explicitly decided.
 - **`BLUE-AMB-716`:** Whether Blueprint exposes a formal review queue and dedicated version difference view—and how authorization applies across both inputs of a diff—remains undecided.

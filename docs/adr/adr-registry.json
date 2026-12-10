@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 639,
-    "active": 417,
+    "total": 640,
+    "active": 418,
     "byStatus": {
-      "Accepted": 159,
+      "Accepted": 160,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 287,
+    "activeWithConcreteEnforcement": 288,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.82
+    "enforcementCoveragePercent": 68.9
   },
   "adrs": [
     {
@@ -15065,6 +15065,34 @@
       ],
       "enforcedBy": [
         "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261210-scoped-idempotency-and-semantic-payload-canonicalization",
+      "title": "Scoped Idempotency Keys, Semantic Payload Canonicalization, and Receipt Preservation",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-10-scoped-idempotency-and-semantic-payload-canonicalization.md",
+      "date": "2026-12-10",
+      "lastRevised": "2026-12-10",
+      "status": "Accepted",
+      "scope": [
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/Commands/SemanticPayloadCanonicalizerTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelStudyIdempotencyConformancePostgresTests.cs"
       ]
     },
     {

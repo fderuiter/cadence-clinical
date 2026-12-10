@@ -17,13 +17,24 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2621` established that clinical observation corrections append insert-only `ObservationRevision` rows under a stable `ObservationId` so eCRF queries, SDV assertions, coding, and lineage references never break across corrections. The `bc-09` benchmark specification (`WORK-FEAT-757`, `WORK-AMB-718`, `WORK-ADR-706`) expects Workspace and exchange consumers amending a final structured observation to observe:
+Under `PRD-SYS-001`, `ADR-2621` established that clinical observation corrections append insert-only `ObservationRevision` rows under a stable `ObservationId` so eCRF queries, SDV assertions, coding, and lineage references never break across corrections. The `bc-09` benchmark specification (`WORK-FEAT-757`, `WORK-AMB-718`, `WORK-ADR-706`) expects Workspace and exchange consumers amending a final structured observation to observe:
 
 1. An amended successor referencing its predecessor, with the predecessor marked voided carrying the correction reason when a valid value changes.
 2. No newly voided predecessor when an observation is saved unchanged.
 3. Denial with zero committed state changes when the caller lacks the required operation grant.
 
-## 2. Decision Outcome
+## 2. Decision Drivers & Constraints
+
+- Preserve `ADR-2621` stable `ObservationId` and insert-only `ObservationRevision` persistence so eCRF queries, SDV assertions, coding, and lineage references never break.
+- Fail closed before state mutation when callers lack the required operation grant.
+- Retain all predecessor revisions immutably for historical reconstruction and auditability.
+
+## 3. Options Considered
+
+1. **Replace `ObservationId` on each amendment**: Breaks existing eCRF queries, SDV assertions, and `KernelObservationPostgresTests`.
+2. **Non-destructive parity projection adapter over `ObservationRevision` (chosen)**: Preserves `ADR-2621` persistence while projecting successor/predecessor amendment semantics for Workspace and exchange consumers.
+
+## 4. Decision Outcome
 
 Ratify `WORK-ADR-706` and resolve `WORK-AMB-718` by keeping `ADR-2621`'s stable `ObservationId` and insert-only `ObservationRevision` persistence model intact, and exposing a non-destructive Workspace/exchange parity projection adapter (`ObservationParityService.AmendFinalObservationAsync`) over `Observation` revisions:
 
@@ -32,7 +43,11 @@ Ratify `WORK-ADR-706` and resolve `WORK-AMB-718` by keeping `ADR-2621`'s stable 
 - **Unauthorized caller:** Fails closed before mutating state, returning `403` (`K.Observation.Unauthorized`) with zero revisions appended.
 - **External payload retention (`WORK-AMB-718`):** All structured predecessor revisions remain immutably retained in `Observation.Revisions` under the stable `ObservationId` for historical reconstruction and controlled retention disposition.
 
-## 3. Consequences
+## 5. Consequences & Trade-offs
 
 - Zero rework to Folio eCRF, SDV, query, or `KernelObservationPostgresTests`.
 - `WORK-FEAT-757` achieves `3/3` parity assertions while preserving `K-FACT-1` and `ADR-2621`.
+
+## 6. Implementation & Verification
+
+- Verified by `tests/Cadence.UnitTests/Kernel/ObservationParityTests.cs` and `KernelObservationPostgresTests`.

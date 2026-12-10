@@ -57,6 +57,7 @@ public static partial class DeidComplianceService
         "postgresql.org", "astral.sh", "python.org", "vuejs.org", "vitepress.dev", "vitejs.dev", "playwright.dev",
         "docker.com", "opentelemetry.io", "keycloak.org", "ietf.org", "rfc-editor.org", "spdx.org", "apache.org",
         "opensource.org", "creativecommons.org", "mozilla.org", "npmjs.org", "nuget.org",
+        "aka.ms/efcore-docs-",
     ];
 
     // Public references in the byte-pinned standards export cannot carry inline allowlist comments.

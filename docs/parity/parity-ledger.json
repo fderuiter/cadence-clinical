@@ -12059,26 +12059,34 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P1",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
-    "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
+    "scorecard_link": null,
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/StudyCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Execution/StudyCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportResponses.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelProtocolImportPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelStudyRegistrationPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelStudyIdempotencyConformancePostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelStudyRegistrationPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelProtocolImportPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate",
+      "ADR-KERNEL-20261210-scoped-idempotency-and-semantic-payload-canonicalization"
+    ],
     "amb_refs": [],
-    "gap_summary": "Study registration and protocol import are separate operations. Prove initial revision, conformance and original replay receipt under one sponsor-scoped submission.",
+    "gap_summary": "Verified: RegisterStudyWithInitialProtocol atomically creates the Study and initial ProtocolVersion (v1) under fail-closed IProtocolConformanceGate, returning initial_version_ref, recorded_at, and activity_id with zero partial writes on conformance or authorization failure.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -12125,25 +12133,31 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P1",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
-    "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
+    "scorecard_link": null,
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/ProtocolCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceResponses.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Kernel/KernelStudyIdempotencyConformancePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate"
+    ],
     "amb_refs": [],
-    "gap_summary": "Forking preserves the parent. Prove stale writes are rejected under expected-current concurrency and conformance.",
+    "gap_summary": "Verified: ForkProtocolVersion, ReviseProtocolDraft, and ImportProtocolDraft enforce expected-current optimistic concurrency (409 ConcurrencyConflict on stale predecessor), fail-closed IProtocolConformanceGate (422), and caller authorization (403).",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -12157,26 +12171,36 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 5,
     "assertions_total": 5,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P1",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
-    "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
+    "scorecard_link": null,
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/ISemanticPayloadCanonicalizer.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/CommandResult.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Commands/SemanticPayloadCanonicalizer.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Commands/KernelCommandPipeline.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/CommandRecords.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Configurations/CommandRecordConfigurations.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Migrations/20261210185609_AddScopedIdempotencyRecordKey.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelProtocolImportPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelStudyRegistrationPostgresTests.cs"
+      "tests/Cadence.UnitTests/Kernel/Commands/SemanticPayloadCanonicalizerTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelStudyIdempotencyConformancePostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelCommandPipelinePostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261210-scoped-idempotency-and-semantic-payload-canonicalization"
+    ],
     "amb_refs": [],
-    "gap_summary": "Import replays keys. Qualify complete delegated scope, changed intent and original receipt time after acknowledgment loss.",
+    "gap_summary": "Verified: Scoped composite idempotency PK (TenantId, SponsorId, StudyId, DelegatedClientId, CommandType, IdempotencyKey) under forced tenant RLS, deterministic semantic payload canonicalization (NFC, decimals, omission vs explicit null, ordered sequences), original receipt preservation (RecordedAt, ActivityId), and fail-closed authorization before replay disclosure.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -12353,28 +12377,32 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P1",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
-    "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
+    "scorecard_link": null,
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelLineageEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Protocol/KernelProtocolVersionReader.cs"
+      "packages/ddf/src/UsdmJson.cs",
+      "packages/ddf/src/UsdmDesignReader.cs",
+      "packages/ddf/src/UsdmTimelineExporter.cs",
+      "packages/ddf/src/ProtocolDesignImporterService.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Protocol/IUsdmTimelineExporter.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelReadPortsPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/ProtocolElementLineagePostgresTests.cs"
+      "tests/Cadence.UnitTests/Packages/UsdmTimelineRoundTripTests.cs",
+      "tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelStudyIdempotencyConformancePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Stored SoA compilation and amendment directives have tests. Qualify the exchange round trip and unresolved relationship findings.",
+    "gap_summary": "Verified: UsdmDesignReader emits structured validation findings for unresolved epochId, encounterId, activityId, and timing anchor references with zero silent fallbacks; UsdmTimelineExporter and GET /api/v1/kernel/protocol-versions/{versionRef}/usdm-timeline preserve lossless USDM schedule relationships under INodeVisibility (K-AUTH-4).",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -12430,27 +12458,31 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P1",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
-    "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
+    "scorecard_link": null,
     "code_evidence": [
-      "packages/ddf/src/UsdmDesignImporter.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelStudyImportEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolConformanceEvaluator.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelValidationEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelValidationResponses.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelProtocolImportPostgresTests.cs",
-      "tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs"
+      "tests/Cadence.UnitTests/Kernel/Protocol/ProtocolConformanceEvaluatorTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Protocol/ProtocolConformanceGateTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelStudyIdempotencyConformancePostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate"
+    ],
     "amb_refs": ["CORE-AMB-707"],
-    "gap_summary": "Import validates structure and relationships. An equivalent pinned, standalone read-only schedule validation remains unverified.",
+    "gap_summary": "Verified: Composite ProtocolConformanceEvaluator (structural, reference-integrity, and schedule-rule evaluation pinned to ConformanceContext.ModelRelease) and strictly read-only POST /api/v1/kernel/validation/studies/validate enforce 200/422/409/503 fail-closed conformance with zero writes.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

@@ -89,14 +89,20 @@ public static class KernelProtocolGovernanceEndpoints
 
         group.MapPost("/protocol-versions/{versionRef}/fork", ForkProtocolVersionAsync)
             .WithName("KernelForkProtocolVersion")
-            .WithSummary("Forks an approved protocol version into the study's next numbered Draft protocol amendment without importing external files (protocol.amend).")
+            .WithSummary("Forks an approved protocol version into the study's next numbered Draft protocol amendment with optional expected-current concurrency and fail-closed conformance validation (protocol.amend, CORE-FEAT-703).")
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ProducesKernelErrors([
                 .. KernelErrors.CommandPipeline,
                 KernelErrors.AlreadyExists,
                 KernelErrors.NotFound,
+                KernelErrors.ConcurrencyConflict,
                 ProtocolErrors.InvalidTransition,
                 ProtocolErrors.AmendmentInvalid,
+                ProtocolErrors.ContentInvalid,
+                ProtocolErrors.ConformanceRejected,
+                ProtocolErrors.ConformanceContextMismatch,
+                ProtocolErrors.ConformanceIndeterminate,
             ]);
 
         group.MapPost("/protocol-versions/{versionRef}/submit-for-review", SubmitProtocolVersionForReviewAsync)
@@ -546,13 +552,61 @@ public static class KernelProtocolGovernanceEndpoints
             transitionPolicy);
 
         var tenant = KernelRequestTenant.Get(context);
+        ProtocolVersionId? expectedCurrentVersionId = null;
+        if (!string.IsNullOrWhiteSpace(request.ExpectedCurrentVersionRef))
+        {
+            if (!TryParseProtocolVersion(request.ExpectedCurrentVersionRef.Trim(), out var parsedExpectedId))
+            {
+                return KernelProblems.BadRequest(
+                    "Invalid NodeRef",
+                    $"'{request.ExpectedCurrentVersionRef}' is not a protocol_version NodeRef (protocol_version:<uuid>).");
+            }
+
+            expectedCurrentVersionId = parsedExpectedId;
+        }
+
+        var parentSummary = await versions.GetAsync(tenant, parentVersionId, cancellationToken).ConfigureAwait(false);
+        if (request.ExpectedCurrentVersionNumber is { } expectedNumber && parentSummary is not null)
+        {
+            var studyVersions = await versions.ListForStudyAsync(tenant, parentSummary.StudyId, cancellationToken).ConfigureAwait(false);
+            var latest = studyVersions.OrderByDescending(v => v.Number).FirstOrDefault();
+            if (latest is null || latest.Number != expectedNumber)
+            {
+                return KernelErrorEndpoints.Problem(
+                    KernelErrors.ConcurrencyConflict.WithMessage(
+                        $"Expected current protocol version number {expectedNumber}, but current version is {latest?.Number.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}."));
+            }
+
+            expectedCurrentVersionId ??= latest.Id;
+        }
+
         var newVersionId = request.ProtocolVersionId is { } given && given != Guid.Empty
             ? ProtocolVersionId.FromGuid(given)
             : ProtocolVersionId.FromGuid(DeriveGuid(tenant, $"fork-protocol-version:{parentVersionId.Value:D}", idempotencyKey));
 
+        var delegatedHeader = context.Request.Headers["X-Delegated-Client-Id"].ToString().Trim();
+        var delegatedClientId = !string.IsNullOrWhiteSpace(delegatedHeader)
+            ? delegatedHeader
+            : context.User?.FindFirst("azp")?.Value ?? context.User?.FindFirst("client_id")?.Value;
+        var metadata = new CommandMetadata(
+            CorrelationId: Guid.NewGuid(),
+            DelegatedClientId: string.IsNullOrWhiteSpace(delegatedClientId) ? null : delegatedClientId.Trim(),
+            StudyId: parentSummary?.StudyId);
+
         var result = await sender.SendAsync(
-            new ForkProtocolVersion(tenant, parentVersionId, newVersionId, amendment, idempotencyKey, reason),
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            new ForkProtocolVersion(
+                tenant,
+                parentVersionId,
+                newVersionId,
+                amendment,
+                idempotencyKey,
+                reason,
+                ExpectedCurrentVersionId: expectedCurrentVersionId,
+                Content: request.Content,
+                ReasonDetail: request.ReasonDetail,
+                HasReasonDetail: request.HasReasonDetail),
+            metadata,
+            cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             return KernelErrorEndpoints.Problem(result.Error!);

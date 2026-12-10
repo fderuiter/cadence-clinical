@@ -35,7 +35,8 @@ public sealed record ReviseProtocolDraft(
     string Content,
     ProtocolAmendment? Amendment,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<ProtocolVersionState>;
+    string ReasonForChange,
+    ProtocolVersionId? ExpectedCurrentVersionId = null) : ICommand<ProtocolVersionState>;
 
 /// <summary>Freezes a draft for review and computes its content hash, which approval attestations bind to.</summary>
 [KernelCapability("protocol.submit_for_review", VerbClass.Propose, Resource = nameof(SubmitProtocolVersionForReview.ProtocolVersionId))]
@@ -97,7 +98,11 @@ public sealed record ForkProtocolVersion(
     ProtocolVersionId ProtocolVersionId,
     ProtocolAmendment Amendment,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<ProtocolVersionState>;
+    string ReasonForChange,
+    ProtocolVersionId? ExpectedCurrentVersionId = null,
+    string? Content = null,
+    string? ReasonDetail = null,
+    bool HasReasonDetail = false) : ICommand<ProtocolVersionState>;
 
 /// <summary>Mutation mode executed by <see cref="ImportProtocolDraft"/>.</summary>
 public enum ProtocolDraftImportMode
@@ -157,7 +162,8 @@ public sealed record ImportProtocolDraft(
     IReadOnlyList<StagedProtocolConcept> StagedConcepts,
     string IdempotencyKey,
     string ReasonForChange,
-    string? RequestFingerprint = null) : ICommand<ProtocolVersionState>;
+    string? RequestFingerprint = null,
+    ProtocolVersionId? ExpectedCurrentVersionId = null) : ICommand<ProtocolVersionState>;
 
 /// <summary>A protocol version's identity and lifecycle position after a command.</summary>
 /// <remarks>

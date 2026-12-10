@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2254`, `ADR-2461`, and `ADR-2462` establish Core's unified versioned rule language and immutable `ValidationRun` findings, and `ADR-2501` enforces DDF form accessibility checks. However, `BLUE-AMB-709` notes that template validation is visible while CDISC CORE engine invocation and versioned rule provenance for Blueprint conformance claims remain unconfirmed.
+Under `PRD-SYS-001`, `ADR-2254`, `ADR-2461`, and `ADR-2462` establish Core's unified versioned rule language and immutable `ValidationRun` findings, and `ADR-2501` enforces DDF form accessibility checks. However, `BLUE-AMB-709` notes that template validation is visible while CDISC CORE engine invocation and versioned rule provenance for Blueprint conformance claims remain unconfirmed.
 
 ## 2. Decision Drivers & Constraints
 

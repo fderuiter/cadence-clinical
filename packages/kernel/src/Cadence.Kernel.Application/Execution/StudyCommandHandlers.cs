@@ -7,6 +7,7 @@ using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Events;
 using Cadence.Kernel.Modules;
+using Cadence.Kernel.Protocol;
 using Cadence.Kernel.References;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -52,6 +53,80 @@ internal sealed class RegisterStudyHandler : ICommandHandler<RegisterStudy, Stud
             command.StudyId, command.TenantId, command.SponsorId, code, command.Title, command.Phase, context.Actor.Id, command.ReasonForChange));
         context.Work.Raise(new StudyRegistered(command.TenantId, command.StudyId, command.SponsorId, code, command.Title, command.Phase));
         return CommandResult<StudyId>.Success(command.StudyId);
+    }
+}
+
+/// <summary>
+/// Handles <see cref="RegisterStudyWithInitialProtocol"/>: enforces mandatory fail-closed conformance validation and
+/// atomically persists the <see cref="Study"/> together with its initial <see cref="ProtocolVersion"/> (v1) in one
+/// kernel command transaction (<c>CORE-FEAT-701</c>).
+/// </summary>
+internal sealed class RegisterStudyWithInitialProtocolHandler(IProtocolConformanceGate? conformanceGate = null)
+    : ICommandHandler<RegisterStudyWithInitialProtocol, RegisteredStudyWithProtocol>
+{
+    public async Task<CommandResult<RegisteredStudyWithProtocol>> HandleAsync(
+        RegisterStudyWithInitialProtocol command,
+        ICommandContext context,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(command.Code))
+        {
+            return StudyErrors.CodeRequired;
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Title))
+        {
+            return StudyErrors.TitleRequired;
+        }
+
+        if (string.IsNullOrWhiteSpace(command.InitialProtocolContent))
+        {
+            return ProtocolErrors.ContentRequired;
+        }
+
+        if (conformanceGate is not null
+            && await conformanceGate.EnforceAsync(
+                command.TenantId,
+                command.StudyId,
+                command.InitialProtocolContent,
+                command.SuppliedVerdict,
+                cancellationToken).ConfigureAwait(false) is { } conformanceError)
+        {
+            return conformanceError;
+        }
+
+        if (await context.Work.ExistsAsync<Study>(command.StudyId, cancellationToken).ConfigureAwait(false)
+            || await context.Work.ExistsAsync<ProtocolVersion>(command.InitialVersionId, cancellationToken).ConfigureAwait(false))
+        {
+            return KernelErrors.AlreadyExists;
+        }
+
+        if (!await context.Work.ExistsAsync<Organization>(command.SponsorId, cancellationToken).ConfigureAwait(false))
+        {
+            return StudyErrors.SponsorUnknown;
+        }
+
+        await context.Work.LockAsync<Tenant>(command.TenantId, cancellationToken).ConfigureAwait(false);
+        string code = command.Code;
+        if ((await context.Work.ReadAllAsync<Study>(s => s.StudyCode == code, cancellationToken).ConfigureAwait(false)).Count > 0)
+        {
+            return StudyErrors.StudyCodeTaken;
+        }
+
+        var createdVersion = ProtocolVersion.CreateFirst(command.InitialVersionId, command.TenantId, command.StudyId, command.InitialProtocolContent);
+        if (createdVersion.Value is not { } version)
+        {
+            return createdVersion.Error!;
+        }
+
+        context.Work.Add(new Study(
+            command.StudyId, command.TenantId, command.SponsorId, code, command.Title, command.Phase, context.Actor.Id, command.ReasonForChange));
+        context.Work.Add(version);
+        context.Work.Raise(new StudyRegistered(command.TenantId, command.StudyId, command.SponsorId, code, command.Title, command.Phase));
+        context.Work.Raise(new ProtocolVersionDrafted(version.TenantId, version.StudyId, version.Id, version.Number, null, null));
+
+        return CommandResult<RegisteredStudyWithProtocol>.Success(
+            new RegisteredStudyWithProtocol(command.StudyId, version.Id, version.Number, version.Status));
     }
 }
 
@@ -160,6 +235,7 @@ internal static class StudyCommandRegistration
     public static IServiceCollection AddKernelStudyHandlers(this IServiceCollection services)
     {
         services.AddTransient<ICommandHandler<RegisterStudy, StudyId>, RegisterStudyHandler>();
+        services.AddTransient<ICommandHandler<RegisterStudyWithInitialProtocol, RegisteredStudyWithProtocol>, RegisterStudyWithInitialProtocolHandler>();
         services.AddTransient<ICommandHandler<RegisterSite, SiteId>, RegisterSiteHandler>();
         services.AddTransient<ICommandHandler<LinkSiteToStudy, StudySiteId>, LinkSiteToStudyHandler>();
         return services;

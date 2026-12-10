@@ -9,6 +9,7 @@ using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Explanations;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
@@ -105,6 +106,92 @@ public sealed class KernelAuthorizationTests
             .Should().Be(SimulationCapabilities.Run);
         KernelCommandCatalog.Kernel.Capabilities.Should().Contain(SimulationCapabilities.Run);
         KernelCommandCatalog.Kernel.Entries.Should().NotContain(e => e.Capability.Token == SimulationCapabilities.Run.Token);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="RegisterStudyWithInitialProtocol"/> declares a unique non-catalogue capability token
+    /// while honoring existing <c>study.register</c> authorization semantics on both direct grants and delegated grants
+    /// (and denying revoked or missing grants).
+    /// </summary>
+    [Fact(DisplayName = "RegisterStudyWithInitialProtocol_HonorsExistingStudyRegisterSemantics_OnDirectAndDelegatedCalls")]
+    [KernelRule("K-AUTH-1")]
+    [KernelRule("K-AUTH-7")]
+    public async Task RegisterStudyWithInitialProtocolHonorsExistingStudyRegisterSemanticsOnDirectAndDelegatedCalls()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = FakeClock.DefaultStart;
+        var clock = new FakeClock(now);
+        var directActor = Actor.Person("direct-registrar@example.com");
+        var delegatedActor = Actor.Person("delegated-registrar@example.com");
+        var unauthorizedActor = Actor.Person("viewer@example.com");
+        var store = new InMemoryGrantStore();
+
+        var directGrant = Grant.Issue(
+            GrantId.New(),
+            Tenant,
+            directActor,
+            capability: "study.register",
+            roleId: null,
+            scope: AuthorityScope.Tenant(),
+            validFrom: now.AddHours(-1),
+            validTo: now.AddHours(8),
+            withGrantOption: true,
+            parentGrantId: null,
+            issuedBy: directActor,
+            recordedAt: now.AddHours(-1)).Value!;
+        var delegatedGrant = Grant.Issue(
+            GrantId.New(),
+            Tenant,
+            delegatedActor,
+            capability: "study.register",
+            roleId: null,
+            scope: AuthorityScope.Tenant(),
+            validFrom: now.AddHours(-1),
+            validTo: now.AddHours(4),
+            withGrantOption: false,
+            parentGrantId: directGrant.Id,
+            issuedBy: directActor,
+            recordedAt: now.AddHours(-1)).Value!;
+        store.Add(directGrant);
+        store.Add(delegatedGrant);
+
+        var evaluator = new AuthorityEvaluator(store, new KernelAuthorityOptions(new HashSet<string>()));
+        var currentActor = new SettableActor { Actor = directActor };
+        var auth = new KernelAuthorization(evaluator, currentActor, KernelCommandCatalog.Kernel, clock, new CapturingLogger(), store);
+        var command = new RegisterStudyWithInitialProtocol(
+            Tenant,
+            StudyId.New(),
+            OrganizationId.New(),
+            ProtocolVersionId.New(),
+            "STUDY-AUTH-1",
+            "Auth Semantics Study",
+            "Phase 2",
+            "{}",
+            "idem-auth-1",
+            Reason);
+
+        // Catalog one-token invariant: unique non-catalogue token.
+        var entry = KernelCommandCatalog.Kernel.Find(typeof(RegisterStudyWithInitialProtocol));
+        entry.Should().NotBeNull();
+        entry!.Capability.Token.Should().Be("study.register_with_protocol");
+        entry.InCatalogue.Should().BeFalse();
+
+        // Direct grant for study.register permits atomic study registration.
+        var directDecision = await auth.AuthorizeAsync(directActor, command, ct);
+        directDecision.Permitted.Should().BeTrue();
+
+        // Delegated grant for study.register permits atomic study registration.
+        var delegatedDecision = await auth.AuthorizeAsync(delegatedActor, command, ct);
+        delegatedDecision.Permitted.Should().BeTrue();
+
+        // Caller without study.register is denied.
+        var deniedDecision = await auth.AuthorizeAsync(unauthorizedActor, command, ct);
+        deniedDecision.Permitted.Should().BeFalse();
+
+        // Revoking the parent grant immediately revokes the delegated caller as well.
+        directGrant.Revoke(now, now);
+        (await auth.AuthorizeAsync(directActor, command, ct)).Permitted.Should().BeFalse();
+        (await auth.AuthorizeAsync(delegatedActor, command, ct)).Permitted.Should().BeFalse();
     }
 
     /// <summary>
@@ -353,5 +440,37 @@ public sealed class KernelAuthorizationTests
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
             Entries.Add((logLevel, eventId, formatter(state, exception)));
+    }
+
+    private sealed class InMemoryGrantStore : IAuthorityStore
+    {
+        private readonly Dictionary<GrantId, Grant> _grants = [];
+
+        public void Add(Grant grant) => _grants[grant.Id] = grant;
+
+        public Task<IReadOnlyList<Grant>> GrantsHeldAsync(TenantId tenant, Actor actor, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Grant>>([.. _grants.Values.Where(g => g.TenantId == tenant && g.Grantee == actor)]);
+
+        public Task<Grant?> FindGrantAsync(TenantId tenant, GrantId grant, CancellationToken cancellationToken) =>
+            Task.FromResult(_grants.TryGetValue(grant, out var found) && found.TenantId == tenant ? found : null);
+
+        public Task<IReadOnlyList<Role>> RolesAsync(TenantId tenant, IReadOnlyCollection<RoleId> roles, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Role>>([]);
+
+        public Task<ScopePath> PathOfAsync(TenantId tenant, NodeRef resource, CancellationToken cancellationToken) =>
+            Task.FromResult(ScopePath.TenantWide);
+
+        public Task<IReadOnlyList<ScopePath>> StudySitePathsAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ScopePath>>([]);
+
+        public Task<IReadOnlyList<QualificationRequirement>> QualificationRequirementsAsync(TenantId tenant, string capability, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<QualificationRequirement>>([]);
+
+        public Task<IReadOnlyList<Qualification>> QualificationsHeldAsync(TenantId tenant, Actor actor, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Qualification>>([]);
+
+        public Task<IReadOnlyDictionary<NodeRef, EvidenceNodeClassification>> InspectEvidenceNodesAsync(
+            TenantId tenant, IReadOnlyCollection<NodeRef> nodes, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<NodeRef, EvidenceNodeClassification>>(new Dictionary<NodeRef, EvidenceNodeClassification>());
     }
 }

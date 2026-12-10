@@ -15,6 +15,7 @@ using Cadence.Kernel.Modules;
 using Cadence.Kernel.Navigation;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
+using Cadence.Kernel.Protocol.Import;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Search;
 using Cadence.Kernel.Time;
@@ -155,6 +156,16 @@ public static class KernelReadEndpoints
             .WithName("KernelGetScheduleOfActivities")
             .WithSummary("A protocol version's Schedule of Activities, compiled from its design.")
             .WithDescription("Planned activities as columns grouped by epoch, collection specifications as rows (ADR-2475). A version the caller may not see is refused.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        reads.MapGet("/protocol-versions/{versionRef}/usdm-timeline", GetUsdmTimelineAsync)
+            .WithName("KernelGetProtocolVersionUsdmTimeline")
+            .WithSummary("Exports a protocol version's schedule as a lossless CDISC USDM 4.0 timeline JSON document (CORE-FEAT-710).")
+            .WithDescription("Preserves epochs, encounters, activities, scheduled activity instances, and timing constraints. A version the caller may not see is refused (K-AUTH-4).")
+            .Produces<string>(StatusCodes.Status200OK, "application/json")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -955,6 +966,58 @@ public static class KernelReadEndpoints
             .ConfigureAwait(false);
 
         return TypedResults.Ok(KernelScheduleOfActivitiesResponse.From(version, matrix, governedElements, formSnapshots));
+    }
+
+    internal static async Task<Results<ContentHttpResult, ProblemHttpResult>> GetUsdmTimelineAsync(
+        string versionRef,
+        HttpContext context,
+        IProtocolVersionReader reader,
+        INodeVisibility visibility,
+        ICurrentActor actor,
+        CancellationToken cancellationToken)
+    {
+        if (!NodeRef.TryParse(versionRef, out var node))
+        {
+            return KernelProblems.InvalidNodeRef(versionRef);
+        }
+
+        if (node.Kind != NodeKinds.ProtocolVersion)
+        {
+            return KernelProblems.WrongKind(node, NodeKinds.ProtocolVersion);
+        }
+
+        var tenant = KernelRequestTenant.Get(context);
+        var id = ProtocolVersionId.FromGuid(node.Id);
+        if (await reader.GetAsync(tenant, id, cancellationToken).ConfigureAwait(false) is not { } version)
+        {
+            return KernelProblems.NotFound(node);
+        }
+
+        var versionNode = NodeRef.For(version.Id);
+        var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [versionNode], cancellationToken).ConfigureAwait(false);
+        if (masks.For(versionNode) is { } mask)
+        {
+            return KernelProblems.NotVisible($"You can't see this protocol version ({mask}), so its USDM timeline is not shown.");
+        }
+
+        var design = await reader.GetDesignAsync(tenant, id, cancellationToken).ConfigureAwait(false);
+        if (design is null)
+        {
+            return KernelProblems.BadRequest("Not a typed design", $"{node} holds content that is not a typed protocol design, so it cannot be exported as a USDM timeline.");
+        }
+
+        var exporter = context.RequestServices.GetService<IUsdmTimelineExporter>()
+            ?? context.RequestServices.GetService<IProtocolDesignImporter>() as IUsdmTimelineExporter;
+        if (exporter is null)
+        {
+            return TypedResults.Problem(
+                title: "USDM timeline exporter unavailable",
+                detail: "No USDM timeline exporter service is registered in this host.",
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var json = exporter.ExportTimelineJson(design, studyId: NodeRef.For(version.StudyId).ToString());
+        return TypedResults.Content(json, "application/json; charset=utf-8");
     }
 
     /// <summary>

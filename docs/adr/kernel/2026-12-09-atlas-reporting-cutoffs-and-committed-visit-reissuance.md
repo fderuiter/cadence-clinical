@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2246` and `ADR-2453` establish bi-temporal PostgreSQL intervals and enrollment lifecycle history, while `ADR-2487` and `ADR-2507` define `ExpectedSchedule` as a pure function of `(ProtocolVersion, anchorEvents, asOf)`. Two open Atlas operational ambiguities (and master decision `ATLA-ADR-702`) remain:
+Under `PRD-SYS-001`, `ADR-2246` and `ADR-2453` establish bi-temporal PostgreSQL intervals and enrollment lifecycle history, while `ADR-2487` and `ADR-2507` define `ExpectedSchedule` as a pure function of `(ProtocolVersion, anchorEvents, asOf)`. Two open Atlas operational ambiguities (and master decision `ATLA-ADR-702`) remain:
 
 - **`ATLA-AMB-702`:** Recruitment/enrollment reports must define whether counts reflect distinct current-status participants or qualifying milestone series, how corrections replay across cutoffs, and how report pickup enforces revoked access.
 - **`ATLA-AMB-704` (`ATLA-ADR-702`):** Visit scheduling anchor precedence, collision warning vs. blocking, concurrent save handling, DST evaluation, and whether committed/distributed appointments are silently recalculated or explicitly reissued after an anchor shift remain undecided.

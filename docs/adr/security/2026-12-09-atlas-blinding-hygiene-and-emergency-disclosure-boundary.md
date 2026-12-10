@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2548` and `ADR-2644` enforce PostgreSQL forced RLS and study/site isolation across Atlas, while `ADR-2471` and `ADR-2590` govern masked lineage reads and visible-only counts. However, `ATLA-AMB-703` leaves Atlas-specific emergency disclosure authority, controlled reason vocabulary, revocation behavior, oversight visibility, and protection against accidental blinding leakage in monitoring journals and routine projections unresolved.
+Under `PRD-SYS-001`, `ADR-2548` and `ADR-2644` enforce PostgreSQL forced RLS and study/site isolation across Atlas, while `ADR-2471` and `ADR-2590` govern masked lineage reads and visible-only counts. However, `ATLA-AMB-703` leaves Atlas-specific emergency disclosure authority, controlled reason vocabulary, revocation behavior, oversight visibility, and protection against accidental blinding leakage in monitoring journals and routine projections unresolved.
 
 ## 2. Decision Drivers & Constraints
 

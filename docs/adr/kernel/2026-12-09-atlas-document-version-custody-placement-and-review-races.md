@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2454` establishes immutable, SHA-256 hash-addressed evidence artifacts and `ADR-2289` defines the eTMF QC review state machine. Three closely coupled document custody and review ambiguities remain open in Atlas:
+Under `PRD-SYS-001`, `ADR-2454` establishes immutable, SHA-256 hash-addressed evidence artifacts and `ADR-2289` defines the eTMF QC review state machine. Three closely coupled document custody and review ambiguities remain open in Atlas:
 
 - **`ATLA-AMB-709`:** Mutable draft saves versus immutable retained byte versions, empty-current placeholder retrieval, metadata continuity, and concurrent check-in handling.
 - **`ATLA-AMB-710`:** Destination grant inheritance for copies, and authorization parity across direct reads, search, counts, and derivative artifacts immediately after move, copy, or restore.

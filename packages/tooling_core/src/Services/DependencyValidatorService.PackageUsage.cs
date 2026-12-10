@@ -34,6 +34,11 @@ public static partial class DependencyValidatorService
             "Microsoft.Extensions.AI",
             "Microsoft.Extensions.AI.OpenAI",
         ],
+        ["Microsoft.Bcl.Cryptography"] =
+        [
+            "Microsoft.IdentityModel.Tokens",
+            "System.Security.Cryptography.Pkcs",
+        ],
     };
 
     private static readonly HashSet<string> OpenApiAndMinimalApiTokens = new(StringComparer.Ordinal)

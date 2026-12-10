@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2657`, `ADR-2538`, and `ADR-2389` establish shared participant portal primitives, unbacked-action guards, and encrypted offline storage, while `ADR-2548` and `ADR-2590` enforce RLS and visible-only counts. Two Beacon product-boundary ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-2657`, `ADR-2538`, and `ADR-2389` establish shared participant portal primitives, unbacked-action guards, and encrypted offline storage, while `ADR-2548` and `ADR-2590` enforce RLS and visible-only counts. Two Beacon product-boundary ambiguities remain open:
 
 - **`BEAC-AMB-708`:** Configurable participant navigation, task, and device views require explicit behavior across enabled, disabled, and temporarily unavailable states, including callback authority and recovery.
 - **`BEAC-AMB-711`:** Operational reporting covers scoped roster, consent history, participant progress, and restricted answer retrieval, whereas population-level reporting, aggregation disclosure controls, governed bulk export, and analytics lack an approved Tier 1 capability boundary.

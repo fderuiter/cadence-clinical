@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2472` and `ADR-2473` place canonical USDM v4 protocol definitions in Core/Blueprint, while `ADR-116` governs durable ePRO offline reconciliation. Two Beacon interoperability ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-2472` and `ADR-2473` place canonical USDM v4 protocol definitions in Core/Blueprint, while `ADR-116` governs durable ePRO offline reconciliation. Two Beacon interoperability ambiguities remain open:
 
 - **`BEAC-AMB-706`:** Downstream FHIR R4 mapping lacks an approved profile, pinned version, terminology binding, and validated round-trip contract; USDM design ownership and CDISC exchange boundaries for Beacon are unstated.
 - **`BEAC-AMB-716`:** Responsibility split between Core's shared USDM/FHIR spine and Beacon's binding of released protocol/instrument revisions, typed answers, scope, and distinct server receipt statuses.

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Execution;
@@ -16,6 +17,9 @@ namespace Cadence.Kernel.Api;
 /// <param name="ImpactedElements">Protocol schedule or eligibility element identifiers impacted by the amendment.</param>
 /// <param name="TransitionPolicy">Participant transition policy (<c>NewParticipantsOnly</c>, <c>RequiresReconsent</c>, <c>Automatic</c>, or <c>ByCohort</c>; defaults to <c>RequiresReconsent</c>).</param>
 /// <param name="ProtocolVersionId">Optional caller-assigned protocol-version UUID; derived deterministically when omitted.</param>
+/// <param name="ExpectedCurrentVersionRef">Optional expected current protocol-version <c>NodeRef</c> for optimistic concurrency (<c>CORE-FEAT-703</c>).</param>
+/// <param name="ExpectedCurrentVersionNumber">Optional expected current protocol-version number for optimistic concurrency (<c>CORE-FEAT-703</c>).</param>
+/// <param name="Content">Optional amended protocol design JSON validated fail-closed before committing the forked revision (<c>CORE-FEAT-703</c>).</param>
 public sealed record KernelForkProtocolVersionRequest(
     string? Intent,
     string? Rationale,
@@ -23,7 +27,28 @@ public sealed record KernelForkProtocolVersionRequest(
     string? SummaryOfChanges = null,
     IReadOnlyList<string>? ImpactedElements = null,
     string? TransitionPolicy = null,
-    Guid? ProtocolVersionId = null);
+    Guid? ProtocolVersionId = null,
+    string? ExpectedCurrentVersionRef = null,
+    int? ExpectedCurrentVersionNumber = null,
+    string? Content = null)
+{
+    private string? _reasonDetail;
+
+    /// <summary>Optional authored detail supplementing the change reason; explicit <c>null</c> is distinct from omission (<c>CORE-FEAT-704</c>).</summary>
+    public string? ReasonDetail
+    {
+        get => _reasonDetail;
+        init
+        {
+            _reasonDetail = value;
+            HasReasonDetail = true;
+        }
+    }
+
+    /// <summary>True when <see cref="ReasonDetail"/> was explicitly supplied in the JSON payload (including explicit <c>null</c>).</summary>
+    [JsonIgnore]
+    public bool HasReasonDetail { get; init; }
+}
 
 /// <summary>Request body for <c>POST /api/v1/kernel/protocol-versions/{versionRef}/approve</c>.</summary>
 /// <param name="Meaning">Attestation meaning (defaults to <c>Approved</c>).</param>

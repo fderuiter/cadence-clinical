@@ -125,7 +125,7 @@ internal static class KernelLineageEndpoints
         var report = await lineage.DependentsAsync(
             KernelRequestTenant.Get(context), reader, new DependentsQuery(node, steps, kinds, validAt, knownAt), cancellationToken)
             .ConfigureAwait(false);
-        if (authorizedOnly == true)
+        if (authorizedOnly is true)
         {
             var authorizedGroups = new List<DependentGroup>(report.Groups.Count);
             var authorizedTotal = 0;

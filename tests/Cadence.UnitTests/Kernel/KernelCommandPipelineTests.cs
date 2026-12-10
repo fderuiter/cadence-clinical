@@ -88,8 +88,10 @@ public sealed partial class KernelCommandPipelineTests
     }
 
     /// <summary>
-    /// Validates that the request hash is stable for equal payloads and changes with any field, which is what lets
-    /// K-TX-3 tell a replay from a conflicting reuse of a key.
+    /// Validates that the canonical request hash is stable for equal payloads, invariant to transport-only
+    /// <see cref="ICommand.IdempotencyKey"/>, and sensitive to business fields and proposal execution context
+    /// (<c>K-TX-3</c>, <c>CORE-FEAT-704</c>). Also verifies that <see cref="KernelCommandPipeline.ComputeLegacyRequestHash"/>
+    /// remains deterministic for pre-migration <see cref="IdempotencyDigestVersions.LegacyV0"/> receipts.
     /// </summary>
     [Fact(DisplayName = "RequestHash_IsStable_AndCoversEveryField")]
     [KernelRule("K-TX-3")]
@@ -101,8 +103,22 @@ public sealed partial class KernelCommandPipelineTests
 
         hash.Should().MatchRegex("^[0-9a-f]{64}$");
         KernelCommandPipeline.ComputeRequestHash(command with { }, typeof(ProvisionTenant)).Should().Be(hash);
+        // Transport-only idempotency key is excluded from the canonical semantic digest (ADR-KERNEL-20261210).
+        KernelCommandPipeline.ComputeRequestHash(command with { IdempotencyKey = "key-2" }, typeof(ProvisionTenant)).Should().Be(hash);
+        // Business fields and proposal context must alter the digest.
         KernelCommandPipeline.ComputeRequestHash(command with { Name = "Other" }, typeof(ProvisionTenant)).Should().NotBe(hash);
-        KernelCommandPipeline.ComputeRequestHash(command with { IdempotencyKey = "key-2" }, typeof(ProvisionTenant)).Should().NotBe(hash);
+        KernelCommandPipeline.ComputeRequestHash(command with { Code = "OTHER" }, typeof(ProvisionTenant)).Should().NotBe(hash);
+        KernelCommandPipeline.ComputeRequestHash(command with { ReasonForChange = "Different reason for change" }, typeof(ProvisionTenant)).Should().NotBe(hash);
+        KernelCommandPipeline.ComputeRequestHash(command with { TenantId = TenantId.New() }, typeof(ProvisionTenant)).Should().NotBe(hash);
+        KernelCommandPipeline.ComputeRequestHash(command, typeof(ProvisionTenant), ProposalId.New()).Should().NotBe(hash);
+
+        // Pre-migration legacy hash remains deterministic and sensitive to legacy fields and proposal context.
+        var legacyHash = KernelCommandPipeline.ComputeLegacyRequestHash(command, typeof(ProvisionTenant));
+        legacyHash.Should().MatchRegex("^[0-9a-f]{64}$");
+        KernelCommandPipeline.ComputeLegacyRequestHash(command with { }, typeof(ProvisionTenant)).Should().Be(legacyHash);
+        KernelCommandPipeline.ComputeLegacyRequestHash(command with { Name = "Other" }, typeof(ProvisionTenant)).Should().NotBe(legacyHash);
+        KernelCommandPipeline.ComputeLegacyRequestHash(command with { IdempotencyKey = "key-2" }, typeof(ProvisionTenant)).Should().NotBe(legacyHash);
+        KernelCommandPipeline.ComputeLegacyRequestHash(command, typeof(ProvisionTenant), ProposalId.New()).Should().NotBe(legacyHash);
     }
 
     /// <summary>

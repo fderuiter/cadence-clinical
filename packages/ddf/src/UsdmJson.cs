@@ -91,11 +91,19 @@ internal sealed class UsdmSchedule
     private readonly Dictionary<string, int> _days = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonElement> _windows = new(StringComparer.Ordinal);
     private readonly List<UsdmImportNote> _notes;
+    private readonly IReadOnlySet<string>? _knownInstanceIds;
+    private readonly List<string>? _problems;
 
-    public UsdmSchedule(JsonElement timeline, List<UsdmImportNote> notes)
+    public UsdmSchedule(
+        JsonElement timeline,
+        List<UsdmImportNote> notes,
+        IReadOnlySet<string>? knownInstanceIds = null,
+        List<string>? problems = null)
     {
         _notes = notes;
-        var relative = new List<(string From, string To, int Offset)>();
+        _knownInstanceIds = knownInstanceIds;
+        _problems = problems;
+        var relative = new List<(string Id, string From, string To, int Offset)>();
         foreach (var timing in Usdm.Arr(timeline, "timings"))
         {
             Read(timing, relative);
@@ -120,13 +128,25 @@ internal sealed class UsdmSchedule
         return new ActivityTiming(day, Window(timing, "windowLower"), Window(timing, "windowUpper"));
     }
 
-    private void Read(JsonElement timing, List<(string From, string To, int Offset)> relative)
+    private void Read(JsonElement timing, List<(string Id, string From, string To, int Offset)> relative)
     {
         var id = Usdm.Id(timing);
         var type = (Usdm.Decode(timing, "type") ?? string.Empty).ToUpperInvariant();
         var from = Usdm.Str(timing, "relativeFromScheduledInstanceId");
         var to = Usdm.Str(timing, "relativeToScheduledInstanceId");
         var value = Usdm.Str(timing, "value");
+        if (from is not null && _knownInstanceIds is not null && !_knownInstanceIds.Contains(from))
+        {
+            _problems?.Add($"Timing '{id}' references unknown relativeFromScheduledInstanceId '{from}'.");
+            return;
+        }
+
+        if (to is not null && _knownInstanceIds is not null && !_knownInstanceIds.Contains(to))
+        {
+            _problems?.Add($"Timing '{id}' references unknown relativeToScheduledInstanceId '{to}'.");
+            return;
+        }
+
         if (from is null || Duration(id, value) is not { } duration)
         {
             _notes.Add(new UsdmImportNote(id, $"value '{value}' or its instance cannot be read; the timing is not carried."));
@@ -140,7 +160,13 @@ internal sealed class UsdmSchedule
         }
         else if ((type == "BEFORE" || type == "AFTER") && to is not null)
         {
-            relative.Add((from, to, type == "AFTER" ? duration.Days : -duration.Days));
+            if (_knownInstanceIds is not null && !_knownInstanceIds.Contains(to))
+            {
+                _problems?.Add($"Timing '{id}' references unknown relativeToScheduledInstanceId '{to}'.");
+                return;
+            }
+
+            relative.Add((id, from, to, type == "AFTER" ? duration.Days : -duration.Days));
             _windows[from] = timing;
         }
         else
@@ -149,13 +175,13 @@ internal sealed class UsdmSchedule
         }
     }
 
-    private void Resolve(List<(string From, string To, int Offset)> relative)
+    private void Resolve(List<(string Id, string From, string To, int Offset)> relative)
     {
         var progress = true;
         while (progress)
         {
             progress = false;
-            foreach (var (from, to, offset) in relative)
+            foreach (var (_, from, to, offset) in relative)
             {
                 if (!_days.ContainsKey(from) && _days.TryGetValue(to, out var anchor))
                 {
@@ -167,6 +193,14 @@ internal sealed class UsdmSchedule
                     _days[to] = Shift(known, -offset);
                     progress = true;
                 }
+            }
+        }
+
+        foreach (var (id, from, to, _) in relative)
+        {
+            if (!_days.ContainsKey(from) || !_days.ContainsKey(to))
+            {
+                _problems?.Add($"Timing '{id}' between '{from}' and '{to}' cannot be resolved to any fixed reference anchor.");
             }
         }
     }

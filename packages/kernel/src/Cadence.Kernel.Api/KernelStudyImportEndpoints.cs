@@ -106,12 +106,13 @@ public static class KernelStudyImportEndpoints
 
         group.MapPost("/studies", CreateStudyAsync)
             .WithName("KernelCreateStudy")
-            .WithSummary("Registers a new study in the caller's tenant with a signed reason for change (study.register) and optional one-step site link.")
+            .WithSummary("Registers a new study in the caller's tenant with a signed reason for change (study.register), optional atomic initial protocol revision (CORE-FEAT-701), and optional one-step site link.")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ProducesKernelErrors(
             [
                 .. KernelErrors.CommandPipeline,
@@ -126,6 +127,11 @@ public static class KernelStudyImportEndpoints
                 StudyErrors.StudyUnknown,
                 StudyErrors.SiteUnknown,
                 StudyErrors.AlreadyLinked,
+                ProtocolErrors.ContentRequired,
+                ProtocolErrors.ContentInvalid,
+                ProtocolErrors.ConformanceRejected,
+                ProtocolErrors.ConformanceContextMismatch,
+                ProtocolErrors.ConformanceIndeterminate,
             ]);
 
         group.MapGet("/studies/{studyRef}/sites", ListStudySitesAsync)
@@ -757,9 +763,17 @@ public static class KernelStudyImportEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
+        var hasInitialProtocol = request.InitialProtocolContent is not null;
         if (catalog.Find(typeof(RegisterStudy)) is { } registerEntry)
         {
             var canRegister = await probe.CanIAsync(tenant, registerEntry.Capability, NodeRef.For(tenant), cancellationToken).ConfigureAwait(false);
+            if (!canRegister.Permitted
+                && hasInitialProtocol
+                && catalog.Find(typeof(RegisterStudyWithInitialProtocol)) is { } atomicEntry)
+            {
+                canRegister = await probe.CanIAsync(tenant, atomicEntry.Capability, NodeRef.For(tenant), cancellationToken).ConfigureAwait(false);
+            }
+
             if (!canRegister.Permitted)
             {
                 return KernelErrorEndpoints.Problem(KernelErrors.AuthorizationDenied);
@@ -784,12 +798,63 @@ public static class KernelStudyImportEndpoints
 
         var sponsor = sponsorResult.Organization!;
         var derivedStudyId = StudyId.FromGuid(DeriveGuid(tenant, "study", idempotencyKey));
-        var registerResult = await sender.SendAsync(
-            new RegisterStudy(tenant, derivedStudyId, sponsor.OrganizationId, studyCode, title, phase, idempotencyKey, reason),
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (!registerResult.IsSuccess || registerResult.Value is var createdId && createdId.IsEmpty)
+        var delegatedClientId = ReadDelegatedClientId(context);
+        var metadata = new CommandMetadata(
+            CorrelationId: Guid.NewGuid(),
+            DelegatedClientId: delegatedClientId,
+            SponsorId: sponsor.OrganizationId,
+            StudyId: derivedStudyId);
+
+        StudyId createdStudyId;
+        string? initialVersionRef = null;
+        DateTimeOffset? recordedAt;
+        Guid? activityId;
+
+        if (hasInitialProtocol)
         {
-            return KernelErrorEndpoints.Problem(registerResult.Error!);
+            var initialVersionId = request.InitialVersionId is { } givenVersion && givenVersion != Guid.Empty
+                ? ProtocolVersionId.FromGuid(givenVersion)
+                : ProtocolVersionId.FromGuid(DeriveGuid(tenant, "initial-protocol-version", idempotencyKey));
+            var atomicResult = await sender.SendAsync(
+                new RegisterStudyWithInitialProtocol(
+                    tenant,
+                    derivedStudyId,
+                    sponsor.OrganizationId,
+                    initialVersionId,
+                    studyCode,
+                    title,
+                    phase,
+                    request.InitialProtocolContent!,
+                    idempotencyKey,
+                    reason,
+                    ReasonDetail: request.ReasonDetail,
+                    HasReasonDetail: request.HasReasonDetail),
+                metadata,
+                cancellationToken).ConfigureAwait(false);
+            if (!atomicResult.IsSuccess || atomicResult.Value is null || atomicResult.Value.StudyId.IsEmpty)
+            {
+                return KernelErrorEndpoints.Problem(atomicResult.Error!);
+            }
+
+            createdStudyId = atomicResult.Value.StudyId;
+            initialVersionRef = NodeRef.For(atomicResult.Value.InitialVersionId).ToString();
+            recordedAt = atomicResult.RecordedAt;
+            activityId = atomicResult.ActivityId;
+        }
+        else
+        {
+            var registerResult = await sender.SendAsync(
+                new RegisterStudy(tenant, derivedStudyId, sponsor.OrganizationId, studyCode, title, phase, idempotencyKey, reason),
+                metadata,
+                cancellationToken).ConfigureAwait(false);
+            if (!registerResult.IsSuccess || registerResult.Value is var createdId && createdId.IsEmpty)
+            {
+                return KernelErrorEndpoints.Problem(registerResult.Error!);
+            }
+
+            createdStudyId = createdId;
+            recordedAt = registerResult.RecordedAt;
+            activityId = registerResult.ActivityId;
         }
 
         KernelStudySiteSummaryResponse? linkedSiteSummary = null;
@@ -799,7 +864,7 @@ public static class KernelStudyImportEndpoints
         {
             var initialLink = await LinkInitialSiteToStudyAsync(
                 tenant,
-                registerResult.Value,
+                createdStudyId,
                 request,
                 idempotencyKey,
                 reason,
@@ -816,9 +881,9 @@ public static class KernelStudyImportEndpoints
             linkedSiteSummary = initialLink.LinkedSite;
         }
 
-        var persisted = await directory.FindStudyAsync(tenant, registerResult.Value, cancellationToken).ConfigureAwait(false)
+        var persisted = await directory.FindStudyAsync(tenant, createdStudyId, cancellationToken).ConfigureAwait(false)
             ?? new StudyDirectoryEntry(
-                registerResult.Value,
+                createdStudyId,
                 1,
                 studyCode,
                 title,
@@ -837,7 +902,19 @@ public static class KernelStudyImportEndpoints
 
         return TypedResults.Created(
             $"{KernelApiEndpointRouteBuilderExtensions.RoutePrefix}/nodes/{NodeRef.For(persisted.StudyId)}",
-            KernelStudySummaryResponse.From(persisted, linkedSiteSummary));
+            KernelStudySummaryResponse.From(persisted, linkedSiteSummary, initialVersionRef, recordedAt, activityId));
+    }
+
+    private static string? ReadDelegatedClientId(HttpContext context)
+    {
+        var header = context.Request.Headers["X-Delegated-Client-Id"].ToString().Trim();
+        if (!string.IsNullOrWhiteSpace(header))
+        {
+            return header;
+        }
+
+        var claim = context.User?.FindFirst("azp")?.Value ?? context.User?.FindFirst("client_id")?.Value;
+        return string.IsNullOrWhiteSpace(claim) ? null : claim.Trim();
     }
 
     internal static Ok<IReadOnlyList<KernelProtocolTemplateResponse>> ListProtocolTemplates(HttpContext context)

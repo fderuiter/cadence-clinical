@@ -336,32 +336,10 @@ public sealed class EtmfQcService(
             var canApprove = doc.CanApprove(user, latestTechnicalQcActorId);
             if (canApprove.IsFailure && canApprove.Error!.Type == ErrorType.Forbidden)
             {
-                string detail = canApprove.Error.Description;
-                return TypedResults.Problem(
-                    title: "Self-approval forbidden",
-                    detail: detail,
-                    statusCode: StatusCodes.Status403Forbidden,
-                    extensions: new Dictionary<string, object?>
-                    {
-                        ["code"] = canApprove.Error.Code,
-                        ["explanation"] = ProblemExplanation.From(new Explanation(
-                            Claim: detail,
-                            Producer: RbacExplanationBuilder.RbacProducer,
-                            Subject: null,
-                            Steps: [new ExplanationStep(detail, [])],
-                            Conditions:
-                            [
-                                EvaluatedCondition.Unsatisfied(
-                                    "gxp.separation_of_duties",
-                                    "Assign a second independent clinical reviewer who did not upload or stage this Trial Master File document."),
-                            ],
-                            NextActions:
-                            [
-                                new NextAction(
-                                    "Ask another qualified Clinical Research Associate, Clinical Monitor, or Sponsor Data Manager to complete the QC review.",
-                                    Capability: "etmf_document:transition_clinical_qc"),
-                            ])),
-                    });
+                return EtmfDocumentService.BuildSelfApprovalProblem(
+                    canApprove.Error.Code,
+                    canApprove.Error.Description,
+                    "Ask another qualified Clinical Research Associate, Clinical Monitor, or Sponsor Data Manager to complete the QC review.");
             }
         }
 

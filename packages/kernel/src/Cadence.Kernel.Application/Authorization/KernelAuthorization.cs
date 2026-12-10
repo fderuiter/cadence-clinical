@@ -74,6 +74,23 @@ public sealed partial class KernelAuthorization(
             return await AuthorizeImportProtocolDraftAsync(actor, importDraft, cancellationToken).ConfigureAwait(false);
         }
 
+        if (command is RegisterStudyWithInitialProtocol)
+        {
+            var studyRegisterDecision = await DecideAsync(
+                actor,
+                command.TenantId,
+                new Capability("study.register", VerbClass.Execute),
+                resource,
+                cancellationToken).ConfigureAwait(false);
+            if (studyRegisterDecision.Permitted)
+            {
+                return studyRegisterDecision;
+            }
+
+            var atomicDecision = await DecideAsync(actor, command.TenantId, entry.Capability, resource, cancellationToken).ConfigureAwait(false);
+            return atomicDecision.Permitted ? atomicDecision : studyRegisterDecision;
+        }
+
         var decision = await DecideAsync(actor, command.TenantId, entry.Capability, resource, cancellationToken).ConfigureAwait(false);
         if (!decision.Permitted && command is ActivateSubscription)
         {
