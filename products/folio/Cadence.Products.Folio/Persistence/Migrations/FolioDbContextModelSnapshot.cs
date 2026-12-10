@@ -38,6 +38,9 @@ partial class FolioDbContextModelSnapshot : ModelSnapshot
             entity.Property<string>("UserId").IsRequired().HasColumnType("text");
             entity.Property<long>("VersionIndex").HasColumnType("bigint");
             entity.HasIndex("TenantId");
+            entity.HasIndex("TenantId", "EntityName", "PredecessorHash")
+                .IsUnique()
+                .HasDatabaseName("UX_audit_log_entries_tenant_entity_predecessor");
         });
 
         modelBuilder.Entity("Cadence.Products.Folio.Persistence.FolioFormRecord", entity =>

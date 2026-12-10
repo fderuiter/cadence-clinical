@@ -140,11 +140,13 @@ public sealed class AssureInspectionBinderAndMerkleTests
         services.AddSingleton<IGxPClock>(clock);
         services.AddScoped(_ => new AssureDbContext(options));
         services.AddCadenceCoreGxP();
-        services.AddSingleton<IGxPMerkleAuditService, PostgresGxPMerkleAuditService<AssureDbContext>>();
+        services.AddSingleton<IGxPMerkleAuditService<AssureDbContext>, PostgresGxPMerkleAuditService<AssureDbContext>>();
+        services.AddSingleton(new GxPProductAuditSchema<AssureDbContext>(AssureDbContext.AssureSchemaName));
+        services.AddSingleton<IGxPProductAuditVerifier, PostgresGxPProductAuditVerifier<AssureDbContext>>();
         await using ServiceProvider sp = services.BuildServiceProvider();
 
         var tenantKey = ClinicalTenantId.New();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AssureDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AssureDbContext>>();
         IGxPDurableAuditVerifier verifier = sp.GetRequiredService<IGxPDurableAuditVerifier>();
 
         // 1. Empty chain must NEVER report Verified = true.
@@ -153,10 +155,10 @@ public sealed class AssureInspectionBinderAndMerkleTests
         emptyCheck.Status.Should().Be(GxPAuditVerificationStatus.UninitializedEmpty);
 
         // 2. Append entries and verify across a brand new ServiceProvider (simulating host restart).
-        GxPAuditChainEntry e1 = audit.Append(new GxPAuditEntryInput(
-            tenantKey, "qa-lead-1", "CREATE", "AssureCtqFactor", "CTQ-001", "Register CtQ", "{\"code\":\"CTQ-001\"}", clock.UtcNow));
-        GxPAuditChainEntry e2 = audit.Append(new GxPAuditEntryInput(
-            tenantKey, "qa-lead-1", "UPDATE", "AssureCtqFactor", "CTQ-001", "Tighten tolerance", "{\"limit\":\"<= 2%\"}", clock.UtcNow.AddMinutes(1)));
+        GxPAuditChainEntry e1 = await audit.AppendAsync(new GxPAuditEntryInput(
+            tenantKey, "qa-lead-1", "CREATE", "AssureCtqFactor", "CTQ-001", "Register CtQ", "{\"code\":\"CTQ-001\"}", clock.UtcNow), ct);
+        GxPAuditChainEntry e2 = await audit.AppendAsync(new GxPAuditEntryInput(
+            tenantKey, "qa-lead-1", "UPDATE", "AssureCtqFactor", "CTQ-001", "Tighten tolerance", "{\"limit\":\"<= 2%\"}", clock.UtcNow.AddMinutes(1)), ct);
 
         e2.PredecessorHash.Should().Be(e1.BlockHash);
 
@@ -164,7 +166,9 @@ public sealed class AssureInspectionBinderAndMerkleTests
         restartedServices.AddSingleton<IGxPClock>(clock);
         restartedServices.AddScoped(_ => new AssureDbContext(options));
         restartedServices.AddCadenceCoreGxP();
-        restartedServices.AddSingleton<IGxPMerkleAuditService, PostgresGxPMerkleAuditService<AssureDbContext>>();
+        restartedServices.AddSingleton<IGxPMerkleAuditService<AssureDbContext>, PostgresGxPMerkleAuditService<AssureDbContext>>();
+        restartedServices.AddSingleton(new GxPProductAuditSchema<AssureDbContext>(AssureDbContext.AssureSchemaName));
+        restartedServices.AddSingleton<IGxPProductAuditVerifier, PostgresGxPProductAuditVerifier<AssureDbContext>>();
         await using ServiceProvider restartedSp = restartedServices.BuildServiceProvider();
 
         IGxPDurableAuditVerifier restartedVerifier = restartedSp.GetRequiredService<IGxPDurableAuditVerifier>();
@@ -212,7 +216,7 @@ public sealed class AssureInspectionBinderAndMerkleTests
         services.AddCadenceCoreGxP();
         await using ServiceProvider sp = services.BuildServiceProvider();
 
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AssureDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AssureDbContext>>();
         IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
         var writeLock = new StubWriteLock();
 
@@ -333,7 +337,7 @@ public sealed class AssureInspectionBinderAndMerkleTests
         services.AddCadenceCoreGxP();
         await using ServiceProvider sp = services.BuildServiceProvider();
 
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AssureDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AssureDbContext>>();
         IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
         var writeLock = new StubWriteLock();
         var binderService = new AssureInspectionBinderService(db, audit, signatures, writeLock, clock);
@@ -452,7 +456,7 @@ public sealed class AssureInspectionBinderAndMerkleTests
         services.AddCadenceCoreGxP();
         await using ServiceProvider sp = services.BuildServiceProvider();
 
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AssureDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AssureDbContext>>();
         IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
         var writeLock = new StubWriteLock();
         var binderService = new AssureInspectionBinderService(db, audit, signatures, writeLock, clock);

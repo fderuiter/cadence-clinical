@@ -38,7 +38,7 @@ public sealed class ConsentEventRejectedException(string message) : Exception(me
 public sealed class EConsentCompletedConsumer(
     BeaconDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<BeaconDbContext> auditService,
     IServiceProvider serviceProvider,
     ILogger<EConsentCompletedConsumer> logger,
     IGxPEnrollmentService? enrollmentService = null,
@@ -174,7 +174,7 @@ public sealed class EConsentCompletedConsumer(
                 other.ReasonForChange = DefaultReason;
             }
 
-            auditService.Append(new GxPAuditEntryInput(
+            await auditService.AppendAsync(new GxPAuditEntryInput(
                 tenantId,
                 ServiceActorId,
                 "ECONSENT_COMPLETED",
@@ -189,7 +189,7 @@ public sealed class EConsentCompletedConsumer(
                     version_index = msg.VersionIndex,
                     signed_at = msg.SignedAt,
                 }),
-                now));
+                now), ct).ConfigureAwait(false);
 
             return true;
         }, context.CancellationToken).ConfigureAwait(false);

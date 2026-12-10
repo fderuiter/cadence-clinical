@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Atlas.Contracts;
@@ -72,6 +73,13 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
                     options.UseInMemoryDatabase($"{_dbName}-assure");
                     options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
+                services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
+                services.AddDbContext<CoreAuditDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase($"{_dbName}-core-audit");
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
             });
         }
     }
@@ -87,7 +95,7 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
         IAtlasDelegationService delegation = scope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
         IAtlasDocumentService documents = scope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
         IGxPAuthorityEvaluator evaluator = scope.ServiceProvider.GetRequiredService<IGxPAuthorityEvaluator>();
-        IGxPMerkleAuditService audit = scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AtlasDbContext> audit = scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService<AtlasDbContext>>();
 
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
@@ -183,7 +191,7 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
         revoke.PropagationLatencyMs.Should().BeLessThan(1000.0);
         (await evaluator.IsAuthorizedAsync(coordinatorCaller, "folio.query.respond", "SITE-202", ct)).Should().BeFalse();
 
-        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        (await audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
     }
 
     [Fact]
@@ -196,7 +204,7 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
         IAtlasDelegationService delegation = scope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
         IAtlasDocumentService documents = scope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
         IGxPAuthorityEvaluator evaluator = scope.ServiceProvider.GetRequiredService<IGxPAuthorityEvaluator>();
-        IGxPMerkleAuditService audit = scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AtlasDbContext> audit = scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService<AtlasDbContext>>();
 
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
@@ -248,6 +256,6 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
         retrieved.Should().NotBeNull();
         retrieved!.Value.Payload.ContentBytes.Should().Equal(payload);
 
-        audit.VerifyChain(tenantKey, "AtlasEssentialDocumentRecord").IsValid.Should().BeTrue();
+        (await audit.VerifyChainAsync(tenantKey, "AtlasEssentialDocumentRecord", ct)).IsValid.Should().BeTrue();
     }
 }

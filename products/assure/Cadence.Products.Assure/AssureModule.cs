@@ -43,13 +43,6 @@ public sealed class AssureModule : ICadenceProductModule
                 static warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
         services.AddGxPProductSignatureTokens<AssureDbContext>();
 
-        string? configuredConnectionString = configuration.GetConnectionString("cadence")
-            ?? configuration["POSTGRES_CONNECTION_STRING"];
-        if (!string.IsNullOrWhiteSpace(configuredConnectionString))
-        {
-            services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService, PostgresGxPMerkleAuditService<AssureDbContext>>());
-        }
-
         services.TryAddScoped<IAssureCtqCapaService, AssureCtqCapaService>();
         services.TryAddScoped<IAssureLockGovernanceService, AssureLockGovernanceService>();
         services.TryAddScoped<IAssureInspectionBinderService, AssureInspectionBinderService>();

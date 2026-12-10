@@ -284,6 +284,14 @@ public sealed class VigilHostTests(ThrowawayPostgresDatabase database) : IClassF
             await coreTokenContext.Database.MigrateAsync(ct).ConfigureAwait(false);
         }
 
+        var coreAuditOptions = new DbContextOptionsBuilder<CoreAuditDbContext>()
+            .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
+            .Options;
+        await using (var coreAuditContext = new CoreAuditDbContext(coreAuditOptions))
+        {
+            await coreAuditContext.Database.MigrateAsync(ct).ConfigureAwait(false);
+        }
+
         var options = new DbContextOptionsBuilder<VigilDbContext>()
             .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", VigilDbContext.VigilSchemaName))
             .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))

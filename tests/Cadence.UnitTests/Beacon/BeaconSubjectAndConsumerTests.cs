@@ -61,7 +61,7 @@ public sealed class BeaconSubjectAndConsumerTests
             .AddSingleton<Cadence.Core.GxP.Time.IGxPClock>(clock)
             .AddCadenceCoreGxP()
             .BuildServiceProvider();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
         IGxPEnrollmentService enrollment = sp.GetRequiredService<IGxPEnrollmentService>();
 
         byte[] key = RandomNumberGenerator.GetBytes(32);
@@ -143,7 +143,7 @@ public sealed class BeaconSubjectAndConsumerTests
         var consumer = new EConsentCompletedConsumer(
             db,
             clock,
-            sp.GetRequiredService<IGxPMerkleAuditService>(),
+            sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>(),
             sp,
             NullLogger<EConsentCompletedConsumer>.Instance,
             sp.GetRequiredService<IGxPEnrollmentService>());

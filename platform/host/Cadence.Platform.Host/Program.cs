@@ -24,6 +24,7 @@ builder.Services.AddCadenceSecurity();
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddCadenceCoreGxP();
 builder.Services.AddCoreGxPDurableSignatureTokens(builder.Configuration);
+builder.Services.AddCoreGxPDurableAudit(builder.Configuration);
 builder.Services.AddPlatformHostDdfServices();
 builder.Services.AddCadenceProductModules(builder.Configuration);
 

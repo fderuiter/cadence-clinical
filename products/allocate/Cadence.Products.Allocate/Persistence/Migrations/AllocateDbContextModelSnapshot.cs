@@ -43,6 +43,10 @@ internal sealed partial class AllocateDbContextModelSnapshot : ModelSnapshot
             b.Property<long>("VersionIndex").HasColumnType("bigint");
             b.HasKey("Id");
             b.HasIndex("TenantId");
+
+            b.HasIndex("TenantId", "EntityName", "PredecessorHash")
+                .IsUnique()
+                .HasDatabaseName("UX_audit_log_entries_tenant_entity_predecessor");
             b.ToTable("audit_log_entries", "allocate");
         });
 

@@ -96,8 +96,14 @@ public sealed class AtlasDelegationHttpEndpointTests : IDisposable
                     options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
                     options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
-                services.RemoveAll<IGxPMerkleAuditService>();
-                services.AddSingleton<IGxPMerkleAuditService, PostgresGxPMerkleAuditService<AtlasDbContext>>();
+                services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
+                services.AddDbContext<CoreAuditDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase($"{atlasDbName}-core-audit");
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
                 services.RemoveAll<IGxPSignatureReceiptStore>();
                 services.AddSingleton<IGxPSignatureReceiptStore, InMemoryGxPSignatureReceiptStore>();
                 services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();

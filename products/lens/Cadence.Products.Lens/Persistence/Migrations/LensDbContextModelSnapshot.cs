@@ -80,6 +80,9 @@ internal sealed class LensDbContextModelSnapshot : ModelSnapshot
             entity.Property<string>("PredecessorHash").IsRequired().HasColumnType("text");
             entity.Property<string>("BlockHash").IsRequired().HasColumnType("text");
             entity.HasIndex("TenantId");
+            entity.HasIndex("TenantId", "EntityName", "PredecessorHash")
+                .IsUnique()
+                .HasDatabaseName("UX_audit_log_entries_tenant_entity_predecessor");
         });
 
         MapWorkflow(modelBuilder, "ReferenceRanges.LensReferenceRange", "reference_ranges");

@@ -17,8 +17,8 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
 {
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
-    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209215403_AddEssentialDocumentTaxonomyAndSignatureEvidence";
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
+    public override string LastMigrationId => "20261212000000_AddAuditLogPredecessorUniqueIndex";
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new AtlasDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -83,6 +83,10 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("TenantId");
+
+                b.HasIndex("TenantId", "EntityName", "PredecessorHash")
+                    .IsUnique()
+                    .HasDatabaseName("UX_audit_log_entries_tenant_entity_predecessor");
 
                 b.ToTable("audit_log_entries", "atlas");
             });

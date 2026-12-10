@@ -121,8 +121,8 @@ public sealed class PlatformHostBeaconAtlasPostgresTests(PlatformHostPostgresFix
                 betaSubject.CreatedBy = "crc-beta";
                 betaSubject.ReasonForChange = "Live PostgreSQL tenant RLS fixture beta";
 
-                GxPAuditChainEntry alphaChain = audit.Append(new GxPAuditEntryInput(tenantAlpha, "crc-alpha", "CREATE", nameof(ClinicalSubject), alphaSubject.Id.ToString(), "Alpha screen", "{}", clock.UtcNow));
-                GxPAuditChainEntry betaChain = audit.Append(new GxPAuditEntryInput(tenantBeta, "crc-beta", "CREATE", nameof(ClinicalSubject), betaSubject.Id.ToString(), "Beta screen", "{}", clock.UtcNow));
+                GxPAuditChainEntry alphaChain = await audit.AppendAsync(new GxPAuditEntryInput(tenantAlpha, "crc-alpha", "CREATE", nameof(ClinicalSubject), alphaSubject.Id.ToString(), "Alpha screen", "{}", clock.UtcNow), Ct);
+                GxPAuditChainEntry betaChain = await audit.AppendAsync(new GxPAuditEntryInput(tenantBeta, "crc-beta", "CREATE", nameof(ClinicalSubject), betaSubject.Id.ToString(), "Beta screen", "{}", clock.UtcNow), Ct);
                 AuditLogEntry alphaAuditEntity = ToAuditLogEntity(alphaChain, "{}");
                 AuditLogEntry betaAuditEntity = ToAuditLogEntity(betaChain, "{}");
 
@@ -150,8 +150,8 @@ public sealed class PlatformHostBeaconAtlasPostgresTests(PlatformHostPostgresFix
                 visibleAlpha.Should().Be(1);
             }
 
-            audit.VerifyChain(tenantAlpha, nameof(ClinicalSubject)).IsValid.Should().BeTrue();
-            audit.VerifyChain(tenantBeta, nameof(ClinicalSubject)).IsValid.Should().BeTrue();
+            (await audit.VerifyChainAsync(tenantAlpha, nameof(ClinicalSubject), Ct)).IsValid.Should().BeTrue();
+            (await audit.VerifyChainAsync(tenantBeta, nameof(ClinicalSubject), Ct)).IsValid.Should().BeTrue();
         }
         finally
         {

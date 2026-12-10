@@ -29,7 +29,7 @@ namespace Cadence.Products.Atlas.Compliance;
 public sealed partial class SiteComplianceApplicationService(
     AtlasDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AtlasDbContext> auditService,
     IConfiguration? configuration = null,
     IGxPClinicalWriteLock? writeLock = null) : IAtlasSiteComplianceService
 {
@@ -104,7 +104,7 @@ public sealed partial class SiteComplianceApplicationService(
                 is_complete = payload.IsComplete,
                 missing_documents = missingDocuments,
             });
-            await AppendDbAuditEntryAsync(
+            await RecordMerkleAuditAsync(
                 caller,
                 "ETMF_COMPLIANCE_UPDATE",
                 changed.Id.ToString("D"),
@@ -112,13 +112,6 @@ public sealed partial class SiteComplianceApplicationService(
                 auditJson,
                 now,
                 ct).ConfigureAwait(false);
-            RecordMerkleAudit(
-                caller,
-                "ETMF_COMPLIANCE_UPDATE",
-                changed.Id.ToString("D"),
-                trimmedReason,
-                new { milestone = payload.Milestone, is_complete = payload.IsComplete, missing_documents = missingDocuments },
-                now);
 
             return Result<bool>.Success(true);
         }, cancellationToken).ConfigureAwait(false);
@@ -228,7 +221,7 @@ public sealed partial class SiteComplianceApplicationService(
                     is_complete = isComplete,
                     missing_documents = missingDocuments,
                 });
-                await AppendDbAuditEntryAsync(
+                await RecordMerkleAuditAsync(
                     caller,
                     "ETMF_COMPLIANCE_UPDATE",
                     cache.Id.ToString("D"),
@@ -236,13 +229,6 @@ public sealed partial class SiteComplianceApplicationService(
                     auditJson,
                     now,
                     ct).ConfigureAwait(false);
-                RecordMerkleAudit(
-                    caller,
-                    "ETMF_COMPLIANCE_UPDATE",
-                    cache.Id.ToString("D"),
-                    trimmedReason,
-                    new { milestone = payload.Milestone, is_complete = isComplete, missing_documents = missingDocuments },
-                    now);
             }
 
             return Result<bool>.Success(true);
@@ -303,29 +289,14 @@ public sealed partial class SiteComplianceApplicationService(
                     unfulfilled_facets = unfulfilledFacets,
                 });
 
-                await AppendDbAuditEntryAsync(
+                await RecordMerkleAuditAsync(
                     caller,
                     "BLOCKED_ACTIVATION",
                     siteKey,
                     trimmedReason,
-                    changesJson: blockedJson,
+                    blockedJson,
                     now,
                     ct).ConfigureAwait(false);
-                RecordMerkleAudit(
-                    caller,
-                    "BLOCKED_ACTIVATION",
-                    siteKey,
-                    trimmedReason,
-                    new
-                    {
-                        site_key = siteKey,
-                        study_key = request.StudyKey,
-                        etmf_complete = etmfComplete,
-                        greenlight_certified = greenlightCertified,
-                        missing_documents = missingDocuments,
-                        unfulfilled_facets = unfulfilledFacets,
-                    },
-                    now);
 
                 var metadata = new Dictionary<string, object?>
                 {
@@ -368,7 +339,7 @@ public sealed partial class SiteComplianceApplicationService(
                 activated_at = gate.ActivatedAt,
                 activated_by = gate.ActivatedBy,
             });
-            await AppendDbAuditEntryAsync(
+            await RecordMerkleAuditAsync(
                 caller,
                 "SITE_ACTIVATION",
                 gate.Id.ToString("D"),
@@ -376,13 +347,6 @@ public sealed partial class SiteComplianceApplicationService(
                 activationJson,
                 now,
                 ct).ConfigureAwait(false);
-            RecordMerkleAudit(
-                caller,
-                "SITE_ACTIVATION",
-                gate.Id.ToString("D"),
-                trimmedReason,
-                new { site_key = siteKey, is_activated = true, activated_at = gate.ActivatedAt, activated_by = gate.ActivatedBy },
-                now);
 
             return true;
         }, cancellationToken).ConfigureAwait(false);

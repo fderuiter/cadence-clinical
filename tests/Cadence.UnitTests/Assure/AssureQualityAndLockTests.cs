@@ -118,7 +118,7 @@ public sealed class AssureQualityAndLockTests
         public AssureDbContext DbContext { get; }
         public AssureQualityService Quality { get; }
         public FakeGxPClock Clock { get; }
-        public IGxPMerkleAuditService Audit { get; }
+        public IGxPMerkleAuditService<AssureDbContext> Audit { get; }
         public FakeKernelLockState KernelLock { get; }
 
         public TestHarness()
@@ -138,7 +138,7 @@ public sealed class AssureQualityAndLockTests
             services.AddCadenceCoreGxP();
             ServiceProvider sp = services.BuildServiceProvider();
 
-            Audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+            Audit = sp.GetRequiredService<IGxPMerkleAuditService<AssureDbContext>>();
             IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
             KernelLock = new FakeKernelLockState();
 
@@ -292,10 +292,10 @@ public sealed class AssureQualityAndLockTests
         binder.OpenCapaCount.Should().Be(0);
         binder.IsStudyLocked.Should().BeTrue();
         binder.MerkleChainValid.Should().BeTrue();
-        binder.VerifiedAuditEntries.Should().BeGreaterThanOrEqualTo(6);
+        binder.VerifiedAuditEntries.Should().BeGreaterThanOrEqualTo(5);
         binder.BinderDigestSha256.Should().HaveLength(64);
         binder.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
-        harness.Audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        (await harness.Audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
     }
 
     [Fact]

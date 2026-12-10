@@ -47,7 +47,7 @@ public sealed class FolioSynonymImportServiceTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
         var sp = new ServiceCollection().AddCadenceCoreGxP().BuildServiceProvider();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<FolioDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<FolioDbContext>>();
 
         DbContextOptions<FolioDbContext> options = new DbContextOptionsBuilder<FolioDbContext>()
             .UseInMemoryDatabase($"FolioSynonyms_{Guid.NewGuid():N}")

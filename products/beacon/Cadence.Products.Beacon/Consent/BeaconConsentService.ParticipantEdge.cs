@@ -199,7 +199,7 @@ public sealed partial class BeaconConsentService
             if (!verdict.IsVerified)
             {
                 decimal rejectedScore = Math.Clamp(verdict.AntiSpoofScore, 0m, 1m);
-                _auditService.Append(new GxPAuditEntryInput(
+                await _auditService.AppendAsync(new GxPAuditEntryInput(
                     request.TenantKey,
                     caller.ActorId,
                     "LIVENESS_CHECK_FAILED",
@@ -212,7 +212,7 @@ public sealed partial class BeaconConsentService
                         site_key = request.SiteKey.Value,
                         anti_spoof_score = rejectedScore,
                     }),
-                    now));
+                    now), cancellationToken).ConfigureAwait(false);
 
                 return new ParticipantLivenessVerificationOutcome(
                     false, rejectedScore, null, null, "REJECTED", "BEACON.LIVENESS_FAILED",
@@ -243,7 +243,7 @@ public sealed partial class BeaconConsentService
                     issueError ?? "Biometric liveness token issuer is unavailable.");
             }
 
-            _auditService.Append(new GxPAuditEntryInput(
+            await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "LIVENESS_CHECK_PASSED",
@@ -257,7 +257,7 @@ public sealed partial class BeaconConsentService
                     anti_spoof_score = verdict.AntiSpoofScore,
                     expires_at_utc = issuedToken.ExpiresAtUtc,
                 }),
-                now));
+                now), cancellationToken).ConfigureAwait(false);
 
             return new ParticipantLivenessVerificationOutcome(
                 true,

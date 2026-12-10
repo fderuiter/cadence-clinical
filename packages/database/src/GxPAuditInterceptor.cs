@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
@@ -139,7 +140,13 @@ public class GxPAuditInterceptor(
                 action.ChangesJson));
         }
 
-        await chain.PrefetchTipsAsync(drafts.Select(d => d.EntityName), cancellationToken).ConfigureAwait(false);
+        await AcquirePostgresAuditChainLocksAsync(
+                context,
+                targetTenantId,
+                drafts.Select(d => d.EntityName),
+                cancellationToken)
+            .ConfigureAwait(false);
+        await chain.PrefetchTipsAsync(drafts.Select(d => d.EntityName), targetTenantId, cancellationToken).ConfigureAwait(false);
         foreach (AuditLogEntryDraft draft in drafts)
         {
             chain.Append(draft);
@@ -307,7 +314,10 @@ public class GxPAuditInterceptor(
 
         public List<AuditLogEntry> Added { get; } = [];
 
-        public async Task PrefetchTipsAsync(IEnumerable<string> entityNames, CancellationToken cancellationToken)
+        public async Task PrefetchTipsAsync(
+            IEnumerable<string> entityNames,
+            Guid? targetTenantId,
+            CancellationToken cancellationToken)
         {
             var missingNames = entityNames
                 .Where(n => !_tips.ContainsKey(n))
@@ -321,13 +331,13 @@ public class GxPAuditInterceptor(
 
             foreach (string name in missingNames)
             {
-                _tips[name] = string.Empty;
+                _tips[name] = AuditLogEntry.GenesisPredecessorHash;
             }
 
-            IQueryable<AuditLogEntry> combined = BuildTipSubquery(context, missingNames[0]);
+            IQueryable<AuditLogEntry> combined = BuildTipSubquery(context, missingNames[0], targetTenantId);
             for (int i = 1; i < missingNames.Count; i++)
             {
-                combined = combined.Concat(BuildTipSubquery(context, missingNames[i]));
+                combined = combined.Concat(BuildTipSubquery(context, missingNames[i], targetTenantId));
             }
 
             List<ChainTipRow> persistedTips = await combined
@@ -344,7 +354,7 @@ public class GxPAuditInterceptor(
         {
             string predecessorHash = _tips.TryGetValue(draft.EntityName, out string? cachedTip)
                 ? cachedTip
-                : string.Empty;
+                : AuditLogEntry.GenesisPredecessorHash;
 
             string blockHash = AuditLogEntry.ComputeBlockHash(
                 draft.EntityName, draft.EntityId, draft.Action, draft.Timestamp, draft.UserId,
@@ -369,10 +379,13 @@ public class GxPAuditInterceptor(
             Added.Add(logEntry);
         }
 
-        private static IQueryable<AuditLogEntry> BuildTipSubquery(DbContext context, string entityName)
+        private static IQueryable<AuditLogEntry> BuildTipSubquery(DbContext context, string entityName, Guid? targetTenantId)
         {
             string name = entityName;
-            IQueryable<AuditLogEntry> entries = context.Set<AuditLogEntry>().AsNoTracking();
+            IQueryable<AuditLogEntry> entries = ApplyTenantFilter(
+                context,
+                context.Set<AuditLogEntry>().AsNoTracking(),
+                targetTenantId);
             return entries
                 .Where(e => e.EntityName == name)
                 .Where(e => !entries.Any(sub => sub.EntityName == name && sub.PredecessorHash == e.BlockHash))
@@ -380,6 +393,73 @@ public class GxPAuditInterceptor(
                 .ThenByDescending(e => e.VersionIndex)
                 .ThenByDescending(e => e.Id)
                 .Take(1);
+        }
+
+        private static IQueryable<AuditLogEntry> ApplyTenantFilter(
+            DbContext context,
+            IQueryable<AuditLogEntry> query,
+            Guid? targetTenantId)
+        {
+            if (targetTenantId is not Guid tid || tid == Guid.Empty)
+            {
+                return query;
+            }
+
+            Microsoft.EntityFrameworkCore.Metadata.IProperty? tenantProp = context.Model
+                .FindEntityType(typeof(AuditLogEntry))
+                ?.FindProperty(Tenancy.StandaloneTenantModelExtensions.TenantPropertyName);
+            if (tenantProp is null)
+            {
+                return query;
+            }
+
+            if (tenantProp.ClrType == typeof(Guid))
+            {
+                return query.Where(e => EF.Property<Guid>(e, Tenancy.StandaloneTenantModelExtensions.TenantPropertyName) == tid);
+            }
+
+            if (tenantProp.ClrType == typeof(Guid?))
+            {
+                return query.Where(e => EF.Property<Guid?>(e, Tenancy.StandaloneTenantModelExtensions.TenantPropertyName) == tid);
+            }
+
+            object? typedTenant = Activator.CreateInstance(tenantProp.ClrType, tid);
+            ParameterExpression param = Expression.Parameter(typeof(AuditLogEntry), "e");
+            MethodCallExpression propAccess = Expression.Call(
+                typeof(EF),
+                nameof(EF.Property),
+                [tenantProp.ClrType],
+                param,
+                Expression.Constant(Tenancy.StandaloneTenantModelExtensions.TenantPropertyName));
+            BinaryExpression equals = Expression.Equal(propAccess, Expression.Constant(typedTenant, tenantProp.ClrType));
+            return query.Where(Expression.Lambda<Func<AuditLogEntry, bool>>(equals, param));
+        }
+    }
+
+    private static async Task AcquirePostgresAuditChainLocksAsync(
+        DbContext context,
+        Guid targetTenantId,
+        IEnumerable<string> entityNames,
+        CancellationToken cancellationToken)
+    {
+        if (!context.Database.IsNpgsql())
+        {
+            return;
+        }
+
+        string schemaName = context.Model.GetDefaultSchema() ?? "public";
+        var orderedNames = entityNames
+            .Where(static n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(static n => n, StringComparer.Ordinal)
+            .ToList();
+
+        foreach (string entityName in orderedNames)
+        {
+            string lockKey = $"{schemaName}|{targetTenantId:D}|{entityName}";
+            await context.Database
+                .ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 

@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 638,
-    "active": 416,
+    "total": 639,
+    "active": 417,
     "byStatus": {
-      "Accepted": 158,
+      "Accepted": 159,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 286,
+    "activeWithConcreteEnforcement": 287,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.75
+    "enforcementCoveragePercent": 68.82
   },
   "adrs": [
     {
@@ -15473,6 +15473,35 @@
         "tests/architecture/GxpComplianceTests.cs",
         "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
         "tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261210-per-schema-typed-merkle-audit-and-multi-schema-verifier",
+      "title": "Per-Schema Typed Merkle Audit, Advisory-Locked Chain Serialization, and Multi-Schema Durable Verification",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-10-per-schema-typed-merkle-audit-and-multi-schema-verifier.md",
+      "date": "2026-12-10",
+      "lastRevised": "2026-12-10",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.IntegrationTests/PlatformHost/PerSchemaMerkleAuditPostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs",
+        "tests/architecture/Cadence.Architecture.Tests.csproj"
       ]
     },
     {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
+using Cadence.Core.GxP.Persistence;
 using Cadence.Database;
 using Cadence.Kernel.Persistence;
 using Cadence.Modules.Intelligence.Infrastructure.Persistence;
@@ -79,6 +80,29 @@ public class MigrationUnitTests
         context.Database.GetMigrations().Should().NotBeEmpty();
         context.Database.HasPendingModelChanges().Should().BeFalse(
             "ExecutionModuleDbContext has model changes without a migration; run pnpm cadence migrations add executionmodule <Name>");
+    }
+
+    /// <summary>
+    /// Core-owned <see cref="CoreAuditDbContext"/> must match its checked-in migration snapshot
+    /// with <c>PendingModelChangesWarning</c> enabled.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    public void CoreAuditDbContext_HasNoModelChangesMissingAMigration()
+    {
+        var options = new DbContextOptionsBuilder<CoreAuditDbContext>()
+            .UseNpgsql(
+                TestHostSettings.PostgresConnectionString,
+                npgsql => npgsql.MigrationsHistoryTable(
+                    CoreAuditDbContext.MigrationsHistoryTableName,
+                    CoreAuditDbContext.CoreSchemaName))
+            .Options;
+
+        using var context = new CoreAuditDbContext(options);
+
+        context.Database.GetMigrations().Should().NotBeEmpty();
+        context.Database.HasPendingModelChanges().Should().BeFalse(
+            "CoreAuditDbContext has model changes missing from CoreAuditMigrations snapshot");
     }
 
     [Fact]

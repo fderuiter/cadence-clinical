@@ -24,11 +24,11 @@ namespace Cadence.Products.Allocate.SupplyCustody;
 /// </summary>
 public sealed class AllocateSupplyCustodyService(
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AllocateDbContext> auditService,
     AllocateDbContext db) : IAllocateSupplyCustodyService
 {
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AllocateDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly AllocateDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
 
     /// <inheritdoc />
@@ -88,7 +88,7 @@ public sealed class AllocateSupplyCustodyService(
                 expires_at_utc = request.ExpiresAtUtc,
             });
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "RECEIVE_SUPPLY_KIT",
@@ -96,7 +96,7 @@ public sealed class AllocateSupplyCustodyService(
                 kitId.ToString("D"),
                 reasonForChange,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             var entity = new AllocateSupplyKit
             {
@@ -177,7 +177,7 @@ public sealed class AllocateSupplyCustodyService(
                 status = "Dispensed",
             });
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "DISPENSE_SUPPLY_KIT",
@@ -185,7 +185,7 @@ public sealed class AllocateSupplyCustodyService(
                 existing.Id.ToString("D"),
                 reasonForChange,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             existing.Status = "Dispensed";
             existing.DispensedToParticipantKey = request.ParticipantKey;
@@ -244,7 +244,7 @@ public sealed class AllocateSupplyCustodyService(
                 status = "Reconciled",
             });
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 tenantKey,
                 caller.ActorId,
                 "RECONCILE_SUPPLY_KIT",
@@ -252,7 +252,7 @@ public sealed class AllocateSupplyCustodyService(
                 existing.Id.ToString("D"),
                 trimmedReason,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             existing.Status = "Reconciled";
             existing.AuditBlockHash = auditEntry.BlockHash;

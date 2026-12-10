@@ -22,6 +22,7 @@ using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Atlas.Persistence.Migrations;
 using Cadence.Products.Atlas.Startup;
 using Cadence.Testing;
+using Cadence.Testing.Security;
 
 using FluentAssertions;
 
@@ -34,7 +35,6 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Cadence.Testing.Security;
 
 using Xunit;
 
@@ -274,8 +274,8 @@ public sealed class AtlasDelegationAndIsolationTests
             fetched.SignatureReceiptId.Should().Be("sig-jti-001");
         }
 
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
-        GxPAuditVerificationResult verification = audit.VerifyChain(tenantKey, "AtlasSiteGreenlightRecord");
+        IGxPMerkleAuditService<AtlasDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AtlasDbContext>>();
+        GxPAuditVerificationResult verification = await audit.VerifyChainAsync(tenantKey, "AtlasSiteGreenlightRecord", ct);
         verification.IsValid.Should().BeTrue();
         verification.VerifiedCount.Should().Be(3);
     }
@@ -288,7 +288,8 @@ public sealed class AtlasDelegationAndIsolationTests
         using ServiceProvider sp = CreateServiceProvider();
         IAtlasDelegationService delegation = sp.GetRequiredService<IAtlasDelegationService>();
         IGxPAuthorityEvaluator evaluator = sp.GetRequiredService<IGxPAuthorityEvaluator>();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AtlasDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AtlasDbContext>>();
+        IGxPMerkleAuditService coreAudit = sp.GetRequiredService<IGxPMerkleAuditService>();
 
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
@@ -345,9 +346,12 @@ public sealed class AtlasDelegationAndIsolationTests
         bool authorizedAfterRevoke = await evaluator.IsAuthorizedAsync(coordinatorCaller, delegatedCapability, scopeKey, ct);
         authorizedAfterRevoke.Should().BeFalse("in-process DoA revocation must immediately deny subsequent RBAC checks");
 
-        GxPAuditVerificationResult verification = audit.VerifyChain(tenantKey, "AtlasDoaAssignmentRecord");
+        GxPAuditVerificationResult verification = await audit.VerifyChainAsync(tenantKey, "AtlasDoaAssignmentRecord", ct);
         verification.IsValid.Should().BeTrue();
-        verification.VerifiedCount.Should().Be(4, "2 e-signature audit entries + 2 DoA propagation audit entries");
+        verification.VerifiedCount.Should().Be(2, "2 DoA propagation audit entries in atlas schema");
+        GxPAuditVerificationResult coreVerification = await coreAudit.VerifyChainAsync(tenantKey, "AtlasDoaAssignmentRecord", ct);
+        coreVerification.IsValid.Should().BeTrue();
+        coreVerification.VerifiedCount.Should().Be(2, "2 e-signature audit entries in core schema");
     }
 
     [Fact]
@@ -416,7 +420,7 @@ public sealed class AtlasDelegationAndIsolationTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         using ServiceProvider sp = CreateServiceProvider();
         IAtlasDocumentService documents = sp.GetRequiredService<IAtlasDocumentService>();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AtlasDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AtlasDbContext>>();
 
         ClinicalTenantId tenantA = ClinicalTenantId.New();
         ClinicalTenantId tenantB = ClinicalTenantId.New();
@@ -454,7 +458,7 @@ public sealed class AtlasDelegationAndIsolationTests
             await documents.RetrieveDocumentAsync(tenantB, descriptor.DocumentId, ct);
         crossTenant.Should().BeNull("tenant B must never retrieve essential documents filed by tenant A");
 
-        GxPAuditVerificationResult verification = audit.VerifyChain(tenantA, "AtlasEssentialDocumentRecord");
+        GxPAuditVerificationResult verification = await audit.VerifyChainAsync(tenantA, "AtlasEssentialDocumentRecord", ct);
         verification.IsValid.Should().BeTrue();
         verification.VerifiedCount.Should().Be(1);
     }
@@ -466,7 +470,7 @@ public sealed class AtlasDelegationAndIsolationTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         using ServiceProvider sp = CreateServiceProvider();
         IAtlasMonitoringService monitoring = sp.GetRequiredService<IAtlasMonitoringService>();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AtlasDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AtlasDbContext>>();
 
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
@@ -501,7 +505,7 @@ public sealed class AtlasDelegationAndIsolationTests
         reported.CompletedAtUtc.Should().NotBeNull();
         reported.Findings.Should().HaveCount(2);
 
-        GxPAuditVerificationResult verification = audit.VerifyChain(tenantKey, "AtlasMonitoringVisitRecord");
+        GxPAuditVerificationResult verification = await audit.VerifyChainAsync(tenantKey, "AtlasMonitoringVisitRecord", ct);
         verification.IsValid.Should().BeTrue();
         verification.VerifiedCount.Should().Be(2);
     }

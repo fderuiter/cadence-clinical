@@ -66,7 +66,8 @@ public sealed class BeaconConsentAndOfflineReplayTests
         BeaconConsentService Consent,
         BeaconOfflineReplayService Offline,
         FakeGxPClock Clock,
-        IGxPMerkleAuditService Audit,
+        IGxPMerkleAuditService<BeaconDbContext> Audit,
+        IGxPMerkleAuditService CoreAudit,
         BeaconWorkflowStore Store,
         RecordingSignatureService Signatures) CreateSut()
     {
@@ -79,7 +80,8 @@ public sealed class BeaconConsentAndOfflineReplayTests
         ServiceProvider sp = services.BuildServiceProvider();
 
         var store = new BeaconWorkflowStore();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
+        IGxPMerkleAuditService coreAudit = sp.GetRequiredService<IGxPMerkleAuditService>();
         var signatures = new RecordingSignatureService(sp.GetRequiredService<IGxPESignatureService>());
         var sigTokenUseStore = new ReplayCache(kernelClock);
         var consent = new BeaconConsentService(
@@ -91,7 +93,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
             TestComprehensionOptions);
         var offline = new BeaconOfflineReplayService(store, clock, audit);
-        return (consent, offline, clock, audit, store, signatures);
+        return (consent, offline, clock, audit, coreAudit, store, signatures);
     }
 
     private static GxPCallerContext StaffCaller(ClinicalTenantId tenantKey, string actorId = "crc-beacon-1") =>
@@ -173,7 +175,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task ConsentCapture_ComprehensionFailThenRecovery_BindsPart11SignatureAndMerkleAudit()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, _, clock, audit, store, signatures) = CreateSut();
+        var (consent, _, clock, audit, coreAudit, store, signatures) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -240,16 +242,17 @@ public sealed class BeaconConsentAndOfflineReplayTests
         recovered.Confirmation!.Locale.Should().Be("es-ES");
         recovered.Confirmation.SignatureReceiptId.Should().NotBeNullOrWhiteSpace();
         recovered.Confirmation.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
-        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        (await audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
 
         // Verified anti-spoof score from the liveness token and verified display name from the caller identity are persisted.
         BeaconConsentRecord persisted = store.GetConsentRecords(tenantKey, studyKey, participantKey).Should().ContainSingle().Subject;
         persisted.LivenessScore.Should().Be(0.94m);
         persisted.ComprehensionScore.Should().Be(100);
 
-        IReadOnlyList<GxPAuditChainEntry> auditEntries = audit.GetChain(tenantKey);
+        IReadOnlyList<GxPAuditChainEntry> auditEntries = await audit.GetChainAsync(tenantKey, cancellationToken: ct);
         auditEntries.Should().Contain(e => e.Action == "COMPREHENSION_GATE_FAILED");
-        auditEntries.Should().Contain(e => e.Action == "ESIGN" && e.ActorId == participantKey.ToString());
+        IReadOnlyList<GxPAuditChainEntry> coreAuditEntries = await coreAudit.GetChainAsync(tenantKey, cancellationToken: ct);
+        coreAuditEntries.Should().Contain(e => e.Action == "ESIGN" && e.ActorId == participantKey.ToString());
         signatures.Requests.Should().ContainSingle();
         signatures.Requests[0].SignerDisplayName.Should().Be("Maria Garcia");
     }
@@ -259,7 +262,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task ConsentCapture_RejectsTamperedExpiredReplayedAndMismatchedComprehensionTokens()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, _, clock, _, _, _) = CreateSut();
+        var (consent, _, clock, _, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -381,7 +384,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task ConsentCapture_RejectsUnsignedTamperedExpiredReplayedOutOfScopeAndLowScoreLivenessTokens()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, _, clock, _, _, _) = CreateSut();
+        var (consent, _, clock, _, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -450,7 +453,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task OfflineReplay_DuplicateIdempotencyKey_ProducesSingleAttributableRecordAndOriginalConfirmation()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, offline, clock, _, _, _) = CreateSut();
+        var (consent, offline, clock, _, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -519,7 +522,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task ConsentWithdrawal_AndLostEligibility_RejectReplayedOfflineWritesWhilePreservingHistoricalEvidence()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, offline, clock, _, _, _) = CreateSut();
+        var (consent, offline, clock, _, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -594,7 +597,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task AmendmentReconsentGate_BlocksOfflineReplayUntilAmendmentRevisionIsSigned()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, offline, clock, _, _, _) = CreateSut();
+        var (consent, offline, clock, _, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -724,7 +727,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     public async Task ParticipantEdgeTemplateAndComprehensionAudit_ReturnsLocalizedClausesWithoutAnswerKeys_AndAuditsPassAndFail()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (consent, _, clock, audit, _, _) = CreateSut();
+        var (consent, _, clock, audit, _, _, _) = CreateSut();
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
@@ -779,10 +782,10 @@ public sealed class BeaconConsentAndOfflineReplayTests
             ct);
         passed.Passed.Should().BeTrue();
 
-        IReadOnlyList<GxPAuditChainEntry> entries = audit.GetChain(tenantKey);
+        IReadOnlyList<GxPAuditChainEntry> entries = await audit.GetChainAsync(tenantKey, cancellationToken: ct);
         entries.Should().Contain(e => e.Action == "COMPREHENSION_GATE_FAILED");
         entries.Should().Contain(e => e.Action == "COMPREHENSION_GATE_PASSED");
-        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        (await audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
     }
 
     [Fact]
@@ -799,7 +802,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
         ServiceProvider sp = services.BuildServiceProvider();
 
         var store = new BeaconWorkflowStore();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
         var signatures = new RecordingSignatureService(sp.GetRequiredService<IGxPESignatureService>());
         var sigTokenUseStore = new ReplayCache(kernelClock);
         var livenessIssuer = new BiometricLivenessGxPIssuer(TestSecurityContext.BiometricLivenessOptions);
@@ -855,7 +858,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
         verified.AntiSpoofScore.Should().Be(0.95m);
         verified.LivenessToken.Should().NotBeNullOrWhiteSpace();
         verified.ExpiresAtUtc.Should().Be(clock.UtcNow.AddMinutes(15));
-        audit.GetChain(tenantKey).Should().Contain(e => e.Action == "LIVENESS_CHECK_PASSED");
+        (await audit.GetChainAsync(tenantKey, cancellationToken: ct)).Should().Contain(e => e.Action == "LIVENESS_CHECK_PASSED");
 
         // 4. Token succeeds once in SubmitConsentAsync and is rejected on replay.
         string compToken = await GradeComprehensionAsync(

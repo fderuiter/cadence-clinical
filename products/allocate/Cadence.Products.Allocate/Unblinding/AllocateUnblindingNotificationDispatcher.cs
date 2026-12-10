@@ -81,7 +81,7 @@ public sealed class AllocateUnblindingNotificationDispatcher(
     AllocateDbContext db,
     IAllocateUnblindingNotificationSink sink,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AllocateDbContext> auditService,
     ILogger<AllocateUnblindingNotificationDispatcher> logger) : IAllocateUnblindingNotificationDispatcher
 {
     public const int MaxRetryAttempts = 5;
@@ -89,7 +89,7 @@ public sealed class AllocateUnblindingNotificationDispatcher(
     private readonly AllocateDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IAllocateUnblindingNotificationSink _sink = sink ?? throw new ArgumentNullException(nameof(sink));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AllocateDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly ILogger<AllocateUnblindingNotificationDispatcher> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public async Task<int> DispatchPendingAsync(CancellationToken cancellationToken = default)
@@ -208,7 +208,7 @@ public sealed class AllocateUnblindingNotificationDispatcher(
                         error = truncatedError,
                     });
 
-                    _auditService.Append(new GxPAuditEntryInput(
+                    await _auditService.AppendAsync(new GxPAuditEntryInput(
                         entity.TenantId,
                         entity.CreatedBy,
                         "UNBLINDING_NOTIFICATION_FAILED",
@@ -216,7 +216,7 @@ public sealed class AllocateUnblindingNotificationDispatcher(
                         entity.Id.ToString("D"),
                         entity.ReasonForChange,
                         payloadJson,
-                        failedAt));
+                        failedAt), ct).ConfigureAwait(false);
                 }
                 else
                 {

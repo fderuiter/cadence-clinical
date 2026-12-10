@@ -118,71 +118,53 @@ public sealed partial class SiteComplianceApplicationService
         }
     }
 
-    private async Task AppendDbAuditEntryAsync(
-        GxPCallerContext caller,
-        string action,
-        string entityId,
-        string reasonForChange,
-        string? changesJson,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        string? predecessor = await db.AuditLogEntries
-            .AsNoTracking()
-            .Where(e => EF.Property<ClinicalTenantId>(e, "TenantId") == caller.TenantId && e.EntityName == SiteComplianceEntityName)
-            .OrderByDescending(e => e.Timestamp)
-            .ThenByDescending(e => e.Id)
-            .Select(e => e.BlockHash)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
-
-        string prevHash = string.IsNullOrWhiteSpace(predecessor) ? "GENESIS" : predecessor;
-        DateTime normalizedUtc = AuditLogEntry.NormalizeTimestamp(now.UtcDateTime);
-        string blockHash = AuditLogEntry.ComputeBlockHash(
-            SiteComplianceEntityName, entityId, action, normalizedUtc, caller.ActorId, 0, changesJson, prevHash);
-
-        var entry = new AuditLogEntry
-        {
-            Id = Guid.CreateVersion7(),
-            EntityName = SiteComplianceEntityName,
-            EntityId = entityId,
-            Action = action,
-            Timestamp = normalizedUtc,
-            UserId = caller.ActorId,
-            ReasonForChange = reasonForChange,
-            VersionIndex = 0,
-            ChangesJson = changesJson,
-            PredecessorHash = prevHash,
-            BlockHash = blockHash,
-        };
-
-        await db.AuditLogEntries.AddAsync(entry, cancellationToken).ConfigureAwait(false);
-        db.Entry(entry).Property("TenantId").CurrentValue = caller.TenantId;
-    }
-
-    private void RecordMerkleAudit(
+    private async Task RecordMerkleAuditAsync(
         GxPCallerContext caller,
         string action,
         string entityKey,
         string reasonForChange,
-        object? payload,
-        DateTimeOffset now)
+        string? changesJson,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         if (caller.TenantId.IsEmpty)
         {
             return;
         }
 
-        string payloadJson = payload is null ? "{}" : JsonSerializer.Serialize(payload);
-        auditService.Append(new GxPAuditEntryInput(
-            caller.TenantId,
-            caller.ActorId,
-            action,
-            SiteComplianceEntityName,
-            entityKey,
-            reasonForChange,
-            payloadJson,
-            now));
+        string payloadJson = string.IsNullOrWhiteSpace(changesJson) ? "{}" : changesJson;
+        GxPAuditChainEntry chainEntry = await auditService.AppendAsync(
+            new GxPAuditEntryInput(
+                caller.TenantId,
+                caller.ActorId,
+                action,
+                SiteComplianceEntityName,
+                entityKey,
+                reasonForChange,
+                payloadJson,
+                now),
+            cancellationToken).ConfigureAwait(false);
+
+        if (auditService is not PostgresGxPMerkleAuditService<AtlasDbContext>)
+        {
+            var entry = new AuditLogEntry
+            {
+                Id = chainEntry.EntryId,
+                EntityName = SiteComplianceEntityName,
+                EntityId = entityKey,
+                Action = action,
+                Timestamp = AuditLogEntry.NormalizeTimestamp(chainEntry.OccurredAtUtc.UtcDateTime),
+                UserId = caller.ActorId,
+                ReasonForChange = reasonForChange,
+                VersionIndex = 0,
+                ChangesJson = payloadJson,
+                PredecessorHash = chainEntry.PredecessorHash,
+                BlockHash = chainEntry.BlockHash,
+            };
+
+            await db.AuditLogEntries.AddAsync(entry, cancellationToken).ConfigureAwait(false);
+            db.Entry(entry).Property("TenantId").CurrentValue = caller.TenantId;
+        }
     }
 
     private async Task<AtlasSiteGreenlightRecord?> FindGreenlightRecordAsync(

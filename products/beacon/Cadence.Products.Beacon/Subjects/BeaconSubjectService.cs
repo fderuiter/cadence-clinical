@@ -30,7 +30,7 @@ namespace Cadence.Products.Beacon.Subjects;
 public sealed partial class BeaconSubjectService(
     BeaconDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<BeaconDbContext> auditService,
     IDemographicsEncryptionService encryption,
     IGxPEnrollmentService? enrollmentService = null,
     IAtlasSiteComplianceService? atlasCompliance = null,
@@ -141,13 +141,13 @@ public sealed partial class BeaconSubjectService(
                 await db.SubjectConsents.AddAsync(consent, token).ConfigureAwait(false);
             }
 
-            RecordAudit(caller, "SUBJECT_CREATED", nameof(ClinicalSubject), subject.Id.ToString(), effectiveReason, new
+            await RecordAuditAsync(caller, "SUBJECT_CREATED", nameof(ClinicalSubject), subject.Id.ToString(), effectiveReason, new
             {
                 subject_id = subjectCode.Value,
                 study_id = studyCode.Value,
                 site_id = siteCode?.Value,
                 enrollment_index = nextIndex,
-            }, now);
+            }, now, token).ConfigureAwait(false);
 
             return Result<SubjectResponse>.Success(MapSubjectResponse(subject));
         }, ct).ConfigureAwait(false);
@@ -240,7 +240,7 @@ public sealed partial class BeaconSubjectService(
                 ? null
                 : signatureTokenId.Trim();
 
-            RecordAudit(caller, "SUBJECT_CONSENT_RECORDED", nameof(SubjectConsent), saved.Id.ToString(), reason, new
+            await RecordAuditAsync(caller, "SUBJECT_CONSENT_RECORDED", nameof(SubjectConsent), saved.Id.ToString(), reason, new
             {
                 subject_id = subject.SubjectCode.Value,
                 version_tag = versionTag,
@@ -249,7 +249,7 @@ public sealed partial class BeaconSubjectService(
                 requires_reconsent = saved.RequiresReconsent,
                 verified_signer = effectiveSigner,
                 signature_token_id = effectiveTokenId,
-            }, now);
+            }, now, token).ConfigureAwait(false);
 
             return Result<SubjectConsentResponse>.Success(MapConsentResponse(saved));
         }, ct).ConfigureAwait(false);
@@ -307,11 +307,11 @@ public sealed partial class BeaconSubjectService(
             }
 
             subject.ReasonForChange = reason;
-            RecordAudit(caller, "SUBJECT_SITE_ASSIGNED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
+            await RecordAuditAsync(caller, "SUBJECT_SITE_ASSIGNED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
             {
                 old_site_id = previousSite,
                 site_id = targetSite.Value,
-            }, now);
+            }, now, token).ConfigureAwait(false);
 
             return Result<SubjectResponse>.Success(MapSubjectResponse(subject));
         }, ct).ConfigureAwait(false);
@@ -387,14 +387,14 @@ public sealed partial class BeaconSubjectService(
                 }
             }
 
-            RecordAudit(caller, "AMENDMENT_RECONSENT", nameof(SubjectConsent), saved.Id.ToString(), reason, new
+            await RecordAuditAsync(caller, "AMENDMENT_RECONSENT", nameof(SubjectConsent), saved.Id.ToString(), reason, new
             {
                 subject_id = subject.SubjectCode.Value,
                 study_id = studyCode.Value,
                 protocol_version = pvRef.VersionTag,
                 version_index = pvRef.VersionIndex,
                 signature_type = request.SignatureType,
-            }, now);
+            }, now, token).ConfigureAwait(false);
 
             return Result<SubjectConsentResponse>.Success(MapConsentResponse(saved));
         }, ct).ConfigureAwait(false);

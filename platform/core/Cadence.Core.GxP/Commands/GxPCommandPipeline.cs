@@ -164,7 +164,7 @@ internal sealed class GxPCommandDispatcher(
                 succeeded = true,
             });
 
-            auditService.Append(new GxPAuditEntryInput(
+            await auditService.AppendAsync(new GxPAuditEntryInput(
                 command.TenantId,
                 command.ActorId.Trim(),
                 "COMMAND",
@@ -172,7 +172,7 @@ internal sealed class GxPCommandDispatcher(
                 entityKey,
                 command.ReasonForChange.Trim(),
                 payloadJson,
-                clock.UtcNow));
+                clock.UtcNow), cancellationToken).ConfigureAwait(false);
 
             if (idempotencyKey is not null)
             {

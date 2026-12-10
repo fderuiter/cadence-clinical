@@ -12,6 +12,7 @@ Entity: `AllocateRandomizationAllocation`
 | --- | --- | --- | --- | --- |
 | `Id` | `uuid` | no |  | PK |
 | `AllocatedAtUtc` | `timestamp with time zone` | no |  |  |
+| `ArmCiphertext` | `character varying(2048)` | no |  |  |
 | `AuditBlockHash` | `character varying(128)` | no |  |  |
 | `CreatedAt` | `timestamp with time zone` | no |  |  |
 | `CreatedBy` | `character varying(256)` | no |  |  |
@@ -93,8 +94,8 @@ Entity: `AllocateTreatmentArm`
 | --- | --- | --- | --- | --- |
 | `Id` | `uuid` | no |  | PK |
 | `AllocationRatio` | `integer` | no |  |  |
-| `ArmCode` | `character varying(128)` | no |  |  |
-| `ArmLabel` | `character varying(256)` | no |  |  |
+| `ArmCode` | `character varying(512)` | no |  |  |
+| `ArmLabel` | `character varying(1024)` | no |  |  |
 | `CreatedAt` | `timestamp with time zone` | no |  |  |
 | `CreatedBy` | `character varying(256)` | no |  |  |
 | `ReasonForChange` | `character varying(512)` | no |  |  |
@@ -111,6 +112,31 @@ Indexes:
 
 - `IX_allocate_treatment_arms_scheme_id`: (`scheme_id`)
 - `IX_allocate_treatment_arms_tenant_id_scheme_id_ArmCode`: unique (`tenant_id`, `scheme_id`, `ArmCode`)
+
+## allocate.allocate_unblinding_attempts
+
+Entity: `AllocateUnblindingAttempt`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `ActorId` | `character varying(256)` | no |  |  |
+| `AttemptedAtUtc` | `timestamp with time zone` | no |  |  |
+| `AuditBlockHash` | `character varying(128)` | no |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `FailureDetail` | `character varying(512)` | no |  |  |
+| `Outcome` | `character varying(64)` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `StepUpTokenHash` | `character varying(128)` | yes |  |  |
+| `VersionIndex` | `bigint` | no |  |  |
+| `allocation_id` | `uuid` | yes |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_allocate_unblinding_attempts_tenant_id_study_key_AttemptedA~`: (`tenant_id`, `study_key`, `AttemptedAtUtc`)
 
 ## allocate.allocate_unblinding_events
 
@@ -143,6 +169,40 @@ Indexes:
 - `IX_allocate_unblinding_events_allocation_id`: (`allocation_id`)
 - `IX_allocate_unblinding_events_tenant_id_allocation_id_Unblinde~`: (`tenant_id`, `allocation_id`, `UnblindedAtUtc`)
 
+## allocate.allocate_unblinding_notifications
+
+Entity: `AllocateUnblindingNotification`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `AttemptCount` | `integer` | no |  |  |
+| `CommittedAtUtc` | `timestamp with time zone` | no |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `DispatchedAtUtc` | `timestamp with time zone` | yes |  |  |
+| `DueByUtc` | `timestamp with time zone` | no |  |  |
+| `FailedAtUtc` | `timestamp with time zone` | yes |  |  |
+| `LastError` | `character varying(512)` | yes |  |  |
+| `OpaqueReference` | `character varying(128)` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `Status` | `character varying(32)` | no |  |  |
+| `VersionIndex` | `bigint` | no |  |  |
+| `last_delivery_attempt_id` | `uuid` | yes |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `unblinding_event_id` | `uuid` | no |  |  |
+
+Foreign keys:
+
+- `FK_allocate_unblinding_notifications_allocate_unblinding_event~`: (`unblinding_event_id`) references `allocate.allocate_unblinding_events` (`Id`), on delete restrict
+
+Indexes:
+
+- `IX_allocate_unblinding_notifications_tenant_id_Status_DueByUtc`: (`tenant_id`, `Status`, `DueByUtc`)
+- `IX_allocate_unblinding_notifications_tenant_id_unblinding_even~`: unique (`tenant_id`, `unblinding_event_id`)
+- `IX_allocate_unblinding_notifications_unblinding_event_id`: (`unblinding_event_id`)
+
 ## allocate.audit_log_entries
 
 Entity: `AuditLogEntry`
@@ -165,6 +225,7 @@ Entity: `AuditLogEntry`
 Indexes:
 
 - `IX_audit_log_entries_tenant_id`: (`tenant_id`)
+- `UX_audit_log_entries_tenant_entity_predecessor`: unique (`tenant_id`, `EntityName`, `PredecessorHash`)
 
 ## allocate.cgt_bedside_verifications
 
@@ -518,7 +579,7 @@ Entity: `AllocateIpKitItem`
 | `SiteCode` | `character varying(255)` | no |  |  |
 | `Status` | `character varying(100)` | no |  |  |
 | `StudyCode` | `character varying(255)` | no |  |  |
-| `TreatmentArm` | `character varying(255)` | yes |  |  |
+| `TreatmentArm` | `character varying(1024)` | yes |  |  |
 | `VersionIndex` | `bigint` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 

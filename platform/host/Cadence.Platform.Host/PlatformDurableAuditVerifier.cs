@@ -4,32 +4,30 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Time;
-using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Persistence.Audit;
-using Cadence.Kernel.Persistence.Tenancy;
-using Cadence.Products.Assure.Persistence;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Platform.Host;
 
 /// <summary>
 /// Durable PostgreSQL audit chain verifier for <c>Cadence.Platform.Host</c> that independently verifies
 /// Kernel's <c>kernel.audit_entries</c> / <c>kernel.audit_chain_seals</c> (via <see cref="IKernelAuditChainInspectionService"/>)
-/// and Assure's <c>assure.audit_log_entries</c> (via <see cref="AssureDbContext"/>) with zero cross-schema SQL joins.
+/// and every self-registered <see cref="IGxPProductAuditVerifier"/> (<c>allocate</c>, <c>assure</c>, <c>atlas</c>,
+/// <c>beacon</c>, <c>blueprint</c>, <c>core</c>, <c>folio</c>, <c>lens</c>, <c>vigil</c>) in deterministic ordinal
+/// schema order with zero cross-schema SQL joins.
 /// </summary>
 internal sealed class PlatformDurableAuditVerifier(
-    IServiceScopeFactory scopeFactory,
+    IEnumerable<IGxPProductAuditVerifier> schemaVerifiers,
     IGxPClock clock,
     IKernelAuditChainInspectionService? kernelAuditInspector = null) : IGxPDurableAuditVerifier
 {
-    private readonly IServiceScopeFactory _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
+    private readonly IGxPProductAuditVerifier[] _schemaVerifiers = (schemaVerifiers ?? throw new ArgumentNullException(nameof(schemaVerifiers)))
+        .OrderBy(static v => v.SchemaName, StringComparer.Ordinal)
+        .ToArray();
+
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IKernelAuditChainInspectionService? _kernelAuditInspector = kernelAuditInspector;
 
@@ -49,13 +47,15 @@ internal sealed class PlatformDurableAuditVerifier(
                 LatestSealSequence: 0,
                 MerkleRootSha256: Rfc6962MerkleTree.EmptyRootHash,
                 VerifiedAtUtc: verifiedAt,
-                FailureReason: "TenantId must be non-empty.");
+                FailureReason: "TenantId must be non-empty.",
+                SchemaResults: []);
         }
 
         // 1. Verify Kernel durable audit chain + seals (kernel schema only).
         long kernelChecked = 0;
         long latestSeal = 0;
-        var allHashes = new List<string>();
+        var rootLeaves = new List<string>();
+        var schemaResults = new List<GxPSchemaAuditVerificationResult>(_schemaVerifiers.Length);
 
         if (_kernelAuditInspector is not null)
         {
@@ -66,11 +66,11 @@ internal sealed class PlatformDurableAuditVerifier(
 
             kernelChecked = kernelResult.EntriesChecked;
             latestSeal = kernelResult.LatestSealSequence;
-            allHashes.AddRange(kernelResult.OrderedEntryHashes);
+            rootLeaves.AddRange(kernelResult.OrderedEntryHashes);
 
             if (!kernelResult.IsIntact)
             {
-                string kernelRoot = Rfc6962MerkleTree.ComputeRoot(allHashes);
+                string kernelRoot = Rfc6962MerkleTree.ComputeRoot(rootLeaves);
                 string reason = kernelResult.Problem ?? "Kernel audit chain verification failed.";
                 return new GxPDurableAuditVerificationResult(
                     Verified: false,
@@ -83,64 +83,64 @@ internal sealed class PlatformDurableAuditVerifier(
                     BrokenAtSequence: kernelResult.BrokenAtSequence,
                     FailureReason: reason,
                     KernelEntriesVerified: kernelChecked,
-                    AssureEntriesVerified: 0);
+                    AssureEntriesVerified: 0,
+                    SchemaResults: schemaResults);
             }
         }
 
-        // 2. Verify Assure durable audit chain (assure schema only — zero cross-schema SQL joins).
-        using IServiceScope scope = _scopeFactory.CreateScope();
-        AssureDbContext? assureDb = scope.ServiceProvider.GetService<AssureDbContext>();
+        // 2. Verify every registered Core + product schema independently in deterministic ordinal order.
+        long productChecked = 0;
         long assureChecked = 0;
+        GxPSchemaAuditVerificationResult? firstTampered = null;
 
-        if (assureDb is not null)
+        foreach (IGxPProductAuditVerifier verifier in _schemaVerifiers)
         {
-            IQueryable<AuditLogEntry> query = assureDb.AuditLogEntries.AsNoTracking()
-                .Where(e => EF.Property<ClinicalTenantId>(e, StandaloneTenantModelExtensions.TenantPropertyName) == tenantId);
-
-            if (!string.IsNullOrWhiteSpace(entityName))
-            {
-                string trimmed = entityName.Trim();
-                query = query.Where(e => e.EntityName == trimmed);
-            }
-
-            List<AuditLogEntry> assureRows = await query
-                .OrderBy(e => e.EntityName)
-                .ThenBy(e => e.VersionIndex)
-                .ThenBy(e => e.Timestamp)
-                .ThenBy(e => e.Id)
-                .ToListAsync(cancellationToken)
+            GxPSchemaAuditVerificationResult schemaResult = await verifier
+                .VerifySchemaAsync(tenantId, entityName, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (assureRows.Count > 0)
+            schemaResults.Add(schemaResult);
+            productChecked += schemaResult.VerifiedCount;
+
+            if (string.Equals(schemaResult.SchemaName, "assure", StringComparison.Ordinal))
             {
-                GxPAuditVerificationResult assureResult = PostgresGxPMerkleAuditService<AssureDbContext>
-                    .VerifyDbContextChain(assureDb, tenantId, entityName);
+                assureChecked = schemaResult.VerifiedCount;
+            }
 
-                assureChecked = assureResult.VerifiedCount;
-                allHashes.AddRange(assureRows.Select(static r => r.BlockHash));
+            if (schemaResult.VerifiedCount > 0)
+            {
+                rootLeaves.Add($"{schemaResult.SchemaName}:{schemaResult.SchemaMerkleRootSha256}");
+            }
 
-                if (!assureResult.IsValid)
-                {
-                    string partialRoot = Rfc6962MerkleTree.ComputeRoot(allHashes);
-                    string reason = assureResult.FailureReason ?? "Assure audit chain verification failed.";
-                    return new GxPDurableAuditVerificationResult(
-                        Verified: false,
-                        Status: GxPAuditVerificationStatus.Tampered,
-                        Message: $"Assure audit chain tamper detected: {reason}",
-                        VerifiedCount: kernelChecked + assureChecked,
-                        LatestSealSequence: latestSeal,
-                        MerkleRootSha256: partialRoot,
-                        VerifiedAtUtc: verifiedAt,
-                        BrokenAtSequence: assureChecked + 1,
-                        FailureReason: reason,
-                        KernelEntriesVerified: kernelChecked,
-                        AssureEntriesVerified: assureChecked);
-                }
+            if (firstTampered is null
+                && (!schemaResult.Verified
+                    || string.Equals(schemaResult.Status, GxPAuditVerificationStatus.Tampered, StringComparison.Ordinal)))
+            {
+                firstTampered = schemaResult;
             }
         }
 
-        long totalVerified = kernelChecked + assureChecked;
-        string merkleRoot = Rfc6962MerkleTree.ComputeRoot(allHashes);
+        long totalVerified = kernelChecked + productChecked;
+        string merkleRoot = Rfc6962MerkleTree.ComputeRoot(rootLeaves);
+
+        if (firstTampered is not null)
+        {
+            string reason = firstTampered.FailureReason
+                ?? $"Audit chain verification failed in schema '{firstTampered.SchemaName}'.";
+            return new GxPDurableAuditVerificationResult(
+                Verified: false,
+                Status: GxPAuditVerificationStatus.Tampered,
+                Message: $"Audit chain tamper detected in schema '{firstTampered.SchemaName}': {reason}",
+                VerifiedCount: totalVerified,
+                LatestSealSequence: latestSeal,
+                MerkleRootSha256: merkleRoot,
+                VerifiedAtUtc: verifiedAt,
+                BrokenAtSequence: totalVerified + 1,
+                FailureReason: reason,
+                KernelEntriesVerified: kernelChecked,
+                AssureEntriesVerified: assureChecked,
+                SchemaResults: schemaResults);
+        }
 
         if (totalVerified == 0)
         {
@@ -154,7 +154,8 @@ internal sealed class PlatformDurableAuditVerifier(
                 VerifiedAtUtc: verifiedAt,
                 FailureReason: "No durable audit entries have been persisted for this tenant.",
                 KernelEntriesVerified: 0,
-                AssureEntriesVerified: 0);
+                AssureEntriesVerified: 0,
+                SchemaResults: schemaResults);
         }
 
         string sealNote = latestSeal > 0
@@ -164,12 +165,13 @@ internal sealed class PlatformDurableAuditVerifier(
         return new GxPDurableAuditVerificationResult(
             Verified: true,
             Status: GxPAuditVerificationStatus.Verified,
-            Message: $"Chain Intact — {totalVerified} PostgreSQL entries verified {sealNote}.",
+            Message: $"Chain Intact — {totalVerified} PostgreSQL entries verified across {schemaResults.Count} schemas {sealNote}.",
             VerifiedCount: totalVerified,
             LatestSealSequence: latestSeal,
             MerkleRootSha256: merkleRoot,
             VerifiedAtUtc: verifiedAt,
             KernelEntriesVerified: kernelChecked,
-            AssureEntriesVerified: assureChecked);
+            AssureEntriesVerified: assureChecked,
+            SchemaResults: schemaResults);
     }
 }

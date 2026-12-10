@@ -3631,7 +3631,13 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureBinderEndpoints.cs",
       "apps/web/src/composables/useAuditorQueries.ts",
       "apps/web/src/components/auditor/InspectionBinderPortalSection.vue",
-      "apps/web/src/components/auditor/BinderVerificationDrawer.vue"
+      "apps/web/src/components/auditor/BinderVerificationDrawer.vue",
+      "platform/core/Cadence.Core.GxP/Audit/GxPMerkleAudit.cs",
+      "platform/core/Cadence.Core.GxP/Audit/PostgresGxPMerkleAuditService.cs",
+      "platform/core/Cadence.Core.GxP/Audit/GxPAuditChainVerifier.cs",
+      "platform/core/Cadence.Core.GxP/Persistence/CoreAuditDbContext.cs",
+      "products/allocate/Cadence.Products.Allocate/Persistence/AllocateProductAuditVerifier.cs",
+      "packages/database/src/GxPAuditInterceptor.cs"
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
@@ -3639,12 +3645,15 @@
       "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
       "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
+      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PerSchemaMerkleAuditPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261210-per-schema-typed-merkle-audit-and-multi-schema-verifier"
+    ],
     "amb_refs": [],
-    "gap_summary": "Verified: PostgreSQL persistence with forced tenant RLS across all 10 assure.* tables, CanAccessStudy 403 guard, mandatory X-Change-Reason, durable Idempotency-Key, single-use X-Sig-Token step-up, Core lock delegation, Merkle-verified inspection binder, and full CtQ/CAPA/KRI/disposition provenance.",
+    "gap_summary": "Verified: PostgreSQL persistence with forced tenant RLS across all assure.* tables, per-schema IGxPMerkleAuditService<AssureDbContext> isolation, advisory-locked fork-free Merkle chains (UX_audit_log_entries_tenant_entity_predecessor), dual-writer interceptor compatibility, multi-schema PlatformDurableAuditVerifier coverage across all 8 products + core + kernel, and Merkle-verified inspection binder.",
     "pr_ref": null,
     "last_verified_sha": null
   },
@@ -15120,14 +15129,19 @@
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "packages/security/src/Authentication/GatewayAuthenticationHandler.cs",
-      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs"
+      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs",
+      "platform/core/Cadence.Core.GxP/Persistence/CoreAuditDbContext.cs",
+      "platform/core/Cadence.Core.GxP/Audit/PostgresGxPMerkleAuditService.cs"
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Gateway/GatewayAuthenticationTests.cs",
-      "tests/Cadence.UnitTests/Gateway/SignatureTokenEndpointTests.cs"
+      "tests/Cadence.UnitTests/Gateway/SignatureTokenEndpointTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PerSchemaMerkleAuditPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261210-per-schema-typed-merkle-audit-and-multi-schema-verifier"
+    ],
     "amb_refs": [],
     "gap_summary": "Caller and signature checks exist. Prove privileged MFA, idle ceiling, bounded logout and revocation propagation.",
     "pr_ref": null,
@@ -20550,14 +20564,20 @@
       "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryActivationService.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryReconciler.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelWriteAuthorityGuard.cs",
-      "scripts/run-annex11-recovery-rehearsal.sh"
+      "scripts/run-annex11-recovery-rehearsal.sh",
+      "platform/core/Cadence.Core.GxP/Audit/PostgresGxPMerkleAuditService.cs",
+      "platform/core/Cadence.Core.GxP/Audit/GxPAuditChainVerifier.cs",
+      "platform/host/Cadence.Platform.Host/PlatformDurableAuditVerifier.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PerSchemaMerkleAuditPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261210-per-schema-typed-merkle-audit-and-multi-schema-verifier"
+    ],
     "amb_refs": [],
     "gap_summary": "Closed: KernelRecoveryZeroRpoPostgresTests exercises KernelCommandTransaction FaultInjector mid-commit aborts, post-commit crash + isolated PostgreSQL 18 candidate restore reconciliation, and post-activation stale-writer fencing, proving RPO = 0 across all acknowledged clinical commits and audit transitions.",
     "pr_ref": null,

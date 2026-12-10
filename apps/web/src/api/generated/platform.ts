@@ -1067,6 +1067,15 @@ export interface paths {
             "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
           };
         };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
         /** @description Forbidden */
         403: {
           headers: {
@@ -1117,6 +1126,15 @@ export interface paths {
         };
         /** @description Bad Request */
         400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
           headers: {
             [name: string]: unknown;
           };
@@ -3402,6 +3420,9 @@ export interface components {
       kernel_entries_verified: number | string;
       /** Format: int64 */
       assure_entries_verified: number | string;
+      schema_results?:
+        | null
+        | components["schemas"]["Platform_GxPSchemaAuditVerificationResult"][];
     };
     Platform_CoreAuthorityCheckResponse: {
       actor_id: string;
@@ -3550,6 +3571,7 @@ export interface components {
       signer_display_name: string;
       signing_intent: string;
       reason_for_change: string;
+      signature_token_id?: null | string;
     };
     Platform_DoaPropagationReceipt: {
       /** Format: uuid */
@@ -3576,6 +3598,7 @@ export interface components {
       signer_display_name: string;
       signing_intent: string;
       reason_for_change: string;
+      signature_token_id?: null | string;
     };
     Platform_EditCheckRegressionCase: {
       rule_id: string;
@@ -3769,6 +3792,9 @@ export interface components {
        * @default 0
        */
       assure_entries_verified: number | string;
+      schema_results?:
+        | null
+        | components["schemas"]["Platform_GxPSchemaAuditVerificationResult"][];
     };
     Platform_GxPEnrollmentRecord: {
       /** Format: uuid */
@@ -3792,6 +3818,15 @@ export interface components {
       module_name: string;
       schema_name: string;
       route_prefix: string;
+    };
+    Platform_GxPSchemaAuditVerificationResult: {
+      schema_name: string;
+      verified: boolean;
+      status: string;
+      /** Format: int64 */
+      verified_count: number | string;
+      schema_merkle_root_sha256: string;
+      failure_reason?: null | string;
     };
     Platform_HttpValidationProblemDetails: {
       type?: null | string;
@@ -4814,6 +4849,7 @@ export interface components {
       /** @default false */
       is_paper_override: boolean;
     };
+    Platform_SubjectConsentResponse: unknown;
     Platform_SubjectCreateRequest: unknown;
     Platform_SubjectDemographicsUpdateRequest: {
       demographics:
@@ -8140,7 +8176,18 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["Platform_SubjectConsentResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
       };
     };
   };
@@ -8164,7 +8211,18 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["Platform_SubjectConsentResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
       };
     };
   };

@@ -156,6 +156,7 @@ Entity: `Attestation`
 | `target_content_hash` | `character varying(71)` | no |  |  |
 | `target_id` | `uuid` | no |  |  |
 | `target_kind` | `character varying(64)` | no |  |  |
+| `target_version` | `bigint` | yes |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 | `version_index` | `bigint` | no |  |  |
 
@@ -167,6 +168,7 @@ Indexes:
 
 - `AK_attestations_tenant_id_id`: unique constraint (`tenant_id`, `id`)
 - `IX_attestations_tenant_id_target_kind_target_id`: (`tenant_id`, `target_kind`, `target_id`)
+- `IX_attestations_tenant_id_target_kind_target_id_target_version`: (`tenant_id`, `target_kind`, `target_id`, `target_version`)
 
 Check constraints:
 
@@ -213,7 +215,11 @@ Entity: `AuditEntryRecord`
 | `aggregate_type` | `character varying(200)` | yes |  |  |
 | `aggregate_version` | `bigint` | yes |  |  |
 | `changes` | `text` | no |  |  |
+| `delegated_client_id` | `character varying(256)` | yes |  |  |
 | `hash` | `character varying(64)` | no |  |  |
+| `hash_version` | `character varying(64)` | no | `cadence.kernel.audit/v1` |  |
+| `occurred_valid` | `timestamp with time zone` | yes |  |  |
+| `outcome` | `character varying(32)` | no | `Committed` |  |
 | `predecessor_hash` | `character varying(64)` | no |  |  |
 | `reason_for_change` | `character varying(2000)` | no |  |  |
 | `recorded_at` | `timestamp with time zone` | no |  |  |
@@ -224,6 +230,7 @@ Indexes:
 
 - `IX_audit_entries_activity_id`: (`activity_id`)
 - `IX_audit_entries_tenant_id_aggregate_type_aggregate_id_sequence`: (`tenant_id`, `aggregate_type`, `aggregate_id`, `sequence`)
+- `IX_audit_entries_tenant_id_recorded_at_sequence`: (`tenant_id`, `recorded_at`, `sequence`)
 - `IX_audit_entries_tenant_id_sequence`: unique (`tenant_id`, `sequence`)
 
 ## kernel.biostat_export_audit_logs
@@ -256,6 +263,36 @@ Indexes:
 - `IX_biostat_export_audit_logs_activity_id`: (`activity_id`)
 - `IX_biostat_export_audit_logs_tenant_id_study_id_timestamp`: (`tenant_id`, `study_id`, `timestamp`)
 - `IX_biostat_export_audit_logs_tenant_id_timestamp`: (`tenant_id`, `timestamp`)
+
+## kernel.clinical_notification_subscriptions
+
+Entity: `ClinicalNotificationSubscription`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no |  | PK |
+| `activated_at` | `timestamp with time zone` | yes |  |  |
+| `channel_kind` | `character varying(32)` | no |  |  |
+| `created_at` | `timestamp with time zone` | no |  |  |
+| `created_by` | `character varying(255)` | no |  |  |
+| `endpoint` | `character varying(1000)` | no |  |  |
+| `event_type` | `character varying(200)` | yes |  |  |
+| `filter_expression` | `character varying(1000)` | yes |  |  |
+| `last_status_reason` | `character varying(1000)` | yes |  |  |
+| `profile_version` | `character varying(64)` | yes |  |  |
+| `reason_for_change` | `character varying(1000)` | no |  |  |
+| `resource_type` | `character varying(64)` | no |  |  |
+| `scope_ref` | `character varying(256)` | yes |  |  |
+| `status` | `character varying(32)` | no |  |  |
+| `subscriber_actor_id` | `character varying(256)` | no |  |  |
+| `subscriber_actor_kind` | `character varying(32)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `version_index` | `bigint` | no |  |  |
+
+Indexes:
+
+- `IX_clinical_notification_subscriptions_tenant_id_status`: (`tenant_id`, `status`)
+- `IX_clinical_notification_subscriptions_tenant_id_subscriber_ac~`: (`tenant_id`, `subscriber_actor_id`)
 
 ## kernel.code_system_entries
 
@@ -563,6 +600,29 @@ Foreign keys:
 Indexes:
 
 - `IX_effectivity_status_periods_tenant_id_effectivity_id`: (`tenant_id`, `effectivity_id`)
+
+## kernel.eligible_notification_deliveries
+
+Entity: `EligibleNotificationDeliveryRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `delivery_id` | `uuid` | no |  | PK |
+| `aggregate_version` | `bigint` | no |  |  |
+| `channel_kind` | `character varying(32)` | no |  |  |
+| `deduplication_key` | `character varying(320)` | no |  |  |
+| `eligible_at` | `timestamp with time zone` | no |  |  |
+| `endpoint` | `character varying(1000)` | no |  |  |
+| `event_id` | `uuid` | no |  |  |
+| `event_type` | `character varying(200)` | no |  |  |
+| `subject_ref` | `character varying(256)` | no |  |  |
+| `subscription_id` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_eligible_notification_deliveries_tenant_id_deduplication_key`: unique (`tenant_id`, `deduplication_key`)
+- `IX_eligible_notification_deliveries_tenant_id_subscription_id_~`: (`tenant_id`, `subscription_id`, `eligible_at`)
 
 ## kernel.enrollment_status_periods
 
@@ -1186,11 +1246,14 @@ Entity: `ProvenanceActivityRecord`
 | `actor_kind` | `character varying(32)` | no |  |  |
 | `aggregate_id` | `character varying(200)` | yes |  |  |
 | `aggregate_type` | `character varying(200)` | yes |  |  |
+| `aggregate_version` | `bigint` | yes |  |  |
 | `authorization` | `jsonb` | yes |  |  |
 | `causation_id` | `uuid` | yes |  |  |
 | `command_type` | `character varying(200)` | no |  |  |
 | `correlation_id` | `uuid` | no |  |  |
+| `delegated_client_id` | `character varying(256)` | yes |  |  |
 | `idempotency_key` | `character varying(200)` | no |  |  |
+| `occurred_valid` | `timestamp with time zone` | yes |  |  |
 | `outcome` | `character varying(32)` | no |  |  |
 | `proposal_id` | `uuid` | yes |  |  |
 | `reason_for_change` | `character varying(2000)` | no |  |  |
@@ -1317,6 +1380,25 @@ Check constraints:
 
 - `ck_qualifications_code`: `code ~ '^[a-z][a-z0-9]*(_[a-z0-9]+)*$'`
 - `ck_qualifications_protocol_version`: `(kind = 'ProtocolTraining') = (protocol_version_id IS NOT NULL)`
+
+## kernel.recovery_epochs
+
+Entity: `RecoveryEpochRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `epoch_number` | `bigint` | no |  | PK |
+| `activated_at` | `timestamp with time zone` | no |  |  |
+| `activated_by` | `character varying(256)` | no |  |  |
+| `backup_id` | `uuid` | no |  |  |
+| `candidate_digest` | `character varying(128)` | no |  |  |
+| `certificate_id` | `uuid` | no |  |  |
+| `reason_for_change` | `character varying(2000)` | no |  |  |
+
+Indexes:
+
+- `IX_recovery_epochs_backup_id`: (`backup_id`)
+- `IX_recovery_epochs_certificate_id`: unique (`certificate_id`)
 
 ## kernel.roles
 

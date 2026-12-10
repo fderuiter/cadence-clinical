@@ -71,7 +71,7 @@ public interface IAssureInspectionBinderService
 
 internal sealed class AssureInspectionBinderService(
     AssureDbContext db,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AssureDbContext> auditService,
     IGxPESignatureService signatureService,
     IGxPClinicalWriteLock writeLock,
     IGxPClock? clock = null,
@@ -81,7 +81,7 @@ internal sealed class AssureInspectionBinderService(
     private const string BinderProducer = "Cadence Clinical Assure Inspection Binder Service (ISO 19005-2 PDF/A-2b)";
 
     private readonly AssureDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AssureDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
     private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
     private readonly IGxPClock? _clock = clock;
@@ -232,7 +232,7 @@ internal sealed class AssureInspectionBinderService(
 
             DateTimeOffset signedAtUtc = AssureInspectionBinderVerifier.NormalizeToMicroseconds(receipt.SignedAtUtc);
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 tenantKey,
                 caller.ActorId,
                 "ASSEMBLE_INSPECTION_BINDER",
@@ -251,7 +251,7 @@ internal sealed class AssureInspectionBinderService(
                     signature_receipt_id = receipt.SignatureId,
                     signature_token_id = receipt.SignatureTokenId,
                 }),
-                signedAtUtc));
+                signedAtUtc), ct).ConfigureAwait(false);
 
             var entity = new AssureInspectionBinder
             {
@@ -408,13 +408,17 @@ internal sealed class AssureInspectionBinderService(
         }
         else
         {
-            GxPAuditVerificationResult local = _auditService.VerifyChain(tenantKey);
+            GxPAuditVerificationResult local = await _auditService
+                .VerifyChainAsync(tenantKey, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
             chainValid = local.IsValid;
             verifiedCount = local.VerifiedCount;
         }
 
         var leaves = new List<string>();
-        foreach (GxPAuditChainEntry entry in _auditService.GetChain(tenantKey))
+        foreach (GxPAuditChainEntry entry in await _auditService
+                     .GetChainAsync(tenantKey, cancellationToken: cancellationToken)
+                     .ConfigureAwait(false))
         {
             leaves.Add(entry.BlockHash);
         }

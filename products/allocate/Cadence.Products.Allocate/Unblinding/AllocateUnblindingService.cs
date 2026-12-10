@@ -28,7 +28,7 @@ namespace Cadence.Products.Allocate.Unblinding;
 /// </summary>
 public sealed class AllocateUnblindingService(
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AllocateDbContext> auditService,
     IGxPESignatureService signatureService,
     IGxPAuthorityEvaluator authorityEvaluator,
     AllocateDbContext db,
@@ -41,7 +41,7 @@ public sealed class AllocateUnblindingService(
     public static readonly TimeSpan NotificationSla = TimeSpan.FromSeconds(60);
 
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AllocateDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
     private readonly IGxPAuthorityEvaluator _authorityEvaluator = authorityEvaluator ?? throw new ArgumentNullException(nameof(authorityEvaluator));
     private readonly AllocateDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
@@ -143,7 +143,7 @@ public sealed class AllocateUnblindingService(
                 signature_hash = signatureReceipt.SignatureHash,
             });
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "EMERGENCY_UNBLIND",
@@ -151,7 +151,7 @@ public sealed class AllocateUnblindingService(
                 unblindingEventId.ToString("D"),
                 reasonForChange,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             _db.UnblindingEvents.Add(new AllocateUnblindingEvent
             {
@@ -245,7 +245,7 @@ public sealed class AllocateUnblindingService(
             step_up_token_hash = tokenHash,
         });
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
             caller.TenantId,
             caller.ActorId,
             "EMERGENCY_UNBLIND_FAILED",
@@ -253,7 +253,7 @@ public sealed class AllocateUnblindingService(
             attemptId.ToString("D"),
             $"Failed emergency unblinding attempt ({normalizedOutcome})",
             payloadJson,
-            nowUtc));
+            nowUtc), cancellationToken).ConfigureAwait(false);
 
         await _db.ExecuteGxPProductWriteAsync(ct =>
         {
