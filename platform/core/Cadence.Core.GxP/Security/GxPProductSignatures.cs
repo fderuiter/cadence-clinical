@@ -3,6 +3,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 
 using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Signatures;
 using Cadence.Database;
 using Cadence.Database.Signatures;
 using Cadence.Security.Authentication;
@@ -14,6 +15,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cadence.Core.GxP.Security;
 
@@ -48,6 +50,8 @@ public static class GxPProductSignatures
             configureOptions: static (_, options) =>
                 options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
 
+        services.RemoveAll<IGxPSignatureReceiptStore>();
+        services.AddSingleton<IGxPSignatureReceiptStore, PostgresGxPSignatureReceiptStore>();
         return services.AddCadenceDurableSigTokenStore<CoreSignatureTokenDbContext>();
     }
 

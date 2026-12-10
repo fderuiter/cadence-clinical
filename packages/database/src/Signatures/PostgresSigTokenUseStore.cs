@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
+using System.Data.Common;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +11,7 @@ using Cadence.Security.Authentication;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -19,12 +22,10 @@ namespace Cadence.Database.Signatures;
 /// <summary>
 /// The durable <see cref="ISigTokenUseStore"/>: each use is an insert into <typeparamref name="TContext"/>'s
 /// <c>consumed_signature_tokens</c>, whose primary key on the token id lets exactly one insert succeed however many
-/// instances race, and which survives a restart (ADR-2515). The insert commits immediately before the signed
-/// write starts, so a write that later fails leaves the token used: the signer re-authenticates, and a token is never
-/// reusable. When invoked inside an HTTP request whose scoped <typeparamref name="TContext"/> has no pending changes
-/// or active transaction, it reuses that <typeparamref name="TContext"/> and its single connection lease, detaching
-/// the inserted token entries afterwards. The context must map <see cref="ConsumedSignatureToken"/> with
-/// <see cref="ConsumedSignatureTokenConfiguration"/>.
+/// instances race, and which survives a restart (ADR-2515). Supports atomic transaction-enlisted consumption
+/// (<see cref="TryRecordFirstUseInTransactionAsync"/>) over an active relational <see cref="DbConnection"/> and
+/// <see cref="DbTransaction"/> so failed or rolled-back writes never burn the signer's step-up token.
+/// The context must map <see cref="ConsumedSignatureToken"/> with <see cref="ConsumedSignatureTokenConfiguration"/>.
 /// @req:SRS-SYS-005
 /// </summary>
 /// <typeparam name="TContext">The host's own context, whose schema holds the table.</typeparam>
@@ -34,6 +35,8 @@ public sealed class PostgresSigTokenUseStore<TContext>(
     IHttpContextAccessor? httpContextAccessor = null) : IDurableSigTokenUseStore
     where TContext : DbContext
 {
+    private volatile string? _cachedQuotedTableName;
+
     /// <inheritdoc />
     public Task<bool> TryRecordFirstUseAsync(string tokenId, DateTimeOffset retainUntil, CancellationToken cancellationToken)
     {
@@ -48,6 +51,109 @@ public sealed class PostgresSigTokenUseStore<TContext>(
     {
         ArgumentNullException.ThrowIfNull(uses);
         return TryRecordFirstUseAsync(uses, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> TryRecordFirstUseInTransactionAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        string tokenId,
+        DateTimeOffset retainUntil,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        if (string.IsNullOrWhiteSpace(tokenId) || tokenId.Length > ConsumedSignatureTokenConfiguration.MaxTokenIdLength)
+        {
+            return false;
+        }
+
+        string quotedTable = await ResolveQuotedTableNameAsync().ConfigureAwait(false);
+        DateTimeOffset now = clock.UtcNow;
+
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using DbCommand cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+
+        bool isNpgsql = connection is NpgsqlConnection;
+        if (isNpgsql)
+        {
+            // ON CONFLICT DO NOTHING acquires PostgreSQL's speculative unique-index lock without aborting the
+            // enclosing transaction block: concurrent replays serialize cleanly and the loser rolls back with 401.
+            cmd.CommandText = $"""
+                INSERT INTO {quotedTable} ("TokenId", "ConsumedAt", "RetainUntil")
+                VALUES (@tokenId, @consumedAt, @retainUntil)
+                ON CONFLICT ("TokenId") DO NOTHING
+                RETURNING "TokenId";
+                """;
+        }
+        else
+        {
+            cmd.CommandText = $"""
+                INSERT OR IGNORE INTO {quotedTable} ("TokenId", "ConsumedAt", "RetainUntil")
+                VALUES (@tokenId, @consumedAt, @retainUntil);
+                """;
+        }
+
+        AddParameter(cmd, "@tokenId", tokenId);
+        AddParameter(cmd, "@consumedAt", now);
+        AddParameter(cmd, "@retainUntil", retainUntil);
+
+        if (isNpgsql)
+        {
+            object? inserted = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            return inserted is string;
+        }
+
+        int affected = await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return affected == 1;
+    }
+
+    private async Task<string> ResolveQuotedTableNameAsync()
+    {
+        if (_cachedQuotedTableName is { } cached)
+        {
+            return cached;
+        }
+
+        AsyncServiceScope? ownedScope = null;
+        TContext? ctx = httpContextAccessor?.HttpContext?.RequestServices.GetService<TContext>();
+        if (ctx is null)
+        {
+            ownedScope = scopes.CreateAsyncScope();
+            ctx = ownedScope.Value.ServiceProvider.GetRequiredService<TContext>();
+        }
+
+        try
+        {
+            IEntityType? entityType = ctx.Model.FindEntityType(typeof(ConsumedSignatureToken));
+            string tableName = entityType?.GetTableName() ?? "consumed_signature_tokens";
+            string? schema = entityType?.GetSchema() ?? ctx.Model.GetDefaultSchema();
+            string resolved = string.IsNullOrWhiteSpace(schema)
+                ? $"\"{tableName}\""
+                : $"\"{schema}\".\"{tableName}\"";
+            _cachedQuotedTableName = resolved;
+            return resolved;
+        }
+        finally
+        {
+            if (ownedScope.HasValue)
+            {
+                await ownedScope.Value.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static void AddParameter(DbCommand command, string name, object value)
+    {
+        DbParameter param = command.CreateParameter();
+        param.ParameterName = name;
+        param.Value = value;
+        command.Parameters.Add(param);
     }
 
     private async Task<bool> TryRecordFirstUseAsync(

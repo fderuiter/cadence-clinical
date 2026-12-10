@@ -20162,18 +20162,33 @@
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "packages/database/src/Signatures/PostgresSigTokenUseStore.cs",
+      "packages/database/src/GxPProductWriteTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Security/SigTokenTransactionAmbient.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Audit/KernelAuditChainSealer.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
+      "packages/security/src/Authentication/ElectronicSignatureEndpointFilter.cs",
+      "packages/security/src/Authentication/SignatureTokens.cs",
+      "packages/security/src/Authentication/SigTokenVerifier.cs",
+      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs",
+      "platform/core/Cadence.Core.GxP/Signatures/GxPSignatureKeyProvider.cs",
+      "platform/core/Cadence.Core.GxP/Signatures/GxPSignatureReceiptStore.cs",
+      "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs",
+      "products/atlas/Cadence.Products.Atlas/Delegation/AtlasDelegationService.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Database/AtomicSignatureConsumptionPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
-      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs"
+      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
+      "tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs",
+      "tests/Cadence.UnitTests/Security/SigTokenExtendedBindingTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs"
     ],
     "req_ids": [],
     "adr_refs": ["ADR-2449", "ADR-2515", "ADR-2668"],
     "amb_refs": [],
-    "gap_summary": "The durable token store commits consumption independently of the signed write. A failed write can consume the token. Qualify checkpoints, restoration and holds.",
+    "gap_summary": "Atomic transaction-enlisted X-Sig-Token consumption, keyed HMAC-SHA256 durable e-signature receipts, and Atlas DoA step-up signature gating are implemented and qualified. Remaining items: qualify checkpoints, restoration, and legal holds.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

@@ -2,38 +2,75 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Security;
+
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Cadence.Database;
 
 /// <summary>
 /// The single sanctioned audited write site for GxP product module contexts (ADR-PLATFORM-20261202-gxp-product-audited-write-transaction).
 /// Product modules stage changes and never call <c>SaveChanges*</c> or commit themselves; this type saves the staged
-/// change set through the GxP audit interceptor and commits it in one retry-safe transaction via
+/// change set through the GxP audit interceptor, enlists any pending single-use <c>X-Sig-Token</c> consumption and
+/// Core electronic signature receipt writes into the same relational transaction, and commits atomically via
 /// <see cref="CadenceTransactions.ExecuteInTransactionAsync{TResult}(DbContext, Func{CancellationToken, Task{TResult}}, System.Data.IsolationLevel, CancellationToken)"/>.
 /// <c>DirectStateWriteSentinelTests</c> exempts exactly this type; any other new <c>SaveChanges*</c> site still fails the ratchet.
 /// </summary>
 public static class GxPProductWriteTransaction
 {
-    /// <summary>Stages an audited change, saves it, and commits it through the context's execution strategy.</summary>
+    /// <summary>Stages an audited change, saves it, enlists pending signature writes, and commits through the execution strategy.</summary>
     /// <typeparam name="TResult">Result produced by the staging delegate.</typeparam>
     /// <param name="db">Product module context that owns the staged rows.</param>
     /// <param name="stageChanges">Adds or modifies tracked rows; it may run again when the strategy retries.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public static Task<TResult> PersistAuditedChangesAsync<TResult>(
+    public static async Task<TResult> PersistAuditedChangesAsync<TResult>(
         this DbContext db,
         Func<CancellationToken, Task<TResult>> stageChanges,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(stageChanges);
-        return db.ExecuteInTransactionAsync(
+
+        ISigTokenTransactionParticipant? sigToken = SigTokenTransactionAmbient.Current;
+        bool enlistedSigToken = false;
+        TransactionWriteEnlistmentScope? committedScope = null;
+
+        TResult result = await db.ExecuteInTransactionAsync(
             async ct =>
             {
-                TResult result = await stageChanges(ct).ConfigureAwait(false);
+                enlistedSigToken = false;
+                var enlistmentScope = new TransactionWriteEnlistmentScope();
+                using IDisposable scopeLease = TransactionWriteEnlistmentAmbient.Push(enlistmentScope);
+
+                TResult stagedResult = await stageChanges(ct).ConfigureAwait(false);
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
-                return result;
+
+                if (db.Database.IsRelational() && db.Database.CurrentTransaction is { } currentTx)
+                {
+                    System.Data.Common.DbConnection connection = db.Database.GetDbConnection();
+                    System.Data.Common.DbTransaction transaction = currentTx.GetDbTransaction();
+
+                    if (sigToken is { IsCommitted: false })
+                    {
+                        await sigToken.EnlistBeforeCommitAsync(connection, transaction, ct).ConfigureAwait(false);
+                        enlistedSigToken = true;
+                    }
+
+                    await enlistmentScope.FlushBeforeCommitAsync(connection, transaction, ct).ConfigureAwait(false);
+                }
+
+                committedScope = enlistmentScope;
+                return stagedResult;
             },
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        if (enlistedSigToken)
+        {
+            sigToken?.MarkCommitted();
+        }
+
+        committedScope?.NotifyCommitted();
+        return result;
     }
 }
