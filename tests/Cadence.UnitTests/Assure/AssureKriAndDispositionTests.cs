@@ -65,7 +65,7 @@ public sealed class AssureKriAndDispositionTests
             services.AddCadenceCoreGxP();
             ServiceProvider sp = services.BuildServiceProvider();
 
-            IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+            IGxPMerkleAuditService<AssureDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AssureDbContext>>();
             IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
             var writeLock = new AlwaysWritableLock();
 

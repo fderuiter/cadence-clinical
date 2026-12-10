@@ -27,12 +27,12 @@ public sealed class AtlasDocumentService(
     AtlasDbContext db,
     IAtlasEssentialDocumentStoragePort storagePort,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService) : IAtlasDocumentService
+    IGxPMerkleAuditService<AtlasDbContext> auditService) : IAtlasDocumentService
 {
     private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IAtlasEssentialDocumentStoragePort _storagePort = storagePort ?? throw new ArgumentNullException(nameof(storagePort));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
 
     public async Task<EssentialDocumentDescriptor> FileDocumentAsync(
         GxPCallerContext caller,
@@ -108,7 +108,7 @@ public sealed class AtlasDocumentService(
                 signature_receipt_id = signatureReceiptId,
             });
 
-            GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "FILE_ESSENTIAL_DOCUMENT",
@@ -116,7 +116,7 @@ public sealed class AtlasDocumentService(
                 documentId.ToString("D"),
                 trimmedReason,
                 payloadJson,
-                filedAtUtc));
+                filedAtUtc), ct).ConfigureAwait(false);
 
             var entity = new AtlasEssentialDocumentRecord
             {

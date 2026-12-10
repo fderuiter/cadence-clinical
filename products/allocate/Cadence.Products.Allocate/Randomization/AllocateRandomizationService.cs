@@ -25,12 +25,12 @@ namespace Cadence.Products.Allocate.Randomization;
 /// </summary>
 public sealed class AllocateRandomizationService(
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AllocateDbContext> auditService,
     AllocateDbContext db,
     IAllocationProtector protector) : IAllocateRandomizationService
 {
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AllocateDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly AllocateDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IAllocationProtector _protector = protector ?? throw new ArgumentNullException(nameof(protector));
 
@@ -109,7 +109,7 @@ public sealed class AllocateRandomizationService(
                 arm_count = normalizedArms.Count,
             });
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "REGISTER_SCHEME",
@@ -117,7 +117,7 @@ public sealed class AllocateRandomizationService(
                 schemeId.ToString("D"),
                 reasonForChange,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             var schemeEntity = new AllocateRandomizationScheme
             {
@@ -275,7 +275,7 @@ public sealed class AllocateRandomizationService(
                 sequence_number = sequenceNumber,
             });
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "RANDOMIZE_PARTICIPANT",
@@ -283,7 +283,7 @@ public sealed class AllocateRandomizationService(
                 allocationId.ToString("D"),
                 reasonForChange,
                 blindedPayloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             _db.RandomizationAllocations.Add(new AllocateRandomizationAllocation
             {

@@ -74,6 +74,10 @@ namespace Cadence.Products.Vigil.Persistence.Migrations
 
                     b.HasIndex("TenantId");
 
+                    b.HasIndex("TenantId", "EntityName", "PredecessorHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_audit_log_entries_tenant_entity_predecessor");
+
                     b.ToTable("audit_log_entries", "vigil");
                 });
 

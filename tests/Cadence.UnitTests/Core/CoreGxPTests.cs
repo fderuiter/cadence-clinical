@@ -104,7 +104,7 @@ public sealed class CoreGxPTests
             "{\"value\":122}",
             clock.UtcNow));
 
-        first.PredecessorHash.Should().Be("GENESIS");
+        first.PredecessorHash.Should().Be(Cadence.Core.Domain.Audit.AuditLogEntry.GenesisPredecessorHash);
         second.PredecessorHash.Should().Be(first.BlockHash);
         second.BlockHash.Should().NotBe(first.BlockHash);
 
@@ -198,7 +198,7 @@ public sealed class CoreGxPTests
         replay.IsSuccess.Should().BeTrue();
         replay.Value.Should().Be(first.Value);
         handler.ExecutionCount.Should().Be(1);
-        audit.GetChain(tenantId, nameof(SampleGxPCommand)).Should().HaveCount(1);
+        (await audit.GetChainAsync(tenantId, nameof(SampleGxPCommand), ct)).Should().HaveCount(1);
     }
 
     [Fact]

@@ -57,6 +57,12 @@ public abstract class GxPModuleDbContext(DbContextOptions options, string schema
                 .HasColumnType("uuid")
                 .IsRequired();
             entity.HasIndex(StandaloneTenantModelExtensions.TenantPropertyName);
+            entity.HasIndex(
+                    StandaloneTenantModelExtensions.TenantPropertyName,
+                    nameof(AuditLogEntry.EntityName),
+                    nameof(AuditLogEntry.PredecessorHash))
+                .IsUnique()
+                .HasDatabaseName("UX_audit_log_entries_tenant_entity_predecessor");
         });
 
         ConfigureGxPModelConventions(modelBuilder);

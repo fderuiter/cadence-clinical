@@ -15,7 +15,7 @@ namespace Cadence.Products.Beacon.Consent;
 
 public sealed partial class BeaconConsentService
 {
-    public Task<ParticipantComprehensionAttemptOutcome> SubmitComprehensionAttemptAsync(
+    public async Task<ParticipantComprehensionAttemptOutcome> SubmitComprehensionAttemptAsync(
         GxPCallerContext caller,
         ParticipantComprehensionAttemptRequest request,
         CancellationToken cancellationToken = default)
@@ -27,50 +27,50 @@ public sealed partial class BeaconConsentService
         if (caller.IsParticipant
             && !string.Equals(caller.ParticipantSubject, request.ParticipantKey.ToString(), StringComparison.OrdinalIgnoreCase))
         {
-            return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
+            return new ParticipantComprehensionAttemptOutcome(
                 false, 0, 0, null, null, "BEACON.SCOPE_DENIED",
-                "Participant caller may only submit comprehension attempts for their own participant record.", false));
+                "Participant caller may only submit comprehension attempts for their own participant record.", false);
         }
 
         if (_store.IsIneligible(request.TenantKey, request.StudyKey, request.ParticipantKey))
         {
-            return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
+            return new ParticipantComprehensionAttemptOutcome(
                 false, 0, 0, null, null, "BEACON.PARTICIPANT_INELIGIBLE",
-                "Participant eligibility has been revoked; comprehension attempts are blocked.", false));
+                "Participant eligibility has been revoked; comprehension attempts are blocked.", false);
         }
 
         IReadOnlyList<BeaconConsentRecord> existing = _store.GetConsentRecords(
             request.TenantKey, request.StudyKey, request.ParticipantKey);
         if (existing.Any(static r => string.Equals(r.Status, "Withdrawn", StringComparison.Ordinal)))
         {
-            return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
+            return new ParticipantComprehensionAttemptOutcome(
                 false, 0, 0, null, null, "BEACON.CONSENT_WITHDRAWN",
-                "Consent has been withdrawn; new comprehension attempts are blocked.", false));
+                "Consent has been withdrawn; new comprehension attempts are blocked.", false);
         }
 
         ConsentTemplateSummary? pinned = _store.FindTemplate(
             request.TenantKey, request.StudyKey, request.TemplateCode, request.ConsentRevision, request.Locale);
         if (pinned is null)
         {
-            return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
+            return new ParticipantComprehensionAttemptOutcome(
                 false, 0, 0, null, null, "BEACON.TEMPLATE_NOT_PINNED",
-                "Requested localized consent template revision is not pinned for this study.", false));
+                "Requested localized consent template revision is not pinned for this study.", false);
         }
 
         if (!string.Equals(pinned.DocumentDigestSha256, request.DocumentDigestSha256.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
+            return new ParticipantComprehensionAttemptOutcome(
                 false, 0, pinned.MinimumComprehensionScore, null, null, "BEACON.DIGEST_MISMATCH",
-                "Submitted document digest does not match the pinned localized consent revision.", false));
+                "Submitted document digest does not match the pinned localized consent revision.", false);
         }
 
         IReadOnlyDictionary<string, string>? answerKey = _store.FindComprehensionAnswerKey(
             request.TenantKey, request.StudyKey, pinned.TemplateCode, pinned.ConsentRevision, pinned.Locale);
         if (answerKey is null || answerKey.Count == 0)
         {
-            return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
+            return new ParticipantComprehensionAttemptOutcome(
                 false, 0, pinned.MinimumComprehensionScore, null, null, "BEACON.COMPREHENSION_INVALID",
-                "No server-held comprehension answer key is pinned for this consent template.", false));
+                "No server-held comprehension answer key is pinned for this consent template.", false);
         }
 
         int correctCount = 0;
@@ -89,8 +89,8 @@ public sealed partial class BeaconConsentService
 
         if (score < pinned.MinimumComprehensionScore)
         {
-            AuditComprehensionFailure(request.TenantKey, caller.ActorId, request.ParticipantKey, pinned, score, now);
-            return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
+            await AuditComprehensionFailureAsync(request.TenantKey, caller.ActorId, request.ParticipantKey, pinned, score, now, cancellationToken).ConfigureAwait(false);
+            return new ParticipantComprehensionAttemptOutcome(
                 false,
                 score,
                 pinned.MinimumComprehensionScore,
@@ -98,7 +98,7 @@ public sealed partial class BeaconConsentService
                 null,
                 "BEACON.COMPREHENSION_FAILED",
                 $"Comprehension score {score} is below required minimum {pinned.MinimumComprehensionScore}. Complete remediation and retry.",
-                true));
+                true);
         }
 
         byte[] comprehensionKey = _comprehensionOptions.Value.DecodeKey();
@@ -114,9 +114,9 @@ public sealed partial class BeaconConsentService
             comprehensionKey,
             now);
 
-        AuditComprehensionPass(request.TenantKey, caller.ActorId, request.ParticipantKey, pinned, score, now);
+        await AuditComprehensionPassAsync(request.TenantKey, caller.ActorId, request.ParticipantKey, pinned, score, now, cancellationToken).ConfigureAwait(false);
 
-        return Task.FromResult(new ParticipantComprehensionAttemptOutcome(
+        return new ParticipantComprehensionAttemptOutcome(
             true,
             score,
             pinned.MinimumComprehensionScore,
@@ -124,18 +124,18 @@ public sealed partial class BeaconConsentService
             expiresAtUtc,
             null,
             null,
-            false));
+            false);
     }
 
-    private void AuditComprehensionPass(
+    private Task AuditComprehensionPassAsync(
         ClinicalTenantId tenantKey,
         string actorId,
         ClinicalParticipantId participantKey,
         ConsentTemplateSummary pinned,
         int score,
-        DateTimeOffset now)
-    {
-        _auditService.Append(new GxPAuditEntryInput(
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        _auditService.AppendAsync(new GxPAuditEntryInput(
             tenantKey,
             actorId,
             "COMPREHENSION_GATE_PASSED",
@@ -150,18 +150,17 @@ public sealed partial class BeaconConsentService
                 score,
                 minimum_score = pinned.MinimumComprehensionScore,
             }),
-            now));
-    }
+            now), cancellationToken);
 
-    private void AuditComprehensionFailure(
+    private Task AuditComprehensionFailureAsync(
         ClinicalTenantId tenantKey,
         string actorId,
         ClinicalParticipantId participantKey,
         ConsentTemplateSummary pinned,
         int score,
-        DateTimeOffset now)
-    {
-        _auditService.Append(new GxPAuditEntryInput(
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        _auditService.AppendAsync(new GxPAuditEntryInput(
             tenantKey,
             actorId,
             "COMPREHENSION_GATE_FAILED",
@@ -175,8 +174,7 @@ public sealed partial class BeaconConsentService
                 score,
                 minimum_score = pinned.MinimumComprehensionScore,
             }),
-            now));
-    }
+            now), cancellationToken);
 
     private static bool TryGetSubmittedAnswer(
         IReadOnlyDictionary<string, string> submitted,

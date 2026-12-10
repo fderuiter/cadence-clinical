@@ -454,7 +454,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
 
         // Verify Part 11 signature audit trail recorded the participant signing event on Platform.Host.
         IGxPMerkleAuditService audit = _platformFactory.Services.GetRequiredService<IGxPMerkleAuditService>();
-        audit.GetChain(tenantKey).Should().Contain(e =>
+        (await audit.GetChainAsync(tenantKey, cancellationToken: ct)).Should().Contain(e =>
             e.Action == "ESIGN" && e.ActorId == participantKey.ToString());
 
         // Duplicate offline replay returns 201 then 200 with the exact same ReceiptId.
@@ -533,19 +533,19 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             "I consent", SampleDigest);
 
         IGxPMerkleAuditService audit = _platformFactory.Services.GetRequiredService<IGxPMerkleAuditService>();
-        int baselineAuditCount = audit.GetChain(tenantKey).Count;
+        int baselineAuditCount = (await audit.GetChainAsync(tenantKey, cancellationToken: ct)).Count;
 
         // 1. Missing X-Sig-Token on consent -> 401 REAUTHENTICATION_REQUIRED, zero state/audit writes.
         HttpResponseMessage missingConsent = await client.PostAsJsonAsync(consentPath, payload, ct);
         missingConsent.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await missingConsent.Content.ReadAsStringAsync(ct)).Should().Contain("REAUTHENTICATION_REQUIRED");
-        audit.GetChain(tenantKey).Count.Should().Be(baselineAuditCount);
+        (await audit.GetChainAsync(tenantKey, cancellationToken: ct)).Count.Should().Be(baselineAuditCount);
 
         // 2. Missing X-Sig-Token on withdraw -> 401 REAUTHENTICATION_REQUIRED.
         HttpResponseMessage missingWithdraw = await client.PostAsJsonAsync(withdrawPath, new { Reason = "Withdraw" }, ct);
         missingWithdraw.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await missingWithdraw.Content.ReadAsStringAsync(ct)).Should().Contain("REAUTHENTICATION_REQUIRED");
-        audit.GetChain(tenantKey).Count.Should().Be(baselineAuditCount);
+        (await audit.GetChainAsync(tenantKey, cancellationToken: ct)).Count.Should().Be(baselineAuditCount);
 
         // 3. Staff GATEWAY_SECRET-signed X-Sig-Token must be rejected on Beacon.Portal (cryptographic secret isolation).
         string staffSecretToken = TestSecurityContext.CreateSigToken(
@@ -596,7 +596,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         }
 
         // Zero audit writes occurred across all failed step-up attempts.
-        audit.GetChain(tenantKey).Count.Should().Be(baselineAuditCount);
+        (await audit.GetChainAsync(tenantKey, cancellationToken: ct)).Count.Should().Be(baselineAuditCount);
 
         // 7. Valid X-Sig-Token succeeds once, and replaying the exact same X-Sig-Token fails with 401.
         string validToken = await ObtainStepUpTokenAsync(client, password, consentPath, "beacon.consent.capture", ct);

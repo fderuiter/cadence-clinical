@@ -27,12 +27,12 @@ namespace Cadence.Products.Assure.Disposition;
 internal sealed class AssureReleaseDispositionService(
     AssureDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AssureDbContext> auditService,
     IGxPESignatureService signatureService) : IAssureReleaseDispositionService
 {
     private readonly AssureDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AssureDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
 
     public Task<ReleaseDispositionSummary> RecordDispositionAsync(
@@ -116,7 +116,7 @@ internal sealed class AssureReleaseDispositionService(
                 boundSignatureTokenId = receipt.SignatureTokenId;
             }
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "RECORD_RELEASE_DISPOSITION",
@@ -137,7 +137,7 @@ internal sealed class AssureReleaseDispositionService(
                     signature_token_id = boundSignatureTokenId,
                     basis,
                 }),
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             var entity = new AssureReleaseDisposition
             {

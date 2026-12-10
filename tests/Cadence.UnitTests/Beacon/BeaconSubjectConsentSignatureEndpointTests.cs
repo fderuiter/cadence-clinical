@@ -97,8 +97,10 @@ public sealed class BeaconSubjectConsentSignatureEndpointTests : IDisposable
                 services.RemoveAll<ISigTokenUseStore>();
                 services.AddSingleton<ISigTokenUseStore, ReplayCache>();
                 services.RemoveAll<IGxPMerkleAuditService>();
+                services.RemoveAll<IGxPMerkleAuditService<BeaconDbContext>>();
                 services.AddSingleton(_auditCapture);
                 services.AddSingleton<IGxPMerkleAuditService>(_auditCapture);
+                services.AddSingleton<IGxPMerkleAuditService<BeaconDbContext>>(_auditCapture);
                 services.RemoveAll<IGxPSignatureReceiptStore>();
                 services.AddSingleton<IGxPSignatureReceiptStore, InMemoryGxPSignatureReceiptStore>();
                 services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
@@ -250,7 +252,7 @@ public sealed class BeaconSubjectConsentSignatureEndpointTests : IDisposable
             CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
-    private sealed class RecordingMerkleAuditService : IGxPMerkleAuditService
+    private sealed class RecordingMerkleAuditService : IGxPMerkleAuditService, IGxPMerkleAuditService<BeaconDbContext>
     {
         private readonly object _gate = new();
         private readonly List<GxPAuditEntryInput> _entries = [];
@@ -285,9 +287,18 @@ public sealed class BeaconSubjectConsentSignatureEndpointTests : IDisposable
             }
         }
 
+        public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Append(input));
+
         public IReadOnlyList<GxPAuditChainEntry> GetChain(ClinicalTenantId tenantId, string? entityName = null) => [];
+
+        public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(ClinicalTenantId tenantId, string? entityName = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(GetChain(tenantId, entityName));
 
         public GxPAuditVerificationResult VerifyChain(ClinicalTenantId tenantId, string? entityName = null) =>
             new(true, _entries.Count, null);
+
+        public Task<GxPAuditVerificationResult> VerifyChainAsync(ClinicalTenantId tenantId, string? entityName = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(VerifyChain(tenantId, entityName));
     }
 }

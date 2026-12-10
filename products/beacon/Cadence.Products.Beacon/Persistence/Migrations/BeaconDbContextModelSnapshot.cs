@@ -17,7 +17,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
-    public override string LastMigrationId => "20261208070311_AddBeaconDurableEproTables";
+    public override string LastMigrationId => "20261212000000_AddAuditLogPredecessorUniqueIndex";
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new BeaconDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -82,6 +82,10 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("TenantId");
+
+                b.HasIndex("TenantId", "EntityName", "PredecessorHash")
+                    .IsUnique()
+                    .HasDatabaseName("UX_audit_log_entries_tenant_entity_predecessor");
 
                 b.ToTable("audit_log_entries", "beacon");
             });

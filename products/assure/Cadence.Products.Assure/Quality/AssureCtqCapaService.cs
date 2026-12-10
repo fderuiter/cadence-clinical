@@ -55,12 +55,12 @@ public interface IAssureCtqCapaService
 internal sealed class AssureCtqCapaService(
     AssureDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AssureDbContext> auditService,
     IGxPClinicalWriteLock writeLock) : IAssureCtqCapaService
 {
     private readonly AssureDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AssureDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
 
     public async Task<CtqFactorSummary> RegisterCtqFactorAsync(
@@ -97,7 +97,7 @@ internal sealed class AssureCtqCapaService(
             tolerance_limit = tolerance,
         });
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
             request.TenantKey,
             caller.ActorId,
             "CREATE",
@@ -105,7 +105,7 @@ internal sealed class AssureCtqCapaService(
             factorId.ToString("D"),
             reason,
             payloadJson,
-            nowUtc));
+            nowUtc), cancellationToken).ConfigureAwait(false);
 
         var entity = new AssureCtqFactor
         {
@@ -217,7 +217,7 @@ internal sealed class AssureCtqCapaService(
                 summary = description,
             });
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "OPEN_CAPA",
@@ -225,7 +225,7 @@ internal sealed class AssureCtqCapaService(
                 capaId.ToString("D"),
                 reason,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             var entity = new AssureCapaRecord
             {
@@ -300,7 +300,7 @@ internal sealed class AssureCtqCapaService(
                 closed_at_utc = nowUtc,
             });
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 tenantKey,
                 caller.ActorId,
                 "CLOSE_CAPA",
@@ -308,7 +308,7 @@ internal sealed class AssureCtqCapaService(
                 existing.Id.ToString("D"),
                 trimmedReason,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             existing.Status = "Closed";
             existing.ClosedAtUtc = nowUtc;

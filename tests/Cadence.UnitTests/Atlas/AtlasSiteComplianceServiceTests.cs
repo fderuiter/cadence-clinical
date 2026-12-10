@@ -51,7 +51,7 @@ public sealed class AtlasSiteComplianceServiceTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
         var sp = new ServiceCollection().AddCadenceCoreGxP().BuildServiceProvider();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AtlasDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AtlasDbContext>>();
 
         DbContextOptions<AtlasDbContext> options = new DbContextOptionsBuilder<AtlasDbContext>()
             .UseInMemoryDatabase($"AtlasCompliance_{Guid.NewGuid():N}")

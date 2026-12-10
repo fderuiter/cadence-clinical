@@ -112,11 +112,11 @@ public sealed partial class BeaconSubjectService
             string auditAction = targetState == SubjectState.Unblinded
                 ? "TRANSITION_UNBLINDED"
                 : "SUBJECT_STATE_CHANGED";
-            RecordAudit(caller, auditAction, nameof(ClinicalSubject), subject.Id.ToString(), trimmedReason, new
+            await RecordAuditAsync(caller, auditAction, nameof(ClinicalSubject), subject.Id.ToString(), trimmedReason, new
             {
                 from_status = SubjectStateCodec.ToCode(previous),
                 to_status = SubjectStateCodec.ToCode(targetState),
-            }, now);
+            }, now, token).ConfigureAwait(false);
 
             return Result<SubjectResponse>.Success(MapSubjectResponse(subject));
         }, ct).ConfigureAwait(false);
@@ -156,11 +156,11 @@ public sealed partial class BeaconSubjectService
 
             string reason = changeReason.Trim();
             subject.ReasonForChange = reason;
-            RecordAudit(caller, "SUBJECT_DEMOGRAPHICS_UPDATED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
+            await RecordAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_UPDATED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
             {
                 demographics_updated = encrypted is not null,
                 strat_factors_updated = request.StratFactors is not null,
-            }, clock.UtcNow);
+            }, clock.UtcNow, token).ConfigureAwait(false);
 
             return Result<SubjectResponse>.Success(MapSubjectResponse(subject));
         }, ct).ConfigureAwait(false);
@@ -197,10 +197,10 @@ public sealed partial class BeaconSubjectService
 
             string reason = changeReason.Trim();
             subject.ReasonForChange = reason;
-            RecordAudit(caller, "SUBJECT_DEMOGRAPHICS_DELETED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
+            await RecordAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_DELETED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
             {
                 demographics_cleared = true,
-            }, clock.UtcNow);
+            }, clock.UtcNow, token).ConfigureAwait(false);
 
             return Result<SubjectResponse>.Success(MapSubjectResponse(subject));
         }, ct).ConfigureAwait(false);
@@ -441,15 +441,16 @@ public sealed partial class BeaconSubjectService
             consent.IsPaperOverride,
             consent.VersionIndex);
 
-    private void RecordAudit(
+    private Task RecordAuditAsync(
         GxPCallerContext caller,
         string action,
         string entityName,
         string entityId,
         string reason,
         object changes,
-        DateTimeOffset now) =>
-        auditService.Append(new GxPAuditEntryInput(
+        DateTimeOffset now,
+        CancellationToken ct) =>
+        auditService.AppendAsync(new GxPAuditEntryInput(
             caller.TenantId,
             caller.ActorId,
             action,
@@ -457,7 +458,7 @@ public sealed partial class BeaconSubjectService
             entityId,
             reason,
             JsonSerializer.Serialize(changes),
-            now));
+            now), ct);
 
     private static bool CanAccessSite(GxPCallerContext caller, string siteCode) =>
         caller.AssignedSites.Contains("*")

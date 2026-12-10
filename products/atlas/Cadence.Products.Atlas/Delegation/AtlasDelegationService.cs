@@ -31,7 +31,7 @@ public sealed class AtlasDelegationService(
     IGxPAuthorityStore authorityStore,
     IGxPAuthorityEvaluator authorityEvaluator,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AtlasDbContext> auditService,
     IGxPESignatureService signatureService) : IAtlasDelegationService
 {
     private static readonly IReadOnlySet<string> EmptySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -40,7 +40,7 @@ public sealed class AtlasDelegationService(
     private readonly IGxPAuthorityStore _authorityStore = authorityStore ?? throw new ArgumentNullException(nameof(authorityStore));
     private readonly IGxPAuthorityEvaluator _authorityEvaluator = authorityEvaluator ?? throw new ArgumentNullException(nameof(authorityEvaluator));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
 
     /// <summary>
@@ -127,7 +127,7 @@ public sealed class AtlasDelegationService(
                     signature_token_id = signature.SignatureTokenId,
                 });
 
-                GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+                GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
                     request.TenantKey,
                     caller.ActorId,
                     "GRANT_DOA",
@@ -135,7 +135,7 @@ public sealed class AtlasDelegationService(
                     recordId.ToString("D"),
                     reason,
                     payloadJson,
-                    recordedAtUtc));
+                    recordedAtUtc), ct).ConfigureAwait(false);
 
                 var record = new AtlasDoaAssignmentRecord
                 {
@@ -236,7 +236,7 @@ public sealed class AtlasDelegationService(
                     signature_token_id = signature.SignatureTokenId,
                 });
 
-                GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+                GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
                     request.TenantKey,
                     caller.ActorId,
                     "REVOKE_DOA",
@@ -244,7 +244,7 @@ public sealed class AtlasDelegationService(
                     recordId.ToString("D"),
                     reason,
                     payloadJson,
-                    recordedAtUtc));
+                    recordedAtUtc), ct).ConfigureAwait(false);
 
                 var record = new AtlasDoaAssignmentRecord
                 {

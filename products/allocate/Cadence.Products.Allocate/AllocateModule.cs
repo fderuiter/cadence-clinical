@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 
+using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Allocate.Cgt;
@@ -40,7 +42,20 @@ public sealed class AllocateModule : ICadenceProductModule
         services.AddGxPProductPostgres<AllocateDbContext>(
             configuration,
             SchemaName,
-            static options => options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
+            static options =>
+            {
+                options.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning));
+                options.AddInterceptors(AllocateBlindingScopeConnectionInterceptor.Instance);
+            });
+        ServiceDescriptor? defaultVerifier = services.FirstOrDefault(
+            static d => d.ServiceType == typeof(IGxPProductAuditVerifier)
+                && d.ImplementationType == typeof(PostgresGxPProductAuditVerifier<AllocateDbContext>));
+        if (defaultVerifier is not null)
+        {
+            services.Remove(defaultVerifier);
+        }
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IGxPProductAuditVerifier, AllocateProductAuditVerifier>());
         services.AddGxPProductSignatureTokens<AllocateDbContext>();
 
         services.Configure<AllocationProtectionOptions>(options =>

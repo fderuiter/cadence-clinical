@@ -181,7 +181,7 @@ public sealed class BeaconEproIngestionServiceTests
             .AddSingleton<IGxPClock>(clock)
             .AddCadenceCoreGxP()
             .BuildServiceProvider();
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
         IGxPESignatureService signatureService = sp.GetRequiredService<IGxPESignatureService>();
 
         var store = new BeaconWorkflowStore();

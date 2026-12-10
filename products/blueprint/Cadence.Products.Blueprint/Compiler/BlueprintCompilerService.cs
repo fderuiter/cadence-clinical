@@ -29,7 +29,7 @@ namespace Cadence.Products.Blueprint.Compiler;
 public sealed class BlueprintCompilerService(
     BlueprintDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<BlueprintDbContext> auditService,
     IProtocolDesignImporter? designImporter = null,
     IProtocolFormCompiler? formCompiler = null,
     IConceptRegistry? conceptRegistry = null,
@@ -39,7 +39,7 @@ public sealed class BlueprintCompilerService(
 {
     private readonly BlueprintDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<BlueprintDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IProtocolDesignImporter? _designImporter = designImporter;
     private readonly IProtocolFormCompiler? _formCompiler = formCompiler;
     private readonly IConceptRegistry? _conceptRegistry = conceptRegistry;
@@ -87,7 +87,7 @@ public sealed class BlueprintCompilerService(
             import_note_count = compiled.ImportNotes.Count,
         });
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
             request.TenantKey,
             actorId,
             "COMPILE",
@@ -95,7 +95,7 @@ public sealed class BlueprintCompilerService(
             $"{request.StudyKey.Value:D}:{version}",
             reason,
             payloadJson,
-            nowUtc));
+            nowUtc), cancellationToken).ConfigureAwait(false);
 
         await _db.ExecuteGxPProductWriteAsync(
             _ =>
@@ -225,7 +225,7 @@ public sealed class BlueprintCompilerService(
             simulation_result_hash = evaluation.SimulationResultHash,
         });
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
             request.TenantKey,
             actorId,
             "ANALYZE_AMENDMENT",
@@ -233,7 +233,7 @@ public sealed class BlueprintCompilerService(
             $"{request.StudyKey.Value:D}:{baselineVersion}->{targetVersion}",
             reason,
             payloadJson,
-            nowUtc));
+            nowUtc), cancellationToken).ConfigureAwait(false);
 
         await _db.ExecuteGxPProductWriteAsync(
             _ =>

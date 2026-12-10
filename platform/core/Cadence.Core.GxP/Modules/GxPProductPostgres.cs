@@ -2,12 +2,15 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Database;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cadence.Core.GxP.Modules;
 
@@ -19,18 +22,64 @@ public static class GxPProductPostgres
         CadenceDatabaseExtensions.WithModuleSchema(
             CadenceDatabaseExtensions.ResolveDesignTimeConnectionString(args), schema);
 
-    /// <summary>Registers the scoped product context with tenant binding, optimistic concurrency, and audit interception.</summary>
+    /// <summary>
+    /// Registers the scoped product context with tenant binding, optimistic concurrency, audit interception,
+    /// schema-bound <see cref="IGxPMerkleAuditService{TContext}"/>, and self-registering <see cref="IGxPProductAuditVerifier"/>.
+    /// </summary>
     public static IServiceCollection AddGxPProductPostgres<TContext>(
         this IServiceCollection services,
         IConfiguration configuration,
         string schema,
         Action<DbContextOptionsBuilder>? configureOptions = null)
-        where TContext : GxPModuleDbContext =>
+        where TContext : GxPModuleDbContext
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schema);
+
+        string normalizedSchema = schema.Trim();
         services.RegisterCadencePostgresDbContext<TContext>(
             configuration,
             environment: null,
-            schema: schema,
+            schema: normalizedSchema,
             configureOptions: (_, options) => configureOptions?.Invoke(options));
+
+        services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService<TContext>, PostgresGxPMerkleAuditService<TContext>>());
+        services.TryAddSingleton(new GxPProductAuditSchema<TContext>(normalizedSchema));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IGxPProductAuditVerifier, PostgresGxPProductAuditVerifier<TContext>>());
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers Core's dedicated <see cref="CoreAuditDbContext"/> (<c>core.audit_log_entries</c>), binds the host-level
+    /// <see cref="IGxPMerkleAuditService"/> (used by Core-only callers) and <see cref="IGxPMerkleAuditService{CoreAuditDbContext}"/>
+    /// to it when PostgreSQL is configured, and self-registers Core's <see cref="IGxPProductAuditVerifier"/>.
+    /// Falls back to <c>InMemoryGxPMerkleAuditService</c> when no PostgreSQL connection string is configured.
+    /// </summary>
+    public static IServiceCollection AddCoreGxPDurableAudit(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        string? configuredConnectionString = configuration.GetConnectionString("cadence")
+            ?? configuration["POSTGRES_CONNECTION_STRING"];
+        if (string.IsNullOrWhiteSpace(configuredConnectionString))
+        {
+            return services;
+        }
+
+        services.AddGxPProductPostgres<CoreAuditDbContext>(
+            configuration,
+            CoreAuditDbContext.CoreSchemaName,
+            static options => options.ConfigureWarnings(
+                static warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
+
+        services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService, CoreGxPMerkleAuditBridge>());
+        return services;
+    }
 
     /// <summary>Runs the full staged write inside a retryable transaction with audited persistence.</summary>
     public static Task<TResult> ExecuteGxPProductWriteAsync<TResult>(

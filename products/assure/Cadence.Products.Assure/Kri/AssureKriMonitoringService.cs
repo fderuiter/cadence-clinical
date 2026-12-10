@@ -21,7 +21,7 @@ namespace Cadence.Products.Assure.Kri;
 internal sealed class AssureKriMonitoringService(
     AssureDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService) : IAssureKriMonitoringService
+    IGxPMerkleAuditService<AssureDbContext> auditService) : IAssureKriMonitoringService
 {
     private static readonly JsonSerializerOptions WireJson = new()
     {
@@ -45,7 +45,7 @@ internal sealed class AssureKriMonitoringService(
 
     private readonly AssureDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AssureDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
 
     public async Task<KriPolicySummary> CreatePolicyAsync(
         GxPCallerContext caller,
@@ -92,7 +92,7 @@ internal sealed class AssureKriMonitoringService(
         string code = request.PolicyCode.Trim();
         string reason = request.ReasonForChange.Trim();
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
             request.TenantKey,
             caller.ActorId,
             "CREATE_KRI_POLICY",
@@ -100,7 +100,7 @@ internal sealed class AssureKriMonitoringService(
             policyId.ToString("D"),
             reason,
             JsonSerializer.Serialize(new { policy_id = policyId, study_key = request.StudyKey.Value, policy_code = code }),
-            nowUtc));
+            nowUtc), cancellationToken).ConfigureAwait(false);
 
         var entity = new AssureKriPolicy
         {
@@ -197,7 +197,7 @@ internal sealed class AssureKriMonitoringService(
                 throw new InvalidOperationException($"KRI policy '{request.PolicyId:D}' was not found for study '{request.StudyKey}'.");
             }
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "CREATE_KRI_MAPPING",
@@ -205,7 +205,7 @@ internal sealed class AssureKriMonitoringService(
                 mappingId.ToString("D"),
                 reason,
                 JsonSerializer.Serialize(new { mapping_id = mappingId, policy_id = request.PolicyId, mapping_code = code }),
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             var entity = new AssureKriMeasureMapping
             {
@@ -299,7 +299,7 @@ internal sealed class AssureKriMonitoringService(
         string label = request.SnapshotLabel.Trim();
         string reason = request.ReasonForChange.Trim();
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
             request.TenantKey,
             caller.ActorId,
             "EVALUATE_KRI_SIGNALS",
@@ -315,7 +315,7 @@ internal sealed class AssureKriMonitoringService(
                 severe_groups = computed.SevereGroupCount,
                 warning_groups = computed.WarningGroupCount,
             }),
-            nowUtc));
+            nowUtc), cancellationToken).ConfigureAwait(false);
 
         var entity = new AssureKriSignalEvaluation
         {
@@ -428,7 +428,7 @@ internal sealed class AssureKriMonitoringService(
                 }
             }
 
-            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "REVIEW_KRI_SIGNAL",
@@ -443,7 +443,7 @@ internal sealed class AssureKriMonitoringService(
                     decision = request.Decision.Trim(),
                     linked_capa_id = request.LinkedCapaId,
                 }),
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             var entity = new AssureKriSignalReview
             {

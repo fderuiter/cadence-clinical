@@ -26,7 +26,7 @@ namespace Cadence.Products.Atlas.Startup;
 public sealed class AtlasSiteStartupService(
     AtlasDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AtlasDbContext> auditService,
     IConfiguration configuration) : IAtlasSiteStartupService
 {
     private const string SiteActivationMilestone = "SITE_ACTIVATION";
@@ -34,7 +34,7 @@ public sealed class AtlasSiteStartupService(
 
     private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IConfiguration _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
 
     public Task<SiteGreenlightStatus> EvaluateGreenlightAsync(
@@ -185,7 +185,7 @@ public sealed class AtlasSiteStartupService(
                 unfulfilled_facets = verified.UnfulfilledFacets,
             });
 
-            GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 canCertify ? "CERTIFY_GREENLIGHT" : "EVALUATE_GREENLIGHT",
@@ -193,7 +193,7 @@ public sealed class AtlasSiteStartupService(
                 $"{request.StudyKey.Value:D}:{request.SiteKey.Value:D}",
                 trimmedReason,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             AtlasSiteGreenlightRecord entity;
             if (existing is not null)

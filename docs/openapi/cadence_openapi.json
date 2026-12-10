@@ -26791,6 +26791,16 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -26832,6 +26842,16 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -28024,8 +28044,15 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -28057,8 +28084,15 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -56507,6 +56541,15 @@
               "string"
             ],
             "format": "int64"
+          },
+          "schema_results": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Platform_GxPSchemaAuditVerificationResult"
+            }
           }
         }
       },
@@ -57052,6 +57095,12 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "signature_token_id": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -57155,6 +57204,12 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "signature_token_id": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -57865,6 +57920,15 @@
             ],
             "format": "int64",
             "default": 0
+          },
+          "schema_results": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Platform_GxPSchemaAuditVerificationResult"
+            }
           }
         }
       },
@@ -57951,6 +58015,44 @@
           },
           "route_prefix": {
             "type": "string"
+          }
+        }
+      },
+      "Platform_GxPSchemaAuditVerificationResult": {
+        "required": [
+          "schema_name",
+          "verified",
+          "status",
+          "verified_count",
+          "schema_merkle_root_sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "schema_name": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verified_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "schema_merkle_root_sha256": {
+            "type": "string"
+          },
+          "failure_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -54,7 +54,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         AllocateSupplyCustodyService Supply,
         AllocateDbContext Db,
         FakeGxPClock Clock,
-        IGxPMerkleAuditService Audit,
+        IGxPMerkleAuditService<AllocateDbContext> Audit,
         IGxPAuthorityStore AuthorityStore);
 
     private static Sut CreateSut()
@@ -65,7 +65,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         services.AddCadenceCoreGxP();
         ServiceProvider sp = services.BuildServiceProvider();
 
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<AllocateDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<AllocateDbContext>>();
         IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
         IGxPAuthorityEvaluator evaluator = sp.GetRequiredService<IGxPAuthorityEvaluator>();
         IGxPAuthorityStore authorityStore = sp.GetRequiredService<IGxPAuthorityStore>();
@@ -323,7 +323,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         dispatched.LastDeliveryAttemptId.Should().Be(secondOpId);
         dispatched.DispatchedAtUtc.Should().NotBeNull();
 
-        GxPAuditVerificationResult chain = sut.Audit.VerifyChain(tenantKey);
+        GxPAuditVerificationResult chain = await sut.Audit.VerifyChainAsync(tenantKey, cancellationToken: ct);
         chain.IsValid.Should().BeTrue();
         chain.VerifiedCount.Should().BeGreaterThanOrEqualTo(4);
     }
@@ -443,7 +443,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
         failed.Status.Should().Be(AllocateUnblindingNotification.StatusFailed);
         failed.FailedAtUtc.Should().NotBeNull();
         failed.LastError.Should().Contain("Simulated sink outage");
-        sut.Audit.GetChain(tenantKey, "AllocateUnblindingNotification")
+        (await sut.Audit.GetChainAsync(tenantKey, "AllocateUnblindingNotification", ct))
             .Should().ContainSingle(e => e.Action == "UNBLINDING_NOTIFICATION_FAILED");
     }
 
@@ -500,7 +500,7 @@ public sealed class AllocateBlindingAndCustodyUnitTests
 
         IReadOnlyList<SupplyKitCustodySummary> kits = await sut.Supply.ListKitsAsync(tenantKey, studyKey, ct);
         kits.Should().ContainSingle(k => k.KitId == received.KitId && k.Status == "Reconciled");
-        sut.Audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        (await sut.Audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
     }
 
     [Fact]

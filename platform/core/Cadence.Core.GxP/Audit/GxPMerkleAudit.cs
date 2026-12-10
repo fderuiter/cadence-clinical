@@ -4,8 +4,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
+using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Persistence;
 
 namespace Cadence.Core.GxP.Audit;
 
@@ -77,11 +81,93 @@ public interface IGxPMerkleAuditService
     /// <param name="tenantId">Tenant scope identifier.</param>
     /// <param name="entityName">Optional entity name filter.</param>
     GxPAuditVerificationResult VerifyChain(ClinicalTenantId tenantId, string? entityName = null);
+
+    /// <summary>Asynchronously appends a new immutable audit entry to the tenant's hash chain.</summary>
+    Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Append(input));
+    }
+
+    /// <summary>Asynchronously returns the ordered audit chain entries for <paramref name="tenantId"/> and optional <paramref name="entityName"/>.</summary>
+    Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
+        ClinicalTenantId tenantId,
+        string? entityName = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(GetChain(tenantId, entityName));
+    }
+
+    /// <summary>Asynchronously verifies cryptographic integrity of the hash chain for <paramref name="tenantId"/> and optional <paramref name="entityName"/>.</summary>
+    Task<GxPAuditVerificationResult> VerifyChainAsync(
+        ClinicalTenantId tenantId,
+        string? entityName = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(VerifyChain(tenantId, entityName));
+    }
+}
+
+/// <summary>
+/// Schema-bound, async-first Merkle-chained 21 CFR Part 11 audit service scoped strictly to
+/// <typeparamref name="TContext"/>'s isolated PostgreSQL schema (<c>&lt;schema&gt;.audit_log_entries</c>).
+/// </summary>
+/// <typeparam name="TContext">Dedicated <see cref="GxPModuleDbContext"/> owning the target product or Core schema.</typeparam>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S2326:Unused type parameters should be removed", Justification = "Marker generic parameter binds DI registration to a specific GxPModuleDbContext schema.")]
+public interface IGxPMerkleAuditService<TContext>
+    where TContext : GxPModuleDbContext
+{
+    /// <summary>Asynchronously appends a new immutable audit entry to <typeparamref name="TContext"/>'s schema-local hash chain.</summary>
+    Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default);
+
+    /// <summary>Asynchronously returns the ordered audit chain entries in <typeparamref name="TContext"/> for <paramref name="tenantId"/>.</summary>
+    Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
+        ClinicalTenantId tenantId,
+        string? entityName = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Asynchronously verifies cryptographic integrity of the hash chain in <typeparamref name="TContext"/> for <paramref name="tenantId"/>.</summary>
+    Task<GxPAuditVerificationResult> VerifyChainAsync(
+        ClinicalTenantId tenantId,
+        string? entityName = null,
+        CancellationToken cancellationToken = default);
+}
+
+internal sealed class InMemoryGxPMerkleAuditService<TContext> : IGxPMerkleAuditService<TContext>
+    where TContext : GxPModuleDbContext
+{
+    private readonly InMemoryGxPMerkleAuditService _inner = new();
+
+    public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_inner.Append(input));
+    }
+
+    public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
+        ClinicalTenantId tenantId,
+        string? entityName = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_inner.GetChain(tenantId, entityName));
+    }
+
+    public Task<GxPAuditVerificationResult> VerifyChainAsync(
+        ClinicalTenantId tenantId,
+        string? entityName = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_inner.VerifyChain(tenantId, entityName));
+    }
 }
 
 internal sealed class InMemoryGxPMerkleAuditService : IGxPMerkleAuditService
 {
-    private const string GenesisHash = "GENESIS";
+    private const string GenesisHash = AuditLogEntry.GenesisPredecessorHash;
 
     private sealed record StoredEntry(GxPAuditChainEntry Entry, string PayloadJson);
 

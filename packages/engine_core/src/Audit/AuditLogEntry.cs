@@ -9,6 +9,12 @@ namespace Cadence.Core.Domain.Audit;
 /// </summary>
 public sealed class AuditLogEntry
 {
+    /// <summary>Canonical predecessor hash for the genesis entry of an entity audit chain.</summary>
+    public const string GenesisPredecessorHash = "";
+
+    /// <summary>Legacy predecessor hash accepted only during read-only verification of historical genesis rows.</summary>
+    public const string LegacyGenesisPredecessorHash = "GENESIS";
+
     public Guid Id { get; init; } = Guid.NewGuid();
     public string EntityName { get; init; } = string.Empty;
     public string EntityId { get; init; } = string.Empty;

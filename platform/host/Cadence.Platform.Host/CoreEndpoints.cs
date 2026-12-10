@@ -64,7 +64,8 @@ internal static class CoreEndpoints
                     result.BrokenAtSequence,
                     result.FailureReason,
                     result.KernelEntriesVerified,
-                    result.AssureEntriesVerified));
+                    result.AssureEntriesVerified,
+                    result.SchemaResults));
             })
             .WithName("GetCoreAuditIntegrity")
             .WithSummary("Verifies cryptographic integrity of the caller's durable PostgreSQL audit ledger and Kernel seals.")
@@ -111,7 +112,8 @@ internal static class CoreEndpoints
         long? BrokenAtSequence,
         string? FailureReason,
         long KernelEntriesVerified,
-        long AssureEntriesVerified);
+        long AssureEntriesVerified,
+        System.Collections.Generic.IReadOnlyList<GxPSchemaAuditVerificationResult>? SchemaResults = null);
 
     private sealed record CoreAuthorityCheckResponse(
         string ActorId,

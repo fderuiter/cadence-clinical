@@ -610,6 +610,15 @@ public sealed class AssureModuleIntegrationTests(ThrowawayPostgresDatabase datab
             await coreTokenContext.Database.MigrateAsync(ct).ConfigureAwait(false);
         }
 
+        var coreAuditOptions = new DbContextOptionsBuilder<CoreAuditDbContext>()
+            .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
+            .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+            .Options;
+        await using (var coreAuditContext = new CoreAuditDbContext(coreAuditOptions))
+        {
+            await coreAuditContext.Database.MigrateAsync(ct).ConfigureAwait(false);
+        }
+
         var assureOptions = new DbContextOptionsBuilder<AssureDbContext>()
             .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", AssureDbContext.AssureSchemaName))
             .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))

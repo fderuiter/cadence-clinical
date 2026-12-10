@@ -33,14 +33,14 @@ public sealed class FolioESourceDuplicateException(string message) : InvalidOper
 public sealed class FolioESourceService(
     FolioDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<FolioDbContext> auditService,
     IGxPESignatureService signatureService,
     IGxPScopeGuard? scopeGuard = null,
     IGxPClinicalWriteLock? writeLock = null) : IFolioESourceService
 {
     private readonly FolioDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<FolioDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
     private readonly IGxPScopeGuard? _scopeGuard = scopeGuard;
     private readonly IGxPClinicalWriteLock? _writeLock = writeLock;
@@ -131,7 +131,7 @@ public sealed class FolioESourceService(
                     signature_receipt_id = receipt.SignatureId,
                 });
 
-                GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+                GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
                     request.TenantKey,
                     actorId,
                     "ATTEST_ESOURCE",
@@ -139,7 +139,7 @@ public sealed class FolioESourceService(
                     attestationId.ToString("D"),
                     reasonForChange,
                     payloadJson,
-                    nowUtc));
+                    nowUtc), ct).ConfigureAwait(false);
 
                 var entity = new FolioESourceAttestation
                 {

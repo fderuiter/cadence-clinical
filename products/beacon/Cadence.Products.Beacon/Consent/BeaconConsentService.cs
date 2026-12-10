@@ -27,7 +27,7 @@ namespace Cadence.Products.Beacon.Consent;
 public sealed partial class BeaconConsentService(
     BeaconWorkflowStore store,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<BeaconDbContext> auditService,
     IGxPESignatureService signatureService,
     IGxPSingleUseTokenStore singleUseTokenStore,
     IGxPBiometricLivenessVerifier biometricLivenessVerifier,
@@ -37,7 +37,7 @@ public sealed partial class BeaconConsentService(
 {
     private readonly BeaconWorkflowStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<BeaconDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
     private readonly IGxPSingleUseTokenStore _singleUseTokenStore = singleUseTokenStore ?? throw new ArgumentNullException(nameof(singleUseTokenStore));
     private readonly IGxPBiometricLivenessVerifier _biometricLivenessVerifier = biometricLivenessVerifier ?? throw new ArgumentNullException(nameof(biometricLivenessVerifier));
@@ -45,7 +45,7 @@ public sealed partial class BeaconConsentService(
     private readonly IGxPBiometricLivenessIssuer? _biometricLivenessIssuer = biometricLivenessIssuer;
     private readonly IBeaconBiometricLivenessEvaluator? _biometricLivenessEvaluator = biometricLivenessEvaluator;
 
-    public Task<ConsentTemplateSummary> PinTemplateAsync(
+    public async Task<ConsentTemplateSummary> PinTemplateAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
@@ -77,7 +77,7 @@ public sealed partial class BeaconConsentService(
         };
 
         _store.PinTemplate(tenantKey, studyKey, normalized);
-        _auditService.Append(new GxPAuditEntryInput(
+        await _auditService.AppendAsync(new GxPAuditEntryInput(
             tenantKey,
             caller.ActorId,
             "PIN_CONSENT_TEMPLATE",
@@ -92,9 +92,9 @@ public sealed partial class BeaconConsentService(
                 locale = normalized.Locale,
                 digest = normalized.DocumentDigestSha256,
             }),
-            _clock.UtcNow));
+            _clock.UtcNow), cancellationToken).ConfigureAwait(false);
 
-        return Task.FromResult(normalized);
+        return normalized;
     }
 
     public Task<IReadOnlyList<ConsentTemplateSummary>> ListTemplatesAsync(
@@ -176,7 +176,7 @@ public sealed partial class BeaconConsentService(
 
         if (comprehensionData.Score < pinned.MinimumComprehensionScore)
         {
-            AuditComprehensionFailure(request.TenantKey, caller.ActorId, request.ParticipantKey, pinned, comprehensionData.Score, now);
+            await AuditComprehensionFailureAsync(request.TenantKey, caller.ActorId, request.ParticipantKey, pinned, comprehensionData.Score, now, cancellationToken).ConfigureAwait(false);
             return new ParticipantConsentCaptureOutcome(
                 false, null, "BEACON.COMPREHENSION_FAILED",
                 $"Comprehension score {comprehensionData.Score} is below required minimum {pinned.MinimumComprehensionScore}. Complete remediation and retry.",
@@ -235,7 +235,7 @@ public sealed partial class BeaconConsentService(
             pinned.DocumentDigestSha256,
             $"Participant consent capture for {pinned.TemplateCode} {pinned.ConsentRevision} ({pinned.Locale})"));
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
             request.TenantKey,
             caller.ActorId,
             "CAPTURE_CONSENT",
@@ -254,7 +254,7 @@ public sealed partial class BeaconConsentService(
                 liveness_score = livenessData.AntiSpoofScore,
                 liveness_jti = livenessData.Jti,
             }),
-            now));
+            now), cancellationToken).ConfigureAwait(false);
 
         var record = new BeaconConsentRecord
         {
@@ -296,7 +296,7 @@ public sealed partial class BeaconConsentService(
         return new ParticipantConsentCaptureOutcome(true, confirmation, null, null, false);
     }
 
-    public Task RequireReconsentAsync(
+    public async Task RequireReconsentAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
@@ -330,7 +330,7 @@ public sealed partial class BeaconConsentService(
         };
 
         _store.AddReconsentRequirement(requirement);
-        _auditService.Append(new GxPAuditEntryInput(
+        await _auditService.AppendAsync(new GxPAuditEntryInput(
             tenantKey,
             caller.ActorId,
             "REQUIRE_RECONSENT",
@@ -343,12 +343,10 @@ public sealed partial class BeaconConsentService(
                 template_code = requirement.TemplateCode,
                 required_revision = requirement.RequiredRevision,
             }),
-            now));
-
-        return Task.CompletedTask;
+            now), cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<ParticipantEligibilityStatus> WithdrawConsentAsync(
+    public async Task<ParticipantEligibilityStatus> WithdrawConsentAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
@@ -362,7 +360,7 @@ public sealed partial class BeaconConsentService(
 
         DateTimeOffset now = _clock.UtcNow;
         _store.MarkWithdrawn(tenantKey, studyKey, participantKey, now, reason.Trim());
-        _auditService.Append(new GxPAuditEntryInput(
+        await _auditService.AppendAsync(new GxPAuditEntryInput(
             tenantKey,
             caller.ActorId,
             "WITHDRAW_CONSENT",
@@ -374,12 +372,12 @@ public sealed partial class BeaconConsentService(
                 participant_key = participantKey.Value,
                 withdrawn_at_utc = now,
             }),
-            now));
+            now), cancellationToken).ConfigureAwait(false);
 
-        return GetEligibilityStatusAsync(tenantKey, studyKey, participantKey, cancellationToken);
+        return await GetEligibilityStatusAsync(tenantKey, studyKey, participantKey, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<ParticipantEligibilityStatus> RevokeEligibilityAsync(
+    public async Task<ParticipantEligibilityStatus> RevokeEligibilityAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
@@ -393,7 +391,7 @@ public sealed partial class BeaconConsentService(
 
         DateTimeOffset now = _clock.UtcNow;
         _store.MarkIneligible(tenantKey, studyKey, participantKey);
-        _auditService.Append(new GxPAuditEntryInput(
+        await _auditService.AppendAsync(new GxPAuditEntryInput(
             tenantKey,
             caller.ActorId,
             "REVOKE_ELIGIBILITY",
@@ -405,9 +403,9 @@ public sealed partial class BeaconConsentService(
                 participant_key = participantKey.Value,
                 revoked_at_utc = now,
             }),
-            now));
+            now), cancellationToken).ConfigureAwait(false);
 
-        return GetEligibilityStatusAsync(tenantKey, studyKey, participantKey, cancellationToken);
+        return await GetEligibilityStatusAsync(tenantKey, studyKey, participantKey, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<ParticipantEligibilityStatus> GetEligibilityStatusAsync(

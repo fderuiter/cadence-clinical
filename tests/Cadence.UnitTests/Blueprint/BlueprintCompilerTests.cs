@@ -135,7 +135,7 @@ public sealed class BlueprintCompilerTests
         </ODM>
         """;
 
-    private static (BlueprintCompilerService Compiler, FakeGxPClock Clock, IGxPMerkleAuditService Audit, BlueprintDbContext Db) CreateSut(
+    private static (BlueprintCompilerService Compiler, FakeGxPClock Clock, IGxPMerkleAuditService<BlueprintDbContext> Audit, BlueprintDbContext Db) CreateSut(
         IProtocolFormCompiler? formCompiler = null)
     {
         var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
@@ -150,7 +150,7 @@ public sealed class BlueprintCompilerTests
             .Options;
         var db = new BlueprintDbContext(dbOptions);
 
-        IGxPMerkleAuditService audit = sp.GetRequiredService<IGxPMerkleAuditService>();
+        IGxPMerkleAuditService<BlueprintDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BlueprintDbContext>>();
         var compiler = new BlueprintCompilerService(
             db,
             clock,
@@ -210,8 +210,9 @@ public sealed class BlueprintCompilerTests
         replay.ProtocolVersion.Should().Be("v1.0");
         replay.ScheduleOfActivitiesCount.Should().Be(3);
         replay.EditCheckCount.Should().Be(2);
-        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
-        audit.VerifyChain(tenantKey).VerifiedCount.Should().Be(2);
+        GxPAuditVerificationResult verifyResult = await audit.VerifyChainAsync(tenantKey, cancellationToken: ct);
+        verifyResult.IsValid.Should().BeTrue();
+        verifyResult.VerifiedCount.Should().Be(2);
     }
 
     [Fact]
@@ -252,7 +253,7 @@ public sealed class BlueprintCompilerTests
         report.RegressedRuleIds.Should().Equal("EC-002");
         report.PreservesPriorEvidence.Should().BeTrue();
         report.AuditBlockHash.Should().NotBeNullOrWhiteSpace();
-        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        (await audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
     }
 
     [Fact]
@@ -361,7 +362,7 @@ public sealed class BlueprintCompilerTests
         first.ImportNotes.Should().NotBeNull();
         first.ImportNotes!.Should().Contain(n => n.Contains("C49677", StringComparison.Ordinal));
         first.ImportNotes!.Should().Contain(n => n.Contains("edc-layout", StringComparison.Ordinal));
-        audit.VerifyChain(tenantKey).IsValid.Should().BeTrue();
+        (await audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
     }
 
     [Fact]

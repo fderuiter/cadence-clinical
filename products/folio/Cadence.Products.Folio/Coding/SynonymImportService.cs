@@ -26,7 +26,7 @@ namespace Cadence.Products.Folio.Coding;
 public sealed class SynonymImportService(
     FolioDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<FolioDbContext> auditService,
     IGxPClinicalWriteLock? writeLock = null) : IFolioSynonymImportService
 {
     public async Task<PreflightValidationReportResponse> ValidatePreflightAsync(
@@ -186,7 +186,7 @@ public sealed class SynonymImportService(
                 await db.SynonymRules.AddRangeAsync(createdRules, ct).ConfigureAwait(false);
             }
 
-            auditService.Append(new GxPAuditEntryInput(
+            await auditService.AppendAsync(new GxPAuditEntryInput(
                 caller.TenantId,
                 caller.ActorId,
                 "BULK_SYNONYM_IMPORT",
@@ -201,7 +201,7 @@ public sealed class SynonymImportService(
                     file_hash = fileHash,
                     valid_rows = newRows.Count,
                 }),
-                now));
+                now), ct).ConfigureAwait(false);
 
             return new BulkImportExecutionResponse(
                 MapJobResponse(job),
@@ -283,7 +283,7 @@ public sealed class SynonymImportService(
             string trimmedReason = changeReason.Trim();
             rule.Deactivate(trimmedReason);
 
-            auditService.Append(new GxPAuditEntryInput(
+            await auditService.AppendAsync(new GxPAuditEntryInput(
                 caller.TenantId,
                 caller.ActorId,
                 "SYNONYM_RULE_DEACTIVATED",
@@ -291,7 +291,7 @@ public sealed class SynonymImportService(
                 rule.Id.ToString("D"),
                 trimmedReason,
                 JsonSerializer.Serialize(new { rule_id = rule.Id, status = rule.Status }),
-                clock.UtcNow));
+                clock.UtcNow), ct).ConfigureAwait(false);
 
             return true;
         }, cancellationToken).ConfigureAwait(false);

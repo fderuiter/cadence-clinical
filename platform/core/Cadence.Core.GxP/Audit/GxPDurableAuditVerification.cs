@@ -4,15 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Modules;
-using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Time;
-using Cadence.Database.Tenancy;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Core.GxP.Audit;
 
@@ -25,12 +18,27 @@ public static class GxPAuditVerificationStatus
     /// <summary>No audit entries have been persisted yet for the tenant; never reported as verified.</summary>
     public const string UninitializedEmpty = "uninitialized_empty";
 
-    /// <summary>A hash mismatch, missing sequence, or seal discrepancy was detected.</summary>
+    /// <summary>A hash mismatch, missing sequence, fork, cycle, orphan row, or seal discrepancy was detected.</summary>
     public const string Tampered = "tampered";
 }
 
+/// <summary>Per-schema durable audit verification summary returned by <see cref="IGxPProductAuditVerifier"/>.</summary>
+/// <param name="SchemaName">PostgreSQL schema owning the verified audit ledger (e.g. <c>assure</c>, <c>allocate</c>, <c>core</c>).</param>
+/// <param name="Verified">True when the schema chain is intact (or empty when no rows exist in this schema).</param>
+/// <param name="Status">Structured state (<c>verified</c>, <c>uninitialized_empty</c>, or <c>tampered</c>).</param>
+/// <param name="VerifiedCount">Number of verified audit entries in this schema.</param>
+/// <param name="SchemaMerkleRootSha256">RFC 6962 SHA-256 Merkle root over verified entries in this schema.</param>
+/// <param name="FailureReason">Diagnostic reason when tampered (strictly redacted for <c>allocate</c>); otherwise null.</param>
+public sealed record GxPSchemaAuditVerificationResult(
+    string SchemaName,
+    bool Verified,
+    string Status,
+    long VerifiedCount,
+    string SchemaMerkleRootSha256,
+    string? FailureReason = null);
+
 /// <summary>
-/// Structured result of durable PostgreSQL audit chain verification across Kernel seals and product audit ledgers.
+/// Structured result of durable PostgreSQL audit chain verification across Kernel seals, Core, and all product audit ledgers.
 /// </summary>
 /// <param name="Verified">True only when status is <see cref="GxPAuditVerificationStatus.Verified"/>.</param>
 /// <param name="Status">Structured state (<c>verified</c>, <c>uninitialized_empty</c>, or <c>tampered</c>).</param>
@@ -43,6 +51,7 @@ public static class GxPAuditVerificationStatus
 /// <param name="FailureReason">Diagnostic reason when verification failed; otherwise null.</param>
 /// <param name="KernelEntriesVerified">Number of entries verified in <c>kernel.audit_entries</c>.</param>
 /// <param name="AssureEntriesVerified">Number of entries verified in <c>assure.audit_log_entries</c>.</param>
+/// <param name="SchemaResults">Optional ordered per-schema verification breakdown across all registered schemas.</param>
 public sealed record GxPDurableAuditVerificationResult(
     bool Verified,
     string Status,
@@ -54,7 +63,8 @@ public sealed record GxPDurableAuditVerificationResult(
     long? BrokenAtSequence = null,
     string? FailureReason = null,
     long KernelEntriesVerified = 0,
-    long AssureEntriesVerified = 0);
+    long AssureEntriesVerified = 0,
+    IReadOnlyList<GxPSchemaAuditVerificationResult>? SchemaResults = null);
 
 /// <summary>
 /// Asynchronous durable verifier for PostgreSQL-backed GxP audit chains and Kernel seals.
@@ -72,235 +82,19 @@ public interface IGxPDurableAuditVerifier
 }
 
 /// <summary>
-/// PostgreSQL-backed <see cref="IGxPMerkleAuditService"/> operating strictly within a single
-/// <typeparamref name="TContext"/> module schema (<c>audit_log_entries</c>) with zero cross-schema SQL joins.
+/// Self-registering per-schema audit chain verifier invoked by <c>PlatformDurableAuditVerifier</c>
+/// with zero cross-schema SQL joins.
 /// </summary>
-/// <typeparam name="TContext">Dedicated <see cref="GxPModuleDbContext"/> owning the target schema.</typeparam>
-public sealed class PostgresGxPMerkleAuditService<TContext>(IServiceScopeFactory scopeFactory) : IGxPMerkleAuditService
-    where TContext : GxPModuleDbContext
+public interface IGxPProductAuditVerifier
 {
-    private const string GenesisHash = "GENESIS";
-    private readonly IServiceScopeFactory _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
+    /// <summary>Dedicated PostgreSQL schema name verified by this implementation.</summary>
+    string SchemaName { get; }
 
-    /// <inheritdoc />
-    public GxPAuditChainEntry Append(GxPAuditEntryInput input)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        ValidateInput(input);
-
-        using IServiceScope scope = _scopeFactory.CreateScope();
-        TContext db = scope.ServiceProvider.GetRequiredService<TContext>();
-
-        string entityName = input.EntityName.Trim();
-        string actorId = input.ActorId.Trim();
-        string action = input.Action.Trim();
-        string entityKey = input.EntityKey.Trim();
-        string reason = input.ReasonForChange.Trim();
-        string payloadJson = input.PayloadJson ?? string.Empty;
-        DateTime normalizedUtc = AuditLogEntry.NormalizeTimestamp(input.OccurredAtUtc.UtcDateTime);
-
-        List<AuditLogEntry> existing = db.AuditLogEntries.AsNoTracking()
-            .Where(e => EF.Property<ClinicalTenantId>(e, StandaloneTenantModelExtensions.TenantPropertyName) == input.TenantId
-                && e.EntityName == entityName)
-            .OrderBy(e => e.VersionIndex)
-            .ThenBy(e => e.Timestamp)
-            .ThenBy(e => e.Id)
-            .ToList();
-
-        string predecessor = existing.Count == 0 ? GenesisHash : existing[^1].BlockHash;
-        long nextVersion = existing.Count == 0 ? 1L : existing[^1].VersionIndex + 1L;
-        string blockHash = AuditLogEntry.ComputeBlockHash(
-            entityName,
-            entityKey,
-            action,
-            normalizedUtc,
-            actorId,
-            nextVersion,
-            payloadJson,
-            predecessor);
-
-        Guid entryId = Guid.CreateVersion7();
-        var record = new AuditLogEntry
-        {
-            Id = entryId,
-            EntityName = entityName,
-            EntityId = entityKey,
-            Action = action,
-            Timestamp = normalizedUtc,
-            UserId = actorId,
-            ReasonForChange = reason,
-            VersionIndex = nextVersion,
-            ChangesJson = payloadJson,
-            PredecessorHash = predecessor,
-            BlockHash = blockHash,
-        };
-
-        db.ExecuteGxPProductWriteAsync(_ =>
-        {
-            db.AuditLogEntries.Add(record);
-            db.Entry(record).Property(StandaloneTenantModelExtensions.TenantPropertyName).CurrentValue = input.TenantId;
-            return Task.FromResult(0);
-        }).GetAwaiter().GetResult();
-
-        return ToChainEntry(record, input.TenantId);
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyList<GxPAuditChainEntry> GetChain(ClinicalTenantId tenantId, string? entityName = null)
-    {
-        if (tenantId.IsEmpty)
-        {
-            return [];
-        }
-
-        using IServiceScope scope = _scopeFactory.CreateScope();
-        TContext db = scope.ServiceProvider.GetRequiredService<TContext>();
-
-        IQueryable<AuditLogEntry> query = db.AuditLogEntries.AsNoTracking()
-            .Where(e => EF.Property<ClinicalTenantId>(e, StandaloneTenantModelExtensions.TenantPropertyName) == tenantId);
-
-        if (!string.IsNullOrWhiteSpace(entityName))
-        {
-            string trimmed = entityName.Trim();
-            query = query.Where(e => e.EntityName == trimmed);
-        }
-
-        return query
-            .OrderBy(e => e.EntityName)
-            .ThenBy(e => e.VersionIndex)
-            .ThenBy(e => e.Timestamp)
-            .ThenBy(e => e.Id)
-            .AsEnumerable()
-            .Select(e => ToChainEntry(e, tenantId))
-            .ToArray();
-    }
-
-    /// <inheritdoc />
-    public GxPAuditVerificationResult VerifyChain(ClinicalTenantId tenantId, string? entityName = null)
-    {
-        if (tenantId.IsEmpty)
-        {
-            return new GxPAuditVerificationResult(false, 0, "TenantId must be non-empty.");
-        }
-
-        using IServiceScope scope = _scopeFactory.CreateScope();
-        TContext db = scope.ServiceProvider.GetRequiredService<TContext>();
-        return VerifyDbContextChain(db, tenantId, entityName);
-    }
-
-    /// <summary>Verifies every entity hash chain inside <paramref name="db"/> for <paramref name="tenantId"/>.</summary>
-    public static GxPAuditVerificationResult VerifyDbContextChain(
-        GxPModuleDbContext db,
+    /// <summary>Verifies the audit chain inside <see cref="SchemaName"/> for <paramref name="tenantId"/>.</summary>
+    Task<GxPSchemaAuditVerificationResult> VerifySchemaAsync(
         ClinicalTenantId tenantId,
-        string? entityName = null)
-    {
-        ArgumentNullException.ThrowIfNull(db);
-        if (tenantId.IsEmpty)
-        {
-            return new GxPAuditVerificationResult(false, 0, "TenantId must be non-empty.");
-        }
-
-        IQueryable<AuditLogEntry> query = db.AuditLogEntries.AsNoTracking()
-            .Where(e => EF.Property<ClinicalTenantId>(e, StandaloneTenantModelExtensions.TenantPropertyName) == tenantId);
-
-        if (!string.IsNullOrWhiteSpace(entityName))
-        {
-            string trimmed = entityName.Trim();
-            query = query.Where(e => e.EntityName == trimmed);
-        }
-
-        List<AuditLogEntry> rows = query
-            .OrderBy(e => e.EntityName)
-            .ThenBy(e => e.VersionIndex)
-            .ThenBy(e => e.Timestamp)
-            .ThenBy(e => e.Id)
-            .ToList();
-
-        if (rows.Count == 0)
-        {
-            return new GxPAuditVerificationResult(
-                false,
-                0,
-                "Audit ledger is uninitialized (0 persisted entries).");
-        }
-
-        int totalVerified = 0;
-        foreach (IGrouping<string, AuditLogEntry> group in rows.GroupBy(static r => r.EntityName, StringComparer.Ordinal))
-        {
-            string expectedPredecessor = GenesisHash;
-            int index = 0;
-            foreach (AuditLogEntry entry in group)
-            {
-                if (!string.Equals(entry.PredecessorHash, expectedPredecessor, StringComparison.Ordinal))
-                {
-                    return new GxPAuditVerificationResult(
-                        false,
-                        totalVerified,
-                        $"Predecessor hash mismatch for {entry.EntityName} at entry {entry.Id} (sequence {index + 1}).");
-                }
-
-                DateTime normalized = AuditLogEntry.NormalizeTimestamp(entry.Timestamp);
-                string recomputed = AuditLogEntry.ComputeBlockHash(
-                    entry.EntityName,
-                    entry.EntityId,
-                    entry.Action,
-                    normalized,
-                    entry.UserId,
-                    entry.VersionIndex,
-                    entry.ChangesJson,
-                    entry.PredecessorHash);
-
-                if (!string.Equals(entry.BlockHash, recomputed, StringComparison.Ordinal))
-                {
-                    return new GxPAuditVerificationResult(
-                        false,
-                        totalVerified,
-                        $"Block hash mismatch for {entry.EntityName} at entry {entry.Id} (sequence {index + 1}).");
-                }
-
-                expectedPredecessor = entry.BlockHash;
-                totalVerified++;
-                index++;
-            }
-        }
-
-        return new GxPAuditVerificationResult(true, totalVerified, null);
-    }
-
-    private static void ValidateInput(GxPAuditEntryInput input)
-    {
-        if (input.TenantId.IsEmpty)
-        {
-            throw new ArgumentException("TenantId must be non-empty.", nameof(input));
-        }
-
-        if (string.IsNullOrWhiteSpace(input.ActorId)
-            || string.Equals(input.ActorId.Trim(), "system", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("ActorId must be a non-empty authenticated identity and never 'system'.", nameof(input));
-        }
-
-        ArgumentException.ThrowIfNullOrWhiteSpace(input.Action);
-        ArgumentException.ThrowIfNullOrWhiteSpace(input.EntityName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(input.EntityKey);
-        ArgumentException.ThrowIfNullOrWhiteSpace(input.ReasonForChange);
-    }
-
-    private static GxPAuditChainEntry ToChainEntry(AuditLogEntry entry, ClinicalTenantId tenantId)
-    {
-        DateTime utc = DateTime.SpecifyKind(AuditLogEntry.NormalizeTimestamp(entry.Timestamp), DateTimeKind.Utc);
-        return new GxPAuditChainEntry(
-            entry.Id,
-            tenantId,
-            entry.UserId,
-            entry.Action,
-            entry.EntityName,
-            entry.EntityId,
-            entry.ReasonForChange,
-            entry.PredecessorHash,
-            entry.BlockHash,
-            new DateTimeOffset(utc, TimeSpan.Zero));
-    }
+        string? entityName = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -309,17 +103,32 @@ public sealed class PostgresGxPMerkleAuditService<TContext>(IServiceScopeFactory
 /// </summary>
 internal sealed class FallbackGxPDurableAuditVerifier(
     IGxPMerkleAuditService auditService,
-    IGxPClock clock) : IGxPDurableAuditVerifier
+    IGxPClock clock,
+    IEnumerable<IGxPProductAuditVerifier>? schemaVerifiers = null) : IGxPDurableAuditVerifier
 {
-    public Task<GxPDurableAuditVerificationResult> VerifyAsync(
+    private readonly IGxPProductAuditVerifier[] _schemaVerifiers = schemaVerifiers is null
+        ? []
+        : [.. schemaVerifiers.OrderBy(static v => v.SchemaName, StringComparer.Ordinal)];
+
+    public async Task<GxPDurableAuditVerificationResult> VerifyAsync(
         ClinicalTenantId tenantId,
         string? entityName = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         DateTimeOffset verifiedAt = clock.UtcNow;
-        IReadOnlyList<GxPAuditChainEntry> entries = auditService.GetChain(tenantId, entityName);
-        GxPAuditVerificationResult chain = auditService.VerifyChain(tenantId, entityName);
+
+        if (_schemaVerifiers.Length > 0)
+        {
+            return await VerifyRegisteredSchemasAsync(tenantId, entityName, verifiedAt, cancellationToken).ConfigureAwait(false);
+        }
+
+        IReadOnlyList<GxPAuditChainEntry> entries = await auditService
+            .GetChainAsync(tenantId, entityName, cancellationToken)
+            .ConfigureAwait(false);
+        GxPAuditVerificationResult chain = await auditService
+            .VerifyChainAsync(tenantId, entityName, cancellationToken)
+            .ConfigureAwait(false);
         string merkleRoot = Rfc6962MerkleTree.ComputeRoot(entries.Select(static e => e.BlockHash).ToArray());
 
         if (!chain.IsValid)
@@ -327,7 +136,7 @@ internal sealed class FallbackGxPDurableAuditVerifier(
             string status = entries.Count == 0
                 ? GxPAuditVerificationStatus.UninitializedEmpty
                 : GxPAuditVerificationStatus.Tampered;
-            return Task.FromResult(new GxPDurableAuditVerificationResult(
+            return new GxPDurableAuditVerificationResult(
                 Verified: false,
                 Status: status,
                 Message: chain.FailureReason ?? "Audit integrity check failed.",
@@ -338,12 +147,12 @@ internal sealed class FallbackGxPDurableAuditVerifier(
                 BrokenAtSequence: status == GxPAuditVerificationStatus.Tampered ? chain.VerifiedCount + 1 : null,
                 FailureReason: chain.FailureReason,
                 KernelEntriesVerified: 0,
-                AssureEntriesVerified: chain.VerifiedCount));
+                AssureEntriesVerified: chain.VerifiedCount);
         }
 
         if (chain.VerifiedCount == 0)
         {
-            return Task.FromResult(new GxPDurableAuditVerificationResult(
+            return new GxPDurableAuditVerificationResult(
                 Verified: false,
                 Status: GxPAuditVerificationStatus.UninitializedEmpty,
                 Message: "Audit ledger is uninitialized (0 entries). Verification requires at least one persisted audit entry.",
@@ -352,10 +161,10 @@ internal sealed class FallbackGxPDurableAuditVerifier(
                 MerkleRootSha256: Rfc6962MerkleTree.EmptyRootHash,
                 VerifiedAtUtc: verifiedAt,
                 BrokenAtSequence: null,
-                FailureReason: "No audit entries have been persisted for this tenant."));
+                FailureReason: "No audit entries have been persisted for this tenant.");
         }
 
-        return Task.FromResult(new GxPDurableAuditVerificationResult(
+        return new GxPDurableAuditVerificationResult(
             Verified: true,
             Status: GxPAuditVerificationStatus.Verified,
             Message: $"Verified {chain.VerifiedCount} GxP audit entries with intact sequential chaining.",
@@ -364,6 +173,82 @@ internal sealed class FallbackGxPDurableAuditVerifier(
             MerkleRootSha256: merkleRoot,
             VerifiedAtUtc: verifiedAt,
             KernelEntriesVerified: 0,
-            AssureEntriesVerified: chain.VerifiedCount));
+            AssureEntriesVerified: chain.VerifiedCount);
+    }
+
+    private async Task<GxPDurableAuditVerificationResult> VerifyRegisteredSchemasAsync(
+        ClinicalTenantId tenantId,
+        string? entityName,
+        DateTimeOffset verifiedAt,
+        CancellationToken cancellationToken)
+    {
+        var schemaResults = new List<GxPSchemaAuditVerificationResult>(_schemaVerifiers.Length);
+        var rootInputs = new List<string>(_schemaVerifiers.Length);
+        long totalVerified = 0;
+        long assureVerified = 0;
+
+        foreach (IGxPProductAuditVerifier verifier in _schemaVerifiers)
+        {
+            GxPSchemaAuditVerificationResult result = await verifier
+                .VerifySchemaAsync(tenantId, entityName, cancellationToken)
+                .ConfigureAwait(false);
+            schemaResults.Add(result);
+            totalVerified += result.VerifiedCount;
+            if (string.Equals(result.SchemaName, "assure", StringComparison.Ordinal))
+            {
+                assureVerified = result.VerifiedCount;
+            }
+
+            if (result.VerifiedCount > 0)
+            {
+                rootInputs.Add($"{result.SchemaName}:{result.SchemaMerkleRootSha256}");
+            }
+
+            if (string.Equals(result.Status, GxPAuditVerificationStatus.Tampered, StringComparison.Ordinal))
+            {
+                return new GxPDurableAuditVerificationResult(
+                    Verified: false,
+                    Status: GxPAuditVerificationStatus.Tampered,
+                    Message: $"Audit chain tamper detected in schema '{result.SchemaName}': {result.FailureReason}",
+                    VerifiedCount: totalVerified,
+                    LatestSealSequence: 0,
+                    MerkleRootSha256: Rfc6962MerkleTree.ComputeRoot(rootInputs),
+                    VerifiedAtUtc: verifiedAt,
+                    BrokenAtSequence: totalVerified + 1,
+                    FailureReason: result.FailureReason,
+                    KernelEntriesVerified: 0,
+                    AssureEntriesVerified: assureVerified,
+                    SchemaResults: schemaResults);
+            }
+        }
+
+        string aggregateRoot = Rfc6962MerkleTree.ComputeRoot(rootInputs);
+        if (totalVerified == 0)
+        {
+            return new GxPDurableAuditVerificationResult(
+                Verified: false,
+                Status: GxPAuditVerificationStatus.UninitializedEmpty,
+                Message: "Audit ledger is uninitialized (0 entries). Verification requires at least one persisted audit entry.",
+                VerifiedCount: 0,
+                LatestSealSequence: 0,
+                MerkleRootSha256: aggregateRoot,
+                VerifiedAtUtc: verifiedAt,
+                FailureReason: "No audit entries have been persisted for this tenant.",
+                KernelEntriesVerified: 0,
+                AssureEntriesVerified: 0,
+                SchemaResults: schemaResults);
+        }
+
+        return new GxPDurableAuditVerificationResult(
+            Verified: true,
+            Status: GxPAuditVerificationStatus.Verified,
+            Message: $"Verified {totalVerified} GxP audit entries across {schemaResults.Count} registered schemas.",
+            VerifiedCount: totalVerified,
+            LatestSealSequence: totalVerified,
+            MerkleRootSha256: aggregateRoot,
+            VerifiedAtUtc: verifiedAt,
+            KernelEntriesVerified: 0,
+            AssureEntriesVerified: assureVerified,
+            SchemaResults: schemaResults);
     }
 }

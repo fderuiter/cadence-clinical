@@ -49,7 +49,7 @@ public interface IAssureLockGovernanceService
 internal sealed class AssureLockGovernanceService(
     AssureDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService,
+    IGxPMerkleAuditService<AssureDbContext> auditService,
     IGxPESignatureService signatureService,
     IGxPKernelLockClient kernelLockClient,
     IGxPClinicalWriteLock writeLock,
@@ -62,7 +62,7 @@ internal sealed class AssureLockGovernanceService(
 
     private readonly AssureDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AssureDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
     private readonly IGxPKernelLockClient _kernelLockClient = kernelLockClient ?? throw new ArgumentNullException(nameof(kernelLockClient));
     private readonly IGxPClinicalWriteLock _writeLock = writeLock ?? throw new ArgumentNullException(nameof(writeLock));
@@ -118,7 +118,7 @@ internal sealed class AssureLockGovernanceService(
             screening_enrollments_count = effectiveScreeningCount,
         });
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
+        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
             request.TenantKey,
             caller.ActorId,
             "EVALUATE_LOCK_READINESS",
@@ -126,7 +126,7 @@ internal sealed class AssureLockGovernanceService(
             snapshotId.ToString("D"),
             reason,
             payloadJson,
-            nowUtc));
+            nowUtc), cancellationToken).ConfigureAwait(false);
 
         var entity = new AssureLockReadinessSnapshot
         {

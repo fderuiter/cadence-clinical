@@ -24,11 +24,11 @@ namespace Cadence.Products.Atlas.Monitoring;
 public sealed class AtlasMonitoringService(
     AtlasDbContext db,
     IGxPClock clock,
-    IGxPMerkleAuditService auditService) : IAtlasMonitoringService
+    IGxPMerkleAuditService<AtlasDbContext> auditService) : IAtlasMonitoringService
 {
     private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
+    private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
 
     public Task<MonitoringVisitSummary> ScheduleVisitAsync(
         GxPCallerContext caller,
@@ -78,7 +78,7 @@ public sealed class AtlasMonitoringService(
                 findings_count = findings.Length,
             });
 
-            GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
                 "SCHEDULE_MONITORING_VISIT",
@@ -86,7 +86,7 @@ public sealed class AtlasMonitoringService(
                 visitId.ToString("D"),
                 trimmedReason,
                 payloadJson,
-                nowUtc));
+                nowUtc), ct).ConfigureAwait(false);
 
             var entity = new AtlasMonitoringVisitRecord
             {
@@ -154,7 +154,7 @@ public sealed class AtlasMonitoringService(
                 findings = normalizedFindings,
             });
 
-            GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
+            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 tenantKey,
                 caller.ActorId,
                 "FILE_MONITORING_REPORT",
@@ -162,7 +162,7 @@ public sealed class AtlasMonitoringService(
                 visitId.ToString("D"),
                 trimmedReason,
                 payloadJson,
-                completedAtUtc));
+                completedAtUtc), ct).ConfigureAwait(false);
 
             existing.Status = "Reported";
             existing.CompletedAtUtc = completedAtUtc;
