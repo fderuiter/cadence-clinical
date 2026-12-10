@@ -268,6 +268,18 @@ public class KernelPostgresFixture : IAsyncLifetime
 
     internal KernelAuditChainSealer AuditChainSealer => Scope().GetRequiredService<KernelAuditChainSealer>();
 
+    public Cadence.Kernel.Recovery.IKernelBackupCaptureService BackupCapture =>
+        Scope().GetRequiredService<Cadence.Kernel.Recovery.IKernelBackupCaptureService>();
+
+    public Cadence.Kernel.Recovery.IKernelRecoveryReconciler RecoveryReconciler =>
+        Scope().GetRequiredService<Cadence.Kernel.Recovery.IKernelRecoveryReconciler>();
+
+    public Cadence.Kernel.Recovery.IKernelRecoveryActivationService RecoveryActivation =>
+        Scope().GetRequiredService<Cadence.Kernel.Recovery.IKernelRecoveryActivationService>();
+
+    public Cadence.Kernel.Recovery.IKernelWriteAuthorityGuard WriteAuthorityGuard =>
+        Scope().GetRequiredService<Cadence.Kernel.Recovery.IKernelWriteAuthorityGuard>();
+
     internal KernelOutboxRelay OutboxRelay => Scope().GetRequiredService<KernelOutboxRelay>();
 
     /// <summary>

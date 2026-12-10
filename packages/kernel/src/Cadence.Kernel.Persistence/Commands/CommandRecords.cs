@@ -228,3 +228,19 @@ internal sealed class BiostatExportAuditLog
     public string Sha256Hash { get; init; } = string.Empty;
     public DateTimeOffset CreatedAt { get; init; }
 }
+
+/// <summary>
+/// Monotonic recovery-epoch control row (<c>kernel.recovery_epochs</c>, <c>CORE-FEAT-755</c>). Each authorized
+/// recovery activation appends the next sequential <see cref="EpochNumber"/> and fences all prior write epochs.
+/// Insert-only.
+/// </summary>
+internal sealed class RecoveryEpochRecord
+{
+    public long EpochNumber { get; init; }
+    public Guid BackupId { get; init; }
+    public Guid CertificateId { get; init; }
+    public string CandidateDigest { get; init; } = string.Empty;
+    public string ActivatedBy { get; init; } = string.Empty;
+    public DateTimeOffset ActivatedAt { get; init; }
+    public string ReasonForChange { get; init; } = string.Empty;
+}

@@ -41,9 +41,10 @@ internal static class TenantIsolationSql
 
     /// <summary>
     /// Kernel tables that are not tenant-scoped by a <c>tenant_id</c> column. <c>tenants</c> is keyed by the tenant
-    /// itself and <c>people</c> is tenant-independent (K-ID-4); both still have forced RLS with their own policies.
+    /// itself, <c>people</c> is tenant-independent (K-ID-4), and <c>recovery_epochs</c> is the cluster-wide monotonic
+    /// write-authority control plane (<c>CORE-FEAT-755</c>); all still have forced RLS with their own policies.
     /// </summary>
-    public static readonly IReadOnlySet<string> TablesWithoutTenantColumn = new HashSet<string>(["tenants", "people"]);
+    public static readonly IReadOnlySet<string> TablesWithoutTenantColumn = new HashSet<string>(["tenants", "people", "recovery_epochs"]);
 
     public static string CreateFunctions(string schema)
     {

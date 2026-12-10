@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209215722_AddBc06EvidenceSignaturesAndNotifications";
+    public override string LastMigrationId => "20261209231845_AddKernelRecoveryEpochsAndFencing";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4527,6 +4527,52 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "RecordedAt");
 
                 b.ToTable("provenance_activities", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Commands.RecoveryEpochRecord", b =>
+            {
+                b.Property<long>("EpochNumber")
+                    .HasColumnType("bigint")
+                    .HasColumnName("epoch_number");
+
+                b.Property<DateTimeOffset>("ActivatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("activated_at");
+
+                b.Property<string>("ActivatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("activated_by");
+
+                b.Property<Guid>("BackupId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("backup_id");
+
+                b.Property<string>("CandidateDigest")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("candidate_digest");
+
+                b.Property<Guid>("CertificateId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("certificate_id");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("reason_for_change");
+
+                b.HasKey("EpochNumber");
+
+                b.HasIndex("BackupId");
+
+                b.HasIndex("CertificateId")
+                    .IsUnique();
+
+                b.ToTable("recovery_epochs", "kernel");
             });
 
         modelBuilder.Entity("Cadence.Kernel.Persistence.Lineage.LineageEdgeRecord", b =>
