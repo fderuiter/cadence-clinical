@@ -4,6 +4,7 @@ using Cadence.Apps.Etmf.Domain;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Configurations;
+using Cadence.Database.Signatures;
 using Cadence.Database.Tenancy;
 
 using MassTransit;
@@ -39,6 +40,7 @@ public sealed class EtmfDbContext(DbContextOptions<EtmfDbContext> options) : DbC
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(EtmfDbContext).Assembly);
         modelBuilder.ApplyConfiguration(new AuditLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new TransactionalOutboxMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
 
         modelBuilder.AddTransactionalOutboxEntities();
         modelBuilder.ConfigureStandaloneTenancy(this);

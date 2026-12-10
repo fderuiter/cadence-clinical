@@ -369,8 +369,14 @@ public sealed class EtmfQcService(
 
         if (decision == "OVERRIDE" && !string.IsNullOrWhiteSpace(request.OverrideArtifactCode))
         {
-            var tax = EtmfClassificationEngine.ResolveTaxonomyByCode(request.OverrideArtifactCode);
-            doc.OverrideTaxonomy(tax.Zone, tax.Section, tax.ArtifactType, request.OverrideArtifactCode);
+            var taxonomyValidation = Cadence.Core.Domain.Tmf.DiaTmfTaxonomy.ValidateArtifactCode(request.OverrideArtifactCode);
+            if (taxonomyValidation.IsFailure)
+            {
+                return TypedResults.BadRequest(new { error = taxonomyValidation.Error!.Description });
+            }
+
+            var tax = taxonomyValidation.Value!;
+            doc.OverrideTaxonomy(tax.Zone, tax.Section, tax.ArtifactName, tax.ArtifactCode);
         }
 
         var nextSeq = currentSeq + 1;
@@ -393,6 +399,20 @@ public sealed class EtmfQcService(
 
         long baselineVersion = dbContext.Entry(doc).Property(x => x.VersionIndex).OriginalValue;
         doc.VersionIndex = baselineVersion + 1;
+        if (decision != "REJECT")
+        {
+            string sigTokenId = EtmfDocumentService.ResolveVerifiedSigTokenId(httpContext);
+            string manifestation = EtmfDocumentService.BuildSignatureManifestation(
+                doc.Id,
+                doc.VersionIndex,
+                doc.ContentChecksum,
+                user,
+                now,
+                $"QC_REVIEW_{decision}",
+                sigTokenId);
+            doc.RecordElectronicSignature(user, now, manifestation);
+        }
+
         dbContext.TmfDocumentQcTransitions.Add(transition);
         dbContext.TmfDocumentRevisions.Add(TmfDocumentRevision.FromDocument(doc, now, user));
 
@@ -408,22 +428,26 @@ public sealed class EtmfQcService(
         };
         dbContext.TmfAuditLogs.Add(audit);
 
-        await unitOfWork.PersistAuditedChangesAsync(ct);
-
         if (completenessPublisher is not null)
         {
             var reviewContext = new EtmfDocumentReviewContext(
                 Current: new EtmfArtifactTaxonomy(doc.ArtifactType, doc.ArtifactCode),
                 Previous: previousTaxonomy);
 
-            await completenessPublisher.PublishSiteActivationCompletenessAsync(
+            completenessPublisher.EnqueueSiteActivationCompleteness(
                 dbContext: dbContext,
                 studyId: doc.StudyId,
                 siteId: doc.SiteId,
                 tenantId: CallerScope.TenantId(httpContext),
                 reasonForChange: reason,
-                reviewContext: reviewContext,
-                ct: ct);
+                reviewContext: reviewContext);
+        }
+
+        await unitOfWork.PersistAuditedChangesAsync(ct);
+
+        if (completenessPublisher is not null)
+        {
+            await completenessPublisher.DispatchPendingOutboxMessagesAsync(dbContext, ct);
         }
 
         return TypedResults.Ok(doc);

@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Core.Domain;
+using Cadence.Core.Domain.Tmf;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
@@ -59,13 +61,25 @@ public sealed class AtlasDocumentService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
         ArgumentNullException.ThrowIfNull(request.ContentBytes);
 
+        Result<DiaTmfArtifactDefinition> taxonomyResult = DiaTmfTaxonomy.ValidateArtifactCode(request.TmfZoneCode);
+        if (taxonomyResult.IsFailure)
+        {
+            throw new ArgumentException(taxonomyResult.Error!.Description, nameof(request));
+        }
+
+        DiaTmfArtifactDefinition taxonomy = taxonomyResult.Value!;
         Guid documentId = Guid.CreateVersion7();
         DateTimeOffset filedAtUtc = _clock.UtcNow;
-        string tmfZoneCode = request.TmfZoneCode.Trim();
+        string tmfZoneCode = taxonomy.ArtifactCode;
         string title = request.Title.Trim();
         string fileName = request.FileName.Trim();
         string contentType = request.ContentType.Trim();
         string trimmedReason = request.ReasonForChange.Trim();
+        string status = string.IsNullOrWhiteSpace(request.Status) ? "APPROVED" : request.Status.Trim().ToUpperInvariant();
+        string? signer = string.IsNullOrWhiteSpace(request.Signer) ? null : request.Signer.Trim();
+        DateTimeOffset? signedAtUtc = signer is not null ? (request.SignedAtUtc ?? filedAtUtc) : request.SignedAtUtc;
+        string? signatureReceiptId = string.IsNullOrWhiteSpace(request.SignatureReceiptId) ? null : request.SignatureReceiptId.Trim();
+        string? signatureManifestation = string.IsNullOrWhiteSpace(request.SignatureManifestation) ? null : request.SignatureManifestation.Trim();
 
         (string storageKey, string sha256Digest) = await _storagePort
             .StoreAsync(request.TenantKey, documentId, contentType, request.ContentBytes, cancellationToken)
@@ -79,12 +93,19 @@ public sealed class AtlasDocumentService(
                 study_key = request.StudyKey.Value,
                 site_key = request.SiteKey.Value,
                 tmf_zone_code = tmfZoneCode,
+                tmf_zone = taxonomy.Zone,
+                tmf_section = taxonomy.Section,
+                artifact_name = taxonomy.ArtifactName,
+                status,
                 title,
                 file_name = fileName,
                 content_type = contentType,
                 size_bytes = request.ContentBytes.LongLength,
                 sha256_digest = sha256Digest,
                 storage_key = storageKey,
+                signer,
+                signed_at_utc = signedAtUtc,
+                signature_receipt_id = signatureReceiptId,
             });
 
             GxPAuditChainEntry audit = _auditService.Append(new GxPAuditEntryInput(
@@ -104,6 +125,10 @@ public sealed class AtlasDocumentService(
                 StudyKey = request.StudyKey,
                 SiteKey = request.SiteKey,
                 TmfZoneCode = tmfZoneCode,
+                TmfZone = taxonomy.Zone,
+                TmfSection = taxonomy.Section,
+                ArtifactName = taxonomy.ArtifactName,
+                Status = status,
                 Title = title,
                 FileName = fileName,
                 ContentType = contentType,
@@ -111,6 +136,10 @@ public sealed class AtlasDocumentService(
                 Sha256Digest = sha256Digest,
                 StorageKey = storageKey,
                 AuditBlockHash = audit.BlockHash,
+                Signer = signer,
+                SignedAtUtc = signedAtUtc,
+                SignatureReceiptId = signatureReceiptId,
+                SignatureManifestation = signatureManifestation,
                 FiledAtUtc = filedAtUtc,
                 CreatedAt = filedAtUtc.UtcDateTime,
                 CreatedBy = caller.ActorId,
@@ -181,6 +210,166 @@ public sealed class AtlasDocumentService(
         return records.Select(MapToDescriptor).ToArray();
     }
 
+    public async Task<AtlasFilingCompletenessReport> EvaluateCompletenessAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalSiteId? siteKey,
+        IReadOnlyList<string> expectedArtifactCodes,
+        DateTimeOffset? cutoffUtc,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (tenantKey.IsEmpty)
+        {
+            throw new ArgumentException("TenantKey must be non-empty.", nameof(tenantKey));
+        }
+
+        if (studyKey.IsEmpty)
+        {
+            throw new ArgumentException("StudyKey must be non-empty.", nameof(studyKey));
+        }
+
+        ArgumentNullException.ThrowIfNull(expectedArtifactCodes);
+
+        IReadOnlyList<string> requestedCodes;
+        if (expectedArtifactCodes.Count > 0)
+        {
+            requestedCodes = expectedArtifactCodes;
+        }
+        else if (siteKey.HasValue)
+        {
+            requestedCodes = ["05.02.01", "05.02.02", "05.02.03", "05.02.04"];
+        }
+        else
+        {
+            requestedCodes = ["01.01.01", "02.01.01", "05.02.01", "05.02.03"];
+        }
+
+        var expectedSpecs = new List<TmfExpectedArtifactSpec>(requestedCodes.Count);
+        string? siteCodeFilter = siteKey?.Value.ToString("D");
+        foreach (string rawCode in requestedCodes)
+        {
+            if (DiaTmfTaxonomy.TryResolveByCode(rawCode, out DiaTmfArtifactDefinition? byCode) && byCode is not null)
+            {
+                string? specSite = string.Equals(byCode.ScopeLevel, "Site", StringComparison.OrdinalIgnoreCase)
+                    ? siteCodeFilter
+                    : null;
+                expectedSpecs.Add(new TmfExpectedArtifactSpec(byCode.ArtifactName, byCode.ArtifactCode, specSite));
+                continue;
+            }
+
+            if (DiaTmfTaxonomy.TryResolveByName(rawCode, out DiaTmfArtifactDefinition? byName) && byName is not null)
+            {
+                string? specSite = string.Equals(byName.ScopeLevel, "Site", StringComparison.OrdinalIgnoreCase)
+                    ? siteCodeFilter
+                    : null;
+                expectedSpecs.Add(new TmfExpectedArtifactSpec(byName.ArtifactName, byName.ArtifactCode, specSite));
+                continue;
+            }
+
+            throw new ArgumentException(
+                $"Expected artifact '{rawCode}' is not a valid DIA TMF {DiaTmfTaxonomy.DefaultEdition} code or artifact name.",
+                nameof(expectedArtifactCodes));
+        }
+
+        IQueryable<AtlasEssentialDocumentRecord> query = _db.EssentialDocumentRecords
+            .AsNoTracking()
+            .Where(d => d.TenantId == tenantKey && d.StudyKey == studyKey);
+
+        if (siteKey.HasValue)
+        {
+            ClinicalSiteId targetSite = siteKey.Value;
+            query = query.Where(d => d.SiteKey == targetSite);
+        }
+
+        List<AtlasEssentialDocumentRecord> records = await query
+            .OrderBy(static d => d.FiledAtUtc)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var snapshots = records.Select(static r => new TmfFiledArtifactSnapshot(
+            r.Id.ToString("D"),
+            r.SiteKey.Value.ToString("D"),
+            r.Status,
+            r.ArtifactName,
+            r.TmfZoneCode,
+            r.FileName,
+            r.VersionIndex,
+            !string.IsNullOrWhiteSpace(r.Signer) && r.SignedAtUtc.HasValue,
+            r.FiledAtUtc)).ToArray();
+
+        TmfCompletenessEvaluation evaluation = TmfCompletenessEvaluator.Evaluate(
+            expectedSpecs,
+            snapshots,
+            cutoffUtc);
+
+        var items = evaluation.PerArtifactDetail.Select(static d => new AtlasArtifactCompletenessItem(
+            d.ArtifactCode,
+            d.ArtifactType,
+            d.Scope,
+            d.Status,
+            Guid.TryParse(d.DocumentId, out Guid parsedId) ? parsedId : null,
+            d.VersionIndex)).ToArray();
+
+        return new AtlasFilingCompletenessReport(
+            tenantKey,
+            studyKey,
+            siteKey,
+            DiaTmfTaxonomy.DefaultEdition,
+            evaluation.IsComplete,
+            evaluation.ExpectedCount,
+            evaluation.PresentCount,
+            evaluation.CompletenessPercentage,
+            evaluation.PresentArtifacts,
+            evaluation.MissingArtifacts,
+            items,
+            _clock.UtcNow);
+    }
+
+    public async Task<EssentialDocumentSignatureEvidence?> GetVersionSignatureEvidenceAsync(
+        ClinicalTenantId tenantKey,
+        Guid documentId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (tenantKey.IsEmpty || documentId == Guid.Empty)
+        {
+            return null;
+        }
+
+        AtlasEssentialDocumentRecord? record = await _db.EssentialDocumentRecords
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == documentId && d.TenantId == tenantKey, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (record is null)
+        {
+            return null;
+        }
+
+        string resolvedName = record.ArtifactName
+            ?? (DiaTmfTaxonomy.TryResolveByCode(record.TmfZoneCode, out DiaTmfArtifactDefinition? def) && def is not null
+                ? def.ArtifactName
+                : record.Title);
+
+        bool isSigned = !string.IsNullOrWhiteSpace(record.Signer) && record.SignedAtUtc.HasValue;
+
+        return new EssentialDocumentSignatureEvidence(
+            record.Id,
+            record.TmfZoneCode,
+            resolvedName,
+            record.VersionIndex,
+            record.Status,
+            record.Sha256Digest,
+            record.AuditBlockHash,
+            isSigned,
+            record.Signer,
+            record.SignedAtUtc,
+            record.SignatureReceiptId,
+            record.SignatureManifestation,
+            record.FiledAtUtc);
+    }
+
     private static EssentialDocumentDescriptor MapToDescriptor(AtlasEssentialDocumentRecord record) =>
         new(
             record.Id,
@@ -195,7 +384,16 @@ public sealed class AtlasDocumentService(
             record.Sha256Digest,
             record.StorageKey,
             record.AuditBlockHash,
-            record.FiledAtUtc);
+            record.FiledAtUtc,
+            record.TmfZone,
+            record.TmfSection,
+            record.ArtifactName,
+            record.Status,
+            record.VersionIndex,
+            record.Signer,
+            record.SignedAtUtc,
+            record.SignatureReceiptId,
+            record.SignatureManifestation);
 
     private static void EnsureValidCallerAndTenant(GxPCallerContext caller, ClinicalTenantId tenantKey)
     {

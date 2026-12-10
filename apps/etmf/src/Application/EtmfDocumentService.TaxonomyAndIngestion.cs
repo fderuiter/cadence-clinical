@@ -91,17 +91,30 @@ public sealed partial class EtmfDocumentService
 
         if (!string.IsNullOrWhiteSpace(request.ArtifactCode))
         {
-            var resolved = EtmfClassificationEngine.ResolveTaxonomyByCode(targetArtifactCode);
+            var taxonomyValidation = Cadence.Core.Domain.Tmf.DiaTmfTaxonomy.ValidateArtifactCode(targetArtifactCode);
+            if (taxonomyValidation.IsFailure)
+            {
+                return TypedResults.BadRequest(new { error = taxonomyValidation.Error!.Description });
+            }
+
+            var resolved = taxonomyValidation.Value!;
             if (request.Zone is null && string.IsNullOrWhiteSpace(request.Section))
             {
                 targetZone = resolved.Zone;
                 targetSection = resolved.Section;
             }
-
-            if (string.IsNullOrWhiteSpace(request.ArtifactType)
-                && (!string.Equals(resolved.ArtifactType, "Custom Artifact", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(targetArtifactType)))
+            else
             {
-                targetArtifactType = resolved.ArtifactType;
+                var fullValidation = Cadence.Core.Domain.Tmf.DiaTmfTaxonomy.ValidateClassification(targetZone, targetSection, targetArtifactCode);
+                if (fullValidation.IsFailure)
+                {
+                    return TypedResults.BadRequest(new { error = fullValidation.Error!.Description });
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(request.ArtifactType))
+            {
+                targetArtifactType = resolved.ArtifactName;
             }
         }
 
@@ -210,6 +223,40 @@ public sealed partial class EtmfDocumentService
             return TypedResults.BadRequest(new { error = payloadError });
         }
 
+        int resolvedZone = request.Zone > 0 ? request.Zone : 1;
+        string resolvedSection = request.Section ?? "01.01";
+        string resolvedArtifactCode = !string.IsNullOrWhiteSpace(request.ArtifactCode) ? request.ArtifactCode.Trim() : "01.01.01";
+        string resolvedArtifactType = !string.IsNullOrWhiteSpace(request.ArtifactType) ? request.ArtifactType.Trim() : "Clinical Trial Protocol";
+
+        if (!string.IsNullOrWhiteSpace(request.ArtifactCode))
+        {
+            var codeValidation = Cadence.Core.Domain.Tmf.DiaTmfTaxonomy.ValidateArtifactCode(resolvedArtifactCode);
+            if (codeValidation.IsFailure)
+            {
+                return TypedResults.BadRequest(new { error = codeValidation.Error!.Description });
+            }
+
+            var canonical = codeValidation.Value!;
+            if (request.Zone > 0 || !string.IsNullOrWhiteSpace(request.Section))
+            {
+                var fullValidation = Cadence.Core.Domain.Tmf.DiaTmfTaxonomy.ValidateClassification(
+                    request.Zone > 0 ? request.Zone : canonical.Zone,
+                    request.Section,
+                    resolvedArtifactCode);
+                if (fullValidation.IsFailure)
+                {
+                    return TypedResults.BadRequest(new { error = fullValidation.Error!.Description });
+                }
+            }
+
+            resolvedZone = canonical.Zone;
+            resolvedSection = canonical.Section;
+            if (string.IsNullOrWhiteSpace(request.ArtifactType))
+            {
+                resolvedArtifactType = canonical.ArtifactName;
+            }
+        }
+
         var now = clock.UtcNow;
         var user = CallerScope.RequiredUserId(httpContext, "An admitted eTMF request has no signed caller.");
         var roles = CallerScope.Roles(httpContext);
@@ -232,13 +279,13 @@ public sealed partial class EtmfDocumentService
             createdAt: now.UtcDateTime,
             reasonForChange: effectiveReason,
             siteId: request.SiteId,
-            zone: request.Zone > 0 ? request.Zone : 1,
-            section: request.Section ?? "01.01",
-            artifactCode: request.ArtifactCode ?? "01.01.01",
-            artifactType: request.ArtifactType ?? "Clinical Trial Protocol",
+            zone: resolvedZone,
+            section: resolvedSection,
+            artifactCode: resolvedArtifactCode,
+            artifactType: resolvedArtifactType,
             content: textExcerpt,
             mimeType: mimeType,
-            taxonomyVersion: request.TaxonomyVersion ?? "v3.2.0-complete",
+            taxonomyVersion: request.TaxonomyVersion ?? Cadence.Core.Domain.Tmf.DiaTmfTaxonomy.DefaultEdition,
             objectKey: objectKey,
             contentChecksum: contentChecksum
         );

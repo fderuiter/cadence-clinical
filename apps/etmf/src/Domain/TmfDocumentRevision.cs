@@ -27,6 +27,9 @@ public sealed class TmfDocumentRevision
     public string? MetadataJson { get; set; }
     public string? ObjectKey { get; set; }
     public string? ContentChecksum { get; set; }
+    public string? Signer { get; set; }
+    public DateTimeOffset? SigningTimestamp { get; set; }
+    public string? SignatureManifestation { get; set; }
     public required DateTimeOffset RecordedAt { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public string ReasonForChange { get; set; } = string.Empty;
@@ -51,6 +54,9 @@ public sealed class TmfDocumentRevision
             MetadataJson = doc.MetadataJson,
             ObjectKey = doc.ObjectKey,
             ContentChecksum = doc.ContentChecksum,
+            Signer = doc.Signer,
+            SigningTimestamp = doc.SigningTimestamp,
+            SignatureManifestation = doc.SignatureManifestation,
             RecordedAt = recordedAt,
             RecordedBy = recordedBy,
             ReasonForChange = doc.ReasonForChange ?? "Document revision snapshot",

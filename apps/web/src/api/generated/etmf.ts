@@ -172,12 +172,14 @@ export interface paths {
         };
       };
       responses: {
-        /** @description OK */
-        200: {
+        /** @description Unauthorized */
+        401: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/problem+json": components["schemas"]["Etmf_ProblemDetails"];
+          };
         };
       };
     };
@@ -376,6 +378,95 @@ export interface paths {
         };
       };
     };
+    trace?: never;
+  };
+  "/api/v1/etmf/documents/{document_id}/sign-off": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          document_id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["Etmf_SignDocumentRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Etmf_TmfDocumentDetailDto"];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Etmf_ProblemDetails"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/etmf/completeness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          study_id?: string;
+          milestone?: string;
+          site_id?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Etmf_EtmfCompletenessResponse"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/etmf/ingest": {
@@ -615,6 +706,31 @@ export interface components {
       overrideArtifactCode?: null | string;
       discrepancyComment?: null | string;
     };
+    Etmf_EtmfArtifactCompletenessDetailDto: {
+      artifact_type: string;
+      artifact_code: null | string;
+      scope: string;
+      status: string;
+      document_id: null | string;
+      /** Format: int64 */
+      version_index: null | number | string;
+    };
+    Etmf_EtmfCompletenessResponse: {
+      study_code: string;
+      site_code: null | string;
+      milestone: string;
+      is_complete: boolean;
+      scope: string;
+      /** Format: int32 */
+      expected_count: number | string;
+      /** Format: int32 */
+      present_count: number | string;
+      /** Format: double */
+      completeness_percentage: number | string;
+      present_artifacts: string[];
+      missing_artifacts: string[];
+      per_artifact_detail: components["schemas"]["Etmf_EtmfArtifactCompletenessDetailDto"][];
+    };
     Etmf_ExportDocumentsRequest: {
       study_id?: null | string;
       document_ids?: null | string[];
@@ -639,6 +755,17 @@ export interface components {
       taxonomyVersion: null | string;
       reasonForChange: null | string;
       contentBase64?: null | string;
+    };
+    Etmf_ProblemDetails: {
+      type?: null | string;
+      title?: null | string;
+      /** Format: int32 */
+      status?: null | number | string;
+      detail?: null | string;
+      instance?: null | string;
+    };
+    Etmf_SignDocumentRequest: {
+      signing_reason: string;
     };
     Etmf_StageDocumentQCRequest: {
       content: null | string;

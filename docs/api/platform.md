@@ -43,29 +43,50 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `POST` | `/api/v1/allocate/supply/receive` | AllocateReceiveSupplyKit |  |
 | `POST` | `/api/v1/allocate/supply/{kitId}/reconcile` | AllocateReconcileSupplyKit |  |
 | `POST` | `/api/v1/allocate/unblinding/emergency` | AllocateEmergencyUnblinding |  |
+| `GET` | `/api/v1/allocate/unblinding/evidence/{unblindingEventId}` | AllocateGetRestrictedUnblindingEvidence |  |
 | `GET` | `/api/v1/assure/capas` | AssureListCapas |  |
 | `POST` | `/api/v1/assure/capas` | AssureOpenCapa |  |
+| `POST` | `/api/v1/assure/capas/{capaId}/close` | AssureCloseCapa |  |
 | `GET` | `/api/v1/assure/ctq` | AssureListCtq |  |
 | `POST` | `/api/v1/assure/ctq` | AssureRegisterCtq |  |
 | `POST` | `/api/v1/assure/inspection-binder` | AssureAssembleInspectionBinder |  |
+| `GET` | `/api/v1/assure/inspection-binders` | AssureListInspectionBinders |  |
+| `GET` | `/api/v1/assure/inspection-binders/{binderId}` | AssureGetInspectionBinder |  |
+| `GET` | `/api/v1/assure/inspection-binders/{binderId}/download` | AssureDownloadInspectionBinder |  |
+| `GET` | `/api/v1/assure/inspection-binders/{binderId}/verify` | AssureVerifyInspectionBinder |  |
+| `GET` | `/api/v1/assure/kri/evaluations` | AssureListKriSignalEvaluations |  |
+| `POST` | `/api/v1/assure/kri/evaluations` | AssureEvaluateKriSignals |  |
+| `GET` | `/api/v1/assure/kri/evaluations/{evaluationId}/reviews` | AssureListKriSignalReviews |  |
+| `POST` | `/api/v1/assure/kri/evaluations/{evaluationId}/reviews` | AssureRecordKriSignalReview |  |
+| `GET` | `/api/v1/assure/kri/mappings` | AssureListKriMeasureMappings |  |
+| `POST` | `/api/v1/assure/kri/mappings` | AssureCreateKriMeasureMapping |  |
+| `GET` | `/api/v1/assure/kri/policies` | AssureListKriPolicies |  |
+| `POST` | `/api/v1/assure/kri/policies` | AssureCreateKriPolicy |  |
 | `POST` | `/api/v1/assure/lock` | AssureLockStudy |  |
 | `POST` | `/api/v1/assure/lock-readiness` | AssureEvaluateLockReadiness |  |
+| `GET` | `/api/v1/assure/release-dispositions` | AssureListReleaseDispositions |  |
+| `POST` | `/api/v1/assure/release-dispositions` | AssureRecordReleaseDisposition |  |
 | `POST` | `/api/v1/atlas/delegation/grant` |  |  |
 | `POST` | `/api/v1/atlas/delegation/revoke` |  |  |
 | `GET` | `/api/v1/atlas/delegation/studies/{studyKey}/sites/{siteKey}` |  |  |
 | `POST` | `/api/v1/atlas/documents` |  |  |
 | `GET` | `/api/v1/atlas/documents/studies/{studyKey}` |  |  |
+| `GET` | `/api/v1/atlas/documents/studies/{studyKey}/completeness` | AtlasGetDocumentCompleteness |  |
 | `GET` | `/api/v1/atlas/documents/{documentId}` |  |  |
+| `GET` | `/api/v1/atlas/documents/{documentId}/signature-evidence` | AtlasGetDocumentSignatureEvidence |  |
 | `GET` | `/api/v1/atlas/monitoring/studies/{studyKey}/visits` |  |  |
 | `POST` | `/api/v1/atlas/monitoring/visits` |  |  |
 | `POST` | `/api/v1/atlas/monitoring/visits/{visitId}/report` |  |  |
 | `POST` | `/api/v1/atlas/sites/{siteId}/activate` | AtlasActivateSite |  |
 | `GET` | `/api/v1/atlas/sites/{siteId}/compliance-status` | AtlasGetSiteComplianceStatus |  |
-| `POST` | `/api/v1/atlas/startup/greenlight` |  |  |
+| `POST` | `/api/v1/atlas/startup/greenlight` | AtlasEvaluateSiteGreenlight |  |
+| `POST` | `/api/v1/atlas/startup/greenlight/certify` | AtlasCertifySiteGreenlight |  |
 | `GET` | `/api/v1/atlas/startup/studies/{studyKey}/sites/{siteKey}/greenlight` |  |  |
 | `POST` | `/api/v1/atlas/webhooks/etmf` | AtlasEtmfCompletenessWebhook |  |
 | `POST` | `/api/v1/atlas/webhooks/etmf/batch` | AtlasEtmfCompletenessBatchWebhook |  |
 | `POST` | `/api/v1/beacon/amendments/reconsent` | BeaconAmendmentReconsent |  |
+| `GET` | `/api/v1/beacon/studies/{studyKey}/consent-disclosures/audit` | BeaconQueryConsentDisclosureAudit |  |
+| `POST` | `/api/v1/beacon/studies/{studyKey}/consent-disclosures/evaluate` | BeaconEvaluateConsentDisclosure |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/defeated` |  |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/quarantined` |  |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/submissions` |  |  |
@@ -84,11 +105,12 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `DELETE` | `/api/v1/beacon/subjects/{subjectId}/demographics` | BeaconDeleteDemographics |  |
 | `PATCH` | `/api/v1/beacon/subjects/{subjectId}/site` | BeaconAssignSubjectSite |  |
 | `PATCH` | `/api/v1/beacon/subjects/{subjectId}/state` | BeaconUpdateSubjectState |  |
+| `GET` | `/api/v1/blueprint/amendments/impact` | BlueprintListAmendmentImpacts |  |
 | `POST` | `/api/v1/blueprint/amendments/impact` | BlueprintAnalyzeAmendmentImpact |  |
 | `GET` | `/api/v1/blueprint/compilations` | BlueprintListCompilations |  |
 | `POST` | `/api/v1/blueprint/compilations` | BlueprintCompileProtocol |  |
-| `GET` | `/api/v1/core/audit/integrity` | GetCoreAuditIntegrity | Verifies cryptographic integrity of the caller's tenant Merkle audit ledger. |
-| `GET` | `/api/v1/core/audit/verify` | VerifyCoreAuditChain | Verifies cryptographic integrity of the caller's tenant Merkle audit chain. |
+| `GET` | `/api/v1/core/audit/integrity` | GetCoreAuditIntegrity | Verifies cryptographic integrity of the caller's durable PostgreSQL audit ledger and Kernel seals. |
+| `GET` | `/api/v1/core/audit/verify` | VerifyCoreAuditChain | Verifies cryptographic integrity of the caller's durable PostgreSQL Merkle audit chain. |
 | `GET` | `/api/v1/core/authority/check` | CheckCoreAuthority | Evaluates whether the caller holds the specified GxP capability. |
 | `POST` | `/api/v1/core/enrollments/{enrollmentId}/status` | CoreChangeEnrollmentStatus | Transitions a Core enrollment lifecycle status with gap-free enrollment numbering on Enrolled. |
 | `GET` | `/api/v1/core/modules` | ListPlatformModules | Lists active Cadence product modules registered in the platform host. |
@@ -97,20 +119,8 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `GET` | `/api/v1/folio/coding/synonyms/jobs` | FolioGetSynonymImportJobs |  |
 | `POST` | `/api/v1/folio/coding/synonyms/validate` | FolioValidateSynonyms |  |
 | `DELETE` | `/api/v1/folio/coding/synonyms/{id}` | FolioDeactivateSynonym |  |
-| `GET` | `/api/v1/folio/edit-checks` | FolioListEditChecks |  |
-| `POST` | `/api/v1/folio/edit-checks` | FolioEvaluateEditCheck |  |
 | `GET` | `/api/v1/folio/esource` | FolioListESource |  |
 | `POST` | `/api/v1/folio/esource` | FolioAttestESource |  |
-| `GET` | `/api/v1/folio/forms` | FolioListForms |  |
-| `POST` | `/api/v1/folio/forms` | FolioOpenForm |  |
-| `POST` | `/api/v1/folio/forms/observations` | FolioRecordObservation |  |
-| `POST` | `/api/v1/folio/forms/sign` | FolioSignForm |  |
-| `GET` | `/api/v1/folio/queries` | FolioListQueries |  |
-| `POST` | `/api/v1/folio/queries` | FolioRaiseQuery |  |
-| `POST` | `/api/v1/folio/queries/answer` | FolioAnswerQuery |  |
-| `POST` | `/api/v1/folio/queries/close` | FolioCloseQuery |  |
-| `GET` | `/api/v1/folio/sdv` | FolioListSdv |  |
-| `POST` | `/api/v1/folio/sdv` | FolioRecordSdv |  |
 | `GET` | `/api/v1/folio/subjects` | FolioListEnrollments |  |
 | `POST` | `/api/v1/folio/subjects/screen` | FolioScreenSubject |  |
 | `POST` | `/api/v1/folio/subjects/status` | FolioTransitionSubjectStatus |  |
