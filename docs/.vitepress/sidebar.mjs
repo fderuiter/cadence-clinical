@@ -597,7 +597,7 @@ export function buildAdrSidebarGroups(
   );
   const candidateKernelSource =
     kDecisionTableItems.length > 0
-      ? [...kernelShardAdrs, ...kDecisionTableItems]
+      ? [...kDecisionTableItems, ...kernelShardAdrs]
       : kernelItems;
 
   const filteredKernelItems = dedupeItems(

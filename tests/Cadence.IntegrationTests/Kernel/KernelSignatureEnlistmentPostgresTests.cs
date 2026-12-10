@@ -41,7 +41,7 @@ public sealed class KernelSignatureEnlistmentPostgresTests(KernelPostgresFixture
     private static readonly byte[] SigSecretBytes =
         Encoding.UTF8.GetBytes("kernel-sig-enlistment-postgres-test-secret-0123456789abcdef");
 
-    private const string HmacKey = "kernel-gxp-esign-postgres-hmac-key-v1-0123456789abcdef012345";
+    private const string HmacKey = "kernel-gxp-esign-postgres-hmac-key-v1-0123456789abcdef012345"; // pragma: allowlist secret
 
     private static readonly FakeClock Clock = new(new DateTimeOffset(2026, 12, 9, 15, 0, 0, TimeSpan.Zero));
     private static readonly FakeGxPClock GxPClock = new(new DateTimeOffset(2026, 12, 9, 15, 0, 0, TimeSpan.Zero));

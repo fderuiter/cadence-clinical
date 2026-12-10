@@ -2010,7 +2010,7 @@ label.radio-option {
 
 .consent-stepper-item.is-active .consent-stepper-num {
   background: var(--color-cadence-beacon);
-  color: var(--semantic-color-surface);
+  color: var(--semantic-color-text-on-solid);
   border-color: var(--color-cadence-beacon);
 }
 
@@ -2161,7 +2161,7 @@ label.radio-option {
 
 .consent-btn-emerald {
   background-color: var(--color-cadence-beacon);
-  color: var(--semantic-color-surface);
+  color: var(--semantic-color-text-on-solid);
   border: 1px solid var(--color-cadence-beacon);
   min-height: var(--touch-target-min);
   font-weight: 600;

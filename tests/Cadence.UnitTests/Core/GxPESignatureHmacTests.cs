@@ -27,8 +27,8 @@ namespace Cadence.UnitTests.Core;
 [Trait("Category", "Unit")]
 public sealed class GxPESignatureHmacTests
 {
-    private const string KeyV1 = "gxp-esign-hmac-key-v1-0123456789abcdef0123456789abcdef";
-    private const string KeyV2 = "gxp-esign-hmac-key-v2-fedcba9876543210fedcba9876543210";
+    private const string KeyV1 = "gxp-esign-hmac-key-v1-0123456789abcdef0123456789abcdef"; // pragma: allowlist secret
+    private const string KeyV2 = "gxp-esign-hmac-key-v2-fedcba9876543210fedcba9876543210"; // pragma: allowlist secret
 
     [Fact]
     [KernelRule("K-TRUTH-1")]

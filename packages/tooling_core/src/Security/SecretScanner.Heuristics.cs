@@ -43,6 +43,9 @@ public static partial class SecretScanner
     [GeneratedRegex(@"[:=]\s*[A-Za-z_][A-Za-z0-9_.]*\(\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex PrecedingAssignedFunctionCallRegex();
 
+    [GeneratedRegex(@"^ADR-[A-Z]+-\d{8}-[a-z0-9-]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex AdrIdRegex();
+
     private static bool FilteredByCommonHeuristics(string secret, string line, int valueStartIndex)
     {
         return IsNotAlphanumericString(secret) ||
@@ -213,6 +216,12 @@ public static partial class SecretScanner
         if (candidate.StartsWith("sha256-", StringComparison.OrdinalIgnoreCase) ||
             candidate.StartsWith("sha384-", StringComparison.OrdinalIgnoreCase) ||
             candidate.StartsWith("sha512-", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Canonical ADR identifiers (e.g. ADR-SECURITY-20261209-deferred-sig-token-...)
+        if (AdrIdRegex().IsMatch(candidate))
         {
             return true;
         }

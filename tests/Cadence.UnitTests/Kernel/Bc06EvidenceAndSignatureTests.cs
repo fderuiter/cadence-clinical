@@ -328,26 +328,26 @@ public sealed class Bc06EvidenceAndSignatureTests
         DateTimeOffset? occurredValid = null,
         string? outcome = null,
         string? changes = null) => new()
-    {
-        Id = source.Id,
-        TenantId = source.TenantId,
-        Sequence = source.Sequence,
-        ActivityId = source.ActivityId,
-        ActorId = source.ActorId,
-        DelegatedClientId = delegatedClientId ?? source.DelegatedClientId,
-        Action = source.Action,
-        AggregateType = source.AggregateType,
-        AggregateId = source.AggregateId,
-        AggregateVersion = source.AggregateVersion,
-        ReasonForChange = source.ReasonForChange,
-        Changes = changes ?? source.Changes,
-        RecordedAt = source.RecordedAt,
-        OccurredValid = occurredValid ?? source.OccurredValid,
-        Outcome = outcome ?? source.Outcome,
-        HashVersion = source.HashVersion,
-        PredecessorHash = source.PredecessorHash,
-        Hash = source.Hash
-    };
+        {
+            Id = source.Id,
+            TenantId = source.TenantId,
+            Sequence = source.Sequence,
+            ActivityId = source.ActivityId,
+            ActorId = source.ActorId,
+            DelegatedClientId = delegatedClientId ?? source.DelegatedClientId,
+            Action = source.Action,
+            AggregateType = source.AggregateType,
+            AggregateId = source.AggregateId,
+            AggregateVersion = source.AggregateVersion,
+            ReasonForChange = source.ReasonForChange,
+            Changes = changes ?? source.Changes,
+            RecordedAt = source.RecordedAt,
+            OccurredValid = occurredValid ?? source.OccurredValid,
+            Outcome = outcome ?? source.Outcome,
+            HashVersion = source.HashVersion,
+            PredecessorHash = source.PredecessorHash,
+            Hash = source.Hash
+        };
 
     private static bool VerifyChain(IReadOnlyList<AuditEntryRecord> chain)
     {

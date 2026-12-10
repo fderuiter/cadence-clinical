@@ -1,24 +1,30 @@
 <template>
-  <aside
-    v-if="binder"
-    class="binder-drawer"
-    :aria-label="`Binder Tamper Verification for ${binder.binder_code}`"
+  <ClinicalDrawer
+    :model-value="Boolean(binder)"
+    :teleport="false"
+    panel-class="binder-drawer"
+    :aria-label="
+      binder ? `Binder Tamper Verification for ${binder.binder_code}` : ''
+    "
+    @close="emit('close')"
   >
-    <div class="binder-drawer__header">
-      <h2 class="binder-drawer__title">
-        Binder Tamper Verification — {{ binder.binder_code }}
-      </h2>
-      <button
-        type="button"
-        class="binder-drawer__close"
-        aria-label="Close tamper verification drawer"
-        @click="emit('close')"
-      >
-        <ClinicalIcon name="x" :size="18" />
-      </button>
-    </div>
+    <template v-if="binder" #header>
+      <div class="binder-drawer__header">
+        <h2 class="binder-drawer__title">
+          Binder Tamper Verification — {{ binder.binder_code }}
+        </h2>
+        <button
+          type="button"
+          class="binder-drawer__close"
+          aria-label="Close tamper verification drawer"
+          @click="emit('close')"
+        >
+          <ClinicalIcon name="x" :size="18" />
+        </button>
+      </div>
+    </template>
 
-    <div class="binder-drawer__body">
+    <div v-if="binder" class="binder-drawer__body">
       <div v-if="loading" class="binder-drawer__state">
         <div class="spinner" />
         <span>Recomputing PDF/A-2b SHA-256 and RFC 6962 Merkle proofs...</span>
@@ -55,7 +61,9 @@
               "
             >
               <ClinicalIcon
-                :name="verification.pdf_sha256_valid ? 'check' : 'alert-triangle'"
+                :name="
+                  verification.pdf_sha256_valid ? 'check' : 'alert-triangle'
+                "
                 :size="16"
               />
             </span>
@@ -141,37 +149,45 @@
         <div class="binder-drawer__meta">
           <div class="binder-drawer__meta-row">
             <span class="binder-drawer__meta-label">Expected SHA-256</span>
-            <code class="binder-drawer__hash">{{
-              verification.expected_pdf_sha256.slice(0, 16)
-            }}...{{ verification.expected_pdf_sha256.slice(-8) }}</code>
+            <code class="binder-drawer__hash"
+              >{{ verification.expected_pdf_sha256.slice(0, 16) }}...{{
+                verification.expected_pdf_sha256.slice(-8)
+              }}</code
+            >
           </div>
           <div class="binder-drawer__meta-row">
             <span class="binder-drawer__meta-label">Verified At</span>
-            <span class="binder-drawer__timestamp">{{ verifiedTimestamp }}</span>
+            <span class="binder-drawer__timestamp">{{
+              verifiedTimestamp
+            }}</span>
           </div>
         </div>
       </template>
     </div>
 
-    <div class="binder-drawer__footer">
-      <button
-        type="button"
-        class="binder-drawer__download-btn"
-        :disabled="loading || downloading || !verification?.verified"
-        @click="emit('download', binder)"
-      >
-        <ClinicalIcon name="download" :size="16" />
-        <span>{{
-          downloading ? "Downloading PDF/A-2b..." : "Download Verified PDF/A-2b"
-        }}</span>
-      </button>
-    </div>
-  </aside>
+    <template v-if="binder" #footer>
+      <div class="binder-drawer__footer">
+        <button
+          type="button"
+          class="binder-drawer__download-btn"
+          :disabled="loading || downloading || !verification?.verified"
+          @click="emit('download', binder)"
+        >
+          <ClinicalIcon name="download" :size="16" />
+          <span>{{
+            downloading
+              ? "Downloading PDF/A-2b..."
+              : "Download Verified PDF/A-2b"
+          }}</span>
+        </button>
+      </div>
+    </template>
+  </ClinicalDrawer>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from "vue";
-import { ClinicalIcon } from "ui";
+import { computed } from "vue";
+import { ClinicalDrawer, ClinicalIcon } from "ui";
 import type {
   InspectionBinderSummary,
   InspectionBinderVerificationResult,
@@ -200,19 +216,5 @@ const verifiedTimestamp = computed(() => {
   if (Number.isNaN(parsed.getTime())) return raw;
   const utc = parsed.toISOString().replace("T", " ").slice(0, 16) + " UTC";
   return `${utc} (${localTimeZone})`;
-});
-
-function handleKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape" && props.binder) {
-    emit("close");
-  }
-}
-
-onMounted(() => {
-  window.addEventListener("keydown", handleKeydown);
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", handleKeydown);
 });
 </script>
