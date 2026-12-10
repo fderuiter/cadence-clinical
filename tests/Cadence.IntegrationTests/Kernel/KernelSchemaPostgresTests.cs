@@ -58,7 +58,7 @@ public sealed class KernelSchemaPostgresTests(KernelPostgresFixture fixture) : I
             "qualifications", "qualification_periods", "qualification_requirements", "qualification_requirement_periods", "proposals",
             "form_version_snapshots", "observations", "observation_revisions", "assertions", "lock_certificates", "collection_instances",
             "collection_instance_members", "subscriptions", "subscription_periods", "product_entitlements",
-            "biostat_export_audit_logs");
+            "biostat_export_audit_logs", "recovery_epochs");
     }
 
     /// <summary>

@@ -71,7 +71,9 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `GET` | `/api/v1/atlas/delegation/studies/{studyKey}/sites/{siteKey}` |  |  |
 | `POST` | `/api/v1/atlas/documents` |  |  |
 | `GET` | `/api/v1/atlas/documents/studies/{studyKey}` |  |  |
+| `GET` | `/api/v1/atlas/documents/studies/{studyKey}/completeness` | AtlasGetDocumentCompleteness |  |
 | `GET` | `/api/v1/atlas/documents/{documentId}` |  |  |
+| `GET` | `/api/v1/atlas/documents/{documentId}/signature-evidence` | AtlasGetDocumentSignatureEvidence |  |
 | `GET` | `/api/v1/atlas/monitoring/studies/{studyKey}/visits` |  |  |
 | `POST` | `/api/v1/atlas/monitoring/visits` |  |  |
 | `POST` | `/api/v1/atlas/monitoring/visits/{visitId}/report` |  |  |

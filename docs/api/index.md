@@ -10,7 +10,7 @@ Each page lists the operations a .NET service serves. The specs come from the se
 | [designer](designer.md) | 6 |
 | [econsent](econsent.md) | 6 |
 | [eisf](eisf.md) | 2 |
-| [etmf](etmf.md) | 17 |
+| [etmf](etmf.md) | 19 |
 | [execution_forms](execution_forms.md) | 20 |
 | [fileshare](fileshare.md) | 2 |
 | [imaging](imaging.md) | 11 |
@@ -21,7 +21,7 @@ Each page lists the operations a .NET service serves. The specs come from the se
 | [notifications](notifications.md) | 3 |
 | [org](org.md) | 2 |
 | [payments](payments.md) | 38 |
-| [platform](platform.md) | 147 |
+| [platform](platform.md) | 149 |
 | [quality](quality.md) | 2 |
 | [safety](safety.md) | 13 |
 | [tickets](tickets.md) | 11 |

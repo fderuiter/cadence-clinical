@@ -456,9 +456,24 @@ public sealed class KernelCommandPipelinePostgresTests(KernelPostgresFixture fix
             (await fixture.Sender.SendAsync(export, cancellationToken: ct)).IsSuccess.Should().BeTrue();
         }
 
+        if (table == "recovery_epochs")
+        {
+            await ExecuteAsync(
+                """
+                INSERT INTO kernel.recovery_epochs
+                    (epoch_number, backup_id, certificate_id, candidate_digest, activated_at, activated_by, reason_for_change)
+                SELECT COALESCE(MAX(epoch_number), 0) + 1, gen_random_uuid(), gen_random_uuid(), repeat('a', 64), NOW(), 'recovery-test', 'insert-only guard test'
+                FROM kernel.recovery_epochs
+                WHERE NOT EXISTS (SELECT 1 FROM kernel.recovery_epochs)
+                """,
+                ct);
+            await fixture.WriteAuthorityGuard.SyncWithDatabaseAsync(ct);
+        }
+
+        var dummyColumn = table == "recovery_epochs" ? "epoch_number" : "tenant_id";
         foreach (var statement in new[]
         {
-            $"UPDATE kernel.{table} SET tenant_id = tenant_id",
+            $"UPDATE kernel.{table} SET {dummyColumn} = {dummyColumn}",
             $"DELETE FROM kernel.{table}",
             // CASCADE, so a table other rows reference reaches its trigger instead of stopping at the foreign key.
             $"TRUNCATE kernel.{table} CASCADE",

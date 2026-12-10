@@ -164,8 +164,12 @@ builder.Services.AddSingleton<IKernelTenantResolver, DirectoryTenantResolver>();
 builder.Services.AddKeycloakOnboarding(builder.Configuration);
 builder.Services.AddScoped<TrialOnboardingService>();
 
+builder.Services.AddSingleton(sp =>
+    new KernelDatabaseHealthCheck(
+        connectionString,
+        sp.GetRequiredService<Cadence.Kernel.Recovery.IKernelWriteAuthorityGuard>()));
 builder.Services.AddHealthChecks()
-    .AddCheck("kernel-database", new KernelDatabaseHealthCheck(connectionString), tags: [CadenceTelemetryExtensions.ReadinessTag]);
+    .AddCheck<KernelDatabaseHealthCheck>("kernel-database", tags: [CadenceTelemetryExtensions.ReadinessTag]);
 
 var app = builder.Build();
 app.UseCadenceWebDefaults();

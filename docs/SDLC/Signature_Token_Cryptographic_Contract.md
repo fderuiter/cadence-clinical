@@ -67,6 +67,8 @@ Representative signature-gated endpoints:
 | `ctms`      | `POST /api/v1/ctms/startup/sites/{siteId}/greenlight/certify`                                       | `ctms.greenlight.certify`                 | `/api/v1/ctms/startup/sites/{siteId}/greenlight/certify`                            |
 | `econsent`  | `POST /api/v1/econsent/templates/{template_id}/capture-consent`                                     | `econsent.consent.capture`                | `/api/v1/econsent/templates/{template_id}/capture-consent`                          |
 | `econsent`  | `POST /api/v1/econsent/templates/{template_id}/versions/{version_index}/capture-consent`            | `econsent.consent.capture`                | `/api/v1/econsent/templates/{template_id}/versions/{version_index}/capture-consent` |
+| `etmf`      | `POST /api/v1/etmf/documents/{document_id}/sign-off`                                                | `etmf.document.sign_off`                  | `/api/v1/etmf/documents/{document_id}/sign-off`                                     |
+| `etmf`      | `POST /api/v1/etmf/intelligence/qc-review/{doc_id}`                                                 | `etmf.qc.review`                          | `/api/v1/etmf/intelligence/qc-review/{doc_id}`                                      |
 | `imaging`   | `POST /api/v1/imaging/adjudications/{sessionId}/chair-adjudicate`                                   | `imaging.adjudication.chair_adjudicate`   | `/api/v1/imaging/adjudications/{sessionId}/chair-adjudicate`                        |
 | `interop`   | `POST /api/v1/interop/esource/reconcile/accept`                                                     | `interop.esource.accept`                  | `/api/v1/interop/esource/reconcile/accept`                                          |
 | `interop`   | `POST /api/v1/interop/esource/reconcile/batch-accept`                                               | `interop.esource.batch_accept`            | `/api/v1/interop/esource/reconcile/batch-accept`                                    |
@@ -125,6 +127,7 @@ This verification is centralized in `SigTokenVerifier.VerifyAndConsumeAsync(toke
 | ----------- | ---------------------------------- | ------------------------------------- | --------------------------------------------------------------- |
 | `ctms`      | `CtmsDbContext`                    | `ctms.consumed_signature_tokens`      | `apps/ctms/src/Program.cs`                                      |
 | `econsent`  | `EconsentDbContext`                | `econsent.consumed_signature_tokens`  | `apps/econsent/src/Program.cs`                                  |
+| `etmf`      | `EtmfDbContext`                    | `etmf.consumed_signature_tokens`      | `apps/etmf/src/Program.cs`                                      |
 | `imaging`   | `ImagingDbContext`                 | `imaging.consumed_signature_tokens`   | `apps/imaging/src/Program.cs`                                   |
 | `interop`   | `InteropDbContext`                 | `interop.consumed_signature_tokens`   | `apps/interop/src/Program.cs`                                   |
 | `kernel`    | `ExecutionSignatureTokenDbContext` | `execution.consumed_signature_tokens` | `products/folio/Cadence.Products.Folio.Ecrf/FolioEcrfModule.cs` |

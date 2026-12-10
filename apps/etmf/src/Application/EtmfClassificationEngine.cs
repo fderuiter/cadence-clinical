@@ -325,23 +325,18 @@ public static class EtmfClassificationEngine
 
     internal static TaxonomyMatchCandidate ResolveTaxonomyByCode(string artifactCode)
     {
-        return artifactCode switch
+        if (Cadence.Core.Domain.Tmf.DiaTmfTaxonomy.TryResolveByCode(artifactCode, out var definition)
+            && definition is not null)
         {
-            "01.01.01" => new TaxonomyMatchCandidate(1, "01.01", "01.01.01", "Clinical Trial Protocol", 1.0),
-            "01.01.02" => new TaxonomyMatchCandidate(1, "01.01", "01.01.02", "Clinical Trial Protocol Amendment", 1.0),
-            "01.01.03" => new TaxonomyMatchCandidate(1, "01.01", "01.01.03", "Clinical Trial Protocol Signoff", 1.0),
-            "02.01.01" => new TaxonomyMatchCandidate(2, "02.01", "02.01.01", "Investigator's Brochure", 1.0),
-            "04.02.01" => new TaxonomyMatchCandidate(4, "04.02", "04.02.01", "IRB/IEC Approval Notification", 1.0),
-            "05.02.01" => new TaxonomyMatchCandidate(5, "05.02", "05.02.01", "FDA Form 1572", 1.0),
-            "05.02.02" => new TaxonomyMatchCandidate(5, "05.02", "05.02.02", "Financial Disclosure", 1.0),
-            "05.02.03" => new TaxonomyMatchCandidate(5, "05.02", "05.02.03", "Investigator CV", 1.0),
-            "05.02.04" => new TaxonomyMatchCandidate(5, "05.02", "05.02.04", "Delegation of Authority Log", 1.0),
-            "05.02.05" => new TaxonomyMatchCandidate(5, "05.02", "05.02.05", "Informed Consent Form", 1.0),
-            "07.01.01" => new TaxonomyMatchCandidate(7, "07.01", "07.01.01", "Serious Adverse Event Report", 1.0),
-            "08.01.01" => new TaxonomyMatchCandidate(8, "08.01", "08.01.01", "Central Laboratory Certificate", 1.0),
-            "11.01.01" => new TaxonomyMatchCandidate(11, "11.01", "11.01.01", "Statistical Analysis Plan", 1.0),
-            _ => new TaxonomyMatchCandidate(1, "01.01", artifactCode, "Custom Artifact", 1.0)
-        };
+            return new TaxonomyMatchCandidate(
+                definition.Zone,
+                definition.Section,
+                definition.ArtifactCode,
+                definition.ArtifactName,
+                1.0);
+        }
+
+        return new TaxonomyMatchCandidate(1, "01.01", artifactCode, "Custom Artifact", 1.0);
     }
 
     internal static string ComputeSha256(string content) =>
@@ -353,21 +348,17 @@ public static class EtmfClassificationEngine
         return Convert.ToHexStringLower(hash);
     }
 
-    public static List<object> GetStandardTaxonomy()
-    {
-        return
-        [
-            new { zone = 1, zone_name = "Trial Management", section = "01.01", section_name = "Trial Design", artifact_code = "01.01.01", artifact_name = "Clinical Trial Protocol" },
-            new { zone = 2, zone_name = "Central Trial Documents", section = "02.01", section_name = "Product Information", artifact_code = "02.01.01", artifact_name = "Investigator's Brochure" },
-            new { zone = 4, zone_name = "IRB/IEC & other Approvals", section = "04.02", section_name = "IRB/IEC Approvals", artifact_code = "04.02.01", artifact_name = "IRB/IEC Approval Notification" },
-            new { zone = 5, zone_name = "Site Management", section = "05.02", section_name = "Investigator Qualification", artifact_code = "05.02.01", artifact_name = "FDA Form 1572" },
-            new { zone = 5, zone_name = "Site Management", section = "05.02", section_name = "Investigator Qualification", artifact_code = "05.02.02", artifact_name = "Financial Disclosure" },
-            new { zone = 5, zone_name = "Site Management", section = "05.02", section_name = "Investigator Qualification", artifact_code = "05.02.03", artifact_name = "Investigator CV" },
-            new { zone = 5, zone_name = "Site Management", section = "05.02", section_name = "Investigator Qualification", artifact_code = "05.02.04", artifact_name = "Delegation of Authority Log" },
-            new { zone = 5, zone_name = "Site Management", section = "05.02", section_name = "Investigator Qualification", artifact_code = "05.02.05", artifact_name = "Informed Consent Form" },
-            new { zone = 7, zone_name = "Safety Reporting", section = "07.01", section_name = "Safety Notifications", artifact_code = "07.01.01", artifact_name = "Serious Adverse Event Report" },
-            new { zone = 8, zone_name = "Centralized & Local Testing", section = "08.01", section_name = "Lab Documentation", artifact_code = "08.01.01", artifact_name = "Central Laboratory Certificate" },
-            new { zone = 11, zone_name = "Statistics", section = "11.01", section_name = "Statistical Analysis", artifact_code = "11.01.01", artifact_name = "Statistical Analysis Plan" }
-        ];
-    }
+    public static List<object> GetStandardTaxonomy() =>
+        Cadence.Core.Domain.Tmf.DiaTmfTaxonomy.GetStandardCatalog()
+            .Select(static item => (object)new
+            {
+                zone = item.Zone,
+                zone_name = item.ZoneName,
+                section = item.Section,
+                section_name = item.SectionName,
+                artifact_code = item.ArtifactCode,
+                artifact_name = item.ArtifactName,
+                scope_level = item.ScopeLevel,
+            })
+            .ToList();
 }

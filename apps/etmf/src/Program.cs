@@ -8,6 +8,7 @@ using Cadence.Apps.Etmf.Security;
 using Cadence.Apps.Etmf.Services;
 using Cadence.Apps.Etmf.Workers;
 using Cadence.Database;
+using Cadence.Database.Signatures;
 using Cadence.Kernel.Time;
 using Cadence.Security.DependencyInjection;
 using Cadence.Storage;
@@ -27,12 +28,14 @@ builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, EtmfScopeAu
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddCadenceStorage(builder.Configuration, builder.Environment);
 builder.AddCadencePostgresDbContext<EtmfDbContext>();
+builder.Services.AddCadenceDurableSigTokenStore<EtmfDbContext>();
 builder.Services.AddScoped<IEtmfUnitOfWork, EtmfUnitOfWork>();
 builder.Services.AddScoped<IEtmfQcService, EtmfQcService>();
 builder.Services.AddScoped<IEtmfDocumentService, EtmfDocumentService>();
 builder.Services.AddScoped<IEtmfExportService, EtmfExportService>();
 builder.Services.AddSingleton<EtmfExportQueue>();
 builder.Services.AddHostedService<EtmfExportWorker>();
+builder.Services.AddHostedService<EtmfCompletenessOutboxDispatcher>();
 builder.Services.AddHttpClient<IEtmfCompletenessWebhookPublisher, HttpEtmfCompletenessWebhookPublisher>(client =>
 {
     string? platformUrl = builder.Configuration["PLATFORM_HOST_SERVICE_URL"];

@@ -196,4 +196,7 @@ public enum CommitOutcome
 
     /// <summary>A unique constraint other than the idempotency key rejected the change (for example a duplicate code).</summary>
     UniqueConflict,
+
+    /// <summary>The host's write authority epoch was fenced by a newer recovery epoch (<c>CORE-FEAT-755</c>).</summary>
+    WriteAuthorityFenced,
 }

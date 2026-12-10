@@ -2132,8 +2132,15 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Etmf_ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -2313,6 +2320,97 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/etmf/documents/{document_id}/sign-off": {
+      "post": {
+        "tags": [
+          "EtmfIntelligenceEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Etmf_SignDocumentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Etmf_TmfDocumentDetailDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Etmf_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/etmf/completeness": {
+      "get": {
+        "tags": [
+          "EtmfIntelligenceEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Etmf_EtmfCompletenessResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -26847,6 +26945,131 @@
         }
       }
     },
+    "/api/v1/atlas/documents/studies/{studyKey}/completeness": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasGetDocumentCompleteness",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "expectedArtifactCodes",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cutoffUtc",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_AtlasFilingCompletenessReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/documents/{documentId}/signature-evidence": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasGetDocumentSignatureEvidence",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_EssentialDocumentSignatureEvidence"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/atlas/webhooks/etmf": {
       "post": {
         "tags": [
@@ -34425,6 +34648,127 @@
           }
         }
       },
+      "Etmf_EtmfArtifactCompletenessDetailDto": {
+        "required": [
+          "artifact_type",
+          "artifact_code",
+          "scope",
+          "status",
+          "document_id",
+          "version_index"
+        ],
+        "type": "object",
+        "properties": {
+          "artifact_type": {
+            "type": "string"
+          },
+          "artifact_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "Etmf_EtmfCompletenessResponse": {
+        "required": [
+          "study_code",
+          "site_code",
+          "milestone",
+          "is_complete",
+          "scope",
+          "expected_count",
+          "present_count",
+          "completeness_percentage",
+          "present_artifacts",
+          "missing_artifacts",
+          "per_artifact_detail"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "milestone": {
+            "type": "string"
+          },
+          "is_complete": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "expected_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "present_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "completeness_percentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "present_artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing_artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "per_artifact_detail": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Etmf_EtmfArtifactCompletenessDetailDto"
+            }
+          }
+        }
+      },
       "Etmf_ExportDocumentsRequest": {
         "type": "object",
         "properties": {
@@ -34556,6 +34900,55 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "Etmf_ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Etmf_SignDocumentRequest": {
+        "required": [
+          "signing_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "signing_reason": {
+            "type": "string"
           }
         }
       },
@@ -53720,6 +54113,137 @@
           }
         }
       },
+      "Platform_AtlasArtifactCompletenessItem": {
+        "required": [
+          "artifact_code",
+          "artifact_name",
+          "scope",
+          "status",
+          "document_id",
+          "version_index"
+        ],
+        "type": "object",
+        "properties": {
+          "artifact_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "artifact_name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "Platform_AtlasFilingCompletenessReport": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "taxonomy_edition",
+          "is_complete",
+          "expected_count",
+          "present_count",
+          "completeness_percentage",
+          "present_artifacts",
+          "missing_artifacts",
+          "items",
+          "evaluated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+              }
+            ]
+          },
+          "taxonomy_edition": {
+            "type": "string"
+          },
+          "is_complete": {
+            "type": "boolean"
+          },
+          "expected_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "present_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "completeness_percentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "present_artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing_artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_AtlasArtifactCompletenessItem"
+            }
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Platform_AtlasOperationEnvelopeResponse": {
         "required": [
           "status",
@@ -56542,6 +57066,144 @@
           "filed_at_utc": {
             "type": "string",
             "format": "date-time"
+          },
+          "tmf_zone": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "tmf_section": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "artifact_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "default": "APPROVED"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64",
+            "default": 1
+          },
+          "signer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signed_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature_manifestation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_EssentialDocumentSignatureEvidence": {
+        "required": [
+          "document_id",
+          "tmf_zone_code",
+          "artifact_name",
+          "version_index",
+          "status",
+          "sha256_digest",
+          "audit_block_hash",
+          "is_signed",
+          "signer",
+          "signed_at_utc",
+          "signature_receipt_id",
+          "signature_manifestation",
+          "filed_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tmf_zone_code": {
+            "type": "string"
+          },
+          "artifact_name": {
+            "type": "string"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sha256_digest": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "is_signed": {
+            "type": "boolean"
+          },
+          "signer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signed_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature_manifestation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "filed_at_utc": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -56656,6 +57318,37 @@
           },
           "reason_for_change": {
             "type": "string"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signed_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature_manifestation": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
