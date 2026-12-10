@@ -14,10 +14,17 @@ using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.IntegrationTests.Database;
+using Cadence.Products.Allocate.Persistence;
 using Cadence.Products.Assure;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Endpoints;
 using Cadence.Products.Assure.Persistence;
+using Cadence.Products.Atlas.Persistence;
+using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Blueprint.Persistence;
+using Cadence.Products.Folio.Persistence;
+using Cadence.Products.Lens.Persistence;
+using Cadence.Products.Vigil.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -597,34 +604,108 @@ public sealed class AssureModuleIntegrationTests(ThrowawayPostgresDatabase datab
         await using (var postgres = new NpgsqlConnection(connection))
         {
             await postgres.OpenAsync(ct).ConfigureAwait(false);
-            await using var cmd = new NpgsqlCommand("CREATE SCHEMA IF NOT EXISTS assure; CREATE SCHEMA IF NOT EXISTS core;", postgres);
+            await using var cmd = new NpgsqlCommand(
+                """
+                CREATE SCHEMA IF NOT EXISTS allocate;
+                CREATE SCHEMA IF NOT EXISTS assure;
+                CREATE SCHEMA IF NOT EXISTS atlas;
+                CREATE SCHEMA IF NOT EXISTS beacon;
+                CREATE SCHEMA IF NOT EXISTS blueprint;
+                CREATE SCHEMA IF NOT EXISTS core;
+                CREATE SCHEMA IF NOT EXISTS folio;
+                CREATE SCHEMA IF NOT EXISTS lens;
+                CREATE SCHEMA IF NOT EXISTS vigil;
+                """,
+                postgres);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        var coreTokenOptions = new DbContextOptionsBuilder<CoreSignatureTokenDbContext>()
-            .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", CoreSignatureTokenDbContext.CoreSchemaName))
-            .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
-            .Options;
-        await using (var coreTokenContext = new CoreSignatureTokenDbContext(coreTokenOptions))
-        {
-            await coreTokenContext.Database.MigrateAsync(ct).ConfigureAwait(false);
-        }
+        await MigrateDbContextAsync(
+            new CoreSignatureTokenDbContext(
+                new DbContextOptionsBuilder<CoreSignatureTokenDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", CoreSignatureTokenDbContext.CoreSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
 
-        var coreAuditOptions = new DbContextOptionsBuilder<CoreAuditDbContext>()
-            .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
-            .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
-            .Options;
-        await using (var coreAuditContext = new CoreAuditDbContext(coreAuditOptions))
-        {
-            await coreAuditContext.Database.MigrateAsync(ct).ConfigureAwait(false);
-        }
+        await MigrateDbContextAsync(
+            new CoreAuditDbContext(
+                new DbContextOptionsBuilder<CoreAuditDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
+                    .Options),
+            ct).ConfigureAwait(false);
 
-        var assureOptions = new DbContextOptionsBuilder<AssureDbContext>()
-            .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", AssureDbContext.AssureSchemaName))
-            .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
-            .Options;
-        await using var assureContext = new AssureDbContext(assureOptions);
-        await assureContext.Database.MigrateAsync(ct).ConfigureAwait(false);
+        await MigrateDbContextAsync(
+            new AllocateDbContext(
+                new DbContextOptionsBuilder<AllocateDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", AllocateDbContext.AllocateSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new AssureDbContext(
+                new DbContextOptionsBuilder<AssureDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", AssureDbContext.AssureSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new AtlasDbContext(
+                new DbContextOptionsBuilder<AtlasDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", AtlasDbContext.AtlasSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new BeaconDbContext(
+                new DbContextOptionsBuilder<BeaconDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BeaconDbContext.BeaconSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new BlueprintDbContext(
+                new DbContextOptionsBuilder<BlueprintDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BlueprintDbContext.BlueprintSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new FolioDbContext(
+                new DbContextOptionsBuilder<FolioDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", FolioDbContext.FolioSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new LensDbContext(
+                new DbContextOptionsBuilder<LensDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", LensDbContext.LensSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new VigilDbContext(
+                new DbContextOptionsBuilder<VigilDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", VigilDbContext.VigilSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+    }
+
+    private static async Task MigrateDbContextAsync(DbContext db, CancellationToken ct)
+    {
+        await using (db)
+        {
+            await db.Database.MigrateAsync(ct).ConfigureAwait(false);
+        }
     }
 
     internal static async Task RegisterCanonicalTenantAsync(string connection, ClinicalTenantId tenant, CancellationToken ct)

@@ -3,6 +3,8 @@ using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+
 namespace Cadence.Core.GxP.Persistence.CoreAuditMigrations;
 
 [DbContext(typeof(CoreAuditDbContext))]
@@ -12,7 +14,10 @@ internal sealed class CoreAuditDbContextModelSnapshot : ModelSnapshot
     {
         modelBuilder
             .HasDefaultSchema("core")
-            .HasAnnotation("ProductVersion", "11.0.0");
+            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("Relational:MaxIdentifierLength", 63);
+
+        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
         modelBuilder.Entity("Cadence.Core.Domain.Audit.AuditLogEntry", b =>
         {

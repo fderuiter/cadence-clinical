@@ -286,7 +286,6 @@ public sealed class VigilHostTests(ThrowawayPostgresDatabase database) : IClassF
 
         var coreAuditOptions = new DbContextOptionsBuilder<CoreAuditDbContext>()
             .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
-            .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
             .Options;
         await using (var coreAuditContext = new CoreAuditDbContext(coreAuditOptions))
         {

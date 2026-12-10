@@ -735,7 +735,6 @@ public sealed class PerSchemaMerkleAuditPostgresTests(PlatformHostPostgresFixtur
             new CoreAuditDbContext(
                 new DbContextOptionsBuilder<CoreAuditDbContext>()
                     .UseNpgsql(conn, n => n.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
-                    .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
                     .Options),
             ct);
 

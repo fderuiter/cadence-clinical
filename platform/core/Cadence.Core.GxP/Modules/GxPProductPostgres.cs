@@ -7,7 +7,6 @@ using Cadence.Core.GxP.Persistence;
 using Cadence.Database;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -73,9 +72,7 @@ public static class GxPProductPostgres
 
         services.AddGxPProductPostgres<CoreAuditDbContext>(
             configuration,
-            CoreAuditDbContext.CoreSchemaName,
-            static options => options.ConfigureWarnings(
-                static warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
+            CoreAuditDbContext.CoreSchemaName);
 
         services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService, CoreGxPMerkleAuditBridge>());
         return services;
