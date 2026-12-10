@@ -1,6 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
+using System.IdentityModel.Tokens.Jwt;
+using System.Threading;
 using System.Threading.Tasks;
+
+using Cadence.Kernel.Security;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -10,10 +15,45 @@ using Microsoft.Extensions.Options;
 namespace Cadence.Security.Authentication;
 
 /// <summary>
+/// Scoped consumption context staged by <see cref="ElectronicSignatureEndpointFilter"/> on
+/// <see cref="HttpContext.Items"/> and <see cref="SigTokenTransactionAmbient"/> so single-use token
+/// consumption enlists in the active relational write transaction rather than pre-committing before the handler runs.
+/// </summary>
+public interface ISigTokenConsumptionContext : ISigTokenTransactionParticipant
+{
+    /// <summary>Gets the verified JWT step-up token.</summary>
+    JwtSecurityToken VerifiedToken { get; }
+}
+
+internal sealed class SigTokenConsumptionContext(
+    JwtSecurityToken verifiedToken,
+    SigTokenVerifier verifier) : ISigTokenConsumptionContext
+{
+    private volatile bool _committed;
+
+    public JwtSecurityToken VerifiedToken => verifiedToken;
+
+    public string TokenId => verifiedToken.Id;
+
+    public bool IsCommitted => _committed;
+
+    public Task EnlistBeforeCommitAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        CancellationToken cancellationToken) =>
+        _committed
+            ? Task.CompletedTask
+            : verifier.ConsumeInTransactionAsync(verifiedToken, connection, transaction, cancellationToken);
+
+    public void MarkCommitted() => _committed = true;
+}
+
+/// <summary>
 /// Requires a fresh e-signature step-up token (<c>X-Sig-Token</c>) on a signature-gated endpoint. The token
-/// must have been issued to the authenticated caller for this exact action and semantic action, and is
-/// consumed on use. Anything else is answered with 401 <c>REAUTHENTICATION_REQUIRED</c> before the handler
-/// runs, so no write happens.
+/// must have been issued to the authenticated caller for this exact action, semantic action, and any bound
+/// meaning/reason/revision digest. Pre-handler execution performs stateless verification and stages
+/// <see cref="ISigTokenConsumptionContext"/> so PostgreSQL write transactions consume the token atomically
+/// with the domain mutation; failed or rolled-back requests never burn the token.
 /// @req:SRS-SYS-005
 /// </summary>
 public sealed class ElectronicSignatureEndpointFilter(
@@ -26,8 +66,11 @@ public sealed class ElectronicSignatureEndpointFilter(
     {
     }
 
-    /// <summary>The <see cref="HttpContext.Items"/> key holding the verified, consumed token.</summary>
+    /// <summary>The <see cref="HttpContext.Items"/> key holding the verified token.</summary>
     public const string VerifiedTokenItemKey = "Cadence.VerifiedSigToken";
+
+    /// <summary>The <see cref="HttpContext.Items"/> key holding the staged <see cref="ISigTokenConsumptionContext"/>.</summary>
+    public const string ConsumptionContextItemKey = "Cadence.SigTokenConsumptionContext";
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -52,22 +95,63 @@ public sealed class ElectronicSignatureEndpointFilter(
             return ReauthenticationRequired();
         }
 
+        SigTokenVerifier verifier = httpContext.RequestServices.GetRequiredService<SigTokenVerifier>();
+        JwtSecurityToken token;
         try
         {
-            var token = await httpContext.RequestServices.GetRequiredService<SigTokenVerifier>().VerifyAndConsumeAsync(
+            token = verifier.VerifyBound(
                 httpContext.Request.Headers[GatewayHeaders.SigToken].ToString(),
                 userId,
                 binding,
-                secretBytes,
-                httpContext.RequestAborted).ConfigureAwait(false);
-            httpContext.Items[VerifiedTokenItemKey] = token;
+                secretBytes);
         }
         catch (UnauthorizedAccessException)
         {
             return ReauthenticationRequired();
         }
 
-        return await next(context).ConfigureAwait(false);
+        var consumptionContext = new SigTokenConsumptionContext(token, verifier);
+        httpContext.Items[VerifiedTokenItemKey] = token;
+        httpContext.Items[ConsumptionContextItemKey] = consumptionContext;
+
+        object? result;
+        using (SigTokenTransactionAmbient.Push(consumptionContext))
+        {
+            try
+            {
+                result = await next(context).ConfigureAwait(false);
+            }
+            catch (UnauthorizedAccessException ex) when (
+                string.Equals(ex.Message, SigTokenVerifier.ReauthenticationRequired, StringComparison.Ordinal))
+            {
+                return ReauthenticationRequired();
+            }
+        }
+
+        if (!consumptionContext.IsCommitted && IsSuccessResponse(result, httpContext))
+        {
+            try
+            {
+                await verifier.ConsumeAsync(token, httpContext.RequestAborted).ConfigureAwait(false);
+                consumptionContext.MarkCommitted();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return ReauthenticationRequired();
+            }
+        }
+
+        return result;
+    }
+
+    private static bool IsSuccessResponse(object? result, HttpContext httpContext)
+    {
+        if (result is IStatusCodeHttpResult statusCodeResult && statusCodeResult.StatusCode is int code)
+        {
+            return code is >= 200 and < 300;
+        }
+
+        return httpContext.Response.StatusCode is >= 200 and < 300;
     }
 
     /// <summary>The contract's 401 body (§3.1), as ProblemDetails.</summary>

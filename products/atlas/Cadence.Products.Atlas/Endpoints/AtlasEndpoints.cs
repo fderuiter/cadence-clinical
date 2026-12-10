@@ -77,14 +77,18 @@ public static class AtlasEndpoints
         RouteGroupBuilder delegation = atlas.MapGroup("/delegation");
         delegation.MapPost("/grant", GrantDelegationAsync)
             .RequireGxPCapability("atlas.delegation.manage")
+            .RequireGxPProductSignature("atlas.delegation.grant", static http => http.Request.Path.Value ?? "/api/v1/atlas/delegation/grant")
             .Produces<DoaPropagationReceipt>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         delegation.MapPost("/revoke", RevokeDelegationAsync)
             .RequireGxPCapability("atlas.delegation.manage")
+            .RequireGxPProductSignature("atlas.delegation.revoke", static http => http.Request.Path.Value ?? "/api/v1/atlas/delegation/revoke")
             .Produces<DoaPropagationReceipt>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         delegation.MapGet("/studies/{studyKey:guid}/sites/{siteKey:guid}", ListDelegationsAsync)
@@ -240,8 +244,23 @@ public static class AtlasEndpoints
         }
 
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
+        if (string.IsNullOrWhiteSpace(signatureTokenId))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "REAUTHENTICATION_REQUIRED",
+                detail: "A verified single-use 21 CFR Part 11 X-Sig-Token is required for Delegation of Authority grant.");
+        }
+
+        DoaAssignmentRequest verifiedRequest = request with
+        {
+            SignerDisplayName = verifiedSigner,
+            SignatureTokenId = signatureTokenId,
+        };
         DoaPropagationReceipt receipt = await delegationService
-            .GrantDelegationAsync(caller, request, cancellationToken)
+            .GrantDelegationAsync(caller, verifiedRequest, cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(receipt);
     }
@@ -262,8 +281,23 @@ public static class AtlasEndpoints
         }
 
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
+        if (string.IsNullOrWhiteSpace(signatureTokenId))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "REAUTHENTICATION_REQUIRED",
+                detail: "A verified single-use 21 CFR Part 11 X-Sig-Token is required for Delegation of Authority revocation.");
+        }
+
+        DoaRevocationRequest verifiedRequest = request with
+        {
+            SignerDisplayName = verifiedSigner,
+            SignatureTokenId = signatureTokenId,
+        };
         DoaPropagationReceipt receipt = await delegationService
-            .RevokeDelegationAsync(caller, request, cancellationToken)
+            .RevokeDelegationAsync(caller, verifiedRequest, cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(receipt);
     }

@@ -21,6 +21,9 @@ public static class SigTokenClaims
     public const string Action = "action";
     public const string SemanticAction = "semantic_action";
     public const string BatchId = "batch_id";
+    public const string Meaning = "sig_meaning";
+    public const string Reason = "sig_reason";
+    public const string RevisionDigest = "rev_digest";
     public const string Version = "sig_ver";
 
     /// <summary>The only contract version issued and accepted.</summary>
@@ -33,7 +36,8 @@ public static class SigTokenClaims
 /// <summary>
 /// What a signature token authorizes: one signer, one concrete action and its namespaced meaning
 /// (for example <c>/api/v1/execution/forms/F-1/approve</c> and <c>execution.form.approve</c>), and optionally
-/// one batch.
+/// one batch, displayed signature meaning (<c>sig_meaning</c>), mandatory reason (<c>sig_reason</c>), and
+/// reviewed revision digest (<c>rev_digest</c>).
 /// </summary>
 public sealed record SigTokenGrant(
     string Subject,
@@ -41,12 +45,21 @@ public sealed record SigTokenGrant(
     IReadOnlyList<string> Roles,
     string Action,
     string SemanticAction,
-    string? BatchId = null);
+    string? BatchId = null,
+    string? Meaning = null,
+    string? Reason = null,
+    string? RevisionDigest = null);
 
 /// <summary>
 /// What a signature-gated endpoint expects a token to be bound to.
 /// </summary>
-public sealed record SigTokenBinding(string Action, string SemanticAction, string? BatchId = null);
+public sealed record SigTokenBinding(
+    string Action,
+    string SemanticAction,
+    string? BatchId = null,
+    string? Meaning = null,
+    string? Reason = null,
+    string? RevisionDigest = null);
 
 /// <summary>
 /// Issues e-signature step-up tokens. Only the gateway calls this, and only after the signer has re-entered
@@ -85,6 +98,21 @@ public static class SigTokenIssuer
         if (!string.IsNullOrWhiteSpace(grant.BatchId))
         {
             claims[SigTokenClaims.BatchId] = grant.BatchId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(grant.Meaning))
+        {
+            claims[SigTokenClaims.Meaning] = grant.Meaning.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(grant.Reason))
+        {
+            claims[SigTokenClaims.Reason] = grant.Reason.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(grant.RevisionDigest))
+        {
+            claims[SigTokenClaims.RevisionDigest] = grant.RevisionDigest.Trim();
         }
 
         var descriptor = new SecurityTokenDescriptor

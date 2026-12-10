@@ -116,6 +116,11 @@ const ALWAYS_AVAILABLE = new Set([
   "login",
   "forbidden",
   "unavailable",
+  "blueprint-root",
+  "folio-root",
+  "atlas-root",
+  "beacon-root",
+  "assure-root",
 ]);
 
 export { SCREEN_CATALOG, screenMetadata, screenTitle } from "./screenCatalog";

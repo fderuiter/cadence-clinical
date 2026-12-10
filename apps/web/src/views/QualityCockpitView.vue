@@ -1,5 +1,6 @@
 <template>
-  <div id="section-quality-cockpit" class="dashboard-section active">
+  <AssureLiveQualityWorkbench v-if="!isDemoMode" />
+  <div v-else id="section-quality-cockpit" class="dashboard-section active">
     <!-- Header -->
     <div class="section-header">
       <div class="header-content-group">
@@ -1230,7 +1231,9 @@ import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { useToastStore } from "../stores/toasts";
 import RactMatrixViewer from "@/components/quality/RactMatrixViewer.vue";
 import StatisticalForensicsViewer from "@/components/quality/StatisticalForensicsViewer.vue";
+import AssureLiveQualityWorkbench from "@/components/quality/AssureLiveQualityWorkbench.vue";
 
+const isDemoMode = computed(() => isDemoBuild());
 const toasts = useToastStore();
 
 // Navigation state
