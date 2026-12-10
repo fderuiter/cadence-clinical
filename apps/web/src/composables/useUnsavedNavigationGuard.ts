@@ -34,6 +34,9 @@ export {
 };
 
 type MaybeFlag = boolean | Ref<boolean> | (() => boolean);
+type Route = RouteLocationNormalized;
+type RoutePredicate = (to: Route, from: Route) => boolean;
+type OptionalRouteHandler<T> = (to?: Route, from?: Route) => T;
 
 function resolveFlag(flag: MaybeFlag | undefined, fallback = false): boolean {
   if (flag === undefined) return fallback;
@@ -54,42 +57,21 @@ export interface UseUnsavedNavigationGuardOptions {
   /** Accessible modal dialog copy or resolver for ConfirmationDialogHost. */
   dialogCopy:
     | UnsavedNavigationDialogCopy
-    | ((
-        to: RouteLocationNormalized,
-        from: RouteLocationNormalized
-      ) => UnsavedNavigationDialogCopy | null);
+    | ((to: Route, from: Route) => UnsavedNavigationDialogCopy | null);
   /** Predicate deciding whether leaving to another route should prompt when dirty. */
-  shouldPromptOnLeave?: (
-    to: RouteLocationNormalized,
-    from: RouteLocationNormalized
-  ) => boolean;
+  shouldPromptOnLeave?: RoutePredicate;
   /** Predicate deciding whether updating the current route should prompt when dirty. */
-  shouldPromptOnUpdate?: (
-    to: RouteLocationNormalized,
-    from: RouteLocationNormalized
-  ) => boolean;
+  shouldPromptOnUpdate?: RoutePredicate;
   /** Optional cleanup callback invoked after the user confirms discarding unsaved edits. */
-  onConfirmedDiscard?: (
-    to?: RouteLocationNormalized,
-    from?: RouteLocationNormalized
-  ) => void;
+  onConfirmedDiscard?: OptionalRouteHandler<void>;
 }
 
 function attachRouteHooks(params: {
   activeRouter: Router | null;
-  shouldBlock: (to: RouteLocationNormalized) => boolean;
-  shouldPromptOnLeave?: (
-    to: RouteLocationNormalized,
-    from: RouteLocationNormalized
-  ) => boolean;
-  shouldPromptOnUpdate?: (
-    to: RouteLocationNormalized,
-    from: RouteLocationNormalized
-  ) => boolean;
-  confirmNavigation: (
-    to?: RouteLocationNormalized,
-    from?: RouteLocationNormalized
-  ) => Promise<boolean>;
+  shouldBlock: (to: Route) => boolean;
+  shouldPromptOnLeave?: RoutePredicate;
+  shouldPromptOnUpdate?: RoutePredicate;
+  confirmNavigation: OptionalRouteHandler<Promise<boolean>>;
 }) {
   const {
     activeRouter,
@@ -98,14 +80,7 @@ function attachRouteHooks(params: {
     shouldPromptOnUpdate,
     confirmNavigation,
   } = params;
-  const evaluate = (
-    to: RouteLocationNormalized,
-    from: RouteLocationNormalized,
-    predicate?: (
-      to: RouteLocationNormalized,
-      from: RouteLocationNormalized
-    ) => boolean
-  ) => {
+  const evaluate = (to: Route, from: Route, predicate?: RoutePredicate) => {
     if (!shouldBlock(to)) return;
     if (predicate && !predicate(to, from)) return;
     return confirmNavigation(to, from).then((ok) => (ok ? undefined : false));
