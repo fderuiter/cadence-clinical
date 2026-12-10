@@ -63,6 +63,15 @@ public interface IAssureReleaseDispositionService
         GxPCallerContext caller,
         ReleaseDispositionRequest request,
         string signerDisplayName,
+        CancellationToken cancellationToken = default) =>
+        RecordDispositionAsync(caller, request, signerDisplayName, signatureTokenId: null, cancellationToken);
+
+    /// <summary>Records a signed residual-risk disposition bound to an optional verified step-up signature token identifier.</summary>
+    Task<ReleaseDispositionSummary> RecordDispositionAsync(
+        GxPCallerContext caller,
+        ReleaseDispositionRequest request,
+        string signerDisplayName,
+        string? signatureTokenId,
         CancellationToken cancellationToken = default);
 
     /// <summary>Lists recorded release dispositions for a study.</summary>

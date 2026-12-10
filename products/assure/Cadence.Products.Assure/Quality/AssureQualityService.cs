@@ -76,9 +76,10 @@ public sealed class AssureQualityService(
         string reasonForChange,
         string? sigToken = null,
         string? idempotencyKey = null,
+        string? signatureTokenId = null,
         CancellationToken cancellationToken = default) =>
         _lockGovernanceService.LockStudyAsync(
-            caller, tenantKey, studyKey, signerDisplayName, reasonForChange, sigToken, idempotencyKey, cancellationToken);
+            caller, tenantKey, studyKey, signerDisplayName, reasonForChange, sigToken, idempotencyKey, signatureTokenId, cancellationToken);
 
     /// <inheritdoc />
     public Task<StudyLockEnforcementResult> CheckStudyWriteAllowedAsync(

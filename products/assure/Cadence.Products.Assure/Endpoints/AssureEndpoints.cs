@@ -369,9 +369,10 @@ public static class AssureEndpoints
 
         string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
         string? sigToken = httpContext.Request.Headers[AssureEndpointGuards.SigTokenHeaderName].FirstOrDefault();
+        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
 
         StudyLockEnforcementResult result = await qualityService
-            .LockStudyAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, changeReason, sigToken, idempotencyKey, cancellationToken)
+            .LockStudyAsync(caller, request.TenantKey, request.StudyKey, verifiedSignerDisplayName, changeReason, sigToken, idempotencyKey, signatureTokenId, cancellationToken)
             .ConfigureAwait(false);
 
         if (!result.IsLocked || !string.IsNullOrEmpty(result.ErrorCode))

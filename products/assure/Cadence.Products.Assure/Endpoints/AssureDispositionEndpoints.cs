@@ -65,12 +65,13 @@ internal static class AssureDispositionEndpoints
         }
 
         string verifiedSignerDisplayName = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
         try
         {
             ReleaseDispositionRequest effective = request with { ReasonForChange = changeReason };
             return await AssureEndpointGuards.ExecuteIdempotentAsync(
                 db, clock, caller, request.StudyKey, "POST:/release-dispositions", idempotencyKey, changeReason,
-                ct => dispositionService.RecordDispositionAsync(caller, effective, verifiedSignerDisplayName, ct),
+                ct => dispositionService.RecordDispositionAsync(caller, effective, verifiedSignerDisplayName, signatureTokenId, ct),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (ArgumentException ex)

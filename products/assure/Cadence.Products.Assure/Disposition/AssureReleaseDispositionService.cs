@@ -35,10 +35,18 @@ internal sealed class AssureReleaseDispositionService(
     private readonly IGxPMerkleAuditService _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
 
+    public Task<ReleaseDispositionSummary> RecordDispositionAsync(
+        GxPCallerContext caller,
+        ReleaseDispositionRequest request,
+        string signerDisplayName,
+        CancellationToken cancellationToken = default) =>
+        RecordDispositionAsync(caller, request, signerDisplayName, signatureTokenId: null, cancellationToken);
+
     public async Task<ReleaseDispositionSummary> RecordDispositionAsync(
         GxPCallerContext caller,
         ReleaseDispositionRequest request,
         string signerDisplayName,
+        string? signatureTokenId,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -76,84 +84,89 @@ internal sealed class AssureReleaseDispositionService(
         string rationale = request.ResidualRiskRationale.Trim();
         string reason = request.ReasonForChange.Trim();
         string approver = signerDisplayName.Trim();
-
-        string? signatureReceiptId = null;
-        if (approved)
+        string? controlEvidence = string.IsNullOrWhiteSpace(request.ControlEvidenceSummary)
+            ? null
+            : request.ControlEvidenceSummary.Trim();
+        string linkedEvidenceJson = JsonSerializer.Serialize(new
         {
-            string digest = AssureValidation.ComputeSha256(
-                $"{request.TenantKey.Value:D}|{request.StudyKey.Value:D}|{useRevision}|{status}|{rationale}");
-            GxPSignatureReceipt receipt = _signatureService.Sign(new GxPSignatureRequest(
+            linked_capa_ids = request.LinkedCapaIds ?? [],
+            linked_kri_evaluation_ids = request.LinkedKriEvaluationIds ?? [],
+        });
+        string digest = AssureValidation.ComputeSha256(
+            $"{request.TenantKey.Value:D}|{request.StudyKey.Value:D}|{useRevision}|{status}|{rationale}");
+
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
+        {
+            string? signatureReceiptId = null;
+            string? boundSignatureTokenId = null;
+            if (approved)
+            {
+                GxPSignatureReceipt receipt = _signatureService.Sign(new GxPSignatureRequest(
+                    request.TenantKey,
+                    caller.ActorId,
+                    approver,
+                    "ATTEST_RELEASE_DISPOSITION",
+                    nameof(AssureReleaseDisposition),
+                    dispositionId.ToString("D"),
+                    1,
+                    digest,
+                    reason,
+                    signatureTokenId));
+                signatureReceiptId = receipt.SignatureId.ToString("D");
+                boundSignatureTokenId = receipt.SignatureTokenId;
+            }
+
+            GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
-                approver,
-                "ATTEST_RELEASE_DISPOSITION",
+                "RECORD_RELEASE_DISPOSITION",
                 nameof(AssureReleaseDisposition),
                 dispositionId.ToString("D"),
-                1,
-                digest,
-                reason));
-            signatureReceiptId = receipt.SignatureId.ToString("D");
-        }
+                reason,
+                JsonSerializer.Serialize(new
+                {
+                    disposition_id = dispositionId,
+                    study_key = request.StudyKey.Value,
+                    use_revision = useRevision,
+                    risk_level = riskLevel,
+                    disposition_status = status,
+                    release_approved = approved,
+                    open_blocking_capas = openBlockingCapas,
+                    unresolved_severe_kris = unresolvedSevereKris,
+                    signature_receipt_id = signatureReceiptId,
+                    signature_token_id = boundSignatureTokenId,
+                    basis,
+                }),
+                nowUtc));
 
-        GxPAuditChainEntry auditEntry = _auditService.Append(new GxPAuditEntryInput(
-            request.TenantKey,
-            caller.ActorId,
-            "RECORD_RELEASE_DISPOSITION",
-            nameof(AssureReleaseDisposition),
-            dispositionId.ToString("D"),
-            reason,
-            JsonSerializer.Serialize(new
+            var entity = new AssureReleaseDisposition
             {
-                disposition_id = dispositionId,
-                study_key = request.StudyKey.Value,
-                use_revision = useRevision,
-                risk_level = riskLevel,
-                disposition_status = status,
-                release_approved = approved,
-                open_blocking_capas = openBlockingCapas,
-                unresolved_severe_kris = unresolvedSevereKris,
-                basis,
-            }),
-            nowUtc));
+                Id = dispositionId,
+                TenantId = request.TenantKey,
+                StudyKey = request.StudyKey,
+                UseRevision = useRevision,
+                RiskLevel = riskLevel,
+                DispositionStatus = status,
+                ReleaseApproved = approved,
+                OpenBlockingCapaCount = openBlockingCapas,
+                UnresolvedSevereKriCount = unresolvedSevereKris,
+                ControlEvidenceSummary = controlEvidence,
+                ResidualRiskRationale = rationale,
+                HoldOrPendingBasis = basis,
+                LinkedEvidenceJson = linkedEvidenceJson,
+                ApproverDisplayName = approver,
+                SignatureReceiptId = signatureReceiptId,
+                AuditBlockHash = auditEntry.BlockHash,
+                DecidedAtUtc = nowUtc,
+                CreatedAt = nowUtc.UtcDateTime,
+                CreatedBy = caller.ActorId.Trim(),
+                ReasonForChange = reason,
+                VersionIndex = 1,
+            };
 
-        var entity = new AssureReleaseDisposition
-        {
-            Id = dispositionId,
-            TenantId = request.TenantKey,
-            StudyKey = request.StudyKey,
-            UseRevision = useRevision,
-            RiskLevel = riskLevel,
-            DispositionStatus = status,
-            ReleaseApproved = approved,
-            OpenBlockingCapaCount = openBlockingCapas,
-            UnresolvedSevereKriCount = unresolvedSevereKris,
-            ControlEvidenceSummary = string.IsNullOrWhiteSpace(request.ControlEvidenceSummary)
-                ? null
-                : request.ControlEvidenceSummary.Trim(),
-            ResidualRiskRationale = rationale,
-            HoldOrPendingBasis = basis,
-            LinkedEvidenceJson = JsonSerializer.Serialize(new
-            {
-                linked_capa_ids = request.LinkedCapaIds ?? [],
-                linked_kri_evaluation_ids = request.LinkedKriEvaluationIds ?? [],
-            }),
-            ApproverDisplayName = approver,
-            SignatureReceiptId = signatureReceiptId,
-            AuditBlockHash = auditEntry.BlockHash,
-            DecidedAtUtc = nowUtc,
-            CreatedAt = nowUtc.UtcDateTime,
-            CreatedBy = caller.ActorId.Trim(),
-            ReasonForChange = reason,
-            VersionIndex = 1,
-        };
-
-        await _db.ExecuteGxPProductWriteAsync(ct =>
-        {
-            _db.ReleaseDispositions.Add(entity);
-            return Task.FromResult(entity.Id);
+            await _db.ReleaseDispositions.AddAsync(entity, ct).ConfigureAwait(false);
+            return ToSummary(entity);
         }, cancellationToken).ConfigureAwait(false);
-
-        return ToSummary(entity);
     }
 
     public async Task<IReadOnlyList<ReleaseDispositionSummary>> ListDispositionsAsync(
