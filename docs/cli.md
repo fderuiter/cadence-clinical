@@ -484,6 +484,36 @@ block and the integrity stamp, which change on every run. Exits `1` and prints t
 the test mapping differ. The `gxp-snapshot` gate runs it in snapshot mode (`CADENCE_GXP_SNAPSHOT=1`) outside the
 pre-commit hook, as CI's `Check GxP Snapshot Policy` step does after regenerating the reports.
 
+#### `cadence gxp recovery`
+
+Kernel-native GxP disaster recovery control plane (`CORE-FEAT-753`, `CORE-FEAT-754`, `CORE-FEAT-755`). All three
+subcommands are 100% Native AOT-compatible, use source-generated `System.Text.Json` serialization, fail closed with
+non-zero exit codes (`2` unauthorized scope, `3` incomplete/blocked recovery, `1` operational error), and never leak
+blinded treatment assignments or IdentityVault PII in operator-facing output.
+
+##### `cadence gxp recovery capture`
+
+Authorizes caller scope fail-closed, opens a single PostgreSQL 18 `REPEATABLE READ READ ONLY` transaction via
+`pg_export_snapshot()`, runs `pg_dump --format=directory --snapshot=<id>` (or `--logical-only` logical snapshot mode)
+while the snapshot transaction is held open, computes SHA-256 digests for all exported artifacts, and writes the signed
+`backup-manifest.json` and `SHA256SUMS` to `--output-dir`. Fails closed with exit code `2` if unauthorized or `3` if
+marked `Incomplete` / `IneligibleForActivation`.
+
+##### `cadence gxp recovery reconcile`
+
+Reads `backup-manifest.json` and the artifact directory, verifies artifact SHA-256 digests against the manifest,
+restores into an isolated PostgreSQL 18 candidate database via `pg_restore` (enforcing isolation from
+`--primary-connection` when supplied), verifies every in-scope tenant's audit chain, seals, acknowledged write receipts
+(`idempotency_records`), and persisted clinical revisions, and writes `reconciliation-report.json`, redacted
+`reconciliation-report.md`, and (only when `Verified`) signed `reconciliation-certificate.json`. Fails closed with exit
+code `3` when `ReconciliationStatus.Blocked`.
+
+##### `cadence gxp recovery activate`
+
+Validates `recovery.activate` capability and the signed `reconciliation-certificate.json`, monotonically advances
+`kernel.recovery_epochs`, appends a `RecoveryEpochActivated` link to every in-scope tenant's audit chain, verifies
+write-authority fencing alignment, and emits a structured JSON activation outcome.
+
 ### `cadence db`
 
 Local PostgreSQL database commands.

@@ -23,8 +23,8 @@ public static class Program
         // columns and drop every markup line, so pick a plain console first (#5417).
         CliConsole.ConfigureForCurrentProcess();
 
-        // Hooks talk to an agent runtime over standard streams, so they print no banner.
-        if (args is not ["hook", ..])
+        // Hooks and --json invocations emit machine-readable payloads over standard streams, so they print no banner.
+        if (args is not ["hook", ..] && !Array.Exists(args, static a => string.Equals(a, "--json", StringComparison.Ordinal)))
         {
             WriteBanner();
         }
@@ -89,6 +89,11 @@ public static class Program
         AddCommand(gxp, "validate", "Validates requirement tags and integrity stamps without running tests", Services.GxPComplianceService.ValidateCompliance);
         AddCommand(gxp, "diff", "Compares the regenerated RTM and IQ/OQ/PQ report with the committed copies, ignoring the evidence block",
             () => Services.GxpDocsDiffService.Compare(Services.QualityGateOrchestrator.FindRepoRoot()));
+
+        var recovery = AddBranch(gxp, "recovery", "GxP logical snapshot backup capture, isolated candidate reconciliation, and epoch activation");
+        AddCommand(recovery, "capture", "Captures a consistent PostgreSQL 18 logical snapshot backup and signed manifest", GxPRecoveryCommands.ConfigureCapture);
+        AddCommand(recovery, "reconcile", "Restores into an isolated candidate database, verifies audit chains and receipts, and issues a signed certificate", GxPRecoveryCommands.ConfigureReconcile);
+        AddCommand(recovery, "activate", "Validates reconciliation certificate, advances kernel.recovery_epochs, and fences prior write epochs", GxPRecoveryCommands.ConfigureActivate);
 
         var db = AddBranch(root, "db", "Database management and migrations");
         AddCommand(db, "reset", "Resets the local PostgreSQL database and applies all migrations", DbCommands.Reset);
