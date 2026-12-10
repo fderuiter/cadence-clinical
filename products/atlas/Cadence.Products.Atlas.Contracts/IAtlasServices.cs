@@ -229,4 +229,34 @@ public interface IAtlasDocumentService
         ClinicalStudyId studyKey,
         ClinicalSiteId? siteKey,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Evaluates DIA TMF filing completeness for a study and optional site against expected artifact codes.
+    /// </summary>
+    /// <param name="tenantKey">Strongly-typed tenant scope identifier.</param>
+    /// <param name="studyKey">Strongly-typed study identifier.</param>
+    /// <param name="siteKey">Optional clinical site filter.</param>
+    /// <param name="expectedArtifactCodes">Canonical DIA TMF artifact codes or names expected for the scope.</param>
+    /// <param name="cutoffUtc">Optional UTC cutoff timestamp for point-in-time completeness evaluation.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>Deterministic Atlas filing completeness report.</returns>
+    Task<AtlasFilingCompletenessReport> EvaluateCompletenessAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalSiteId? siteKey,
+        IReadOnlyList<string> expectedArtifactCodes,
+        DateTimeOffset? cutoffUtc,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Retrieves immutable version and 21 CFR Part 11 electronic signature evidence for a filed essential document.
+    /// </summary>
+    /// <param name="tenantKey">Strongly-typed tenant scope identifier.</param>
+    /// <param name="documentId">Unique essential document identifier.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>Version signature evidence, or null when not found within <paramref name="tenantKey"/>.</returns>
+    Task<EssentialDocumentSignatureEvidence?> GetVersionSignatureEvidenceAsync(
+        ClinicalTenantId tenantKey,
+        Guid documentId,
+        CancellationToken cancellationToken);
 }

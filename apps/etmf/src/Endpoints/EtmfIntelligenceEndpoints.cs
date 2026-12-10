@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Etmf.Application;
 using Cadence.Kernel.Time;
+using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
@@ -25,7 +26,10 @@ public static class EtmfIntelligenceEndpoints
         group.MapPost("/intelligence/classify", ClassifyDocument).RequireDynamicCapability("etmf_document:tag").RequireCallerStudyScope();
         group.MapPost("/intelligence/stage-qc", StageQcDocument).RequireDynamicCapability("etmf_document:create").RequireCallerStudyAndSiteScope();
         group.MapGet("/intelligence/qc-queue", GetQcQueue).RequireDynamicCapability("etmf_document:read").RequireCallerStudyAndSiteScope();
-        group.MapPost("/intelligence/qc-review/{doc_id}", ReviewQcDocument).RequireDynamicCapability("etmf_document:transition_clinical_qc").RequireCallerStudyAndSiteScope();
+        group.MapPost("/intelligence/qc-review/{doc_id}", ReviewQcDocument)
+            .RequireDynamicCapability("etmf_document:transition_clinical_qc")
+            .RequireCallerStudyAndSiteScope()
+            .RequireElectronicSignature("etmf.qc.review", static http => http.Request.Path.Value ?? string.Empty);
 
         routes.MapEtmfDocumentEndpoints();
         routes.MapEtmfExportEndpoints();

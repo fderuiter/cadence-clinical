@@ -180,8 +180,8 @@ describe("eTMF projected reads, single-document detail hydration, and local stor
     vi.spyOn(auditorService, "getWatermarkedDownloadUrl").mockReturnValue(
       "http://localhost:8000/api/v1/etmf/documents/DOC-SUM-201/watermark"
     );
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("CONFIDENTIAL WATERMARKED COPY", { status: 200 })
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response("CONFIDENTIAL WATERMARKED COPY", { status: 200 })
     );
     vi.spyOn(etmfService, "getCompleteness").mockResolvedValue({
       study_id: "CADENCE-101",

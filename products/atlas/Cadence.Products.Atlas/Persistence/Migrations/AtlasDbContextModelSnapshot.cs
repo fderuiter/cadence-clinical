@@ -18,7 +18,7 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209205232_AddAtlasGreenlightCertificationAndSignatureTokens";
+    public override string LastMigrationId => "20261209215403_AddEssentialDocumentTaxonomyAndSignatureEvidence";
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new AtlasDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -347,6 +347,13 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<string>("ArtifactName")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasDefaultValue("");
+
                 b.Property<string>("AuditBlockHash")
                     .IsRequired()
                     .HasMaxLength(128)
@@ -383,12 +390,34 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(128)
                     .HasColumnType("character varying(128)");
 
+                b.Property<string>("SignatureManifestation")
+                    .HasMaxLength(1024)
+                    .HasColumnType("character varying(1024)");
+
+                b.Property<string>("SignatureReceiptId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<DateTimeOffset?>("SignedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Signer")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
                 b.Property<Guid>("SiteKey")
                     .HasColumnType("uuid")
                     .HasColumnName("site_key");
 
                 b.Property<long>("SizeBytes")
                     .HasColumnType("bigint");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasDefaultValue("APPROVED");
 
                 b.Property<string>("StorageKey")
                     .IsRequired()
@@ -407,6 +436,18 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)");
+
+                b.Property<string>("TmfSection")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasDefaultValue("01.01");
+
+                b.Property<int>("TmfZone")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
                 b.Property<string>("TmfZoneCode")
                     .IsRequired()

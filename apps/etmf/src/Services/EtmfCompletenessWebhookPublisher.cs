@@ -57,6 +57,21 @@ public interface IEtmfCompletenessWebhookPublisher
             tenantId,
             reasonForChange,
             ct);
+
+    void EnqueueSiteActivationCompleteness(
+        EtmfDbContext dbContext,
+        string studyId,
+        string? siteId,
+        string? tenantId,
+        string reasonForChange,
+        EtmfDocumentReviewContext? reviewContext = null)
+    {
+    }
+
+    Task<int> DispatchPendingOutboxMessagesAsync(
+        EtmfDbContext dbContext,
+        CancellationToken ct) =>
+        Task.FromResult(0);
 }
 
 public sealed partial class HttpEtmfCompletenessWebhookPublisher(
