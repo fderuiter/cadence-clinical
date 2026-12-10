@@ -22,6 +22,7 @@ using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Atlas.Persistence.Migrations;
 using Cadence.Products.Atlas.Startup;
 using Cadence.Testing;
+using Cadence.Testing.Security;
 
 using FluentAssertions;
 
@@ -34,7 +35,6 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Cadence.Testing.Security;
 
 using Xunit;
 

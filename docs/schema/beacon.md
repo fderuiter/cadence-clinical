@@ -106,6 +106,7 @@ Entity: `AuditLogEntry`
 Indexes:
 
 - `IX_audit_log_entries_tenant_id`: (`tenant_id`)
+- `UX_audit_log_entries_tenant_entity_predecessor`: unique (`tenant_id`, `EntityName`, `PredecessorHash`)
 
 ## beacon.beacon_consent_records
 

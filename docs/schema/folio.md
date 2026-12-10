@@ -26,6 +26,7 @@ Entity: `AuditLogEntry`
 Indexes:
 
 - `IX_audit_log_entries_tenant_id`: (`tenant_id`)
+- `UX_audit_log_entries_tenant_entity_predecessor`: unique (`tenant_id`, `EntityName`, `PredecessorHash`)
 
 ## folio.bulk_synonym_import_jobs
 
@@ -52,6 +53,20 @@ Entity: `BulkSynonymImportJob`
 Indexes:
 
 - `IX_bulk_synonym_import_jobs_tenant_id_StudyKey_CreatedAt`: (`tenant_id`, `StudyKey`, `CreatedAt`)
+
+## folio.consumed_signature_tokens
+
+Entity: `ConsumedSignatureToken`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `TokenId` | `character varying(128)` | no |  | PK |
+| `ConsumedAt` | `timestamp with time zone` | no |  |  |
+| `RetainUntil` | `timestamp with time zone` | no |  |  |
+
+Indexes:
+
+- `IX_consumed_signature_tokens_RetainUntil`: (`RetainUntil`)
 
 ## folio.folio_edit_check_results
 
@@ -105,13 +120,8 @@ Entity: `FolioESourceAttestation`
 | `study_key` | `uuid` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 
-Foreign keys:
-
-- `FK_folio_esource_attestations_folio_form_records_form_id`: (`form_id`) references `folio.folio_form_records` (`Id`), on delete restrict
-
 Indexes:
 
-- `IX_folio_esource_attestations_form_id`: (`form_id`)
 - `IX_folio_esource_attestations_tenant_id_study_key_SourceSystem~`: unique (`tenant_id`, `study_key`, `SourceSystem`, `ExternalRecordId`)
 
 ## folio.folio_form_records

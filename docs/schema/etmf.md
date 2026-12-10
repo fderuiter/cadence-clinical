@@ -109,6 +109,20 @@ Indexes:
 - `IX_audit_log_entries_EntityName_Timestamp_VersionIndex_Id`: (`EntityName`, `Timestamp`, `VersionIndex`, `Id`)
 - `IX_audit_log_entries_tenant_id`: (`tenant_id`)
 
+## etmf.consumed_signature_tokens
+
+Entity: `ConsumedSignatureToken`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `TokenId` | `character varying(128)` | no |  | PK |
+| `ConsumedAt` | `timestamp with time zone` | no |  |  |
+| `RetainUntil` | `timestamp with time zone` | no |  |  |
+
+Indexes:
+
+- `IX_consumed_signature_tokens_RetainUntil`: (`RetainUntil`)
+
 ## etmf.tmf_audit_ledger_seals
 
 Entity: `TmfAuditLedgerSeal`
@@ -239,6 +253,9 @@ Entity: `TmfDocumentRevision`
 | `RecordedBy` | `character varying(255)` | no |  |  |
 | `RevisionNumber` | `bigint` | no |  |  |
 | `Section` | `character varying(255)` | no |  |  |
+| `SignatureManifestation` | `text` | yes |  |  |
+| `Signer` | `text` | yes |  |  |
+| `SigningTimestamp` | `timestamp with time zone` | yes |  |  |
 | `SiteCode` | `character varying(255)` | yes |  |  |
 | `Status` | `character varying(50)` | no |  |  |
 | `StudyCode` | `character varying(255)` | no |  |  |

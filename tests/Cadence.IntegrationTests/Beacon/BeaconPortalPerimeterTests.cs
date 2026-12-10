@@ -411,7 +411,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
         ClinicalParticipantId otherParticipantKey = ClinicalParticipantId.New();
-        const string password = "participant-stepup-pass-1!";
+        const string password = "participant-stepup-pass-1!"; // # pragma: allowlist secret
 
         await PinTemplateAsync(tenantKey, studyKey, ct);
         RegisterCredential(tenantKey, participantKey, password, "Jane Participant");
@@ -516,7 +516,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
-        const string password = "participant-stepup-pass-2!";
+        const string password = "participant-stepup-pass-2!"; // # pragma: allowlist secret
 
         await PinTemplateAsync(tenantKey, studyKey, ct);
         RegisterCredential(tenantKey, participantKey, password, "StepUp Participant");
@@ -617,7 +617,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
-        const string password = "participant-rate-pass-3!";
+        const string password = "participant-rate-pass-3!"; // # pragma: allowlist secret
 
         RegisterCredential(tenantKey, participantKey, password, "Rate Limited Participant");
         using HttpClient client = CreateParticipantClient(tenantKey, participantKey, "Rate Limited Participant");

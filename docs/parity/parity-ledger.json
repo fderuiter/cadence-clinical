@@ -12209,10 +12209,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-702",
-      "CORE-AMB-720"
-    ],
+    "amb_refs": ["CORE-AMB-702", "CORE-AMB-720"],
     "gap_summary": "Pinned USDM ingestion creates a draft. Qualify round-trip revision preservation, unsupported pairs and explicit semantic loss.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -12276,9 +12273,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-709"
-    ],
+    "amb_refs": ["CORE-AMB-709"],
     "gap_summary": "Scoped search sorts results. Qualify continuation binding to current authorization and filters across concurrent changes.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -12310,9 +12305,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-709"
-    ],
+    "amb_refs": ["CORE-AMB-709"],
     "gap_summary": "Amendment impact identifies changed elements. Arbitrary revision pairs and cross-model diagnostics remain unverified.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -12456,9 +12449,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-707"
-    ],
+    "amb_refs": ["CORE-AMB-707"],
     "gap_summary": "Import validates structure and relationships. An equivalent pinned, standalone read-only schedule validation remains unverified.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -12503,9 +12494,7 @@
       "ADR-2462",
       "ADR-KERNEL-20261209-context-bound-fail-closed-protocol-conformance-gate"
     ],
-    "amb_refs": [
-      "CORE-AMB-707"
-    ],
+    "amb_refs": ["CORE-AMB-707"],
     "gap_summary": "Closed: ProtocolConformanceGate enforces context-bound fail-closed conformance across CreateProtocolDraft, ReviseProtocolDraft, ImportProtocolDraft, SubmitProtocolVersionForReview, and ApproveProtocolVersion (422 rejection, 409 context/digest mismatch, 503 indeterminate timeout/outage).",
     "pr_ref": null,
     "last_verified_sha": "44808f1a207d"
@@ -12541,10 +12530,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-707",
-      "CORE-AMB-730"
-    ],
+    "amb_refs": ["CORE-AMB-707", "CORE-AMB-730"],
     "gap_summary": "Content hashes and immutable revisions support binding. Prove reuse and invalidation across candidate, model, rule and vocabulary pins.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -12576,9 +12562,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-719"
-    ],
+    "amb_refs": ["CORE-AMB-719"],
     "gap_summary": "Pinned code-system reads exist. Qualify FHIR ValueSet expansion, stable paging, filters and unresolved releases.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -12706,9 +12690,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-719"
-    ],
+    "amb_refs": ["CORE-AMB-719"],
     "gap_summary": "Audited package import has tests. Prove malformed inputs preserve the effective release and record admitted formats. Verified: CdiscCtPackage_Loads_AsOnePinnedVersion_WithAuditedDigest and Terminology_IsInvisibleToOtherTenants support scope-bound publication of an accepted release.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -12774,9 +12756,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-720"
-    ],
+    "amb_refs": ["CORE-AMB-720"],
     "gap_summary": "No Core current and versioned FHIR read with distinct deletion and unknown-version outcomes was located.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -12984,9 +12964,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-709"
-    ],
+    "amb_refs": ["CORE-AMB-709"],
     "gap_summary": "Native search sorts and limits results. Scoped continuations and totals for mismatched tokens remain unverified.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13021,9 +12999,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-714"
-    ],
+    "amb_refs": ["CORE-AMB-714"],
     "gap_summary": "Bitemporal grant and blinding enforcement exists. Qualify consent and emergency precedence plus revoked authority across native and exchange operations.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13064,9 +13040,7 @@
       "ADR-2548",
       "ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization"
     ],
-    "amb_refs": [
-      "PLAT-AMB-702"
-    ],
+    "amb_refs": ["PLAT-AMB-702"],
     "gap_summary": "Closed: CrossTenantDelegationEvaluator enforces explicit revocable cross-tenant delegations intersected with live parent grants and K-AUTH-4 blinding rules; tenant linkage alone grants zero operations.",
     "pr_ref": null,
     "last_verified_sha": "44808f1a207d"
@@ -13101,10 +13075,7 @@
       "tests/Cadence.UnitTests/Kernel/CompositeProjectionMaskingTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2457",
-      "ADR-2471"
-    ],
+    "adr_refs": ["ADR-2457", "ADR-2471"],
     "amb_refs": [],
     "gap_summary": "Closed: CompositeProjectionMasker independently masks nested observation assertions, locks, audit entries, form references, non-governing effective protocol versions, and authorized-only lineage dependents.",
     "pr_ref": null,
@@ -13173,9 +13144,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-716"
-    ],
+    "amb_refs": ["CORE-AMB-716"],
     "gap_summary": "eSource imports Bundle observations as candidates. FHIR per-entry admission, persistence and results are missing.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13212,9 +13181,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-717"
-    ],
+    "amb_refs": ["CORE-AMB-717"],
     "gap_summary": "No enabled all-or-nothing FHIR transaction bundle and event outcome was located.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13349,9 +13316,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-716"
-    ],
+    "amb_refs": ["CORE-AMB-716"],
     "gap_summary": "Streaming cancellation lacks an authorized persisted export cancellation outcome under race.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13379,9 +13344,7 @@
       "apps/fileshare/src/Domain/FileRecord.cs",
       "packages/storage/src/S3BlobStore.cs"
     ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/S3BlobStoreTests.cs"
-    ],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/S3BlobStoreTests.cs"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -13412,14 +13375,10 @@
       "apps/fileshare/src/Domain/FileRecord.cs",
       "packages/storage/src/S3BlobStore.cs"
     ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/S3BlobStoreTests.cs"
-    ],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/S3BlobStoreTests.cs"],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-718"
-    ],
+    "amb_refs": ["CORE-AMB-718"],
     "gap_summary": "No exact governed attachment resolution from its clinical parent and policy-safe denial were located. Essential file custody follows the typed Atlas port. General-purpose file sharing is frozen. [Capability disposition](../adr/platform/2026-12-01-non-commercial-capability-dispositions.md)",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13447,9 +13406,7 @@
       "apps/fileshare/src/Domain/FileRecord.cs",
       "packages/storage/src/S3BlobStore.cs"
     ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/S3BlobStoreTests.cs"
-    ],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/S3BlobStoreTests.cs"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -13480,14 +13437,10 @@
       "apps/fileshare/src/Domain/FileRecord.cs",
       "packages/storage/src/S3BlobStore.cs"
     ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/S3BlobStoreTests.cs"
-    ],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/S3BlobStoreTests.cs"],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-718"
-    ],
+    "amb_refs": ["CORE-AMB-718"],
     "gap_summary": "No scan result, pending state and exact-version association for governed Core attachments were located. Essential file custody follows the typed Atlas port. General-purpose file sharing is frozen. [Capability disposition](../adr/platform/2026-12-01-non-commercial-capability-dispositions.md)",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13571,9 +13524,7 @@
     "adr_refs": [
       "ADR-KERNEL-20261209-bounded-audit-evidence-retrieval-and-retention"
     ],
-    "amb_refs": [
-      "CORE-AMB-708"
-    ],
+    "amb_refs": ["CORE-AMB-708"],
     "gap_summary": "Closed: bounded [From, To] read-only audit evidence and activity retrieval enforces live INodeVisibility without mutating retained records.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13653,9 +13604,7 @@
     "adr_refs": [
       "ADR-KERNEL-20261209-version-bound-signature-linkage-and-export-manifestation"
     ],
-    "amb_refs": [
-      "CORE-AMB-712"
-    ],
+    "amb_refs": ["CORE-AMB-712"],
     "gap_summary": "Closed: Attestation persists TargetVersion, enforces version match on verification, preserves historical version signatures across amendments, and manifests versioned TargetRef (@<version>) in Casebook and ODM XML exports.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13700,9 +13649,7 @@
     "adr_refs": [
       "ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching"
     ],
-    "amb_refs": [
-      "CORE-AMB-715"
-    ],
+    "amb_refs": ["CORE-AMB-715"],
     "gap_summary": "Closed: ClinicalNotificationMatcher matches committed versioned events once per logical version, ignores uncommitted/unversioned events, and re-evaluates live INodeVisibility grants and blinding per subscriber.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13768,9 +13715,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-715"
-    ],
+    "amb_refs": ["CORE-AMB-715"],
     "gap_summary": "Automatic retry lacks authorized explicit replay of a retained exact event version.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13803,9 +13748,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-710"
-    ],
+    "amb_refs": ["CORE-AMB-710"],
     "gap_summary": "Readiness and DB probes exist. Prove per-capability readiness, dependency freshness and unaffected operations.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13838,9 +13781,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-710"
-    ],
+    "amb_refs": ["CORE-AMB-710"],
     "gap_summary": "Startup gates and DB probes exist. Operation-family admission with fail and recover transitions remains unverified.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -13876,9 +13817,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-721"
-    ],
+    "amb_refs": ["CORE-AMB-721"],
     "gap_summary": "Environment bindings and release gates exist. Verify approved configuration activation and preserved bindings after rejection.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14075,9 +14014,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-711"
-    ],
+    "amb_refs": ["CORE-AMB-711"],
     "gap_summary": "CI links verification to release artifacts. Qualify target configuration identity and mandatory requalification after change.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14110,9 +14047,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-711"
-    ],
+    "amb_refs": ["CORE-AMB-711"],
     "gap_summary": "No deployed version-overlap oracle demonstrating accepted-state readability before rollback was located.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14147,9 +14082,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-721"
-    ],
+    "amb_refs": ["CORE-AMB-721"],
     "gap_summary": "Health probes and telemetry exist. Verify scoped incident history without sensitive fields across handoffs.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14314,9 +14247,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-724"
-    ],
+    "amb_refs": ["CORE-AMB-724"],
     "gap_summary": "Observation-to-CDASH transformation lacks supported FHIR release-pair conversion.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14349,9 +14280,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-724"
-    ],
+    "amb_refs": ["CORE-AMB-724"],
     "gap_summary": "No governed FHIR conversion loss inventory or incompatible-release mutation oracle was located.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14422,9 +14351,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-729"
-    ],
+    "amb_refs": ["CORE-AMB-729"],
     "gap_summary": "Kernel search finds concepts in tenant scope. Qualify release-specific modes, ordering and unavailable indexes.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14492,9 +14419,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-729"
-    ],
+    "amb_refs": ["CORE-AMB-729"],
     "gap_summary": "Deprecation retains immutable revisions and refuses new mappings. Qualify visible successors and omissions per release.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14530,9 +14455,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-727"
-    ],
+    "amb_refs": ["CORE-AMB-727"],
     "gap_summary": "Concepts have exact and current reads. External data-element version resolution and unavailable outcomes remain unqualified.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14706,9 +14629,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-727"
-    ],
+    "amb_refs": ["CORE-AMB-727"],
     "gap_summary": "Imports retain publisher, source and digest. Qualify provider attribution and no fallback after denial or incompatibility.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14743,10 +14664,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-726",
-      "CORE-AMB-729"
-    ],
+    "amb_refs": ["CORE-AMB-726", "CORE-AMB-729"],
     "gap_summary": "Tenant search and release pins exist. Qualify outbound vocabulary eligibility and protected facets.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14779,9 +14697,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-729"
-    ],
+    "amb_refs": ["CORE-AMB-729"],
     "gap_summary": "No release-bound outbound admission and authorization queue was located.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -14916,9 +14832,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-726"
-    ],
+    "amb_refs": ["CORE-AMB-726"],
     "gap_summary": "No retained outbound retrieval with current delegation, entitlement and revocation was located.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -15028,9 +14942,7 @@
       "ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching",
       "ADR-PLATFORM-20261209-consent-disclosure-audit-and-subscription-activation-governance"
     ],
-    "amb_refs": [
-      "CORE-AMB-731"
-    ],
+    "amb_refs": ["CORE-AMB-731"],
     "gap_summary": "Closed: ClinicalNotificationSubscription validates criteria, endpoint scheme, and channel enablement against INotificationChannelProfileProvider; disabled channels stay Inactive with zero deliveries.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -15112,9 +15024,7 @@
     "adr_refs": [
       "ADR-PLATFORM-20261209-consent-disclosure-audit-and-subscription-activation-governance"
     ],
-    "amb_refs": [
-      "CORE-AMB-731"
-    ],
+    "amb_refs": ["CORE-AMB-731"],
     "gap_summary": "Closed: IConsentDisclosureAuditService records both permitted and policy-denied disclosure decisions in the Merkle audit chain with permitted policy context and zero-leak masked retrieval for unauthorized callers.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -15155,9 +15065,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-713"
-    ],
+    "amb_refs": ["CORE-AMB-713"],
     "gap_summary": "Audit, signatures and identity controls exist. Qualify deployment applicability, control mapping, deviations and owner evidence.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -15268,9 +15176,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-710"
-    ],
+    "amb_refs": ["CORE-AMB-710"],
     "gap_summary": "Atomic store and pre-commit failures have tests. Zero loss after each design-basis fault needs receipt reconciliation.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -15410,9 +15316,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "CORE-AMB-710"
-    ],
+    "amb_refs": ["CORE-AMB-710"],
     "gap_summary": "Projection and index load evidence exists. Qualify the required 30-minute, 1,000-call latency distribution and separate bulk and deferred objectives.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -15436,12 +15340,8 @@
     "priority_score": 25,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "packages/telemetry/src/CadenceTelemetryExtensions.cs"
-    ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"
-    ],
+    "code_evidence": ["packages/telemetry/src/CadenceTelemetryExtensions.cs"],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -15547,9 +15447,7 @@
     "priority_score": 23,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "packages/ui/accessibility-matcher.js"
-    ],
+    "code_evidence": ["packages/ui/accessibility-matcher.js"],
     "test_evidence": [
       "apps/web/tests/e2e/web-accessibility.spec.ts",
       "packages/ui/tests/accessibility_matcher.test.js"
@@ -16583,9 +16481,7 @@
       "ADR-2622",
       "ADR-2621"
     ],
-    "amb_refs": [
-      "FOLI-AMB-703"
-    ],
+    "amb_refs": ["FOLI-AMB-703"],
     "gap_summary": "Verified: Canonical eCRF form open and response entry consolidated onto Cadence.Products.Folio.Ecrf (/api/v1/execution/forms/*); volatile /api/v1/folio/forms stubs retired.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -16622,9 +16518,7 @@
       "ADR-2622",
       "ADR-2623"
     ],
-    "amb_refs": [
-      "FOLI-AMB-703"
-    ],
+    "amb_refs": ["FOLI-AMB-703"],
     "gap_summary": "Verified: Partial/incomplete form saves persist typed observations with optimistic concurrency and missing-required tracking on Cadence.Products.Folio.Ecrf.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -16663,9 +16557,7 @@
       "ADR-2622",
       "ADR-2623"
     ],
-    "amb_refs": [
-      "FOLI-AMB-705"
-    ],
+    "amb_refs": ["FOLI-AMB-705"],
     "gap_summary": "Verified: Draft preview, post-commit edit-check evaluation, and explicit POST /api/v1/execution/forms/{formId}/edit-checks/run reconcile System discrepancy queries via ICollectionValidationService.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -16701,10 +16593,7 @@
       "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
       "ADR-2623"
     ],
-    "amb_refs": [
-      "FOLI-AMB-703",
-      "FOLI-AMB-705"
-    ],
+    "amb_refs": ["FOLI-AMB-703", "FOLI-AMB-705"],
     "gap_summary": "Verified: Reasoned missing values (null flavors) and typed observation exceptions persist durably via RecordCollectedValues on Cadence.Products.Folio.Ecrf.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -16741,9 +16630,7 @@
       "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
       "ADR-2622"
     ],
-    "amb_refs": [
-      "FOLI-AMB-703"
-    ],
+    "amb_refs": ["FOLI-AMB-703"],
     "gap_summary": "Verified: Atomic page save and completeness/readiness validation for form submission execute through Cadence.Products.Folio.Ecrf.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -17004,9 +16891,7 @@
       "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
       "ADR-2621"
     ],
-    "amb_refs": [
-      "FOLI-AMB-706"
-    ],
+    "amb_refs": ["FOLI-AMB-706"],
     "gap_summary": "Verified: Discrepancy query lifecycle (raise, answer, close, cancel, reopen) executes through Cadence.Products.Folio.Ecrf with kernel assertion mirroring; in-memory /api/v1/folio/queries stubs retired.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -17044,10 +16929,7 @@
       "ADR-2621",
       "ADR-2622"
     ],
-    "amb_refs": [
-      "FOLI-AMB-706",
-      "FOLI-AMB-715"
-    ],
+    "amb_refs": ["FOLI-AMB-706", "FOLI-AMB-715"],
     "gap_summary": "Verified: Controlled post-entry corrections require expected revision and verbatim change reason, increment observation revision, auto-answer open manual queries, and supersede prior signatures/verifications.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -17083,10 +16965,7 @@
       "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
       "ADR-2621"
     ],
-    "amb_refs": [
-      "FOLI-AMB-706",
-      "FOLI-AMB-713"
-    ],
+    "amb_refs": ["FOLI-AMB-706", "FOLI-AMB-713"],
     "gap_summary": "Verified: Form-level SDV via POST /api/v1/execution/forms/{formId}/verifications dispatches kernel VerifyObservation with revision, open-query (409), blinding, and lock (423) enforcement; in-memory /api/v1/folio/sdv stub retired.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -17121,10 +17000,7 @@
       "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
       "ADR-2621"
     ],
-    "amb_refs": [
-      "FOLI-AMB-706",
-      "FOLI-AMB-713"
-    ],
+    "amb_refs": ["FOLI-AMB-706", "FOLI-AMB-713"],
     "gap_summary": "Verified: Form-level medical/data review (SDR) via POST /api/v1/execution/forms/{formId}/reviews dispatches kernel ReviewObservation with revision, open-query (409), blinding, and lock (423) enforcement.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -17162,9 +17038,7 @@
       "ADR-PLATFORM-20261209-folio-ecrf-canonical-edc-surface",
       "ADR-2621"
     ],
-    "amb_refs": [
-      "FOLI-AMB-707"
-    ],
+    "amb_refs": ["FOLI-AMB-707"],
     "gap_summary": "Verified: Hard locks enforce 423 Locked fail-closed across Folio.Ecrf forms/verifications/reviews/edit-checks/signatures and durable Folio eSource attestations via IGxPClinicalWriteLock.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -17203,10 +17077,7 @@
       "ADR-2515",
       "ADR-2621"
     ],
-    "amb_refs": [
-      "FOLI-AMB-713",
-      "FOLI-AMB-715"
-    ],
+    "amb_refs": ["FOLI-AMB-713", "FOLI-AMB-715"],
     "gap_summary": "Verified: Investigator form attestation binds exact observation revisions and content hash with single-use X-Sig-Token on Folio.Ecrf; eSource attestation persists durably to PostgreSQL with RLS, Part 11 signatures, and replay protection.",
     "pr_ref": null,
     "last_verified_sha": "10a666368bb9"
@@ -20265,10 +20136,7 @@
       "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2256",
-      "ADR-2455"
-    ],
+    "adr_refs": ["ADR-2256", "ADR-2455"],
     "amb_refs": [],
     "gap_summary": "Identity intersection and qualified issuer and SMART binding, freshness and one-second revocation, privileged MFA and exact session ceilings require cross-host proof.",
     "pr_ref": null,
@@ -20321,9 +20189,7 @@
       "ADR-2548",
       "ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization"
     ],
-    "amb_refs": [
-      "PLAT-AMB-702"
-    ],
+    "amb_refs": ["PLAT-AMB-702"],
     "gap_summary": "Closed: Pre-pagination authorized search with exact totals/facets, uniform existence masking, multi-resource write authorization guard, and deferred export execution/retrieval reauthorization verified.",
     "pr_ref": null,
     "last_verified_sha": "44808f1a207d"
@@ -20441,11 +20307,7 @@
       "tests/Cadence.UnitTests/Security/SigTokenUseStoreWiringTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2515",
-      "ADR-2640",
-      "ADR-2664"
-    ],
+    "adr_refs": ["ADR-2515", "ADR-2640", "ADR-2664"],
     "amb_refs": [],
     "gap_summary": "Verified: Core fail-closed Kernel Trust DoA and study/site scope forwarding, single Core-owned durable X-Sig-Token store across modules, Assure lock/binder X-Sig-Token attestation with server-derived signer identity, Allocate AES-256-GCM encrypted persistence (RAM store retired), atomic immutable unblinding event + opaque 60s-SLA notification outbox before disclosure, and database role barrier covering all non-Allocate runtime roles including Blueprint, Vigil, and Lens.",
     "pr_ref": null,
@@ -20478,14 +20340,8 @@
       "tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2470",
-      "ADR-2473",
-      "ADR-2476"
-    ],
-    "amb_refs": [
-      "PLAT-AMB-705"
-    ],
+    "adr_refs": ["ADR-2470", "ADR-2473", "ADR-2476"],
+    "amb_refs": ["PLAT-AMB-705"],
     "gap_summary": "Pinned USDM ingestion and scoped FHIR observation intake exist. Qualify independent pinned round trips, historical links and loss diagnostics.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -20517,10 +20373,7 @@
       "tests/Cadence.UnitTests/Kernel/KernelBackgroundJobsTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2428",
-      "ADR-2449"
-    ],
+    "adr_refs": ["ADR-2428", "ADR-2449"],
     "amb_refs": [],
     "gap_summary": "Kernel retry uses exponential backoff, differing from the fixed benchmark timetable. Qualify acknowledgment, replay horizon and ordered gaps.",
     "pr_ref": null,
@@ -20545,17 +20398,11 @@
     "priority_score": 25,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "packages/telemetry/src/CadenceTelemetryExtensions.cs"
-    ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"
-    ],
+    "code_evidence": ["packages/telemetry/src/CadenceTelemetryExtensions.cs"],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "PLAT-AMB-707"
-    ],
+    "amb_refs": ["PLAT-AMB-707"],
     "gap_summary": "W3C propagation and OTLP are wired. Verify sanitization, fail-closed export suppression and scoped retrieval with test markers.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -20588,13 +20435,8 @@
       "packages/ui/tests/useFocusTrap.test.js"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2653",
-      "ADR-2676"
-    ],
-    "amb_refs": [
-      "PLAT-AMB-708"
-    ],
+    "adr_refs": ["ADR-2653", "ADR-2676"],
+    "amb_refs": ["PLAT-AMB-708"],
     "gap_summary": "Shared focus and keyboard primitives exist. Qualify the complete criterion, direction, browser and assistive technology matrix.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -20638,10 +20480,7 @@
       "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2548",
-      "ADR-2640"
-    ],
+    "adr_refs": ["ADR-2548", "ADR-2640"],
     "amb_refs": [],
     "gap_summary": "Qualify ASVS control mapping, revocation timing, service identity denials, public crossing allowlist, indirect treatment protection and production participant credential provisioning. Verified: AllocateSchema_EnforcesDedicatedBlindingRole_RestrictiveRls_AndImmutabilityTriggers_InPostgres verifies the four required ordinary product identity read denials.",
     "pr_ref": null,
@@ -20830,12 +20669,8 @@
     "priority_score": 21,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "packages/telemetry/src/CadenceTelemetryExtensions.cs"
-    ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"
-    ],
+    "code_evidence": ["packages/telemetry/src/CadenceTelemetryExtensions.cs"],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -20866,9 +20701,7 @@
       "packages/telemetry/src/CadenceTelemetryExtensions.cs",
       "packages/tooling_core/src/Services/OpenApiDriftValidatorService.cs"
     ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs"
-    ],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -20904,10 +20737,7 @@
       "tests/Cadence.UnitTests/Kernel/ExpectedScheduleTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2487",
-      "ADR-2507"
-    ],
+    "adr_refs": ["ADR-2487", "ADR-2507"],
     "amb_refs": [],
     "gap_summary": "Site-local calendars exist. Qualify exact instant, offset, zone, DST gap and fold, historic offsets and date precision through audit import and export.",
     "pr_ref": null,
@@ -22099,9 +21929,7 @@
       "apps/web/src/router/availability.js",
       "apps/web/src/router/index.js"
     ],
-    "test_evidence": [
-      "apps/web/tests/router_rbac.test.js"
-    ],
+    "test_evidence": ["apps/web/tests/router_rbac.test.js"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -22228,10 +22056,7 @@
       "ADR-2651",
       "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
     ],
-    "amb_refs": [
-      "WORK-ADR-701",
-      "WORK-AMB-701"
-    ],
+    "amb_refs": ["WORK-ADR-701", "WORK-AMB-701"],
     "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -22513,9 +22338,7 @@
     "adr_refs": [
       "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
     ],
-    "amb_refs": [
-      "WORK-AMB-701"
-    ],
+    "amb_refs": ["WORK-AMB-701"],
     "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -22620,9 +22443,7 @@
       "apps/web/tests/router_rbac.test.js"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2504"
-    ],
+    "adr_refs": ["ADR-2504"],
     "amb_refs": [],
     "gap_summary": "The demo canvas edits field structure. The live editor lacks proof for repeat and type preservation and unchanged state after invalid moves.",
     "pr_ref": null,
@@ -22647,16 +22468,10 @@
     "priority_score": 21,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "apps/web/src/components/canvas/ProtocolImportPanel.vue"
-    ],
-    "test_evidence": [
-      "apps/web/tests/views/StudyCanvasImport.spec.js"
-    ],
+    "code_evidence": ["apps/web/src/components/canvas/ProtocolImportPanel.vue"],
+    "test_evidence": ["apps/web/tests/views/StudyCanvasImport.spec.js"],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2503"
-    ],
+    "adr_refs": ["ADR-2503"],
     "amb_refs": [],
     "gap_summary": "The importer compiles CDISC templates. Version-pinned fragments and missing-reference repair remain unverified.",
     "pr_ref": null,
@@ -22681,12 +22496,8 @@
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "apps/web/src/views/MdrView.vue"
-    ],
-    "test_evidence": [
-      "apps/web/tests/usdm_validation.test.js"
-    ],
+    "code_evidence": ["apps/web/src/views/MdrView.vue"],
+    "test_evidence": ["apps/web/tests/usdm_validation.test.js"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -22747,12 +22558,8 @@
     "priority_score": 23,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "apps/web/src/components/canvas/ProtocolImportPanel.vue"
-    ],
-    "test_evidence": [
-      "apps/web/tests/views/StudyCanvasImport.spec.js"
-    ],
+    "code_evidence": ["apps/web/src/components/canvas/ProtocolImportPanel.vue"],
+    "test_evidence": ["apps/web/tests/views/StudyCanvasImport.spec.js"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -22845,9 +22652,7 @@
       "apps/web/src/composables/useEcrfDrafts.js",
       "apps/web/src/utils/userScopedStorage.js"
     ],
-    "test_evidence": [
-      "apps/web/tests/ecrf_draft_isolation.spec.js"
-    ],
+    "test_evidence": ["apps/web/tests/ecrf_draft_isolation.spec.js"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -23013,16 +22818,10 @@
     "priority_score": 23,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "apps/web/src/components/canvas/ValidationSection.vue"
-    ],
-    "test_evidence": [
-      "apps/web/tests/components/ValidationAndPreview.spec.ts"
-    ],
+    "code_evidence": ["apps/web/src/components/canvas/ValidationSection.vue"],
+    "test_evidence": ["apps/web/tests/components/ValidationAndPreview.spec.ts"],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2624"
-    ],
+    "adr_refs": ["ADR-2624"],
     "amb_refs": [],
     "gap_summary": "Rule preview exists. Exact applied revision, clean teardown and zero clinical writes need a complete check.",
     "pr_ref": null,
@@ -23051,9 +22850,7 @@
       "apps/web/src/api/terminologyClient.ts",
       "apps/web/src/views/MdrView.vue"
     ],
-    "test_evidence": [
-      "apps/web/tests/terminology_client.test.js"
-    ],
+    "test_evidence": ["apps/web/tests/terminology_client.test.js"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -23115,12 +22912,8 @@
     "priority_score": 21,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "apps/web/src/components/canvas/ProtocolImportPanel.vue"
-    ],
-    "test_evidence": [
-      "apps/web/tests/views/StudyCanvasImport.spec.js"
-    ],
+    "code_evidence": ["apps/web/src/components/canvas/ProtocolImportPanel.vue"],
+    "test_evidence": ["apps/web/tests/views/StudyCanvasImport.spec.js"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -24129,9 +23922,7 @@
       "tests/Cadence.UnitTests/Kernel/Knowledge/ConceptRegistryDomainTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2470"
-    ],
+    "adr_refs": ["ADR-2470"],
     "amb_refs": [],
     "gap_summary": "Deprecation retains old revisions. Active-only versus retrospective listing needs scoped comparison.",
     "pr_ref": null,
@@ -24624,9 +24415,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "WORK-AMB-704"
-    ],
+    "amb_refs": ["WORK-AMB-704"],
     "gap_summary": "Verify records, lists, counts, attributes, actions, attachments, exports and deferred operations under denied scopes and blinding.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -24701,9 +24490,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "WORK-AMB-713"
-    ],
+    "amb_refs": ["WORK-AMB-713"],
     "gap_summary": "Automated accessibility and drawer tests exist. Qualify focus, errors, announcements, accessible sign-in, reordering, zoom, reflow and contrast across the full WCAG matrix.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -24731,9 +24518,7 @@
     "test_evidence": [],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "WORK-AMB-714"
-    ],
+    "amb_refs": ["WORK-AMB-714"],
     "gap_summary": "No p50, p95 and p99 evidence for the 30-minute, 1,000-operation workload and independent rendering, terminology and transfer measurements.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -24761,9 +24546,7 @@
     "test_evidence": [],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "WORK-AMB-714"
-    ],
+    "amb_refs": ["WORK-AMB-714"],
     "gap_summary": "No monthly 99.9% Workspace SLI for save, read and release with agreed exclusions and exercised alerts.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -24904,9 +24687,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "WORK-AMB-705"
-    ],
+    "amb_refs": ["WORK-AMB-705"],
     "gap_summary": "Audit history exists. Qualify original and changed values, actor, times, authorization, retained reconstruction, export and one-byte tamper detection.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -24952,9 +24733,7 @@
     "adr_refs": [
       "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
     ],
-    "amb_refs": [
-      "WORK-AMB-705"
-    ],
+    "amb_refs": ["WORK-AMB-705"],
     "gap_summary": "Exact-revision signing exists. Verify named and unique signer, time, meaning, durable linkage and readable export for all applicable records.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -24978,12 +24757,8 @@
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      "packages/telemetry/src/CadenceTelemetryExtensions.cs"
-    ],
-    "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"
-    ],
+    "code_evidence": ["packages/telemetry/src/CadenceTelemetryExtensions.cs"],
+    "test_evidence": ["tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -25024,9 +24799,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "WORK-AMB-713"
-    ],
+    "amb_refs": ["WORK-AMB-713"],
     "gap_summary": "Locales are configured. Verify expansion, font legibility, number and date formats, bidi and spacing overrides.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -25065,9 +24838,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "WORK-AMB-713"
-    ],
+    "amb_refs": ["WORK-AMB-713"],
     "gap_summary": "Date and record times are displayed. Qualify source zone and offset, event and receipt time and partial dates around DST and historical offsets.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -25135,9 +24906,7 @@
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": [
-      "WORK-AMB-706"
-    ],
+    "amb_refs": ["WORK-AMB-706"],
     "gap_summary": "Route restrictions and CSP exist. Qualify admitted origin, exact integrity, rendering and denial of unapproved contributions.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
@@ -25161,9 +24930,7 @@
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [
-      ".github/workflows/ci.yml"
-    ],
+    "code_evidence": [".github/workflows/ci.yml"],
     "test_evidence": [
       "tests/Cadence.UnitTests/Validation/GxPComplianceSuiteTests.cs",
       "tests/architecture/GxpComplianceTests.cs"

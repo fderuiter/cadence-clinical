@@ -448,11 +448,11 @@ public sealed class PerSchemaMerkleAuditPostgresTests(PlatformHostPostgresFixtur
         ClinicalTenantId tenantId = ClinicalTenantId.New();
         using IDisposable tenantScope = factory.Services.GetRequiredService<ITenantScope>().Bind(tenantId.Value);
         DateTimeOffset now = new(2026, 12, 10, 15, 0, 0, TimeSpan.Zero);
-        const string secretArmMarker = "ARM-ACTIVE-SECRET-999";
-        const string secretParticipantMarker = "SUBJ-BLINDED-777";
+        const string blindedArmMarker = "ARM-ACTIVE-BLINDED-999";
+        const string blindedParticipantMarker = "SUBJ-BLINDED-777";
 
         // Populate at least one valid audit entry in every single schema (8 products + core).
-        await AppendEntryAsync<AllocateDbContext>(factory.Services, tenantId, "AllocateRandomizationAllocation", secretParticipantMarker, $"{{\"arm\":\"{secretArmMarker}\"}}", now, Ct);
+        await AppendEntryAsync<AllocateDbContext>(factory.Services, tenantId, "AllocateRandomizationAllocation", blindedParticipantMarker, $"{{\"arm\":\"{blindedArmMarker}\"}}", now, Ct);
         await AppendEntryAsync<AssureDbContext>(factory.Services, tenantId, "AssureCtqFactor", "ctq-1", "{\"ok\":true}", now, Ct);
         await AppendEntryAsync<AtlasDbContext>(factory.Services, tenantId, "AtlasSiteGreenlightRecord", "site-1", "{\"ok\":true}", now, Ct);
         await AppendEntryAsync<BeaconDbContext>(factory.Services, tenantId, "BeaconConsentRecord", "consent-1", "{\"ok\":true}", now, Ct);
@@ -484,7 +484,7 @@ public sealed class PerSchemaMerkleAuditPostgresTests(PlatformHostPostgresFixtur
         (await verifier.VerifyAsync(tenantId, cancellationToken: Ct)).Verified.Should().BeTrue();
 
         // 3. Tamper allocate schema -> Status = "tampered", naming "allocate", with ZERO payload/participant leak.
-        await TamperSchemaAuditRowAsync(conn, "allocate", tenantId, $"{{\"arm\":\"{secretArmMarker}-TAMPERED\"}}", Ct);
+        await TamperSchemaAuditRowAsync(conn, "allocate", tenantId, $"{{\"arm\":\"{blindedArmMarker}-TAMPERED\"}}", Ct);
         GxPDurableAuditVerificationResult allocateTampered = await verifier.VerifyAsync(tenantId, cancellationToken: Ct);
         allocateTampered.Verified.Should().BeFalse();
         allocateTampered.Status.Should().Be(GxPAuditVerificationStatus.Tampered);
@@ -495,8 +495,8 @@ public sealed class PerSchemaMerkleAuditPostgresTests(PlatformHostPostgresFixtur
         allocateSchemaResult.FailureReason.Should().NotBeNullOrWhiteSpace();
 
         string combinedDiagnostics = string.Join(" | ", allocateTampered.Message, allocateTampered.FailureReason, allocateSchemaResult.FailureReason);
-        combinedDiagnostics.Should().NotContain(secretArmMarker);
-        combinedDiagnostics.Should().NotContain(secretParticipantMarker);
+        combinedDiagnostics.Should().NotContain(blindedArmMarker);
+        combinedDiagnostics.Should().NotContain(blindedParticipantMarker);
         combinedDiagnostics.Should().NotContain("AllocateRandomizationAllocation");
     }
 

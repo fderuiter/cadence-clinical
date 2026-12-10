@@ -19,9 +19,10 @@
 
 ## 1. Context & Problem Statement
 
-In `Cadence.Platform.Host`, `AssureModule` previously replaced the host-wide `IGxPMerkleAuditService` singleton with `PostgresGxPMerkleAuditService<AssureDbContext>`, routing all direct product audit calls across 6 products—including `Allocate` restricted emergency unblinding evidence—into `assure.audit_log_entries`. This violated schema-per-product isolation (`PLAT-UNIQUE-001`) and `Allocate` blinding isolation (`PLAT-UNIQUE-002`).
+In `Cadence.Platform.Host`, `AssureModule` previously replaced the host-wide `IGxPMerkleAuditService` singleton with `PostgresGxPMerkleAuditService<AssureDbContext>`, routing all direct product audit calls across 6 products—including `Allocate` restricted emergency unblinding evidence—into `assure.audit_log_entries`. This violated schema-per-product isolation (`PLAT-UNIQUE-001`), `Allocate` blinding isolation (`PLAT-UNIQUE-002`), and 21 CFR Part 11 cryptographic audit chain requirements (`PRD-SYS-001`, `PRD-SYS-003`).
 
 Compounding this:
+
 1. `PostgresGxPMerkleAuditService<TContext>.Append` performed an unlocked read-then-insert with sync-over-async `.GetAwaiter().GetResult()`.
 2. `GxPAuditInterceptor` and `PostgresGxPMerkleAuditService<TContext>` diverged on genesis `PredecessorHash` (`""` vs `"GENESIS"`) and `VersionIndex` semantics, causing deterministic `Status = "tampered"` false positives when both writers persisted to the same schema.
 3. `PlatformDurableAuditVerifier` verified only `kernel.audit_entries` and `assure.audit_log_entries`, omitting 7 of 8 product schemas and Core.
@@ -36,6 +37,7 @@ Compounding this:
 ## 3. Options Considered
 
 ### Option 1: Keep a single host-wide `IGxPMerkleAuditService` writing to `assure.audit_log_entries`
+
 - **Overview:** Retain centralized writes in `assure` and add concurrency locking only.
 - **Pros:**
   - ✅ Minimal DI changes across products.
@@ -43,6 +45,7 @@ Compounding this:
   - ❌ Violates `PLAT-UNIQUE-001` (schema-per-product isolation) and `PLAT-UNIQUE-002` (leaks `Allocate` unblinding evidence into `assure`).
 
 ### Option 2: Per-schema typed `IGxPMerkleAuditService<TContext>`, advisory-locked chain serialization, and self-registering `IGxPProductAuditVerifier` (Selected)
+
 - **Overview:** Bind typed Merkle audit services and verifiers to each `GxPModuleDbContext` inside `AddGxPProductPostgres<TContext>`, add dedicated `CoreAuditDbContext` for `core.audit_log_entries`, serialize writes with transaction-scoped PostgreSQL advisory locks + unique index `UX_audit_log_entries_tenant_entity_predecessor`, unify `PredecessorHash -> BlockHash` verification, and fan out `PlatformDurableAuditVerifier` across all registered verifiers.
 - **Pros:**
   - ✅ Restores strict per-schema isolation and `PLAT-UNIQUE-002` blinding boundaries.

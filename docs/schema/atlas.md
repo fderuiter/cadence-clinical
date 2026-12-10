@@ -39,6 +39,7 @@ Entity: `AtlasEssentialDocumentRecord`
 | Column | Type | Null | Default | Key |
 | --- | --- | --- | --- | --- |
 | `Id` | `uuid` | no |  | PK |
+| `ArtifactName` | `character varying(256)` | no |  |  |
 | `AuditBlockHash` | `character varying(128)` | no |  |  |
 | `ContentType` | `character varying(128)` | no |  |  |
 | `CreatedAt` | `timestamp with time zone` | no |  |  |
@@ -47,9 +48,16 @@ Entity: `AtlasEssentialDocumentRecord`
 | `FiledAtUtc` | `timestamp with time zone` | no |  |  |
 | `ReasonForChange` | `character varying(512)` | no |  |  |
 | `Sha256Digest` | `character varying(128)` | no |  |  |
+| `SignatureManifestation` | `character varying(1024)` | yes |  |  |
+| `SignatureReceiptId` | `character varying(128)` | yes |  |  |
+| `SignedAtUtc` | `timestamp with time zone` | yes |  |  |
+| `Signer` | `character varying(256)` | yes |  |  |
 | `SizeBytes` | `bigint` | no |  |  |
+| `Status` | `character varying(32)` | no | `APPROVED` |  |
 | `StorageKey` | `character varying(256)` | no |  |  |
 | `Title` | `character varying(256)` | no |  |  |
+| `TmfSection` | `character varying(32)` | no | `01.01` |  |
+| `TmfZone` | `integer` | no | `1` |  |
 | `TmfZoneCode` | `character varying(64)` | no |  |  |
 | `VersionIndex` | `bigint` | no |  |  |
 | `site_key` | `uuid` | no |  |  |
@@ -94,6 +102,8 @@ Entity: `AtlasSiteGreenlightRecord`
 | --- | --- | --- | --- | --- |
 | `Id` | `uuid` | no |  | PK |
 | `AuditBlockHash` | `character varying(128)` | no |  |  |
+| `CertifiedAtUtc` | `timestamp with time zone` | yes |  |  |
+| `CertifiedBy` | `character varying(256)` | yes |  |  |
 | `CompletedFacetCount` | `integer` | no |  |  |
 | `ContractExecuted` | `boolean` | no |  |  |
 | `CountryCode` | `character varying(16)` | no |  |  |
@@ -101,11 +111,17 @@ Entity: `AtlasSiteGreenlightRecord`
 | `CreatedBy` | `character varying(256)` | no |  |  |
 | `EssentialDocumentsFiled` | `boolean` | no |  |  |
 | `EvaluatedAtUtc` | `timestamp with time zone` | no |  |  |
+| `GreenlightToken` | `character varying(2048)` | yes |  |  |
 | `IsGreenlit` | `boolean` | no |  |  |
+| `IsOverridden` | `boolean` | no | `False` |  |
+| `OverrideJustification` | `character varying(1000)` | yes |  |  |
 | `ReasonForChange` | `character varying(512)` | no |  |  |
 | `RegulatoryApproved` | `boolean` | no |  |  |
+| `SignatureReceiptId` | `character varying(128)` | yes |  |  |
+| `SiteCode` | `character varying(255)` | yes |  |  |
 | `StaffDelegated` | `boolean` | no |  |  |
 | `Status` | `character varying(32)` | no |  |  |
+| `StudyCode` | `character varying(255)` | yes |  |  |
 | `SupplyReady` | `boolean` | no |  |  |
 | `TrainingComplete` | `boolean` | no |  |  |
 | `VersionIndex` | `bigint` | no |  |  |
@@ -115,6 +131,7 @@ Entity: `AtlasSiteGreenlightRecord`
 
 Indexes:
 
+- `IX_atlas_site_greenlight_records_tenant_id_StudyCode_SiteCode`: (`tenant_id`, `StudyCode`, `SiteCode`)
 - `IX_atlas_site_greenlight_records_tenant_id_study_key_site_key`: unique (`tenant_id`, `study_key`, `site_key`)
 
 ## atlas.audit_log_entries
@@ -139,6 +156,21 @@ Entity: `AuditLogEntry`
 Indexes:
 
 - `IX_audit_log_entries_tenant_id`: (`tenant_id`)
+- `UX_audit_log_entries_tenant_entity_predecessor`: unique (`tenant_id`, `EntityName`, `PredecessorHash`)
+
+## atlas.consumed_signature_tokens
+
+Entity: `ConsumedSignatureToken`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `TokenId` | `character varying(128)` | no |  | PK |
+| `ConsumedAt` | `timestamp with time zone` | no |  |  |
+| `RetainUntil` | `timestamp with time zone` | no |  |  |
+
+Indexes:
+
+- `IX_consumed_signature_tokens_RetainUntil`: (`RetainUntil`)
 
 ## atlas.site_activation_periods
 
