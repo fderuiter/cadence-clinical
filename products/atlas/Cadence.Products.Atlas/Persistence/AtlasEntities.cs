@@ -158,6 +158,14 @@ public sealed class AtlasEssentialDocumentRecord : IGxPAuditable
 
     public string TmfZoneCode { get; init; } = string.Empty;
 
+    public int TmfZone { get; init; }
+
+    public string TmfSection { get; init; } = string.Empty;
+
+    public string ArtifactName { get; init; } = string.Empty;
+
+    public string Status { get; set; } = "APPROVED";
+
     public string Title { get; init; } = string.Empty;
 
     public string FileName { get; init; } = string.Empty;
@@ -171,6 +179,14 @@ public sealed class AtlasEssentialDocumentRecord : IGxPAuditable
     public string StorageKey { get; init; } = string.Empty;
 
     public string AuditBlockHash { get; init; } = string.Empty;
+
+    public string? Signer { get; set; }
+
+    public DateTimeOffset? SignedAtUtc { get; set; }
+
+    public string? SignatureReceiptId { get; set; }
+
+    public string? SignatureManifestation { get; set; }
 
     public DateTimeOffset FiledAtUtc { get; init; }
 

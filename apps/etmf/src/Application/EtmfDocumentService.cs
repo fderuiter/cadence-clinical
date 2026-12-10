@@ -55,6 +55,19 @@ public interface IEtmfDocumentService
         IngestDocumentRequest request,
         HttpContext httpContext,
         CancellationToken ct);
+
+    Task<IResult> GetCompletenessAsync(
+        string? studyId,
+        string? milestone,
+        string? siteId,
+        HttpContext httpContext,
+        CancellationToken ct);
+
+    Task<IResult> SignDocumentAsync(
+        string documentId,
+        SignDocumentRequest request,
+        HttpContext httpContext,
+        CancellationToken ct);
 }
 
 public sealed partial class EtmfDocumentService(

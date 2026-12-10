@@ -175,3 +175,30 @@ public record TmfDocumentDetailDto(
     string? RedactionSourceId,
     string? IdempotencyKey
 );
+
+public record SignDocumentRequest(
+    [property: JsonPropertyName("signing_reason")] string SigningReason
+);
+
+public record EtmfArtifactCompletenessDetailDto(
+    [property: JsonPropertyName("artifact_type")] string ArtifactType,
+    [property: JsonPropertyName("artifact_code")] string? ArtifactCode,
+    [property: JsonPropertyName("scope")] string Scope,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("document_id")] string? DocumentId,
+    [property: JsonPropertyName("version_index")] long? VersionIndex
+);
+
+public record EtmfCompletenessResponse(
+    [property: JsonPropertyName("study_code")] string StudyCode,
+    [property: JsonPropertyName("site_code")] string? SiteCode,
+    [property: JsonPropertyName("milestone")] string Milestone,
+    [property: JsonPropertyName("is_complete")] bool IsComplete,
+    [property: JsonPropertyName("scope")] string Scope,
+    [property: JsonPropertyName("expected_count")] int ExpectedCount,
+    [property: JsonPropertyName("present_count")] int PresentCount,
+    [property: JsonPropertyName("completeness_percentage")] double CompletenessPercentage,
+    [property: JsonPropertyName("present_artifacts")] IReadOnlyList<string> PresentArtifacts,
+    [property: JsonPropertyName("missing_artifacts")] IReadOnlyList<string> MissingArtifacts,
+    [property: JsonPropertyName("per_artifact_detail")] IReadOnlyList<EtmfArtifactCompletenessDetailDto> PerArtifactDetail
+);

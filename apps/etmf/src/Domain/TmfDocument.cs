@@ -433,6 +433,23 @@ public sealed partial class TmfDocument : AggregateRoot<string>
         return transition;
     }
 
+    public void RecordElectronicSignature(string signer, DateTimeOffset signedAt, string manifestation)
+    {
+        if (string.IsNullOrWhiteSpace(signer))
+        {
+            throw new ArgumentException("Signer identity is required for 21 CFR Part 11 electronic signature.", nameof(signer));
+        }
+
+        if (string.IsNullOrWhiteSpace(manifestation))
+        {
+            throw new ArgumentException("Signature manifestation is required for 21 CFR Part 11 electronic signature.", nameof(manifestation));
+        }
+
+        Signer = signer.Trim();
+        SigningTimestamp = signedAt;
+        SignatureManifestation = manifestation.Trim();
+    }
+
     public void OverrideTaxonomy(int zone, string section, string artifactType, string artifactCode)
     {
         var upperCurrent = (string.IsNullOrWhiteSpace(Status) ? TmfDocumentLifecycleState.Draft : Status).ToUpperInvariant();

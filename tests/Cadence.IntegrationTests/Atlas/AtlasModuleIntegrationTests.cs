@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Testing;
@@ -62,6 +63,13 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
                 services.AddDbContext<AtlasDbContext>(options =>
                 {
                     options.UseInMemoryDatabase(_dbName);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
+                services.RemoveAll<DbContextOptions<AssureDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
+                services.AddDbContext<AssureDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase($"{_dbName}-assure");
                     options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
             });

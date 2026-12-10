@@ -313,6 +313,11 @@ internal sealed class DefaultGxPAuthorityEvaluator(
             return true;
         }
 
+        if (IsAuthorizedEtmfWebhookService(caller, capability))
+        {
+            return true;
+        }
+
         if (_trustReader is null)
         {
             return false;
@@ -332,6 +337,12 @@ internal sealed class DefaultGxPAuthorityEvaluator(
 
         return grants.Any(grant => MatchesGrant(grant, capability, scopeKey, restrictedHumanOnly));
     }
+
+    private static bool IsAuthorizedEtmfWebhookService(GxPCallerContext caller, string capability) =>
+        !caller.IsParticipant
+        && string.Equals(capability.Trim(), "atlas.webhooks.etmf", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(caller.ActorId.Trim(), "svc:etmf", StringComparison.OrdinalIgnoreCase)
+        && caller.Roles.Contains("etmf_service");
 
     private static bool IsServiceIdentity(GxPCallerContext caller)
     {

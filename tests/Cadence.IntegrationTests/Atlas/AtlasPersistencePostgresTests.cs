@@ -121,6 +121,22 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
             IAtlasMonitoringService monitoring = writeScope.ServiceProvider.GetRequiredService<IAtlasMonitoringService>();
             IAtlasSiteStartupService startup = writeScope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
 
+            // Reject invalid DIA TMF code before persistence.
+            Func<Task> invalidCodeAct = () => documents.FileDocumentAsync(
+                piCallerA,
+                new EssentialDocumentFilingRequest(
+                    tenantA,
+                    studyId,
+                    siteId,
+                    "99.99.99",
+                    "Invalid DIA TMF Code",
+                    "invalid.pdf",
+                    "application/pdf",
+                    Encoding.UTF8.GetBytes("%PDF-1.7 invalid"),
+                    "Verify DIA TMF code rejection"),
+                Ct);
+            await invalidCodeAct.Should().ThrowAsync<ArgumentException>();
+
             EssentialDocumentDescriptor doc = await documents.FileDocumentAsync(
                 piCallerA,
                 new EssentialDocumentFilingRequest(
@@ -132,9 +148,17 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
                     "fda-1572-pg.pdf",
                     "application/pdf",
                     Encoding.UTF8.GetBytes("%PDF-1.7 Postgres FDA 1572"),
-                    "Persist FDA 1572 in Postgres"),
+                    "Persist FDA 1572 in Postgres",
+                    Status: "APPROVED",
+                    Signer: "Dr. Postgres PI",
+                    SignedAtUtc: new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero),
+                    SignatureReceiptId: "sig-doc-pg-001",
+                    SignatureManifestation: "Signed by Dr. Postgres PI for Postgres RLS test"),
                 Ct);
             filedDocumentId = doc.DocumentId;
+            doc.TmfZone.Should().Be(5);
+            doc.TmfSection.Should().Be("05.02");
+            doc.ArtifactName.Should().Be("FDA Form 1572");
 
             DoaPropagationReceipt doa = await delegation.GrantDelegationAsync(
                 piCallerA,
@@ -194,6 +218,25 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
         {
             IAtlasSiteStartupService startup = readScope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
             IAtlasMonitoringService monitoring = readScope.ServiceProvider.GetRequiredService<IAtlasMonitoringService>();
+            IAtlasDocumentService documents = readScope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
+
+            AtlasFilingCompletenessReport completeness = await documents.EvaluateCompletenessAsync(
+                tenantA, studyId, siteId, ["05.02.01", "05.02.02"], null, Ct);
+            completeness.IsComplete.Should().BeFalse();
+            completeness.PresentCount.Should().Be(1);
+            completeness.PresentArtifacts.Should().Equal("FDA Form 1572");
+            completeness.MissingArtifacts.Should().Equal("Financial Disclosure");
+
+            EssentialDocumentSignatureEvidence? sigEvidence = await documents.GetVersionSignatureEvidenceAsync(
+                tenantA, filedDocumentId, Ct);
+            sigEvidence.Should().NotBeNull();
+            sigEvidence!.IsSigned.Should().BeTrue();
+            sigEvidence.Signer.Should().Be("Dr. Postgres PI");
+            sigEvidence.SignatureReceiptId.Should().Be("sig-doc-pg-001");
+
+            EssentialDocumentSignatureEvidence? crossTenantEvidence = await documents.GetVersionSignatureEvidenceAsync(
+                tenantB, filedDocumentId, Ct);
+            crossTenantEvidence.Should().BeNull();
 
             SiteGreenlightStatus? reloadedGreenlight = await startup.GetGreenlightStatusAsync(tenantA, studyId, siteId, Ct);
             reloadedGreenlight.Should().NotBeNull();
