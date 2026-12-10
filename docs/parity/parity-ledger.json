@@ -3533,14 +3533,18 @@
       "products/assure/Cadence.Products.Assure.Contracts/AssureDispositionContracts.cs",
       "products/assure/Cadence.Products.Assure/Persistence/AssureKriAndDispositionEntities.cs",
       "products/assure/Cadence.Products.Assure/Disposition/AssureReleaseDispositionService.cs",
-      "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs"
+      "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs",
+      "apps/web/src/composables/useAssureQualityQueries.ts",
+      "apps/web/src/components/quality/AssureLiveQualityWorkbench.vue",
+      "apps/web/src/views/QualityCockpitView.vue"
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
       "tests/Cadence.UnitTests/Assure/KernelLockClientTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs"
+      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
+      "apps/web/tests/assure_quality_cockpit_live.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -21750,6 +21754,7 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "apps/web/src/canvas/paletteExecution.ts",
       "apps/web/src/components/AppShell.vue",
       "apps/web/src/components/shell/AppShellHeader.vue",
       "apps/web/src/router/availability.js",
@@ -21762,7 +21767,8 @@
       "apps/web/tests/clinical_context_bar_route_scope.spec.ts",
       "apps/web/tests/destination_registry_work_feat_701.spec.ts",
       "apps/web/tests/router_rbac.test.js",
-      "apps/web/tests/stores/workspaceScopeSync.spec.ts"
+      "apps/web/tests/stores/workspaceScopeSync.spec.ts",
+      "apps/web/tests/workspace_shell_unified_routing.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [],

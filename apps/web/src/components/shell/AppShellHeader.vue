@@ -270,7 +270,8 @@ import { useHeaderMenuCoordination } from "../../composables/useHeaderMenuCoordi
 import {
   buildProductSwitcherItems,
   resolveProductFromRoute,
-} from "../../router/productShell";
+  workspaceDestinationRegistry,
+} from "../../router/destinationRegistry";
 import { useAuthStore } from "../../stores/auth";
 import { isDemoBuild } from "../../utils/demoMode.js";
 import { hasShellBlockingModalOverlay } from "./appShellScope.js";
@@ -316,6 +317,7 @@ const visibleNavItems = computed(() =>
       participantRef: props.workspaceScope.participantRef,
     },
     activeProduct: activeProduct.value,
+    registry: workspaceDestinationRegistry,
   })
 );
 

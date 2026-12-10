@@ -18,7 +18,24 @@ import {
   getActiveStickyChromeHeightPx,
 } from "../utils/stickyChromeOffset";
 import { AVAILABLE_SCREENS, isScreenAvailable } from "./availability";
-import { resolveProductFromRoute } from "./productShell";
+import {
+  AUDIT_ROLES,
+  CEC_ADJUDICATION_ROLES,
+  CLINICAL_OPERATIONS_ROLES,
+  CTMS_ROUTE_ROLES,
+  DATA_GOVERNANCE_ROLES,
+  DESIGNER_ADMIN_ROLES,
+  DEVICE_INVESTIGATION_ROLES,
+  ECRF_ROUTE_ROLES,
+  ETMF_ROUTE_ROLES,
+  EXPORT_ROUTE_ROLES,
+  OBSERVATION_ROUTE_ROLES,
+  QUALITY_ROLES,
+  SSU_ROUTE_ROLES,
+  STUDY_CLOSEOUT_READ_ROLES,
+  resolveProductFromRoute,
+  workspaceDestinationRegistry,
+} from "./destinationRegistry";
 
 /**
  * Seeding Gap Documentation Resolved:
@@ -72,68 +89,6 @@ function primaryFallbackScreens() {
     : new Set(["study", "ctms", "ssu"]);
 }
 
-const DESIGNER_ADMIN_ROLES = [
-  "sponsor_designer",
-  "data_manager",
-  "sponsor_admin",
-];
-const AUDIT_ROLES = ["auditor", "tmf_auditor", "sponsor_admin"];
-const ECRF_ROUTE_ROLES = [
-  "site_investigator",
-  "crc",
-  "data_manager",
-  "sponsor_admin",
-  "cra",
-  "monitor",
-];
-const OBSERVATION_ROUTE_ROLES = [
-  ...ECRF_ROUTE_ROLES,
-  "sponsor_mm",
-  "medical_monitor",
-  "safety_reviewer",
-  "safety_officer",
-  "auditor",
-  "tmf_auditor",
-];
-const CTMS_ROUTE_ROLES = [
-  "cra",
-  "monitor",
-  "data_manager",
-  "sponsor_admin",
-  "unblinded_statistician",
-  "pharmacist",
-  "trial_coordinator",
-];
-const SSU_ROUTE_ROLES = [
-  ...CTMS_ROUTE_ROLES,
-  "site_investigator",
-  "crc",
-];
-const EXPORT_ROUTE_ROLES = [
-  "data_manager",
-  "sponsor_designer",
-  "sponsor_admin",
-  "super_admin",
-  "auditor",
-  "tmf_auditor",
-];
-const QUALITY_ROLES = [
-  ...EXPORT_ROUTE_ROLES,
-  "cra",
-  "monitor",
-  "site_investigator",
-  "crc",
-];
-const ETMF_ROUTE_ROLES = [
-  "cra",
-  "monitor",
-  "data_manager",
-  "site_investigator",
-  "crc",
-  "auditor",
-  "tmf_auditor",
-  "sponsor_admin",
-];
 const EMPTY_REDIRECT_VIEW = { render: () => null };
 
 function legacyRedirectRoute(
@@ -194,61 +149,20 @@ function redirectToCanvasSection(stage, section) {
   };
 }
 
-const CEC_ADJUDICATION_ROLES = [
-  "site_investigator",
-  "crc",
-  "data_manager",
-  "sponsor_admin",
-  "cra",
-  "monitor",
-  "sponsor_designer",
-  "auditor",
-  "tmf_auditor",
-];
-
-const CLINICAL_OPERATIONS_ROLES = [
-  "sponsor_designer",
-  "data_manager",
-  "sponsor_admin",
-  "super_admin",
-  "cra",
-  "monitor",
-  "site_investigator",
-  "crc",
-];
-
-const DEVICE_INVESTIGATION_ROLES = [
-  "site_investigator",
-  "crc",
-  "data_manager",
-  "sponsor_admin",
-  "cra",
-  "monitor",
-  "sponsor_designer",
-  "auditor",
-];
-
-const DATA_GOVERNANCE_ROLES = [
-  "data_manager",
-  "sponsor_designer",
-  "sponsor_admin",
-  "super_admin",
-];
-
-const STUDY_CLOSEOUT_READ_ROLES = [
-  ...CLINICAL_OPERATIONS_ROLES,
-  "principal_investigator",
-  "trial_coordinator",
-  "safety_reviewer",
-  "safety_officer",
-  "sponsor_mm",
-  "medical_monitor",
-  "unblinded_statistician",
-  "sponsor_statistician",
-  "pharmacist",
-  "auditor",
-  "tmf_auditor",
-];
+function resolveProductRootRedirect(product, fallbackPath) {
+  return (to) => {
+    const authStore = useAuthStore();
+    const roles = authStore.normalizedRoles || [];
+    const landing = workspaceDestinationRegistry.resolveProductLanding(
+      product,
+      roles
+    );
+    return {
+      path: landing ? landing.path : fallbackPath,
+      query: { ...to.query },
+    };
+  };
+}
 
 const routes = [
   {
@@ -379,7 +293,7 @@ const routes = [
   {
     path: "/folio",
     name: "folio-root",
-    redirect: (to) => ({ path: "/folio/ecrf", query: { ...to.query } }),
+    redirect: resolveProductRootRedirect("folio", "/folio/ecrf"),
     meta: { requiresAuth: true, product: "folio" },
   },
   {
@@ -438,7 +352,7 @@ const routes = [
   {
     path: "/atlas",
     name: "atlas-root",
-    redirect: (to) => ({ path: "/atlas/ctms", query: { ...to.query } }),
+    redirect: resolveProductRootRedirect("atlas", "/atlas/ctms"),
     meta: { requiresAuth: true, product: "atlas" },
   },
   {
@@ -528,7 +442,7 @@ const routes = [
   {
     path: "/assure",
     name: "assure-root",
-    redirect: (to) => ({ path: "/assure/quality", query: { ...to.query } }),
+    redirect: resolveProductRootRedirect("assure", "/assure/quality"),
     meta: { requiresAuth: true, product: "assure" },
   },
   {
@@ -714,13 +628,7 @@ const routes = [
       requiresRole: CTMS_ROUTE_ROLES,
     },
   },
-  legacyRedirectRoute(
-    "/ssu",
-    "ssu",
-    "/atlas/ssu",
-    "atlas",
-    SSU_ROUTE_ROLES
-  ),
+  legacyRedirectRoute("/ssu", "ssu", "/atlas/ssu", "atlas", SSU_ROUTE_ROLES),
   legacyRedirectRoute(
     "/audit",
     "audit",
@@ -987,23 +895,83 @@ router.beforeEach(async (to) => {
       return { name: "trial-onboarding" };
     }
 
-    // Role-based authorization guard
-    const requiredRoles = getRouteRequiredRoles(to);
-    if (requiredRoles.length > 0) {
-      const hasRole = hasRequiredRole(authStore.normalizedRoles, requiredRoles);
-      if (!hasRole) {
+    const scope = resolveActiveWorkspaceScope(
+      to,
+      getActivePinia()?.state.value?.studyCanvas
+    );
+    const activeContext = {
+      tenantId: authStore.identity?.tenantId || "default",
+      department: resolveProductFromRoute(to),
+      siteId: scope.siteId || "*",
+      studyCode: scope.studyCode || "",
+      subjectCode: scope.subjectCode || "",
+      roles: authStore.normalizedRoles || [],
+    };
+    workspaceDestinationRegistry.setActiveContext(activeContext);
+
+    const routeName = typeof to.name === "string" ? to.name : "";
+    if (
+      routeName &&
+      workspaceDestinationRegistry.hasDestinationKey(routeName)
+    ) {
+      const resolution = workspaceDestinationRegistry.resolve(
+        routeName,
+        activeContext
+      );
+      if (resolution.status === "denied") {
         console.warn(
-          `User does not have required roles: ${requiredRoles.join(", ")}`
+          `User does not have required roles for destination: ${routeName}`
         );
         return { path: "/forbidden" };
+      }
+      if (resolution.status === "unavailable") {
+        return {
+          name: "unavailable",
+          query: {
+            screen: routeName,
+            recovery: resolution.recoveryPath,
+          },
+        };
+      }
+      if (workspaceDestinationRegistry.isScopeRevoked(activeContext)) {
+        return {
+          path: workspaceDestinationRegistry.findAuthorizedRecoveryPath(
+            activeContext.roles
+          ),
+        };
+      }
+    } else {
+      // Fallback role-based authorization guard for non-registry routes (e.g. Tier 3 preview routes)
+      const requiredRoles = getRouteRequiredRoles(to);
+      if (requiredRoles.length > 0) {
+        const hasRole = hasRequiredRole(
+          authStore.normalizedRoles,
+          requiredRoles
+        );
+        if (!hasRole) {
+          console.warn(
+            `User does not have required roles: ${requiredRoles.join(", ")}`
+          );
+          return { path: "/forbidden" };
+        }
       }
     }
   }
 
   if (to.matched.length === 0) {
+    const unknownResolution = workspaceDestinationRegistry.resolve("unknown", {
+      tenantId: authStore.identity?.tenantId || "default",
+      department: "*",
+      siteId: "*",
+      roles: authStore.normalizedRoles || [],
+    });
+    const recoveryPath =
+      unknownResolution.status === "unavailable"
+        ? unknownResolution.recoveryPath
+        : "/overview";
     return {
       name: "unavailable",
-      query: { screen: "unknown" },
+      query: { screen: "unknown", recovery: recoveryPath },
     };
   }
 
@@ -1031,7 +999,7 @@ router.beforeEach(async (to) => {
   }
 
   const requiresI18n = to.matched.some((record) => record.meta?.requiresI18n);
-  if (isDemoBuild() && requiresI18n) {
+  if (requiresI18n) {
     const requestedLocale =
       typeof to.query?.lang === "string" ? to.query.lang.trim() : undefined;
     const { ensureI18nInstalled } = await import("../i18n/index.js");
