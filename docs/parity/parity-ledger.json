@@ -13859,33 +13859,37 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs"
+      "packages/cli/src/Commands/GxPRecoveryCommands.cs",
+      "packages/cli/src/Services/Recovery/CliBackupCaptureService.cs",
+      "packages/cli/src/Services/Recovery/CliRecoverySecurity.cs",
+      "packages/cli/src/Services/Recovery/GxPRecoveryCommandRunner.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Recovery/RecoveryContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelBackupCaptureService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/RecoveryManifestSigner.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/RecoveryScopeAuthorizer.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelLockAndExportHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Recovery/KernelRecoveryControlPlaneTests.cs",
+      "tests/Cadence.UnitTests/Packages/CliRecoveryCommandsTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "No consistent backup package covering authoritative data, audit and integrity was located.",
+    "gap_summary": "Closed: KernelBackupCaptureService and Native AOT cadence gxp recovery capture authorize caller scope fail-closed, export a single PostgreSQL 18 REPEATABLE READ consistent snapshot covering clinical tables, audit_entries, audit_chain_heads, audit_chain_seals, and idempotency_records, emit SHA-256 + HMAC-signed manifests, and flag incomplete packages IneligibleForActivation.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "3749faeec064"
   },
   {
     "id": "CORE-FEAT-754",
@@ -13897,33 +13901,37 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
+      "packages/cli/src/Commands/GxPRecoveryCommands.cs",
+      "packages/cli/src/Services/Recovery/CliKernelAuditVerifier.cs",
+      "packages/cli/src/Services/Recovery/CliRecoveryReconcilerService.cs",
+      "packages/cli/src/Services/Recovery/GxPRecoveryCommandRunner.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Recovery/RecoveryContracts.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryReconciler.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/RecoveryManifestSigner.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelLockAndExportHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Recovery/KernelRecoveryControlPlaneTests.cs",
+      "tests/Cadence.UnitTests/Packages/CliRecoveryCommandsTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "No isolated restore reconciliation against every acknowledged revision and audit transition was located.",
+    "gap_summary": "Closed: KernelRecoveryReconciler and cadence gxp recovery reconcile restore into an isolated PostgreSQL 18 candidate database, verify manifest/artifact SHA-256 digests, run KernelAuditChainVerifier across in-scope tenants, cross-check every acknowledged idempotency receipt and clinical revision against audit_entries and audit_chain_seals, emit signed ReconciliationCertificate or block activation on any gap.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "3749faeec064"
   },
   {
     "id": "CORE-FEAT-755",
@@ -13935,32 +13943,39 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "apps/kernel-api/src/KernelDatabaseHealthCheck.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
+      "packages/cli/src/Commands/GxPRecoveryCommands.cs",
+      "packages/cli/src/Services/Recovery/CliRecoveryActivationService.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Recovery/RecoveryContracts.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryActivationService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelWriteAuthorityGuard.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/RecoveryEpochSql.cs",
+      "platform/host/Cadence.Platform.Host/KernelRecoveryEpochHealthCheck.cs",
       "platform/host/Cadence.Platform.Host/Program.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Recovery/KernelRecoveryControlPlaneTests.cs",
+      "tests/Cadence.UnitTests/Packages/CliRecoveryCommandsTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "No recovery promotion gate that fences old write authority and verifies the candidate was located.",
+    "gap_summary": "Closed: KernelRecoveryActivationService and cadence gxp recovery activate require a signed ReconciliationCertificate and recovery.activate authority, atomically advance monotonic kernel.recovery_epochs, gate KernelDatabaseHealthCheck and KernelRecoveryEpochHealthCheck readiness, and enforce KernelWriteAuthorityGuard + DB trigger fencing rejecting stale writers with WriteAuthorityFenced (409) and zero persisted mutations.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "3749faeec064"
   },
   {
     "id": "CORE-FEAT-756",
@@ -15162,32 +15177,35 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "apps/kernel-api/src/KernelDatabaseHealthCheck.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
-      "platform/host/Cadence.Platform.Host/Program.cs"
+      ".github/workflows/annex11-recovery-rehearsal.yml",
+      ".github/workflows/production-pipeline.yml",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelBackupCaptureService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryActivationService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryReconciler.cs",
+      "scripts/run-annex11-recovery-rehearsal.sh"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Recovery/KernelRecoveryControlPlaneTests.cs",
+      "tests/Cadence.UnitTests/Packages/CliRecoveryCommandsTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "No Annex 11 exercise evidence joins the declared fault, sub-hour recovery, cadence and reconciliation.",
+    "gap_summary": "Closed: Pre-release production-pipeline.yml (gating publish-container-images) and quarterly scheduled annex11-recovery-rehearsal.yml execute shared scripts/run-annex11-recovery-rehearsal.sh against pinned PostgreSQL 18, enforcing RTO < 60 minutes, zero-RPO reconciliation, epoch fencing, and SHA-256 + SLSA-attested tmp_etmf evidence.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "3749faeec064"
   },
   {
     "id": "CORE-NFR-706",
@@ -20507,23 +20525,33 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 2,
     "assertions_total": 2,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 25,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelBackupCaptureService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryActivationService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryReconciler.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelWriteAuthorityGuard.cs",
+      "scripts/run-annex11-recovery-rehearsal.sh"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "No design-basis zero-RPO qualification for every acknowledged commit and audit transition was located.",
+    "gap_summary": "Closed: KernelRecoveryZeroRpoPostgresTests exercises KernelCommandTransaction FaultInjector mid-commit aborts, post-commit crash + isolated PostgreSQL 18 candidate restore reconciliation, and post-activation stale-writer fencing, proving RPO = 0 across all acknowledged clinical commits and audit transitions.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "3749faeec064"
   },
   {
     "id": "PLAT-NFR-704",
@@ -20535,23 +20563,30 @@
     "csa_risk": "High",
     "surface": "ops",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 25,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      ".github/workflows/annex11-recovery-rehearsal.yml",
+      ".github/workflows/production-pipeline.yml",
+      "scripts/run-annex11-recovery-rehearsal.sh"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "No timed restore, pre-release rehearsal or applicable quarterly evidence was located.",
+    "gap_summary": "Closed: production-pipeline.yml runs the timed Annex 11 restore rehearsal prior to publish-container-images and annex11-recovery-rehearsal.yml runs on a quarterly cron (0 3 1 1,4,7,10 *) plus workflow_dispatch against pinned PostgreSQL 18, failing if elapsed RTO >= 60 minutes (3600s) and archiving SHA-256 + SLSA-attested tmp_etmf evidence.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "3749faeec064"
   },
   {
     "id": "PLAT-NFR-705",
