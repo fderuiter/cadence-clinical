@@ -78,15 +78,33 @@ export interface UseUnsavedNavigationGuardOptions {
 function attachRouteHooks(params: {
   activeRouter: Router | null;
   shouldBlock: (to: RouteLocationNormalized) => boolean;
-  shouldPromptOnLeave?: (to: RouteLocationNormalized, from: RouteLocationNormalized) => boolean;
-  shouldPromptOnUpdate?: (to: RouteLocationNormalized, from: RouteLocationNormalized) => boolean;
-  confirmNavigation: (to?: RouteLocationNormalized, from?: RouteLocationNormalized) => Promise<boolean>;
+  shouldPromptOnLeave?: (
+    to: RouteLocationNormalized,
+    from: RouteLocationNormalized
+  ) => boolean;
+  shouldPromptOnUpdate?: (
+    to: RouteLocationNormalized,
+    from: RouteLocationNormalized
+  ) => boolean;
+  confirmNavigation: (
+    to?: RouteLocationNormalized,
+    from?: RouteLocationNormalized
+  ) => Promise<boolean>;
 }) {
-  const { activeRouter, shouldBlock, shouldPromptOnLeave, shouldPromptOnUpdate, confirmNavigation } = params;
+  const {
+    activeRouter,
+    shouldBlock,
+    shouldPromptOnLeave,
+    shouldPromptOnUpdate,
+    confirmNavigation,
+  } = params;
   const evaluate = (
     to: RouteLocationNormalized,
     from: RouteLocationNormalized,
-    predicate?: (to: RouteLocationNormalized, from: RouteLocationNormalized) => boolean
+    predicate?: (
+      to: RouteLocationNormalized,
+      from: RouteLocationNormalized
+    ) => boolean
   ) => {
     if (!shouldBlock(to)) return;
     if (predicate && !predicate(to, from)) return;
@@ -96,16 +114,27 @@ function attachRouteHooks(params: {
   if (activeRouter && typeof activeRouter.beforeEach === "function") {
     const removeBeforeEach = activeRouter.beforeEach((to, from) => {
       const sameRoute = Boolean(to.name && to.name === from.name);
-      return evaluate(to, from, sameRoute ? shouldPromptOnUpdate : shouldPromptOnLeave);
+      return evaluate(
+        to,
+        from,
+        sameRoute ? shouldPromptOnUpdate : shouldPromptOnLeave
+      );
     });
     onUnmounted(removeBeforeEach);
     return;
   }
   if (typeof VueRouter.onBeforeRouteLeave === "function") {
-    VueRouter.onBeforeRouteLeave((to, from) => evaluate(to, from, shouldPromptOnLeave));
+    VueRouter.onBeforeRouteLeave((to, from) =>
+      evaluate(to, from, shouldPromptOnLeave)
+    );
   }
-  if ("onBeforeRouteUpdate" in VueRouter && typeof VueRouter.onBeforeRouteUpdate === "function") {
-    VueRouter.onBeforeRouteUpdate((to, from) => evaluate(to, from, shouldPromptOnUpdate));
+  if (
+    "onBeforeRouteUpdate" in VueRouter &&
+    typeof VueRouter.onBeforeRouteUpdate === "function"
+  ) {
+    VueRouter.onBeforeRouteUpdate((to, from) =>
+      evaluate(to, from, shouldPromptOnUpdate)
+    );
   }
 }
 

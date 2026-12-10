@@ -20,6 +20,7 @@
 ## 1. Context & Problem Statement
 
 `CORE-FEAT-729`, `PLAT-FEAT-702`, and `PLAT-AMB-702` (supporting clinical tenant isolation and audited access control under `PRD-SYS-001`) require explicit architectural decisions on:
+
 1. Whether sponsor/partner tenant linkage confers implicit operational authority across tenants.
 2. Whether queued or deferred workloads (such as asynchronous clinical exports) may continue executing or disclosing prepared artifacts after the requesting principal's grant has been revoked.
 

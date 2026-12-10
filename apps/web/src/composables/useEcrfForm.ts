@@ -173,9 +173,9 @@ function newKey(): string {
 }
 
 function resolveSiteTimezone(form?: EcrfForm | null): string {
-  const formTz = (
-    form as (EcrfForm & { site_timezone?: string; timezone?: string }) | null
-  )?.site_timezone ??
+  const formTz =
+    (form as (EcrfForm & { site_timezone?: string; timezone?: string }) | null)
+      ?.site_timezone ??
     (form as (EcrfForm & { site_timezone?: string; timezone?: string }) | null)
       ?.timezone;
   if (typeof formTz === "string" && formTz.trim().length > 0) {
@@ -929,8 +929,8 @@ export function useEcrfForm(
     hasDrafts: () =>
       Boolean(
         form.value &&
-          !inputLocked.value &&
-          (dirty.value || outcome.value?.kind === "uncertain")
+        !inputLocked.value &&
+        (dirty.value || outcome.value?.kind === "uncertain")
       ),
   });
 
@@ -1463,7 +1463,10 @@ export function useEcrfForm(
     reconciling.value = true;
     try {
       const latest = await ecrfFormsApi.getForm(pending.formId);
-      if (!isScopeEpochCurrent(scopeEpoch) || pendingSave?.key !== pending.key) {
+      if (
+        !isScopeEpochCurrent(scopeEpoch) ||
+        pendingSave?.key !== pending.key
+      ) {
         return outcome.value;
       }
       if (isPendingSaveCommitted(latest, pending)) {

@@ -20,6 +20,7 @@
 ## 1. Context & Problem Statement
 
 `CORE-FEAT-742`, `CORE-FEAT-743`, `PLAT-NFR-702`, and `CORE-AMB-708` require:
+
 1. Attributable clinical audit evidence capturing delegated OAuth/SMART client identity (`DelegatedClientId`), clinical event time (`OccurredValid`), aggregate version (`AggregateVersion`), and command outcome (`Committed`, `Denied`, `Refused`) inside the cryptographic hash chain without breaking verification of pre-existing `v1` audit rows.
 2. Bounded read-only time-window retrieval (`[From, To]`) over both the activity stream and audit evidence without mutating or truncating retained records, while enforcing live `INodeVisibility` masking so restricted or blinded records are never leaked.
 

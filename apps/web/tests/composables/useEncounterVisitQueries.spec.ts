@@ -56,7 +56,9 @@ describe("useEncounterVisitQueries (bc-08 TanStack Query parity)", () => {
     const client: Pick<EncounterVisitClient, "listPatientCohortEncounters"> = {
       listPatientCohortEncounters: vi
         .fn()
-        .mockRejectedValue(new Error("403 Forbidden: K.Encounter.Unauthorized")),
+        .mockRejectedValue(
+          new Error("403 Forbidden: K.Encounter.Unauthorized")
+        ),
     };
 
     await expect(

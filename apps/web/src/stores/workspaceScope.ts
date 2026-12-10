@@ -41,7 +41,7 @@ interface WorkspaceScopeEpochState {
 }
 
 const epochStateByPinia = new WeakMap<Pinia, WorkspaceScopeEpochState>();
-let fallbackEpochState: WorkspaceScopeEpochState = {
+const fallbackEpochState: WorkspaceScopeEpochState = {
   epoch: 1,
   controller: new AbortController(),
 };
@@ -169,7 +169,10 @@ function isRouteNavigationCancelled(result: unknown): boolean {
     const CANCELLED = 8;
     return Boolean(failure.type & (ABORTED | CANCELLED));
   }
-  return "cancelled" in failure && Boolean((failure as { cancelled?: unknown }).cancelled);
+  return (
+    "cancelled" in failure &&
+    Boolean((failure as { cancelled?: unknown }).cancelled)
+  );
 }
 
 function captureWorkspaceScopeSnapshot(

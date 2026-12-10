@@ -20,6 +20,7 @@
 ## 1. Context & Problem Statement
 
 `CORE-FEAT-746`, `CORE-FEAT-783`, and `CORE-AMB-715` require governed clinical notification subscriptions that:
+
 1. Remain cleanly separated from commercial billing `Subscription` records.
 2. Validate both criteria and delivery channel against an effective deployment profile before activation, keeping disabled channels `Inactive` with zero deliveries.
 3. Match only committed, versioned clinical events, deduplicate logical occurrences per `(SubscriptionId, Subject, AggregateVersion)`, and re-evaluate live subscriber grants and blinding visibility before recording eligible deliveries.

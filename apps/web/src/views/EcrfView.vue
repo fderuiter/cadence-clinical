@@ -27,12 +27,7 @@
 </template>
 
 <script setup>
-import {
-  computed,
-  defineAsyncComponent,
-  ref,
-  watch,
-} from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import EcrfLiveWorkspace from "./EcrfLiveWorkspace.vue";
 import {
   readRouteScopeQuery,

@@ -146,7 +146,9 @@ describe("WORK-FEAT-707 / WORK-ADR-701: Atomic workspace scope activation, rollb
     expect(scopeStore.activeStudyId).toBe("STUDY-A");
     expect(canvasStore.studyCode).toBe("STUDY-A");
 
-    vi.spyOn(router, "replace").mockRejectedValueOnce(new Error("Router failed"));
+    vi.spyOn(router, "replace").mockRejectedValueOnce(
+      new Error("Router failed")
+    );
     const res2 = await activateWorkspaceScope({
       studyId: "STUDY-D",
       siteId: "SITE-10",

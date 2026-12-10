@@ -149,9 +149,12 @@ RUN set -eu; \
 # ------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.0@sha256:529e320c926237e4e65460db697c580d8f83c0c573bb340e6846a7e8d46cb8bf AS runtime
 
-# Install curl for container health check parity and provision non-root Data Protection key directory
+# Install curl for container health check parity, patch glibc CVE-2026-136270, and provision non-root Data Protection key directory
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl=8.18.0-1ubuntu2.8 \
+    libc-bin=2.43-2ubuntu2.8 \
+    libc-gconv-modules-extra=2.43-2ubuntu2.8 \
+    libc6=2.43-2ubuntu2.8 \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -m 0700 -o app -g app /var/lib/cadence/dpkeys
 

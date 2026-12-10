@@ -79,7 +79,7 @@ export const noInlineHexRule = {
           );
           if (filename.endsWith("/packages/ui/tokens.css")) {
             masked = masked.replace(
-              /(?::root(?:\[[^\]]+\])?|\[data-theme="[^"]+"\]|\.dark)[^{]*\{[^}]*\}/g,
+              /(?::root(?:\[[^\]]+\])?|\[data-theme="[^"]+"\]|\[data-cadence-product="[^"]+"\]|\.dark)[^{]*\{[^}]*\}/g,
               (rootBlock) => rootBlock.replace(/[^\r\n]/g, " ")
             );
           }

@@ -67,9 +67,21 @@ describe("WORK-FEAT-709: Hierarchical dirty-branch registry & exactly-once depar
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
-        { path: "/workspace", name: "workspace", component: { template: "<div />" } },
-        { path: "/overview", name: "overview", component: { template: "<div />" } },
-        { path: "/forbidden", name: "forbidden", component: { template: "<div />" } },
+        {
+          path: "/workspace",
+          name: "workspace",
+          component: { template: "<div />" },
+        },
+        {
+          path: "/overview",
+          name: "overview",
+          component: { template: "<div />" },
+        },
+        {
+          path: "/forbidden",
+          name: "forbidden",
+          component: { template: "<div />" },
+        },
       ],
     });
     await router.push("/workspace");
@@ -104,8 +116,7 @@ describe("WORK-FEAT-709: Hierarchical dirty-branch registry & exactly-once depar
     const RootShell = defineComponent({
       setup() {
         rootBoundary = provideDirtyBranchBoundary("Cadence Workspace");
-        return () =>
-          h("div", [h(ConfirmationDialogHost), h(ChildDrawer)]);
+        return () => h("div", [h(ConfirmationDialogHost), h(ChildDrawer)]);
       },
     });
 
@@ -170,7 +181,11 @@ describe("WORK-FEAT-709: Hierarchical dirty-branch registry & exactly-once depar
       history: createMemoryHistory(),
       routes: [
         { path: "/ecrf", name: "ecrf", component: { template: "<div />" } },
-        { path: "/forbidden", name: "forbidden", component: { template: "<div />" } },
+        {
+          path: "/forbidden",
+          name: "forbidden",
+          component: { template: "<div />" },
+        },
         { path: "/login", name: "login", component: { template: "<div />" } },
       ],
     });
@@ -200,7 +215,9 @@ describe("WORK-FEAT-709: Hierarchical dirty-branch registry & exactly-once depar
     // 1. RBAC /forbidden redirect stands down without prompting
     await router.push("/forbidden");
     expect(router.currentRoute.value.path).toBe("/forbidden");
-    expect(document.body.querySelectorAll('[role="alertdialog"]').length).toBe(0);
+    expect(document.body.querySelectorAll('[role="alertdialog"]').length).toBe(
+      0
+    );
 
     // Return to /ecrf
     dirty.value = false;
@@ -211,7 +228,9 @@ describe("WORK-FEAT-709: Hierarchical dirty-branch registry & exactly-once depar
     authStore.sessionExpired = true;
     await router.push("/login");
     expect(router.currentRoute.value.path).toBe("/login");
-    expect(document.body.querySelectorAll('[role="alertdialog"]').length).toBe(0);
+    expect(document.body.querySelectorAll('[role="alertdialog"]').length).toBe(
+      0
+    );
 
     // 3. Confirmed sign-out stands down without prompting
     authStore.sessionExpired = false;
@@ -221,7 +240,9 @@ describe("WORK-FEAT-709: Hierarchical dirty-branch registry & exactly-once depar
     authStore.isLoggingOut = true;
     await router.push("/login");
     expect(router.currentRoute.value.path).toBe("/login");
-    expect(document.body.querySelectorAll('[role="alertdialog"]').length).toBe(0);
+    expect(document.body.querySelectorAll('[role="alertdialog"]').length).toBe(
+      0
+    );
 
     wrapper.unmount();
   });
