@@ -35,11 +35,15 @@ internal static class BeaconSubjectEndpoints
 
         staff.MapPost("/subjects/{subjectId}/consent", RecordConsentAsync)
             .WithName("BeaconRecordConsentLegacy")
-            .RequireGxPCapability("beacon.consent.write");
+            .RequireGxPCapability("beacon.consent.write")
+            .RequireGxPProductSignature("beacon.consent.record", static http => http.Request.Path.Value ?? "/api/v1/beacon/subjects/consent")
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         staff.MapPost("/subjects/{subjectId}/consents", RecordConsentAsync)
             .WithName("BeaconRecordConsent")
-            .RequireGxPCapability("beacon.consent.write");
+            .RequireGxPCapability("beacon.consent.write")
+            .RequireGxPProductSignature("beacon.consent.record", static http => http.Request.Path.Value ?? "/api/v1/beacon/subjects/consents")
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         staff.MapPatch("/subjects/{subjectId}/state", UpdateSubjectStateAsync)
             .WithName("BeaconUpdateSubjectState")
@@ -138,7 +142,19 @@ internal static class BeaconSubjectEndpoints
             return scopeDenied;
         }
 
-        Result<SubjectConsentResponse> result = await service.RecordConsentAsync(caller, subjectId, request, reason, ct).ConfigureAwait(false);
+        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
+        if (string.IsNullOrWhiteSpace(signatureTokenId))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "REAUTHENTICATION_REQUIRED",
+                detail: "A verified single-use 21 CFR Part 11 X-Sig-Token is required to record subject consent.");
+        }
+
+        Result<SubjectConsentResponse> result = await service
+            .RecordConsentAsync(caller, subjectId, request, reason, ct, verifiedSigner, signatureTokenId)
+            .ConfigureAwait(false);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error!.ToProblemResult();
     }
 

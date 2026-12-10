@@ -158,7 +158,9 @@ public sealed partial class BeaconSubjectService(
         string subjectIdOrCode,
         SubjectConsentRequest request,
         string changeReason,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? verifiedSignerDisplayName = null,
+        string? signatureTokenId = null)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(request);
@@ -231,6 +233,13 @@ public sealed partial class BeaconSubjectService(
                     .ConfigureAwait(false);
             }
 
+            string effectiveSigner = string.IsNullOrWhiteSpace(verifiedSignerDisplayName)
+                ? caller.ActorId
+                : verifiedSignerDisplayName.Trim();
+            string? effectiveTokenId = string.IsNullOrWhiteSpace(signatureTokenId)
+                ? null
+                : signatureTokenId.Trim();
+
             RecordAudit(caller, "SUBJECT_CONSENT_RECORDED", nameof(SubjectConsent), saved.Id.ToString(), reason, new
             {
                 subject_id = subject.SubjectCode.Value,
@@ -238,6 +247,8 @@ public sealed partial class BeaconSubjectService(
                 version_index = versionIndex,
                 icf_signed = saved.IcfSigned,
                 requires_reconsent = saved.RequiresReconsent,
+                verified_signer = effectiveSigner,
+                signature_token_id = effectiveTokenId,
             }, now);
 
             return Result<SubjectConsentResponse>.Success(MapConsentResponse(saved));
