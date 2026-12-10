@@ -19,5 +19,6 @@ Generated from `docs/openapi/knowledge_openapi.json` by `pnpm cadence generate-a
 | `POST` | `/api/v1/training/curricula` | CreateCurriculum |  |
 | `POST` | `/api/v1/training/curricula/batch-assign` | BatchAssignCurriculum |  |
 | `GET` | `/api/v1/training/curricula/{curriculum_id}` | GetCurriculum |  |
+| `POST` | `/api/v1/training/qualifications/reconcile` | ReconcileProtocolTrainingQualifications |  |
 | `GET` | `/api/v1/training/study-staff` | ListStudyStaff |  |
 | `GET` | `/healthz` | KnowledgeHealthCheck | Knowledge base and study training health probe. |

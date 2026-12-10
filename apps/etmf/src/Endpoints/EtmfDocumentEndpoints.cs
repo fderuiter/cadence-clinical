@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Etmf.Application;
+using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
 
 using Microsoft.AspNetCore.Builder;
@@ -30,6 +31,16 @@ public static class EtmfDocumentEndpoints
         group.MapGet("/documents/{document_id}/content", DownloadDocumentContent).RequireDynamicCapability("etmf_document:read").RequireCallerStudyAndSiteScope();
         group.MapPost("/documents/{document_id}/submit-qc", SubmitDocumentForQc).RequireDynamicCapability("etmf_document:create").RequireCallerStudyAndSiteScope();
         group.MapPatch("/documents/{document_id}/taxonomy", UpdateDocumentTaxonomy).RequireDynamicCapability("etmf_document:tag").RequireCallerStudyAndSiteScope();
+        group.MapPost("/documents/{document_id}/sign-off", SignDocument)
+            .Produces<TmfDocumentDetailDto>(StatusCodes.Status200OK)
+            .RequireDynamicCapability("etmf_document:transition_clinical_qc")
+            .RequireCallerStudyAndSiteScope()
+            .RequireElectronicSignature("etmf.document.sign_off", static http => http.Request.Path.Value ?? string.Empty);
+
+        group.MapGet("/completeness", GetCompleteness)
+            .Produces<EtmfCompletenessResponse>(StatusCodes.Status200OK)
+            .RequireDynamicCapability("etmf_document:read")
+            .RequireCallerStudyAndSiteScope();
 
         group.MapPost("/ingest", IngestDocument).RequireDynamicCapability("etmf_document:create").RequireCallerStudyAndSiteScope();
         group.MapGet("/taxonomy", GetTaxonomy).RequireDynamicCapability("etmf_taxonomy:read").RequireCallerStudyScope();
@@ -75,6 +86,23 @@ public static class EtmfDocumentEndpoints
         HttpContext httpContext,
         CancellationToken ct) =>
         documentService.UpdateDocumentTaxonomyAsync(document_id, request, httpContext, ct);
+
+    public static Task<IResult> SignDocument(
+        [FromRoute] string document_id,
+        [FromBody] SignDocumentRequest request,
+        [FromServices] IEtmfDocumentService documentService,
+        HttpContext httpContext,
+        CancellationToken ct) =>
+        documentService.SignDocumentAsync(document_id, request, httpContext, ct);
+
+    public static Task<IResult> GetCompleteness(
+        [FromQuery] string? study_id,
+        [FromQuery] string? milestone,
+        [FromQuery] string? site_id,
+        [FromServices] IEtmfDocumentService documentService,
+        HttpContext httpContext,
+        CancellationToken ct) =>
+        documentService.GetCompletenessAsync(study_id, milestone, site_id, httpContext, ct);
 
     public static Task<IResult> IngestDocument(
         [FromBody] IngestDocumentRequest request,

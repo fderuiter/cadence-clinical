@@ -216,6 +216,11 @@ public sealed record MonitoringVisitSummary(
 /// <param name="ContentType">MIME content type (e.g. <c>application/pdf</c>).</param>
 /// <param name="ContentBytes">Raw binary document payload.</param>
 /// <param name="ReasonForChange">Mandatory 21 CFR Part 11 reason for filing the essential document.</param>
+/// <param name="Status">Optional lifecycle review state (defaults to <c>APPROVED</c>).</param>
+/// <param name="Signer">Optional verified 21 CFR Part 11 signer identity.</param>
+/// <param name="SignedAtUtc">Optional UTC signing timestamp.</param>
+/// <param name="SignatureReceiptId">Optional single-use Part 11 signature token receipt ID.</param>
+/// <param name="SignatureManifestation">Optional Part 11 signature manifestation text.</param>
 public sealed record EssentialDocumentFilingRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -225,7 +230,12 @@ public sealed record EssentialDocumentFilingRequest(
     string FileName,
     string ContentType,
     byte[] ContentBytes,
-    string ReasonForChange);
+    string ReasonForChange,
+    string? Status = null,
+    string? Signer = null,
+    DateTimeOffset? SignedAtUtc = null,
+    string? SignatureReceiptId = null,
+    string? SignatureManifestation = null);
 
 /// <summary>
 /// Immutable descriptor of a filed eTMF/eISF essential clinical document.
@@ -243,6 +253,15 @@ public sealed record EssentialDocumentFilingRequest(
 /// <param name="StorageKey">Opaque storage locator returned by <see cref="IAtlasEssentialDocumentStoragePort"/>.</param>
 /// <param name="AuditBlockHash">Merkle audit chain block hash proving filing provenance.</param>
 /// <param name="FiledAtUtc">UTC timestamp when filed via the clinical clock.</param>
+/// <param name="TmfZone">Validated canonical DIA TMF zone number (1–11).</param>
+/// <param name="TmfSection">Validated canonical DIA TMF section code (e.g. <c>05.02</c>).</param>
+/// <param name="ArtifactName">Validated canonical DIA TMF artifact name.</param>
+/// <param name="Status">Document review lifecycle state.</param>
+/// <param name="VersionIndex">Monotonic document version index.</param>
+/// <param name="Signer">Verified 21 CFR Part 11 signer identity, if signed.</param>
+/// <param name="SignedAtUtc">UTC timestamp of Part 11 signature, if signed.</param>
+/// <param name="SignatureReceiptId">Verified Part 11 signature receipt identifier, if signed.</param>
+/// <param name="SignatureManifestation">21 CFR Part 11 signature manifestation text, if signed.</param>
 public sealed record EssentialDocumentDescriptor(
     Guid DocumentId,
     ClinicalTenantId TenantKey,
@@ -256,6 +275,92 @@ public sealed record EssentialDocumentDescriptor(
     string Sha256Digest,
     string StorageKey,
     string AuditBlockHash,
+    DateTimeOffset FiledAtUtc,
+    int? TmfZone = null,
+    string? TmfSection = null,
+    string? ArtifactName = null,
+    string Status = "APPROVED",
+    long VersionIndex = 1,
+    string? Signer = null,
+    DateTimeOffset? SignedAtUtc = null,
+    string? SignatureReceiptId = null,
+    string? SignatureManifestation = null);
+
+/// <summary>
+/// Per-artifact completeness status entry within an Atlas filing completeness report.
+/// </summary>
+/// <param name="ArtifactCode">Canonical DIA TMF artifact code.</param>
+/// <param name="ArtifactName">Canonical DIA TMF artifact name.</param>
+/// <param name="Scope">Expected scope (<c>study</c> or <c>site</c>).</param>
+/// <param name="Status">Evaluation status (<c>SIGNED</c>, <c>PRESENT</c>, <c>PENDING</c>, or <c>ABSENT</c>).</param>
+/// <param name="DocumentId">Matched essential document ID, if present.</param>
+/// <param name="VersionIndex">Matched document version index, if present.</param>
+public sealed record AtlasArtifactCompletenessItem(
+    string? ArtifactCode,
+    string ArtifactName,
+    string Scope,
+    string Status,
+    Guid? DocumentId,
+    long? VersionIndex);
+
+/// <summary>
+/// Native Atlas DIA TMF filing completeness report for a study and optional site.
+/// </summary>
+/// <param name="TenantKey">Strongly-typed tenant scope identifier.</param>
+/// <param name="StudyKey">Strongly-typed study identifier.</param>
+/// <param name="SiteKey">Optional clinical site filter.</param>
+/// <param name="TaxonomyEdition">DIA TMF Reference Model edition used for evaluation.</param>
+/// <param name="IsComplete">True when all expected artifacts are satisfied by eligible approved/filed documents.</param>
+/// <param name="ExpectedCount">Total active expected artifact slots.</param>
+/// <param name="PresentCount">Count of expected slots satisfied by eligible documents.</param>
+/// <param name="CompletenessPercentage">Percentage of expected slots satisfied (0–100).</param>
+/// <param name="PresentArtifacts">Names/codes of satisfied expected artifacts.</param>
+/// <param name="MissingArtifacts">Names/codes of unsatisfied expected artifacts.</param>
+/// <param name="Items">Per-artifact completeness details.</param>
+/// <param name="EvaluatedAtUtc">UTC timestamp when completeness was evaluated.</param>
+public sealed record AtlasFilingCompletenessReport(
+    ClinicalTenantId TenantKey,
+    ClinicalStudyId StudyKey,
+    ClinicalSiteId? SiteKey,
+    string TaxonomyEdition,
+    bool IsComplete,
+    int ExpectedCount,
+    int PresentCount,
+    double CompletenessPercentage,
+    IReadOnlyList<string> PresentArtifacts,
+    IReadOnlyList<string> MissingArtifacts,
+    IReadOnlyList<AtlasArtifactCompletenessItem> Items,
+    DateTimeOffset EvaluatedAtUtc);
+
+/// <summary>
+/// Immutable version and 21 CFR Part 11 electronic signature evidence for an Atlas essential document.
+/// </summary>
+/// <param name="DocumentId">Unique Atlas essential document identifier.</param>
+/// <param name="TmfZoneCode">Validated canonical DIA TMF artifact code.</param>
+/// <param name="ArtifactName">Validated canonical DIA TMF artifact name.</param>
+/// <param name="VersionIndex">Document version number.</param>
+/// <param name="Status">Lifecycle review status.</param>
+/// <param name="Sha256Digest">Immutable SHA-256 content digest.</param>
+/// <param name="AuditBlockHash">Merkle audit chain block hash.</param>
+/// <param name="IsSigned">True when verified Part 11 signer and timestamp are recorded.</param>
+/// <param name="Signer">Verified Part 11 signer identity, if signed.</param>
+/// <param name="SignedAtUtc">UTC signing timestamp, if signed.</param>
+/// <param name="SignatureReceiptId">Single-use signature token receipt identifier, if signed.</param>
+/// <param name="SignatureManifestation">Human-readable Part 11 signature manifestation, if signed.</param>
+/// <param name="FiledAtUtc">UTC filing timestamp.</param>
+public sealed record EssentialDocumentSignatureEvidence(
+    Guid DocumentId,
+    string TmfZoneCode,
+    string ArtifactName,
+    long VersionIndex,
+    string Status,
+    string Sha256Digest,
+    string AuditBlockHash,
+    bool IsSigned,
+    string? Signer,
+    DateTimeOffset? SignedAtUtc,
+    string? SignatureReceiptId,
+    string? SignatureManifestation,
     DateTimeOffset FiledAtUtc);
 
 /// <summary>

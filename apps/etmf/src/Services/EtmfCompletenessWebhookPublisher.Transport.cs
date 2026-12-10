@@ -102,7 +102,7 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
             TenantScoping: ambientPrincipal?.TenantScoping);
     }
 
-    private async Task PostWebhookAsync(
+    private async Task<WebhookDeliveryResult> PostWebhookAsync(
         string studyId,
         string siteId,
         string? tenantId,
@@ -138,12 +138,16 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
             using var response = await httpClient.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
+                int statusCode = (int)response.StatusCode;
                 logger.LogWarning(
                     "Atlas completeness webhook returned HTTP {StatusCode} for study {StudyId} site {SiteId}.",
-                    (int)response.StatusCode,
+                    statusCode,
                     studyId,
                     siteId);
+                return ClassifyHttpFailure(statusCode);
             }
+
+            return WebhookDeliveryResult.Delivered();
         }
         catch (HttpRequestException ex)
         {
@@ -152,10 +156,20 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
                 "Failed to deliver eTMF completeness webhook to Atlas for study {StudyId} site {SiteId}.",
                 studyId,
                 siteId);
+            return WebhookDeliveryResult.Transient($"HttpRequestException: {ex.Message}");
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                ex,
+                "Timed out delivering eTMF completeness webhook to Atlas for study {StudyId} site {SiteId}.",
+                studyId,
+                siteId);
+            return WebhookDeliveryResult.Transient($"Timeout: {ex.Message}");
         }
     }
 
-    private async Task PostBatchWebhookAsync(
+    private async Task<WebhookDeliveryResult> PostBatchWebhookAsync(
         string studyId,
         string? tenantId,
         string reasonForChange,
@@ -199,12 +213,16 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
             using var response = await httpClient.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
+                int statusCode = (int)response.StatusCode;
                 logger.LogWarning(
                     "Atlas batch completeness webhook returned HTTP {StatusCode} for study {StudyId} ({SiteCount} sites).",
-                    (int)response.StatusCode,
+                    statusCode,
                     studyId,
                     sites.Count);
+                return ClassifyHttpFailure(statusCode);
             }
+
+            return WebhookDeliveryResult.Delivered();
         }
         catch (HttpRequestException ex)
         {
@@ -213,7 +231,27 @@ public sealed partial class HttpEtmfCompletenessWebhookPublisher
                 "Failed to deliver eTMF batch completeness webhook to Atlas for study {StudyId} ({SiteCount} sites).",
                 studyId,
                 sites.Count);
+            return WebhookDeliveryResult.Transient($"HttpRequestException: {ex.Message}");
         }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                ex,
+                "Timed out delivering eTMF batch completeness webhook to Atlas for study {StudyId} ({SiteCount} sites).",
+                studyId,
+                sites.Count);
+            return WebhookDeliveryResult.Transient($"Timeout: {ex.Message}");
+        }
+    }
+
+    private static WebhookDeliveryResult ClassifyHttpFailure(int statusCode)
+    {
+        if (statusCode is >= 500 or 408 or 429)
+        {
+            return WebhookDeliveryResult.Transient($"HTTP {statusCode}");
+        }
+
+        return WebhookDeliveryResult.Terminal($"HTTP {statusCode}");
     }
 
     private byte[]? ResolveGatewaySecretBytes()

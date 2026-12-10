@@ -1,7 +1,6 @@
 import { buildAuditHeaders } from "ui";
 import { createOpenApiClient, unwrapResponse } from "./client";
 import type { components, paths as EtmfPaths } from "./generated/etmf";
-import { openApiClient } from "./legacyClient";
 import { normalizeTmfDocument } from "./etmf/normalizers";
 
 type EtmfSchemas = components["schemas"];
@@ -289,22 +288,39 @@ export const etmfService = {
     return normalizeTmfDocument(data);
   },
 
-  getCompleteness(
+  async getCompleteness(
     params: EtmfCompletenessParams = {},
     options: Record<string, unknown> = {}
   ) {
-    return unwrapResponse(
-      openApiClient.GET("/api/v1/etmf/completeness", {
-        params: {
-          query: {
-            study_id: params.study_id || "",
-            milestone: params.milestone || "",
-            site_id: params.site_id ?? null,
-          },
-        },
+    const query: {
+      study_id?: string;
+      milestone?: string;
+      site_id?: string;
+    } = {};
+    if (params.study_id) {
+      query.study_id = params.study_id;
+    }
+    if (params.milestone) {
+      query.milestone = params.milestone;
+    }
+    if (params.site_id) {
+      query.site_id = params.site_id;
+    }
+    const data = await unwrapResponse(
+      etmfClient.GET("/api/v1/etmf/completeness", {
+        params: Object.keys(query).length > 0 ? { query } : {},
         ...options,
       })
     );
+    if (data && typeof data === "object") {
+      const record = data as Record<string, unknown>;
+      return {
+        ...record,
+        study_id: record.study_id ?? record.study_code,
+        site_id: record.site_id ?? record.site_code ?? null,
+      };
+    }
+    return data;
   },
 
   async verifySignature(
@@ -321,9 +337,9 @@ export const etmfService = {
     { changeReason, sigToken }: SignOptions = {}
   ) {
     return unwrapResponse(
-      openApiClient.POST("/api/v1/etmf/documents/{document_id}/sign-off", {
+      etmfClient.POST("/api/v1/etmf/documents/{document_id}/sign-off", {
         params: { path: { document_id: documentId } },
-        body: { signing_reason: signingReason as never },
+        body: { signing_reason: signingReason },
         headers: buildAuditHeaders({ changeReason, sigToken }),
       })
     );

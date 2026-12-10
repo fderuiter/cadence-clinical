@@ -32,7 +32,12 @@ public static class AtlasEndpoints
         string FileName,
         string ContentType,
         string ContentBase64,
-        string ReasonForChange);
+        string ReasonForChange,
+        string? Status = null,
+        string? Signer = null,
+        DateTimeOffset? SignedAtUtc = null,
+        string? SignatureReceiptId = null,
+        string? SignatureManifestation = null);
 
     /// <summary>
     /// Maps all Cadence Atlas endpoints under <c>/api/v1/atlas</c>.
@@ -124,6 +129,20 @@ public static class AtlasEndpoints
         documents.MapGet("/studies/{studyKey:guid}", ListDocumentsAsync)
             .RequireGxPCapability("atlas.documents.read")
             .Produces<IReadOnlyList<EssentialDocumentDescriptor>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        documents.MapGet("/studies/{studyKey:guid}/completeness", GetDocumentCompletenessAsync)
+            .WithName("AtlasGetDocumentCompleteness")
+            .RequireGxPCapability("atlas.documents.read")
+            .Produces<AtlasFilingCompletenessReport>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        documents.MapGet("/{documentId:guid}/signature-evidence", GetDocumentSignatureEvidenceAsync)
+            .WithName("AtlasGetDocumentSignatureEvidence")
+            .RequireGxPCapability("atlas.documents.read")
+            .Produces<EssentialDocumentSignatureEvidence>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         atlas.MapSiteComplianceRoutes();
@@ -383,12 +402,27 @@ public static class AtlasEndpoints
             body.FileName,
             body.ContentType,
             contentBytes,
-            body.ReasonForChange);
+            body.ReasonForChange,
+            body.Status,
+            body.Signer,
+            body.SignedAtUtc,
+            body.SignatureReceiptId,
+            body.SignatureManifestation);
 
-        EssentialDocumentDescriptor descriptor = await documentService
-            .FileDocumentAsync(caller, filingRequest, cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Created($"/api/v1/atlas/documents/{descriptor.DocumentId:D}", descriptor);
+        try
+        {
+            EssentialDocumentDescriptor descriptor = await documentService
+                .FileDocumentAsync(caller, filingRequest, cancellationToken)
+                .ConfigureAwait(false);
+            return TypedResults.Created($"/api/v1/atlas/documents/{descriptor.DocumentId:D}", descriptor);
+        }
+        catch (ArgumentException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "ATLAS.INVALID_TMF_TAXONOMY",
+                detail: ex.Message);
+        }
     }
 
     private static async Task<IResult> RetrieveDocumentAsync(
@@ -422,6 +456,57 @@ public static class AtlasEndpoints
                 cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(docs);
+    }
+
+    private static async Task<IResult> GetDocumentCompletenessAsync(
+        Guid studyKey,
+        [FromQuery] Guid? siteKey,
+        [FromQuery] string? expectedArtifactCodes,
+        [FromQuery] DateTimeOffset? cutoffUtc,
+        [FromServices] IAtlasDocumentService documentService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        string[] expected = string.IsNullOrWhiteSpace(expectedArtifactCodes)
+            ? []
+            : expectedArtifactCodes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        try
+        {
+            AtlasFilingCompletenessReport report = await documentService
+                .EvaluateCompletenessAsync(
+                    caller.TenantId,
+                    new ClinicalStudyId(studyKey),
+                    siteKey.HasValue ? new ClinicalSiteId(siteKey.Value) : null,
+                    expected,
+                    cutoffUtc,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return TypedResults.Ok(report);
+        }
+        catch (ArgumentException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "ATLAS.INVALID_TMF_TAXONOMY",
+                detail: ex.Message);
+        }
+    }
+
+    private static async Task<IResult> GetDocumentSignatureEvidenceAsync(
+        Guid documentId,
+        [FromServices] IAtlasDocumentService documentService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        EssentialDocumentSignatureEvidence? evidence = await documentService
+            .GetVersionSignatureEvidenceAsync(caller.TenantId, documentId, cancellationToken)
+            .ConfigureAwait(false);
+        return evidence is null ? TypedResults.NotFound() : TypedResults.Ok(evidence);
     }
 
     private sealed class AtlasAllocateBlindingDenialFilter : IEndpointFilter

@@ -21,6 +21,7 @@ using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Beacon.Contracts;
@@ -203,8 +204,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         pendingStatus.MissingDocuments.Should().Contain(["FDA Form 1572", "IRB/IEC Approval Notification"]);
 
         // 3. Sponsor DM reviews and approves first document -> still 1 missing artifact (IRB/IEC Approval Notification).
-        var review1572Resp = await etmfSponsorClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{staged1572!.DocumentId}",
+        var review1572Resp = await PostQcReviewAsync(
+            sponsorIdentity,
+            staged1572!.DocumentId,
             new CraqcReviewRequest("ACCEPT", Reason),
             ct);
         review1572Resp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -216,8 +218,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         partialStatus.MissingDocuments.Should().Equal("IRB/IEC Approval Notification");
 
         // 4. Sponsor DM reviews and approves second document -> SITE_ACTIVATION becomes IsComplete = true!
-        var reviewIrbResp = await etmfSponsorClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{stagedIrb!.DocumentId}",
+        var reviewIrbResp = await PostQcReviewAsync(
+            sponsorIdentity,
+            stagedIrb!.DocumentId,
             new CraqcReviewRequest("ACCEPT", Reason),
             ct);
         reviewIrbResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -322,8 +325,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         stageIrbResp.StatusCode.Should().Be(HttpStatusCode.Created);
         var stagedIrb = await stageIrbResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
 
-        (await etmfSponsorClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{stagedIrb!.DocumentId}",
+        (await PostQcReviewAsync(
+            sponsorIdentity,
+            stagedIrb!.DocumentId,
             new CraqcReviewRequest("ACCEPT", Reason),
             ct)).StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -353,8 +357,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         crcStagedPatchResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Approve the Investigator CV via independent reviewer -> Status becomes APPROVED.
-        (await etmfSponsorClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{benignDocId}",
+        (await PostQcReviewAsync(
+            sponsorIdentity,
+            benignDocId,
             new CraqcReviewRequest("ACCEPT", Reason),
             ct)).StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -435,8 +440,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         stageIrbResp.StatusCode.Should().Be(HttpStatusCode.Created);
         var stagedIrb = await stageIrbResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
 
-        (await etmfPeerClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{stagedIrb!.DocumentId}",
+        (await PostQcReviewAsync(
+            peerReviewerIdentity,
+            stagedIrb!.DocumentId,
             new CraqcReviewRequest("ACCEPT", Reason),
             ct)).StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -454,8 +460,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var staged1572 = await stageResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
         string stagedDocId = staged1572!.DocumentId;
 
-        var selfApproveResp = await etmfCraSelfClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{stagedDocId}",
+        var selfApproveResp = await PostQcReviewAsync(
+            selfCraIdentity,
+            stagedDocId,
             new CraqcReviewRequest("ACCEPT", "Single-actor self-approval verification marker"),
             ct);
         selfApproveResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -467,8 +474,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         }
 
         // Self-approval via OVERRIDE is likewise rejected with 403 Forbidden without mutating taxonomy.
-        var selfOverrideResp = await etmfCraSelfClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{stagedDocId}",
+        var selfOverrideResp = await PostQcReviewAsync(
+            selfCraIdentity,
+            stagedDocId,
             new CraqcReviewRequest("OVERRIDE", "Single-actor override self-approval attempt", OverrideArtifactCode: "01.01.01"),
             ct);
         selfOverrideResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -487,8 +495,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         blockedActivate.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
         // Independent second reviewer approves -> 200 OK and SITE_ACTIVATION becomes complete.
-        var peerApproveResp = await etmfPeerClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{stagedDocId}",
+        var peerApproveResp = await PostQcReviewAsync(
+            peerReviewerIdentity,
+            stagedDocId,
             new CraqcReviewRequest("ACCEPT", Reason),
             ct);
         peerApproveResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -549,8 +558,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         var staged = await stageResp.Content.ReadFromJsonAsync<CraqcStagingItem>(ct);
         staged.Should().NotBeNull();
 
-        var reviewResp = await etmfAlphaClient.PostAsJsonAsync(
-            $"/api/v1/etmf/intelligence/qc-review/{staged!.DocumentId}",
+        var reviewResp = await PostQcReviewAsync(
+            alphaSponsor,
+            staged!.DocumentId,
             new CraqcReviewRequest("ACCEPT", Reason),
             ct);
         reviewResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -629,8 +639,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         using var etmfClient = _etmfFactory.CreateSignedClient(sponsorIdentity);
         _observedWebhookRequests.Clear();
 
-        var reviewResp = await etmfClient.PostAsJsonAsync(
-            "/api/v1/etmf/intelligence/qc-review/central-non-startup-doc",
+        var reviewResp = await PostQcReviewAsync(
+            sponsorIdentity,
+            "central-non-startup-doc",
             new CraqcReviewRequest("ACCEPT", Reason),
             ct);
         reviewResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -763,8 +774,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
 
         // Step 1: Override Doc 1 away from Clinical Trial Protocol -> pre-override taxonomy still triggers 1 batch sync:
         // SITE-301 is UNCHANGED (still missing ["Clinical Trial Protocol"]), SITE-302 updates from 2 missing -> 1 missing, SITE-303 is created!
-        var overrideAwayResp = await etmfSponsorClient.PostAsJsonAsync(
-            "/api/v1/etmf/intelligence/qc-review/central-override-away-doc",
+        var overrideAwayResp = await PostQcReviewAsync(
+            sponsorIdentity,
+            "central-override-away-doc",
             new CraqcReviewRequest("OVERRIDE", Reason, OverrideArtifactCode: "10.01.01"),
             ct);
         overrideAwayResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -800,8 +812,9 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
         _observedWebhookRequests.Clear();
 
         // Step 2: Override Doc 2 TO 01.01.01 (Clinical Trial Protocol) -> 1 batch sync flips SITE-301 and SITE-302 to IsComplete = true!
-        var approveProtocolResp = await etmfSponsorClient.PostAsJsonAsync(
-            "/api/v1/etmf/intelligence/qc-review/central-protocol-doc",
+        var approveProtocolResp = await PostQcReviewAsync(
+            sponsorIdentity,
+            "central-protocol-doc",
             new CraqcReviewRequest("OVERRIDE", Reason, OverrideArtifactCode: "01.01.01"),
             ct);
         approveProtocolResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -991,6 +1004,23 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             observedWebhookRequests.Count,
             kernelLockRequests,
             sqlRecorder.SelectCommands.ToList());
+    }
+
+    private async Task<HttpResponseMessage> PostQcReviewAsync(
+        GatewayIdentity identity,
+        string documentId,
+        CraqcReviewRequest request,
+        CancellationToken ct)
+    {
+        string path = $"/api/v1/etmf/intelligence/qc-review/{documentId}";
+        string sigToken = TestSecurityContext.CreateSigToken(
+            userId: identity.UserId,
+            action: path,
+            semanticAction: "etmf.qc.review",
+            roles: identity.Roles.ToArray());
+
+        using var signedClient = _etmfFactory.CreateSignedClient(identity with { SigToken = sigToken });
+        return await signedClient.PostAsJsonAsync(path, request, ct);
     }
 
     private static TmfDocument CreateTestDocument(
@@ -1335,6 +1365,14 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             builder.ConfigureTestServices(services =>
             {
                 TestSupport.TestEfServiceProviders.RemoveBackgroundHostedServices(services);
+                services.RemoveAll<DbContextOptions<AssureDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
+                services.AddDbContext<AssureDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase($"{atlasDbName}-assure");
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
                 services.RemoveAll<DbContextOptions<AtlasDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
                 services.AddDbContext<AtlasDbContext>(options =>
@@ -1368,9 +1406,10 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
 
         IGxPAuthorityStore store = factory.Services.GetRequiredService<IGxPAuthorityStore>();
         string[] tenants = [TestSecurityContext.TenantCode, "tenant-alpha", "tenant-beta"];
+        // Intentionally omit "svc:etmf" from manual grants to prove DefaultGxPAuthorityEvaluator
+        // natively authorizes svc:etmf (etmf_service role) for atlas.webhooks.etmf.
         string[] actors =
         [
-            "svc:etmf",
             "sponsor-dm-1",
             "sponsor-dm-reviewer",
             "sponsor-dm-peer",

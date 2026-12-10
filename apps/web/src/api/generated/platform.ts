@@ -1503,6 +1503,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/atlas/documents/studies/{studyKey}/completeness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AtlasGetDocumentCompleteness"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/atlas/documents/{documentId}/signature-evidence": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["AtlasGetDocumentSignatureEvidence"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/atlas/webhooks/etmf": {
     parameters: {
       query?: never;
@@ -2838,6 +2870,34 @@ export interface components {
       /** Format: date-time */
       closed_at_utc: null | string;
     };
+    Platform_AtlasArtifactCompletenessItem: {
+      artifact_code: null | string;
+      artifact_name: string;
+      scope: string;
+      status: string;
+      /** Format: uuid */
+      document_id: null | string;
+      /** Format: int64 */
+      version_index: null | number | string;
+    };
+    Platform_AtlasFilingCompletenessReport: {
+      tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
+      study_key: components["schemas"]["Platform_ClinicalStudyId"];
+      site_key: null | components["schemas"]["Platform_ClinicalSiteId"];
+      taxonomy_edition: string;
+      is_complete: boolean;
+      /** Format: int32 */
+      expected_count: number | string;
+      /** Format: int32 */
+      present_count: number | string;
+      /** Format: double */
+      completeness_percentage: number | string;
+      present_artifacts: string[];
+      missing_artifacts: string[];
+      items: components["schemas"]["Platform_AtlasArtifactCompletenessItem"][];
+      /** Format: date-time */
+      evaluated_at_utc: string;
+    };
     Platform_AtlasOperationEnvelopeResponse: {
       status: string;
       message: string;
@@ -3544,6 +3604,41 @@ export interface components {
       audit_block_hash: string;
       /** Format: date-time */
       filed_at_utc: string;
+      /** Format: int32 */
+      tmf_zone?: null | number | string;
+      tmf_section?: null | string;
+      artifact_name?: null | string;
+      /** @default APPROVED */
+      status: string;
+      /**
+       * Format: int64
+       * @default 1
+       */
+      version_index: number | string;
+      signer?: null | string;
+      /** Format: date-time */
+      signed_at_utc?: null | string;
+      signature_receipt_id?: null | string;
+      signature_manifestation?: null | string;
+    };
+    Platform_EssentialDocumentSignatureEvidence: {
+      /** Format: uuid */
+      document_id: string;
+      tmf_zone_code: string;
+      artifact_name: string;
+      /** Format: int64 */
+      version_index: number | string;
+      status: string;
+      sha256_digest: string;
+      audit_block_hash: string;
+      is_signed: boolean;
+      signer: null | string;
+      /** Format: date-time */
+      signed_at_utc: null | string;
+      signature_receipt_id: null | string;
+      signature_manifestation: null | string;
+      /** Format: date-time */
+      filed_at_utc: string;
     };
     Platform_EtmfCompletenessBatchWebhookPayload: unknown;
     Platform_EtmfCompletenessWebhookPayload: unknown;
@@ -3574,6 +3669,12 @@ export interface components {
       content_type: string;
       content_base64: string;
       reason_for_change: string;
+      status?: null | string;
+      signer?: null | string;
+      /** Format: date-time */
+      signed_at_utc?: null | string;
+      signature_receipt_id?: null | string;
+      signature_manifestation?: null | string;
     };
     Platform_FileMonitoringReportRequest: {
       findings: string[];
@@ -7674,6 +7775,90 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AtlasGetDocumentCompleteness: {
+    parameters: {
+      query?: {
+        siteKey?: string;
+        expectedArtifactCodes?: string;
+        cutoffUtc?: string;
+      };
+      header?: never;
+      path: {
+        studyKey: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_AtlasFilingCompletenessReport"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  AtlasGetDocumentSignatureEvidence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        documentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_EssentialDocumentSignatureEvidence"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
