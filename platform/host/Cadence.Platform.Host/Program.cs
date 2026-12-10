@@ -62,7 +62,13 @@ builder.Services.AddMassTransit(bus =>
     bus.UsingInMemory((context, cfg) => cfg.ConfigureEndpoints(context));
 });
 
-builder.Services.AddHealthChecks();
+IHealthChecksBuilder healthChecks = builder.Services.AddHealthChecks();
+if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionString))
+{
+    healthChecks.AddCheck<KernelRecoveryEpochHealthCheck>(
+        "kernel-recovery-epoch",
+        tags: [CadenceTelemetryExtensions.ReadinessTag]);
+}
 
 WebApplication app = builder.Build();
 app.UseCadenceWebDefaults();

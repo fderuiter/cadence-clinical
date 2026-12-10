@@ -22,8 +22,10 @@ using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Persistence.IdentityVault;
 using Cadence.Kernel.Persistence.Lineage;
+using Cadence.Kernel.Persistence.Recovery;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Recovery;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Trust;
 
@@ -55,7 +57,8 @@ internal enum CommitStage
 /// </summary>
 internal sealed class KernelUnitOfWorkFactory(
     KernelTenantDbContextFactory contextFactory,
-    IEnumerable<IModuleCommandStore> moduleStores) : IKernelUnitOfWorkFactory
+    IEnumerable<IModuleCommandStore> moduleStores,
+    KernelWriteAuthorityGuard? writeAuthorityGuard = null) : IKernelUnitOfWorkFactory
 {
     private readonly IModuleCommandStore[] _moduleStores = [.. moduleStores];
 
@@ -63,7 +66,12 @@ internal sealed class KernelUnitOfWorkFactory(
     internal Action<CommitStage>? FaultInjector { get; set; }
 
     public IKernelCommandTransaction Begin(CommandExecution execution) =>
-        new KernelCommandTransaction(contextFactory.Create(execution.Command.TenantId), execution, FaultInjector, _moduleStores);
+        new KernelCommandTransaction(
+            contextFactory.Create(execution.Command.TenantId),
+            execution,
+            FaultInjector,
+            _moduleStores,
+            writeAuthorityGuard);
 }
 
 /// <summary>
@@ -78,7 +86,8 @@ internal sealed class KernelCommandTransaction(
     KernelDbContext db,
     CommandExecution execution,
     Action<CommitStage>? faultInjector,
-    IReadOnlyList<IModuleCommandStore>? moduleStores = null) : IKernelCommandTransaction, IKernelUnitOfWork, IIdentityVaultStaging
+    IReadOnlyList<IModuleCommandStore>? moduleStores = null,
+    KernelWriteAuthorityGuard? writeAuthorityGuard = null) : IKernelCommandTransaction, IKernelUnitOfWork, IIdentityVaultStaging
 {
     private const string DecisionDeniedEvent = "DecisionDenied";
 
@@ -358,6 +367,8 @@ internal sealed class KernelCommandTransaction(
         ChangedAggregate? aggregate = null;
         try
         {
+            await EnforceWriteAuthorityAsync(cancellationToken).ConfigureAwait(false);
+
             var changed = StampAggregates();
             aggregate = changed.FirstOrDefault();
             Fault(CommitStage.StateStamped);
@@ -479,6 +490,21 @@ internal sealed class KernelCommandTransaction(
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
+        catch (WriteAuthorityFencedException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            return CommitOutcome.WriteAuthorityFenced;
+        }
+        catch (PostgresException ex) when (ex.SqlState == RecoveryEpochSql.FencedSqlState)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            return CommitOutcome.WriteAuthorityFenced;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: RecoveryEpochSql.FencedSqlState })
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            return CommitOutcome.WriteAuthorityFenced;
+        }
         catch (PostgresException ex) when (ex.SqlState is IdentityVaultSql.ErasedSqlState or IdentityVaultSql.LinkConflictSqlState)
         {
             // Another command erased the record or linked the participant after this handler read the vault; a retry
@@ -523,26 +549,46 @@ internal sealed class KernelCommandTransaction(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 #pragma warning restore RS0030
 
-        AddProvenance("Denied", aggregate: null, denial);
-        var payload = JsonSerializer.SerializeToElement(
-            new
-            {
-                command = execution.CommandType,
-                idempotencyKey = Command.IdempotencyKey,
-                reason = denial.Reason,
-                conditions = Conditions(denial),
-            },
-            KernelCommandPipelineJson.Options);
-        AddEvent(DecisionDeniedEvent, 1, payload, occurredValid: null);
-        var deniedAudit = await AppendAuditAsync("Denied", aggregate: null, cancellationToken, changes: payload.GetRawText(), outcome: "Denied").ConfigureAwait(false);
-        await StageBiostatExportAuditAsync(
-            outcome: "Denied",
-            auditEntryHash: deniedAudit.Hash,
-            failureReason: denial.Reason,
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await EnforceWriteAuthorityAsync(cancellationToken).ConfigureAwait(false);
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            AddProvenance("Denied", aggregate: null, denial);
+            var payload = JsonSerializer.SerializeToElement(
+                new
+                {
+                    command = execution.CommandType,
+                    idempotencyKey = Command.IdempotencyKey,
+                    reason = denial.Reason,
+                    conditions = Conditions(denial),
+                },
+                KernelCommandPipelineJson.Options);
+            AddEvent(DecisionDeniedEvent, 1, payload, occurredValid: null);
+            var deniedAudit = await AppendAuditAsync("Denied", aggregate: null, cancellationToken, changes: payload.GetRawText(), outcome: "Denied").ConfigureAwait(false);
+            await StageBiostatExportAuditAsync(
+                outcome: "Denied",
+                auditEntryHash: deniedAudit.Hash,
+                failureReason: denial.Reason,
+                cancellationToken).ConfigureAwait(false);
+
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (WriteAuthorityFencedException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+        catch (PostgresException ex) when (ex.SqlState == RecoveryEpochSql.FencedSqlState)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new WriteAuthorityFencedException(writeAuthorityGuard?.HostEpoch ?? 0, -1);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: RecoveryEpochSql.FencedSqlState })
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new WriteAuthorityFencedException(writeAuthorityGuard?.HostEpoch ?? 0, -1);
+        }
     }
 
     public async Task RecordRefusalAsync(KernelError refusal, CancellationToken cancellationToken)
@@ -562,28 +608,53 @@ internal sealed class KernelCommandTransaction(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 #pragma warning restore RS0030
 
-        AddProvenance("Refused", aggregate: null, _permit);
-        var payload = JsonSerializer.SerializeToElement(
-            new
-            {
-                command = execution.CommandType,
-                idempotencyKey = Command.IdempotencyKey,
-                code = refusal.Code,
-                reason = refusal.Message,
-                producer = refusal.Explanation?.Producer,
-                conditions = refusal.Explanation?.Conditions.Select(c => new { c.Code, c.Description, c.Met, evidence = c.Evidence.Select(e => e.ToString()) }),
-            },
-            KernelCommandPipelineJson.Options);
-        var refusedAudit = await AppendAuditAsync("Refused", aggregate: null, cancellationToken, changes: payload.GetRawText(), outcome: "Refused").ConfigureAwait(false);
-        await StageBiostatExportAuditAsync(
-            outcome: "Refused",
-            auditEntryHash: refusedAudit.Hash,
-            failureReason: refusal.Message,
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await EnforceWriteAuthorityAsync(cancellationToken).ConfigureAwait(false);
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            AddProvenance("Refused", aggregate: null, _permit);
+            var payload = JsonSerializer.SerializeToElement(
+                new
+                {
+                    command = execution.CommandType,
+                    idempotencyKey = Command.IdempotencyKey,
+                    code = refusal.Code,
+                    reason = refusal.Message,
+                    producer = refusal.Explanation?.Producer,
+                    conditions = refusal.Explanation?.Conditions.Select(c => new { c.Code, c.Description, c.Met, evidence = c.Evidence.Select(e => e.ToString()) }),
+                },
+                KernelCommandPipelineJson.Options);
+            var refusedAudit = await AppendAuditAsync("Refused", aggregate: null, cancellationToken, changes: payload.GetRawText(), outcome: "Refused").ConfigureAwait(false);
+            await StageBiostatExportAuditAsync(
+                outcome: "Refused",
+                auditEntryHash: refusedAudit.Hash,
+                failureReason: refusal.Message,
+                cancellationToken).ConfigureAwait(false);
+
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (WriteAuthorityFencedException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+        catch (PostgresException ex) when (ex.SqlState == RecoveryEpochSql.FencedSqlState)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new WriteAuthorityFencedException(writeAuthorityGuard?.HostEpoch ?? 0, -1);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: RecoveryEpochSql.FencedSqlState })
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new WriteAuthorityFencedException(writeAuthorityGuard?.HostEpoch ?? 0, -1);
+        }
     }
+
+    private Task EnforceWriteAuthorityAsync(CancellationToken cancellationToken) =>
+        writeAuthorityGuard is null
+            ? Task.CompletedTask
+            : writeAuthorityGuard.EnforceInTransactionAsync(db, cancellationToken);
 
     public async ValueTask DisposeAsync()
     {
