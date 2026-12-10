@@ -20213,21 +20213,31 @@
       "platform/core/Cadence.Core.GxP/Signatures/GxPSignatureKeyProvider.cs",
       "platform/core/Cadence.Core.GxP/Signatures/GxPSignatureReceiptStore.cs",
       "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs",
-      "products/atlas/Cadence.Products.Atlas/Delegation/AtlasDelegationService.cs"
+      "products/atlas/Cadence.Products.Atlas/Delegation/AtlasDelegationService.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconSubjectEndpoints.cs",
+      "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Database/AtomicSignatureConsumptionPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Database/SignatureTokenSingleUsePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelSignatureEnlistmentPostgresTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs",
       "tests/Cadence.UnitTests/Security/SigTokenExtendedBindingTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs"
+      "tests/Cadence.UnitTests/Security/ProductSigningEndpointGovernanceTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs",
+      "tests/Cadence.UnitTests/Beacon/BeaconSubjectConsentSignatureEndpointTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": ["ADR-2449", "ADR-2515", "ADR-2668"],
+    "adr_refs": [
+      "ADR-2449",
+      "ADR-2515",
+      "ADR-2668",
+      "ADR-SECURITY-20261209-deferred-sig-token-enlistment-and-keyed-hmac-receipts"
+    ],
     "amb_refs": [],
-    "gap_summary": "Atomic transaction-enlisted X-Sig-Token consumption, keyed HMAC-SHA256 durable e-signature receipts, and Atlas DoA step-up signature gating are implemented and qualified. Remaining items: qualify checkpoints, restoration, and legal holds.",
+    "gap_summary": "Atomic transaction-enlisted X-Sig-Token consumption (product + kernel), keyed HMAC-SHA256 durable e-signature receipts, Atlas DoA and Beacon subject consent step-up signature gating, and automated product signing endpoint metadata governance are implemented and qualified. Remaining items: qualify checkpoints, restoration, and legal holds.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

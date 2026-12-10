@@ -951,7 +951,9 @@
                   <div class="audit-sha256-meta">
                     <span style="font-size: 14px"
                       ><ClinicalIcon
-                        :name="getSha256Hash(log) ? 'shield-check' : 'alert-triangle'"
+                        :name="
+                          getSha256Hash(log) ? 'shield-check' : 'alert-triangle'
+                        "
                         :size="16"
                     /></span>
                     <span><strong>Cryptographic SHA-256 Digest:</strong></span>
@@ -961,7 +963,10 @@
                     <span
                       v-else
                       class="hash-code"
-                      style="color: var(--semantic-color-error); font-weight: 600"
+                      style="
+                        color: var(--semantic-color-error);
+                        font-weight: 600;
+                      "
                       role="alert"
                     >
                       Unsealed — Missing Cryptographic Hash

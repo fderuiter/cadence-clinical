@@ -27,8 +27,8 @@ namespace Cadence.UnitTests.Core;
 [Trait("Category", "Unit")]
 public sealed class GxPESignatureHmacTests
 {
-    private const string KeyV1 = "gxp-esign-hmac-key-v1-0123456789abcdef0123456789abcdef";
-    private const string KeyV2 = "gxp-esign-hmac-key-v2-fedcba9876543210fedcba9876543210";
+    private const string KeyV1 = "gxp-esign-hmac-key-v1-0123456789abcdef0123456789abcdef"; // pragma: allowlist secret
+    private const string KeyV2 = "gxp-esign-hmac-key-v2-fedcba9876543210fedcba9876543210"; // pragma: allowlist secret
 
     [Fact]
     [KernelRule("K-TRUTH-1")]
@@ -157,6 +157,89 @@ public sealed class GxPESignatureHmacTests
         configuredProvider.IsExplicitlyConfigured.Should().BeTrue();
         var prodConfiguredCheck = new GxPSignatureKeyStartupCheck(configuredProvider, new StubHostEnvironment(Environments.Production));
         await prodConfiguredCheck.StartAsync(ct);
+    }
+
+    [Fact]
+    [GxPRequirement("SRS-SYS-005")]
+    public void Verify_RejectsReceiptForgedWithUnkeyedSha256OverPublicFields()
+    {
+        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 9, 14, 30, 0, TimeSpan.Zero));
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["GXP_ESIGN_HMAC_KEY_ID"] = "v1",
+                ["GXP_ESIGN_HMAC_KEY"] = KeyV1,
+            })
+            .Build();
+
+        using ServiceProvider provider = new ServiceCollection()
+            .AddSingleton<IConfiguration>(config)
+            .AddSingleton<IGxPClock>(clock)
+            .AddCadenceCoreGxP()
+            .BuildServiceProvider();
+
+        IGxPESignatureService service = provider.GetRequiredService<IGxPESignatureService>();
+        var tenantId = ClinicalTenantId.New();
+
+        GxPSignatureReceipt genuine = service.Sign(new GxPSignatureRequest(
+            tenantId,
+            "user-pi-02",
+            "Dr. Ada Lovelace",
+            "APPROVE",
+            "CasebookForm",
+            "form-99",
+            2,
+            "sha256:genuine-payload",
+            "Legitimate sign-off",
+            SignatureTokenId: "jti-genuine-99"));
+
+        string publicPayload = string.Join(
+            '|',
+            genuine.SignatureId.ToString("D"),
+            genuine.TenantId.Value.ToString("D"),
+            genuine.SignerId,
+            genuine.Intent,
+            genuine.TargetEntity,
+            genuine.TargetEntityKey,
+            genuine.TargetRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            genuine.RecordDigest,
+            genuine.SignedAtUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        string unkeyedSha256 = Convert.ToHexStringLower(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(publicPayload)));
+
+        GxPSignatureReceipt forged = genuine with { SignatureHash = unkeyedSha256 };
+        service.Verify(forged, "sha256:genuine-payload", 2)
+            .Should().BeFalse("receipts computed with unkeyed SHA-256 over public fields must be rejected");
+    }
+
+    [Theory]
+    [InlineData("too-short-key")]
+    [InlineData("0123456789012345678901234567890")] // 31 chars
+    [GxPRequirement("SRS-SYS-005")]
+    public void ConfiguredKeyProvider_RejectsPrimaryOrRotatedSecretsShorterThanMinimumLength(string shortSecret)
+    {
+        IConfiguration shortPrimary = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["GXP_ESIGN_HMAC_KEY"] = shortSecret,
+            })
+            .Build();
+
+        Action buildPrimary = () => _ = new ConfiguredGxPSignatureKeyProvider(shortPrimary);
+        buildPrimary.Should().Throw<InvalidOperationException>()
+            .WithMessage($"*{ConfiguredGxPSignatureKeyProvider.MinimumSecretLength}*");
+
+        IConfiguration shortRotated = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["GXP_ESIGN_HMAC_KEY"] = KeyV1,
+                ["GXP_ESIGN_HMAC_KEYS"] = $"v0={shortSecret}",
+            })
+            .Build();
+
+        Action buildRotated = () => _ = new ConfiguredGxPSignatureKeyProvider(shortRotated);
+        buildRotated.Should().Throw<InvalidOperationException>()
+            .WithMessage($"*{ConfiguredGxPSignatureKeyProvider.MinimumSecretLength}*");
     }
 
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment

@@ -1,5 +1,8 @@
 <template>
-  <section class="auditor-portal" aria-label="Regulatory Auditor and Inspection Portal">
+  <section
+    class="auditor-portal"
+    aria-label="Regulatory Auditor and Inspection Portal"
+  >
     <!-- Page Header -->
     <div class="auditor-portal__header">
       <h1 class="auditor-portal__title">
@@ -44,10 +47,7 @@
             <span>Loading persisted PDF/A-2b inspection binders...</span>
           </div>
 
-          <div
-            v-else-if="binders.length === 0"
-            class="binders-card__empty"
-          >
+          <div v-else-if="binders.length === 0" class="binders-card__empty">
             No inspection binders have been assembled yet for this study. Use
             <strong>Assemble Inspection Binder</strong> to generate a 21 CFR
             Part 11 signed PDF/A-2b evidence package.
@@ -69,7 +69,8 @@
               </template>
               <template #cell-scope="{ row }">
                 <span class="tabular-nums">
-                  {{ row.ctq_factor_count }} CtQ · {{ row.open_capa_count }} Open CAPA
+                  {{ row.ctq_factor_count }} CtQ ·
+                  {{ row.open_capa_count }} Open CAPA
                 </span>
               </template>
               <template #cell-is_study_locked="{ row }">
@@ -168,7 +169,9 @@ const integrityQuery = useAuditIntegrityQuery();
 const bindersQuery = useInspectionBindersQuery(studyKeyRef);
 
 const selectedBinder = ref<InspectionBinderSummary | null>(null);
-const selectedBinderId = computed(() => selectedBinder.value?.binder_id ?? null);
+const selectedBinderId = computed(
+  () => selectedBinder.value?.binder_id ?? null
+);
 const verificationQuery = useVerifyInspectionBinderQuery(selectedBinderId);
 
 const showAssembleModal = ref(false);
@@ -247,7 +250,9 @@ async function handleDownloadBinder(binder: InspectionBinderSummary) {
     URL.revokeObjectURL(url);
   } catch (err: unknown) {
     downloadError.value =
-      err instanceof Error ? err.message : "Unable to download PDF/A-2b binder.";
+      err instanceof Error
+        ? err.message
+        : "Unable to download PDF/A-2b binder.";
   } finally {
     downloadingBinderId.value = null;
   }

@@ -808,8 +808,7 @@ const selectedTicketAuditLogs = ref([]);
 
 const hasUnsavedTicketWork = computed(
   () =>
-    isCreateModalOpen.value ||
-    Boolean(batchStatus.value || batchSeverity.value)
+    isCreateModalOpen.value || Boolean(batchStatus.value || batchSeverity.value)
 );
 
 useUnsavedNavigationGuard({

@@ -392,8 +392,7 @@ function when(value: string): string {
     timeStyle: "short",
   });
   const timeZone =
-    typeof Intl !== "undefined" &&
-    typeof Intl.DateTimeFormat === "function"
+    typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function"
       ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
       : "UTC";
   return `${formatted} (${timeZone})`;

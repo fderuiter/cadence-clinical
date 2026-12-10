@@ -20,6 +20,7 @@
 ## 1. Context & Problem Statement
 
 `CORE-FEAT-785`, `CORE-FEAT-783`, and `CORE-AMB-731` require explicit governance rules for:
+
 1. Auditing consent-governed disclosure decisions—covering **both** permitted and policy-denied disclosures—with permitted policy context and immutable Merkle-chain integrity.
 2. Enforcing zero-leak masked retrieval so unrelated or unauthorized callers cannot observe protected disclosure decisions, counts, participant identifiers, or policy details.
 3. Aligning subscription activation governance with strict tenant/study/site isolation and keeping `Cadence.Beacon.Portal` 100% database-free.

@@ -17,7 +17,12 @@ const t0 = performance.now();
 // Stage 1: Snapshot synthetic acknowledged revisions + Merkle audit root
 const syntheticRecords = [
   { id: "obs-001", revision: 1, value: "120 mm[Hg]" },
-  { id: "obs-001", revision: 2, value: "118 mm[Hg]", reason: "Corrected reading" },
+  {
+    id: "obs-001",
+    revision: 2,
+    value: "118 mm[Hg]",
+    reason: "Corrected reading",
+  },
   { id: "enc-001", revision: 1, type: "RoutineClinic" },
 ];
 const snapshotJson = JSON.stringify(syntheticRecords);
@@ -48,8 +53,16 @@ const report = {
   auditMerkleChainIntact: merkleIntact,
   snapshotSha256: snapshotHash,
   stages: [
-    { name: "CaptureConsistentBackup", durationMs: Number((t1 - t0).toFixed(2)), passed: true },
-    { name: "RestoreAndVerifyIntegrity", durationMs: Number((t2 - t1).toFixed(2)), passed: merkleIntact },
+    {
+      name: "CaptureConsistentBackup",
+      durationMs: Number((t1 - t0).toFixed(2)),
+      passed: true,
+    },
+    {
+      name: "RestoreAndVerifyIntegrity",
+      durationMs: Number((t2 - t1).toFixed(2)),
+      passed: merkleIntact,
+    },
   ],
 };
 

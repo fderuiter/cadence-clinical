@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 637,
-    "active": 415,
+    "total": 638,
+    "active": 416,
     "byStatus": {
-      "Accepted": 157,
+      "Accepted": 158,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 285,
+    "activeWithConcreteEnforcement": 286,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.67
+    "enforcementCoveragePercent": 68.75
   },
   "adrs": [
     {
@@ -15701,6 +15701,38 @@
       ],
       "enforcedBy": [
         "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261209-deferred-sig-token-enlistment-and-keyed-hmac-receipts",
+      "title": "Ambient Deferred Signature Token Enlistment, Keyed HMAC-SHA256 Receipts, and Regulated Route Enforcement",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-09-deferred-sig-token-enlistment-and-keyed-hmac-receipts.md",
+      "date": "2026-12-09",
+      "lastRevised": "2026-12-09",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2449",
+        "ADR-2515",
+        "ADR-2668"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Security/ProductSigningEndpointGovernanceTests.cs",
+        "tests/Cadence.UnitTests/Beacon/BeaconSubjectConsentSignatureEndpointTests.cs",
+        "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs",
+        "tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs",
+        "tests/Cadence.IntegrationTests/Database/AtomicSignatureConsumptionPostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelSignatureEnlistmentPostgresTests.cs"
       ]
     },
     {

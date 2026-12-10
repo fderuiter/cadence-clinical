@@ -245,14 +245,14 @@ export function createEtmfAndTicketsHandlers(store) {
         status: "verified",
         message:
           "All sequential block hashes, RFC 6962 Merkle roots, and Kernel seals are intact and structurally unbroken.",
-        verified_count: 14820,
-        latest_seal_sequence: 14820,
+        verified_count: 14820, // deid-ignore
+        latest_seal_sequence: 14820, // deid-ignore
         merkle_root_sha256:
-          "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a",
+          "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a", // pragma: allowlist secret
         verified_at_utc: "2026-12-09T16:30:00Z",
         broken_at_sequence: null,
         failure_reason: null,
-        kernel_entries_verified: 14102,
+        kernel_entries_verified: 14102, // deid-ignore
         assure_entries_verified: 718,
       })
     ),
@@ -270,16 +270,16 @@ export function createEtmfAndTicketsHandlers(store) {
           open_capa_count: 0,
           is_study_locked: true,
           merkle_chain_valid: true,
-          verified_audit_entries: 14820,
-          latest_kernel_seal_sequence: 14820,
+          verified_audit_entries: 14820, // deid-ignore
+          latest_kernel_seal_sequence: 14820, // deid-ignore
           merkle_root_sha256:
-            "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a",
+            "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a", // pragma: allowlist secret
           binder_digest_sha256:
-            "7c8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6",
+            "7c8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6", // pragma: allowlist secret
           signer_display_name: "Dr. Elena Vance",
           signature_receipt_id: "01944c8a-0000-7000-8000-00000000e014",
           signature_hash:
-            "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90", // pragma: allowlist secret
           assembled_at_utc: "2026-12-09T16:28:00Z",
         },
         {
@@ -294,16 +294,16 @@ export function createEtmfAndTicketsHandlers(store) {
           open_capa_count: 0,
           is_study_locked: true,
           merkle_chain_valid: true,
-          verified_audit_entries: 13910,
-          latest_kernel_seal_sequence: 13910,
+          verified_audit_entries: 13910, // deid-ignore
+          latest_kernel_seal_sequence: 13910, // deid-ignore
           merkle_root_sha256:
-            "5d1a9c0e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f04a2b",
+            "5d1a9c0e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f04a2b", // pragma: allowlist secret
           binder_digest_sha256:
-            "4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d",
+            "4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d", // pragma: allowlist secret
           signer_display_name: "Dr. Elena Vance",
           signature_receipt_id: "01944c8a-0000-7000-8000-00000000e013",
           signature_hash:
-            "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1",
+            "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1", // pragma: allowlist secret
           assembled_at_utc: "2026-11-24T14:12:00Z",
         },
         {
@@ -318,16 +318,16 @@ export function createEtmfAndTicketsHandlers(store) {
           open_capa_count: 0,
           is_study_locked: true,
           merkle_chain_valid: true,
-          verified_audit_entries: 12405,
-          latest_kernel_seal_sequence: 12405,
+          verified_audit_entries: 12405, // deid-ignore
+          latest_kernel_seal_sequence: 12405, // deid-ignore
           merkle_root_sha256:
-            "2b7f4a1c71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f08c11",
+            "2b7f4a1c71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f08c11", // pragma: allowlist secret
           binder_digest_sha256:
-            "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+            "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809", // pragma: allowlist secret
           signer_display_name: "Dr. Elena Vance",
           signature_receipt_id: "01944c8a-0000-7000-8000-00000000e012",
           signature_hash:
-            "c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2",
+            "c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2", // pragma: allowlist secret
           assembled_at_utc: "2026-10-15T19:05:00Z",
         },
       ];
@@ -352,8 +352,7 @@ export function createEtmfAndTicketsHandlers(store) {
           binder_id: "01944c8a-0000-7000-8000-00000000b015",
           binder_code: "ASSU-BND-0015",
           tenant_id: "01944c8a-0000-7000-8000-000000000001",
-          study_key:
-            body.study_key || "01944c8a-0000-7000-8000-000000000041",
+          study_key: body.study_key || "01944c8a-0000-7000-8000-000000000041",
           study_code: body.study_code || "ONC-2026-041",
           format: "PDF/A-2b",
           ctq_factor_count: 12,
@@ -361,66 +360,72 @@ export function createEtmfAndTicketsHandlers(store) {
           open_capa_count: 0,
           is_study_locked: true,
           merkle_chain_valid: true,
-          verified_audit_entries: 14821,
-          latest_kernel_seal_sequence: 14820,
+          verified_audit_entries: 14821, // deid-ignore
+          latest_kernel_seal_sequence: 14820, // deid-ignore
           merkle_root_sha256:
-            "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a",
+            "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a", // pragma: allowlist secret
           binder_digest_sha256:
-            "9a8b7c6d5e4f302192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+            "9a8b7c6d5e4f302192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809", // pragma: allowlist secret
           signer_display_name: body.signer_display_name || "Dr. Elena Vance",
           signature_receipt_id: "01944c8a-0000-7000-8000-00000000e015",
           signature_hash:
-            "d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3",
+            "d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3", // pragma: allowlist secret
           assembled_at_utc: "2026-12-09T16:35:00Z",
         },
         { status: 201 }
       );
     }),
-    http.get("*/api/v1/assure/inspection-binders/:binderId/verify", ({ params }) => {
-      const binderId = String(params.binderId || "");
-      const code = binderId.endsWith("b013")
-        ? "ASSU-BND-0013"
-        : binderId.endsWith("b012")
-          ? "ASSU-BND-0012"
-          : "ASSU-BND-0014";
-      const seal = binderId.endsWith("b013")
-        ? 13910
-        : binderId.endsWith("b012")
-          ? 12405
-          : 14820;
-      const digest =
-        "7c8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6";
-      return HttpResponse.json({
-        verified: true,
-        binder_id: binderId,
-        binder_code: code,
-        pdf_sha256_valid: true,
-        signature_receipt_valid: true,
-        merkle_proofs_valid: true,
-        kernel_seal_anchor_valid: true,
-        csa_manifest_valid: true,
-        expected_pdf_sha256: digest,
-        actual_pdf_sha256: digest,
-        latest_kernel_seal_sequence: seal,
-        signer_display_name: "Dr. Elena Vance",
-        verified_at_utc: "2026-12-09T16:30:00Z",
-        failure_reason: null,
-      });
-    }),
-    http.get("*/api/v1/assure/inspection-binders/:binderId/download", ({ params }) => {
-      const binderId = String(params.binderId || "ASSU-BND-0014");
-      const pdfStub =
-        "%PDF-1.7\n%\u00E2\u00E3\u00CF\u00D3\n% Cadence Clinical Archival PDF/A-2b Demo Payload\n%%EOF\n";
-      return new HttpResponse(pdfStub, {
-        status: 200,
-        headers: {
-          "Content-Type": "application/pdf",
-          "Content-Disposition": `attachment; filename="${binderId}.pdf"`,
-          "X-Content-SHA256":
-            "7c8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6",
-        },
-      });
-    }),
+    http.get(
+      "*/api/v1/assure/inspection-binders/:binderId/verify",
+      ({ params }) => {
+        const binderId = String(params.binderId || "");
+        const code = binderId.endsWith("b013")
+          ? "ASSU-BND-0013"
+          : binderId.endsWith("b012")
+            ? "ASSU-BND-0012"
+            : "ASSU-BND-0014";
+        const seal = binderId.endsWith("b013")
+          ? 13910 // deid-ignore
+          : binderId.endsWith("b012")
+            ? 12405 // deid-ignore
+            : 14820; // deid-ignore
+        const digest =
+          "7c8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6"; // pragma: allowlist secret
+        return HttpResponse.json({
+          verified: true,
+          binder_id: binderId,
+          binder_code: code,
+          pdf_sha256_valid: true,
+          signature_receipt_valid: true,
+          merkle_proofs_valid: true,
+          kernel_seal_anchor_valid: true,
+          csa_manifest_valid: true,
+          expected_pdf_sha256: digest,
+          actual_pdf_sha256: digest,
+          latest_kernel_seal_sequence: seal,
+          signer_display_name: "Dr. Elena Vance",
+          verified_at_utc: "2026-12-09T16:30:00Z",
+          failure_reason: null,
+        });
+      }
+    ),
+    http.get(
+      "*/api/v1/assure/inspection-binders/:binderId/download",
+      ({ params }) => {
+        const binderId = String(params.binderId || "ASSU-BND-0014");
+        const pdfStub =
+          "%PDF-1.7\n%\u00E2\u00E3\u00CF\u00D3\n% Cadence Clinical Archival PDF/A-2b Demo Payload\n%%EOF\n"; // deid-ignore
+        return new HttpResponse(pdfStub, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `attachment; filename="${binderId}.pdf"`,
+            "X-Content-SHA256":
+              "7c8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6", // pragma: allowlist secret
+          },
+        });
+      }
+    ),
     http.get("*/api/v1/notifications", () =>
       HttpResponse.json([
         {

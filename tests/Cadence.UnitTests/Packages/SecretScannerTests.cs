@@ -133,7 +133,8 @@ public sealed class SecretScannerTests : IDisposable
                 "const templated = \"${VAULT_RUNTIME_SECRET_TOKEN}\";",
                 "const sequential = \"0123456789abcdef0123456789abcdef\";",
                 "const record_id = \"a9b8c7d6e5f40123456789fedcba9876\";",
-                "const computed = computeDigest(\"9f86d081884c7d659a2feaa0c55ad015\");") + "\n");
+                "const computed = computeDigest(\"9f86d081884c7d659a2feaa0c55ad015\");",
+                "const adrRef = \"ADR-SECURITY-20261209-deferred-sig-token-enlistment-and-keyed-hmac-receipts\";") + "\n");
 
         string fixtureFile = Write(
             "docs/fixtures/sample_payload.json",

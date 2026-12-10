@@ -1981,6 +1981,7 @@ const thresholdAmount = ref(600);
         "components/OnboardingChecklistDrawer.vue",
         "components/SynonymImportDrawer.vue",
         "components/UpversioningImpactDrawer.vue",
+        "components/auditor/BinderVerificationDrawer.vue",
         "components/clinical/BulkIpKitReconciliationDrawer.vue",
         "components/clinical/EhrReconciliationDrawer.vue",
         "components/clinical/UsdmConceptStagingDrawer.vue",

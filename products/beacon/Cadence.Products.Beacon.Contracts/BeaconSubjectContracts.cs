@@ -208,7 +208,14 @@ public interface IBeaconSubjectService
     Task<Result<SubjectResponse>> CreateAsync(GxPCallerContext caller, SubjectCreateRequest request, string? changeReason, CancellationToken ct);
 
     /// <summary>Records or merges consent for an existing subject and handles Rule 3 cascade.</summary>
-    Task<Result<SubjectConsentResponse>> RecordConsentAsync(GxPCallerContext caller, string subjectIdOrCode, SubjectConsentRequest request, string changeReason, CancellationToken ct);
+    Task<Result<SubjectConsentResponse>> RecordConsentAsync(
+        GxPCallerContext caller,
+        string subjectIdOrCode,
+        SubjectConsentRequest request,
+        string changeReason,
+        CancellationToken ct,
+        string? verifiedSignerDisplayName = null,
+        string? signatureTokenId = null);
 
     /// <summary>Assigns a clinical site to a siteless subject and synchronizes screening enrollment with Core.</summary>
     Task<Result<SubjectResponse>> AssignSiteAsync(GxPCallerContext caller, string subjectIdOrCode, SubjectSiteAssignmentRequest request, string changeReason, CancellationToken ct);
