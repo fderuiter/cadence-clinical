@@ -1,4 +1,5 @@
 using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Protocol;
 
 namespace Cadence.Kernel.Commands;
 
@@ -24,6 +25,48 @@ public sealed record RegisterStudy(
     string Phase,
     string IdempotencyKey,
     string ReasonForChange) : ICommand<StudyId>;
+
+/// <summary>Result of atomically registering a study together with its initial protocol revision (CORE-FEAT-701).</summary>
+public sealed record RegisteredStudyWithProtocol(
+    StudyId StudyId,
+    ProtocolVersionId InitialVersionId,
+    int InitialVersionNumber,
+    ProtocolVersionStatus InitialVersionStatus);
+
+/// <summary>
+/// Atomically registers a sponsor-scoped study and its initial conforming protocol revision (v1) in a single kernel
+/// transaction after fail-closed conformance validation (CORE-FEAT-701).
+/// </summary>
+[KernelCapability("study.register", VerbClass.Execute)]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
+[RaisesKernelErrors(
+    typeof(StudyErrors),
+    nameof(StudyErrors.CodeRequired),
+    nameof(StudyErrors.TitleRequired),
+    nameof(StudyErrors.SponsorUnknown),
+    nameof(StudyErrors.StudyCodeTaken))]
+[RaisesKernelErrors(
+    typeof(ProtocolErrors),
+    nameof(ProtocolErrors.ContentRequired),
+    nameof(ProtocolErrors.ContentInvalid),
+    nameof(ProtocolErrors.ConformanceRejected),
+    nameof(ProtocolErrors.ConformanceContextMismatch),
+    nameof(ProtocolErrors.ConformanceIndeterminate))]
+[NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
+public sealed record RegisterStudyWithInitialProtocol(
+    TenantId TenantId,
+    StudyId StudyId,
+    OrganizationId SponsorId,
+    ProtocolVersionId InitialVersionId,
+    string Code,
+    string Title,
+    string Phase,
+    string InitialProtocolContent,
+    string IdempotencyKey,
+    string ReasonForChange,
+    ConformanceVerdict? SuppliedVerdict = null,
+    string? ReasonDetail = null,
+    bool HasReasonDetail = false) : ICommand<RegisteredStudyWithProtocol>;
 
 /// <summary>
 /// Registers a site: a durable location belonging to an institution (spec §3.1), independent of any study. The code is

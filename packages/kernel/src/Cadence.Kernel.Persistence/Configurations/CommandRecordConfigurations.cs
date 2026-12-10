@@ -160,7 +160,10 @@ internal sealed class IdempotencyRecordConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<IdempotencyRecord> builder)
     {
         builder.ToTable("idempotency_records");
-        builder.HasKey(x => new { x.TenantId, x.IdempotencyKey });
+        builder.HasKey(x => new { x.TenantId, x.SponsorId, x.StudyId, x.DelegatedClientId, x.CommandType, x.IdempotencyKey });
+        builder.Property(x => x.SponsorId).ValueGeneratedNever().HasDefaultValue(Guid.Empty);
+        builder.Property(x => x.StudyId).ValueGeneratedNever().HasDefaultValue(Guid.Empty);
+        builder.Property(x => x.DelegatedClientId).HasMaxLength(256).ValueGeneratedNever().HasDefaultValue(string.Empty).IsRequired();
         builder.Property(x => x.IdempotencyKey).HasMaxLength(200);
         builder.Property(x => x.CommandType).HasMaxLength(200).IsRequired();
         builder.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();

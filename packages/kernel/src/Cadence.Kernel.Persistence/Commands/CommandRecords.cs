@@ -191,10 +191,16 @@ internal sealed class AuditChainSeal
     public string SealedBy { get; init; } = string.Empty;
 }
 
-/// <summary>The stored outcome of a command, keyed by tenant and idempotency key (K-TX-3). Insert-only.</summary>
+/// <summary>
+/// The stored outcome of a command, keyed by tenant, sponsor, study, delegated client, command type, and idempotency
+/// key (<c>K-TX-3</c>, <c>CORE-FEAT-704</c>). Insert-only.
+/// </summary>
 internal sealed class IdempotencyRecord
 {
     public TenantId TenantId { get; init; }
+    public Guid SponsorId { get; init; }
+    public Guid StudyId { get; init; }
+    public string DelegatedClientId { get; init; } = string.Empty;
     public string IdempotencyKey { get; init; } = string.Empty;
     public string CommandType { get; init; } = string.Empty;
     public string RequestHash { get; init; } = string.Empty;

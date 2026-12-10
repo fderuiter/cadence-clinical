@@ -192,6 +192,17 @@ public static class KernelValidationEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<ReopenFinding>();
 
+        group.MapPost("/validation/studies/validate", ValidateStudyAsync)
+            .WithName("KernelValidateStudy")
+            .WithSummary("Evaluates a candidate study/protocol definition against structural, reference-integrity, and schedule conformance rules without persisting any durable state (CORE-FEAT-712).")
+            .Produces<KernelStudyValidationResponse>(StatusCodes.Status200OK)
+            .Produces<KernelStudyValidationResponse>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         return kernel;
     }
 
@@ -230,6 +241,128 @@ public static class KernelValidationEndpoints
             profile is not null ? NodeRef.For(profile.Id).ToString() : null,
             pinnedRulePackRefs,
             packs));
+    }
+
+    internal static async Task<Results<Ok<KernelStudyValidationResponse>, UnprocessableEntity<KernelStudyValidationResponse>, ProblemHttpResult>> ValidateStudyAsync(
+        KernelValidateStudyRequest? request,
+        HttpContext context,
+        INodeVisibility visibility,
+        ICurrentActor actor,
+        CancellationToken cancellationToken)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Content))
+        {
+            return KernelProblems.BadRequest(
+                "Candidate content required",
+                "Provide a non-empty protocol JSON document in 'content' to validate.");
+        }
+
+        if (actor.Actor is null || string.IsNullOrWhiteSpace(actor.Actor.Id))
+        {
+            return KernelErrorEndpoints.Problem(KernelErrors.ActorUnresolved);
+        }
+
+        var tenant = KernelRequestTenant.Get(context);
+        var studyId = StudyId.Empty;
+
+        if (!string.IsNullOrWhiteSpace(request.StudyRef))
+        {
+            var resolved = await ResolveVisibleStudyAsync(
+                tenant,
+                request.StudyRef.Trim(),
+                context,
+                visibility,
+                actor,
+                cancellationToken).ConfigureAwait(false);
+            if (resolved.Problem is { } studyProblem)
+            {
+                return studyProblem;
+            }
+
+            studyId = resolved.StudyId;
+        }
+        else
+        {
+            var tenantNode = NodeRef.For(tenant);
+            var tenantMasks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [tenantNode], cancellationToken).ConfigureAwait(false);
+            if (tenantMasks.For(tenantNode) is { } tenantMask)
+            {
+                return KernelProblems.NotVisible($"You may not run study conformance validation in this tenant ({tenantMask}).");
+            }
+        }
+
+        var evaluator = context.RequestServices.GetService<IProtocolConformanceEvaluator>();
+        if (evaluator is null)
+        {
+            return KernelErrorEndpoints.Problem(
+                ProtocolErrors.ConformanceIndeterminate.WithMessage("No protocol conformance evaluator is registered in this host."));
+        }
+
+        var contextProvider = context.RequestServices.GetService<IProtocolConformanceContextProvider>();
+        var baseContext = contextProvider is not null
+            ? await contextProvider.GetEffectiveContextAsync(tenant, studyId, cancellationToken).ConfigureAwait(false)
+            : ConformanceContext.Default;
+
+        var effectiveContext = new ConformanceContext(
+            ModelRelease: string.IsNullOrWhiteSpace(request.ModelRelease) ? baseContext.ModelRelease : request.ModelRelease.Trim(),
+            RuleRelease: string.IsNullOrWhiteSpace(request.RuleRelease) ? baseContext.RuleRelease : request.RuleRelease.Trim(),
+            VocabularyRelease: string.IsNullOrWhiteSpace(request.VocabularyRelease) ? baseContext.VocabularyRelease : request.VocabularyRelease.Trim(),
+            ImplementationGuideProfile: string.IsNullOrWhiteSpace(request.ImplementationGuideProfile)
+                ? baseContext.ImplementationGuideProfile
+                : request.ImplementationGuideProfile.Trim());
+
+        var candidateDigest = ContentHash.Compute(request.Content);
+
+        ConformanceVerdict? verdict;
+        try
+        {
+            verdict = await evaluator.EvaluateAsync(
+                tenant,
+                studyId,
+                request.Content,
+                candidateDigest,
+                effectiveContext,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TimeoutException ex)
+        {
+            return KernelErrorEndpoints.Problem(
+                ProtocolErrors.ConformanceIndeterminate.WithMessage($"Protocol conformance validation timed out: {ex.Message}"));
+        }
+        catch (Exception ex)
+        {
+            return KernelErrorEndpoints.Problem(
+                ProtocolErrors.ConformanceIndeterminate.WithMessage($"Protocol conformance validation failed closed: {ex.Message}"));
+        }
+
+        if (verdict is null)
+        {
+            return KernelErrorEndpoints.Problem(
+                ProtocolErrors.ConformanceIndeterminate.WithMessage("Protocol conformance evaluator returned a null verdict."));
+        }
+
+        if (!string.Equals(verdict.CandidateDigest, candidateDigest, StringComparison.Ordinal)
+            || !string.Equals(verdict.Context.Digest, effectiveContext.Digest, StringComparison.Ordinal))
+        {
+            return KernelErrorEndpoints.Problem(
+                ProtocolErrors.ConformanceContextMismatch.WithMessage(
+                    "Conformance evaluator returned a verdict bound to a different candidate digest or conformance context."));
+        }
+
+        return verdict.Status switch
+        {
+            ConformanceVerdictStatus.Acceptable => TypedResults.Ok(KernelStudyValidationResponse.From(verdict)),
+            ConformanceVerdictStatus.Rejected => TypedResults.UnprocessableEntity(KernelStudyValidationResponse.From(verdict)),
+            _ => KernelErrorEndpoints.Problem(
+                ProtocolErrors.ConformanceIndeterminate.WithMessage(
+                    string.IsNullOrWhiteSpace(verdict.DiagnosticSummary)
+                        ? $"Protocol conformance evaluation was indeterminate ({verdict.Status})."
+                        : verdict.DiagnosticSummary)),
+        };
     }
 
     internal static async Task<Results<Ok<KernelRulePackPreviewResponse>, ProblemHttpResult>> PreviewStudyRulePackAsync(

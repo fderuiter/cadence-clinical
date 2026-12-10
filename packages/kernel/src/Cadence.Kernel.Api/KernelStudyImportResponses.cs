@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 using Cadence.Kernel.Application.Execution;
 using Cadence.Kernel.Execution;
@@ -23,6 +24,9 @@ namespace Cadence.Kernel.Api;
 /// <param name="SponsorName">Sponsor organization display name.</param>
 /// <param name="SiteCount">Number of linked study sites.</param>
 /// <param name="LinkedSite">Optional study-site link created in one step during <c>POST /api/v1/kernel/studies</c>.</param>
+/// <param name="InitialVersionRef">Optional initial protocol version <c>NodeRef</c> created atomically during study registration (<c>CORE-FEAT-701</c>).</param>
+/// <param name="RecordedAt">Original UTC recording timestamp of the study registration commit (<c>CORE-FEAT-701</c>, <c>CORE-FEAT-704</c>).</param>
+/// <param name="ActivityId">Original provenance activity identifier of the study registration commit (<c>CORE-FEAT-701</c>, <c>CORE-FEAT-704</c>).</param>
 public sealed record KernelStudySummaryResponse(
     string Ref,
     string Code,
@@ -32,12 +36,20 @@ public sealed record KernelStudySummaryResponse(
     string SponsorCode,
     string SponsorName,
     int SiteCount,
-    KernelStudySiteSummaryResponse? LinkedSite = null)
+    KernelStudySiteSummaryResponse? LinkedSite = null,
+    string? InitialVersionRef = null,
+    DateTimeOffset? RecordedAt = null,
+    Guid? ActivityId = null)
 {
     internal static KernelStudySummaryResponse From(StudyDirectoryEntry entry) =>
         From(entry, linkedSite: null);
 
-    internal static KernelStudySummaryResponse From(StudyDirectoryEntry entry, KernelStudySiteSummaryResponse? linkedSite) =>
+    internal static KernelStudySummaryResponse From(
+        StudyDirectoryEntry entry,
+        KernelStudySiteSummaryResponse? linkedSite,
+        string? initialVersionRef = null,
+        DateTimeOffset? recordedAt = null,
+        Guid? activityId = null) =>
         new(
             NodeRef.For(entry.StudyId, entry.VersionIndex).ToString(),
             entry.StudyCode,
@@ -47,7 +59,10 @@ public sealed record KernelStudySummaryResponse(
             entry.SponsorCode,
             entry.SponsorName,
             entry.SiteCount,
-            linkedSite);
+            linkedSite,
+            initialVersionRef,
+            recordedAt,
+            activityId);
 }
 
 /// <summary>Visible organization entry returned by <c>GET /api/v1/kernel/organizations</c> and <c>POST /api/v1/kernel/organizations</c>.</summary>
@@ -212,6 +227,8 @@ public sealed record KernelLinkSiteToStudyRequest(
 /// <param name="LinkSandboxSite">True to link the workspace's default sandbox site to the new study in one step.</param>
 /// <param name="InitialSiteRef">Optional explicit site <c>NodeRef</c> to link to the new study on creation.</param>
 /// <param name="InitialSiteCode">Optional explicit site code to link to the new study on creation.</param>
+/// <param name="InitialProtocolContent">Optional initial protocol document JSON validated fail-closed and persisted atomically as revision 1 (<c>CORE-FEAT-701</c>).</param>
+/// <param name="InitialVersionId">Optional caller-assigned UUID for the initial protocol revision; derived deterministically when omitted.</param>
 public sealed record KernelCreateStudyRequest(
     string StudyCode,
     string Title,
@@ -221,7 +238,27 @@ public sealed record KernelCreateStudyRequest(
     string? SponsorName = null,
     bool LinkSandboxSite = false,
     string? InitialSiteRef = null,
-    string? InitialSiteCode = null);
+    string? InitialSiteCode = null,
+    string? InitialProtocolContent = null,
+    Guid? InitialVersionId = null)
+{
+    private string? _reasonDetail;
+
+    /// <summary>Optional authored detail supplementing the change reason; explicit <c>null</c> is distinct from omission (<c>CORE-FEAT-704</c>).</summary>
+    public string? ReasonDetail
+    {
+        get => _reasonDetail;
+        init
+        {
+            _reasonDetail = value;
+            HasReasonDetail = true;
+        }
+    }
+
+    /// <summary>True when <see cref="ReasonDetail"/> was explicitly supplied in the JSON payload (including explicit <c>null</c>).</summary>
+    [JsonIgnore]
+    public bool HasReasonDetail { get; init; }
+}
 
 /// <summary>Bundled standard eCRF template entry returned by <c>GET /api/v1/kernel/protocol-templates</c>.</summary>
 /// <param name="Id">Template identifier.</param>

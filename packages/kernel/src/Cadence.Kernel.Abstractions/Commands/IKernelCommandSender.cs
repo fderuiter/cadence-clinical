@@ -30,4 +30,6 @@ public sealed record CommandMetadata(
     Guid? CausationId = null,
     ProposalId? Proposal = null,
     string? DelegatedClientId = null,
-    DateTimeOffset? OccurredValid = null);
+    DateTimeOffset? OccurredValid = null,
+    OrganizationId? SponsorId = null,
+    StudyId? StudyId = null);

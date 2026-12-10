@@ -796,10 +796,13 @@ Entity: `IdempotencyRecord`
 
 | Column | Type | Null | Default | Key |
 | --- | --- | --- | --- | --- |
+| `command_type` | `character varying(200)` | no |  | PK |
+| `delegated_client_id` | `character varying(256)` | no |  | PK |
 | `idempotency_key` | `character varying(200)` | no |  | PK |
+| `sponsor_id` | `uuid` | no | `00000000-0000-0000-0000-000000000000` | PK |
+| `study_id` | `uuid` | no | `00000000-0000-0000-0000-000000000000` | PK |
 | `tenant_id` | `uuid` | no |  | PK |
 | `activity_id` | `uuid` | no |  |  |
-| `command_type` | `character varying(200)` | no |  |  |
 | `recorded_at` | `timestamp with time zone` | no |  |  |
 | `request_hash` | `character varying(64)` | no |  |  |
 | `result_json` | `text` | no |  |  |

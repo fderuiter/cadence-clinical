@@ -347,11 +347,19 @@ internal sealed class KernelCommandTransaction(
         _proposal = proposal;
     }
 
-    public Task<IdempotentOutcome?> FindPriorOutcomeAsync(CancellationToken cancellationToken) =>
-        db.IdempotencyRecords.AsNoTracking()
-            .Where(r => r.TenantId == Command.TenantId && r.IdempotencyKey == Command.IdempotencyKey)
-            .Select(r => new IdempotentOutcome(r.RequestHash, r.ResultJson))
+    public Task<IdempotentOutcome?> FindPriorOutcomeAsync(CancellationToken cancellationToken)
+    {
+        var scope = IdempotencyScopeResolver.Resolve(execution);
+        return db.IdempotencyRecords.AsNoTracking()
+            .Where(r => r.TenantId == Command.TenantId
+                && r.SponsorId == scope.SponsorId
+                && r.StudyId == scope.StudyId
+                && r.DelegatedClientId == scope.DelegatedClientId
+                && r.CommandType == scope.CommandType
+                && r.IdempotencyKey == Command.IdempotencyKey)
+            .Select(r => new IdempotentOutcome(r.RequestHash, r.ResultJson, r.RecordedAt, r.ActivityId))
             .FirstOrDefaultAsync(cancellationToken);
+    }
 
     public async Task<CommitOutcome> CommitAsync(string resultJson, CancellationToken cancellationToken)
     {
@@ -409,11 +417,15 @@ internal sealed class KernelCommandTransaction(
 
             Fault(CommitStage.AuditAppended);
 
+            var scope = IdempotencyScopeResolver.Resolve(execution);
             db.IdempotencyRecords.Add(new IdempotencyRecord
             {
                 TenantId = Command.TenantId,
+                SponsorId = scope.SponsorId,
+                StudyId = scope.StudyId,
+                DelegatedClientId = scope.DelegatedClientId,
                 IdempotencyKey = Command.IdempotencyKey,
-                CommandType = execution.CommandType,
+                CommandType = scope.CommandType,
                 RequestHash = execution.RequestHash,
                 ResultJson = resultJson,
                 ActivityId = execution.ActivityId,
@@ -798,6 +810,24 @@ internal sealed class KernelCommandTransaction(
             return;
         }
 
+        if (IsAtomicStudyRegistration(out var registerStudy))
+        {
+            var isTargetStudy = type == typeof(Study)
+                && key == KeyText(registerStudy.StudyId)
+                && !_claimed.Any(c => c.Type == typeof(Study) && c.Key != key);
+            var isInitialProtocol = type == typeof(ProtocolVersion)
+                && key == KeyText(registerStudy.InitialVersionId)
+                && !_claimed.Any(c => c.Type == typeof(ProtocolVersion) && c.Key != key);
+            if (!isTargetStudy && !isInitialProtocol)
+            {
+                throw new InvalidOperationException(
+                    $"K-TX-1: {execution.CommandType} may create only Study {registerStudy.StudyId} and its initial ProtocolVersion {registerStudy.InitialVersionId}, not {type.Name} {key}.");
+            }
+
+            _claimed.Add((type, key));
+            return;
+        }
+
         if (IsStudyLockedProtocolImport(out var importDraft))
         {
             var isTargetVersion = type == typeof(ProtocolVersion)
@@ -845,7 +875,11 @@ internal sealed class KernelCommandTransaction(
             .Concat(_modules.SelectMany(m => m.Context.ChangeTracker.Entries<AggregateRootBase>().Select(e => (Entry: e, Module: (string?)m.Store.Module))))
             .Where(e => e.Entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToList();
-        if (IsStudyLockedProtocolImport(out var importDraft))
+        if (IsAtomicStudyRegistration(out var registerStudy))
+        {
+            changed = OrderAtomicStudyRegistration(changed, registerStudy);
+        }
+        else if (IsStudyLockedProtocolImport(out var importDraft))
         {
             changed = OrderProtocolDraftImport(changed, importDraft);
         }
@@ -866,6 +900,49 @@ internal sealed class KernelCommandTransaction(
         }
 
         return [.. changed.Select(c => Stamp(c.Entry, c.Module))];
+    }
+
+    private bool IsAtomicStudyRegistration(out RegisterStudyWithInitialProtocol registerStudy)
+    {
+        if (Command is RegisterStudyWithInitialProtocol cmd)
+        {
+            registerStudy = cmd;
+            return true;
+        }
+
+        registerStudy = null!;
+        return false;
+    }
+
+    private List<(EntityEntry<AggregateRootBase> Entry, string? Module)> OrderAtomicStudyRegistration(
+        List<(EntityEntry<AggregateRootBase> Entry, string? Module)> changed,
+        RegisterStudyWithInitialProtocol registerStudy)
+    {
+        if (changed.Count == 0)
+        {
+            return changed;
+        }
+
+        var studyEntries = changed
+            .Where(c => c.Module is null
+                && c.Entry.State == EntityState.Added
+                && c.Entry.Entity is Study study
+                && study.Id == registerStudy.StudyId)
+            .ToList();
+        var protocolEntries = changed
+            .Where(c => c.Module is null
+                && c.Entry.State == EntityState.Added
+                && c.Entry.Entity is ProtocolVersion pv
+                && pv.Id == registerStudy.InitialVersionId
+                && pv.StudyId == registerStudy.StudyId)
+            .ToList();
+        if (studyEntries.Count != 1 || protocolEntries.Count != 1 || changed.Count != 2)
+        {
+            throw new InvalidOperationException(
+                $"K-TX-1: {execution.CommandType} may write only the new Study {registerStudy.StudyId} and its initial ProtocolVersion {registerStudy.InitialVersionId}.");
+        }
+
+        return [studyEntries[0], protocolEntries[0]];
     }
 
     private bool IsStudyLockedProtocolImport(out ImportProtocolDraft importDraft)

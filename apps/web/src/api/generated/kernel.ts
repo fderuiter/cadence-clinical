@@ -295,6 +295,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/protocol-versions/{versionRef}/usdm-timeline": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Exports a protocol version's schedule as a lossless CDISC USDM 4.0 timeline JSON document (CORE-FEAT-710).
+     * @description Preserves epochs, encounters, activities, scheduled activity instances, and timing constraints. A version the caller may not see is refused (K-AUTH-4).
+     */
+    get: operations["KernelGetProtocolVersionUsdmTimeline"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/nodes/{nodeRef}/lineage": {
     parameters: {
       query?: never;
@@ -685,7 +705,7 @@ export interface paths {
     /** Lists visible studies in the caller's tenant. */
     get: operations["KernelListStudies"];
     put?: never;
-    /** Registers a new study in the caller's tenant with a signed reason for change (study.register) and optional one-step site link. */
+    /** Registers a new study in the caller's tenant with a signed reason for change (study.register), optional atomic initial protocol revision (CORE-FEAT-701), and optional one-step site link. */
     post: operations["KernelCreateStudy"];
     delete?: never;
     options?: never;
@@ -807,7 +827,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Forks an approved protocol version into the study's next numbered Draft protocol amendment without importing external files (protocol.amend). */
+    /** Forks an approved protocol version into the study's next numbered Draft protocol amendment with optional expected-current concurrency and fail-closed conformance validation (protocol.amend, CORE-FEAT-703). */
     post: operations["KernelForkProtocolVersion"];
     delete?: never;
     options?: never;
@@ -1519,6 +1539,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/validation/studies/validate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Evaluates a candidate study/protocol definition against structural, reference-integrity, and schedule conformance rules without persisting any durable state (CORE-FEAT-712). */
+    post: operations["KernelValidateStudy"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/work-queues": {
     parameters: {
       query?: never;
@@ -2102,6 +2139,19 @@ export interface components {
       met: boolean;
       evidence: string[];
     };
+    Kernel_KernelConformanceContextResponse: {
+      model_release: string;
+      rule_release: string;
+      vocabulary_release: string;
+      implementation_guide_profile: string;
+      digest: string;
+    };
+    Kernel_KernelConformanceFindingResponse: {
+      rule_id: string;
+      severity: string;
+      message: string;
+      path?: null | string;
+    };
     Kernel_KernelCorrectObservationRequest: {
       enrollment_ref: string;
       value: null | components["schemas"]["Kernel_ObservationValue"];
@@ -2132,6 +2182,10 @@ export interface components {
       link_sandbox_site: boolean;
       initial_site_ref?: null | string;
       initial_site_code?: null | string;
+      initial_protocol_content?: null | string;
+      /** Format: uuid */
+      initial_version_id?: null | string;
+      reason_detail?: null | string;
     };
     Kernel_KernelDatabaseLockCertificateResponse: {
       certificate_id: string;
@@ -2438,6 +2492,11 @@ export interface components {
       transition_policy?: null | string;
       /** Format: uuid */
       protocol_version_id?: null | string;
+      expected_current_version_ref?: null | string;
+      /** Format: int32 */
+      expected_current_version_number?: null | number | string;
+      content?: null | string;
+      reason_detail?: null | string;
     };
     Kernel_KernelGrantResponse: {
       ref: string;
@@ -3455,6 +3514,21 @@ export interface components {
       site_count: number | string;
       linked_site?:
         null | components["schemas"]["Kernel_KernelStudySiteSummaryResponse"];
+      initial_version_ref?: null | string;
+      /** Format: date-time */
+      recorded_at?: null | string;
+      /** Format: uuid */
+      activity_id?: null | string;
+    };
+    Kernel_KernelStudyValidationResponse: {
+      status: string;
+      accepted: boolean;
+      candidate_digest: string;
+      /** Format: date-time */
+      evaluated_at: string;
+      context: components["schemas"]["Kernel_KernelConformanceContextResponse"];
+      findings: components["schemas"]["Kernel_KernelConformanceFindingResponse"][];
+      diagnostic_summary?: null | string;
     };
     Kernel_KernelSubscriptionScopingResponse: {
       study_phase: string;
@@ -3500,6 +3574,14 @@ export interface components {
     };
     Kernel_KernelUpgradeSubscriptionRequest: {
       tier: string;
+    };
+    Kernel_KernelValidateStudyRequest: {
+      content: string;
+      study_ref?: null | string;
+      model_release?: null | string;
+      rule_release?: null | string;
+      vocabulary_release?: null | string;
+      implementation_guide_profile?: null | string;
     };
     Kernel_KernelValidationDeltaResponse: {
       opening: components["schemas"]["Kernel_KernelSimulatedValidationFindingResponse"][];
@@ -4484,6 +4566,64 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Kernel_KernelScheduleOfActivitiesResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelGetProtocolVersionUsdmTimeline: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        versionRef: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": string;
         };
       };
       /** @description Bad Request */
@@ -6215,7 +6355,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`, `K.Study.AlreadyLinked`, `K.Study.StudyCodeTaken`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Protocol.ConformanceContextMismatch`, `K.Recovery.WriteAuthorityFenced`, `K.Study.AlreadyLinked`, `K.Study.StudyCodeTaken`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6224,8 +6364,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Identity.CodeRequired`, `K.Identity.NameRequired`, `K.Study.CodeRequired`, `K.Study.TitleRequired`. */
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Identity.CodeRequired`, `K.Identity.NameRequired`, `K.Protocol.ConformanceRejected`, `K.Protocol.ContentInvalid`, `K.Protocol.ContentRequired`, `K.Study.CodeRequired`, `K.Study.TitleRequired`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable. Kernel errors: `K.Protocol.ConformanceIndeterminate`. */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -6847,7 +6996,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Protocol.InvalidTransition`, `K.Recovery.WriteAuthorityFenced`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Protocol.ConformanceContextMismatch`, `K.Protocol.InvalidTransition`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6856,8 +7005,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Protocol.AmendmentInvalid`. */
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Protocol.AmendmentInvalid`, `K.Protocol.ConformanceRejected`, `K.Protocol.ContentInvalid`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable. Kernel errors: `K.Protocol.ConformanceIndeterminate`. */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -9879,6 +10037,85 @@ export interface operations {
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelValidateStudy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelValidateStudyRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelStudyValidationResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelStudyValidationResponse"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
         headers: {
           [name: string]: unknown;
         };

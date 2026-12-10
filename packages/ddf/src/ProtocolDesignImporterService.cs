@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.Protocol.Import;
 using Cadence.Rules.Expressions;
@@ -18,7 +19,7 @@ namespace Cadence.Ddf;
 /// Implements <see cref="IProtocolDesignImporter"/> over <see cref="OdmDesignImporter"/>,
 /// <see cref="UsdmDesignImporter"/>, and <see cref="CdiscLibraryTemplateCatalog"/>.
 /// </summary>
-public sealed class ProtocolDesignImporterService : IProtocolDesignImporter
+public sealed class ProtocolDesignImporterService : IProtocolDesignImporter, IUsdmTimelineExporter
 {
     private static readonly Epoch[] DefaultTemplateEpochs =
     [
@@ -45,6 +46,10 @@ public sealed class ProtocolDesignImporterService : IProtocolDesignImporter
 
     /// <inheritdoc />
     public IReadOnlyList<BundledProtocolTemplate> ListBundledTemplates() => _catalog.ListTemplates();
+
+    /// <inheritdoc />
+    public string ExportTimelineJson(ProtocolDesign design, string? studyId = null, string? studyName = null) =>
+        UsdmTimelineExporter.Export(design, studyId, studyName);
 
     /// <inheritdoc />
     public async Task<ProtocolDesignImportResult> ImportAsync(

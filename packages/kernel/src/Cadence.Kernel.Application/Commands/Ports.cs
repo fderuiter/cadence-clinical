@@ -185,8 +185,12 @@ public interface IKernelCommandTransaction : IAsyncDisposable
     Task RecordRefusalAsync(KernelError refusal, CancellationToken cancellationToken);
 }
 
-/// <summary>A result previously stored under the same tenant and idempotency key.</summary>
-public sealed record IdempotentOutcome(string RequestHash, string ResultJson);
+/// <summary>A result previously stored under the same tenant, scope, and idempotency key.</summary>
+public sealed record IdempotentOutcome(
+    string RequestHash,
+    string ResultJson,
+    DateTimeOffset RecordedAt = default,
+    Guid ActivityId = default);
 
 public enum CommitOutcome
 {

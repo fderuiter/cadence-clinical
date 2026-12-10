@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209231845_AddKernelRecoveryEpochsAndFencing";
+    public override string LastMigrationId => "20261210185609_AddScopedIdempotencyRecordKey";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4127,6 +4127,27 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
 
+                b.Property<Guid>("SponsorId")
+                    .HasColumnType("uuid")
+                    .HasDefaultValue(new Guid("00000000-0000-0000-0000-000000000000"))
+                    .HasColumnName("sponsor_id");
+
+                b.Property<Guid>("StudyId")
+                    .HasColumnType("uuid")
+                    .HasDefaultValue(new Guid("00000000-0000-0000-0000-000000000000"))
+                    .HasColumnName("study_id");
+
+                b.Property<string>("DelegatedClientId")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasDefaultValue("")
+                    .HasColumnName("delegated_client_id");
+
+                b.Property<string>("CommandType")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("command_type");
+
                 b.Property<string>("IdempotencyKey")
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
@@ -4135,12 +4156,6 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ActivityId")
                     .HasColumnType("uuid")
                     .HasColumnName("activity_id");
-
-                b.Property<string>("CommandType")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)")
-                    .HasColumnName("command_type");
 
                 b.Property<DateTimeOffset>("RecordedAt")
                     .HasColumnType("timestamp with time zone")
@@ -4157,7 +4172,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("result_json");
 
-                b.HasKey("TenantId", "IdempotencyKey");
+                b.HasKey("TenantId", "SponsorId", "StudyId", "DelegatedClientId", "CommandType", "IdempotencyKey");
 
                 b.ToTable("idempotency_records", "kernel");
             });

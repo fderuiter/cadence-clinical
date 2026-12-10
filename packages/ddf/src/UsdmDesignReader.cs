@@ -26,6 +26,8 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
     private readonly Dictionary<string, JsonElement> _biomedicalConcepts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonElement> _criterionItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonElement> _encounters = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _epochs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _activities = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _armInterventions = new(StringComparer.Ordinal);
 
     public async Task<UsdmStagingResult> ReadAsync(
@@ -131,6 +133,24 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
         foreach (var encounter in Usdm.Arr(design, "encounters"))
         {
             _encounters[Usdm.Id(encounter)] = encounter;
+        }
+
+        foreach (var epoch in Usdm.Arr(design, "epochs"))
+        {
+            var id = Usdm.Id(epoch);
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                _epochs.Add(id);
+            }
+        }
+
+        foreach (var activity in Usdm.Arr(design, "activities"))
+        {
+            var id = Usdm.Id(activity);
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                _activities.Add(id);
+            }
         }
 
         var elements = Usdm.Arr(design, "elements").ToDictionary(Usdm.Id, e => Usdm.Strs(e, "studyInterventionIds"), StringComparer.Ordinal);
@@ -520,9 +540,15 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
             return [];
         }
 
-        var schedule = new UsdmSchedule(main, _notes);
+        var instances = Usdm.Arr(main, "instances");
+        var knownInstanceIds = instances
+            .Select(Usdm.Id)
+            .Where(static id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var schedule = new UsdmSchedule(main, _notes, knownInstanceIds, _problems);
         var activities = new List<PlannedActivity>();
-        foreach (var instance in Usdm.Arr(main, "instances"))
+        foreach (var instance in instances)
         {
             if (Usdm.Str(instance, "instanceType") != "ScheduledActivityInstance")
             {
@@ -530,21 +556,52 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
                 continue;
             }
 
-            if (Usdm.Str(instance, "epochId") is not { } epoch)
+            var instanceId = Usdm.Id(instance);
+            var hasRelationshipProblem = false;
+            var epoch = Usdm.Str(instance, "epochId");
+            if (string.IsNullOrWhiteSpace(epoch))
             {
-                Note(instance, "the instance names no epoch and is not carried.");
+                _problems.Add($"ScheduledActivityInstance '{instanceId}' is missing required epochId.");
+                hasRelationshipProblem = true;
+            }
+            else if (_epochs.Count > 0 && !_epochs.Contains(epoch))
+            {
+                _problems.Add($"ScheduledActivityInstance '{instanceId}' references unknown epochId '{epoch}'.");
+                hasRelationshipProblem = true;
+            }
+
+            var encounterId = Usdm.Str(instance, "encounterId");
+            JsonElement encounter = default;
+            if (!string.IsNullOrWhiteSpace(encounterId) && !_encounters.TryGetValue(encounterId, out encounter))
+            {
+                _problems.Add($"ScheduledActivityInstance '{instanceId}' references unknown encounterId '{encounterId}'.");
+                hasRelationshipProblem = true;
+            }
+
+            var activityIds = Usdm.Strs(instance, "activityIds");
+            var missingActivity = false;
+            foreach (var activityId in activityIds)
+            {
+                if (!_activities.Contains(activityId))
+                {
+                    _problems.Add($"ScheduledActivityInstance '{instanceId}' references unknown activityId '{activityId}'.");
+                    missingActivity = true;
+                }
+            }
+
+            if (hasRelationshipProblem || missingActivity)
+            {
                 continue;
             }
 
-            var encounter = Usdm.Str(instance, "encounterId") is { } encounterId ? _encounters.GetValueOrDefault(encounterId) : default;
             var visit = encounter.ValueKind == JsonValueKind.Object;
             activities.Add(new PlannedActivity(
-                Usdm.Id(instance),
+                instanceId,
                 (visit ? Usdm.Str(encounter, "name") : null) ?? Usdm.Str(instance, "name") ?? string.Empty,
-                epoch,
+                epoch!,
                 visit ? Locations(encounter) : [],
-                Usdm.Strs(instance, "activityIds"),
-                schedule.TimingOf(Usdm.Id(instance))));
+                activityIds,
+                schedule.TimingOf(instanceId)));
         }
 
         return activities;

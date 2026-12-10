@@ -345,3 +345,83 @@ public sealed record KernelStudyAttentionResponse(
     /// <summary>Active CRA SDV modification alerts visible to the caller for the study.</summary>
     public IReadOnlyList<KernelStudySdvAlertResponse> SdvAlerts { get; init; } = SdvAlerts ?? [];
 }
+
+/// <summary>Request body for read-only <c>POST /api/v1/kernel/validation/studies/validate</c> (<c>CORE-FEAT-712</c>).</summary>
+/// <param name="Content">Candidate protocol JSON payload (Cadence <c>ProtocolDesignDocument</c> or CDISC USDM 4.x JSON).</param>
+/// <param name="StudyRef">Optional study <c>NodeRef</c> or study code used to resolve the study's effective conformance context and enforce caller visibility.</param>
+/// <param name="ModelRelease">Optional model release override (for example <c>USDM-4.0</c>); defaults to the effective context.</param>
+/// <param name="RuleRelease">Optional conformance rule-set release override; defaults to the effective context.</param>
+/// <param name="VocabularyRelease">Optional terminology/vocabulary release override; defaults to the effective context.</param>
+/// <param name="ImplementationGuideProfile">Optional implementation guide profile override; defaults to the effective context.</param>
+public sealed record KernelValidateStudyRequest(
+    string Content,
+    string? StudyRef = null,
+    string? ModelRelease = null,
+    string? RuleRelease = null,
+    string? VocabularyRelease = null,
+    string? ImplementationGuideProfile = null);
+
+/// <summary>Structured conformance finding returned by <c>POST /api/v1/kernel/validation/studies/validate</c> (<c>CORE-FEAT-712</c>).</summary>
+/// <param name="RuleId">Stable conformance rule identifier.</param>
+/// <param name="Severity">Finding severity (<c>Error</c>, <c>Fatal</c>, <c>Warning</c>, <c>Info</c>).</param>
+/// <param name="Message">Human-readable description of the finding.</param>
+/// <param name="Path">Optional JSON pointer or element path in the candidate payload.</param>
+public sealed record KernelConformanceFindingResponse(
+    string RuleId,
+    string Severity,
+    string Message,
+    string? Path = null)
+{
+    internal static KernelConformanceFindingResponse From(Cadence.Kernel.Protocol.ConformanceFinding finding) =>
+        new(finding.RuleId, finding.Severity, finding.Message, finding.Path);
+}
+
+/// <summary>Effective conformance context bound to a standalone validation report (<c>CORE-FEAT-712</c>, <c>CORE-FEAT-713</c>).</summary>
+/// <param name="ModelRelease">Active protocol model release.</param>
+/// <param name="RuleRelease">Active conformance rule pack release.</param>
+/// <param name="VocabularyRelease">Active vocabulary/terminology release.</param>
+/// <param name="ImplementationGuideProfile">Applicable implementation guide profile.</param>
+/// <param name="Digest">Deterministic SHA-256 digest of all four context components.</param>
+public sealed record KernelConformanceContextResponse(
+    string ModelRelease,
+    string RuleRelease,
+    string VocabularyRelease,
+    string ImplementationGuideProfile,
+    string Digest)
+{
+    internal static KernelConformanceContextResponse From(Cadence.Kernel.Protocol.ConformanceContext context) =>
+        new(
+            context.ModelRelease,
+            context.RuleRelease,
+            context.VocabularyRelease,
+            context.ImplementationGuideProfile,
+            context.Digest);
+}
+
+/// <summary>Read-only conformance validation report returned by <c>POST /api/v1/kernel/validation/studies/validate</c> (<c>CORE-FEAT-712</c>).</summary>
+/// <param name="Status">Verdict status (<c>Acceptable</c>, <c>Rejected</c>, or indeterminate failure status).</param>
+/// <param name="Accepted">True only when the candidate passed with zero blocking findings for the exact active context.</param>
+/// <param name="CandidateDigest">Canonical SHA-256 digest of the evaluated candidate content.</param>
+/// <param name="EvaluatedAt">UTC timestamp when validation completed (recorded via <c>IClock</c>).</param>
+/// <param name="Context">Exact conformance context under which the candidate was evaluated.</param>
+/// <param name="Findings">Structured structural, reference-integrity, and schedule-rule findings.</param>
+/// <param name="DiagnosticSummary">Optional diagnostic summary when rejected or indeterminate.</param>
+public sealed record KernelStudyValidationResponse(
+    string Status,
+    bool Accepted,
+    string CandidateDigest,
+    DateTimeOffset EvaluatedAt,
+    KernelConformanceContextResponse Context,
+    IReadOnlyList<KernelConformanceFindingResponse> Findings,
+    string? DiagnosticSummary = null)
+{
+    internal static KernelStudyValidationResponse From(Cadence.Kernel.Protocol.ConformanceVerdict verdict) =>
+        new(
+            verdict.Status.ToString(),
+            verdict.Status == Cadence.Kernel.Protocol.ConformanceVerdictStatus.Acceptable,
+            verdict.CandidateDigest,
+            verdict.EvaluatedAt,
+            KernelConformanceContextResponse.From(verdict.Context),
+            [.. verdict.Findings.Select(KernelConformanceFindingResponse.From)],
+            verdict.DiagnosticSummary);
+}
