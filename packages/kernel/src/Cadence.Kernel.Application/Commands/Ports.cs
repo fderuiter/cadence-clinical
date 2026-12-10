@@ -185,12 +185,23 @@ public interface IKernelCommandTransaction : IAsyncDisposable
     Task RecordRefusalAsync(KernelError refusal, CancellationToken cancellationToken);
 }
 
+/// <summary>Digest format versions persisted on idempotency records so pre-migration receipts replay safely across upgrades.</summary>
+public static class IdempotencyDigestVersions
+{
+    /// <summary>Pre-migration unscoped record hashed with raw <see cref="System.Text.Json.JsonSerializer"/> output.</summary>
+    public const int LegacyV0 = 0;
+
+    /// <summary>Post-migration scoped record hashed with <see cref="ISemanticPayloadCanonicalizer"/>.</summary>
+    public const int CanonicalV1 = 1;
+}
+
 /// <summary>A result previously stored under the same tenant, scope, and idempotency key.</summary>
 public sealed record IdempotentOutcome(
     string RequestHash,
     string ResultJson,
     DateTimeOffset RecordedAt = default,
-    Guid ActivityId = default);
+    Guid ActivityId = default,
+    int DigestVersion = IdempotencyDigestVersions.CanonicalV1);
 
 public enum CommitOutcome
 {

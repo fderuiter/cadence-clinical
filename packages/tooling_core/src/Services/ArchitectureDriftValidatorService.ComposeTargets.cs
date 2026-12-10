@@ -27,14 +27,20 @@ public static partial class ArchitectureDriftValidatorService
         bool valid = true;
         foreach (string appName in composeApps.Order(StringComparer.Ordinal))
         {
-            string serviceSrcDir = string.Equals(appName, "platform-host", StringComparison.Ordinal)
-                ? Path.Combine(repoRoot, "platform", "host", "Cadence.Platform.Host")
-                : Path.Combine(repoRoot, "apps", appName, "src");
+            string serviceSrcDir = appName switch
+            {
+                "platform-host" => Path.Combine(repoRoot, "platform", "host", "Cadence.Platform.Host"),
+                "beacon-portal" => Path.Combine(repoRoot, "products", "beacon", "portal"),
+                _ => Path.Combine(repoRoot, "apps", appName, "src"),
+            };
             if (!Directory.Exists(serviceSrcDir) || Directory.GetFiles(serviceSrcDir, "*.csproj").Length == 0)
             {
-                string expectedLocation = string.Equals(appName, "platform-host", StringComparison.Ordinal)
-                    ? "platform/host/Cadence.Platform.Host"
-                    : $"apps/{appName}/src";
+                string expectedLocation = appName switch
+                {
+                    "platform-host" => "platform/host/Cadence.Platform.Host",
+                    "beacon-portal" => "products/beacon/portal",
+                    _ => $"apps/{appName}/src",
+                };
                 Console.WriteLine($"[ERROR] docker-compose.yml APP_NAME '{appName}' does not resolve to a .csproj under {expectedLocation}.");
                 valid = false;
             }

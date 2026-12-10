@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-Per `DESIGN.md` and P0 requirement `WORK-NFR-710` (tracked under `WORK-AMB-705`), every regulated 21 CFR Part 11 §11.50 electronic signature flow in Cadence Workspace and Beacon must display the exact target record, exact approved revision, authenticated signer identity, verified role, signing meaning, and dual UTC + site-local timestamp before accepting step-up credentials.
+Per `DESIGN.md`, `PRD-SYS-001`, and P0 requirement `WORK-NFR-710` (tracked under `WORK-AMB-705`), every regulated 21 CFR Part 11 §11.50 electronic signature flow in Cadence Workspace and Beacon must display the exact target record, exact approved revision, authenticated signer identity, verified role, signing meaning, and dual UTC + site-local timestamp before accepting step-up credentials.
 
 Prior to this decision:
 
@@ -56,7 +56,7 @@ Prior to this decision:
 - **Cons:**
   - ⚠️ Requires maintaining a thin deprecation-warning adapter in `apps/web` until all legacy unit tests pass structured `attestation` directly.
 
-## 4. Decision
+## 4. Decision Outcome
 
 1. **Promote `ClinicalSignatureModal` to `packages/ui`:** Export `ClinicalSignatureModal`, `Part11AttestationContext`, `Part11SigningMeaning`, `Part11SigningAvailability`, `ClinicalSignatureSubmitPayload`, `DEFAULT_PART11_SIGNING_MEANINGS`, `formatSigningMeaningLabel`, `normalizeSigningMeanings`, and `formatAttestationTimestamp` from `packages/ui` (`packages/ui/src/index.js`, `packages/ui/index.js`, `packages/ui/index.d.ts`, `packages/ui/signing.js`).
 2. **Enforce Read-Only Attestation & Unavailable-Signing Gate:**
@@ -67,7 +67,11 @@ Prior to this decision:
    - Refactor `apps/web/src/features/signatures/components/SignatureCaptureModal.vue` to wrap `ClinicalSignatureModal`, delegating `verifySignature` / `signDocument` / `onSign` and emitting a one-time deprecation warning when mounted without `attestation`.
    - Provide `apps/web/src/features/signatures/attestation.ts` (`buildWorkspaceAttestation`, `sanitizeAttestationLabel`, `formatShortRevisionLabel`) and migrate all 12 Workspace signing callers (`ProposalApproveForm`, `ProtocolVersionsSection`, `ValidationSection`, `useSignedKernelLock` [`LocksSection`, `ScopeLockControls`], `EcrfSignaturesSection`, `SimulationGovernanceActions`, `ParticipantStateChange`, `RtsmSupplySection`, `CrcFormRenderer`, `ICFBuilderView`, `AuditView`) to pass structured `Part11AttestationContext`.
 
-## 5. Consequences
+## 5. Consequences & Trade-offs
 
 - **Positive:** Every Workspace signing flow now presents a uniform, 21 CFR Part 11 §11.50-compliant attestation record bound to the exact target record and revision before step-up credentials are entered, with zero raw UUIDs or inline hex styles.
 - **Negative / Follow-Up:** Backend statutory-scope retention, historical export, and tamper-evidence verification under `WORK-AMB-705` remain tracked separately on the backend/kernel side; this ADR closes the frontend attestation, role-binding, and unavailable-signing contract portion of `WORK-AMB-705` and advances `WORK-NFR-710`.
+
+## 6. Implementation & Verification
+
+- Enforced by `packages/ui/tests/clinical_signature_modal.spec.ts`, `packages/ui/tests/signing.test.js`, `apps/web/tests/signature_capture.test.js`, and `apps/web/tests/session_logout_signature_primitives.spec.ts`.

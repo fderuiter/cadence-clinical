@@ -14,6 +14,36 @@
       "category": "gateway-infra"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/participant/auth/signature-verification",
+      "screen": "subject-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/participant/studies/:studyKey/consent/template",
+      "screen": "subject-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/participant/studies/:studyKey/consent/comprehension",
+      "screen": "subject-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/participant/studies/:studyKey/consent/liveness",
+      "screen": "subject-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/participant/studies/:studyKey/consent",
+      "screen": "subject-portal",
+      "category": "demo-only-screen"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/core/health",
       "screen": "gateway-infra",

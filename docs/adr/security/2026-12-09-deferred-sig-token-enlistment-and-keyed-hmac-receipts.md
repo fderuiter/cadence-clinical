@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-Under 21 CFR Part 11 (§11.100, §11.200), `SRS-SYS-005`, and Cadence Clinical's regulated audit and electronic signature contract (`PLAT-FEAT-703`), every step-up re-authenticated mutation (`X-Sig-Token`) and electronic signature receipt must guarantee three invariants:
+Under `PRD-SYS-001`, Under 21 CFR Part 11 (§11.100, §11.200), `SRS-SYS-005`, and Cadence Clinical's regulated audit and electronic signature contract (`PLAT-FEAT-703`), every step-up re-authenticated mutation (`X-Sig-Token`) and electronic signature receipt must guarantee three invariants:
 
 1. **Atomic Single-Use Token Consumption:** Consuming an `X-Sig-Token` `jti` inside an endpoint filter _before_ the business transaction commits creates a split-brain window: a rolled-back clinical write burns the user's token (forcing re-authentication on retry), while an un-enlisted write can diverge from token consumption under concurrent replay.
 2. **Non-Forgeable, Durable Electronic Signature Receipts:** Unkeyed SHA-256 hashes over public metadata fields can be forged by anyone who can read the record, and in-memory-only receipt storage loses verification state across process restarts.

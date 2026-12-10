@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2814` and `ADR-2334` establish the MassTransit EF Core transactional outbox and notification retry dispatcher, while `ADR-2405`, `ADR-2415`, and `ADR-2399` govern eTMF expiration scanning and ticket escalation deduplication. Three operational ambiguities remain open across Atlas:
+Under `PRD-SYS-001`, `ADR-2814` and `ADR-2334` establish the MassTransit EF Core transactional outbox and notification retry dispatcher, while `ADR-2405`, `ADR-2415`, and `ADR-2399` govern eTMF expiration scanning and ticket escalation deduplication. Three operational ambiguities remain open across Atlas:
 
 - **`ATLA-AMB-706`:** Durable acceptance, finite retry budgets, terminal feedback, effect ordering, expiry, and manual recovery after partial completion.
 - **`ATLA-AMB-716`:** Immediate revocation convergence, freshness during outages, paging validity, capacity, and deferred service budgets.

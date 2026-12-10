@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-Cadence Workspace coordinates clinical context across multiple Pinia UI scope stores (`clinicalScope`, `clinical`, `studyCanvas`, `etmf`) and the canonical URL query/params (ADR-2651). Prior to this decision, three foundational state-safety gaps (`WORK-FEAT-707`, `WORK-FEAT-709`, `WORK-FEAT-715`) and two architectural ambiguities (`WORK-ADR-701`, `WORK-AMB-701`) remained open:
+Under `PRD-SYS-001`, Cadence Workspace coordinates clinical context across multiple Pinia UI scope stores (`clinicalScope`, `clinical`, `studyCanvas`, `etmf`) and the canonical URL query/params (ADR-2651). Prior to this decision, three foundational state-safety gaps (`WORK-FEAT-707`, `WORK-FEAT-709`, `WORK-FEAT-715`) and two architectural ambiguities (`WORK-ADR-701`, `WORK-AMB-701`) remained open:
 
 1. **Non-atomic scope activation & stale responses (`WORK-FEAT-707` / `WORK-ADR-701` / `WORK-AMB-701`):** `syncWorkspaceScope` mutated Pinia stores immediately before firing `void router.replace(...)`. If a navigation guard cancelled the transition or `router.replace` failed, Pinia stores diverged from the URL. Rapid consecutive scope switches also had no shared monotonic `scopeEpoch` or `AbortController` to discard late responses from superseded scopes.
 2. **Fragmented dirty-work departure guards (`WORK-FEAT-709`):** Standalone views and slide-over drawers implemented ad-hoc guards or lacked dirty tracking, and concurrent triggers (route navigation, scope switch, drawer close) could race without a branch-wide registry or single in-flight confirmation lock.

@@ -1,5 +1,6 @@
 using System;
 
+using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
 
 namespace Cadence.Kernel.Persistence.Commands;
@@ -204,6 +205,7 @@ internal sealed class IdempotencyRecord
     public string IdempotencyKey { get; init; } = string.Empty;
     public string CommandType { get; init; } = string.Empty;
     public string RequestHash { get; init; } = string.Empty;
+    public int DigestVersion { get; init; } = IdempotencyDigestVersions.CanonicalV1;
     public string ResultJson { get; init; } = "null";
     public Guid ActivityId { get; init; }
     public DateTimeOffset RecordedAt { get; init; }

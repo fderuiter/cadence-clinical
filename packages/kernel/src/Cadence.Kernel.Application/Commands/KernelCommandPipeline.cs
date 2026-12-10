@@ -252,7 +252,11 @@ public sealed class KernelCommandPipeline(
             return null;
         }
 
-        if (!string.Equals(prior.RequestHash, execution.RequestHash, StringComparison.Ordinal))
+        var expectedHash = prior.DigestVersion == IdempotencyDigestVersions.LegacyV0
+            ? ComputeLegacyRequestHash(execution.Command, execution.Command.GetType(), execution.Metadata.Proposal)
+            : execution.RequestHash;
+
+        if (!string.Equals(prior.RequestHash, expectedHash, StringComparison.Ordinal))
         {
             return KernelErrors.IdempotencyConflict;
         }
@@ -269,6 +273,41 @@ public sealed class KernelCommandPipeline(
     /// </summary>
     internal static string ComputeRequestHash(ICommand command, Type commandType, ProposalId? proposal = null) =>
         SemanticPayloadCanonicalizer.Instance.ComputeDigest(command, commandType, proposal);
+
+    /// <summary>
+    /// Legacy pre-migration SHA-256 over the raw <see cref="JsonOptions"/> serialization of a command and optional
+    /// proposal, used strictly to verify <see cref="IdempotencyDigestVersions.LegacyV0"/> receipts carried through the
+    /// scoped idempotency migration.
+    /// </summary>
+    internal static string ComputeLegacyRequestHash(ICommand command, Type commandType, ProposalId? proposal = null)
+    {
+        string serializedPayload;
+        if (command is ImportProtocolDraft { RequestFingerprint: { Length: > 0 } } importDraft)
+        {
+            serializedPayload = JsonSerializer.Serialize(
+                new
+                {
+                    importDraft.TenantId,
+                    importDraft.StudyId,
+                    importDraft.RequestFingerprint,
+                    importDraft.IdempotencyKey,
+                    importDraft.ReasonForChange,
+                },
+                JsonOptions);
+        }
+        else
+        {
+            serializedPayload = JsonSerializer.Serialize(command, commandType, JsonOptions);
+        }
+
+        var payload = commandType.FullName + "\n" + serializedPayload;
+        if (proposal is { } executed)
+        {
+            payload += "\nproposal:" + executed;
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+    }
 
     private async Task<KernelError?> CheckSubscriptionActiveAsync(
         IKernelCommandTransaction transaction, CommandExecution execution, CancellationToken cancellationToken)

@@ -347,18 +347,43 @@ internal sealed class KernelCommandTransaction(
         _proposal = proposal;
     }
 
-    public Task<IdempotentOutcome?> FindPriorOutcomeAsync(CancellationToken cancellationToken)
+    public async Task<IdempotentOutcome?> FindPriorOutcomeAsync(CancellationToken cancellationToken)
     {
         var scope = IdempotencyScopeResolver.Resolve(execution);
-        return db.IdempotencyRecords.AsNoTracking()
+        var exact = await db.IdempotencyRecords.AsNoTracking()
             .Where(r => r.TenantId == Command.TenantId
                 && r.SponsorId == scope.SponsorId
                 && r.StudyId == scope.StudyId
                 && r.DelegatedClientId == scope.DelegatedClientId
                 && r.CommandType == scope.CommandType
                 && r.IdempotencyKey == Command.IdempotencyKey)
-            .Select(r => new IdempotentOutcome(r.RequestHash, r.ResultJson, r.RecordedAt, r.ActivityId))
-            .FirstOrDefaultAsync(cancellationToken);
+            .Select(r => new IdempotentOutcome(r.RequestHash, r.ResultJson, r.RecordedAt, r.ActivityId, r.DigestVersion))
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (exact is not null)
+        {
+            return exact;
+        }
+
+        // Scope-safe upgrade compatibility: pre-migration rows (DigestVersion == LegacyV0) have empty sponsor/study/client
+        // columns and a legacy request hash that cryptographically binds all command fields (including SponsorId/StudyId).
+        // Post-migration scoped rows always have DigestVersion == CanonicalV1 and are never matched by this fallback.
+        if (scope.SponsorId != Guid.Empty || scope.StudyId != Guid.Empty || scope.DelegatedClientId.Length > 0)
+        {
+            return await db.IdempotencyRecords.AsNoTracking()
+                .Where(r => r.TenantId == Command.TenantId
+                    && r.SponsorId == Guid.Empty
+                    && r.StudyId == Guid.Empty
+                    && r.DelegatedClientId == string.Empty
+                    && r.CommandType == scope.CommandType
+                    && r.IdempotencyKey == Command.IdempotencyKey
+                    && r.DigestVersion == IdempotencyDigestVersions.LegacyV0)
+                .Select(r => new IdempotentOutcome(r.RequestHash, r.ResultJson, r.RecordedAt, r.ActivityId, r.DigestVersion))
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return null;
     }
 
     public async Task<CommitOutcome> CommitAsync(string resultJson, CancellationToken cancellationToken)
@@ -427,6 +452,7 @@ internal sealed class KernelCommandTransaction(
                 IdempotencyKey = Command.IdempotencyKey,
                 CommandType = scope.CommandType,
                 RequestHash = execution.RequestHash,
+                DigestVersion = IdempotencyDigestVersions.CanonicalV1,
                 ResultJson = resultJson,
                 ActivityId = execution.ActivityId,
                 RecordedAt = execution.RecordedAt,

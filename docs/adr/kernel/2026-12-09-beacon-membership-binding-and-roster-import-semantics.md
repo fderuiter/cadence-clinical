@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2253`, `ADR-2458`, and `ADR-2493` establish Keycloak authentication and the Core `IdentityVault`, while `ADR-2453` and `ADR-2667` establish bitemporal `Enrollment` records and fail-closed subject site scoping. Three Beacon enrollment and identity-binding ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-2253`, `ADR-2458`, and `ADR-2493` establish Keycloak authentication and the Core `IdentityVault`, while `ADR-2453` and `ADR-2667` establish bitemporal `Enrollment` records and fail-closed subject site scoping. Three Beacon enrollment and identity-binding ambiguities remain open:
 
 - **`BEAC-AMB-707`:** Account verification, confirmed study membership, and enrollment references may be owned by different authorities; late enrollment or partial writes can corrupt attribution.
 - **`BEAC-AMB-709`:** Bulk roster import must decide between independent per-row acceptance and atomic batch rejection, including safe idempotent replay.

@@ -42,6 +42,14 @@ public partial class AddScopedIdempotencyRecordKey : Migration
             nullable: false,
             defaultValue: "");
 
+        migrationBuilder.AddColumn<int>(
+            name: "digest_version",
+            schema: "kernel",
+            table: "idempotency_records",
+            type: "integer",
+            nullable: false,
+            defaultValue: 0);
+
         migrationBuilder.AddPrimaryKey(
             name: "PK_idempotency_records",
             schema: "kernel",
@@ -69,6 +77,11 @@ public partial class AddScopedIdempotencyRecordKey : Migration
 
         migrationBuilder.DropColumn(
             name: "delegated_client_id",
+            schema: "kernel",
+            table: "idempotency_records");
+
+        migrationBuilder.DropColumn(
+            name: "digest_version",
             schema: "kernel",
             table: "idempotency_records");
 

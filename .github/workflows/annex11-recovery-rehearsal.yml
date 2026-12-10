@@ -15,6 +15,11 @@ concurrency:
 jobs:
   annex11-recovery-rehearsal:
     name: Timed Annex 11 Recovery Rehearsal
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/heads/release/') ||
+      startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 65
     permissions:

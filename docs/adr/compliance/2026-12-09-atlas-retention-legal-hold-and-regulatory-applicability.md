@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-098` defines regulatory compliance profiles for eTMF/eISF data handling, `ADR-2414` exposes study archival endpoints, and `ADR-2258` restricts cascade deletes onto audit trails and regulated children. Two Atlas compliance ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-098` defines regulatory compliance profiles for eTMF/eISF data handling, `ADR-2414` exposes study archival endpoints, and `ADR-2258` restricts cascade deletes onto audit trails and regulated children. Two Atlas compliance ambiguities remain open:
 
 - **`ATLA-AMB-707`:** Intended use, jurisdictional scope, retention basis, and effective regulatory control applicability must be explicitly bound before making regulated claims.
 - **`ATLA-AMB-714`:** Retention periods, legal-hold precedence over scheduled disposition, restore location, cutoff semantics, and audit-trail survival after disposition require a binding decision.

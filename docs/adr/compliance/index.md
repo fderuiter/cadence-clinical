@@ -7,3 +7,7 @@ Architectural Decision Record inventory for **5. Compliance, Audit & Governance*
 - Entries below use `# ADR-COMPLIANCE-YYYYMMDD-<slug>: <title>` and are sorted alphabetically by filename.
 
 ## Decisions
+
+- [ADR-COMPLIANCE-20261209-atlas-retention-legal-hold-and-regulatory-applicability: Atlas Regulatory Applicability Profiles, Legal Hold Precedence, and Audit Survival](2026-12-09-atlas-retention-legal-hold-and-regulatory-applicability.md) (2026-12-09)
+- [ADR-COMPLIANCE-20261209-beacon-participant-withdrawal-and-post-withdrawal-disposition: Beacon Participant Withdrawal, Pre-Effective Offline Queue, and Retained Consent Disposition](2026-12-09-beacon-participant-withdrawal-and-post-withdrawal-disposition.md) (2026-12-09)
+- [ADR-COMPLIANCE-20261209-blueprint-review-independence-and-diff-governance: Blueprint Independent Review, Amendment Rationale, and Dual-Scope Diff Governance](2026-12-09-blueprint-review-independence-and-diff-governance.md) (2026-12-09)

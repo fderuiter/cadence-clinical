@@ -75,6 +75,14 @@ export const SIGNED_ENDPOINT_CONTRACTS = Object.freeze([
   }),
   Object.freeze({
     method: "POST",
+    path: "/api/v1/etmf/documents/{document_id}/sign-off",
+  }),
+  Object.freeze({
+    method: "POST",
+    path: "/api/v1/etmf/intelligence/qc-review/{doc_id}",
+  }),
+  Object.freeze({
+    method: "POST",
     path: "/api/v1/imaging/adjudications/{sessionId}/chair-adjudicate",
   }),
   Object.freeze({

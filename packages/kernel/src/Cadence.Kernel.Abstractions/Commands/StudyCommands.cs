@@ -37,7 +37,7 @@ public sealed record RegisteredStudyWithProtocol(
 /// Atomically registers a sponsor-scoped study and its initial conforming protocol revision (v1) in a single kernel
 /// transaction after fail-closed conformance validation (CORE-FEAT-701).
 /// </summary>
-[KernelCapability("study.register", VerbClass.Execute)]
+[KernelCapability("study.register_with_protocol", VerbClass.Execute, InCatalogue = false)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(
     typeof(StudyErrors),

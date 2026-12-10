@@ -202,6 +202,8 @@ Other runtime pieces:
 
 <!-- runtime-components:end -->
 
+The isolated DB-free Beacon participant edge (`products/beacon/portal`, compose `beacon-portal`) fronts `apps/subject-portal` so participant traffic never shares a process or database connection with clinical staff APIs.
+
 ## 4. Request path and security
 
 ```mermaid

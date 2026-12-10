@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,18 +16,26 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Persistence;
+using Cadence.Kernel.Persistence.Commands;
+using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.Protocol.Import;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
+using Cadence.Testing.Time;
 
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+
+using Npgsql;
 
 using Xunit;
 
@@ -434,5 +443,166 @@ public sealed class KernelStudyIdempotencyConformancePostgresTests(KernelPostgre
             (await db.ProvenanceActivities.AsNoTracking().CountAsync(a => a.TenantId == tenant, ct)).Should().Be(activitiesBefore);
             (await db.AuditEntries.AsNoTracking().CountAsync(a => a.TenantId == tenant, ct)).Should().Be(auditsBefore);
         }
+    }
+
+    /// <summary>
+    /// Live PostgreSQL upgrade test: migrates a fresh database to the pre-migration schema
+    /// (<c>20261209231845_AddKernelRecoveryEpochsAndFencing</c>), writes a real pre-migration idempotency receipt with
+    /// legacy request hash for a command with nonempty effective scope (SponsorId + StudyId + DelegatedClientId), applies
+    /// <c>20261210185609_AddScopedIdempotencyRecordKey</c>, and proves:
+    /// (1) same payload retries replay the original receipt (Value, RecordedAt, ActivityId),
+    /// (2) changed payload retries return <see cref="KernelErrors.IdempotencyConflict"/> (409), and
+    /// (3) revoked callers receive <see cref="KernelErrors.AuthorizationDenied"/> (403) with zero receipt disclosure.
+    /// </summary>
+    [Fact(DisplayName = "CORE_FEAT_704_UpgradeFromPreMigrationIdempotencyReceipt_ReplaysConflictsAndDeniesRevokedAccess")]
+    public async Task CoreFeat704UpgradeFromPreMigrationIdempotencyReceipt()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+
+        var upgradeDbName = $"cadence_upgrade_{Guid.NewGuid():N}";
+        var adminBuilder = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString!);
+        var maintenanceConnString = new NpgsqlConnectionStringBuilder(adminBuilder.ConnectionString) { Database = "postgres" }.ConnectionString;
+        var upgradeConnString = new NpgsqlConnectionStringBuilder(adminBuilder.ConnectionString) { Database = upgradeDbName }.ConnectionString;
+
+        await using (var maintenance = new NpgsqlConnection(maintenanceConnString))
+        {
+            await maintenance.OpenAsync(ct);
+            await using var createCmd = new NpgsqlCommand($"CREATE DATABASE \"{upgradeDbName}\"", maintenance);
+            await createCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        try
+        {
+            var optionsBuilder = new DbContextOptionsBuilder<KernelDbContext>();
+            KernelDatabase.UseKernelNpgsql(optionsBuilder, upgradeConnString);
+            var options = optionsBuilder.Options;
+
+            // 1. Migrate to the exact migration immediately preceding AddScopedIdempotencyRecordKey.
+            await using (var preDb = new KernelDbContext(options))
+            {
+                var migrator = preDb.GetService<IMigrator>();
+                await migrator.MigrateAsync("20261209231845_AddKernelRecoveryEpochsAndFencing", ct); // # pragma: allowlist secret
+            }
+
+            // 2. Seed a real pre-migration idempotency receipt using ONLY pre-migration columns and the legacy hash.
+            var tenantId = TenantId.New();
+            var sponsorId = OrganizationId.New();
+            var studyId = StudyId.New();
+            var originalActivityId = Guid.CreateVersion7();
+            var originalRecordedAt = KernelTimestamps.ToStoredPrecision(new DateTimeOffset(2026, 12, 9, 14, 30, 0, TimeSpan.Zero));
+            var legacyCommand = new RegisterStudy(
+                tenantId,
+                studyId,
+                sponsorId,
+                "STUDY-UPG-1",
+                "Pre-Migration Upgrade Study",
+                "Phase 3",
+                "legacy-idem-key-704",
+                "Pre-migration study registration");
+            var legacyHash = KernelCommandPipeline.ComputeLegacyRequestHash(legacyCommand, typeof(RegisterStudy));
+            var storedResultJson = JsonSerializer.Serialize(studyId, KernelCommandPipeline.JsonOptions);
+
+            await using (var conn = new NpgsqlConnection(upgradeConnString))
+            {
+                await conn.OpenAsync(ct);
+                await using var insertCmd = new NpgsqlCommand(
+                    """
+                    INSERT INTO kernel.idempotency_records
+                        (tenant_id, idempotency_key, command_type, request_hash, result_json, activity_id, recorded_at)
+                    VALUES
+                        (@tenant_id, @key, @command_type, @request_hash, @result_json, @activity_id, @recorded_at);
+                    """,
+                    conn);
+                insertCmd.Parameters.AddWithValue("tenant_id", tenantId.Value);
+                insertCmd.Parameters.AddWithValue("key", legacyCommand.IdempotencyKey);
+                insertCmd.Parameters.AddWithValue("command_type", nameof(RegisterStudy));
+                insertCmd.Parameters.AddWithValue("request_hash", legacyHash);
+                insertCmd.Parameters.AddWithValue("result_json", storedResultJson);
+                insertCmd.Parameters.AddWithValue("activity_id", originalActivityId);
+                insertCmd.Parameters.AddWithValue("recorded_at", originalRecordedAt);
+                await insertCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            // 3. Apply the scoped idempotency migration forward to latest.
+            await KernelDatabase.MigrateAsync(upgradeConnString, ct);
+
+            // Confirm pre-migration row retained empty scope columns and received digest_version = 0 (LegacyV0).
+            await using (var postDb = new KernelDbContext(options))
+            {
+                var migratedRow = await postDb.IdempotencyRecords.AsNoTracking()
+                    .SingleAsync(r => r.TenantId == tenantId && r.IdempotencyKey == legacyCommand.IdempotencyKey, ct);
+                migratedRow.SponsorId.Should().Be(Guid.Empty);
+                migratedRow.StudyId.Should().Be(Guid.Empty);
+                migratedRow.DelegatedClientId.Should().BeEmpty();
+                migratedRow.DigestVersion.Should().Be(IdempotencyDigestVersions.LegacyV0);
+            }
+
+            // 4. Wire a real KernelCommandPipeline against the upgraded database.
+            var clock = new FakeClock(originalRecordedAt.AddHours(6));
+            var actor = new TestActorAccessor { Actor = Actor.Person(KernelPostgresFixture.ActorId) };
+            var authorizer = new SwitchableAuthorizer();
+            await using var services = new ServiceCollection()
+                .AddSingleton<IClock>(clock)
+                .AddSingleton<ICurrentActor>(actor)
+                .AddSingleton<IAuthorizer>(authorizer)
+                .AddDbContextFactory<KernelDbContext>(o => KernelDatabase.UseKernelNpgsql(o, upgradeConnString))
+                .AddSingleton<KernelTenantDbContextFactory>()
+                .AddSingleton<IKernelUnitOfWorkFactory, KernelUnitOfWorkFactory>()
+                .AddKernelCommandPipeline()
+                .BuildServiceProvider();
+            var sender = services.GetRequiredService<IKernelCommandSender>();
+
+            // Effective scope is NONEMPTY (SponsorId, StudyId, and DelegatedClientId all populated).
+            var scopedMetadata = new CommandMetadata(
+                CorrelationId: Guid.NewGuid(),
+                DelegatedClientId: "smart-client-upgrade",
+                SponsorId: sponsorId,
+                StudyId: studyId);
+
+            // (a) Same payload retry replays the original pre-migration receipt verbatim.
+            var replay = await sender.SendAsync(legacyCommand, scopedMetadata, ct);
+            replay.IsSuccess.Should().BeTrue(replay.Error?.Message);
+            replay.Replayed.Should().BeTrue();
+            replay.Value.Should().Be(studyId);
+            replay.RecordedAt.Should().Be(originalRecordedAt);
+            replay.ActivityId.Should().Be(originalActivityId);
+
+            // (b) Changed payload retry with the same key returns 409 IdempotencyConflict.
+            var changedCommand = legacyCommand with { Title = "Mutated Post-Upgrade Study Title" };
+            var conflict = await sender.SendAsync(changedCommand, scopedMetadata, ct);
+            conflict.IsSuccess.Should().BeFalse();
+            conflict.Error.Should().Be(KernelErrors.IdempotencyConflict);
+
+            // (c) Revoked access returns 403 AuthorizationDenied with zero receipt disclosure.
+            authorizer.Policy = (_, _) => AuthorizationDecision.Deny("Caller study.register grant was revoked.");
+            var revoked = await sender.SendAsync(legacyCommand, scopedMetadata, ct);
+            revoked.IsSuccess.Should().BeFalse();
+            revoked.Error!.Code.Should().Be(KernelErrors.AuthorizationDenied.Code);
+            revoked.Value.IsEmpty.Should().BeTrue();
+            revoked.RecordedAt.Should().BeNull();
+            revoked.ActivityId.Should().BeNull();
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var cleanup = new NpgsqlConnection(maintenanceConnString);
+            await cleanup.OpenAsync(ct);
+            await using var dropCmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{upgradeDbName}\" WITH (FORCE)", cleanup);
+            await dropCmd.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private sealed class TestActorAccessor : ICurrentActor
+    {
+        public Actor? Actor { get; set; }
+    }
+
+    private sealed class SwitchableAuthorizer : IAuthorizer
+    {
+        public Func<Actor, ICommand, AuthorizationDecision>? Policy { get; set; }
+
+        public ValueTask<AuthorizationDecision> AuthorizeAsync(Actor actor, ICommand command, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(Policy?.Invoke(actor, command) ?? AuthorizationDecision.Permit());
     }
 }

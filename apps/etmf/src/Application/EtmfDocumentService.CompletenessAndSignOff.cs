@@ -210,32 +210,10 @@ public sealed partial class EtmfDocumentService
             var canApprove = doc.CanApprove(user, latestTechnicalQcActorId);
             if (canApprove.IsFailure && canApprove.Error!.Type == ErrorType.Forbidden)
             {
-                string detail = canApprove.Error.Description;
-                return TypedResults.Problem(
-                    title: "Self-approval forbidden",
-                    detail: detail,
-                    statusCode: StatusCodes.Status403Forbidden,
-                    extensions: new Dictionary<string, object?>
-                    {
-                        ["code"] = canApprove.Error.Code,
-                        ["explanation"] = ProblemExplanation.From(new Explanation(
-                            Claim: detail,
-                            Producer: RbacExplanationBuilder.RbacProducer,
-                            Subject: null,
-                            Steps: [new ExplanationStep(detail, [])],
-                            Conditions:
-                            [
-                                EvaluatedCondition.Unsatisfied(
-                                    "gxp.separation_of_duties",
-                                    "Assign a second independent clinical reviewer who did not upload or stage this Trial Master File document."),
-                            ],
-                            NextActions:
-                            [
-                                new NextAction(
-                                    "Ask another qualified Clinical Research Associate, Clinical Monitor, or Sponsor Data Manager to sign off this document.",
-                                    Capability: "etmf_document:transition_clinical_qc"),
-                            ])),
-                    });
+                return BuildSelfApprovalProblem(
+                    canApprove.Error.Code,
+                    canApprove.Error.Description,
+                    "Ask another qualified Clinical Research Associate, Clinical Monitor, or Sponsor Data Manager to sign off this document.");
             }
 
             var transition = doc.Approve(user, roles, changeReason, now, currentSeq + 1);
@@ -313,6 +291,35 @@ public sealed partial class EtmfDocumentService
         string meaning,
         string sigTokenId) =>
         $"Signed by {signer} at {signedAtUtc:O} | Meaning: {meaning} | Doc: {documentId} v{versionIndex} | SHA-256: {checksum ?? "N/A"} | Token: {sigTokenId}";
+
+    internal static IResult BuildSelfApprovalProblem(string errorCode, string detail, string nextActionMessage)
+    {
+        return TypedResults.Problem(
+            title: "Self-approval forbidden",
+            detail: detail,
+            statusCode: StatusCodes.Status403Forbidden,
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = errorCode,
+                ["explanation"] = ProblemExplanation.From(new Explanation(
+                    Claim: detail,
+                    Producer: RbacExplanationBuilder.RbacProducer,
+                    Subject: null,
+                    Steps: [new ExplanationStep(detail, [])],
+                    Conditions:
+                    [
+                        EvaluatedCondition.Unsatisfied(
+                            "gxp.separation_of_duties",
+                            "Assign a second independent clinical reviewer who did not upload or stage this Trial Master File document."),
+                    ],
+                    NextActions:
+                    [
+                        new NextAction(
+                            nextActionMessage,
+                            Capability: "etmf_document:transition_clinical_qc"),
+                    ])),
+            });
+    }
 
     private static TmfDocumentDetailDto MapToDetailDto(TmfDocument d) =>
         new(

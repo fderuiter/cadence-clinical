@@ -133,20 +133,6 @@ public sealed partial class ProtocolConformanceEvaluator(IClock clock) : IProtoc
                 var ruleId = ClassifyDesignProblem(problem);
                 findings.Add(new ConformanceFinding(ruleId, "Error", problem));
             }
-
-            return;
-        }
-
-        foreach (var activity in read.Design.PlannedActivities)
-        {
-            if (activity.Timing is { Day: 0 })
-            {
-                findings.Add(new ConformanceFinding(
-                    "CORE-CONF-SCHED-001",
-                    "Error",
-                    $"PlannedActivity '{activity.Id}' specifies day 0; clinical study days omit day 0.",
-                    $"/plannedActivities/{activity.Id}/timing/day"));
-            }
         }
     }
 

@@ -764,10 +764,16 @@ public static class KernelStudyImportEndpoints
 
         var tenant = KernelRequestTenant.Get(context);
         var hasInitialProtocol = request.InitialProtocolContent is not null;
-        var commandType = hasInitialProtocol ? typeof(RegisterStudyWithInitialProtocol) : typeof(RegisterStudy);
-        if ((catalog.Find(commandType) ?? catalog.Find(typeof(RegisterStudy))) is { } registerEntry)
+        if (catalog.Find(typeof(RegisterStudy)) is { } registerEntry)
         {
             var canRegister = await probe.CanIAsync(tenant, registerEntry.Capability, NodeRef.For(tenant), cancellationToken).ConfigureAwait(false);
+            if (!canRegister.Permitted
+                && hasInitialProtocol
+                && catalog.Find(typeof(RegisterStudyWithInitialProtocol)) is { } atomicEntry)
+            {
+                canRegister = await probe.CanIAsync(tenant, atomicEntry.Capability, NodeRef.For(tenant), cancellationToken).ConfigureAwait(false);
+            }
+
             if (!canRegister.Permitted)
             {
                 return KernelErrorEndpoints.Problem(KernelErrors.AuthorizationDenied);

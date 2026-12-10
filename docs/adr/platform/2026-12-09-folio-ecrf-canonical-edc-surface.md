@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-Cadence Folio previously exposed core EDC workflows across two disjoint API surfaces:
+Under `PRD-SYS-001`, Cadence Folio previously exposed core EDC workflows across two disjoint API surfaces:
 
 1. **`Cadence.Products.Folio.Ecrf` (`/api/v1/execution/forms/*`)**, hosted on `Cadence.Kernel.Host` under [ADR-PLATFORM-20261204](2026-12-04-folio-ecrf-kernel-module-boundary.md), which writes atomically through `KernelCommandTransaction` ([ADR-2600](../2026-10-19-modules-write-through-the-kernel-command-path.md), [ADR-2622](../2026-10-19-ecrf-forms-are-collection-instances-saved-in-one-command.md)), enforces PostgreSQL RLS, blinding masks, optimistic concurrency, automated edit checks, bitemporal discrepancy queries, SDV invalidation alerts, and single-use `X-Sig-Token` Part 11 form signing ([ADR-2515](../2026-10-15-step-up-tokens-are-single-use-across-instances-and-restarts.md)). Every production Clinical Canvas and eCRF frontend view (`ecrfFormsApi.ts`, `ecrfQueries.transport.ts`) already consumes `/api/v1/execution/forms/*` exclusively.
 2. **`Cadence.Products.Folio` (`/api/v1/folio/{forms,edit-checks,queries,sdv,esource}`)**, hosted on `Cadence.Platform.Host`, where all five services were volatile `ConcurrentDictionary` singletons with zero production frontend callers.

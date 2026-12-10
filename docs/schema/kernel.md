@@ -803,6 +803,7 @@ Entity: `IdempotencyRecord`
 | `study_id` | `uuid` | no | `00000000-0000-0000-0000-000000000000` | PK |
 | `tenant_id` | `uuid` | no |  | PK |
 | `activity_id` | `uuid` | no |  |  |
+| `digest_version` | `integer` | no | `0` |  |
 | `recorded_at` | `timestamp with time zone` | no |  |  |
 | `request_hash` | `character varying(64)` | no |  |  |
 | `result_json` | `text` | no |  |  |

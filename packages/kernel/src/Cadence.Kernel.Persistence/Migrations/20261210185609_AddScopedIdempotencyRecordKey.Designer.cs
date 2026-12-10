@@ -4155,6 +4155,12 @@ partial class AddScopedIdempotencyRecordKey
                     .HasColumnType("uuid")
                     .HasColumnName("activity_id");
 
+                b.Property<int>("DigestVersion")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0)
+                    .HasColumnName("digest_version");
+
                 b.Property<DateTimeOffset>("RecordedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("recorded_at");

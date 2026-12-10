@@ -257,7 +257,7 @@ public static partial class AllocateEndpoints
             HttpContext httpContext = context.HttpContext;
             IGxPScopeGuard? scopeGuard = httpContext.RequestServices.GetService<IGxPScopeGuard>();
             IAllocateUnblindingService? service = httpContext.RequestServices.GetService<IAllocateUnblindingService>();
-            if (scopeGuard is not null && service is not null && httpContext.User.Identity?.IsAuthenticated == true)
+            if (scopeGuard is not null && service is not null && httpContext.User.Identity?.IsAuthenticated is true)
             {
                 GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
                 EmergencyUnblindingRequest? body = context.Arguments.OfType<EmergencyUnblindingRequest>().FirstOrDefault();

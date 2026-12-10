@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2487` and `ADR-2507` define `ExpectedSchedule` as a pure function of `(ProtocolVersion, anchorEvents, asOf)` supporting anchored visits and cycles, while `ADR-2475` models the Schedule of Activities (SoA) as a rendering with typed amendment directives. However, `BLUE-AMB-705` highlights unresolved Blueprint schedule semantics:
+Under `PRD-SYS-001`, `ADR-2487` and `ADR-2507` define `ExpectedSchedule` as a pure function of `(ProtocolVersion, anchorEvents, asOf)` supporting anchored visits and cycles, while `ADR-2475` models the Schedule of Activities (SoA) as a rendering with typed amendment directives. However, `BLUE-AMB-705` highlights unresolved Blueprint schedule semantics:
 
 - Transaction scope for mixed-validity batch add/remove SoA assignment operations.
 - Expanded schedule cardinality for study groups, parts, and repeating visit cycles.

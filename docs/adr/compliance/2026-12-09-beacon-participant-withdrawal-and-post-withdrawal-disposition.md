@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2217`, `ADR-2453`, and `ADR-116` establish dynamic re-consent gating, bitemporal enrollment history, and durable offline ePRO reconciliation. However, `BEAC-AMB-704` leaves participant withdrawal policy unsettled across direct self-withdrawal versus staff referral, effective timestamps, immediate hold versus pre-effective offline queue processing, cancellation latency, re-entry, retained consent artifacts, and post-withdrawal portal access.
+Under `PRD-SYS-001`, `ADR-2217`, `ADR-2453`, and `ADR-116` establish dynamic re-consent gating, bitemporal enrollment history, and durable offline ePRO reconciliation. However, `BEAC-AMB-704` leaves participant withdrawal policy unsettled across direct self-withdrawal versus staff referral, effective timestamps, immediate hold versus pre-effective offline queue processing, cancellation latency, re-entry, retained consent artifacts, and post-withdrawal portal access.
 
 ## 2. Decision Drivers & Constraints
 

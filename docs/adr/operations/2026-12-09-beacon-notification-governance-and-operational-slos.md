@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2334` and `ADR-2814` establish the multi-channel notification retry dispatcher and MassTransit EF Core transactional outbox, while `ADR-2456` governs study-site effectivity. Three Beacon operational and communications ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-2334` and `ADR-2814` establish the multi-channel notification retry dispatcher and MassTransit EF Core transactional outbox, while `ADR-2456` governs study-site effectivity. Three Beacon operational and communications ambiguities remain open:
 
 - **`BEAC-AMB-710`:** Release activation and enrollment deadlines, production timeout budgets, retry limits, and workload profiles remain unsettled.
 - **`BEAC-AMB-712`:** Divergence between server notification authority and local device reminders, plus channel consent, privacy-safe payloads, provider outcome vocabulary, retry budget, expiry, opt-out, and cancellation acknowledgement.

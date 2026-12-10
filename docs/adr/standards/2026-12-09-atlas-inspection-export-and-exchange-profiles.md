@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-2414` and `ADR-2186` establish Atlas document archival endpoints and object-storage envelope security, while `ADR-2473` and `ADR-2476` pin USDM v4 protocol design import in Core/Blueprint. Three Atlas exchange and inspection ambiguities remain open:
+Under `PRD-SYS-001`, `ADR-2414` and `ADR-2186` establish Atlas document archival endpoints and object-storage envelope security, while `ADR-2473` and `ADR-2476` pin USDM v4 protocol design import in Core/Blueprint. Three Atlas exchange and inspection ambiguities remain open:
 
 - **`ATLA-AMB-713`:** Choice between read-only inspection access and portable copies, pickup authorization after post-completion revocation, mixed-access behavior, receipt tracking, and cancellation vs. completion semantics.
 - **`ATLA-AMB-715`:** Exact external eTMF repository exchange profile, mappings, transfer trust, interface negotiation, and compatible versions.
