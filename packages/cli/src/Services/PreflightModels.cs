@@ -49,8 +49,10 @@ public sealed record PreflightPlan(
     string EffectiveBaseRef,
     bool IsFullScope,
     IReadOnlyList<string> ChangedFiles,
+    IReadOnlyList<string> ExistingChangedFiles,
     IReadOnlyList<string> CSharpFormatFiles,
     bool RunWhitespaceFormat,
+    bool FormatEntireSolution,
     IReadOnlyList<string> ReleaseBuildTargets,
     bool RunFileSizeSentinel,
     bool RunSecurityAndDeid,
@@ -58,8 +60,11 @@ public sealed record PreflightPlan(
     IReadOnlyList<string> FrontendPrettierFiles,
     IReadOnlyList<string> FrontendEslintFiles,
     IReadOnlyList<string> FrontendTypecheckFiles,
+    bool TypecheckFullScope,
     bool RunOpenApi,
-    bool RunApiClients);
+    bool OpenApiFullScope,
+    bool RunApiClients,
+    bool ApiClientsFullScope);
 
 /// <summary>Side effects for <c>cadence preflight</c>, replaceable in unit tests.</summary>
 public sealed class PreflightEnvironment
@@ -126,7 +131,7 @@ public sealed class PreflightEnvironment
         var changedFiles = GitRevisionScopeService.CollectChangedFilesSinceCommit(
             repoRoot,
             compareBase,
-            includeDeletions: false,
+            includeDeletions: true,
             includeUntracked: true);
 
         return new PreflightDiffResult(

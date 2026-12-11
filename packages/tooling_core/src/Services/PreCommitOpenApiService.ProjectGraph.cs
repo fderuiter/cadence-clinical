@@ -369,10 +369,13 @@ public static partial class PreCommitOpenApiService
         string? dir = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(fullRepoRoot, relativeFile)));
         while (!string.IsNullOrEmpty(dir) && dir.StartsWith(fullRepoRoot, StringComparison.Ordinal))
         {
-            string[] projects = Directory.GetFiles(dir, "*.csproj");
-            if (projects.Length == 1)
+            if (Directory.Exists(dir))
             {
-                return Path.GetRelativePath(fullRepoRoot, projects[0]).Replace('\\', '/');
+                string[] projects = Directory.GetFiles(dir, "*.csproj");
+                if (projects.Length == 1)
+                {
+                    return Path.GetRelativePath(fullRepoRoot, projects[0]).Replace('\\', '/');
+                }
             }
 
             if (string.Equals(dir, fullRepoRoot, StringComparison.Ordinal))

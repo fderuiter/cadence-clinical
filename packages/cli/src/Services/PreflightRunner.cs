@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 
 namespace Cadence.Cli.Services;
@@ -105,9 +104,9 @@ public static class PreflightRunner
 
         if (!Execute(
                 "typecheck",
-                plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendTypecheckFiles.Count > 0),
+                plan.RunFrontendChecks && (plan.IsFullScope || plan.TypecheckFullScope || plan.FrontendTypecheckFiles.Count > 0),
                 "no JS/TS files touched",
-                () => RunGate("typecheck", plan.IsFullScope ? null : [.. plan.FrontendTypecheckFiles], null, environment)))
+                () => RunGate("typecheck", plan.IsFullScope || plan.TypecheckFullScope ? null : [.. plan.FrontendTypecheckFiles], null, environment)))
         {
             return results;
         }
@@ -116,7 +115,7 @@ public static class PreflightRunner
                 "openapi",
                 plan.RunOpenApi,
                 "no OpenAPI or API files touched",
-                () => RunGate("openapi", plan.IsFullScope ? null : [.. plan.ChangedFiles], null, environment)))
+                () => RunGate("openapi", plan.IsFullScope || plan.OpenApiFullScope ? null : [.. plan.ExistingChangedFiles], null, environment)))
         {
             return results;
         }
@@ -125,7 +124,7 @@ public static class PreflightRunner
             "api-clients",
             plan.RunApiClients,
             "no OpenAPI or API client files touched",
-            () => RunGate("api-clients", plan.IsFullScope ? null : [.. plan.ChangedFiles], null, environment));
+            () => RunGate("api-clients", plan.IsFullScope || plan.ApiClientsFullScope ? null : [.. plan.ExistingChangedFiles], null, environment));
 
         return results;
     }
@@ -141,7 +140,7 @@ public static class PreflightRunner
             "--verify-no-changes",
         };
 
-        if (!plan.IsFullScope && plan.CSharpFormatFiles.Count > 0)
+        if (!plan.FormatEntireSolution && plan.CSharpFormatFiles.Count > 0)
         {
             args.Add("--include");
             args.AddRange(plan.CSharpFormatFiles);
@@ -155,7 +154,7 @@ public static class PreflightRunner
         {
             note = $"exited {exitCode}";
         }
-        else if (plan.IsFullScope || plan.CSharpFormatFiles.Count == 0)
+        else if (plan.FormatEntireSolution || plan.CSharpFormatFiles.Count == 0)
         {
             note = PreflightPlanner.SolutionFile;
         }
@@ -177,16 +176,10 @@ public static class PreflightRunner
                 target,
                 "-c",
                 "Release",
+                "-p:RunAnalyzers=true",
+                "-p:RunAnalyzersDuringBuild=true",
+                "--nologo",
             };
-
-            if (HasProjectAssets(target, environment))
-            {
-                args.Add("--no-restore");
-            }
-
-            args.Add("-p:RunAnalyzers=true");
-            args.Add("-p:RunAnalyzersDuringBuild=true");
-            args.Add("--nologo");
 
             environment.OnCheckStarting?.Invoke("release-build", $"dotnet {string.Join(' ', args)}");
             int exitCode = environment.RunProcess("dotnet", args);
@@ -208,16 +201,10 @@ public static class PreflightRunner
         {
             "test",
             PreflightPlanner.ArchitectureTestsProject,
+            "--nologo",
+            "--filter",
+            PreflightPlanner.FileSizeSentinelFilter,
         };
-
-        if (HasProjectAssets(PreflightPlanner.ArchitectureTestsProject, environment))
-        {
-            args.Add("--no-restore");
-        }
-
-        args.Add("--nologo");
-        args.Add("--filter");
-        args.Add(PreflightPlanner.FileSizeSentinelFilter);
 
         environment.OnCheckStarting?.Invoke("file-size-sentinel", $"dotnet {string.Join(' ', args)}");
         int exitCode = environment.RunProcess("dotnet", args);
@@ -265,19 +252,5 @@ public static class PreflightRunner
         }
 
         return (exitCode, note);
-    }
-
-    private static bool HasProjectAssets(string target, PreflightEnvironment environment)
-    {
-        if (!target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        string? projectDir = Path.GetDirectoryName(target)?.Replace('\\', '/');
-        string assetsRel = string.IsNullOrEmpty(projectDir)
-            ? "obj/project.assets.json"
-            : $"{projectDir}/obj/project.assets.json";
-        return environment.FileExists(assetsRel);
     }
 }

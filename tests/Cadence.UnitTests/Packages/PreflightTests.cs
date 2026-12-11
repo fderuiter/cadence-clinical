@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 
 using Cadence.Cli.Commands;
@@ -230,11 +232,233 @@ public class PreflightTests
 
         harness.Processes.Should().Equal(
             "dotnet format whitespace Cadence.sln --no-restore --verify-no-changes --include packages/cli/src/Commands/PreflightCommand.cs",
-            "dotnet build packages/cli/src/Cadence.Cli.csproj -c Release --no-restore -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true --nologo",
-            "dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --no-restore --nologo --filter FullyQualifiedName~PackageFileSizeSentinelTests");
+            "dotnet build packages/cli/src/Cadence.Cli.csproj -c Release -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true --nologo",
+            "dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --nologo --filter FullyQualifiedName~PackageFileSizeSentinelTests");
         harness.Gates.Should().Equal(
             "security --base origin/main",
             "deid --base origin/main");
+    }
+
+    [Fact]
+    public void BuildPlan_AndRun_EditorConfigWithCSharpFile_FormatsEntireSolutionWithoutInclude()
+    {
+        var harness = new FakeEnvHarness();
+        harness.ExistingFiles.Add(".editorconfig");
+        harness.ExistingFiles.Add("packages/cli/src/Program.cs");
+        harness.CsprojMap["packages/cli/src/Program.cs"] = "packages/cli/src/Cadence.Cli.csproj";
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
+        var plan = PreflightPlanner.BuildPlan(
+            options,
+            "origin/main",
+            [".editorconfig", "packages/cli/src/Program.cs"],
+            env);
+
+        plan.RunWhitespaceFormat.Should().BeTrue();
+        plan.FormatEntireSolution.Should().BeTrue();
+        plan.CSharpFormatFiles.Should().BeEmpty();
+        plan.ReleaseBuildTargets.Should().Equal(PreflightPlanner.SolutionFile);
+
+        var described = PreflightCommand.DescribePlan(plan);
+        described.Should().Contain(entry =>
+            entry.Name == "dotnet-format" &&
+            entry.WillRun &&
+            entry.Detail == PreflightPlanner.SolutionFile);
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle(r =>
+            r.Name == "dotnet-format" &&
+            r.Outcome == PreflightOutcome.Passed &&
+            r.Note == PreflightPlanner.SolutionFile);
+        harness.Processes.Should().Contain(
+            "dotnet format whitespace Cadence.sln --no-restore --verify-no-changes");
+        harness.Processes.Should().NotContain(cmd => cmd.Contains("--include", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildPlan_AndRun_DeletedCSharpFileOnly_SelectsOwningProjectAndSkipsFormat()
+    {
+        var harness = new FakeEnvHarness();
+        harness.ExistingFiles.Add("packages/cli/src/Cadence.Cli.csproj");
+        harness.CsprojMap["packages/cli/src/Services/RemovedHelper.cs"] = "packages/cli/src/Cadence.Cli.csproj";
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
+        var plan = PreflightPlanner.BuildPlan(
+            options,
+            "origin/main",
+            ["packages/cli/src/Services/RemovedHelper.cs"],
+            env);
+
+        plan.ChangedFiles.Should().Equal("packages/cli/src/Services/RemovedHelper.cs");
+        plan.ExistingChangedFiles.Should().BeEmpty();
+        plan.RunWhitespaceFormat.Should().BeFalse();
+        plan.ReleaseBuildTargets.Should().Equal("packages/cli/src/Cadence.Cli.csproj");
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle(r => r.Name == "dotnet-format" && r.Outcome == PreflightOutcome.Skipped);
+        results.Should().ContainSingle(r => r.Name == "release-build" && r.Outcome == PreflightOutcome.Passed);
+        harness.Processes.Should().Contain(
+            "dotnet build packages/cli/src/Cadence.Cli.csproj -c Release -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true --nologo");
+    }
+
+    [Fact]
+    public void BuildPlan_AndRun_DeletedOpenApiDocumentOnly_SelectsAndWidensBothContractChecks()
+    {
+        var harness = new FakeEnvHarness();
+        harness.ExistingFiles.Add("README.md");
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
+        var plan = PreflightPlanner.BuildPlan(
+            options,
+            "origin/main",
+            ["docs/openapi/platform.json"],
+            env);
+
+        plan.ChangedFiles.Should().Equal("docs/openapi/platform.json");
+        plan.ExistingChangedFiles.Should().BeEmpty();
+        plan.RunOpenApi.Should().BeTrue();
+        plan.OpenApiFullScope.Should().BeTrue();
+        plan.RunApiClients.Should().BeTrue();
+        plan.ApiClientsFullScope.Should().BeTrue();
+
+        var described = PreflightCommand.DescribePlan(plan);
+        described.Should().Contain(e => e.Name == "openapi" && e.WillRun && e.Detail == "all");
+        described.Should().Contain(e => e.Name == "api-clients" && e.WillRun && e.Detail == "all");
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle(r => r.Name == "openapi" && r.Outcome == PreflightOutcome.Passed);
+        results.Should().ContainSingle(r => r.Name == "api-clients" && r.Outcome == PreflightOutcome.Passed);
+        harness.Gates.Should().Contain("openapi");
+        harness.Gates.Should().Contain("api-clients");
+    }
+
+    [Fact]
+    public void BuildPlan_AndRun_DeletedTypeScriptFileOnly_WidensTypecheckAndSkipsPrettierEslint()
+    {
+        var harness = new FakeEnvHarness
+        {
+            ApiClientsPredicate = f => f.StartsWith("apps/web/", StringComparison.Ordinal),
+        };
+        harness.ExistingFiles.Add("README.md");
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
+        var plan = PreflightPlanner.BuildPlan(
+            options,
+            "origin/main",
+            ["apps/web/src/utils/removed.ts"],
+            env);
+
+        plan.RunFrontendChecks.Should().BeTrue();
+        plan.FrontendPrettierFiles.Should().BeEmpty();
+        plan.FrontendEslintFiles.Should().BeEmpty();
+        plan.FrontendTypecheckFiles.Should().BeEmpty();
+        plan.TypecheckFullScope.Should().BeTrue();
+        plan.RunApiClients.Should().BeTrue();
+        plan.ApiClientsFullScope.Should().BeTrue();
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle(r => r.Name == "prettier" && r.Outcome == PreflightOutcome.Skipped);
+        results.Should().ContainSingle(r => r.Name == "eslint" && r.Outcome == PreflightOutcome.Skipped);
+        results.Should().ContainSingle(r => r.Name == "typecheck" && r.Outcome == PreflightOutcome.Passed);
+        results.Should().ContainSingle(r => r.Name == "api-clients" && r.Outcome == PreflightOutcome.Passed);
+        harness.Gates.Should().Contain("typecheck");
+        harness.Gates.Should().Contain("api-clients");
+    }
+
+    [Fact]
+    public void BuildPlan_DeletedCsproj_WidensReleaseBuildToSolution()
+    {
+        var harness = new FakeEnvHarness();
+        harness.ExistingFiles.Add("Cadence.sln");
+
+        var env = harness.Build();
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["packages/removed/Removed.csproj"],
+            env);
+
+        plan.ReleaseBuildTargets.Should().Equal(PreflightPlanner.SolutionFile);
+    }
+
+    [Fact]
+    public void ResolveGitDiff_DeletionOnlyDiff_RetainsDeletedPathsAndSelectsProjectAndOpenApiGates()
+    {
+        string tempRepo = Path.Combine(Path.GetTempPath(), $"cadence-preflight-del-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRepo);
+        try
+        {
+            RunGit(tempRepo, "init", "-b", "main");
+            RunGit(tempRepo, "config", "user.email", "test@cadence.invalid");
+            RunGit(tempRepo, "config", "user.name", "Cadence Test");
+
+            string projDir = Path.Combine(tempRepo, "src", "Demo");
+            string subDir = Path.Combine(projDir, "Models");
+            string openApiDir = Path.Combine(tempRepo, "docs", "openapi");
+            Directory.CreateDirectory(subDir);
+            Directory.CreateDirectory(openApiDir);
+
+            File.WriteAllText(Path.Combine(projDir, "Demo.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />\n");
+            File.WriteAllText(Path.Combine(subDir, "RemovedType.cs"), "namespace Demo; public sealed class RemovedType { }\n");
+            File.WriteAllText(Path.Combine(openApiDir, "demo.json"), "{}\n");
+
+            RunGit(tempRepo, "add", ".");
+            RunGit(tempRepo, "commit", "-m", "initial");
+
+            Directory.Delete(subDir, recursive: true);
+            File.Delete(Path.Combine(openApiDir, "demo.json"));
+
+            var env = PreflightEnvironment.Create(tempRepo);
+            var diff = env.ResolveChangedFiles("HEAD");
+
+            diff.Succeeded.Should().BeTrue();
+            diff.ChangedFiles.Should().Contain("src/Demo/Models/RemovedType.cs");
+            diff.ChangedFiles.Should().Contain("docs/openapi/demo.json");
+
+            var plan = PreflightPlanner.BuildPlan(new PreflightOptions("HEAD"), diff.EffectiveBaseRef, diff.ChangedFiles, env);
+
+            plan.ReleaseBuildTargets.Should().Equal("src/Demo/Demo.csproj");
+            plan.RunWhitespaceFormat.Should().BeFalse();
+            plan.RunOpenApi.Should().BeTrue();
+            plan.OpenApiFullScope.Should().BeTrue();
+            plan.RunApiClients.Should().BeTrue();
+            plan.ApiClientsFullScope.Should().BeTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(tempRepo))
+            {
+                Directory.Delete(tempRepo, recursive: true);
+            }
+        }
+    }
+
+    private static void RunGit(string workingDirectory, params string[] args)
+    {
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (string arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
+        string stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        process.ExitCode.Should().Be(0, $"git {string.Join(' ', args)} failed: {stderr}");
     }
 
     [Fact]

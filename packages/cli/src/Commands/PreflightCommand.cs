@@ -93,6 +93,38 @@ public static class PreflightCommand
         return results.Any(r => r.Outcome == PreflightOutcome.Failed) ? 1 : 0;
     }
 
+    public static IReadOnlyList<(string Name, bool WillRun, string Detail, string SkipReason)> DescribePlan(PreflightPlan plan) =>
+    [
+        ("dotnet-format", plan.RunWhitespaceFormat,
+            plan.FormatEntireSolution || plan.CSharpFormatFiles.Count == 0
+                ? PreflightPlanner.SolutionFile
+                : $"{plan.CSharpFormatFiles.Count} C# file(s)",
+            "no C# files changed"),
+        ("release-build", plan.ReleaseBuildTargets.Count > 0,
+            string.Join(", ", plan.ReleaseBuildTargets),
+            "no .NET projects touched"),
+        ("file-size-sentinel", plan.RunFileSizeSentinel,
+            "PackageFileSizeSentinelTests",
+            "skipped"),
+        ("security", plan.RunSecurityAndDeid, $"--base {plan.EffectiveBaseRef}", "skipped"),
+        ("deid", plan.RunSecurityAndDeid, $"--base {plan.EffectiveBaseRef}", "skipped"),
+        ("prettier", plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendPrettierFiles.Count > 0),
+            plan.IsFullScope ? "all" : $"{plan.FrontendPrettierFiles.Count} file(s)",
+            "no JS/TS files touched"),
+        ("eslint", plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendEslintFiles.Count > 0),
+            plan.IsFullScope ? "all" : $"{plan.FrontendEslintFiles.Count} file(s)",
+            "no JS/TS files touched"),
+        ("typecheck", plan.RunFrontendChecks && (plan.IsFullScope || plan.TypecheckFullScope || plan.FrontendTypecheckFiles.Count > 0),
+            plan.IsFullScope || plan.TypecheckFullScope ? "all" : $"{plan.FrontendTypecheckFiles.Count} file(s)",
+            "no JS/TS files touched"),
+        ("openapi", plan.RunOpenApi,
+            plan.IsFullScope || plan.OpenApiFullScope ? "all" : $"{plan.ExistingChangedFiles.Count} changed file(s)",
+            "no OpenAPI or API files touched"),
+        ("api-clients", plan.RunApiClients,
+            plan.IsFullScope || plan.ApiClientsFullScope ? "all" : $"{plan.ExistingChangedFiles.Count} changed file(s)",
+            "no OpenAPI or API client files touched"),
+    ];
+
     private static void PrintPlan(PreflightPlan plan)
     {
         string scopeHeader = plan.IsFullScope
@@ -100,34 +132,10 @@ public static class PreflightCommand
             : $"--base {plan.EffectiveBaseRef} ({plan.ChangedFiles.Count} changed file(s))";
         AnsiConsole.MarkupLine($"[bold]Preflight plan[/] [grey]({Markup.Escape(scopeHeader)})[/]");
 
-        PrintPlanLine("dotnet-format", plan.RunWhitespaceFormat,
-            plan.IsFullScope || plan.CSharpFormatFiles.Count == 0
-                ? PreflightPlanner.SolutionFile
-                : $"{plan.CSharpFormatFiles.Count} C# file(s)",
-            "no C# files changed");
-        PrintPlanLine("release-build", plan.ReleaseBuildTargets.Count > 0,
-            string.Join(", ", plan.ReleaseBuildTargets),
-            "no .NET projects touched");
-        PrintPlanLine("file-size-sentinel", plan.RunFileSizeSentinel,
-            "PackageFileSizeSentinelTests",
-            "skipped");
-        PrintPlanLine("security", plan.RunSecurityAndDeid, $"--base {plan.EffectiveBaseRef}", "skipped");
-        PrintPlanLine("deid", plan.RunSecurityAndDeid, $"--base {plan.EffectiveBaseRef}", "skipped");
-        PrintPlanLine("prettier", plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendPrettierFiles.Count > 0),
-            plan.IsFullScope ? "all" : $"{plan.FrontendPrettierFiles.Count} file(s)",
-            "no JS/TS files touched");
-        PrintPlanLine("eslint", plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendEslintFiles.Count > 0),
-            plan.IsFullScope ? "all" : $"{plan.FrontendEslintFiles.Count} file(s)",
-            "no JS/TS files touched");
-        PrintPlanLine("typecheck", plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendTypecheckFiles.Count > 0),
-            plan.IsFullScope ? "all" : $"{plan.FrontendTypecheckFiles.Count} file(s)",
-            "no JS/TS files touched");
-        PrintPlanLine("openapi", plan.RunOpenApi,
-            plan.IsFullScope ? "all" : $"{plan.ChangedFiles.Count} changed file(s)",
-            "no OpenAPI or API files touched");
-        PrintPlanLine("api-clients", plan.RunApiClients,
-            plan.IsFullScope ? "all" : $"{plan.ChangedFiles.Count} changed file(s)",
-            "no OpenAPI or API client files touched");
+        foreach (var (name, willRun, detail, skipReason) in DescribePlan(plan))
+        {
+            PrintPlanLine(name, willRun, detail, skipReason);
+        }
     }
 
     private static void PrintPlanLine(string name, bool willRun, string detail, string skipReason)

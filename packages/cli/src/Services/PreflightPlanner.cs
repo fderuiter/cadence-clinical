@@ -45,8 +45,10 @@ public static class PreflightPlanner
                 EffectiveBaseRef: effectiveBaseRef,
                 IsFullScope: true,
                 ChangedFiles: [],
+                ExistingChangedFiles: [],
                 CSharpFormatFiles: [],
                 RunWhitespaceFormat: true,
+                FormatEntireSolution: true,
                 ReleaseBuildTargets: [SolutionFile],
                 RunFileSizeSentinel: true,
                 RunSecurityAndDeid: true,
@@ -54,48 +56,74 @@ public static class PreflightPlanner
                 FrontendPrettierFiles: [],
                 FrontendEslintFiles: [],
                 FrontendTypecheckFiles: [],
+                TypecheckFullScope: true,
                 RunOpenApi: true,
-                RunApiClients: true);
+                OpenApiFullScope: true,
+                RunApiClients: true,
+                ApiClientsFullScope: true);
         }
 
-        var normalized = changedFiles
+        var allChanged = changedFiles
             .Select(NormalizePath)
-            .Where(path => !string.IsNullOrEmpty(path) && environment.FileExists(path))
+            .Where(static path => !string.IsNullOrEmpty(path))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        var csharpFiles = normalized
-            .Where(static f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        var existingFiles = allChanged
+            .Where(environment.FileExists)
             .ToList();
 
-        bool hasGlobalMsBuild = normalized.Any(IsGlobalMsBuildFile);
-        var releaseBuildTargets = ResolveReleaseBuildTargets(normalized, hasGlobalMsBuild, environment);
+        var deletedFiles = allChanged
+            .Where(path => !environment.FileExists(path))
+            .ToList();
 
-        bool hasJsTsFiles = normalized.Any(IsJsTsFile);
+        var existingCSharpFiles = existingFiles
+            .Where(IsCSharpFile)
+            .ToList();
+
+        bool hasGlobalMsBuild = allChanged.Any(IsGlobalMsBuildFile);
+        bool formatEntireSolution = hasGlobalMsBuild;
+        List<string> csharpFormatFiles = formatEntireSolution ? [] : existingCSharpFiles;
+        bool runWhitespaceFormat = formatEntireSolution || existingCSharpFiles.Count > 0;
+
+        var releaseBuildTargets = ResolveReleaseBuildTargets(allChanged, hasGlobalMsBuild, environment);
+
+        bool hasJsTsFiles = allChanged.Any(IsJsTsFile);
         var prettierFiles = hasJsTsFiles
-            ? normalized.Where(f => FrontendQualityGateService.SupportedPrettierExtensions.Contains(Path.GetExtension(f))).ToList()
+            ? existingFiles.Where(f => FrontendQualityGateService.SupportedPrettierExtensions.Contains(Path.GetExtension(f))).ToList()
             : [];
         var eslintFiles = hasJsTsFiles
-            ? normalized.Where(f => FrontendQualityGateService.SupportedEslintExtensions.Contains(Path.GetExtension(f))).ToList()
+            ? existingFiles.Where(f => FrontendQualityGateService.SupportedEslintExtensions.Contains(Path.GetExtension(f))).ToList()
             : [];
         var typecheckFiles = hasJsTsFiles
-            ? normalized.Where(f => FrontendQualityGateService.SupportedTypecheckExtensions.Contains(Path.GetExtension(f))).ToList()
+            ? existingFiles.Where(f => FrontendQualityGateService.SupportedTypecheckExtensions.Contains(Path.GetExtension(f))).ToList()
             : [];
+        bool typecheckFullScope = hasJsTsFiles &&
+            (typecheckFiles.Count == 0 ||
+             deletedFiles.Any(f => FrontendQualityGateService.SupportedTypecheckExtensions.Contains(Path.GetExtension(f))));
 
-        bool hasOpenApiDocChange = normalized.Any(IsOpenApiArtifactPath);
-        bool hasBackendOpenApiChange = (csharpFiles.Count > 0 || hasGlobalMsBuild || normalized.Any(IsCsprojFile))
-            && environment.AffectsBackendOpenApi(normalized);
+        bool hasOpenApiDocChange = allChanged.Any(IsOpenApiArtifactPath);
+        bool hasBackendOpenApiChange = (allChanged.Any(IsCSharpFile) || hasGlobalMsBuild || allChanged.Any(IsCsprojFile))
+            && environment.AffectsBackendOpenApi(allChanged);
         bool runOpenApi = hasOpenApiDocChange || hasBackendOpenApiChange;
+        bool openApiFullScope = runOpenApi &&
+            (existingFiles.Count == 0 ||
+             deletedFiles.Any(IsOpenApiArtifactPath) ||
+             deletedFiles.Any(f => IsCSharpFile(f) || IsCsprojFile(f) || IsGlobalMsBuildFile(f)));
 
-        bool runApiClients = runOpenApi || normalized.Any(environment.AffectsApiClients);
+        bool runApiClients = runOpenApi || allChanged.Any(environment.AffectsApiClients);
+        bool apiClientsFullScope = runApiClients &&
+            (existingFiles.Count == 0 || !existingFiles.Any(environment.AffectsApiClients));
 
         return new PreflightPlan(
             EffectiveBaseRef: effectiveBaseRef,
             IsFullScope: false,
-            ChangedFiles: normalized,
-            CSharpFormatFiles: csharpFiles,
-            RunWhitespaceFormat: csharpFiles.Count > 0 || hasGlobalMsBuild,
+            ChangedFiles: allChanged,
+            ExistingChangedFiles: existingFiles,
+            CSharpFormatFiles: csharpFormatFiles,
+            RunWhitespaceFormat: runWhitespaceFormat,
+            FormatEntireSolution: formatEntireSolution,
             ReleaseBuildTargets: releaseBuildTargets,
             RunFileSizeSentinel: true,
             RunSecurityAndDeid: true,
@@ -103,12 +131,15 @@ public static class PreflightPlanner
             FrontendPrettierFiles: prettierFiles,
             FrontendEslintFiles: eslintFiles,
             FrontendTypecheckFiles: typecheckFiles,
+            TypecheckFullScope: typecheckFullScope,
             RunOpenApi: runOpenApi,
-            RunApiClients: runApiClients);
+            OpenApiFullScope: openApiFullScope,
+            RunApiClients: runApiClients,
+            ApiClientsFullScope: apiClientsFullScope);
     }
 
     private static List<string> ResolveReleaseBuildTargets(
-        IReadOnlyList<string> normalizedFiles,
+        IReadOnlyList<string> allChangedFiles,
         bool hasGlobalMsBuild,
         PreflightEnvironment environment)
     {
@@ -118,15 +149,20 @@ public static class PreflightPlanner
         }
 
         var projects = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (string file in normalizedFiles)
+        foreach (string file in allChangedFiles)
         {
             if (IsCsprojFile(file))
             {
+                if (!environment.FileExists(file))
+                {
+                    return [SolutionFile];
+                }
+
                 projects.Add(file);
                 continue;
             }
 
-            if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) &&
+            if (!IsCSharpFile(file) &&
                 !file.EndsWith(".props", StringComparison.OrdinalIgnoreCase) &&
                 !file.EndsWith(".targets", StringComparison.OrdinalIgnoreCase))
             {
@@ -142,6 +178,9 @@ public static class PreflightPlanner
 
         return [.. projects];
     }
+
+    internal static bool IsCSharpFile(string relativePath) =>
+        relativePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsJsTsFile(string relativePath) =>
         JsTsExtensions.Contains(Path.GetExtension(relativePath));
