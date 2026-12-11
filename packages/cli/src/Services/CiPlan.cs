@@ -459,7 +459,10 @@ public static class CiPlan
             {
                 Commands = [Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--no-build", "--blame-hang-timeout", "3m")],
             },
-        ]);
+        ])
+        {
+            Needs = ["classify"],
+        };
 
         var docsBuild = new CiJob("docs-build", "Documentation Compilation",
         [
@@ -475,7 +478,7 @@ public static class CiPlan
             },
         ])
         {
-            Needs = ["native-aot-build"],
+            Needs = ["classify", "native-aot-build"],
         };
 
         var security = new CiJob("security", "Security and Vulnerability Audit",
@@ -573,7 +576,10 @@ public static class CiPlan
                     Pnpm("exec", "vitest", "run", "--config", "vitest.config.mjs"),
                 ],
             },
-        ]);
+        ])
+        {
+            Needs = ["classify"],
+        };
 
         var dotnetTests = new CiJob("dotnet-tests", ".NET 11 C# xUnit Verification",
         [
@@ -617,7 +623,10 @@ public static class CiPlan
                 InProcessDisplay = $"verify no PostgreSQL test in {RtmGeneratorService.DefaultResultsDir} was skipped and *.database.txt evidence was recorded",
                 InProcessCiText = "bash scripts/check-database-test-results.sh",
             },
-        ]);
+        ])
+        {
+            Needs = ["classify"],
+        };
 
         var e2eStaticA11y = new CiJob(E2eStaticA11yJob, "Static & Accessibility E2E Testing",
         [
@@ -655,7 +664,7 @@ public static class CiPlan
             },
         ])
         {
-            Needs = ["docs-build"],
+            Needs = ["classify", "docs-build"],
         };
 
         var e2eLiveStack = new CiJob(E2eLiveStackJob, "Live Stack & Workflow E2E Testing",
@@ -711,7 +720,10 @@ public static class CiPlan
                         },
                 ],
             },
-        ]);
+        ])
+        {
+            Needs = ["classify"],
+        };
 
         var compliance = new CiJob("compliance", "GxP Compliance & Qualification Reporting",
         [
@@ -779,7 +791,7 @@ public static class CiPlan
             },
         ])
         {
-            Needs = ["native-aot-build", "unit-tests", "dotnet-tests", E2eStaticA11yJob, E2eLiveStackJob],
+            Needs = ["classify", "native-aot-build", "unit-tests", "dotnet-tests", E2eStaticA11yJob, E2eLiveStackJob],
             NeedsStep = new Dictionary<string, string>
             {
                 ["unit-tests"] = "unit-tests/Run frontend unit tests",

@@ -138,11 +138,20 @@ jobs:
 
   dotnet-quality:
     name: .NET Quality & Sentinel Checks
+    needs: [classify]
     if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -288,12 +297,22 @@ jobs:
 
   docs-build:
     name: Documentation Compilation
-    needs: [native-aot-build]
+    needs: [classify, native-aot-build]
     if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled() &&
+      needs.native-aot-build.result == 'success' && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.docs == 'true' ||
+          needs.classify.outputs.frontend == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -545,11 +564,20 @@ jobs:
 
   unit-tests:
     name: Frontend Unit Tests
+    needs: [classify]
     if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.frontend == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -602,11 +630,20 @@ jobs:
 
   dotnet-tests:
     name: .NET 11 C# xUnit Verification
+    needs: [classify]
     if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -700,12 +737,22 @@ jobs:
 
   e2e-static-a11y:
     name: Static & Accessibility E2E Testing
-    needs: [docs-build]
+    needs: [classify, docs-build]
     if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled() &&
+      needs.docs-build.result == 'success' && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.docs == 'true' ||
+          needs.classify.outputs.frontend == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -809,11 +856,21 @@ jobs:
 
   e2e-live-stack:
     name: Live Stack & Workflow E2E Testing
+    needs: [classify]
     if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.frontend == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -952,6 +1009,7 @@ jobs:
     timeout-minutes: 15
     needs:
       [
+        classify,
         native-aot-build,
         unit-tests,
         dotnet-tests,
@@ -959,18 +1017,36 @@ jobs:
         e2e-live-stack,
       ]
     if: >-
-      always() &&
-      (
-        github.event_name != 'workflow_dispatch' ||
-        github.ref == 'refs/heads/main' ||
-        startsWith(github.ref, 'refs/heads/release/') ||
-        startsWith(github.ref, 'refs/tags/v')
-      ) &&
-      needs.native-aot-build.result == 'success' &&
-      needs.unit-tests.outputs.test_outcome == 'success' &&
-      needs.dotnet-tests.outputs.test_outcome == 'success' &&
-      needs.e2e-static-a11y.result == 'success' &&
-      needs.e2e-live-stack.result == 'success'
+      always() && !cancelled() &&
+      needs.native-aot-build.result == 'success' && (
+        (
+          (
+            github.event_name == 'push' ||
+            (github.event_name == 'workflow_dispatch' && (
+              github.ref == 'refs/heads/main' ||
+              startsWith(github.ref, 'refs/heads/release/') ||
+              startsWith(github.ref, 'refs/tags/v')
+            ))
+          ) &&
+          needs.unit-tests.outputs.test_outcome == 'success' &&
+          needs.dotnet-tests.outputs.test_outcome == 'success' &&
+          needs.e2e-static-a11y.result == 'success' &&
+          needs.e2e-live-stack.result == 'success'
+        ) ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+          (
+            needs.classify.outputs.dotnet == 'true' ||
+            needs.classify.outputs.frontend == 'true' ||
+            needs.classify.outputs.docs == 'true' ||
+            needs.classify.outputs.workflows == 'true'
+          ) &&
+          (needs.unit-tests.result == 'skipped' || needs.unit-tests.outputs.test_outcome == 'success') &&
+          (needs.dotnet-tests.result == 'skipped' || needs.dotnet-tests.outputs.test_outcome == 'success') &&
+          (needs.e2e-static-a11y.result == 'skipped' || needs.e2e-static-a11y.result == 'success') &&
+          (needs.e2e-live-stack.result == 'skipped' || needs.e2e-live-stack.result == 'success')
+        )
+      )
     permissions:
       contents: read
     steps:
@@ -1007,30 +1083,35 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Download .NET Test Evidence
+        if: needs.dotnet-tests.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gxp-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp
 
       - name: Download Frontend Test Evidence
+        if: needs.unit-tests.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gxp-frontend-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp/frontend
 
       - name: Download Static Browser Test Evidence
+        if: needs.e2e-static-a11y.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp/browser-static
 
       - name: Download Browser Test Evidence
+        if: needs.e2e-live-stack.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp/browser
 
       - name: Generate Compliance Reports
+        if: needs.dotnet-tests.result == 'success'
         # A feature branch validates its requirement tags and results and writes a preview; it never changes the
         # committed snapshot (ADR-2532). Snapshot PRs from the repository owner, merge_group, and reviewed main/release
         # pushes with a 'Gxp-Snapshot: refreshed' trailer export CADENCE_GXP_SNAPSHOT=1.
@@ -1097,17 +1178,27 @@ jobs:
           node scripts/run-cli.js check gxp-snapshot "${SCOPE_ARGS[@]}"
 
   frontend-constitution:
+    needs: [classify]
     if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.frontend == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
     uses: ./.github/workflows/web-ci.yml
 
   ci-gate:
     name: CI Gate
     needs:
       [
+        classify,
         actionlint,
         lint-and-static,
         dotnet-quality,
@@ -1132,6 +1223,13 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref }}
           DISPATCH_TARGET: ${{ inputs.target }}
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          CLASSIFY_DOTNET: ${{ needs.classify.outputs.dotnet }}
+          CLASSIFY_FRONTEND: ${{ needs.classify.outputs.frontend }}
+          CLASSIFY_DOCS: ${{ needs.classify.outputs.docs }}
+          CLASSIFY_WORKFLOWS: ${{ needs.classify.outputs.workflows }}
+          CLASSIFY_CONTAINER_SCAN: ${{ needs.classify.outputs.container_scan }}
+          PR_DEPENDENCY_FORCE: ${{ github.event_name == 'pull_request' && (github.actor == 'dependabot[bot]' || contains(github.event.pull_request.labels.*.name, 'dependencies')) }}
           ACTIONLINT_RESULT: ${{ needs.actionlint.result }}
           LINT_AND_STATIC_RESULT: ${{ needs.lint-and-static.result }}
           DOTNET_QUALITY_RESULT: ${{ needs.dotnet-quality.result }}
@@ -1160,6 +1258,14 @@ jobs:
             esac
           fi
 
+          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
+            echo "classify: ${CLASSIFY_RESULT:-<empty>} (dotnet=${CLASSIFY_DOTNET:-false}, frontend=${CLASSIFY_FRONTEND:-false}, docs=${CLASSIFY_DOCS:-false}, workflows=${CLASSIFY_WORKFLOWS:-false}, container_scan=${CLASSIFY_CONTAINER_SCAN:-false})"
+            if [ "${CLASSIFY_RESULT:-}" != "success" ]; then
+              echo "::error::Change classification job 'classify' did not succeed on $EVENT_NAME (result: ${CLASSIFY_RESULT:-<empty>})."
+              FAILED=1
+            fi
+          fi
+
           check_required() {
             local job="$1"
             local result="$2"
@@ -1170,29 +1276,71 @@ jobs:
             fi
           }
 
-          check_required "actionlint" "$ACTIONLINT_RESULT"
-          check_required "lint-and-static" "$LINT_AND_STATIC_RESULT"
-          check_required "dotnet-quality" "$DOTNET_QUALITY_RESULT"
-          check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
-          check_required "docs-build" "$DOCS_BUILD_RESULT"
-          check_required "security" "$SECURITY_RESULT"
-          check_required "unit-tests" "$UNIT_TESTS_RESULT"
-          check_required "dotnet-tests" "$DOTNET_TESTS_RESULT"
-          check_required "e2e-static-a11y" "$E2E_STATIC_A11Y_RESULT"
-          check_required "e2e-live-stack" "$E2E_LIVE_STACK_RESULT"
-          check_required "compliance" "$COMPLIANCE_RESULT"
-          check_required "frontend-constitution" "$FRONTEND_CONSTITUTION_RESULT"
-
-          echo "container-security: $CONTAINER_SECURITY_RESULT"
-          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
-            if [ "$CONTAINER_SECURITY_RESULT" != "success" ] && [ "$CONTAINER_SECURITY_RESULT" != "skipped" ]; then
-              echo "::error::Conditional validation job 'container-security' failed or cancelled (result: $CONTAINER_SECURITY_RESULT)."
+          check_conditional() {
+            local job="$1"
+            local result="$2"
+            local expected_run="$3"
+            echo "$job: $result (expected_run=$expected_run)"
+            if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
+              if [ "$expected_run" = "true" ]; then
+                if [ "$result" != "success" ]; then
+                  echo "::error::Conditional validation job '$job' was expected to run on $EVENT_NAME but did not succeed (result: $result)."
+                  FAILED=1
+                fi
+              elif [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+                echo "::error::Conditional validation job '$job' failed or cancelled (result: $result)."
+                FAILED=1
+              fi
+            elif [ "$result" != "success" ]; then
+              echo "::error::Validation job '$job' did not succeed on $EVENT_NAME (result: $result)."
               FAILED=1
             fi
-          elif [ "$CONTAINER_SECURITY_RESULT" != "success" ]; then
-            echo "::error::Validation job 'container-security' did not succeed on $EVENT_NAME (result: $CONTAINER_SECURITY_RESULT)."
-            FAILED=1
+          }
+
+          EXPECT_DOTNET="false"
+          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+            EXPECT_DOTNET="true"
           fi
+
+          EXPECT_FRONTEND="false"
+          if [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+            EXPECT_FRONTEND="true"
+          fi
+
+          EXPECT_DOCS="false"
+          if [ "${CLASSIFY_DOCS:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+            EXPECT_DOCS="true"
+          fi
+
+          EXPECT_E2E_LIVE="false"
+          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+            EXPECT_E2E_LIVE="true"
+          fi
+
+          EXPECT_COMPLIANCE="false"
+          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_DOCS:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+            EXPECT_COMPLIANCE="true"
+          fi
+
+          EXPECT_CONTAINERS="false"
+          if [ "${CLASSIFY_CONTAINER_SCAN:-}" = "true" ] || [ "${PR_DEPENDENCY_FORCE:-}" = "true" ]; then
+            EXPECT_CONTAINERS="true"
+          fi
+
+          check_required "actionlint" "$ACTIONLINT_RESULT"
+          check_required "lint-and-static" "$LINT_AND_STATIC_RESULT"
+          check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
+          check_required "security" "$SECURITY_RESULT"
+
+          check_conditional "dotnet-quality" "$DOTNET_QUALITY_RESULT" "$EXPECT_DOTNET"
+          check_conditional "docs-build" "$DOCS_BUILD_RESULT" "$EXPECT_DOCS"
+          check_conditional "unit-tests" "$UNIT_TESTS_RESULT" "$EXPECT_FRONTEND"
+          check_conditional "dotnet-tests" "$DOTNET_TESTS_RESULT" "$EXPECT_DOTNET"
+          check_conditional "e2e-static-a11y" "$E2E_STATIC_A11Y_RESULT" "$EXPECT_DOCS"
+          check_conditional "e2e-live-stack" "$E2E_LIVE_STACK_RESULT" "$EXPECT_E2E_LIVE"
+          check_conditional "compliance" "$COMPLIANCE_RESULT" "$EXPECT_COMPLIANCE"
+          check_conditional "frontend-constitution" "$FRONTEND_CONSTITUTION_RESULT" "$EXPECT_FRONTEND"
+          check_conditional "container-security" "$CONTAINER_SECURITY_RESULT" "$EXPECT_CONTAINERS"
 
           if [ "$FAILED" -ne 0 ]; then
             exit 1
@@ -1205,6 +1353,11 @@ jobs:
     timeout-minutes: 10
     outputs:
       is_safe: ${{ steps.classify.outputs.is_safe }}
+      dotnet: ${{ steps.classify.outputs.dotnet }}
+      frontend: ${{ steps.classify.outputs.frontend }}
+      docs: ${{ steps.classify.outputs.docs }}
+      containers: ${{ steps.classify.outputs.containers }}
+      workflows: ${{ steps.classify.outputs.workflows }}
       container_scan: ${{ steps.classify.outputs.container_scan }}
       container_matrix: ${{ steps.classify.outputs.container_matrix }}
     permissions:
@@ -1227,27 +1380,42 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request && github.event.pull_request.number || '0' }}
           BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref || 'main' }}
         run: |
+          : > changed_files.tmp
+
           if [ "$EVENT_NAME" = "merge_group" ]; then
             BASE_BRANCH="${BASE_REF#refs/heads/}"
             git fetch --no-tags origin "$BASE_BRANCH"
             git diff --name-only "origin/${BASE_BRANCH}...HEAD" > changed_files.tmp
-          else
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
             gh api "repos/${REPO_FULL_NAME}/pulls/${PR_NUMBER}/files" --paginate --jq '.[] | .filename, (select(has("previous_filename")) | .previous_filename)' > changed_files.tmp
+          else
+            echo "Unsupported classify event: ${EVENT_NAME}" >&2
+            exit 1
           fi
+
           sort -u changed_files.tmp > changed_files.txt
           cat changed_files.txt
 
           if [ ! -s changed_files.txt ]; then
-            echo "No files changed."
+            echo "No changed files detected; failing safe to run all code/docs domains."
             {
               echo "is_safe=false"
+              echo "dotnet=true"
+              echo "frontend=true"
+              echo "docs=true"
+              echo "containers=false"
+              echo "workflows=true"
               echo "container_scan=false"
-              echo "container_matrix="
+              echo 'container_matrix={"include":[]}'
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           SAFE=true
+          DOTNET=false
+          FRONTEND=false
+          DOCS=false
+          WORKFLOWS=false
           CONTAINER_SCAN=false
           declare -A SELECTED_TARGETS=()
           add_target() {
@@ -1290,6 +1458,32 @@ jobs:
               echo "Unsafe file: $file"
               SAFE=false
             fi
+
+            case "$file" in
+              .github/workflows/*|.github/actions/*|.github/rulesets/*|.github/dependabot.yml)
+                WORKFLOWS=true
+                ;;
+            esac
+
+            case "$file" in
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
+                FRONTEND=true
+                ;;
+            esac
+
+            case "$file" in
+              docs/*|scripts/build-docs.js|scripts/stage-portal-demos.js|scripts/serve-docs-dist.mjs|scripts/vite-*|packages/demo-fixtures/*)
+                DOCS=true
+                ;;
+            esac
+
+            case "$file" in
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
+                ;;
+              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/openapi/*)
+                DOTNET=true
+                ;;
+            esac
 
             case "$file" in
               docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
@@ -1371,9 +1565,15 @@ jobs:
             CONTAINER_MATRIX=""
           fi
 
+          echo "Classified domains: dotnet=${DOTNET}, frontend=${FRONTEND}, docs=${DOCS}, containers=${CONTAINER_SCAN}, workflows=${WORKFLOWS}"
           echo "Selected container targets (${#MATRIX_ITEMS[@]}): ${CONTAINER_MATRIX:-<none>}"
           {
             echo "is_safe=$SAFE"
+            echo "dotnet=$DOTNET"
+            echo "frontend=$FRONTEND"
+            echo "docs=$DOCS"
+            echo "containers=$CONTAINER_SCAN"
+            echo "workflows=$WORKFLOWS"
             echo "container_scan=$CONTAINER_SCAN"
             echo "container_matrix=$CONTAINER_MATRIX"
           } >> "$GITHUB_OUTPUT"
