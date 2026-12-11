@@ -10,6 +10,8 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
+using Cadence.Database.Audit;
+using Cadence.Database.Tenancy;
 using Cadence.IntegrationTests.Database;
 using Cadence.Products.Atlas;
 using Cadence.Products.Atlas.Contracts;
@@ -35,6 +37,8 @@ public sealed class AtlasPostgresFixture : IAsyncLifetime
     private readonly ThrowawayPostgresDatabase _database = new();
 
     public string? ConnectionString => _database.ConnectionString;
+
+    public string? AdminDatabaseConnectionString => _database.AdminDatabaseConnectionString;
 
     public void SkipIfUnavailable() => _database.SkipIfUnavailable();
 
@@ -62,7 +66,7 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
     public async Task AllFourAtlasServices_PersistDurablyToPostgres_EnforceForcedTenantRls_AndPreventSigTokenReplay()
     {
         fixture.SkipIfUnavailable();
-        string adminConnectionString = fixture.ConnectionString!;
+        string adminConnectionString = fixture.AdminDatabaseConnectionString!;
 
         // 1. Run EF Core migrations for AtlasDbContext.
         using (ServiceProvider migrationSp = BuildServiceProvider(adminConnectionString))
@@ -115,6 +119,8 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
         // 3. Persist data across all four Atlas services under Tenant A using the non-superuser RLS role.
         using (ServiceProvider writeSp = BuildServiceProvider(rlsConnectionString))
         using (IServiceScope writeScope = writeSp.CreateScope())
+        using (writeScope.ServiceProvider.GetRequiredService<ITenantScope>().Bind(tenantA.Value))
+        using (writeScope.ServiceProvider.GetRequiredService<IAuditActorScope>().Begin("svc:atlas-postgres-test", "Atlas Postgres persistence verification"))
         {
             IAtlasDocumentService documents = writeScope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
             IAtlasDelegationService delegation = writeScope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
@@ -215,6 +221,8 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
         // 4. Reload from a brand new ServiceProvider + fresh AtlasDbContext to prove durable persistence.
         using (ServiceProvider readSp = BuildServiceProvider(rlsConnectionString))
         using (IServiceScope readScope = readSp.CreateScope())
+        using (readScope.ServiceProvider.GetRequiredService<ITenantScope>().Bind(tenantA.Value))
+        using (readScope.ServiceProvider.GetRequiredService<IAuditActorScope>().Begin("svc:atlas-postgres-test", "Atlas Postgres persistence verification"))
         {
             IAtlasSiteStartupService startup = readScope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
             IAtlasMonitoringService monitoring = readScope.ServiceProvider.GetRequiredService<IAtlasMonitoringService>();
@@ -293,7 +301,7 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
         {
             ISigTokenUseStore tokenStore = sigScope.ServiceProvider.GetRequiredService<ISigTokenUseStore>();
             string jti = $"jti-pg-{Guid.NewGuid():N}";
-            DateTimeOffset retainUntil = new DateTimeOffset(2026, 12, 1, 13, 0, 0, TimeSpan.Zero);
+            DateTimeOffset retainUntil = Cadence.Kernel.Time.SystemClock.Instance.UtcNow.AddHours(1);
 
             bool firstConsume = await tokenStore.TryRecordFirstUseAsync(jti, retainUntil, Ct);
             bool replayConsume = await tokenStore.TryRecordFirstUseAsync(jti, retainUntil, Ct);

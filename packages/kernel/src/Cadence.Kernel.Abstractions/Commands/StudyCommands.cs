@@ -190,7 +190,7 @@ public sealed record LinkSiteToStudy(
 /// metadata (<c>CORE-FEAT-706</c>). Withdrawn studies are excluded from ordinary discovery and full-text search while
 /// remaining retrievable by authorized records custodians under the configured retention policy.
 /// </summary>
-[KernelCapability("protocol.withdraw", VerbClass.Approve, Resource = nameof(WithdrawStudy.StudyId))]
+[KernelCapability("study.withdraw", VerbClass.Approve, Resource = nameof(WithdrawStudy.StudyId), InCatalogue = false)]
 [RaisesKernelErrors(
     typeof(StudyErrors),
     nameof(StudyErrors.StudyUnknown),

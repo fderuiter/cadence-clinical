@@ -139,7 +139,7 @@ public sealed class KernelObservationHostPostgresTests(KernelPostgresFixture fix
             .Should().Be((HttpStatusCode.Forbidden, KernelErrors.AuthorizationDenied.Code));
         using (var hidden = await stranger.GetAsync(new Uri($"/api/v1/kernel/observations/{observation}", UriKind.Relative), ct))
         {
-            hidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            hidden.StatusCode.Should().Be(HttpStatusCode.NotFound);
         }
 
         var read = await SendAsync<KernelObservationResponse>(crc, HttpMethod.Get, $"observations/{observation}", null, null, HttpStatusCode.OK, ct);

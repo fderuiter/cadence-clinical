@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Database;
@@ -100,7 +101,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
             {
                 using var conn = new NpgsqlConnection(_connectionString);
                 NpgsqlConnection.ClearPool(conn);
-                foreach (string schema in new[] { AtlasDbContext.AtlasSchemaName, BeaconDbContext.BeaconSchemaName })
+                foreach (string schema in new[] { AtlasDbContext.AtlasSchemaName, BeaconDbContext.BeaconSchemaName, CoreAuditDbContext.CoreSchemaName })
                 {
                     using var scopedConn = new NpgsqlConnection(CadenceDatabaseExtensions.WithModuleSchema(_connectionString, schema));
                     NpgsqlConnection.ClearPool(scopedConn);
@@ -121,8 +122,12 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseTestPlatformHostSettings(_connectionString ?? TestHostSettings.PostgresConnectionString);
         builder.UseTestGatewaySecret().UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey().UseTestBiometricLivenessKey().UseTestBeaconComprehensionKey();
-        builder.UseTestPostgresConnectionString();
+        if (_connectionString is null)
+        {
+            builder.UseTestPostgresConnectionString();
+        }
 
         builder.ConfigureServices(services =>
         {
@@ -133,6 +138,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
                 services.AddCadencePostgresTenancy(_connectionString);
                 ConfigurePostgresContext<AtlasDbContext>(services, AtlasDbContext.AtlasSchemaName);
                 ConfigurePostgresContext<BeaconDbContext>(services, BeaconDbContext.BeaconSchemaName);
+                ConfigurePostgresContext<CoreAuditDbContext>(services, CoreAuditDbContext.CoreSchemaName, CoreAuditDbContext.MigrationsHistoryTableName);
             }
             else
             {
@@ -142,6 +148,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
 
                 ConfigureInMemoryContext<AtlasDbContext>(services, inMemoryServices, $"{_inMemoryPrefix}-atlas");
                 ConfigureInMemoryContext<BeaconDbContext>(services, inMemoryServices, $"{_inMemoryPrefix}-beacon");
+                ConfigureInMemoryContext<CoreAuditDbContext>(services, inMemoryServices, $"{_inMemoryPrefix}-core-audit");
 
                 services.AddLogging(logging =>
                 {
@@ -160,6 +167,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
         using IServiceScope scope = host.Services.CreateScope();
         var atlasDb = scope.ServiceProvider.GetRequiredService<AtlasDbContext>();
         var beaconDb = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+        var coreAuditDb = scope.ServiceProvider.GetRequiredService<CoreAuditDbContext>();
 
         if (UsesPostgres)
         {
@@ -169,11 +177,14 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
             atlasDb.Database.Migrate();
             beaconDb.Database.ExecuteSqlRaw($"CREATE SCHEMA IF NOT EXISTS \"{BeaconDbContext.BeaconSchemaName}\"");
             beaconDb.Database.Migrate();
+            coreAuditDb.Database.ExecuteSqlRaw($"CREATE SCHEMA IF NOT EXISTS \"{CoreAuditDbContext.CoreSchemaName}\"");
+            coreAuditDb.Database.Migrate();
         }
         else
         {
             atlasDb.Database.EnsureCreated();
             beaconDb.Database.EnsureCreated();
+            coreAuditDb.Database.EnsureCreated();
         }
 
         IGxPAuthorityStore? authorityStore = scope.ServiceProvider.GetService<IGxPAuthorityStore>();
@@ -199,7 +210,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
         return host;
     }
 
-    private void ConfigurePostgresContext<TContext>(IServiceCollection services, string schema)
+    private void ConfigurePostgresContext<TContext>(IServiceCollection services, string schema, string? migrationsHistoryTable = null)
         where TContext : DbContext
     {
         string scopedConnection = CadenceDatabaseExtensions.WithModuleSchema(_connectionString!, schema);
@@ -207,7 +218,13 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
         services.RemoveAll<IDbContextOptionsConfiguration<TContext>>();
         services.AddDbContext<TContext>((sp, options) =>
         {
-            options.UseNpgsql(scopedConnection);
+            options.UseNpgsql(scopedConnection, npgsql =>
+            {
+                if (!string.IsNullOrWhiteSpace(migrationsHistoryTable))
+                {
+                    npgsql.MigrationsHistoryTable(migrationsHistoryTable, schema);
+                }
+            });
             options.UseCadenceStandaloneTenancy(sp.GetService<ICurrentTenantAccessor>(), isRelational: true);
             options.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
             options.AddInterceptors(

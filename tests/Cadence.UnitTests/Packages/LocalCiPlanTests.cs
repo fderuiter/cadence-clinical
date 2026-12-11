@@ -35,6 +35,7 @@ public partial class LocalCiPlanTests
         "./.github/actions/setup-dotnet",
         "./.github/actions/fetch-cadence-cli",
         "./.github/actions/dotnet-build-artifact",
+        "./.github/actions/download-verified-artifact",
         // pnpm is activated via Corepack per ADR-2508 rather than pnpm/action-setup.
         "actions/cache",
         "actions/upload-artifact",
@@ -987,17 +988,28 @@ public partial class LocalCiPlanTests
 
         var complianceBlocks = ExtractJobStepBlocks(lines, "compliance");
         string downloadDotnetUnitBlock = complianceBlocks.Single(b => b.Contains("- name: Download .NET Unit Test Evidence", StringComparison.Ordinal));
-        downloadDotnetUnitBlock.Should().Contain("gxp-dotnet-unit-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
+        downloadDotnetUnitBlock.Should().Contain("uses: ./.github/actions/download-verified-artifact")
+            .And.Contain("artifact-name: ${{ needs.dotnet-test-unit.outputs.evidence_artifact_name }}")
+            .And.Contain("expected-prefix: gxp-dotnet-unit-test-evidence")
             .And.Contain("path: TestResults/gxp/dotnet-unit");
         string downloadDotnetPostgresBlock = complianceBlocks.Single(b => b.Contains("- name: Download .NET PostgreSQL Test Evidence", StringComparison.Ordinal));
-        downloadDotnetPostgresBlock.Should().Contain("gxp-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
+        downloadDotnetPostgresBlock.Should().Contain("uses: ./.github/actions/download-verified-artifact")
+            .And.Contain("artifact-name: ${{ needs.dotnet-test-postgres.outputs.evidence_artifact_name }}")
+            .And.Contain("expected-prefix: gxp-test-evidence")
             .And.Contain("path: TestResults/gxp");
         string downloadStaticBrowserBlock = complianceBlocks.Single(b => b.Contains("- name: Download Static Browser Test Evidence", StringComparison.Ordinal));
-        downloadStaticBrowserBlock.Should().Contain("gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
+        downloadStaticBrowserBlock.Should().Contain("uses: ./.github/actions/download-verified-artifact")
+            .And.Contain("artifact-name: ${{ needs.e2e-static-a11y.outputs.evidence_artifact_name }}")
+            .And.Contain("expected-prefix: gxp-browser-static-test-evidence")
             .And.Contain("path: TestResults/gxp/browser-static");
         string downloadBrowserBlock = complianceBlocks.Single(b => b.Contains("- name: Download Browser Test Evidence", StringComparison.Ordinal));
-        downloadBrowserBlock.Should().Contain("gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
+        downloadBrowserBlock.Should().Contain("uses: ./.github/actions/download-verified-artifact")
+            .And.Contain("artifact-name: ${{ needs.e2e-live-stack.outputs.evidence_artifact_name }}")
+            .And.Contain("expected-prefix: gxp-browser-test-evidence")
             .And.Contain("path: TestResults/gxp/browser");
+        string verifyDownloadedTrxBlock = complianceBlocks.Single(b => b.Contains("- name: Verify Downloaded .NET TRX Evidence", StringComparison.Ordinal));
+        verifyDownloadedTrxBlock.Should().Contain("bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit")
+            .And.Contain("bash scripts/check-database-test-results.sh");
 
         string generateReportsBlock = complianceBlocks.Single(b => b.Contains("- name: Generate Compliance Reports", StringComparison.Ordinal));
         generateReportsBlock.Should().Contain("REPO_FULL_NAME: ${{ github.repository }}")
@@ -1042,9 +1054,10 @@ public partial class LocalCiPlanTests
         var verifyEvidenceStep = releaseJob.Steps.Single(s => s.Name == "Verify Combined Database and Browser Test Evidence");
         var generateStep = releaseJob.Steps.Single(s => s.Name == "Generate GxP Reports");
 
-        downloadDotnetStep.Uses.Should().Be("actions/download-artifact");
-        downloadBrowserStep.Uses.Should().Be("actions/download-artifact");
-        verifyEvidenceStep.Run.Should().Contain("bash scripts/check-database-test-results.sh");
+        downloadDotnetStep.Uses.Should().Be("./.github/actions/download-verified-artifact");
+        downloadBrowserStep.Uses.Should().Be("./.github/actions/download-verified-artifact");
+        verifyEvidenceStep.Run.Should().Contain("bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit")
+            .And.Contain("bash scripts/check-database-test-results.sh");
 
         int verifyIndex = releaseJob.Steps.IndexOf(verifyEvidenceStep);
         int generateIndex = releaseJob.Steps.IndexOf(generateStep);
@@ -1081,9 +1094,12 @@ public partial class LocalCiPlanTests
         raw.Should().NotContain("CADENCE_DOCS_SKIP_CHECKS");
 
         var buildBlocks = ExtractJobStepBlocks(lines, "build");
+        string validateDocsBlock = buildBlocks.Single(b => b.Contains("- name: Validate VitePress Documentation Artifact Provenance", StringComparison.Ordinal));
+        validateDocsBlock.Should().Contain("ARTIFACT_NAME: ${{ inputs.docs_artifact_name }}")
+            .And.Contain("^vitepress-dist-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-[0-9]+$");
         string downloadDocsBlock = buildBlocks.Single(b => b.Contains("- name: Download VitePress Documentation Artifact", StringComparison.Ordinal));
         downloadDocsBlock.Should().Contain("actions/download-artifact@")
-            .And.Contain("name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}")
+            .And.Contain("name: ${{ inputs.docs_artifact_name }}")
             .And.Contain("path: docs/.vitepress/dist");
         buildBlocks.Should().ContainSingle(b => b.Contains("actions/upload-pages-artifact@", StringComparison.Ordinal));
         buildBlocks.Should().ContainSingle(b => b.Contains("actions/attest-build-provenance@", StringComparison.Ordinal));
@@ -1092,7 +1108,7 @@ public partial class LocalCiPlanTests
         var docsBuildBlocks = ExtractJobStepBlocks(ciLines, "docs-build");
         string uploadDocsBlock = docsBuildBlocks.Single(b => b.Contains("- name: Upload VitePress Documentation Artifact", StringComparison.Ordinal));
         uploadDocsBlock.Should().Contain("actions/upload-artifact@")
-            .And.Contain("name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}")
+            .And.Contain("name: vitepress-dist-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}")
             .And.Contain("path: docs/.vitepress/dist")
             .And.Contain("if-no-files-found: error")
             .And.Contain("retention-days: 1");
@@ -1182,7 +1198,8 @@ public partial class LocalCiPlanTests
 
         string fetchCliActionRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "actions", "fetch-cadence-cli", "action.yml"));
         fetchCliActionRaw.Should().Contain("actions/download-artifact@")
-            .And.Contain("format('cadence-cli-{0}-{1}', github.run_id, github.run_attempt)")
+            .And.Contain("^cadence-cli-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-[0-9]+$")
+            .And.Contain("name: ${{ inputs.artifact-name }}")
             .And.Contain("default: \"./bin\"")
             .And.Contain("chmod +x \"${CLI_DIR}/cadence\"");
 
@@ -1198,7 +1215,7 @@ public partial class LocalCiPlanTests
             .And.Contain("dotnet publish packages/cli/src/Cadence.Cli.csproj -c Release -r linux-x64 -o ./bin");
 
         string uploadBlock = aotBlocks.Single(b => b.Contains("actions/upload-artifact@", StringComparison.Ordinal));
-        uploadBlock.Should().Contain("name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}")
+        uploadBlock.Should().Contain("name: cadence-cli-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}")
             .And.Contain("path: ./bin/cadence")
             .And.Contain("if-no-files-found: error")
             .And.Contain("retention-days: 1");
@@ -1210,7 +1227,8 @@ public partial class LocalCiPlanTests
 
             var stepBlocks = ExtractJobStepBlocks(lines, downstream);
             stepBlocks.Should().ContainSingle(b =>
-                b.Contains("uses: ./.github/actions/fetch-cadence-cli", StringComparison.Ordinal));
+                b.Contains("uses: ./.github/actions/fetch-cadence-cli", StringComparison.Ordinal)
+                && b.Contains("artifact-name: ${{ needs.native-aot-build.outputs.cli_artifact_name }}", StringComparison.Ordinal));
             string.Join('\n', stepBlocks).Should().NotContain("steps.cadence-cli-cache");
         }
 
@@ -1277,12 +1295,12 @@ public partial class LocalCiPlanTests
                 .Where(s =>
                     s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true &&
                     !string.IsNullOrWhiteSpace(s.If) &&
-                    !string.Equals(s.If.Trim(), "always()", StringComparison.Ordinal))
+                    !s.If.Trim().StartsWith("always()", StringComparison.Ordinal))
                 .Select(s => s.If!.Trim())
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
             bool hasUnconditionalRestore = job.Steps.Any(s =>
-                (string.IsNullOrWhiteSpace(s.If) || string.Equals(s.If.Trim(), "always()", StringComparison.Ordinal)) &&
+                (string.IsNullOrWhiteSpace(s.If) || s.If.Trim().StartsWith("always()", StringComparison.Ordinal)) &&
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
@@ -1457,12 +1475,14 @@ public partial class LocalCiPlanTests
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         var staticBlocks = ExtractJobStepBlocks(lines, "e2e-static-a11y");
         staticBlocks.Single(b => b.Contains("name: Download VitePress Documentation Artifact", StringComparison.Ordinal))
-            .Should().Contain("name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}")
+            .Should().Contain("uses: ./.github/actions/download-verified-artifact")
+            .And.Contain("artifact-name: ${{ needs.docs-build.outputs.docs_artifact_name }}")
+            .And.Contain("expected-prefix: vitepress-dist")
             .And.Contain("path: docs/.vitepress/dist");
         staticBlocks.Single(b => b.Contains("name: Run Documentation Portal E2E Accessibility Tests", StringComparison.Ordinal))
             .Should().Contain("run: pnpm --filter subject-portal test:e2e:docs-portal");
         staticBlocks.Single(b => b.Contains("name: Upload Verified Static Browser GxP Test Evidence", StringComparison.Ordinal))
-            .Should().Contain("name: gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}");
+            .Should().Contain("name: gxp-browser-static-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}");
 
         var liveBlocks = ExtractJobStepBlocks(lines, "e2e-live-stack");
         string workflowBlock = liveBlocks
@@ -1473,7 +1493,7 @@ public partial class LocalCiPlanTests
             .Single(b => b.Contains("name: Run Live Postgres SigningProxy E2E Workflow Tests", StringComparison.Ordinal));
         liveStackBlock.Should().Contain("FullyQualifiedName~LiveStackBrowserE2ETests");
         liveBlocks.Single(b => b.Contains("name: Upload Verified Browser GxP Test Evidence", StringComparison.Ordinal))
-            .Should().Contain("name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}");
+            .Should().Contain("name: gxp-browser-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}");
     }
 
     [Fact]
@@ -1483,7 +1503,9 @@ public partial class LocalCiPlanTests
         string artifactActionRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "actions", "dotnet-build-artifact", "action.yml"));
         artifactActionRaw.Should().Contain("actions/upload-artifact@")
             .And.Contain("actions/download-artifact@")
-            .And.Contain("format('dotnet-build-out-{0}-{1}', github.run_id, github.run_attempt)")
+            .And.Contain("artifact-name:")
+            .And.Contain("^dotnet-build-out-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-[0-9]+$")
+            .And.Contain("dotnet-build-meta.env")
             .And.Contain("retention-days: 1")
             .And.Contain("if-no-files-found: error");
 
@@ -1505,16 +1527,40 @@ public partial class LocalCiPlanTests
                 $"{consumer} must reuse the compiled Release build artifact instead of rebuilding Cadence.sln");
             blocks.Single(b => b.Contains("name: Download .NET Build Artifact", StringComparison.Ordinal))
                 .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
-                .And.Contain("mode: download");
+                .And.Contain("mode: download")
+                .And.Contain("artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}");
         }
 
-        var unitStep = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-unit")
-            .Steps.Single(s => s.Name == "Execute .NET 11 Unit & Architecture xUnit Test Suites");
-        var postgresStep = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-postgres")
-            .Steps.Single(s => s.Name == "Execute .NET 11 PostgreSQL xUnit Test Suites");
+        // Verify failure-aware sharding: every planned xUnit project runs in its own step so one failing suite
+        // does not suppress subsequent suites or their TRX evidence, and TRX verification gates upload.
+        var unitJobBlocks = ExtractJobStepBlocks(lines, "dotnet-test-unit");
+        foreach (string stepName in new[] { "Run Cadence.UnitTests", "Run Cadence.ArchitectureTests", "Run Cadence.Architecture.Tests", "Run Cadence.Kernel.ConsumerTests" })
+        {
+            unitJobBlocks.Single(b => b.Contains($"name: {stepName}", StringComparison.Ordinal))
+                .Should().Contain("if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'");
+        }
 
-        var unitProjects = unitStep.Commands.Select(c => c.Arguments[1]).ToList();
-        var postgresProjects = postgresStep.Commands.Select(c => c.Arguments[1]).ToList();
+        unitJobBlocks.Single(b => b.Contains("name: Verify .NET Unit TRX Evidence", StringComparison.Ordinal))
+            .Should().Contain("bash scripts/test-check-dotnet-unit-test-results.sh")
+            .And.Contain("bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp-unit");
+
+        var postgresJobBlocks = ExtractJobStepBlocks(lines, "dotnet-test-postgres");
+        foreach (string stepName in new[] { "Run Cadence.IntegrationTests", "Run Cadence.E2ETests" })
+        {
+            postgresJobBlocks.Single(b => b.Contains($"name: {stepName}", StringComparison.Ordinal))
+                .Should().Contain("if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'");
+        }
+
+        var unitProjects = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-unit")
+            .Steps.SelectMany(s => s.Commands)
+            .Where(c => c.FileName == "dotnet" && c.Arguments.Count > 1 && c.Arguments[0] == "test")
+            .Select(c => c.Arguments[1])
+            .ToList();
+        var postgresProjects = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-postgres")
+            .Steps.SelectMany(s => s.Commands)
+            .Where(c => c.FileName == "dotnet" && c.Arguments.Count > 1 && c.Arguments[0] == "test")
+            .Select(c => c.Arguments[1])
+            .ToList();
         unitProjects.Should().NotIntersectWith(postgresProjects);
 
         var allShardedProjects = unitProjects.Concat(postgresProjects).OrderBy(p => p, StringComparer.Ordinal).ToList();

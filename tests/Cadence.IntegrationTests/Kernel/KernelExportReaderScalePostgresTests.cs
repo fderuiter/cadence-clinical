@@ -1515,7 +1515,8 @@ public sealed class KernelExportReaderScalePostgresTests(KernelPostgresFixture f
         {
             get
             {
-                var fromWire = _wireCommands.Count(sql => sql.Contains("pg_catalog.set_config", StringComparison.Ordinal));
+                var fromWire = _wireCommands.Count(sql =>
+                    sql.Contains("pg_catalog.set_config('cadence.tenant_id'", StringComparison.Ordinal));
                 return fromWire > 0 ? fromWire : ConnectionsOpened + Volatile.Read(ref _connectionsClosed);
             }
         }

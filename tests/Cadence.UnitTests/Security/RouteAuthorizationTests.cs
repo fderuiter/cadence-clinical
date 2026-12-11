@@ -867,10 +867,14 @@ public sealed class RouteAuthorizationTests
     public async Task PlatformHostMutatingRoutes_Return400BeforeHandler_WhenChangeReasonMissing()
     {
         await using var booted = ServiceHosts.All["platform-host"](null);
+        var tenantId = Cadence.Core.GxP.Identity.ClinicalTenantId.New();
         var caller = TestSecurityContext.Identity("dm-reason-probe", "sysadmin") with
         {
+            TenantId = tenantId.ToString(),
             SiteIds = [ProbeSite],
         };
+        var authorityStore = booted.Services.GetRequiredService<Cadence.Core.GxP.Security.IGxPAuthorityStore>();
+        authorityStore.Grant(tenantId, caller.UserId, "atlas.startup.write");
 
         // Missing X-Change-Reason -> 400 Bad Request
         using var noReasonClient = booted.CreateSignedClient(caller with { ChangeReason = null });

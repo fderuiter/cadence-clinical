@@ -58,6 +58,7 @@ internal static class ServiceHosts
         {
             host.UseTestGatewaySecret()
                 .UseTestPostgresConnectionString()
+                .UseSetting("PlatformHost:EnableKernelPersistence", "false")
                 .UseTestStorage()
                 .UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey()
                 .UseTestFieldProtectionKeys()

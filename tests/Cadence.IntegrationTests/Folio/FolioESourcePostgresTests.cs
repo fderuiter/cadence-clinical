@@ -72,6 +72,15 @@ public sealed class FolioESourcePostgresTests(ThrowawayPostgresDatabase database
             await coreTokenDb.Database.MigrateAsync(ct);
         }
 
+        DbContextOptions<CoreAuditDbContext> coreAuditOptions = new DbContextOptionsBuilder<CoreAuditDbContext>()
+            .UseNpgsql(database.AdminDatabaseConnectionString, npgsql => npgsql.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
+            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
+            .Options;
+        await using (var coreAuditDb = new CoreAuditDbContext(coreAuditOptions))
+        {
+            await coreAuditDb.Database.MigrateAsync(ct);
+        }
+
         DbContextOptions<FolioDbContext> migrationOptions = new DbContextOptionsBuilder<FolioDbContext>()
             .UseNpgsql(database.AdminDatabaseConnectionString)
             .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))

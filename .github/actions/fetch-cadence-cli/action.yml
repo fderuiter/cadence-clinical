@@ -3,9 +3,8 @@ description: Download the Native AOT Cadence CLI artifact, mark it executable, a
 
 inputs:
   artifact-name:
-    description: Artifact name for the compiled Cadence CLI binary
-    required: false
-    default: ""
+    description: Producer-published artifact name for the compiled Cadence CLI binary (bound to github.sha and github.run_id)
+    required: true
   path:
     description: Destination directory for the downloaded binary
     required: false
@@ -18,10 +17,27 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Validate Cadence CLI artifact identifier
+      shell: bash
+      env:
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        EXPECTED_SHA: ${{ github.sha }}
+        EXPECTED_RUN_ID: ${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        if [ -z "${ARTIFACT_NAME}" ]; then
+          echo "::error::Missing required artifact-name input for fetch-cadence-cli. Pass needs.native-aot-build.outputs.cli_artifact_name."
+          exit 1
+        fi
+        if [[ ! "${ARTIFACT_NAME}" =~ ^cadence-cli-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-[0-9]+$ ]]; then
+          echo "::error::Cadence CLI artifact '${ARTIFACT_NAME}' is not bound to current revision '${EXPECTED_SHA}' and run '${EXPECTED_RUN_ID}'."
+          exit 1
+        fi
+
     - name: Download Cadence CLI Artifact
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        name: ${{ inputs.artifact-name || format('cadence-cli-{0}-{1}', github.run_id, github.run_attempt) }}
+        name: ${{ inputs.artifact-name }}
         path: ${{ inputs.path }}
 
     - name: Ensure Cadence CLI binary is executable

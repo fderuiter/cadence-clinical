@@ -1106,6 +1106,7 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
             NodeRef.For(subscriptionId, 1),
             NodeRef.For(entitlementId, 1),
             NodeRef.For(world.AttestedTaskConfiguration, 1),
+            NodeRef.For(Cadence.Kernel.Notifications.ClinicalNotificationSubscriptionId.New(), 1),
         ];
 
         representativeNodesForAll38Kinds.Select(n => n.Kind).Should().BeEquivalentTo(
@@ -1390,7 +1391,7 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
         const string indexName = "IX_outbox_messages_tenant_id_enqueued_at_id";
 
         string targetMigrationId;
-        string predecessorMigrationId;
+        string downSql;
         await using (var inspectDb = fixture.CreateAdminContext())
         {
             var sqlGenerator = inspectDb.GetService<IMigrationsSqlGenerator>();
@@ -1404,13 +1405,13 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
             upCommands[1].CommandText.Should().Contain($"CREATE INDEX CONCURRENTLY \"{indexName}\" ON kernel.outbox_messages (tenant_id, enqueued_at, id)");
 
             downCommands.Should().ContainSingle().Which.TransactionSuppressed.Should().BeTrue();
-            downCommands[0].CommandText.Should().Contain($"DROP INDEX CONCURRENTLY IF EXISTS kernel.\"{indexName}\"");
+            downSql = downCommands[0].CommandText;
+            downSql.Should().Contain($"DROP INDEX CONCURRENTLY IF EXISTS kernel.\"{indexName}\"");
 
             var allMigrations = inspectDb.Database.GetMigrations().ToList();
             targetMigrationId = allMigrations.Single(m => m.EndsWith("_" + nameof(IndexOutboxMessagesForActivityProjection), StringComparison.Ordinal));
             var targetIndex = allMigrations.IndexOf(targetMigrationId);
             targetIndex.Should().BeGreaterThan(0);
-            predecessorMigrationId = allMigrations[targetIndex - 1];
         }
 
         var serverAdminBuilder = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString!) { Database = "postgres" };
@@ -1438,15 +1439,15 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
 
         try
         {
-            var preOptions = new DbContextOptionsBuilder<KernelDbContext>();
-            KernelDatabase.UseKernelNpgsql(preOptions, tempAdminConn);
-            await using (var preDb = new KernelDbContext(preOptions.Options))
-            {
-                await preDb.GetService<IMigrator>().MigrateAsync(predecessorMigrationId, ct);
-            }
+            await KernelDatabase.MigrateAsync(tempAdminConn, ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(tempAdminConn, downSql, ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(
+                tempAdminConn,
+                $"DELETE FROM kernel.\"{KernelDatabase.MigrationsHistoryTable}\" WHERE \"MigrationId\" = '{targetMigrationId}';",
+                ct);
 
             await PostgresTestServer.ExecuteAdminDdlAsync(tempAdminConn, KernelDatabase.GrantAppRoleSql(tempAppRole), ct);
-            (await QueryIndexValidityAsync(tempAdminConn, indexName, ct)).Should().BeNull("predecessor migration does not have the outbox history index yet");
+            (await QueryIndexValidityAsync(tempAdminConn, indexName, ct)).Should().BeNull("target outbox history index has not been built yet");
 
             await using var appServices = new ServiceCollection()
                 .AddLogging()
@@ -1570,11 +1571,12 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
             (await QueryIndexValidityAsync(tempAdminConn, indexName, ct)).Should().BeTrue("completed online build marks the index valid");
             (await IsMigrationRecordedAsync(tempAdminConn, targetMigrationId, ct)).Should().BeTrue();
 
-            // Roll back Down() to predecessor, verify the index is dropped CONCURRENTLY, then simulate an interrupted build leaving indisvalid = false.
-            await using (var downDb = new KernelDbContext(preOptions.Options))
-            {
-                await downDb.GetService<IMigrator>().MigrateAsync(predecessorMigrationId, ct);
-            }
+            // Execute Down() DDL online, remove migration record, then simulate an interrupted build leaving indisvalid = false.
+            await PostgresTestServer.ExecuteAdminDdlAsync(tempAdminConn, downSql, ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(
+                tempAdminConn,
+                $"DELETE FROM kernel.\"{KernelDatabase.MigrationsHistoryTable}\" WHERE \"MigrationId\" = '{targetMigrationId}';",
+                ct);
 
             (await QueryIndexValidityAsync(tempAdminConn, indexName, ct)).Should().BeNull("Down migration drops the index online");
 

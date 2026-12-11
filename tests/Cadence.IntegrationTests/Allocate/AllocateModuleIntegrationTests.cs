@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Allocate;
 using Cadence.Products.Allocate.Contracts;
@@ -24,6 +25,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -304,6 +306,14 @@ public sealed class AllocateModuleIntegrationTests
                 services.RemoveAll<DbContextOptions<AllocateDbContext>>();
                 services.RemoveAll<AllocateDbContext>();
                 services.AddDbContext<AllocateDbContext>(options => options.UseInMemoryDatabase(dbName));
+                services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
+                services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
+                services.RemoveAll<CoreAuditDbContext>();
+                services.AddDbContext<CoreAuditDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase($"{dbName}-core-audit");
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
                 services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
             });
         });

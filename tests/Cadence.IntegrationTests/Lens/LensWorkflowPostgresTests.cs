@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.IntegrationTests.Database;
 using Cadence.Products.Lens.Contracts;
@@ -59,14 +60,29 @@ public sealed class LensWorkflowPostgresTests(ThrowawayPostgresDatabase database
             await db.Database.MigrateAsync(ct);
         }
 
+        DbContextOptions<CoreAuditDbContext> coreAuditOptions = new DbContextOptionsBuilder<CoreAuditDbContext>()
+            .UseNpgsql(adminConnection, pg => pg.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
+            .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+            .Options;
+        await using (var coreAuditDb = new CoreAuditDbContext(coreAuditOptions))
+        {
+            await coreAuditDb.Database.MigrateAsync(ct);
+        }
+
         await using var admin = new NpgsqlConnection(adminConnection);
         await admin.OpenAsync(ct);
+        ClinicalTenantId tenant = ClinicalTenantId.New();
         await using (var grant = new NpgsqlCommand($"""
-            GRANT USAGE ON SCHEMA lens, kernel TO "{role}";
+            GRANT USAGE ON SCHEMA lens, core, kernel TO "{role}";
             GRANT EXECUTE ON FUNCTION kernel.current_tenant_id() TO "{role}";
+            GRANT SELECT ON kernel.tenants TO "{role}";
             GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA lens TO "{role}";
+            GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA core TO "{role}";
+            INSERT INTO kernel.tenants (id, code, name, is_active) VALUES (@tenantId, @tenantCode, 'Lens workflow test tenant', true);
             """, admin))
         {
+            grant.Parameters.AddWithValue("tenantId", tenant.Value);
+            grant.Parameters.AddWithValue("tenantCode", tenant.ToString());
             await grant.ExecuteNonQueryAsync(ct);
         }
 
@@ -88,16 +104,16 @@ public sealed class LensWorkflowPostgresTests(ThrowawayPostgresDatabase database
             });
             builder.ConfigureServices(services => services.AddSingleton<IGxPClinicalWriteLock, WritableScope>());
         });
-        ClinicalTenantId tenant = ClinicalTenantId.New();
         var identity = TestSecurityContext.Identity(actor, "sysadmin") with
         {
             TenantId = tenant.ToString(),
+            StudyIds = [study.ToString()],
             SiteIds = [site.ToString()],
             ChangeReason = "Approve laboratory reference range",
         };
         IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
-        authorityStore.Grant(tenant, identity.UserId, "lens.reference_ranges.write", site.ToString());
-        authorityStore.Grant(tenant, identity.UserId, "lens.central_labs.write", site.ToString());
+        authorityStore.Grant(tenant, identity.UserId, "lens.reference_ranges.write");
+        authorityStore.Grant(tenant, identity.UserId, "lens.central_labs.write");
         using HttpClient client = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(identity));
         var range = new LensReferenceRangeRequest(study, site, "GLU", "mg/dL", 80m, 120m, 70m, 150m, "Approve bounds");
         using HttpResponseMessage created = await client.PostAsJsonAsync("/api/v1/lens/reference-ranges", range, Json, ct);

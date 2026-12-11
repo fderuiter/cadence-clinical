@@ -586,7 +586,7 @@ public static class CiPlan
 
         var dotnetTestUnit = new CiJob("dotnet-test-unit", ".NET 11 Unit & Architecture xUnit Tests",
         [
-            new("dotnet-test-unit", "Execute .NET 11 Unit & Architecture xUnit Test Suites")
+            new("dotnet-test-unit", "Run Cadence.UnitTests")
             {
                 Always = true,
                 CleanDirectories = ["TestResults/gxp-unit"],
@@ -598,12 +598,55 @@ public static class CiPlan
                 [
                     Dotnet("test", "tests/Cadence.UnitTests/Cadence.UnitTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
                         "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_unit"),
+                ],
+            },
+            new("dotnet-test-unit", "Run Cadence.ArchitectureTests")
+            {
+                Always = true,
+                Environment = new Dictionary<string, string>
+                {
+                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
+                },
+                Commands =
+                [
                     Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
                         "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_arch"),
+                ],
+            },
+            new("dotnet-test-unit", "Run Cadence.Architecture.Tests")
+            {
+                Always = true,
+                Environment = new Dictionary<string, string>
+                {
+                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
+                },
+                Commands =
+                [
                     Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
                         "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_arch_mod"),
+                ],
+            },
+            new("dotnet-test-unit", "Run Cadence.Kernel.ConsumerTests")
+            {
+                Always = true,
+                Environment = new Dictionary<string, string>
+                {
+                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
+                },
+                Commands =
+                [
                     Dotnet("test", "packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
                         "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_kernel_consumer"),
+                ],
+            },
+            new("dotnet-test-unit", "Verify .NET Unit TRX Evidence")
+            {
+                RequiredTool = "bash",
+                ToolHint = "install bash to verify unit/architecture/consumer TRX evidence",
+                Commands =
+                [
+                    new CiCommand("bash", ["scripts/test-check-dotnet-unit-test-results.sh"]),
+                    new CiCommand("bash", ["scripts/check-dotnet-unit-test-results.sh", "TestResults/gxp-unit"]),
                 ],
             },
         ])
@@ -613,7 +656,7 @@ public static class CiPlan
 
         var dotnetTestPostgres = new CiJob("dotnet-test-postgres", ".NET 11 PostgreSQL Integration & E2E Tests",
         [
-            new("dotnet-test-postgres", "Execute .NET 11 PostgreSQL xUnit Test Suites")
+            new("dotnet-test-postgres", "Run Cadence.IntegrationTests")
             {
                 // The TRX files go where 'gxp sync' writes them, so the compliance job builds the RTM from this run
                 // instead of running every test a second time.
@@ -628,6 +671,14 @@ public static class CiPlan
                         {
                             CiText = $"dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RtmGeneratorService.DefaultResultsDir} --logger \"trx;LogFilePrefix=gxp_integration\"",
                         },
+                ],
+            },
+            new("dotnet-test-postgres", "Run Cadence.E2ETests")
+            {
+                Always = true,
+                NeedsPostgres = true,
+                Commands =
+                [
                     Dotnet("test", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "--configuration", "Release", "-nologo", "--no-build", "--blame-hang-timeout", "3m",
                         "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_e2e")
                         with
@@ -760,6 +811,18 @@ public static class CiPlan
         var compliance = new CiJob("compliance", "GxP Compliance & Qualification Reporting",
         [
             new("compliance", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
+            new("compliance", "Verify Downloaded .NET TRX Evidence")
+            {
+                NeedsPostgres = true,
+                RequiredTool = "bash",
+                ToolHint = "install bash to verify .NET unit and PostgreSQL TRX evidence before compliance reporting",
+                Commands =
+                [
+                    new CiCommand("bash", ["scripts/check-dotnet-unit-test-results.sh", "TestResults/gxp-unit"],
+                        CiText: "bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit"),
+                    new CiCommand("bash", ["scripts/check-database-test-results.sh"]),
+                ],
+            },
             new("compliance", "Generate Compliance Reports")
             {
                 // A feature branch writes a preview and validates its tags, results, and PostgreSQL evidence; only snapshot

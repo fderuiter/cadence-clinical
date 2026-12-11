@@ -2,6 +2,11 @@ name: Deploy Developer Documentation
 
 on:
   workflow_call:
+    inputs:
+      docs_artifact_name:
+        description: Exact VitePress documentation artifact name emitted by docs-build.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -21,10 +26,27 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - name: Validate VitePress Documentation Artifact Provenance
+        env:
+          ARTIFACT_NAME: ${{ inputs.docs_artifact_name }}
+          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ARTIFACT_NAME}" ]; then
+            echo "::error::Missing required input 'docs_artifact_name' from docs-build."
+            exit 1
+          fi
+          if [[ ! "${ARTIFACT_NAME}" =~ ^vitepress-dist-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-[0-9]+$ ]]; then
+            echo "::error::Artifact name '${ARTIFACT_NAME}' is not bound to commit '${EXPECTED_SHA}' and run '${EXPECTED_RUN_ID}'."
+            exit 1
+          fi
+          echo "Verified VitePress artifact provenance: ${ARTIFACT_NAME}"
+
       - name: Download VitePress Documentation Artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ inputs.docs_artifact_name }}
           path: docs/.vitepress/dist
 
       - name: Generate Documentation Artifact SHA256 Checksums

@@ -91,6 +91,23 @@ public sealed partial class KernelAuthorization(
             return atomicDecision.Permitted ? atomicDecision : studyRegisterDecision;
         }
 
+        if (command is WithdrawStudy)
+        {
+            var protocolWithdrawDecision = await DecideAsync(
+                actor,
+                command.TenantId,
+                new Capability("protocol.withdraw", VerbClass.Approve),
+                resource,
+                cancellationToken).ConfigureAwait(false);
+            if (protocolWithdrawDecision.Permitted)
+            {
+                return protocolWithdrawDecision;
+            }
+
+            var studyWithdrawDecision = await DecideAsync(actor, command.TenantId, entry.Capability, resource, cancellationToken).ConfigureAwait(false);
+            return studyWithdrawDecision.Permitted ? studyWithdrawDecision : protocolWithdrawDecision;
+        }
+
         var decision = await DecideAsync(actor, command.TenantId, entry.Capability, resource, cancellationToken).ConfigureAwait(false);
         if (!decision.Permitted && command is ActivateSubscription)
         {

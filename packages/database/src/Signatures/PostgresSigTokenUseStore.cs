@@ -51,10 +51,11 @@ public sealed class PostgresSigTokenUseStore<TContext>(
         {
             var db = requestContext ?? scope!.Value.ServiceProvider.GetRequiredService<TContext>();
             DateTimeOffset now = clock.UtcNow;
-            return await db.Set<ConsumedSignatureToken>()
+            ConsumedSignatureToken? existing = await db.Set<ConsumedSignatureToken>()
                 .AsNoTracking()
-                .AnyAsync(t => t.TokenId == tokenId && t.RetainUntil > now, cancellationToken)
+                .FirstOrDefaultAsync(t => t.TokenId == tokenId, cancellationToken)
                 .ConfigureAwait(false);
+            return existing is not null && existing.RetainUntil > now;
         }
         finally
         {

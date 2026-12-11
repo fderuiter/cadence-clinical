@@ -44,11 +44,17 @@ public static class KernelDatabase
     {
         var r = SqlIdentifier.Quote(role);
         var s = SqlIdentifier.Quote(KernelDbContext.Schema);
-        var insertOnly = string.Join(", ", InsertOnlySql.Tables.Select(t => $"{s}.{SqlIdentifier.Quote(t)}"));
+        var revokeInsertOnly = string.Join(
+            "\n",
+            InsertOnlySql.Tables.Select(t =>
+            {
+                var qt = $"{s}.{SqlIdentifier.Quote(t)}";
+                return $"DO $$ BEGIN IF to_regclass('{qt}') IS NOT NULL THEN REVOKE UPDATE ON {qt} FROM {r}; END IF; END $$;";
+            }));
         return $"""
             GRANT USAGE ON SCHEMA {s} TO {r};
             GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA {s} TO {r};
-            REVOKE UPDATE ON {insertOnly} FROM {r};
+            {revokeInsertOnly}
             REVOKE ALL ON {s}."{MigrationsHistoryTable}" FROM {r};
             GRANT EXECUTE ON FUNCTION {s}.{TenantIsolationSql.DirectoryFunction}() TO {r};
             GRANT EXECUTE ON FUNCTION {s}.{TenantIsolationSql.CodeDirectoryFunction}(text) TO {r};

@@ -350,40 +350,42 @@ internal sealed class KernelCommandTransaction(
     public async Task<IdempotentOutcome?> FindPriorOutcomeAsync(CancellationToken cancellationToken)
     {
         var scope = IdempotencyScopeResolver.Resolve(execution);
-        var exact = await db.IdempotencyRecords.AsNoTracking()
-            .Where(r => r.TenantId == Command.TenantId
-                && r.SponsorId == scope.SponsorId
-                && r.StudyId == scope.StudyId
-                && r.DelegatedClientId == scope.DelegatedClientId
-                && r.CommandType == scope.CommandType
-                && r.IdempotencyKey == Command.IdempotencyKey)
-            .Select(r => new IdempotentOutcome(r.RequestHash, r.ResultJson, r.RecordedAt, r.ActivityId, r.DigestVersion))
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
-        if (exact is not null)
-        {
-            return exact;
-        }
+        var hasScopedKey = scope.SponsorId != Guid.Empty
+            || scope.StudyId != Guid.Empty
+            || scope.DelegatedClientId.Length > 0;
 
-        // Scope-safe upgrade compatibility: pre-migration rows (DigestVersion == LegacyV0) have empty sponsor/study/client
-        // columns and a legacy request hash that cryptographically binds all command fields (including SponsorId/StudyId).
-        // Post-migration scoped rows always have DigestVersion == CanonicalV1 and are never matched by this fallback.
-        if (scope.SponsorId != Guid.Empty || scope.StudyId != Guid.Empty || scope.DelegatedClientId.Length > 0)
+        if (!hasScopedKey)
         {
             return await db.IdempotencyRecords.AsNoTracking()
                 .Where(r => r.TenantId == Command.TenantId
-                    && r.SponsorId == Guid.Empty
-                    && r.StudyId == Guid.Empty
-                    && r.DelegatedClientId == string.Empty
+                    && r.SponsorId == scope.SponsorId
+                    && r.StudyId == scope.StudyId
+                    && r.DelegatedClientId == scope.DelegatedClientId
                     && r.CommandType == scope.CommandType
-                    && r.IdempotencyKey == Command.IdempotencyKey
-                    && r.DigestVersion == IdempotencyDigestVersions.LegacyV0)
+                    && r.IdempotencyKey == Command.IdempotencyKey)
                 .Select(r => new IdempotentOutcome(r.RequestHash, r.ResultJson, r.RecordedAt, r.ActivityId, r.DigestVersion))
                 .FirstOrDefaultAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
 
-        return null;
+        // Single round-trip lookup: prefer the exact scoped row over any pre-migration LegacyV0 fallback row
+        // (which has empty sponsor/study/client columns and a legacy request hash that cryptographically binds
+        // all command fields including SponsorId/StudyId). Post-migration scoped rows always have CanonicalV1.
+        return await db.IdempotencyRecords.AsNoTracking()
+            .Where(r => r.TenantId == Command.TenantId
+                && r.CommandType == scope.CommandType
+                && r.IdempotencyKey == Command.IdempotencyKey
+                && ((r.SponsorId == scope.SponsorId
+                        && r.StudyId == scope.StudyId
+                        && r.DelegatedClientId == scope.DelegatedClientId)
+                    || (r.SponsorId == Guid.Empty
+                        && r.StudyId == Guid.Empty
+                        && r.DelegatedClientId == string.Empty
+                        && r.DigestVersion == IdempotencyDigestVersions.LegacyV0)))
+            .OrderByDescending(r => r.DigestVersion)
+            .Select(r => new IdempotentOutcome(r.RequestHash, r.ResultJson, r.RecordedAt, r.ActivityId, r.DigestVersion))
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task<CommitOutcome> CommitAsync(string resultJson, CancellationToken cancellationToken)

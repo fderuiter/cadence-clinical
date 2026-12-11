@@ -151,6 +151,11 @@ public sealed class ElectronicSignatureEndpointFilter(
 
     private static bool IsSuccessResponse(object? result, HttpContext httpContext)
     {
+        while (result is INestedHttpResult nested)
+        {
+            result = nested.Result;
+        }
+
         if (result is IStatusCodeHttpResult statusCodeResult && statusCodeResult.StatusCode is int code)
         {
             return code is >= 200 and < 300;

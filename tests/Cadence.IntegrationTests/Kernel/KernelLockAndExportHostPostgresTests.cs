@@ -684,9 +684,9 @@ public sealed class KernelLockAndExportHostPostgresTests(ExecutionFormModulePost
             HttpStatusCode.Created,
             ct);
 
-        // Stranger with no grant gets 403 on study locks, study exports, and casebook.
+        // Stranger with no grant gets 403 on study locks and casebook, and 404 on study exports (existence-hiding NotPermitted mask).
         (await stranger.GetAsync(new Uri($"/api/v1/kernel/studies/{studyRef}/locks", UriKind.Relative), ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await stranger.GetAsync(new Uri($"/api/v1/kernel/studies/{studyRef}/exports?format=csv", UriKind.Relative), ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await stranger.GetAsync(new Uri($"/api/v1/kernel/studies/{studyRef}/exports?format=csv", UriKind.Relative), ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await stranger.GetAsync(new Uri($"/api/v1/kernel/enrollments/{enrollmentARef}/casebook", UriKind.Relative), ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Site A coordinator: out-of-scope SITE-B lock is excluded in-place with a collapsed hidden indicator (ADR-2590),
@@ -3939,7 +3939,8 @@ public sealed class KernelLockAndExportHostPostgresTests(ExecutionFormModulePost
         {
             get
             {
-                var wireCount = _npgsqlWireCommands.Count(sql => sql.Contains("pg_catalog.set_config", StringComparison.Ordinal));
+                var wireCount = _npgsqlWireCommands.Count(sql =>
+                    sql.Contains("pg_catalog.set_config('cadence.tenant_id'", StringComparison.Ordinal));
                 return wireCount > 0 ? wireCount : ConnectionsOpened + Volatile.Read(ref _connectionsClosed);
             }
         }
