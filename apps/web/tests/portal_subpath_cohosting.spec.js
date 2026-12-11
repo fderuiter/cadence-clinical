@@ -76,23 +76,50 @@ describe("GitHub Pages co-hosted subpath portal configuration (ADR-2550)", () =>
     expect(adr2550).not.toContain("DEMO-01");
   });
 
-  it("stages subpath demos in deploy-docs.yml before SHA256 checksums and SLSA provenance", () => {
-    const workflow = fs.readFileSync(
+  it("stages subpath demos in ci.yml docs-build and downloads the artifact in deploy-docs.yml before SHA256 checksums and SLSA provenance", () => {
+    const ciWorkflow = fs.readFileSync(
+      path.join(repoRoot, ".github", "workflows", "ci.yml"),
+      "utf8"
+    );
+    const deployWorkflow = fs.readFileSync(
       path.join(repoRoot, ".github", "workflows", "deploy-docs.yml"),
       "utf8"
     );
-    const docsBuildIdx = workflow.indexOf("pnpm docs:build");
-    const stageDemosIdx = workflow.indexOf("pnpm docs:stage-demos");
-    const shaIdx = workflow.indexOf(
-      "Generate Documentation Artifact SHA256 Checksums"
+    const artifactName =
+      "vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}";
+
+    const docsBuildIdx = ciWorkflow.indexOf("pnpm docs:build");
+    const stageDemosIdx = ciWorkflow.indexOf("pnpm docs:stage-demos");
+    const uploadArtifactIdx = ciWorkflow.indexOf(
+      "Upload VitePress Documentation Artifact"
     );
-    const slsaIdx = workflow.indexOf(
-      "Generate SLSA Build Provenance for Documentation"
+    const ciArtifactNameIdx = ciWorkflow.indexOf(
+      artifactName,
+      uploadArtifactIdx
     );
 
     expect(docsBuildIdx).toBeGreaterThan(-1);
     expect(stageDemosIdx).toBeGreaterThan(docsBuildIdx);
-    expect(shaIdx).toBeGreaterThan(stageDemosIdx);
+    expect(uploadArtifactIdx).toBeGreaterThan(stageDemosIdx);
+    expect(ciArtifactNameIdx).toBeGreaterThan(uploadArtifactIdx);
+
+    const downloadArtifactIdx = deployWorkflow.indexOf(
+      "Download VitePress Documentation Artifact"
+    );
+    const deployArtifactNameIdx = deployWorkflow.indexOf(
+      artifactName,
+      downloadArtifactIdx
+    );
+    const shaIdx = deployWorkflow.indexOf(
+      "Generate Documentation Artifact SHA256 Checksums"
+    );
+    const slsaIdx = deployWorkflow.indexOf(
+      "Generate SLSA Build Provenance for Documentation"
+    );
+
+    expect(downloadArtifactIdx).toBeGreaterThan(-1);
+    expect(deployArtifactNameIdx).toBeGreaterThan(downloadArtifactIdx);
+    expect(shaIdx).toBeGreaterThan(deployArtifactNameIdx);
     expect(slsaIdx).toBeGreaterThan(shaIdx);
   });
 });
