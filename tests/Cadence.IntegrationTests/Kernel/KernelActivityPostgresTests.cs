@@ -391,7 +391,7 @@ public sealed class KernelActivityPostgresTests(KernelPostgresFixture fixture, I
             await using var seedCmd = new NpgsqlCommand(
                 """
                 INSERT INTO kernel.tenants (id, code, name, is_active, residency, created_at, created_by, reason_for_change, version_index)
-                SELECT t.id, 'OBX-' || substr(replace(t.id::text, '-', ''), 1, 16), 'Outbox Index Tenant', TRUE, NULL, @now, 'bench@cadence.test', 'Seed 200k benchmark', 1
+                SELECT t.id, 'OBX-' || lpad(row_number() OVER ()::text, 2, '0') || '-' || right(replace(t.id::text, '-', ''), 12), 'Outbox Index Tenant', TRUE, NULL, @now, 'bench@cadence.test', 'Seed 200k benchmark', 1
                 FROM unnest(@tenants) AS t(id);
 
                 WITH generated AS (

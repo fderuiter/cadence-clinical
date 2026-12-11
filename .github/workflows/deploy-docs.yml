@@ -44,10 +44,19 @@ jobs:
           echo "Verified VitePress artifact provenance: ${ARTIFACT_NAME}"
 
       - name: Download VitePress Documentation Artifact
+        id: download_docs_artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.docs_artifact_name }}
           path: docs/.vitepress/dist
+
+      - name: Report missing or expired VitePress Documentation Artifact
+        if: failure() && steps.download_docs_artifact.outcome == 'failure'
+        env:
+          ARTIFACT_NAME: ${{ inputs.docs_artifact_name }}
+        run: |
+          echo "::error::Failed to download VitePress documentation artifact '${ARTIFACT_NAME}'. On a failed-jobs-only rerun after the 7-day artifact retention window expires, the reused docs-build producer's artifact is no longer available — trigger 'Re-run all jobs' to rebuild and republish documentation artifacts for this run."
+          exit 1
 
       - name: Generate Documentation Artifact SHA256 Checksums
         run: |

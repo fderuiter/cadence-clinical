@@ -262,12 +262,6 @@ jobs:
           fi
           dotnet run --no-build --configuration Release --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
 
-      - name: Run architecture tests
-        run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --configuration Release --no-build --blame-hang-timeout 3m
-
-      - name: Run module architecture and ADR governance tests
-        run: dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --configuration Release --no-build --blame-hang-timeout 3m
-
       - name: Upload Duplication Summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -319,7 +313,7 @@ jobs:
           name: cadence-cli-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ./bin/cadence
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   docs-build:
     name: Documentation Compilation
@@ -382,7 +376,7 @@ jobs:
           name: vitepress-dist-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: docs/.vitepress/dist
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   security:
     name: Security and Vulnerability Audit

@@ -31,6 +31,7 @@ benchmark_display_name_trx='<TestRun><Results>
 
 browser_optin_trx='<TestRun><Results>
 <UnitTestResult testName="BrowserCorrection_ReachesTheDatabaseWithItsReason" outcome="NotExecuted" />
+<UnitTestResult testName="LiveStackBrowserE2E_DrivesNonDemoWebThroughSigningProxyIntoPostgresWithoutMsw" outcome="NotExecuted" />
 </Results></TestRun>'
 
 # new_tree <name> <integration-trx> [e2e-trx]: writes non-empty reports and prints the tree root.

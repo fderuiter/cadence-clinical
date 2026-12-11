@@ -95,15 +95,25 @@ runs:
           ${{ runner.temp }}/dotnet-build-artifact/dotnet-build-out.tar.*
           ${{ runner.temp }}/dotnet-build-artifact/dotnet-build-meta.env
         if-no-files-found: error
-        retention-days: 1
+        retention-days: 7
         compression-level: 0
 
     - name: Download .NET Build Artifact
+      id: download_artifact
       if: inputs.mode == 'download'
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: ${{ steps.resolve_artifact_name.outputs.artifact_name }}
         path: ${{ runner.temp }}/dotnet-build-artifact
+
+    - name: Report missing or expired .NET Build Artifact
+      if: failure() && inputs.mode == 'download' && steps.download_artifact.outcome == 'failure'
+      shell: bash
+      env:
+        ARTIFACT_NAME: ${{ steps.resolve_artifact_name.outputs.artifact_name }}
+      run: |
+        echo "::error::Failed to download .NET build artifact '${ARTIFACT_NAME}'. On a failed-jobs-only rerun after the 7-day artifact retention window expires, the reused dotnet-build producer's artifact is no longer available — trigger 'Re-run all jobs' to rebuild and republish artifacts for this run."
+        exit 1
 
     - name: Verify and extract .NET Release build outputs
       if: inputs.mode == 'download'

@@ -50,13 +50,18 @@ public static class DatabaseTestEvidence
     public const string BrowserCorrectionTest =
         "Cadence.IntegrationTests.Kernel.KernelObservationHostPostgresTests.BrowserCorrectionReachesTheDatabaseWithItsReason";
 
+    /// <summary>The live-stack Chromium browser E2E test (<c>CADENCE_TEST_BROWSER=1</c>, run in <c>e2e-live-stack</c>).</summary>
+    public const string LiveStackBrowserE2ETest =
+        "Cadence.E2ETests.Journeys.LiveStackBrowserE2ETests.LiveStackBrowserE2EDrivesNonDemoWebThroughSigningProxyIntoPostgresWithoutMsw";
+
     /// <summary>
     /// Tests that are skipped by design in non-snapshot runs even with a database, because they need a separate opt-in:
     /// the 10M-edge lineage benchmark (<c>CADENCE_LINEAGE_BENCHMARK=1</c>), the 300-form worklist benchmark
     /// (<c>CADENCE_FORM_QUERY_BENCHMARK=1</c>), the 3,000-document eTMF projected-read benchmark
-    /// (<c>CADENCE_ETMF_BENCHMARK=1</c>), and the Chromium browser-to-database
-    /// correction check (<c>CADENCE_TEST_BROWSER=1</c>, executed in <c>accessibility-e2e</c>). During GxP snapshots // deid-ignore
-    /// (<see cref="SnapshotOptInTests"/>), <see cref="BrowserCorrectionTest"/> is mandatory (ADR-2531).
+    /// (<c>CADENCE_ETMF_BENCHMARK=1</c>), the Chromium browser-to-database correction check
+    /// (<c>CADENCE_TEST_BROWSER=1</c>, executed in <c>e2e-live-stack</c>), and the live-stack Chromium browser E2E test
+    /// (<c>CADENCE_TEST_BROWSER=1</c>, executed in <c>e2e-live-stack</c>). During GxP snapshots // deid-ignore
+    /// (<see cref="SnapshotOptInTests"/>), <see cref="BrowserCorrectionTest"/> and <see cref="LiveStackBrowserE2ETest"/> are mandatory (ADR-2531).
     /// </summary>
     public static readonly IReadOnlySet<string> OptInTests = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -64,6 +69,7 @@ public static class DatabaseTestEvidence
         FormQueryWorklistBenchmarkTest,
         EtmfReadProjectionBenchmarkTest,
         BrowserCorrectionTest,
+        LiveStackBrowserE2ETest,
     };
 
     /// <summary>

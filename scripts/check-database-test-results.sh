@@ -13,7 +13,8 @@ cd "$root"
 # - BenchmarkTenMillionEdgesTraceLatency / Benchmark_TenMillionEdges_TraceLatency (CADENCE_LINEAGE_BENCHMARK=1)
 # - BenchmarkThreeHundredStudyFormsWorklistSqlLatencyAndAllocations / Benchmark_ThreeHundredStudyForms_WorklistSqlLatencyAndAllocations (CADENCE_FORM_QUERY_BENCHMARK=1)
 # - BenchmarkThreeThousandStudyDocumentsProjectedReadsSqlScopeAndReconciledMutations / Benchmark_ThreeThousandStudyDocuments_ProjectedReadsSqlScopeAndReconciledMutations (CADENCE_ETMF_BENCHMARK=1)
-# - BrowserCorrectionReachesTheDatabaseWithItsReason / BrowserCorrection_ReachesTheDatabaseWithItsReason (CADENCE_TEST_BROWSER=1, run in accessibility-e2e)
+# - BrowserCorrectionReachesTheDatabaseWithItsReason / BrowserCorrection_ReachesTheDatabaseWithItsReason (CADENCE_TEST_BROWSER=1, run in e2e-live-stack)
+# - LiveStackBrowserE2EDrivesNonDemoWebThroughSigningProxyIntoPostgresWithoutMsw / LiveStackBrowserE2E_DrivesNonDemoWebThroughSigningProxyIntoPostgresWithoutMsw (CADENCE_TEST_BROWSER=1, run in e2e-live-stack)
 # During GxP snapshots (CADENCE_GXP_SNAPSHOT=1), BrowserCorrectionReachesTheDatabaseWithItsReason is mandatory (ADR-2531) and must pass in at least one TRX report.
 browser_pattern='BrowserCorrection_?ReachesTheDatabaseWithItsReason'
 snapshot_mode=0
@@ -41,7 +42,7 @@ verify_browser_snapshot_evidence() {
   fi
 }
 
-optin='Benchmark_?TenMillionEdges_?TraceLatency|Benchmark_?ThreeHundredStudyForms_?WorklistSqlLatencyAndAllocations|Benchmark_?ThreeThousandStudyDocuments_?ProjectedReadsSqlScopeAndReconciledMutations|BrowserCorrection_?ReachesTheDatabaseWithItsReason'
+optin='Benchmark_?TenMillionEdges_?TraceLatency|Benchmark_?ThreeHundredStudyForms_?WorklistSqlLatencyAndAllocations|Benchmark_?ThreeThousandStudyDocuments_?ProjectedReadsSqlScopeAndReconciledMutations|BrowserCorrection_?ReachesTheDatabaseWithItsReason|LiveStackBrowserE2E_?DrivesNonDemoWebThroughSigningProxyIntoPostgresWithoutMsw'
 
 if [ -d "TestResults/gxp" ]; then
   gxp_trx=()

@@ -457,14 +457,6 @@ public static class CiPlan
             {
                 Commands = [CadenceCliNoBuild("check", "--exclude", "prettier", "--exclude", "eslint", "--exclude", "typecheck", "--exclude", "actionlint", "--exclude", "hadolint", "--exclude", "shellcheck", "--exclude", "api-clients", "--exclude", "vulnerabilities", "--exclude", "public-bundle", "--exclude", "architecture-tests", "--exclude", "unit-tests")],
             },
-            new("dotnet-quality", "Run architecture tests")
-            {
-                Commands = [Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m")],
-            },
-            new("dotnet-quality", "Run module architecture and ADR governance tests")
-            {
-                Commands = [Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m")],
-            },
         ])
         {
             Needs = ["classify", "dotnet-build"],

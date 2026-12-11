@@ -1111,7 +1111,7 @@ public partial class LocalCiPlanTests
             .And.Contain("name: vitepress-dist-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}")
             .And.Contain("path: docs/.vitepress/dist")
             .And.Contain("if-no-files-found: error")
-            .And.Contain("retention-days: 1");
+            .And.Contain("retention-days: 7");
     }
 
     [Fact]
@@ -1218,7 +1218,7 @@ public partial class LocalCiPlanTests
         uploadBlock.Should().Contain("name: cadence-cli-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}")
             .And.Contain("path: ./bin/cadence")
             .And.Contain("if-no-files-found: error")
-            .And.Contain("retention-days: 1");
+            .And.Contain("retention-days: 7");
 
         foreach (string downstream in expectedDownstreamJobs)
         {
@@ -1506,7 +1506,8 @@ public partial class LocalCiPlanTests
             .And.Contain("artifact-name:")
             .And.Contain("^dotnet-build-out-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-[0-9]+$")
             .And.Contain("dotnet-build-meta.env")
-            .And.Contain("retention-days: 1")
+            .And.Contain("retention-days: 7")
+            .And.Contain("Re-run all jobs")
             .And.Contain("if-no-files-found: error");
 
         var buildJob = Workflow.Single(j => j.Key == "dotnet-build");
@@ -1530,6 +1531,13 @@ public partial class LocalCiPlanTests
                 .And.Contain("mode: download")
                 .And.Contain("artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}");
         }
+
+        // Architecture suites execute once (in dotnet-test-unit) and are not duplicated in dotnet-quality.
+        var qualityBlocks = ExtractJobStepBlocks(lines, "dotnet-quality");
+        qualityBlocks.Should().NotContain(b => b.Contains("Cadence.ArchitectureTests.csproj", StringComparison.Ordinal),
+            "Cadence.ArchitectureTests runs once in dotnet-test-unit as the required execution and TRX evidence source");
+        qualityBlocks.Should().NotContain(b => b.Contains("Cadence.Architecture.Tests.csproj", StringComparison.Ordinal),
+            "Cadence.Architecture.Tests runs once in dotnet-test-unit as the required execution and TRX evidence source");
 
         // Verify failure-aware sharding: every planned xUnit project runs in its own step so one failing suite
         // does not suppress subsequent suites or their TRX evidence, and TRX verification gates upload.
