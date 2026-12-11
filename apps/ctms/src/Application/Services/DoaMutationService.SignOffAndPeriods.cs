@@ -88,7 +88,7 @@ public sealed partial class DoaMutationService
                 user,
                 actorRoles,
                 reason,
-                $"ctms-doa-signoff:{endorsement.Id}",
+                $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}",
                 ct);
         }
         catch (CtmsKernelTrustException ex)
@@ -100,33 +100,87 @@ public sealed partial class DoaMutationService
             return MapKernelTrustHttpFailure(ex);
         }
 
-        endorsement.KernelGrantId = kernelGrant.GrantId;
-        endorsement.SignedOff = true;
-        endorsement.SignedOffAt = now;
-        endorsement.SignedOffBy = user;
-        endorsement.ReasonForChange = reason;
-        endorsement.VersionIndex = baselineVersion + 1;
-        await RecordEndorsementPeriodTransitionAsync(endorsement, now, now, user, reason, ct);
-
-        var auditEntry = new CtmsAuditLog
+        try
         {
-            Timestamp = now,
-            UserId = user,
-            UserRole = role,
-            Action = "DOA_PI_SIGN_OFF",
-            Details = $"Principal Investigator sign-off endorsed for delegation {endorsement.Id} (staff {endorsement.StaffUserId}, kernel grant {kernelGrant.GrantId:D}) at site {endorsement.SiteId.Raw} in study {endorsement.StudyId.Raw}.",
-            StudyId = endorsement.StudyId.Raw,
-            SiteId = endorsement.SiteId.Raw,
-            ReasonForChange = reason,
-            CreatedAt = now.UtcDateTime,
-            CreatedBy = user,
-            VersionIndex = 1,
-        };
-        db.CtmsAuditLogs.Add(auditEntry);
+            endorsement.KernelGrantId = kernelGrant.GrantId;
+            endorsement.SignedOff = true;
+            endorsement.SignedOffAt = now;
+            endorsement.SignedOffBy = user;
+            endorsement.ReasonForChange = reason;
+            endorsement.VersionIndex = baselineVersion + 1;
+            await RecordEndorsementPeriodTransitionAsync(endorsement, now, now, user, reason, ct);
 
-        await unitOfWork.PersistAuditedChangesAsync(ct);
+            var auditEntry = new CtmsAuditLog
+            {
+                Timestamp = now,
+                UserId = user,
+                UserRole = role,
+                Action = "DOA_PI_SIGN_OFF",
+                Details = $"Principal Investigator sign-off endorsed for delegation {endorsement.Id} (staff {endorsement.StaffUserId}, kernel grant {kernelGrant.GrantId:D}) at site {endorsement.SiteId.Raw} in study {endorsement.StudyId.Raw}.",
+                StudyId = endorsement.StudyId.Raw,
+                SiteId = endorsement.SiteId.Raw,
+                ReasonForChange = reason,
+                CreatedAt = now.UtcDateTime,
+                CreatedBy = user,
+                VersionIndex = 1,
+            };
+            db.CtmsAuditLogs.Add(auditEntry);
+
+            await unitOfWork.PersistAuditedChangesAsync(ct);
+        }
+        catch
+        {
+            await TryCompensateKernelGrantAsync(
+                tenantId,
+                tenantCode,
+                kernelGrant.GrantId,
+                endorsement.StudyId.Raw,
+                endorsement.SiteId.Raw,
+                endorsement.Id,
+                validFrom,
+                user,
+                actorRoles);
+            throw;
+        }
 
         return TypedResults.Ok(ToResponseDto(endorsement));
+    }
+
+    private async Task TryCompensateKernelGrantAsync(
+        TenantId tenantId,
+        string? tenantCode,
+        Guid kernelGrantId,
+        string studyId,
+        string siteId,
+        string endorsementId,
+        DateTimeOffset effectiveAt,
+        string actorSubject,
+        IReadOnlyList<string> actorRoles)
+    {
+        if (kernelGrantId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            await _kernelTrust.RevokeSiteGrantAsync(
+                tenantId,
+                tenantCode,
+                kernelGrantId,
+                studyId,
+                siteId,
+                effectiveAt,
+                actorSubject,
+                actorRoles,
+                $"Compensating revoke after CTMS DoA sign-off persistence failure for endorsement {endorsementId}.",
+                $"ctms-doa-signoff-compensate:{endorsementId}:{kernelGrantId:D}",
+                CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // Best-effort compensation: preserve the original persistence failure so the caller receives the primary error.
+        }
     }
 
     public static List<string> ParseTaskCodes(string taskCodesJson)

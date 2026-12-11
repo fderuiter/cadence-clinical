@@ -1005,6 +1005,65 @@ public sealed class AuthorityTests
             ct)).Value.Should().NotBeNull();
     }
 
+    [Fact(DisplayName = "TrustCommandHandlers_EnforceExpectedVersionAtomicallyWithAdvisoryLock")]
+    public async Task TrustCommandHandlersEnforceExpectedVersionAtomicallyWithAdvisoryLock()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parentGrant = Grant.Issue(
+            GrantId.New(), Tenant, Admin, "collection.record", null, AuthorityScope.Tenant(), T0, null, withGrantOption: true, parentGrantId: null, Admin, T0).Value!;
+        var qualification = Qualification.Record(
+            QualificationId.New(), Tenant, Crc, QualificationKind.Training, "gcp", null, ArtifactVersionId.New(), T0, null, Admin, T0).Value!;
+        var requirement = QualificationRequirement.Define(
+            QualificationRequirementId.New(), Tenant, "collection.record", "gcp", null, AuthorityScope.Tenant(), T0, null, Admin, T0).Value!;
+
+        var work = new GrantHandlerWork(parentGrant, qualification, requirement);
+        var context = new GrantHandlerContext(Admin, Tenant, T0.AddMinutes(5), work);
+
+        var delegateHandler = new DelegateGrantHandler();
+        (await delegateHandler.HandleAsync(
+            new DelegateGrant(Tenant, GrantId.New(), parentGrant.Id, Crc, "collection.record", null, AuthorityScope.Tenant(), T0, null, false, "idem-del-stale", "Delegate stale", ExpectedVersion: parentGrant.VersionIndex + 1),
+            context,
+            ct)).Error.Should().Be(KernelErrors.ConcurrencyConflict);
+        work.LockedIds.Should().Contain(parentGrant.Id);
+
+        (await delegateHandler.HandleAsync(
+            new DelegateGrant(Tenant, GrantId.New(), parentGrant.Id, Crc, "collection.record", null, AuthorityScope.Tenant(), T0, null, false, "idem-del-ok", "Delegate match", ExpectedVersion: parentGrant.VersionIndex),
+            context,
+            ct)).IsSuccess.Should().BeTrue();
+
+        var revokeGrantHandler = new RevokeGrantHandler();
+        (await revokeGrantHandler.HandleAsync(
+            new RevokeGrant(Tenant, parentGrant.Id, T0.AddMinutes(5), "idem-rev-stale", "Revoke stale", ExpectedVersion: parentGrant.VersionIndex + 1),
+            context,
+            ct)).Error.Should().Be(KernelErrors.ConcurrencyConflict);
+        (await revokeGrantHandler.HandleAsync(
+            new RevokeGrant(Tenant, parentGrant.Id, T0.AddMinutes(5), "idem-rev-ok", "Revoke match", ExpectedVersion: parentGrant.VersionIndex),
+            context,
+            ct)).IsSuccess.Should().BeTrue();
+
+        var revokeQualHandler = new RevokeQualificationHandler();
+        (await revokeQualHandler.HandleAsync(
+            new RevokeQualification(Tenant, qualification.Id, T0.AddMinutes(5), "idem-q-stale", "Revoke qual stale", ExpectedVersion: qualification.VersionIndex + 1),
+            context,
+            ct)).Error.Should().Be(KernelErrors.ConcurrencyConflict);
+        work.LockedIds.Should().Contain(qualification.Id);
+        (await revokeQualHandler.HandleAsync(
+            new RevokeQualification(Tenant, qualification.Id, T0.AddMinutes(5), "idem-q-ok", "Revoke qual match", ExpectedVersion: qualification.VersionIndex),
+            context,
+            ct)).IsSuccess.Should().BeTrue();
+
+        var retireReqHandler = new RetireQualificationRequirementHandler();
+        (await retireReqHandler.HandleAsync(
+            new RetireQualificationRequirement(Tenant, requirement.Id, T0.AddMinutes(5), "idem-r-stale", "Retire req stale", ExpectedVersion: requirement.VersionIndex + 1),
+            context,
+            ct)).Error.Should().Be(KernelErrors.ConcurrencyConflict);
+        work.LockedIds.Should().Contain(requirement.Id);
+        (await retireReqHandler.HandleAsync(
+            new RetireQualificationRequirement(Tenant, requirement.Id, T0.AddMinutes(5), "idem-r-ok", "Retire req match", ExpectedVersion: requirement.VersionIndex),
+            context,
+            ct)).IsSuccess.Should().BeTrue();
+    }
+
     [KernelCapability("search.refresh_index", VerbClass.Execute, Operational = true)]
     private sealed record RefreshOperationalIndex(TenantId TenantId, string IdempotencyKey, string ReasonForChange) : ICommand<bool>;
 
@@ -1013,6 +1072,8 @@ public sealed class AuthorityTests
     private sealed class GrantHandlerWork(params AggregateRootBase[] seeded) : IKernelUnitOfWork
     {
         private readonly List<AggregateRootBase> _aggregates = [.. seeded];
+
+        public List<object> LockedIds { get; } = [];
 
         public Task<TAggregate?> FindAsync<TAggregate>(object id, CancellationToken cancellationToken)
             where TAggregate : AggregateRootBase =>
@@ -1033,8 +1094,11 @@ public sealed class AuthorityTests
             Task.FromResult(_aggregates.OfType<TAggregate>().Any(a => MatchesId(a, id)));
 
         public Task LockAsync<TAggregate>(object id, CancellationToken cancellationToken)
-            where TAggregate : AggregateRootBase =>
-            Task.CompletedTask;
+            where TAggregate : AggregateRootBase
+        {
+            LockedIds.Add(id);
+            return Task.CompletedTask;
+        }
 
         public Task LockCollectionAsync(CollectionInstanceId instance, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -1065,6 +1129,8 @@ public sealed class AuthorityTests
             {
                 Grant g when id is GrantId gid => g.Id == gid,
                 Role r when id is RoleId rid => r.Id == rid,
+                Qualification q when id is QualificationId qid => q.Id == qid,
+                QualificationRequirement req when id is QualificationRequirementId reqId => req.Id == reqId,
                 _ => false,
             };
     }

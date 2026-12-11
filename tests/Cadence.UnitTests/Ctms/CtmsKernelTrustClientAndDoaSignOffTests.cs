@@ -255,6 +255,176 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         stored.KernelGrantId.Should().BeNull();
     }
 
+    [Theory(DisplayName = "RevokeDelegation_TranslatesKernel403_409_IntoStructuredProblemDetails_AndLeavesEndorsementActive")]
+    [InlineData(HttpStatusCode.Forbidden, "K.Authorization.Denied", "Principal Investigator lacks revocation authority.", StatusCodes.Status403Forbidden)]
+    [InlineData(HttpStatusCode.Conflict, "K.Aggregate.ConcurrencyConflict", "The grant changed; reload and retry.", StatusCodes.Status409Conflict)]
+    public async Task RevokeDelegationTranslatesKernelClientErrorsIntoStructuredProblemDetailsAndLeavesEndorsementActive(
+        HttpStatusCode kernelStatus,
+        string kernelCode,
+        string kernelDetail,
+        int expectedStatus)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var kernelGrantId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        using var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            req.Method.Should().Be(HttpMethod.Post);
+            req.RequestUri!.PathAndQuery.Should().Be($"/api/v1/kernel/grants/{kernelGrantId:D}/revoke");
+            return Task.FromResult(JsonResponse(kernelStatus, new
+            {
+                title = kernelCode,
+                detail = kernelDetail,
+                status = (int)kernelStatus,
+                code = kernelCode,
+            }));
+        });
+
+        var client = CreateTrustClient(handler);
+        var endorsement = await SeedSignedOffEndorsementAsync(kernelGrantId, versionIndex: 2, ct);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+
+        var result = await service.RevokeDelegationAsync(
+            new RevokeDelegationRequest(endorsement.Id, "Staff rotated off site"),
+            BuildPiCaller("pi-no-revoke-authority"),
+            ct);
+
+        var problem = result.Should().BeOfType<ProblemHttpResult>().Subject;
+        problem.StatusCode.Should().Be(expectedStatus);
+        problem.ProblemDetails.Detail.Should().Be(kernelDetail);
+        problem.ProblemDetails.Extensions["code"].Should().Be(kernelCode);
+
+        var stored = await _db.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(d => d.Id == endorsement.Id, ct);
+        stored.IsActive.Should().BeTrue("failed Kernel revoke must keep the DoA endorsement active");
+        stored.RevokedAt.Should().BeNull();
+        stored.RevokedBy.Should().BeNull();
+        stored.VersionIndex.Should().Be(2, "VersionIndex must remain unchanged when Kernel revoke fails");
+        (await _db.CtmsAuditLogs.CountAsync(ct)).Should().Be(0, "no audit row may be written when Kernel revoke fails");
+    }
+
+    [Theory(DisplayName = "SignOffDelegation_PersistenceFailure_CompensatesByRevokingKernelGrant_AndRethrowsOriginal")]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task SignOffDelegationPersistenceFailureCompensatesByRevokingKernelGrantAndRethrowsOriginal(
+        HttpStatusCode compensateStatus)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parentGrantId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var issuedGrantId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var revokeCalls = new List<(string PathAndQuery, string? IdempotencyKey)>();
+
+        using var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            string pathAndQuery = req.RequestUri!.PathAndQuery;
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/roles", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new { code = "SITE_CRC", capabilities = new[] { "collection.record" } },
+                }));
+            }
+
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/grants", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new
+                    {
+                        @ref = $"grant:{parentGrantId:D}@1",
+                        grant_id = parentGrantId,
+                        grantee_kind = "Person",
+                        grantee_id = "pi-user",
+                        role_code = "SITE_PI",
+                        capabilities = new[] { "collection.record", "grant.delegate" },
+                        scope_level = "StudySite",
+                        study_code = StudyCode,
+                        site_code = SiteCode,
+                        with_grant_option = true,
+                        issued_by = "platform",
+                        in_effect = true,
+                        valid_from = _clock.UtcNow.AddDays(-1),
+                        valid_to = (DateTimeOffset?)null,
+                        revoked = false,
+                        periods = Array.Empty<object>(),
+                    },
+                }));
+            }
+
+            if (req.Method == HttpMethod.Post && pathAndQuery.EndsWith("/delegate", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.Created, new
+                {
+                    @ref = $"grant:{issuedGrantId:D}@1",
+                    grant_id = issuedGrantId,
+                    grantee_kind = "Person",
+                    grantee_id = "staff-crc-01",
+                    role_code = "SITE_CRC",
+                    capabilities = new[] { "collection.record" },
+                    scope_level = "StudySite",
+                    study_code = StudyCode,
+                    site_code = SiteCode,
+                    with_grant_option = false,
+                    issued_by = "pi-user",
+                    in_effect = true,
+                    valid_from = _clock.UtcNow,
+                    valid_to = (DateTimeOffset?)null,
+                    revoked = false,
+                    periods = Array.Empty<object>(),
+                }));
+            }
+
+            if (req.Method == HttpMethod.Post && pathAndQuery == $"/api/v1/kernel/grants/{issuedGrantId:D}/revoke")
+            {
+                string? idem = req.Headers.TryGetValues("Idempotency-Key", out var vals) ? vals.FirstOrDefault() : null;
+                revokeCalls.Add((pathAndQuery, idem));
+                return Task.FromResult(compensateStatus == HttpStatusCode.OK
+                    ? JsonResponse(HttpStatusCode.OK, new
+                    {
+                        @ref = $"grant:{issuedGrantId:D}@2",
+                        grant_id = issuedGrantId,
+                        grantee_kind = "Person",
+                        grantee_id = "staff-crc-01",
+                        role_code = "SITE_CRC",
+                        capabilities = new[] { "collection.record" },
+                        scope_level = "StudySite",
+                        study_code = StudyCode,
+                        site_code = SiteCode,
+                        with_grant_option = false,
+                        issued_by = "pi-user",
+                        in_effect = false,
+                        valid_from = _clock.UtcNow,
+                        valid_to = _clock.UtcNow,
+                        revoked = true,
+                        periods = Array.Empty<object>(),
+                    })
+                    : JsonResponse(compensateStatus, new
+                    {
+                        title = "Upstream Error",
+                        detail = "Simulated revoke failure during compensation",
+                        status = (int)compensateStatus,
+                    }));
+            }
+
+            throw new InvalidOperationException($"Unexpected call {req.Method} {pathAndQuery}");
+        });
+
+        var client = CreateTrustClient(handler);
+        var endorsement = await SeedUnsignedEndorsementAsync(ct);
+        var failingUnitOfWork = new FailingUnitOfWork(new DbUpdateConcurrencyException("Simulated CTMS concurrency conflict"));
+        var service = new DoaMutationService(_db, failingUnitOfWork, new CtmsSiteScopeService(_db), _clock, client);
+
+        Func<Task> act = () => service.SignOffDelegationAsync(
+            new DoaSignOffRequest(endorsement.Id, "PI sign-off with persistence failure"),
+            BuildPiCaller("pi-user"),
+            ct);
+
+        await act.Should().ThrowAsync<DbUpdateConcurrencyException>()
+            .WithMessage("Simulated CTMS concurrency conflict");
+
+        revokeCalls.Should().ContainSingle();
+        revokeCalls[0].PathAndQuery.Should().Be($"/api/v1/kernel/grants/{issuedGrantId:D}/revoke");
+        revokeCalls[0].IdempotencyKey.Should().Be($"ctms-doa-signoff-compensate:{endorsement.Id}:{issuedGrantId:D}");
+    }
+
     private HttpCtmsKernelTrustClient CreateTrustClient(HttpMessageHandler handler)
     {
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://kernel.test") };
@@ -284,6 +454,39 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         _db.CtmsDoaTaskEndorsements.Add(endorsement);
         await _db.SaveChangesAsync(ct);
         return endorsement;
+    }
+
+    private async Task<CtmsDoaTaskEndorsement> SeedSignedOffEndorsementAsync(Guid kernelGrantId, long versionIndex, CancellationToken ct)
+    {
+        var endorsement = new CtmsDoaTaskEndorsement
+        {
+            StudyId = StudyCode,
+            SiteId = SiteCode,
+            StaffUserId = "staff-crc-01",
+            TaskCodes = JsonSerializer.Serialize(new[] { "CRF_DATA_ENTRY" }),
+            StartDate = "2026-12-11",
+            IsActive = true,
+            SignedOff = true,
+            SignedOffAt = _clock.UtcNow.AddHours(-1),
+            SignedOffBy = "pi-user",
+            KernelGrantId = kernelGrantId,
+            CreatedAt = _clock.UtcNow.AddHours(-2).UtcDateTime,
+            CreatedBy = "crc-1",
+            ReasonForChange = "Initial PI sign-off",
+            VersionIndex = versionIndex,
+        };
+        _db.CtmsDoaTaskEndorsements.Add(endorsement);
+        await _db.SaveChangesAsync(ct);
+        return endorsement;
+    }
+
+    private sealed class FailingUnitOfWork(Exception exception) : ICtmsUnitOfWork
+    {
+        public Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromException<int>(exception);
+
+        public Task CommitExternalContextAsync(object? externalContext, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     private static DefaultHttpContext BuildPiCaller(string userId)
