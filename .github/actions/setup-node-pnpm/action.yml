@@ -1,0 +1,45 @@
+name: Set up Node.js and pnpm
+description: Enable Corepack, set up Node.js with optional pnpm caching, and install workspace dependencies.
+
+inputs:
+  node-version:
+    description: Node.js version to configure
+    required: false
+    default: "22"
+  enable-corepack:
+    description: Whether to enable Corepack shims in $HOME/.local/bin
+    required: false
+    default: "true"
+  install-dependencies:
+    description: Whether to enable pnpm caching and run pnpm install --frozen-lockfile
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Enable Corepack
+      if: inputs.enable-corepack == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.local/bin"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        corepack enable --install-directory "$HOME/.local/bin"
+
+    - name: Set up Node.js (with pnpm cache)
+      if: inputs.install-dependencies == 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: "pnpm"
+
+    - name: Set up Node.js (without pnpm cache)
+      if: inputs.install-dependencies != 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Install Node dependencies
+      if: inputs.install-dependencies == 'true'
+      shell: bash
+      run: pnpm install --frozen-lockfile

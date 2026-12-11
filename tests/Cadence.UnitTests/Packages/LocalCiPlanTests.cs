@@ -31,6 +31,9 @@ public partial class LocalCiPlanTests
         "actions/checkout",
         "actions/setup-dotnet",
         "actions/setup-node",
+        "./.github/actions/setup-node-pnpm",
+        "./.github/actions/setup-dotnet",
+        "./.github/actions/fetch-cadence-cli",
         // pnpm is activated via Corepack per ADR-2508 rather than pnpm/action-setup.
         "actions/cache",
         "actions/upload-artifact",
@@ -587,8 +590,7 @@ public partial class LocalCiPlanTests
     {
         CiPlan.Select([]).Select(j => j.Key).Should().Equal(
             "native-aot-build",
-            "actionlint",
-            "lint-and-static",
+            "static-and-lint",
             "dotnet-quality",
             "docs-build",
             "security",
@@ -605,8 +607,7 @@ public partial class LocalCiPlanTests
     {
         Workflow.Single(j => j.Key == "ci-gate").Needs.Should().Equal(
             "classify",
-            "actionlint",
-            "lint-and-static",
+            "static-and-lint",
             "dotnet-quality",
             "native-aot-build",
             "docs-build",
@@ -616,8 +617,7 @@ public partial class LocalCiPlanTests
             "dotnet-tests",
             "e2e-static-a11y",
             "e2e-live-stack",
-            "compliance",
-            "frontend-constitution");
+            "compliance");
 
         var parsed = ParseWorkflow(
         [
@@ -627,8 +627,7 @@ public partial class LocalCiPlanTests
             "    needs:",
             "      [",
             "        classify,",
-            "        actionlint,",
-            "        lint-and-static,",
+            "        static-and-lint,",
             "        dotnet-quality,",
             "        native-aot-build,",
             "        docs-build,",
@@ -639,12 +638,12 @@ public partial class LocalCiPlanTests
             "      ]",
             "  block-needs:",
             "    needs:",
-            "      - actionlint",
+            "      - static-and-lint",
             "      - security",
         ]);
 
-        parsed[0].Needs.Should().HaveCount(10);
-        parsed[1].Needs.Should().Equal("actionlint", "security");
+        parsed[0].Needs.Should().HaveCount(9);
+        parsed[1].Needs.Should().Equal("static-and-lint", "security");
     }
 
     [Theory]
@@ -902,9 +901,8 @@ public partial class LocalCiPlanTests
     public void Select_AddsTheJobsANamedJobNeeds_InPlanOrder()
     {
         CiPlan.Select(["container-security"]).Select(j => j.Key).Should().Equal("container-security");
-        CiPlan.Select(["actionlint"]).Select(j => j.Key).Should().Equal("native-aot-build", "actionlint");
         CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "unit-tests", "dotnet-tests", "e2e-static-a11y", "e2e-live-stack", "compliance");
-        CiPlan.Select(["lint-and-static"]).Select(j => j.Key).Should().Equal("native-aot-build", "lint-and-static");
+        CiPlan.Select(["static-and-lint"]).Select(j => j.Key).Should().Equal("native-aot-build", "static-and-lint");
         CiPlan.Select(["docs-build"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build");
         CiPlan.Select(["security"]).Select(j => j.Key).Should().Equal("native-aot-build", "security");
         CiPlan.Select(["e2e-static-a11y"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "e2e-static-a11y");
@@ -939,8 +937,7 @@ public partial class LocalCiPlanTests
     {
         string[] expectedValidationNeeds =
         [
-            "actionlint",
-            "lint-and-static",
+            "static-and-lint",
             "dotnet-quality",
             "native-aot-build",
             "docs-build",
@@ -951,7 +948,6 @@ public partial class LocalCiPlanTests
             "e2e-static-a11y",
             "e2e-live-stack",
             "compliance",
-            "frontend-constitution",
         ];
 
         var releaseJob = Workflow.Single(j => j.Key == "release-and-archive");
@@ -1088,6 +1084,18 @@ public partial class LocalCiPlanTests
     [Fact]
     public void SetupDotnetSteps_AcrossAllWorkflows_IncludeCompleteNuGetCacheDependencyPaths()
     {
+        string setupDotnetActionRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "actions", "setup-dotnet", "action.yml"));
+        setupDotnetActionRaw.Should().Contain("actions/setup-dotnet@")
+            .And.Contain("default: \"global.json\"")
+            .And.Contain("global-json-file: ${{ inputs.global-json-file }}")
+            .And.Contain("cache: true")
+            .And.Contain("global.json")
+            .And.Contain("Directory.Build.props")
+            .And.Contain("Directory.Build.targets")
+            .And.Contain("Directory.Packages.props")
+            .And.Contain("NuGet.Config")
+            .And.Contain("**/*.csproj");
+
         string workflowsDir = Path.Combine(RepoRoot(), ".github", "workflows");
         var workflowFiles = Directory.EnumerateFiles(workflowsDir, "*.yml")
             .OrderBy(p => p, StringComparer.Ordinal)
@@ -1108,7 +1116,7 @@ public partial class LocalCiPlanTests
         setupDotnetCount.Should().Be(11);
         cachedSetupDotnetCount.Should().Be(9);
         violations.Should().BeEmpty(
-            "every restoring actions/setup-dotnet step must enable cache: true and hash global.json, Directory.Build.props, Directory.Build.targets, Directory.Packages.props, NuGet.Config, and **/*.csproj, while non-restoring CLI artifact consumer jobs must omit cache: true");
+            "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
         string[] driftedWorkflow =
         [
@@ -1137,33 +1145,29 @@ public partial class LocalCiPlanTests
         string[] unpopulatedCacheWorkflow =
         [
             "jobs:",
-            "  lint-and-static:",
+            "  static-and-lint:",
             "    steps:",
             "      - name: Setup .NET SDK",
-            "        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6",
-            "        with:",
-            "          global-json-file: global.json",
-            "          cache: true",
-            "          cache-dependency-path: |",
-            "            global.json",
-            "            Directory.Build.props",
-            "            Directory.Build.targets",
-            "            Directory.Packages.props",
-            "            NuGet.Config",
-            "            **/*.csproj",
+            "        uses: ./.github/actions/setup-dotnet",
             "      - name: Run Markdown validation",
             "        run: node scripts/run-cli.js check markdown",
         ];
 
         FindIncompleteSetupDotnetCaches("ci.yml", unpopulatedCacheWorkflow, out _, out _)
-            .Should().Equal("ci.yml:lint-and-static (sets cache: true without running dotnet or pnpm docs:build)");
+            .Should().Equal("ci.yml:static-and-lint (sets cache: true without running dotnet or pnpm docs:build)");
     }
 
     [Fact]
     public void NativeAotBuild_CachesPublishesAndSharesSingleCliArtifactAcrossDownstreamCliJobs()
     {
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
-        string[] expectedDownstreamJobs = ["actionlint", "lint-and-static", "docs-build", "security", "compliance"];
+        string[] expectedDownstreamJobs = ["static-and-lint", "docs-build", "security", "compliance"];
+
+        string fetchCliActionRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "actions", "fetch-cadence-cli", "action.yml"));
+        fetchCliActionRaw.Should().Contain("actions/download-artifact@")
+            .And.Contain("format('cadence-cli-{0}-{1}', github.run_id, github.run_attempt)")
+            .And.Contain("default: \"./bin\"")
+            .And.Contain("chmod +x \"${CLI_DIR}/cadence\"");
 
         var jobsCachingCli = Workflow
             .Where(j => ExtractJobStepBlocks(lines, j.Key).Any(b => b.Contains("path: ./bin/cadence", StringComparison.Ordinal) && b.Contains("actions/cache@", StringComparison.Ordinal)))
@@ -1189,9 +1193,7 @@ public partial class LocalCiPlanTests
 
             var stepBlocks = ExtractJobStepBlocks(lines, downstream);
             stepBlocks.Should().ContainSingle(b =>
-                b.Contains("actions/download-artifact@", StringComparison.Ordinal) &&
-                b.Contains("name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}", StringComparison.Ordinal) &&
-                b.Contains("path: ./bin", StringComparison.Ordinal));
+                b.Contains("uses: ./.github/actions/fetch-cadence-cli", StringComparison.Ordinal));
             string.Join('\n', stepBlocks).Should().NotContain("steps.cadence-cli-cache");
         }
 
@@ -1214,7 +1216,7 @@ public partial class LocalCiPlanTests
             "native-aot-build/Publish the CLI as Native AOT",
             "CADENCE_CLI_CACHE_HIT",
             "true");
-        string[] nodeCliDownstreamJobs = ["actionlint", "lint-and-static", "docs-build", "security"];
+        string[] nodeCliDownstreamJobs = ["static-and-lint", "docs-build", "security"];
         var nodeCliSteps = CiPlan.Jobs
             .Where(j => nodeCliDownstreamJobs.Contains(j.Key, StringComparer.Ordinal))
             .SelectMany(j => j.Steps)
@@ -1270,14 +1272,17 @@ public partial class LocalCiPlanTests
 
             foreach (string block in ExtractJobStepBlocks(lines, job.Key))
             {
-                if (!block.Contains("actions/setup-dotnet@", StringComparison.Ordinal))
+                bool usesComposite = block.Contains("./.github/actions/setup-dotnet", StringComparison.Ordinal);
+                bool usesDirect = block.Contains("actions/setup-dotnet@", StringComparison.Ordinal);
+                if (!usesComposite && !usesDirect)
                 {
                     continue;
                 }
 
                 stepCount++;
                 var blockLines = block.Split('\n').Select(l => l.Trim()).ToHashSet(StringComparer.Ordinal);
-                bool hasCache = blockLines.Contains("cache: true");
+                bool cacheDisabled = blockLines.Contains("cache: \"false\"") || blockLines.Contains("cache: 'false'") || blockLines.Contains("cache: false");
+                bool hasCache = usesComposite ? !cacheDisabled : blockLines.Contains("cache: true");
                 bool hasCachePaths = blockLines.Contains("cache-dependency-path: |") || requiredPaths.Any(blockLines.Contains);
 
                 if (!restoresNuGet)
@@ -1297,7 +1302,11 @@ public partial class LocalCiPlanTests
                     missing.Add("cache: true");
                 }
 
-                missing.AddRange(requiredPaths.Where(p => !blockLines.Contains(p)));
+                if (usesDirect)
+                {
+                    missing.AddRange(requiredPaths.Where(p => !blockLines.Contains(p)));
+                }
+
                 if (!hasUnconditionalRestore && conditionalDotnetGuards.Count == 1 && !blockLines.Contains($"if: {conditionalDotnetGuards[0]}"))
                 {
                     missing.Add($"if: {conditionalDotnetGuards[0]}");
@@ -1322,7 +1331,7 @@ public partial class LocalCiPlanTests
     [Fact]
     public void LintAndStaticAndSecuritySteps_UseUnifiedPrettierIgnoreAndNonMutatingSecretGates()
     {
-        var lintJob = CiPlan.Jobs.Single(j => j.Key == "lint-and-static");
+        var lintJob = CiPlan.Jobs.Single(j => j.Key == "static-and-lint");
         var styleStep = lintJob.Steps.Single(s => s.Name == "Run frontend style and lint");
         styleStep.Commands[0].Arguments.Should().Equal(
             "exec",
@@ -1345,8 +1354,11 @@ public partial class LocalCiPlanTests
         string workflowsDir = Path.Combine(RepoRoot(), ".github", "workflows");
         var workflowContents = Directory.EnumerateFiles(workflowsDir, "*.yml")
             .ToDictionary(p => Path.GetFileName(p), File.ReadAllText, StringComparer.Ordinal);
+        string actionsDir = Path.Combine(RepoRoot(), ".github", "actions");
+        var actionContents = Directory.EnumerateFiles(actionsDir, "action.yml", SearchOption.AllDirectories)
+            .ToDictionary(p => Path.GetRelativePath(RepoRoot(), p), File.ReadAllText, StringComparer.Ordinal);
 
-        foreach (var (file, content) in workflowContents)
+        foreach (var (file, content) in workflowContents.Concat(actionContents))
         {
             content.Should().NotContain("pnpm/action-setup", $"{file} must activate pnpm via Corepack per ADR-2508");
             content.Should().NotContain("rhysd/actionlint", $"{file} must run actionlint via Cadence CLI linter provisioning");
@@ -1355,17 +1367,46 @@ public partial class LocalCiPlanTests
             content.Should().NotContain("pip install detect-secrets", $"{file} must not install PyPI detect-secrets");
         }
 
-        Regex.Matches(workflowContents["ci.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
+        string setupNodeActionRaw = File.ReadAllText(Path.Combine(actionsDir, "setup-node-pnpm", "action.yml"));
+        setupNodeActionRaw.Should().Contain(@"corepack enable --install-directory ""$HOME/.local/bin""");
+
+        Regex.Matches(workflowContents["ci.yml"], @"uses: \./\.github/actions/setup-node-pnpm")
             .Should().HaveCount(7);
         Regex.Matches(workflowContents["deploy-docs.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
             .Should().BeEmpty();
-        Regex.Matches(workflowContents["production-pipeline.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
+        Regex.Matches(workflowContents["production-pipeline.yml"], @"uses: \./\.github/actions/setup-node-pnpm")
             .Should().HaveCount(1);
 
         workflowContents["sanitize-bot-comment.yml"]
             .Should().Contain("gh api")
             .And.Contain("--method PATCH")
             .And.Contain("repos/${REPO_FULL_NAME}/issues/comments/${COMMENT_ID}");
+
+        File.Exists(Path.Combine(workflowsDir, "web-ci.yml")).Should().BeFalse();
+        File.Exists(Path.Combine(workflowsDir, "sync-adr-register.yml")).Should().BeFalse();
+        File.Exists(Path.Combine(workflowsDir, "sync-parity-views.yml")).Should().BeFalse();
+        File.Exists(Path.Combine(workflowsDir, "sanitize-bot-comment.yml")).Should().BeTrue();
+        File.Exists(Path.Combine(workflowsDir, "repo-sync.yml")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void LightweightOrchestrationJobs_UseUbuntuSlimAndCiGateWritesStepSummary()
+    {
+        string workflowsDir = Path.Combine(RepoRoot(), ".github", "workflows");
+        string ciRaw = File.ReadAllText(Path.Combine(workflowsDir, "ci.yml"));
+        string conflictRaw = File.ReadAllText(Path.Combine(workflowsDir, "conflict-check.yml"));
+        string repoSyncRaw = File.ReadAllText(Path.Combine(workflowsDir, "repo-sync.yml"));
+        string stitchSyncRaw = File.ReadAllText(Path.Combine(workflowsDir, "stitch-sync.yml"));
+
+        Regex.Matches(ciRaw, @"runs-on: ubuntu-slim").Should().HaveCount(2);
+        conflictRaw.Should().Contain("runs-on: ubuntu-slim")
+            .And.Contain("name: Check for Merge Conflicts");
+        Regex.Matches(repoSyncRaw, @"runs-on: ubuntu-slim").Should().HaveCount(3);
+        stitchSyncRaw.Should().Contain("runs-on: ubuntu-slim");
+
+        string[] ciLines = File.ReadAllLines(Path.Combine(workflowsDir, "ci.yml"));
+        var ciGateBlocks = ExtractJobStepBlocks(ciLines, "ci-gate");
+        ciGateBlocks.Should().ContainSingle(b => b.Contains("GITHUB_STEP_SUMMARY", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1416,6 +1457,11 @@ public partial class LocalCiPlanTests
     [Fact]
     public void SetupNodePnpmCache_IsUsedOnlyInJobsThatRunPnpmInstall()
     {
+        string setupNodeActionRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "actions", "setup-node-pnpm", "action.yml"));
+        setupNodeActionRaw.Should().Contain("if: inputs.install-dependencies == 'true'")
+            .And.Contain("cache: \"pnpm\"")
+            .And.Contain("if: inputs.install-dependencies != 'true'");
+
         string workflowsDir = Path.Combine(RepoRoot(), ".github", "workflows");
         var violations = Directory.EnumerateFiles(workflowsDir, "*.yml")
             .OrderBy(p => p, StringComparer.Ordinal)

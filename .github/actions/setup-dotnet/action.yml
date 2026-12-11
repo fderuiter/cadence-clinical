@@ -1,0 +1,44 @@
+name: Set up .NET SDK
+description: Configure the pinned .NET SDK from global.json, optional NuGet caching, and standard CI environment variables.
+
+inputs:
+  global-json-file:
+    description: Path to global.json
+    required: false
+    default: "global.json"
+  cache:
+    description: Whether to enable NuGet package caching (set to false for non-restoring jobs)
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Export standard .NET CI environment variables
+      shell: bash
+      run: |
+        {
+          echo "DOTNET_NOLOGO=1"
+          echo "DOTNET_CLI_TELEMETRY_OPTOUT=1"
+          echo "MSBUILDDISABLENODEREUSE=1"
+        } >> "$GITHUB_ENV"
+
+    - name: Setup .NET SDK (with NuGet cache)
+      if: inputs.cache == 'true'
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      with:
+        global-json-file: ${{ inputs.global-json-file }}
+        cache: true
+        cache-dependency-path: |
+          global.json
+          Directory.Build.props
+          Directory.Build.targets
+          Directory.Packages.props
+          NuGet.Config
+          **/*.csproj
+
+    - name: Setup .NET SDK (without NuGet cache)
+      if: inputs.cache != 'true'
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      with:
+        global-json-file: ${{ inputs.global-json-file }}

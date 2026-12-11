@@ -32,33 +32,11 @@ jobs:
       - name: Create Isolated Output Directory
         run: mkdir -p tmp_etmf
 
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
+        uses: ./.github/actions/setup-dotnet
 
       - name: Cache Cadence CLI
         id: cadence-cli-cache
@@ -186,17 +164,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
+        uses: ./.github/actions/setup-dotnet
 
       - name: Restore and Build Recovery Qualification Suite
         run: |

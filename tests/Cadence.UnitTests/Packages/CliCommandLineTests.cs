@@ -42,7 +42,7 @@ public class CliCommandLineTests
     [InlineData("ci", "--offline")]
     [InlineData("ci", "--include-uncommitted")]
     [InlineData("ci", "--job", "dotnet-quality", "--job", "security")]
-    [InlineData("ci", "-j", "lint-and-static", "--include-uncommitted", "--base", "HEAD~1", "--list")]
+    [InlineData("ci", "-j", "static-and-lint", "--include-uncommitted", "--base", "HEAD~1", "--list")]
     [InlineData("ci", "-j", "dotnet-tests", "--allow-skip", "--base", "main", "--list")]
     [InlineData("ci", "-j", "dotnet-tests", "--allow-skip", "--base", "main", "--offline", "--list")]
     [InlineData("ci", "-j", "dotnet-tests", "--allow-missing-tools", "--allow-db-skip", "--base", "main", "--list")]

@@ -158,9 +158,9 @@ public class LocalCiRunnerTests
     }
 
     [Theory]
-    [InlineData("actionlint", "actionlint")]
-    [InlineData("hadolint", "lint-and-static")]
-    [InlineData("shellcheck", "lint-and-static")]
+    [InlineData("actionlint", "static-and-lint")]
+    [InlineData("hadolint", "static-and-lint")]
+    [InlineData("shellcheck", "static-and-lint")]
     [InlineData("docker", "container-security")]
     [InlineData("trivy", "container-security")]
     public void LocalCiCommand_ExitsOneWhenARequiredToolIsMissing_UnlessAllowMissingToolsOrAllowSkipIsPassed(string missingTool, string jobKey)
@@ -453,7 +453,7 @@ public class LocalCiRunnerTests
             untrackedFail[0].Note.Should().Contain("dirty-caller.txt")
                 .And.Contain("--include-uncommitted");
             LocalCiCommand.Execute(
-                    ["actionlint"],
+                    ["static-and-lint"],
                     allowMissingTools: false,
                     allowDbSkip: false,
                     baseRef: "origin/main",
@@ -656,7 +656,7 @@ public class LocalCiRunnerTests
                 Path.Combine(tempWorktree, "global.json"));
 
             string invocationsLog = Path.Combine(tempWorktree, "cli-invocations.log");
-            var downstreamStep = CiPlan.Jobs.Single(j => j.Key == "lint-and-static")
+            var downstreamStep = CiPlan.Jobs.Single(j => j.Key == "static-and-lint")
                 .Steps.Single(s => s.Name == "Run Markdown validation");
 
             // Simulate native-aot-build publishing ./bin/cadence inside the worktree, followed by real node scripts/run-cli.js execution.
