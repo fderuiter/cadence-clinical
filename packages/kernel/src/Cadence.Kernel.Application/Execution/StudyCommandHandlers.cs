@@ -9,6 +9,7 @@ using Cadence.Kernel.Events;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Trust;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -230,6 +231,77 @@ internal sealed class LinkSiteToStudyHandler : ICommandHandler<LinkSiteToStudy, 
     }
 }
 
+/// <summary>
+/// Handles <see cref="WithdrawStudy"/>: verifies the <c>Withdrawn</c> 21 CFR Part 11 attestation over the study's
+/// current signable state, retires the study with legal-hold retention metadata via <c>IClock</c>, and raises
+/// <see cref="StudyWithdrawn"/> (<c>CORE-FEAT-706</c>).
+/// </summary>
+internal sealed class WithdrawStudyHandler(IAttestationVerifier verifier) : ICommandHandler<WithdrawStudy, StudyWithdrawalState>
+{
+    public async Task<CommandResult<StudyWithdrawalState>> HandleAsync(
+        WithdrawStudy command,
+        ICommandContext context,
+        CancellationToken cancellationToken)
+    {
+        if (await context.Work.FindAsync<Study>(command.StudyId, cancellationToken).ConfigureAwait(false) is not { } study)
+        {
+            return StudyErrors.StudyUnknown;
+        }
+
+        await context.Work.LockAsync<Study>(command.StudyId, cancellationToken).ConfigureAwait(false);
+        if (!study.IsActive || study.Status == StudyStatus.Withdrawn)
+        {
+            return StudyErrors.AlreadyWithdrawn;
+        }
+
+        var verification = await verifier.VerifyAsync(
+            new AttestationRequirement(
+                context.TenantId,
+                command.AttestationId,
+                AttestationMeaning.Withdrawn,
+                study.SignableTarget,
+                context.Actor),
+            cancellationToken).ConfigureAwait(false);
+        if (!verification.Satisfied)
+        {
+            return StudyErrors.AttestationRejected.WithMessage(verification.Reason ?? StudyErrors.AttestationRejected.Message);
+        }
+
+        var withdrawnAt = context.RecordedAt;
+        if (study.Withdraw(
+                command.AttestationId,
+                withdrawnAt,
+                command.ReasonForChange,
+                command.LegalHoldActive,
+                command.RetentionPolicy,
+                command.RetentionUntil) is { } error)
+        {
+            return error;
+        }
+
+        context.Work.Raise(new StudyWithdrawn(
+            study.TenantId,
+            study.Id,
+            command.AttestationId,
+            study.WithdrawnAt!.Value,
+            study.WithdrawalReason!,
+            study.LegalHoldActive,
+            study.RetentionPolicy!,
+            study.RetentionUntil));
+
+        return CommandResult<StudyWithdrawalState>.Success(new StudyWithdrawalState(
+            study.Id,
+            study.Status,
+            study.IsActive,
+            study.WithdrawnAt.Value,
+            study.WithdrawalReason!,
+            study.WithdrawalAttestationId!.Value,
+            study.LegalHoldActive,
+            study.RetentionPolicy!,
+            study.RetentionUntil));
+    }
+}
+
 internal static class StudyCommandRegistration
 {
     public static IServiceCollection AddKernelStudyHandlers(this IServiceCollection services)
@@ -238,6 +310,7 @@ internal static class StudyCommandRegistration
         services.AddTransient<ICommandHandler<RegisterStudyWithInitialProtocol, RegisteredStudyWithProtocol>, RegisterStudyWithInitialProtocolHandler>();
         services.AddTransient<ICommandHandler<RegisterSite, SiteId>, RegisterSiteHandler>();
         services.AddTransient<ICommandHandler<LinkSiteToStudy, StudySiteId>, LinkSiteToStudyHandler>();
+        services.AddTransient<ICommandHandler<WithdrawStudy, StudyWithdrawalState>, WithdrawStudyHandler>();
         return services;
     }
 }

@@ -153,6 +153,7 @@
         "protocol.submit_for_review",
         "protocol.return_to_draft",
         "protocol.approve",
+        "protocol.withdraw",
         "protocol.amend",
         "simulation.run",
         "artifact.register",
