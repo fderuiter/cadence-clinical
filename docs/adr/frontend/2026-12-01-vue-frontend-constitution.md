@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-2274, ADR-2372, ADR-254, ADR-2551, ADR-2651, ADR-2672, ADR-FRONTEND-20261130-share-transport-primitives-and-typed-api-slices, ADR-FRONTEND-20261130-upgrade-overlay-primitives-dvh-tiers-and-zero-raw-dialogs
-- **Enforced-By:** eslint.frontend.config.mjs, tools/eslint-plugin-cadence/index.mjs, tools/eslint-plugin-cadence/rules.test.mjs, .dependency-cruiser.frontend.cjs, tools/frontend-checks/ratchet.mjs, tools/frontend-checks/approved-dependencies.mjs, tools/frontend-checks/bundle-budget.mjs, packages/ui/tests/clinical-workflows.test.ts, packages/ui/tests/clinical-primitives.test.ts, .github/workflows/web-ci.yml
+- **Enforced-By:** eslint.frontend.config.mjs, tools/eslint-plugin-cadence/index.mjs, tools/eslint-plugin-cadence/rules.test.mjs, .dependency-cruiser.frontend.cjs, tools/frontend-checks/ratchet.mjs, tools/frontend-checks/approved-dependencies.mjs, tools/frontend-checks/bundle-budget.mjs, packages/ui/tests/clinical-workflows.test.ts, packages/ui/tests/clinical-primitives.test.ts, .github/workflows/ci.yml
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -66,15 +66,15 @@ The complete normative operational summary is published in the [Frontend Constit
 
 ## 5. Consequences & Trade-offs
 
-- **Positive Impact:** Deterministic eCRF editing and Part 11 signature state machines tested independently of Vue; zero cross-boundary coupling between Workspace and Beacon Portal; auditable package supply chain (41 approved dependencies); measurable bundle-size and accessibility gates in `.github/workflows/web-ci.yml`.
+- **Positive Impact:** Deterministic eCRF editing and Part 11 signature state machines tested independently of Vue; zero cross-boundary coupling between Workspace and Beacon Portal; auditable package supply chain (41 approved dependencies); measurable bundle-size and accessibility gates in `.github/workflows/ci.yml`.
 - **Negative Impact / Technical Debt:** Legacy views outside strict module paths remain tracked in `tools/frontend-checks/legacy-ratchet-baseline.json` until migrated in Phases 4–6; 500-field/100k-record stress benchmarks remain scheduled for Phase 7.
 - **Mitigation Strategy:** CI rejects any net increase in legacy ratchet counts, enforces zero violations on all newly scaffolded slices, and validates every custom ESLint rule (`tools/eslint-plugin-cadence/rules.test.mjs`) and clinical primitive (`packages/ui/tests/clinical-primitives.test.ts`, `packages/ui/tests/clinical-workflows.test.ts`) on every PR.
 
 ## 6. Implementation & Verification
 
-- **Affected Repositories / Services:** `apps/web`, `apps/subject-portal`, `packages/ui`, `tools/eslint-plugin-cadence`, `tools/frontend-checks`, `tools/generators`, `.github/workflows/web-ci.yml`.
+- **Affected Repositories / Services:** `apps/web`, `apps/subject-portal`, `packages/ui`, `tools/eslint-plugin-cadence`, `tools/frontend-checks`, `tools/generators`, `.github/workflows/ci.yml`.
 - **Verification Plan:**
   - Custom ESLint rules: `tools/eslint-plugin-cadence/rules.test.mjs` (35 tests).
   - Pure workflow state machines & accessible clinical primitives: `packages/ui/tests/clinical-workflows.test.ts` (13 tests) and `packages/ui/tests/clinical-primitives.test.ts` (15 tests including `axe-core` a11y checks).
-  - Architecture & supply-chain gates: `eslint.frontend.config.mjs`, `.dependency-cruiser.frontend.cjs`, `tools/frontend-checks/ratchet.mjs`, `tools/frontend-checks/approved-dependencies.mjs`, `tools/frontend-checks/bundle-budget.mjs`, and `.github/workflows/web-ci.yml`.
+  - Architecture & supply-chain gates: `eslint.frontend.config.mjs`, `.dependency-cruiser.frontend.cjs`, `tools/frontend-checks/ratchet.mjs`, `tools/frontend-checks/approved-dependencies.mjs`, `tools/frontend-checks/bundle-budget.mjs`, and `.github/workflows/ci.yml`.
   - Governance & register checks: `dotnet test tests/architecture/Cadence.Architecture.Tests.csproj` and `pnpm cadence check adrs`.
