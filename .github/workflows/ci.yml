@@ -126,11 +126,57 @@ jobs:
       - name: Validate web API clients against OpenAPI types
         run: node scripts/run-cli.js check api-clients
 
-  dotnet-quality:
-    name: .NET Quality & Sentinel Checks
+  dotnet-build:
+    name: .NET 11 Solution Build
     needs: [classify]
     if: >-
       always() && !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MSBUILDDISABLENODEREUSE: "1"
+      UseSharedCompilation: "false"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Restore NuGet Packages
+        run: dotnet restore Cadence.sln
+
+      - name: Build .NET 11 Solution
+        run: dotnet build Cadence.sln --configuration Release --no-restore
+
+      - name: Upload .NET Build Artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: upload
+
+  dotnet-quality:
+    name: .NET Quality & Sentinel Checks
+    needs: [classify, dotnet-build]
+    if: >-
+      always() && !cancelled() &&
+      needs.dotnet-build.result == 'success' && (
         github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
@@ -161,8 +207,10 @@ jobs:
       - name: Setup .NET SDK
         uses: ./.github/actions/setup-dotnet
 
-      - name: Build .NET solution
-        run: dotnet build Cadence.sln
+      - name: Download .NET Build Artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
 
       - name: Run Cadence quality sentinels
         env:
@@ -207,13 +255,13 @@ jobs:
               echo "CADENCE_GXP_SNAPSHOT=1" >> "$GITHUB_ENV"
             fi
           fi
-          dotnet run --no-build --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
+          dotnet run --no-build --configuration Release --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
 
       - name: Run architecture tests
-        run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --no-build --blame-hang-timeout 3m
+        run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --configuration Release --no-build --blame-hang-timeout 3m
 
       - name: Run module architecture and ADR governance tests
-        run: dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --no-build --blame-hang-timeout 3m
+        run: dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --configuration Release --no-build --blame-hang-timeout 3m
 
       - name: Upload Duplication Summary
         if: always()
@@ -542,11 +590,12 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
-  dotnet-tests:
-    name: .NET 11 C# xUnit Verification
-    needs: [classify]
+  dotnet-test-unit:
+    name: .NET 11 Unit & Architecture xUnit Tests
+    needs: [classify, dotnet-build]
     if: >-
-      always() && !cancelled() && (
+      always() && !cancelled() &&
+      needs.dotnet-build.result == 'success' && (
         github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
@@ -559,11 +608,81 @@ jobs:
         ))
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
-      test_outcome: ${{ steps.run_dotnet_tests.outcome == 'success' && steps.database_test_gate.outcome == 'success' && steps.upload_gxp_evidence.outcome == 'success' && 'success' || 'failure' }}
+      test_outcome: ${{ steps.run_dotnet_unit_tests.outcome == 'success' && steps.upload_gxp_unit_evidence.outcome == 'success' && 'success' || 'failure' }}
+    env:
+      CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-unit
+      MSBUILDDISABLENODEREUSE: "1"
+      UseSharedCompilation: "false"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Download .NET Build Artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
+
+      - name: Execute .NET 11 Unit & Architecture xUnit Test Suites
+        id: run_dotnet_unit_tests
+        if: always()
+        run: |
+          dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_unit"
+          dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_arch"
+          dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_arch_mod"
+          dotnet test packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_kernel_consumer"
+
+      - name: Upload .NET Unit TRX Test Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: trx-report-dotnet-unit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp-unit/*.trx
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
+
+      - name: Upload Verified .NET Unit GxP Test Evidence
+        id: upload_gxp_unit_evidence
+        if: steps.run_dotnet_unit_tests.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gxp-dotnet-unit-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp-unit
+          if-no-files-found: error
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
+
+  dotnet-test-postgres:
+    name: .NET 11 PostgreSQL Integration & E2E Tests
+    needs: [classify, dotnet-build]
+    if: >-
+      always() && !cancelled() &&
+      needs.dotnet-build.result == 'success' && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      test_outcome: ${{ steps.run_dotnet_postgres_tests.outcome == 'success' && steps.database_test_gate.outcome == 'success' && steps.upload_gxp_evidence.outcome == 'success' && 'success' || 'failure' }}
     # tests/Cadence.IntegrationTests and tests/Cadence.E2ETests run against this database; without
     # CADENCE_TEST_POSTGRES they would be skipped (docs/TESTING.md).
     services:
@@ -598,22 +717,23 @@ jobs:
       - name: Setup .NET SDK
         uses: ./.github/actions/setup-dotnet
 
-      - name: Restore NuGet Packages
-        run: dotnet restore Cadence.sln
+      - name: Download .NET Build Artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
 
-      - name: Build .NET 11 Solution
-        run: dotnet build Cadence.sln --configuration Release --no-restore
-
-      - name: Execute .NET 11 xUnit Test Suites
-        id: run_dotnet_tests
+      - name: Execute .NET 11 PostgreSQL xUnit Test Suites
+        id: run_dotnet_postgres_tests
         if: always()
-        run: dotnet test Cadence.sln --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp"
+        run: |
+          dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp_integration"
+          dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp_e2e"
 
-      - name: Upload .NET TRX Test Report
+      - name: Upload .NET PostgreSQL TRX Test Report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: trx-report-dotnet-${{ github.run_id }}-${{ github.run_attempt }}
+          name: trx-report-dotnet-postgres-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             TestResults/gxp/*.trx
             TestResults/gxp/*.database.txt
@@ -621,10 +741,10 @@ jobs:
 
       # A database test that did not execute is skipped, not passed: the fixtures report it as NotExecuted when
       # CADENCE_TEST_POSTGRES is missing (#5325). test_outcome above waits on this step, so the compliance job is
-      # blocked too. NOT YET VERIFIED BY A CI RUN: Actions is out of minutes (#5685).
+      # blocked too.
       - name: Fail the run when a PostgreSQL test did not execute
         id: database_test_gate
-        if: steps.run_dotnet_tests.outcome == 'success'
+        if: steps.run_dotnet_postgres_tests.outcome == 'success'
         run: |
           bash scripts/test-check-database-test-results.sh
           bash scripts/check-database-test-results.sh
@@ -882,7 +1002,8 @@ jobs:
         classify,
         native-aot-build,
         unit-tests,
-        dotnet-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
       ]
@@ -899,7 +1020,8 @@ jobs:
             ))
           ) &&
           needs.unit-tests.outputs.test_outcome == 'success' &&
-          needs.dotnet-tests.outputs.test_outcome == 'success' &&
+          needs.dotnet-test-unit.outputs.test_outcome == 'success' &&
+          needs.dotnet-test-postgres.outputs.test_outcome == 'success' &&
           needs.e2e-static-a11y.result == 'success' &&
           needs.e2e-live-stack.result == 'success'
         ) ||
@@ -912,7 +1034,8 @@ jobs:
             needs.classify.outputs.workflows == 'true'
           ) &&
           (needs.unit-tests.result == 'skipped' || needs.unit-tests.outputs.test_outcome == 'success') &&
-          (needs.dotnet-tests.result == 'skipped' || needs.dotnet-tests.outputs.test_outcome == 'success') &&
+          (needs.dotnet-test-unit.result == 'skipped' || needs.dotnet-test-unit.outputs.test_outcome == 'success') &&
+          (needs.dotnet-test-postgres.result == 'skipped' || needs.dotnet-test-postgres.outputs.test_outcome == 'success') &&
           (needs.e2e-static-a11y.result == 'skipped' || needs.e2e-static-a11y.result == 'success') &&
           (needs.e2e-live-stack.result == 'skipped' || needs.e2e-live-stack.result == 'success')
         )
@@ -937,8 +1060,15 @@ jobs:
       - name: Set up Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
 
-      - name: Download .NET Test Evidence
-        if: needs.dotnet-tests.result == 'success'
+      - name: Download .NET Unit Test Evidence
+        if: needs.dotnet-test-unit.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gxp-dotnet-unit-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp/dotnet-unit
+
+      - name: Download .NET PostgreSQL Test Evidence
+        if: needs.dotnet-test-postgres.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gxp-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
@@ -966,7 +1096,7 @@ jobs:
           path: TestResults/gxp/browser
 
       - name: Generate Compliance Reports
-        if: needs.dotnet-tests.result == 'success'
+        if: needs.dotnet-test-unit.result == 'success' && needs.dotnet-test-postgres.result == 'success'
         # A feature branch validates its requirement tags and results and writes a preview; it never changes the
         # committed snapshot (ADR-2532). Snapshot PRs from the repository owner, merge_group, and reviewed main/release
         # pushes with a 'Gxp-Snapshot: refreshed' trailer export CADENCE_GXP_SNAPSHOT=1.
@@ -1038,13 +1168,15 @@ jobs:
       [
         classify,
         static-and-lint,
+        dotnet-build,
         dotnet-quality,
         native-aot-build,
         docs-build,
         security,
         container-security,
         unit-tests,
-        dotnet-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
@@ -1067,13 +1199,15 @@ jobs:
           CLASSIFY_CONTAINER_SCAN: ${{ needs.classify.outputs.container_scan }}
           PR_DEPENDENCY_FORCE: ${{ github.event_name == 'pull_request' && (github.actor == 'dependabot[bot]' || contains(github.event.pull_request.labels.*.name, 'dependencies')) }}
           STATIC_AND_LINT_RESULT: ${{ needs.static-and-lint.result }}
+          DOTNET_BUILD_RESULT: ${{ needs.dotnet-build.result }}
           DOTNET_QUALITY_RESULT: ${{ needs.dotnet-quality.result }}
           NATIVE_AOT_BUILD_RESULT: ${{ needs.native-aot-build.result }}
           DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
           CONTAINER_SECURITY_RESULT: ${{ needs.container-security.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
-          DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
+          DOTNET_TEST_UNIT_RESULT: ${{ needs.dotnet-test-unit.result }}
+          DOTNET_TEST_POSTGRES_RESULT: ${{ needs.dotnet-test-postgres.result }}
           E2E_STATIC_A11Y_RESULT: ${{ needs.e2e-static-a11y.result }}
           E2E_LIVE_STACK_RESULT: ${{ needs.e2e-live-stack.result }}
           COMPLIANCE_RESULT: ${{ needs.compliance.result }}
@@ -1185,10 +1319,12 @@ jobs:
           check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
           check_required "security" "$SECURITY_RESULT"
 
+          check_conditional "dotnet-build" "$DOTNET_BUILD_RESULT" "$EXPECT_DOTNET"
           check_conditional "dotnet-quality" "$DOTNET_QUALITY_RESULT" "$EXPECT_DOTNET"
           check_conditional "docs-build" "$DOCS_BUILD_RESULT" "$EXPECT_DOCS"
           check_conditional "unit-tests" "$UNIT_TESTS_RESULT" "$EXPECT_FRONTEND"
-          check_conditional "dotnet-tests" "$DOTNET_TESTS_RESULT" "$EXPECT_DOTNET"
+          check_conditional "dotnet-test-unit" "$DOTNET_TEST_UNIT_RESULT" "$EXPECT_DOTNET"
+          check_conditional "dotnet-test-postgres" "$DOTNET_TEST_POSTGRES_RESULT" "$EXPECT_DOTNET"
           check_conditional "e2e-static-a11y" "$E2E_STATIC_A11Y_RESULT" "$EXPECT_DOCS"
           check_conditional "e2e-live-stack" "$E2E_LIVE_STACK_RESULT" "$EXPECT_E2E_LIVE"
           check_conditional "compliance" "$COMPLIANCE_RESULT" "$EXPECT_COMPLIANCE"
@@ -1467,13 +1603,15 @@ jobs:
     needs:
       [
         static-and-lint,
+        dotnet-build,
         dotnet-quality,
         native-aot-build,
         docs-build,
         security,
         container-security,
         unit-tests,
-        dotnet-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
@@ -1494,13 +1632,15 @@ jobs:
         startsWith(github.ref, 'refs/tags/v')
       ) &&
       needs.static-and-lint.result == 'success' &&
+      needs.dotnet-build.result == 'success' &&
       needs.dotnet-quality.result == 'success' &&
       needs.native-aot-build.result == 'success' &&
       needs.docs-build.result == 'success' &&
       needs.security.result == 'success' &&
       needs.container-security.result == 'success' &&
       needs.unit-tests.result == 'success' &&
-      needs.dotnet-tests.result == 'success' &&
+      needs.dotnet-test-unit.result == 'success' &&
+      needs.dotnet-test-postgres.result == 'success' &&
       needs.e2e-static-a11y.result == 'success' &&
       needs.e2e-live-stack.result == 'success' &&
       needs.compliance.result == 'success'
@@ -1516,13 +1656,15 @@ jobs:
     needs:
       [
         static-and-lint,
+        dotnet-build,
         dotnet-quality,
         native-aot-build,
         docs-build,
         security,
         container-security,
         unit-tests,
-        dotnet-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
@@ -1539,13 +1681,15 @@ jobs:
       ) &&
       github.ref == 'refs/heads/main' &&
       needs.static-and-lint.result == 'success' &&
+      needs.dotnet-build.result == 'success' &&
       needs.dotnet-quality.result == 'success' &&
       needs.native-aot-build.result == 'success' &&
       needs.docs-build.result == 'success' &&
       needs.security.result == 'success' &&
       needs.container-security.result == 'success' &&
       needs.unit-tests.result == 'success' &&
-      needs.dotnet-tests.result == 'success' &&
+      needs.dotnet-test-unit.result == 'success' &&
+      needs.dotnet-test-postgres.result == 'success' &&
       needs.e2e-static-a11y.result == 'success' &&
       needs.e2e-live-stack.result == 'success' &&
       needs.compliance.result == 'success'

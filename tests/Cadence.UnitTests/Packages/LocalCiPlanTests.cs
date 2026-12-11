@@ -34,6 +34,7 @@ public partial class LocalCiPlanTests
         "./.github/actions/setup-node-pnpm",
         "./.github/actions/setup-dotnet",
         "./.github/actions/fetch-cadence-cli",
+        "./.github/actions/dotnet-build-artifact",
         // pnpm is activated via Corepack per ADR-2508 rather than pnpm/action-setup.
         "actions/cache",
         "actions/upload-artifact",
@@ -591,12 +592,14 @@ public partial class LocalCiPlanTests
         CiPlan.Select([]).Select(j => j.Key).Should().Equal(
             "native-aot-build",
             "static-and-lint",
+            "dotnet-build",
             "dotnet-quality",
             "docs-build",
             "security",
             "container-security",
             "unit-tests",
-            "dotnet-tests",
+            "dotnet-test-unit",
+            "dotnet-test-postgres",
             "e2e-static-a11y",
             "e2e-live-stack",
             "compliance");
@@ -608,13 +611,15 @@ public partial class LocalCiPlanTests
         Workflow.Single(j => j.Key == "ci-gate").Needs.Should().Equal(
             "classify",
             "static-and-lint",
+            "dotnet-build",
             "dotnet-quality",
             "native-aot-build",
             "docs-build",
             "security",
             "container-security",
             "unit-tests",
-            "dotnet-tests",
+            "dotnet-test-unit",
+            "dotnet-test-postgres",
             "e2e-static-a11y",
             "e2e-live-stack",
             "compliance");
@@ -901,12 +906,14 @@ public partial class LocalCiPlanTests
     public void Select_AddsTheJobsANamedJobNeeds_InPlanOrder()
     {
         CiPlan.Select(["container-security"]).Select(j => j.Key).Should().Equal("container-security");
-        CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "unit-tests", "dotnet-tests", "e2e-static-a11y", "e2e-live-stack", "compliance");
+        CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "dotnet-build", "docs-build", "unit-tests", "dotnet-test-unit", "dotnet-test-postgres", "e2e-static-a11y", "e2e-live-stack", "compliance");
         CiPlan.Select(["static-and-lint"]).Select(j => j.Key).Should().Equal("native-aot-build", "static-and-lint");
         CiPlan.Select(["docs-build"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build");
         CiPlan.Select(["security"]).Select(j => j.Key).Should().Equal("native-aot-build", "security");
         CiPlan.Select(["e2e-static-a11y"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "e2e-static-a11y");
-        CiPlan.Select(["e2e-live-stack", "dotnet-quality"]).Select(j => j.Key).Should().Equal("dotnet-quality", "e2e-live-stack");
+        CiPlan.Select(["e2e-live-stack", "dotnet-quality"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-quality", "e2e-live-stack");
+        CiPlan.Select(["dotnet-test-unit"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-test-unit");
+        CiPlan.Select(["dotnet-test-postgres"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-test-postgres");
     }
 
     [Theory]
@@ -938,13 +945,15 @@ public partial class LocalCiPlanTests
         string[] expectedValidationNeeds =
         [
             "static-and-lint",
+            "dotnet-build",
             "dotnet-quality",
             "native-aot-build",
             "docs-build",
             "security",
             "container-security",
             "unit-tests",
-            "dotnet-tests",
+            "dotnet-test-unit",
+            "dotnet-test-postgres",
             "e2e-static-a11y",
             "e2e-live-stack",
             "compliance",
@@ -970,11 +979,19 @@ public partial class LocalCiPlanTests
     {
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         var complianceJob = Workflow.Single(j => j.Key == "compliance");
-        complianceJob.Needs.Should().Equal("classify", "native-aot-build", "unit-tests", "dotnet-tests", "e2e-static-a11y", "e2e-live-stack");
+        complianceJob.Needs.Should().Equal("classify", "native-aot-build", "unit-tests", "dotnet-test-unit", "dotnet-test-postgres", "e2e-static-a11y", "e2e-live-stack");
         complianceJob.If.Should().Contain("needs.e2e-static-a11y.result == 'success'")
-            .And.Contain("needs.e2e-live-stack.result == 'success'");
+            .And.Contain("needs.e2e-live-stack.result == 'success'")
+            .And.Contain("needs.dotnet-test-unit.outputs.test_outcome == 'success'")
+            .And.Contain("needs.dotnet-test-postgres.outputs.test_outcome == 'success'");
 
         var complianceBlocks = ExtractJobStepBlocks(lines, "compliance");
+        string downloadDotnetUnitBlock = complianceBlocks.Single(b => b.Contains("- name: Download .NET Unit Test Evidence", StringComparison.Ordinal));
+        downloadDotnetUnitBlock.Should().Contain("gxp-dotnet-unit-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
+            .And.Contain("path: TestResults/gxp/dotnet-unit");
+        string downloadDotnetPostgresBlock = complianceBlocks.Single(b => b.Contains("- name: Download .NET PostgreSQL Test Evidence", StringComparison.Ordinal));
+        downloadDotnetPostgresBlock.Should().Contain("gxp-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
+            .And.Contain("path: TestResults/gxp");
         string downloadStaticBrowserBlock = complianceBlocks.Single(b => b.Contains("- name: Download Static Browser Test Evidence", StringComparison.Ordinal));
         downloadStaticBrowserBlock.Should().Contain("gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
             .And.Contain("path: TestResults/gxp/browser-static");
@@ -1113,8 +1130,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(11);
-        cachedSetupDotnetCount.Should().Be(9);
+        setupDotnetCount.Should().Be(13);
+        cachedSetupDotnetCount.Should().Be(11);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
@@ -1452,6 +1469,63 @@ public partial class LocalCiPlanTests
         liveStackBlock.Should().Contain("FullyQualifiedName~LiveStackBrowserE2ETests");
         liveBlocks.Single(b => b.Contains("name: Upload Verified Browser GxP Test Evidence", StringComparison.Ordinal))
             .Should().Contain("name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}");
+    }
+
+    [Fact]
+    public void DotnetBuildAndShardedXunitJobs_CompileOnceInReleaseAndCoverEveryTestProjectInSolution()
+    {
+        string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
+        string artifactActionRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "actions", "dotnet-build-artifact", "action.yml"));
+        artifactActionRaw.Should().Contain("actions/upload-artifact@")
+            .And.Contain("actions/download-artifact@")
+            .And.Contain("format('dotnet-build-out-{0}-{1}', github.run_id, github.run_attempt)")
+            .And.Contain("retention-days: 1")
+            .And.Contain("if-no-files-found: error");
+
+        var buildJob = Workflow.Single(j => j.Key == "dotnet-build");
+        buildJob.Needs.Should().Equal("classify");
+        var buildBlocks = ExtractJobStepBlocks(lines, "dotnet-build");
+        buildBlocks.Single(b => b.Contains("name: Build .NET 11 Solution", StringComparison.Ordinal))
+            .Should().Contain("dotnet build Cadence.sln --configuration Release --no-restore");
+        buildBlocks.Single(b => b.Contains("name: Upload .NET Build Artifact", StringComparison.Ordinal))
+            .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
+            .And.Contain("mode: upload");
+
+        foreach (string consumer in new[] { "dotnet-quality", "dotnet-test-unit", "dotnet-test-postgres" })
+        {
+            Workflow.Single(j => j.Key == consumer).Needs.Should().Equal("classify", "dotnet-build");
+            Workflow.Single(j => j.Key == consumer).If.Should().Contain("needs.dotnet-build.result == 'success'");
+            var blocks = ExtractJobStepBlocks(lines, consumer);
+            blocks.Should().NotContain(b => b.Contains("dotnet build Cadence.sln", StringComparison.Ordinal),
+                $"{consumer} must reuse the compiled Release build artifact instead of rebuilding Cadence.sln");
+            blocks.Single(b => b.Contains("name: Download .NET Build Artifact", StringComparison.Ordinal))
+                .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
+                .And.Contain("mode: download");
+        }
+
+        var unitStep = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-unit")
+            .Steps.Single(s => s.Name == "Execute .NET 11 Unit & Architecture xUnit Test Suites");
+        var postgresStep = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-postgres")
+            .Steps.Single(s => s.Name == "Execute .NET 11 PostgreSQL xUnit Test Suites");
+
+        var unitProjects = unitStep.Commands.Select(c => c.Arguments[1]).ToList();
+        var postgresProjects = postgresStep.Commands.Select(c => c.Arguments[1]).ToList();
+        unitProjects.Should().NotIntersectWith(postgresProjects);
+
+        var allShardedProjects = unitProjects.Concat(postgresProjects).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        string slnContent = File.ReadAllText(Path.Combine(RepoRoot(), "Cadence.sln"));
+        var slnTestProjects = Regex.Matches(slnContent, @"Project\(""[^""]+""\)\s*=\s*""[^""]+"",\s*""([^""]+\.csproj)""")
+            .Select(m => m.Groups[1].Value.Replace('\\', '/'))
+            .Where(rel =>
+            {
+                string full = Path.Combine(RepoRoot(), rel);
+                return File.Exists(full) && File.ReadAllText(full).Contains("Microsoft.NET.Test.Sdk", StringComparison.Ordinal);
+            })
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+
+        allShardedProjects.Should().Equal(slnTestProjects,
+            "the union of dotnet-test-unit and dotnet-test-postgres must execute 100% of runnable xUnit test projects in Cadence.sln with zero omissions and zero duplicates");
     }
 
     [Fact]
