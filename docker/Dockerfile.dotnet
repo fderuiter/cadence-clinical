@@ -101,6 +101,8 @@ RUN set -eu; \
     target_project="${PROJECT_PATH}"; \
     if [ "${APP_NAME}" = "platform-host" ] && [ "${target_project}" = "apps/platform-host/src" ]; then \
         target_project="platform/host/Cadence.Platform.Host"; \
+    elif [ "${APP_NAME}" = "beacon-portal" ] && [ "${target_project}" = "apps/beacon-portal/src" ]; then \
+        target_project="products/beacon/portal"; \
     fi; \
     env -u VERSION dotnet publish "${target_project}" --no-restore -c Release -o /app/publish /p:UseAppHost=false /p:InformationalVersion="${VERSION}+${VCS_REF}"; \
     basename "$(ls "${target_project}"/*.csproj)" .csproj > /app/publish/entrypoint-assembly

@@ -229,22 +229,31 @@ public sealed partial class ContainerImagePinTests
         composeApps.Should().HaveCount(19).And.OnlyHaveUniqueItems();
 
         string ci = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "ci.yml"));
-        var ciTargets = CiMatrixTarget().Matches(ci).Select(m => m.Groups["target"].Value).ToList();
-        List<string> expectedCiTargets = [.. composeApps, "sce-python", "sce-r"];
-        ciTargets.Should().Equal(expectedCiTargets);
+        string nightly = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "nightly-assurance.yml"));
+        var nightlyTargets = CiMatrixTarget().Matches(nightly).Select(m => m.Groups["target"].Value).ToList();
+        List<string> expectedTargets = [.. composeApps, "sce-python", "sce-r"];
+        nightlyTargets.Should().Equal(expectedTargets);
         ci.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
             .And.Contain("docker/setup-buildx-action@")
             .And.Contain("docker/build-push-action@")
-            .And.Contain("cache-from: type=gha")
-            .And.Contain("cache-to: type=gha,mode=max")
+            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=${{ github.event_name == 'pull_request' && 'min' || 'max' }}")
+            .And.Contain("output: \"trivy-results-${{ matrix.target }}.sarif\"")
+            .And.Contain("limit-severities-for-sarif: true")
+            .And.Contain("category: \"trivy-${{ matrix.target }}\"");
+        nightly.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
+            .And.Contain("docker/setup-buildx-action@")
+            .And.Contain("docker/build-push-action@")
+            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
             .And.Contain("output: \"trivy-results-${{ matrix.target }}.sarif\"")
             .And.Contain("limit-severities-for-sarif: true")
             .And.Contain("category: \"trivy-${{ matrix.target }}\"");
 
-        var ciDotnetApps = CiMatrixAppName().Matches(ci).Select(m => m.Groups["app"].Value).ToList();
-        ciDotnetApps.Should().Equal(composeApps);
+        var nightlyDotnetApps = CiMatrixAppName().Matches(nightly).Select(m => m.Groups["app"].Value).ToList();
+        nightlyDotnetApps.Should().Equal(composeApps);
 
-        foreach (string appName in composeApps.Concat(ciDotnetApps).Distinct(StringComparer.Ordinal))
+        foreach (string appName in composeApps.Concat(nightlyDotnetApps).Distinct(StringComparer.Ordinal))
         {
             string projectDir = appName switch
             {

@@ -866,10 +866,10 @@ public class LocalCiRunnerTests
             Defaults with { RequestedJobs = ["container-security"] },
             readyEnv);
         forcedResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Passed, CiOutcome.Passed, CiOutcome.Passed, CiOutcome.Skipped);
-        capturedCommands.Should().HaveCount(41);
+        capturedCommands.Should().HaveCount(43);
         capturedCommands[0].Should().Be("docker compose -f docker/docker-compose.yml config -q");
-        capturedCommands.Skip(1).Take(20).Should().OnlyContain(c => c.StartsWith("docker build ", StringComparison.Ordinal));
-        capturedCommands.Skip(21).Should().OnlyContain(c => c.StartsWith("trivy image ", StringComparison.Ordinal));
+        capturedCommands.Skip(1).Take(21).Should().OnlyContain(c => c.StartsWith("docker build ", StringComparison.Ordinal));
+        capturedCommands.Skip(22).Should().OnlyContain(c => c.StartsWith("trivy image ", StringComparison.Ordinal));
     }
 
     [Fact]
