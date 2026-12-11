@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   state,
   openReconsentModal,
@@ -94,5 +94,82 @@ describe("Subject Portal Immediate Re-Consent Workflow", () => {
     const auditRecord = state.ledgerBlocks[state.ledgerBlocks.length - 1];
     expect(auditRecord.action).toBe("RECONSENT_EXECUTED");
     expect(auditRecord.details.subject_id).toBe("subject_001");
+  });
+
+  it("refuses authenticated re-consent with Nothing was saved when revision, non-zero SHA-256 digest, or attestation tokens are missing", async () => {
+    state.session.isDemoMode = false;
+    state.session.token = "live-jwt-token"; // pragma: allowlist secret
+    state.session.userId = "subject_001";
+    state.consentContent = null;
+    state.consentComprehensionToken = null;
+    state.consentLivenessToken = null;
+
+    const cases = [
+      {
+        label: "missing digest and attestations",
+        pending: {
+          id: "req_1",
+          study_id: "STUDY-01",
+          protocol_version: "2.0",
+          consent_revision: "v2.0",
+        },
+      },
+      {
+        label: "all-zero placeholder digest",
+        pending: {
+          id: "req_2",
+          study_id: "STUDY-01",
+          protocol_version: "2.0",
+          consent_revision: "v2.0",
+          document_digest_sha256: "0".repeat(64),
+          comprehension_attestation_token: "comp-tok",
+          liveness_attestation_token: "live-tok",
+        },
+      },
+      {
+        label: "missing consent_revision",
+        pending: {
+          id: "req_3",
+          study_id: "STUDY-01",
+          protocol_version: "2.0",
+          document_digest_sha256:
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
+          comprehension_attestation_token: "comp-tok",
+          liveness_attestation_token: "live-tok",
+        },
+      },
+      {
+        label: "missing attestation tokens",
+        pending: {
+          id: "req_4",
+          study_id: "STUDY-01",
+          protocol_version: "2.0",
+          consent_revision: "v2.0",
+          document_digest_sha256:
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
+        },
+      },
+    ];
+
+    for (const tc of cases) {
+      const fetchSpy = vi.fn();
+      globalThis.fetch = fetchSpy;
+      state.pendingReconsent = tc.pending;
+      state.reconsentModalOpen = true;
+      state.reconsentModalError = "";
+      state.reconsentForm.username = "subject_001";
+      state.reconsentForm.password = "ValidPassword123!"; // pragma: allowlist secret
+      state.reconsentForm.reason =
+        "Protocol Amendment Re-Consent Acknowledgment";
+
+      await submitReconsentSignature();
+
+      expect(fetchSpy, tc.label).not.toHaveBeenCalled();
+      expect(state.reconsentModalError, tc.label).toContain(
+        "Nothing was saved"
+      );
+      expect(state.pendingReconsent, tc.label).toEqual(tc.pending);
+      expect(state.consentSigned, tc.label).toBe(false);
+    }
   });
 });

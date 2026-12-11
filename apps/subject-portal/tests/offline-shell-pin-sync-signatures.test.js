@@ -343,8 +343,8 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
     const callOrder = [];
     globalThis.fetch = vi.fn(async (url) => {
       const pathStr = String(url);
-      if (pathStr.includes("epro/sync")) {
-        callOrder.push("epro/sync");
+      if (pathStr.includes("offline-submissions")) {
+        callOrder.push("offline-submissions");
         return {
           ok: true,
           status: 200,
@@ -377,7 +377,7 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
         expect(state.syncStatusText).toMatch(/PIN|locked/i);
       });
       expect(syncSuccessSpy).not.toHaveBeenCalled();
-      expect(callOrder).not.toContain("epro/sync");
+      expect(callOrder).not.toContain("offline-submissions");
 
       // Unlocking the PIN in an authenticated session syncs queued items and triggers stipend autoDisburse
       state.pinUnlock.pin = "246810";
@@ -385,7 +385,7 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
 
       await vi.waitFor(() => {
         expect(state.pinUnlock.isOpen).toBe(false);
-        expect(callOrder).toContain("epro/sync");
+        expect(callOrder).toContain("offline-submissions");
         expect(callOrder).toContain("diary-stipend");
         expect(syncSuccessSpy).toHaveBeenCalledTimes(1);
       });
@@ -624,7 +624,7 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
           json: async () => ({ sig_token: "epro-sig-jwt-01" }),
         };
       }
-      if (urlStr.includes("epro/sync")) {
+      if (urlStr.includes("offline-submissions")) {
         return {
           ok: true,
           status: 200,
@@ -763,6 +763,11 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
       id: "amend_v2_01",
       study_id: "CADENCE-101",
       protocol_version: "2.1",
+      consent_revision: "v2.1",
+      document_digest_sha256:
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
+      comprehension_attestation_token: "comp-attestation-v2-1",
+      liveness_attestation_token: "live-attestation-v2-1",
       change_summary: "Added Week 8 remote blood pressure check.",
       clause_diffs: [
         {
@@ -863,18 +868,25 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
     // Correct comprehension answer + valid Account Password unlocks tasks
     globalThis.fetch = vi.fn(async (url) => {
       const urlStr = String(url);
-      if (urlStr.includes("api/v1/auth/signature-verification")) {
+      if (urlStr.includes("api/v1/participant/auth/signature-verification")) {
         return {
           ok: true,
           status: 200,
           json: async () => ({ sig_token: "reconsent-sig-token" }),
         };
       }
-      if (urlStr.includes("api/v1/execution/amendments/reconsent")) {
+      if (
+        urlStr.includes("/api/v1/participant/studies/") &&
+        urlStr.endsWith("/consent")
+      ) {
         return {
           ok: true,
-          status: 200,
-          json: async () => ({ persisted: true }),
+          status: 202,
+          json: async () => ({
+            consentRecordId: "consent_rec_01",
+            status: "CAPTURED",
+            consentRevision: "2.1",
+          }),
         };
       }
       return { ok: true, status: 200, json: async () => ({ ok: true }) };

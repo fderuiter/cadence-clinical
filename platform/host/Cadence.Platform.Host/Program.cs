@@ -6,6 +6,7 @@ using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
+using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Platform.Host;
 using Cadence.Security.DependencyInjection;
@@ -74,6 +75,30 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
 WebApplication app = builder.Build();
 app.UseCadenceWebDefaults();
 app.UseCadenceSecurity();
+// Scope explicit ITenantScope binding strictly to mediated Beacon participant edge requests
+// authenticated under the dedicated BeaconInternalEdge HMAC scheme; all other Platform.Host
+// requests resolve tenant scope via CallerScope.TenantId(httpContext).
+app.UseWhen(
+    static context => context.Request.Path.StartsWithSegments(
+        "/internal/v1/beacon/participant",
+        StringComparison.OrdinalIgnoreCase),
+    static branch => branch.Use(async (context, next) =>
+    {
+        bool isBeaconEdgeAuth = string.Equals(
+            context.User.Identity?.AuthenticationType,
+            "BeaconInternalEdge",
+            StringComparison.Ordinal);
+        string? tenantClaim = isBeaconEdgeAuth
+            ? context.User.FindFirst("tenant_id")?.Value
+            : null;
+        ITenantScope? tenantScope = Guid.TryParse(tenantClaim, out Guid tenantGuid) && tenantGuid != Guid.Empty
+            ? context.RequestServices.GetService<ITenantScope>()
+            : null;
+        using IDisposable? binding = tenantScope is not null
+            ? tenantScope.Bind(tenantGuid)
+            : null;
+        await next(context).ConfigureAwait(false);
+    }));
 app.MapCadenceHealthAndStatusEndpoints(
     "Cadence.Platform.Host",
     "platform",

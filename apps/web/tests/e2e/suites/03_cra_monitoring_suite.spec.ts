@@ -1,4 +1,8 @@
-import { test, expect } from "@playwright/test";
+import {
+  liveTest as test,
+  expect,
+  assertNoMswActive,
+} from "../helpers/liveTest";
 import {
   attachTripleSentinel,
   assertTripleSentinelClean,
@@ -13,6 +17,7 @@ test.describe("Suite 3: CRA Clinical Monitor Golden Path", () => {
   });
 
   test.afterEach(async ({ page }) => {
+    await assertNoMswActive(page);
     assertTripleSentinelClean(page);
   });
 
@@ -32,10 +37,14 @@ test.describe("Suite 3: CRA Clinical Monitor Golden Path", () => {
       "/cadence-clinical/ctms"
     );
 
-    // Verify CTMS Site Readiness Header & KPIs
+    // Verify CTMS Site Readiness Header & live workspace content
     await expect(page.locator("h1")).toContainText("Site readiness");
     await expect(
-      page.locator("#kpi-total-subjects, .stat-card").first()
+      page
+        .locator(
+          "#kpi-total-subjects, .stat-card, h2:has-text('Site readiness workspace')"
+        )
+        .first()
     ).toBeVisible();
     await demoPause(page, 500);
 
@@ -45,8 +54,13 @@ test.describe("Suite 3: CRA Clinical Monitor Golden Path", () => {
     await expect(page.locator("body")).toBeVisible();
     await demoPause(page, 500);
 
-    // Navigate to eTMF & Regulatory Binder Manager
-    await page.goto("/cadence-clinical/etmf");
+    // Navigate to live Study Conduct Queries / Inspection Workspace
+    const seededStudyCode = process.env.LIVE_E2E_STUDY_CODE || "";
+    await page.goto(
+      seededStudyCode
+        ? `/cadence-clinical/studies/${encodeURIComponent(seededStudyCode)}?stage=conduct&section=queries`
+        : "/cadence-clinical/studies"
+    );
     await page.waitForLoadState("networkidle");
     await expect(page.locator("body")).toBeVisible();
     await demoPause(page, 500);

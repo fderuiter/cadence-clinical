@@ -7,6 +7,7 @@ import {
   openDatabase,
   queueSubmission,
   getAllSubmissions,
+  updateSubmissionStatus,
   bulkUpdateSubmissionStatuses,
   clearAllSubmissions,
 } from "../src/sync-queue.js";
@@ -365,7 +366,8 @@ describe("Key-Based Sync Reconciliation Integration Tests", () => {
     expect(sentPayload).not.toBeNull();
     expect(sentPayload.submissions).toHaveLength(1);
     expect(
-      sentPayload.submissions[0].offline_sync_markers.sequence_number
+      JSON.parse(sentPayload.submissions[0].offlineSyncMarkersJson)
+        .sequence_number
     ).toBe(2);
 
     // Verify local DB states: subB should be CREATED, subA must remain intact as QUEUED (no deletion/migration/corruption)
@@ -416,12 +418,231 @@ describe("Key-Based Sync Reconciliation Integration Tests", () => {
     // Verify subA successfully synchronized
     expect(sentPayload.submissions).toHaveLength(1);
     expect(
-      sentPayload.submissions[0].offline_sync_markers.sequence_number
+      JSON.parse(sentPayload.submissions[0].offlineSyncMarkersJson)
+        .sequence_number
     ).toBe(1);
 
     const allFinal = await getAllSubmissions();
     const itemAFinal = allFinal.find((x) => x.sequence_number === 1);
     expect(itemAFinal.status).toBe("CREATED");
     expect(itemAFinal.resolved_answers).toEqual({ pain: 1 });
+  });
+
+  it("quarantines queued submissions missing device_timestamp instead of stamping sync time", async () => {
+    const sub = await queueSubmission({
+      subject_id: "sub_ts_missing",
+      diary_id: "diary_1",
+      assignment_id: "assign_ts",
+      answers: { pain: 2 },
+      change_reason: "Initial capture",
+      username: "sub_ts_missing",
+    });
+
+    // Simulate a corrupt queued record lacking device_timestamp in IndexedDB
+    await updateSubmissionStatus(sub.sequence_number, "QUEUED", {
+      device_timestamp: "",
+    });
+
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy;
+
+    await syncOfflineQueue(false, { noRetry: true });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const all = await getAllSubmissions();
+    const quarantined = all.find(
+      (x) => x.sequence_number === sub.sequence_number
+    );
+    expect(quarantined.status).toBe("LOCAL_QUARANTINED");
+    expect(quarantined.error).toMatch(/capture timestamp/i);
+  });
+
+  it("fixes idempotency_key at queue time, keeps it stable across retries, and computes a real SHA-256 payloadHash over serialized submissions", async () => {
+    const sub = await queueSubmission({
+      subject_id: "sub_idem",
+      diary_id: "diary_1",
+      assignment_id: "assign_idem",
+      answers: { pain: 3 },
+      change_reason: "Initial capture",
+      username: "sub_idem",
+    });
+
+    expect(sub.idempotency_key).toBe(
+      `epro-${sub.client_id}-${sub.sequence_number}`
+    );
+
+    const capturedPayloads = [];
+    globalThis.fetch = vi.fn().mockImplementation((_url, options) => {
+      capturedPayloads.push(JSON.parse(options.body));
+      return Promise.reject(new Error("Temporary network outage"));
+    });
+
+    await syncOfflineQueue(false, { noRetry: true });
+    await syncOfflineQueue(false, { noRetry: true });
+
+    expect(capturedPayloads).toHaveLength(2);
+    expect(capturedPayloads[0].idempotencyKey).toBe(
+      capturedPayloads[1].idempotencyKey
+    );
+    expect(capturedPayloads[0].submissions[0].idempotencyKey).toBe(
+      sub.idempotency_key
+    );
+    expect(capturedPayloads[1].submissions[0].idempotencyKey).toBe(
+      sub.idempotency_key
+    );
+    expect(capturedPayloads[0].capturedAtUtc).toBe(sub.device_timestamp);
+    expect(capturedPayloads[0].payloadHash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(capturedPayloads[0].payloadHash).not.toBe(
+      `sha256:${capturedPayloads[0].idempotencyKey}`
+    );
+
+    // Verify payloadHash equals SHA-256 of JSON.stringify(payload.submissions)
+    const expectedDigestBuf = await globalThis.crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify(capturedPayloads[0].submissions))
+    );
+    const expectedHex = Array.from(new Uint8Array(expectedDigestBuf), (b) =>
+      b.toString(16).padStart(2, "0")
+    ).join("");
+    expect(capturedPayloads[0].payloadHash).toBe(`sha256:${expectedHex}`);
+  });
+
+  it("reconciles each queued diary item via epro/submissions when offline-submissions returns an envelope receipt without per-item results", async () => {
+    const subCreated = await queueSubmission({
+      subject_id: "sub_batch_1",
+      diary_id: "diary_a",
+      assignment_id: "assign_a",
+      answers: { pain: 2 },
+      change_reason: "Initial capture",
+      username: "sub_batch_1",
+    });
+    const subDuplicate = await queueSubmission({
+      subject_id: "sub_batch_1",
+      diary_id: "diary_b",
+      assignment_id: "assign_b",
+      answers: { pain: 4 },
+      change_reason: "Retry capture",
+      username: "sub_batch_1",
+    });
+    const subQuarantined = await queueSubmission({
+      subject_id: "sub_batch_1",
+      diary_id: "diary_c",
+      assignment_id: "assign_c",
+      answers: { pain: 6 },
+      change_reason: "Server quarantine",
+      username: "sub_batch_1",
+    });
+    const subUnconfirmed = await queueSubmission({
+      subject_id: "sub_batch_1",
+      diary_id: "diary_d",
+      assignment_id: "assign_d",
+      answers: { pain: 8 },
+      change_reason: "Unconfirmed item",
+      username: "sub_batch_1",
+    });
+
+    const calledUrls = [];
+    globalThis.fetch = vi.fn().mockImplementation((url, options) => {
+      calledUrls.push(String(url));
+      if (String(url).includes("/offline-submissions")) {
+        // Real .NET BeaconOfflineReplayService returns an envelope receipt without per-item results
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () =>
+            Promise.resolve({
+              accepted: true,
+              wasDuplicateReplay: false,
+              receiptId: "receipt-env-001",
+            }),
+        });
+      }
+
+      const body = JSON.parse(options.body);
+      if (body.idempotencyKey === subCreated.idempotency_key) {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () =>
+            Promise.resolve({
+              accepted: true,
+              wasDuplicateReplay: false,
+              outcome: "ACCEPTED",
+              recordId: "rec-created-1",
+            }),
+        });
+      }
+      if (body.idempotencyKey === subDuplicate.idempotency_key) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              accepted: true,
+              wasDuplicateReplay: true,
+              outcome: "DUPLICATE_REPLAY",
+              recordId: "rec-dup-2",
+            }),
+        });
+      }
+      if (body.idempotencyKey === subQuarantined.idempotency_key) {
+        return Promise.resolve({
+          ok: true,
+          status: 202,
+          json: () =>
+            Promise.resolve({
+              accepted: false,
+              wasDuplicateReplay: false,
+              outcome: "QUARANTINED",
+              recordId: "rec-quar-3",
+            }),
+        });
+      }
+      // Unconfirmed response: accepted is false and no recognized terminal outcome
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            accepted: false,
+            wasDuplicateReplay: false,
+            outcome: "PENDING_REVIEW",
+          }),
+      });
+    });
+
+    await syncOfflineQueue(false, { noRetry: true });
+
+    expect(
+      calledUrls.filter((u) => u.includes("/offline-submissions"))
+    ).toHaveLength(1);
+    expect(
+      calledUrls.filter((u) => u.includes("/epro/submissions"))
+    ).toHaveLength(4);
+
+    const all = await getAllSubmissions();
+    const bySeq = new Map(all.map((item) => [item.sequence_number, item]));
+
+    expect(bySeq.get(subCreated.sequence_number).status).toBe("CREATED");
+    expect(bySeq.get(subCreated.sequence_number).sync_verification_token).toBe(
+      "rec-created-1"
+    );
+
+    expect(bySeq.get(subDuplicate.sequence_number).status).toBe(
+      "DUPLICATE_REPLAY"
+    );
+    expect(
+      bySeq.get(subDuplicate.sequence_number).sync_verification_token
+    ).toBe("rec-dup-2");
+
+    expect(bySeq.get(subQuarantined.sequence_number).status).toBe(
+      "QUARANTINED"
+    );
+    expect(
+      bySeq.get(subQuarantined.sequence_number).sync_verification_token
+    ).toBe("rec-quar-3");
+
+    // Unconfirmed item must remain QUEUED (never falsely marked CREATED)
+    expect(bySeq.get(subUnconfirmed.sequence_number).status).toBe("QUEUED");
   });
 });

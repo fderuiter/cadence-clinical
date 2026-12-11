@@ -124,5 +124,16 @@ test.describe("Live Real-Stack Clinical Canvas & Multi-Persona E2E", () => {
       }
     );
     expect(auditorSigResp.status()).toBe(403);
+
+    // Restore default Data Manager persona so subsequent workflow specs start with write privileges
+    const gatewayUrl =
+      process.env.CADENCE_GATEWAY_URL || "http://localhost:8000";
+    const restoreResp = await page.request.post(
+      `${gatewayUrl}/__e2e__/persona`,
+      {
+        data: { persona: "dm" },
+      }
+    );
+    expect(restoreResp.ok()).toBe(true);
   });
 });
