@@ -1,19 +1,31 @@
 // Protocol amendment re-consent: the pending requirement and its modal.
 import { DEMO_STUDY } from "demo-fixtures";
 import {
-  SEMANTIC_ACTIONS,
   requiresCustomSignatureReason,
   resolveSignatureReason,
 } from "ui";
 import { nextTick } from "vue";
 
-import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
-import { requestStepUpSignature } from "../api/signatureVerification.js";
+import {
+  buildParticipantStudyEndpoint,
+  dispatchApi,
+  isAuthenticatedSession,
+} from "../api/client.js";
+import {
+  PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT,
+  requestStepUpSignature,
+} from "../api/signatureVerification.js";
 import { state } from "../stores/state.js";
 import { isDemoModeActive } from "../utils/demoMode.js";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { showToast } from "../widgets/toast.js";
 import { logAuditRecord } from "./audit.js";
+import {
+  BEACON_CONSENT_SEMANTIC_ACTION,
+  resolveConsentSiteKey,
+  resolveConsentStudyKey,
+  resolveConsentTenantKey,
+} from "./consent-edge.js";
 import { renderTasks } from "./tasks.js";
 
 export const DEFAULT_RECONSENT_COMPREHENSION_QUESTIONS = Object.freeze([
@@ -376,40 +388,64 @@ export async function submitReconsentSignature() {
   state.reconsentModalError = "";
 
   const protocolVersion = state.pendingReconsent?.protocol_version || "2.0";
-  const requirementId = state.pendingReconsent?.id;
   const declReason = requiresCustomSignatureReason(state.reconsentForm.reason)
     ? reasonCheck.reason
     : `${reasonCheck.reason}${customReasonTrimmed ? ": " + customReasonTrimmed : ""}`;
 
   try {
     if (isAuthenticatedSession()) {
-      const reconsentActionPath = "/api/v1/beacon/amendments/reconsent";
-      const tokenResponse = await requestStepUpSignature({
-        username: cleanUsername,
-        password: cleanPassword,
-        action: reconsentActionPath,
-        semanticAction: SEMANTIC_ACTIONS.ECONSENT_RECONSENT_SIGN,
-      });
+      const studyKey = resolveConsentStudyKey();
+      const siteKey = resolveConsentSiteKey();
+      const tenantKey = resolveConsentTenantKey();
+      const consentEndpoint = buildParticipantStudyEndpoint(
+        studyKey,
+        "consent"
+      );
+      const reconsentActionPath = `/${consentEndpoint}`;
+      const tokenResponse = await requestStepUpSignature(
+        {
+          username: cleanUsername,
+          password: cleanPassword,
+          action: reconsentActionPath,
+          semanticAction: BEACON_CONSENT_SEMANTIC_ACTION,
+        },
+        { endpoint: PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT }
+      );
       const sigToken = tokenResponse.sig_token;
 
-      const persistRes = await dispatchApi(
-        "api/v1/beacon/amendments/reconsent",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            subject_id: cleanUsername,
-            study_id: studyId,
-            protocol_version: protocolVersion,
-            version_index: state.pendingReconsent?.new_version_index || 2,
-            icf_signed: true,
-            signature_type: "ECONSENT",
-          }),
-          headers: {
-            "X-Sig-Token": sigToken,
-          },
-          change_reason: declReason,
-        }
-      );
+      const pending = state.pendingReconsent;
+      const persistRes = await dispatchApi(consentEndpoint, {
+        method: "POST",
+        body: JSON.stringify({
+          tenantKey,
+          studyKey,
+          siteKey,
+          participantKey: state.session.userId || cleanUsername,
+          templateCode:
+            pending?.template_code ||
+            state.consentContent?.template_code ||
+            "ICF-MAIN",
+          consentRevision: pending?.consent_revision || `v${protocolVersion}`,
+          locale: pending?.locale || state.consentLanguage || "en",
+          comprehensionAttestationToken:
+            pending?.comprehension_attestation_token ||
+            state.consentComprehensionToken ||
+            "",
+          livenessAttestationToken:
+            pending?.liveness_attestation_token ||
+            state.consentLivenessToken ||
+            "",
+          signingIntent: declReason,
+          documentDigestSha256:
+            pending?.document_digest_sha256 ||
+            state.consentContent?.document_digest_sha256 ||
+            "0".repeat(64),
+        }),
+        headers: {
+          "X-Sig-Token": sigToken,
+        },
+        change_reason: declReason,
+      });
 
       if (
         !persistRes ||
@@ -419,19 +455,6 @@ export async function submitReconsentSignature() {
       ) {
         throw new Error(
           "Re-consent persistence service is unavailable. Nothing was saved."
-        );
-      }
-
-      if (requirementId && !requirementId.startsWith("req_")) {
-        await dispatchApi(
-          `api/v1/econsent/reconsent/complete/${requirementId}`,
-          {
-            method: "POST",
-            headers: {
-              "X-Sig-Token": sigToken,
-            },
-            change_reason: declReason,
-          }
         );
       }
     } else if (!allowUnbackedAction("Protocol amendment re-consent")) {

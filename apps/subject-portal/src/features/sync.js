@@ -3,6 +3,7 @@
 import { validateEproPayload } from "usdm-schemas/epro";
 
 import {
+  buildParticipantStudyEndpoint,
   dispatchApi,
   fetchAssignedInstruments,
   fetchInstrument,
@@ -20,6 +21,7 @@ import {
 import { isDemoModeActive } from "../utils/demoMode.js";
 import { logAuditRecord } from "./audit.js";
 import { renderCompliance } from "./compliance.js";
+import { resolveConsentStudyKey } from "./consent-edge.js";
 import { humanizeValidationError } from "./site-support.js";
 import {
   checkOnline,
@@ -48,18 +50,46 @@ function isValidationFailure(err) {
 }
 
 function buildSingleSubmissionPayload(item) {
+  const idempotencyKey =
+    item.idempotency_key ||
+    `epro-${item.client_id || "portal"}-${item.sequence_number ?? Date.now()}`;
+  const consentRevision =
+    item.consent_revision ||
+    state.consentContent?.consent_revision ||
+    "v1.0";
+  const deviceTimestampUtc =
+    item.device_timestamp || new Date().toISOString();
   return {
-    subject_id: item.subject_id,
-    diary_id: item.diary_id,
-    version_index:
-      typeof item.version_index === "number" ? item.version_index : 1,
-    device_timestamp: item.device_timestamp,
-    answers: item.answers,
-    offline_sync_markers: {
+    participantKey: item.subject_id || state.session.userId,
+    diaryId: item.diary_id,
+    idempotencyKey,
+    consentRevision,
+    deviceTimestampUtc,
+    answersJson: JSON.stringify(item.answers ?? {}),
+    offlineSyncMarkersJson: JSON.stringify({
       sequence_number: item.sequence_number,
       client_id: item.client_id,
       conflict_strategy: "CLIENT_WINS",
-    },
+    }),
+  };
+}
+
+function buildOfflineSubmissionEnvelope(validSubmissions) {
+  const first = validSubmissions[0] || {};
+  const idempotencyKey =
+    first.idempotency_key ||
+    `offline-${first.client_id || "portal"}-${first.sequence_number ?? Date.now()}`;
+  return {
+    idempotencyKey,
+    consentRevision:
+      first.consent_revision ||
+      state.consentContent?.consent_revision ||
+      "v1.0",
+    participantKey: first.subject_id || state.session.userId,
+    capturedAtUtc: first.device_timestamp || new Date().toISOString(),
+    payloadHash: `sha256:${idempotencyKey}`,
+    locale: state.consentLanguage || "en",
+    submissions: validSubmissions.map(buildSingleSubmissionPayload),
   };
 }
 
@@ -156,17 +186,29 @@ async function isolateSubmissionsIndividually(validSubmissions) {
   let localQuarantinedCount = 0;
   let transientError = null;
 
+  const studyKey = resolveConsentStudyKey();
+  const eproSubmitEndpoint = buildParticipantStudyEndpoint(
+    studyKey,
+    "epro/submissions"
+  );
+
   for (const item of validSubmissions) {
     const singlePayload = buildSingleSubmissionPayload(item);
     try {
-      const singleRes = await dispatchApi("epro/submit", {
+      const singleRes = await dispatchApi(eproSubmitEndpoint, {
         method: "POST",
         body: JSON.stringify(singlePayload),
         change_reason:
           item.change_reason || "Reconcile isolated offline submission",
       });
 
-      const rawStatus = singleRes?.status;
+      const rawStatus =
+        singleRes?.status ||
+        (singleRes?.outcome === "QUARANTINED"
+          ? "QUARANTINED"
+          : singleRes?.accepted
+            ? "CREATED"
+            : null);
       const isServerQuarantined = rawStatus === "QUARANTINED";
       if (isServerQuarantined) {
         hasQuarantined = true;
@@ -183,6 +225,7 @@ async function isolateSubmissionsIndividually(validSubmissions) {
       const syncVerificationToken =
         singleRes?.syncVerificationToken ??
         singleRes?.sync_verification_token ??
+        singleRes?.recordId ??
         null;
 
       updates.push({
@@ -432,9 +475,12 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
 
   let snapshot = await refreshSyncViews(candidateSnapshot);
 
-  const payload = {
-    submissions: validSubmissions.map(buildSingleSubmissionPayload),
-  };
+  const studyKey = resolveConsentStudyKey();
+  const offlineSubmissionsEndpoint = buildParticipantStudyEndpoint(
+    studyKey,
+    "offline-submissions"
+  );
+  const payload = buildOfflineSubmissionEnvelope(validSubmissions);
 
   try {
     let updates = [];
@@ -443,7 +489,7 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
     let transientFallbackError = null;
 
     try {
-      const response = await dispatchApi("epro/sync", {
+      const response = await dispatchApi(offlineSubmissionsEndpoint, {
         method: "POST",
         body: JSON.stringify(payload),
         change_reason: "Reconcile offline submissions",
@@ -504,6 +550,27 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
               recordBatchSubmissionResult(item, res);
             }
           }
+        }
+      } else if (response && response.accepted) {
+        const syncVerificationToken =
+          response.receiptId ??
+          response.syncVerificationToken ??
+          response.sync_verification_token ??
+          null;
+        for (const item of validSubmissions) {
+          updates.push({
+            sequence_number: item.sequence_number,
+            status: "CREATED",
+            ...(syncVerificationToken ? { syncVerificationToken } : {}),
+            additionalFields: {
+              resolved_answers: item.answers,
+              resolved_at: new Date().toISOString(),
+              ...(syncVerificationToken
+                ? { sync_verification_token: syncVerificationToken }
+                : {}),
+              error: null,
+            },
+          });
         }
       }
     } catch (batchErr) {

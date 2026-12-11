@@ -208,7 +208,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
     let capturedStipendBody = null;
     vi.spyOn(globalThis, "fetch").mockImplementation((url, options) => {
       const urlStr = String(url);
-      if (urlStr.includes("epro/sync")) {
+      if (urlStr.includes("offline-submissions")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -249,7 +249,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
     await syncOfflineQueue(false, { autoDisburse: true });
 
     expect(globalThis.fetch).toHaveBeenCalledWith(
-      expect.stringContaining("epro/sync"),
+      expect.stringContaining("offline-submissions"),
       expect.any(Object)
     );
 
@@ -326,7 +326,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
     const capturedStipendPayloads = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((url, options) => {
       const urlStr = String(url);
-      if (urlStr.includes("epro/sync")) {
+      if (urlStr.includes("offline-submissions")) {
         return Promise.resolve({
           ok: true,
           json: () =>
@@ -393,7 +393,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
     const isolatedStipendPayloads = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((url, options) => {
       const urlStr = String(url);
-      if (urlStr.includes("epro/sync")) {
+      if (urlStr.includes("offline-submissions")) {
         return Promise.resolve({
           ok: false,
           status: 422,
@@ -403,7 +403,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
             }),
         });
       }
-      if (urlStr.includes("epro/submit")) {
+      if (urlStr.includes("epro/submissions")) {
         return Promise.resolve({
           ok: true,
           json: () =>

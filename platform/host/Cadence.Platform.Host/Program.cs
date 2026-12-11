@@ -6,6 +6,7 @@ using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
+using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Platform.Host;
 using Cadence.Security.DependencyInjection;
@@ -74,6 +75,17 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
 WebApplication app = builder.Build();
 app.UseCadenceWebDefaults();
 app.UseCadenceSecurity();
+app.Use(async (context, next) =>
+{
+    string? tenantClaim = context.User.FindFirst("tenant_id")?.Value;
+    ITenantScope? tenantScope = Guid.TryParse(tenantClaim, out Guid tenantGuid) && tenantGuid != Guid.Empty
+        ? context.RequestServices.GetService<ITenantScope>()
+        : null;
+    using IDisposable? binding = tenantScope is not null
+        ? tenantScope.Bind(tenantGuid)
+        : null;
+    await next(context).ConfigureAwait(false);
+});
 app.MapCadenceHealthAndStatusEndpoints(
     "Cadence.Platform.Host",
     "platform",

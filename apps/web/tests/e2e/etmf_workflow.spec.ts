@@ -1,168 +1,77 @@
-import { test, expect } from "@playwright/test";
-import { EtmfPage } from "./pages/EtmfPage";
-import * as path from "path";
-import * as fs from "fs";
-import { fileURLToPath } from "url";
+import {
+  liveTest as test,
+  expect,
+  assertNoMswActive,
+} from "./helpers/liveTest";
 import AxeBuilder from "@axe-core/playwright";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const seededStudyCode = process.env.LIVE_E2E_STUDY_CODE || "";
 
-test.describe("eTMF Document Management Workflow", () => {
+test.describe("eTMF & Regulatory Inspection Workflow", () => {
   test.use({ storageState: "playwright/.auth/user.json" });
 
-  test.beforeEach(async ({ page }) => {
-    // Intercept signature verification endpoint
-    await page.route("**/api/v1/auth/signature-verification", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ sig_token: "mock-sig-token-123" }),
-      });
-    });
-
-    // Intercept document signing endpoint
-    await page.route("**/api/v1/etmf/documents/**/sign-off", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: "doc_mock_signed",
-          filename: "sample_protocol.pdf",
-          zone: "01. Trial Management",
-          section: "01.01 Trial Steering Committee",
-          artifact_type: "Protocol",
-          status: "SIGNED",
-          version_index: 1.1,
-          signature_manifestation: {
-            signer_id: "admin@cadence.clinical",
-            timestamp: new Date().toISOString(),
-            signing_reason: "APPROVAL",
-            sha256_hash: "mock-sha256-hash-xyz-789",
-            signature: "mock-digital-signature-proof",
-          },
-        }),
-      });
-    });
-
-    // Intercept watermarked preview endpoint
-    await page.route("**/watermark**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "text/plain",
-        body: "Mock Audited PDF Content - Watermarked Preview is successfully active.",
-      });
-    });
+  test.afterEach(async ({ page }) => {
+    await assertNoMswActive(page);
   });
 
-  test("should successfully upload document and verify DIA TMF tag and preview", async ({
+  test("should render live Atlas site readiness and study closeout inspection workspace with zero WCAG violations", async ({
     page,
   }) => {
-    const etmf = new EtmfPage(page);
-    await etmf.goto();
+    test.skip(
+      !seededStudyCode,
+      "Run via LiveStackBrowserE2ETests with LIVE_E2E_STUDY_CODE."
+    );
 
-    // Create a temporary sample file to upload
-    const tempFilePath = path.join(__dirname, "sample_protocol.pdf");
-    fs.writeFileSync(tempFilePath, "Mock PDF Content");
-
-    try {
-      await etmf.uploadDocument(tempFilePath, {
-        zone: "01. Trial Management",
-        section: "01.01 Trial Steering Committee",
-      });
-
-      // Verify the document is added to the directory table
-      await etmf.verifyDocumentInBinder("sample_protocol.pdf");
-
-      // Verify audit log event is recorded in the ledger table
-      await etmf.assertAuditLogEventRecorded("INGEST", "sample_protocol.pdf");
-
-      // Test Scenario 1 PDF preview: Click preview button
-      await page.click("button.btn-preview-doc");
-      const previewPanel = page.locator(".secure-preview-panel");
-      await expect(previewPanel).toBeVisible();
-      await expect(previewPanel).toContainText("sample_protocol.pdf");
-
-      // Verify page layout complies with basic WCAG standards
-      const pageAudit = await new AxeBuilder({ page })
-        .include("#app")
-        .exclude(".watermark-overlay-container")
-        .analyze();
-      expect(pageAudit.violations).toEqual([]);
-
-      // Verify preview modal behaves accessibly under active state
-      const previewAudit = await new AxeBuilder({ page })
-        .include(".secure-preview-panel")
-        .exclude(".watermark-overlay-container")
-        .analyze();
-      expect(previewAudit.violations).toEqual([]);
-    } finally {
-      // Clean up temp file
-      if (fs.existsSync(tempFilePath)) {
-        fs.unlinkSync(tempFilePath);
+    const serverErrors: string[] = [];
+    page.on("response", (res) => {
+      if (res.status() >= 500 && res.url().includes("/api/v1/")) {
+        serverErrors.push(
+          `${res.request().method()} ${res.url()} -> ${res.status()}`
+        );
       }
-    }
+    });
+
+    await page.goto("/cadence-clinical/atlas/ctms");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("h1")).toContainText("Site readiness");
+
+    const atlasAudit = await new AxeBuilder({ page })
+      .include("#app")
+      .analyze();
+    expect(atlasAudit.violations).toEqual([]);
+
+    await page.goto(
+      `/cadence-clinical/studies/${encodeURIComponent(seededStudyCode)}?stage=closeout&section=exports`
+    );
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("#study-canvas")).toBeVisible();
+    await expect(page.locator("#zoom-study")).toContainText(seededStudyCode);
+    expect(serverErrors).toEqual([]);
   });
 
-  test("should digitally sign document and verify version increment to v1.1", async ({
+  test("should issue real 21 CFR Part 11 HS256 X-Sig-Token for regulatory sign-off via LiveStackSigningProxy", async ({
     page,
   }) => {
-    const etmf = new EtmfPage(page);
-    await etmf.goto();
+    await page.goto(
+      seededStudyCode
+        ? `/cadence-clinical/studies/${encodeURIComponent(seededStudyCode)}`
+        : "/cadence-clinical/studies"
+    );
+    await page.waitForLoadState("networkidle");
 
-    // Upload a document first so there is something to sign:
-    const tempFilePath = path.join(__dirname, "sample_protocol.pdf");
-    fs.writeFileSync(tempFilePath, "Mock PDF Content");
-
-    try {
-      await etmf.uploadDocument(tempFilePath, {
-        zone: "01. Trial Management",
-        section: "01.01 Trial Steering Committee",
-      });
-
-      // Find the Sign button for this document and click it
-      const signBtn = page.locator("button.btn-sign-doc").first();
-      await expect(signBtn).toBeVisible();
-      await signBtn.click();
-
-      // Complete SignatureCaptureModal inputs
-      const modal = page.locator("#signature-capture-modal");
-      await expect(modal).toBeVisible();
-
-      // Verify signature capture modal complies with basic WCAG standards in its active state
-      const modalAudit = await new AxeBuilder({ page })
-        .include("#signature-capture-modal")
-        .exclude(".watermark-overlay-container")
-        .analyze();
-      expect(modalAudit.violations).toEqual([]);
-
-      await modal.getByLabel("Meaning of Signing").selectOption("APPROVAL");
-      await modal.getByLabel("Password").fill("admin_password");
-
-      // Click sign button
-      await modal.getByRole("button", { name: "Verify & Sign" }).click();
-
-      // Verify version incremented to v1.1 and status is SIGNED
-      const etmfTable = page.getByRole("table", {
-        name: "eTMF Document Directory Registry",
-      });
-      const versionCell = etmfTable
-        .locator("tbody tr")
-        .first()
-        .locator("td")
-        .nth(5);
-      await expect(versionCell).toContainText("v1.1");
-
-      const statusCell = etmfTable
-        .locator("tbody tr")
-        .first()
-        .locator("td")
-        .nth(4);
-      await expect(statusCell).toContainText("SIGNED");
-    } finally {
-      if (fs.existsSync(tempFilePath)) {
-        fs.unlinkSync(tempFilePath);
+    const sigResp = await page.request.post(
+      "/api/v1/auth/signature-verification",
+      {
+        data: {
+          action: "/api/v1/kernel/artifacts/sign-off",
+          semantic_action: "kernel.artifact.approve",
+        },
       }
-    }
+    );
+    expect(sigResp.status()).toBe(200);
+    const sigBody = await sigResp.json();
+    expect(typeof sigBody.sig_token).toBe("string");
+    expect(sigBody.sig_token.split(".")).toHaveLength(3);
+    expect(sigBody.expires_in).toBe(60);
   });
 });

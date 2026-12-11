@@ -365,7 +365,8 @@ describe("Key-Based Sync Reconciliation Integration Tests", () => {
     expect(sentPayload).not.toBeNull();
     expect(sentPayload.submissions).toHaveLength(1);
     expect(
-      sentPayload.submissions[0].offline_sync_markers.sequence_number
+      JSON.parse(sentPayload.submissions[0].offlineSyncMarkersJson)
+        .sequence_number
     ).toBe(2);
 
     // Verify local DB states: subB should be CREATED, subA must remain intact as QUEUED (no deletion/migration/corruption)
@@ -416,7 +417,8 @@ describe("Key-Based Sync Reconciliation Integration Tests", () => {
     // Verify subA successfully synchronized
     expect(sentPayload.submissions).toHaveLength(1);
     expect(
-      sentPayload.submissions[0].offline_sync_markers.sequence_number
+      JSON.parse(sentPayload.submissions[0].offlineSyncMarkersJson)
+        .sequence_number
     ).toBe(1);
 
     const allFinal = await getAllSubmissions();

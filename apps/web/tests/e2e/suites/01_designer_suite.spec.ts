@@ -1,4 +1,8 @@
-import { test, expect } from "@playwright/test";
+import {
+  liveTest as test,
+  expect,
+  assertNoMswActive,
+} from "../helpers/liveTest";
 import {
   attachTripleSentinel,
   assertTripleSentinelClean,
@@ -13,6 +17,7 @@ test.describe("Suite 1: Sponsor Protocol Designer Golden Path", () => {
   });
 
   test.afterEach(async ({ page }) => {
+    await assertNoMswActive(page);
     assertTripleSentinelClean(page);
   });
 
@@ -55,8 +60,13 @@ test.describe("Suite 1: Sponsor Protocol Designer Golden Path", () => {
     await expect(page.locator("body")).toBeVisible();
     await demoPause(page, 600);
 
-    // Navigate to eConsent Authoring & Readability
-    await page.goto("/cadence-clinical/econsent-authoring");
+    // Navigate to live Study Design Canvas (Protocol & eConsent authoring under 2+8 architecture)
+    const seededStudyCode = process.env.LIVE_E2E_STUDY_CODE || "";
+    await page.goto(
+      seededStudyCode
+        ? `/cadence-clinical/studies/${encodeURIComponent(seededStudyCode)}?stage=design&section=protocol`
+        : "/cadence-clinical/studies"
+    );
     await page.waitForLoadState("networkidle");
     await expect(page.locator("body")).toBeVisible();
     await demoPause(page, 600);
