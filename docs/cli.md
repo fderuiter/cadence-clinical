@@ -246,12 +246,12 @@ pnpm cadence preflight --fail-fast            # stop after the first failing che
 pnpm cadence preflight --list                 # print the planned checks without running them
 ```
 
-| Option         | Description                                                                                                                   |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `--base <ref>` | Base Git ref to scope changed files against (default: `origin/main`, falling back to `refs/heads/main` when absent).          |
+| Option         | Description                                                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `--base <ref>` | Base Git ref to scope changed files against (default: `origin/main`, falling back to `refs/heads/main` when absent).         |
 | `--all`        | Run full-solution scope (`Cadence.sln` whitespace formatting and Release analyzer build, plus all JS/TS and OpenAPI checks). |
-| `--fail-fast`  | Stop after the first failing preflight check and exit `1`.                                                                    |
-| `--list`       | Print the planned preflight checks for the current scope and exit `0` without executing them.                                 |
+| `--fail-fast`  | Stop after the first failing preflight check and exit `1`.                                                                   |
+| `--list`       | Print the planned preflight checks for the current scope and exit `0` without executing them.                                |
 
 Checks run in order:
 
