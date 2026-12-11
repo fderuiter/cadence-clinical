@@ -1419,6 +1419,11 @@ public partial class LocalCiPlanTests
         conflictRaw.Should().Contain("runs-on: ubuntu-slim")
             .And.Contain("name: Check for Merge Conflicts");
         Regex.Matches(repoSyncRaw, @"runs-on: ubuntu-slim").Should().HaveCount(3);
+        repoSyncRaw.Should().NotContain("repo-sync-${{ github.ref }}",
+            "repo-sync.yml must serialize sync-adr and sync-parity independently so one target cannot cancel or replace the other");
+        repoSyncRaw.Should().Contain("group: sync-adr-register-${{ github.ref }}")
+            .And.Contain("group: sync-parity-views-${{ github.ref }}");
+        Regex.Matches(repoSyncRaw, @"cancel-in-progress:\s*false").Should().HaveCount(2);
         stitchSyncRaw.Should().Contain("runs-on: ubuntu-slim");
 
         string[] ciLines = File.ReadAllLines(Path.Combine(workflowsDir, "ci.yml"));
@@ -1562,6 +1567,40 @@ public partial class LocalCiPlanTests
 
         FindJobsWithUnpopulatedPnpmCache("ci.yml", driftedWorkflow)
             .Should().Equal("ci.yml:security");
+
+        var parsedSetupNode = ParseWorkflow(
+        [
+            "jobs:",
+            "  install-default:",
+            "    steps:",
+            "      - name: Set up Node.js and pnpm",
+            "        uses: ./.github/actions/setup-node-pnpm",
+            "  install-disabled:",
+            "    steps:",
+            "      - name: Set up Node.js and pnpm",
+            "        uses: ./.github/actions/setup-node-pnpm",
+            "        with:",
+            "          install-dependencies: \"false\"",
+        ]);
+
+        parsedSetupNode.Single(j => j.Key == "install-default").Steps.Single().Run.Should().Be("pnpm install --frozen-lockfile");
+        parsedSetupNode.Single(j => j.Key == "install-disabled").Steps.Single().Run.Should().BeNull();
+
+        var styleInstall = CiPlan.Jobs.Single(j => j.Key == "static-and-lint")
+            .Steps.Single(s => s.Name == "Set up Node.js and pnpm");
+        styleInstall.CoveredBy.Should().BeNull();
+        styleInstall.Commands.Select(c => c.Display).Should().Equal("pnpm install --frozen-lockfile");
+
+        foreach (string coveredJob in new[] { "docs-build", "unit-tests", "e2e-static-a11y", "e2e-live-stack", "compliance" })
+        {
+            var installStep = CiPlan.Jobs.Single(j => j.Key == coveredJob)
+                .Steps.Single(s => s.Name == "Set up Node.js and pnpm");
+            installStep.CoveredBy.Should().Be("static-and-lint/Set up Node.js and pnpm");
+            installStep.Commands.Select(c => c.Display).Should().Equal("pnpm install --frozen-lockfile");
+        }
+
+        CiPlan.Jobs.Single(j => j.Key == "security")
+            .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
     }
 
     private static List<string> FindJobsWithUnpopulatedPnpmCache(string workflowFile, string[] lines)
@@ -1685,11 +1724,25 @@ public partial class LocalCiPlanTests
         List<WorkflowStep> steps = [];
         string? stepName = null, stepIf = null, stepRun = null, stepUses = null;
         bool inStep = false;
+        bool inStepWith = false;
+        bool setupNodeInstallsDependencies = true;
 
         void FlushStep()
         {
-            if (inStep && stepName is not null) steps.Add(new WorkflowStep(stepName, stepIf, stepRun, stepUses));
+            if (inStep && stepName is not null)
+            {
+                string? effectiveRun = stepRun;
+                if (effectiveRun is null && stepUses == "./.github/actions/setup-node-pnpm" && setupNodeInstallsDependencies)
+                {
+                    effectiveRun = "pnpm install --frozen-lockfile";
+                }
+
+                steps.Add(new WorkflowStep(stepName, stepIf, effectiveRun, stepUses));
+            }
+
             inStep = false;
+            inStepWith = false;
+            setupNodeInstallsDependencies = true;
             stepName = stepIf = stepRun = stepUses = null;
         }
 
@@ -1755,19 +1808,34 @@ public partial class LocalCiPlanTests
             }
             else if (TryMatch(line, @"^        name: (.+)$", out var nestedName))
             {
+                inStepWith = false;
                 stepName = Unquote(nestedName);
             }
             else if (TryMatch(line, @"^        if: (.+)$", out var stepCondition))
             {
+                inStepWith = false;
                 stepIf = stepCondition;
             }
             else if (TryMatch(line, @"^        uses:\s*([^\s@#]+)", out var action))
             {
+                inStepWith = false;
                 stepUses = action;
                 if (UsesCommands.TryGetValue(action, out var mappedRun)) stepRun = mappedRun;
             }
+            else if (TryMatch(line, @"^        with:\s*$", out _))
+            {
+                inStepWith = true;
+            }
+            else if (inStepWith && TryMatch(line, @"^          install-dependencies:\s*(.+)$", out var installDependencies))
+            {
+                if (string.Equals(Unquote(StripInlineComment(installDependencies)), "false", StringComparison.OrdinalIgnoreCase))
+                {
+                    setupNodeInstallsDependencies = false;
+                }
+            }
             else if (TryMatch(line, @"^        run: (.*)$", out var run))
             {
+                inStepWith = false;
                 if (!run.StartsWith('|'))
                 {
                     stepRun = run;
@@ -1783,6 +1851,10 @@ public partial class LocalCiPlanTests
                 }
 
                 stepRun = string.Join('\n', block);
+            }
+            else if (TryMatch(line, @"^        [A-Za-z0-9_-]+:", out _))
+            {
+                inStepWith = false;
             }
         }
 
