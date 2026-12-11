@@ -337,6 +337,13 @@ public sealed class RulesetServiceTests : IDisposable
         };
         psi.Environment["EVENT_NAME"] = eventName;
         psi.Environment["REF_NAME"] = refName;
+        psi.Environment["CLASSIFY_RESULT"] = eventName is "pull_request" or "merge_group" ? "success" : "skipped";
+        psi.Environment["CLASSIFY_DOTNET"] = "false";
+        psi.Environment["CLASSIFY_FRONTEND"] = "false";
+        psi.Environment["CLASSIFY_DOCS"] = "false";
+        psi.Environment["CLASSIFY_WORKFLOWS"] = "false";
+        psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
+        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
         psi.Environment["CONTAINER_SECURITY_RESULT"] = containerSecurityResult;
         foreach (string requiredResultVar in RequiredCiGateEnvVars)
         {
@@ -355,6 +362,85 @@ public sealed class RulesetServiceTests : IDisposable
         proc.ExitCode.Should().Be(
             expectedExitCode,
             $"ci-gate outcome mismatch for event={eventName}, ref={refName}, container-security={containerSecurityResult}: {stdout}\n{stderr}");
+    }
+
+    [Theory]
+    [InlineData("pull_request", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
+    [InlineData("merge_group", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
+    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "success", "success", "skipped", "success", 0)]
+    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "success", "success", "success", "success", "success", "success", 0)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "skipped", "success", "success", "success", "success", "success", 1)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", 0)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "skipped", "skipped", "skipped", "skipped", "skipped", "success", "success", 1)]
+    [InlineData("pull_request", "failure", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("push", "skipped", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    public void CiWorkflowCiGate_EnforcesDomainPathFilteringParityAcrossEvents(
+        string eventName,
+        string classifyResult,
+        string dotnet,
+        string frontend,
+        string docs,
+        string workflows,
+        string dotnetQualityResult,
+        string dotnetTestsResult,
+        string unitTestsResult,
+        string frontendConstitutionResult,
+        string docsBuildResult,
+        string e2eStaticResult,
+        string e2eLiveResult,
+        string complianceResult,
+        int expectedExitCode)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string ciPath = Path.Combine(FindRepositoryRoot(), ".github", "workflows", "ci.yml");
+        string ciGateScript = ExtractCiGateScript(File.ReadAllLines(ciPath));
+        var psi = new ProcessStartInfo("bash")
+        {
+            WorkingDirectory = _root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        psi.Environment["EVENT_NAME"] = eventName;
+        psi.Environment["REF_NAME"] = eventName == "push" ? "refs/heads/main" : "refs/pull/42/merge";
+        psi.Environment["CLASSIFY_RESULT"] = classifyResult;
+        psi.Environment["CLASSIFY_DOTNET"] = dotnet;
+        psi.Environment["CLASSIFY_FRONTEND"] = frontend;
+        psi.Environment["CLASSIFY_DOCS"] = docs;
+        psi.Environment["CLASSIFY_WORKFLOWS"] = workflows;
+        psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
+        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
+        psi.Environment["ACTIONLINT_RESULT"] = "success";
+        psi.Environment["LINT_AND_STATIC_RESULT"] = "success";
+        psi.Environment["NATIVE_AOT_BUILD_RESULT"] = "success";
+        psi.Environment["SECURITY_RESULT"] = "success";
+        psi.Environment["DOTNET_QUALITY_RESULT"] = dotnetQualityResult;
+        psi.Environment["DOTNET_TESTS_RESULT"] = dotnetTestsResult;
+        psi.Environment["UNIT_TESTS_RESULT"] = unitTestsResult;
+        psi.Environment["FRONTEND_CONSTITUTION_RESULT"] = frontendConstitutionResult;
+        psi.Environment["DOCS_BUILD_RESULT"] = docsBuildResult;
+        psi.Environment["E2E_STATIC_A11Y_RESULT"] = e2eStaticResult;
+        psi.Environment["E2E_LIVE_STACK_RESULT"] = e2eLiveResult;
+        psi.Environment["COMPLIANCE_RESULT"] = complianceResult;
+        psi.Environment["CONTAINER_SECURITY_RESULT"] = eventName == "push" ? "success" : "skipped";
+
+        psi.ArgumentList.Add("-eo");
+        psi.ArgumentList.Add("pipefail");
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add(ciGateScript);
+
+        using var proc = Process.Start(psi)!;
+        string stderr = proc.StandardError.ReadToEnd();
+        string stdout = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit();
+        proc.ExitCode.Should().Be(
+            expectedExitCode,
+            $"ci-gate domain parity mismatch for event={eventName}, classify={classifyResult}, dotnet={dotnet}, frontend={frontend}, docs={docs}, workflows={workflows}: {stdout}\n{stderr}");
     }
 
     [Fact]

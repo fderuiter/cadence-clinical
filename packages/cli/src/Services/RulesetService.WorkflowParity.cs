@@ -24,24 +24,8 @@ public static partial class RulesetService
         "classify",
     };
 
-    private static readonly string[] PushOrDispatchEvents = ["push", "workflow_dispatch"];
-
-    private static readonly string[] PullRequestEvents = ["pull_request"];
-
     [GeneratedRegex(@"\bgh\s+pr\s+merge\b", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex GhPrMergeRegex();
-
-    [GeneratedRegex(@"^(?:github\.event_name\s*(?<op>==|!=)\s*['""](?<val>[A-Za-z0-9_]+)['""]|['""](?<val2>[A-Za-z0-9_]+)['""]\s*(?<op>==|!=)\s*github\.event_name)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex EventNameComparisonRegex();
-
-    [GeneratedRegex(@"^needs\.classify\.outputs\.[A-Za-z0-9_-]+\s*==\s*['""]true['""]$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex ClassifyOutputTrueRegex();
-
-    [GeneratedRegex(@"^github\.ref\s*==\s*['""](?<ref>[^'""]+)['""]$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex GitRefEqualsRegex();
-
-    [GeneratedRegex(@"^startsWith\(\s*github\.ref\s*,\s*['""](?<prefix>[^'""]+)['""]\s*\)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex GitRefStartsWithRegex();
 
     private static List<WorkflowJobInfo> LoadAndValidateWorkflows(
         string repoRoot,
@@ -226,6 +210,9 @@ public static partial class RulesetService
             .ToList();
 
         var expectedKeys = expectedValidationJobs.Select(j => j.Key).ToHashSet(StringComparer.Ordinal);
+        var allowedNeeds = expectedKeys
+            .Concat(ciJobs.Where(j => ExcludedPrOrchestrationJobKeys.Contains(j.Key)).Select(j => j.Key))
+            .ToHashSet(StringComparer.Ordinal);
         var actualNeeds = ciGate.Needs.ToHashSet(StringComparer.Ordinal);
 
         foreach (string missing in expectedKeys.Except(actualNeeds, StringComparer.Ordinal).Order(StringComparer.Ordinal))
@@ -233,7 +220,7 @@ public static partial class RulesetService
             errors.Add($".github/workflows/ci.yml: '{CiGateJobKey}.needs' is missing pull-request validation job '{missing}'.");
         }
 
-        foreach (string unexpected in actualNeeds.Except(expectedKeys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        foreach (string unexpected in actualNeeds.Except(allowedNeeds, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             errors.Add($".github/workflows/ci.yml: '{CiGateJobKey}.needs' includes non-validation or unknown job '{unexpected}'.");
         }
@@ -339,76 +326,6 @@ public static partial class RulesetService
         }
     }
 
-    private static bool HasPullRequestAndMergeGroupOnlySkipAllowance(string stepRun, IReadOnlyList<string> envVars)
-    {
-        if (envVars.Count == 0 || !envVars.Any(envVar => AllowsSkippedForEnvVar(stepRun, envVar)))
-        {
-            return false;
-        }
-
-        int guardDepth = 0;
-        bool sawNonConditionalFailureBranch = false;
-        foreach (string rawLine in stepRun.Split('\n'))
-        {
-            string line = rawLine.Trim();
-            if (guardDepth == 0)
-            {
-                if (IsPullRequestAndMergeGroupShellIf(line) && !EndsWithInlineFi(line))
-                {
-                    guardDepth = 1;
-                    continue;
-                }
-            }
-            else
-            {
-                UpdateShellGuardDepth(line, ref guardDepth, ref sawNonConditionalFailureBranch);
-            }
-
-            if (envVars.Any(envVar => AllowsSkippedOnLine(line, envVar)) && guardDepth == 0)
-            {
-                return false;
-            }
-        }
-
-        return sawNonConditionalFailureBranch;
-    }
-
-    private static void UpdateShellGuardDepth(string line, ref int guardDepth, ref bool sawNonConditionalFailureBranch)
-    {
-        if (guardDepth == 1 && (line.StartsWith("elif ", StringComparison.Ordinal) || line == "else"))
-        {
-            guardDepth = 0;
-            sawNonConditionalFailureBranch = true;
-            return;
-        }
-
-        if (line.StartsWith("if ", StringComparison.Ordinal) && !EndsWithInlineFi(line))
-        {
-            guardDepth++;
-        }
-        else if (line == "fi" || line.StartsWith("fi;", StringComparison.Ordinal))
-        {
-            guardDepth--;
-        }
-    }
-
-    private static bool IsPullRequestAndMergeGroupShellIf(string trimmedLine) =>
-        trimmedLine.StartsWith("if ", StringComparison.Ordinal)
-        && trimmedLine.Contains("EVENT_NAME", StringComparison.Ordinal)
-        && trimmedLine.Contains("pull_request", StringComparison.Ordinal)
-        && trimmedLine.Contains("merge_group", StringComparison.Ordinal);
-
-    private static bool EndsWithInlineFi(string trimmedLine) =>
-        trimmedLine.EndsWith("; fi", StringComparison.Ordinal)
-        || trimmedLine.EndsWith("\tfi", StringComparison.Ordinal);
-
-    private static bool AllowsSkippedForEnvVar(string stepRun, string envVar) =>
-        stepRun.Split('\n').Any(line => AllowsSkippedOnLine(line, envVar));
-
-    private static bool AllowsSkippedOnLine(string line, string envVar) =>
-        (line.Contains($"${envVar}", StringComparison.Ordinal) || line.Contains($"${{{envVar}}}", StringComparison.Ordinal))
-        && line.Contains("skipped", StringComparison.Ordinal);
-
     private static void ValidateConflictCheckAndMergePolicy(IReadOnlyList<WorkflowJobInfo> workflowJobs, List<string> errors)
     {
         foreach (var job in workflowJobs)
@@ -472,119 +389,4 @@ public static partial class RulesetService
             errors.Add($".github/workflows/{ConflictCheckWorkflowFile}: '{conflictJob.Key}' must not poll 'gh pr view' or mask 'UNKNOWN' mergeability states.");
         }
     }
-
-    private static bool IsPushOnlyJob(WorkflowJobInfo job) =>
-        job.IfCondition is not null && RequiresPushEvent(job.IfCondition);
-
-    private static bool IsPullRequestOnlyJob(WorkflowJobInfo job) =>
-        job.IfCondition is not null && RequiresAnyEvent(job.IfCondition, PullRequestEvents);
-
-    /// <summary>True when a GitHub Actions <c>if:</c> expression restricts execution to <c>push</c> or <c>workflow_dispatch</c> events.</summary>
-    public static bool RequiresPushEvent(string expression) =>
-        RequiresAnyEvent(expression, PushOrDispatchEvents);
-
-    private static bool RequiresAnyEvent(string expression, IReadOnlyList<string> eventNames)
-    {
-        string trimmed = WorkflowExpressionPrimitives.UnwrapExpression(expression);
-        if (trimmed.Length == 0)
-        {
-            return false;
-        }
-
-        var orClauses = WorkflowExpressionPrimitives.SplitTopLevelLogical(trimmed, "||");
-        if (orClauses.Count > 1)
-        {
-            return orClauses.All(clause => RequiresAnyEvent(clause, eventNames));
-        }
-
-        var andClauses = WorkflowExpressionPrimitives.SplitTopLevelLogical(trimmed, "&&");
-        if (andClauses.Count > 1)
-        {
-            return andClauses.Any(clause => RequiresAnyEvent(clause, eventNames));
-        }
-
-        string normalized = WorkflowExpressionPrimitives.CollapseWhitespace(trimmed);
-        return eventNames.Any(eventName =>
-            normalized == $"github.event_name == '{eventName}'"
-            || normalized == $"github.event_name == \"{eventName}\""
-            || normalized == $"'{eventName}' == github.event_name"
-            || normalized == $"\"{eventName}\" == github.event_name");
-    }
-
-    private static bool EvaluatesJobIf(string? expression, string eventName, bool classifyOutputTrue, string gitRef)
-    {
-        if (string.IsNullOrWhiteSpace(expression))
-        {
-            return true;
-        }
-
-        string trimmed = WorkflowExpressionPrimitives.UnwrapExpression(expression);
-        if (trimmed.Length == 0)
-        {
-            return true;
-        }
-
-        var orClauses = WorkflowExpressionPrimitives.SplitTopLevelLogical(trimmed, "||");
-        if (orClauses.Count > 1)
-        {
-            return orClauses.Any(clause => EvaluatesJobIf(clause, eventName, classifyOutputTrue, gitRef));
-        }
-
-        var andClauses = WorkflowExpressionPrimitives.SplitTopLevelLogical(trimmed, "&&");
-        if (andClauses.Count > 1)
-        {
-            return andClauses.All(clause => EvaluatesJobIf(clause, eventName, classifyOutputTrue, gitRef));
-        }
-
-        if (trimmed.StartsWith('!'))
-        {
-            return !EvaluatesJobIf(trimmed[1..], eventName, classifyOutputTrue, gitRef);
-        }
-
-        return EvaluateAtomicIfClause(WorkflowExpressionPrimitives.CollapseWhitespace(trimmed), eventName, classifyOutputTrue, gitRef);
-    }
-
-    private static bool EvaluateAtomicIfClause(string normalized, string eventName, bool classifyOutputTrue, string gitRef)
-    {
-        if (normalized is "always()" or "success()" or "true")
-        {
-            return true;
-        }
-
-        if (normalized is "cancelled()" or "failure()" or "false")
-        {
-            return false;
-        }
-
-        var eventEq = EventNameComparisonRegex().Match(normalized);
-        if (eventEq.Success)
-        {
-            string op = eventEq.Groups["op"].Value;
-            string target = eventEq.Groups["val"].Success ? eventEq.Groups["val"].Value : eventEq.Groups["val2"].Value;
-            bool matches = string.Equals(eventName, target, StringComparison.Ordinal);
-            return op == "==" ? matches : !matches;
-        }
-
-        if (ClassifyOutputTrueRegex().IsMatch(normalized))
-        {
-            return classifyOutputTrue;
-        }
-
-        var refEq = GitRefEqualsRegex().Match(normalized);
-        if (refEq.Success)
-        {
-            return string.Equals(gitRef, refEq.Groups["ref"].Value, StringComparison.Ordinal);
-        }
-
-        var refPrefix = GitRefStartsWithRegex().Match(normalized);
-        if (refPrefix.Success)
-        {
-            return gitRef.StartsWith(refPrefix.Groups["prefix"].Value, StringComparison.Ordinal);
-        }
-
-        return false;
-    }
-
-    private static bool IsAlwaysOnlyCondition(string? condition) =>
-        condition is not null && WorkflowExpressionPrimitives.CollapseWhitespace(condition) is "always()" or "${{ always() }}";
 }

@@ -604,6 +604,7 @@ public partial class LocalCiPlanTests
     public void ParseWorkflow_ExtractsMultilineNeedsForCiGateAndSyntheticWorkflows()
     {
         Workflow.Single(j => j.Key == "ci-gate").Needs.Should().Equal(
+            "classify",
             "actionlint",
             "lint-and-static",
             "dotnet-quality",
@@ -973,7 +974,7 @@ public partial class LocalCiPlanTests
     {
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         var complianceJob = Workflow.Single(j => j.Key == "compliance");
-        complianceJob.Needs.Should().Equal("native-aot-build", "unit-tests", "dotnet-tests", "e2e-static-a11y", "e2e-live-stack");
+        complianceJob.Needs.Should().Equal("classify", "native-aot-build", "unit-tests", "dotnet-tests", "e2e-static-a11y", "e2e-live-stack");
         complianceJob.If.Should().Contain("needs.e2e-static-a11y.result == 'success'")
             .And.Contain("needs.e2e-live-stack.result == 'success'");
 
@@ -1371,7 +1372,7 @@ public partial class LocalCiPlanTests
     public void SplitE2eJobs_ReuseDocsArtifactAndRunStaticA11yAndLiveStackSuitesInParallel()
     {
         var staticJob = CiPlan.Jobs.Single(j => j.Key == "e2e-static-a11y");
-        staticJob.Needs.Should().Equal("docs-build");
+        staticJob.Needs.Should().Equal("classify", "docs-build");
         staticJob.Steps.Should().NotContain(s => s.Name == "Build Documentation Portal",
             "e2e-static-a11y reuses the pre-built docs-build VitePress artifact without rebuilding docs");
 
@@ -1379,7 +1380,7 @@ public partial class LocalCiPlanTests
         docsE2eStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter subject-portal test:e2e:docs-portal");
 
         var liveJob = CiPlan.Jobs.Single(j => j.Key == "e2e-live-stack");
-        liveJob.Needs.Should().BeEmpty();
+        liveJob.Needs.Should().Equal("classify");
 
         var workflowStep = liveJob.Steps.Single(s => s.Name == "Run Web Application E2E Workflow Tests");
         workflowStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter web test:e2e:demo-workflows");
