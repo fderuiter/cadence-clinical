@@ -40,26 +40,33 @@ public static class KernelDatabase
     /// the schema and must not have <c>BYPASSRLS</c>; the schema test checks both.
     /// </summary>
     /// <param name="role">An existing lower-case role name, for example <c>cadence_app</c>.</param>
-    public static string GrantAppRoleSql(string role)
+    public static string GrantAppRoleSql(string role) =>
+        GrantAppRoleSqlForQuotedRole(SqlIdentifier.Quote(role));
+
+    internal static string GrantAppRoleSqlForQuotedRole(string quotedRole)
     {
-        var r = SqlIdentifier.Quote(role);
+        ArgumentException.ThrowIfNullOrWhiteSpace(quotedRole);
         var s = SqlIdentifier.Quote(KernelDbContext.Schema);
         var revokeInsertOnly = string.Join(
             "\n",
-            InsertOnlySql.Tables.Select(t =>
-            {
-                var qt = $"{s}.{SqlIdentifier.Quote(t)}";
-                return $"DO $$ BEGIN IF to_regclass('{qt}') IS NOT NULL THEN REVOKE UPDATE ON {qt} FROM {r}; END IF; END $$;";
-            }));
+            InsertOnlySql.Tables.Select(t => ConditionalRevokeUpdateSql(s, SqlIdentifier.Quote(t), quotedRole)));
         return $"""
-            GRANT USAGE ON SCHEMA {s} TO {r};
-            GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA {s} TO {r};
+            GRANT USAGE ON SCHEMA {s} TO {quotedRole};
+            GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA {s} TO {quotedRole};
             {revokeInsertOnly}
-            REVOKE ALL ON {s}."{MigrationsHistoryTable}" FROM {r};
-            GRANT EXECUTE ON FUNCTION {s}.{TenantIsolationSql.DirectoryFunction}() TO {r};
-            GRANT EXECUTE ON FUNCTION {s}.{TenantIsolationSql.CodeDirectoryFunction}(text) TO {r};
-            {IdentityVaultSql.GrantSql(r)}
+            REVOKE ALL ON {s}."{MigrationsHistoryTable}" FROM {quotedRole};
+            GRANT EXECUTE ON FUNCTION {s}.{TenantIsolationSql.DirectoryFunction}() TO {quotedRole};
+            GRANT EXECUTE ON FUNCTION {s}.{TenantIsolationSql.CodeDirectoryFunction}(text) TO {quotedRole};
+            {IdentityVaultSql.GrantSql(quotedRole)}
             """;
+    }
+
+    private static string ConditionalRevokeUpdateSql(string quotedSchema, string quotedTable, string quotedRole)
+    {
+        var qualifiedTable = $"{quotedSchema}.{quotedTable}";
+        var escapedTableLiteral = qualifiedTable.Replace("'", "''", StringComparison.Ordinal);
+        var body = $"BEGIN IF to_regclass('{escapedTableLiteral}') IS NOT NULL THEN REVOKE UPDATE ON {qualifiedTable} FROM {quotedRole}; END IF; END;";
+        return $"DO '{body.Replace("'", "''", StringComparison.Ordinal)}';";
     }
 
     internal const string MigrationsHistoryTable = "__ef_migrations_history";
