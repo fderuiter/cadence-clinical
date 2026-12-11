@@ -454,8 +454,8 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         }
     }
 
-    [Fact(DisplayName = "SignOffDelegation_TransientSaveFailure_CompensatesAndRetryAtSameVersionRejectsRevokedGrantWith409")]
-    public async Task SignOffDelegationTransientSaveFailureCompensatesAndRetryAtSameVersionRejectsRevokedGrantWith409()
+    [Fact(DisplayName = "SignOffDelegation_TransientSaveFailure_CompensatesAdvancesAttemptAndFreshContextRetryCompletesWithOneActiveGrant")]
+    public async Task SignOffDelegationTransientSaveFailureCompensatesAdvancesAttemptAndFreshContextRetryCompletesWithOneActiveGrant()
     {
         var ct = TestContext.Current.CancellationToken;
         var parentGrantId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -563,45 +563,83 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
             throw new InvalidOperationException($"Unexpected call {req.Method} {pathAndQuery}");
         });
 
-        var client = CreateTrustClient(handler);
-        var endorsement = await SeedUnsignedEndorsementAsync(ct);
+        string dbName = $"doa-signoff-retry-{Guid.NewGuid():N}";
+        DbContextOptions<CtmsDbContext> BuildOptions() =>
+            new DbContextOptionsBuilder<CtmsDbContext>().UseInMemoryDatabase(dbName).Options;
 
-        // Attempt 1: transient non-concurrency DB failure leaves the endorsement unsigned at VersionIndex == 1.
-        var transientFailureUow = new FailingUnitOfWork(new InvalidOperationException("Simulated transient DB timeout"));
-        var failingService = new DoaMutationService(_db, transientFailureUow, new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
-        Func<Task> firstAttempt = () => failingService.SignOffDelegationAsync(
-            new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt 1"),
-            BuildPiCaller("pi-user"),
-            ct);
-        await firstAttempt.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("Simulated transient DB timeout");
+        var client = CreateTrustClient(handler);
+        string endorsementId;
+        await using (var seedDb = new CtmsDbContext(BuildOptions()))
+        {
+            var seeded = new CtmsDoaTaskEndorsement
+            {
+                StudyId = StudyCode,
+                SiteId = SiteCode,
+                StaffUserId = "staff-crc-01",
+                TaskCodes = JsonSerializer.Serialize(new[] { "CRF_DATA_ENTRY" }),
+                StartDate = "2026-12-11",
+                IsActive = true,
+                SignedOff = false,
+                CreatedAt = _clock.UtcNow.UtcDateTime,
+                CreatedBy = "crc-1",
+                ReasonForChange = "Initial delegation assignment",
+                VersionIndex = 1,
+            };
+            seedDb.CtmsDoaTaskEndorsements.Add(seeded);
+            await seedDb.SaveChangesAsync(ct);
+            endorsementId = seeded.Id;
+        }
+
+        // Attempt 1: transient non-concurrency DB failure leaves the endorsement unsigned at VersionIndex == 1,
+        // revokes the first grant, and advances persisted SignOffAttempt from 0 to 1.
+        await using (var attempt1Db = new CtmsDbContext(BuildOptions()))
+        {
+            var transientFailureUow = new FailingUnitOfWork(new InvalidOperationException("Simulated transient DB timeout"));
+            var failingService = new DoaMutationService(attempt1Db, transientFailureUow, new CtmsSiteScopeService(attempt1Db), _clock, NullLogger<DoaMutationService>.Instance, client);
+            Func<Task> firstAttempt = () => failingService.SignOffDelegationAsync(
+                new DoaSignOffRequest(endorsementId, "PI sign-off attempt 1"),
+                BuildPiCaller("pi-user"),
+                ct);
+            await firstAttempt.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("Simulated transient DB timeout");
+        }
+
         revokedGrants.Should().ContainSingle().Which.Should().Be(firstGrantId);
 
-        // Reset tracked in-memory changes to match the rolled-back database state (still VersionIndex == 1, unsigned).
-        _db.ChangeTracker.Clear();
-        var reloadedBeforeRetry = await _db.CtmsDoaTaskEndorsements.SingleAsync(x => x.Id == endorsement.Id, ct);
-        reloadedBeforeRetry.SignedOff.Should().BeFalse();
-        reloadedBeforeRetry.VersionIndex.Should().Be(1);
+        // Attempt 2: retry from a fresh DbContext at the same VersionIndex == 1 without any unrelated edit.
+        // Persisted SignOffAttempt == 1 produces a new idempotency key and completes sign-off with one active grant.
+        await using (var attempt2Db = new CtmsDbContext(BuildOptions()))
+        {
+            var reloadedBeforeRetry = await attempt2Db.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(x => x.Id == endorsementId, ct);
+            reloadedBeforeRetry.SignedOff.Should().BeFalse();
+            reloadedBeforeRetry.VersionIndex.Should().Be(1);
+            reloadedBeforeRetry.SignOffAttempt.Should().Be(1, "confirmed compensation must advance persisted SignOffAttempt");
 
-        // Attempt 2: retry at the same baseline VersionIndex == 1 replays the stable key, detects the grant is revoked,
-        // and rejects with 409 Conflict rather than signing off pointing at a revoked grant.
-        var succeedingService = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
-        var retryResult = await succeedingService.SignOffDelegationAsync(
-            new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt 2"),
-            BuildPiCaller("pi-user"),
-            ct);
+            var succeedingService = new DoaMutationService(attempt2Db, new CtmsUnitOfWork(attempt2Db), new CtmsSiteScopeService(attempt2Db), _clock, NullLogger<DoaMutationService>.Instance, client);
+            var retryResult = await succeedingService.SignOffDelegationAsync(
+                new DoaSignOffRequest(endorsementId, "PI sign-off attempt 2", ExpectedVersionIndex: 1),
+                BuildPiCaller("pi-user"),
+                ct);
 
-        var problem = retryResult.Should().BeOfType<ProblemHttpResult>().Subject;
-        problem.StatusCode.Should().Be(StatusCodes.Status409Conflict);
-        problem.ProblemDetails.Detail.Should().Contain(firstGrantId.ToString("D"));
+            var ok = retryResult.Should().BeOfType<Ok<DelegationResponseDto>>().Subject;
+            ok.Value!.SignedOff.Should().BeTrue();
+            ok.Value.KernelGrantId.Should().Be(secondGrantId);
+            ok.Value.VersionIndex.Should().Be(2);
+        }
+
         delegateIdempotencyKeys.Should().HaveCount(2);
-        delegateIdempotencyKeys[1].Should().Be(delegateIdempotencyKeys[0]);
-        grantByKey.Should().ContainSingle("stable idempotency key must not issue a second grant");
+        delegateIdempotencyKeys[1].Should().NotBe(delegateIdempotencyKeys[0], "advancing SignOffAttempt after confirmed revoke must produce a fresh key");
+        grantByKey.Values.Where(id => !revokedGrants.Contains(id)).Should().ContainSingle()
+            .Which.Should().Be(secondGrantId, "exactly one active grant must remain after recovery");
 
-        var storedAfterRetry = await _db.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(x => x.Id == endorsement.Id, ct);
-        storedAfterRetry.SignedOff.Should().BeFalse("must not sign off pointing at a revoked Kernel grant");
-        storedAfterRetry.KernelGrantId.Should().BeNull();
-        (await _db.CtmsAuditLogs.CountAsync(ct)).Should().Be(0);
+        await using (var verifyDb = new CtmsDbContext(BuildOptions()))
+        {
+            var storedAfterRetry = await verifyDb.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(x => x.Id == endorsementId, ct);
+            storedAfterRetry.SignedOff.Should().BeTrue();
+            storedAfterRetry.KernelGrantId.Should().Be(secondGrantId);
+            storedAfterRetry.VersionIndex.Should().Be(2);
+            (await verifyDb.CtmsAuditLogs.CountAsync(a => a.Action == "DOA_PI_SIGN_OFF", ct)).Should().Be(1);
+        }
     }
 
     [Fact(DisplayName = "SignOffDelegation_KernelTimeoutAfterCommit_RetryReplaysActiveGrantWithoutDuplication")]

@@ -15,6 +15,10 @@ using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Kernel;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
+using Cadence.Database;
+using Cadence.Database.Concurrency;
+using Cadence.Database.Tenancy;
+using Cadence.IntegrationTests.Database;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;
 using Cadence.Kernel.Application.Authorization;
@@ -49,6 +53,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+
+using Npgsql;
 
 using Xunit;
 
@@ -385,6 +391,399 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
         var untouched = await ctmsDb.CtmsDoaTaskEndorsements.FindAsync([unauthEndorsement.Id], ct);
         untouched!.SignedOff.Should().BeFalse("denied sign-off must not persist endorsement");
         untouched.KernelGrantId.Should().BeNull();
+    }
+
+    [Fact(DisplayName = "CoreFeat728_PostgresConcurrentSameVersionSignOff_LoserDoesNotRevokeWinnersActiveGrant")]
+    [KernelRule("K-AUTH-3")]
+    public async Task PostgresConcurrentSameVersionSignOffLoserDoesNotRevokeWinnersActiveGrant()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, _, studySite, studyCode, siteCode) = await SeedStudyAndSiteAsync(ct);
+
+        var evaluator = new AuthorityEvaluator(fixture.AuthorityStore, new KernelAuthorityOptions(new HashSet<string>([Platform.Id])));
+        var kernelAuth = new KernelAuthorization(
+            evaluator,
+            fixture.CurrentActor,
+            KernelCommandCatalog.Kernel,
+            fixture.Clock,
+            NullLogger<KernelAuthorization>.Instance,
+            fixture.AuthorityStore);
+        fixture.Authorizer.Inner = kernelAuth;
+
+        _ = await AsAsync(Platform, new DefineRole(tenant, RoleId.New(), "SITE_CRC", "Site Coordinator", ["collection.record"], Key(), "Seed CRC role"), ct);
+        var piRole = await AsAsync(Platform, new DefineRole(tenant, RoleId.New(), "SITE_PI", "Principal Investigator", ["collection.record", "grant.delegate"], Key(), "Seed PI role"), ct);
+        Tick();
+        await AsAsync(
+            Platform,
+            new IssueGrant(tenant, GrantId.New(), Pi, null, piRole.RoleId, AuthorityScope.StudySite(studySite), fixture.Clock.UtcNow.AddDays(-1), null, true, Key(), "Appoint PI"),
+            ct);
+        Tick();
+
+        await using var kernelApp = await BuildKernelTrustHostAsync(tenant, kernelAuth, ct);
+        using var kernelHttpClient = kernelApp.GetTestClient();
+        var innerTrustClient = new HttpCtmsKernelTrustClient(
+            kernelHttpClient,
+            new FixedOptionsMonitor<GatewayAuthenticationOptions>(new GatewayAuthenticationOptions
+            {
+                GatewaySecret = TestSecurityContext.GatewaySecret,
+            }),
+            fixture.Clock);
+
+        await using var ctmsPg = await CreateMigratedCtmsPostgresAsync(tenant, ct);
+        var seeded = await SeedPostgresEndorsementAsync(ctmsPg, studyCode, siteCode, ct);
+
+        // Interleave two PostgreSQL contexts: both read VersionIndex==1 / SignOffAttempt==0, send the same key,
+        // and receive the same Kernel grant before either persists locally.
+        var bothReceivedGrant = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowLoserSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int grantsIssued = 0;
+
+        async Task<IResult> RunWinnerAsync()
+        {
+            using var binding = ctmsPg.TenantAccessor.Bind(tenant.Value);
+            await using var winnerDb = ctmsPg.CreateContext();
+            var coordinatingTrust = new BarrierKernelTrustClient(
+                innerTrustClient,
+                onGrantIssued: async _ =>
+                {
+                    if (Interlocked.Increment(ref grantsIssued) == 2)
+                    {
+                        bothReceivedGrant.TrySetResult();
+                    }
+
+                    await bothReceivedGrant.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+                });
+            var service = new DoaMutationService(
+                winnerDb,
+                new CtmsUnitOfWork(winnerDb),
+                new CtmsSiteScopeService(winnerDb),
+                fixture.Clock,
+                NullLogger<DoaMutationService>.Instance,
+                coordinatingTrust);
+            var res = await service.SignOffDelegationAsync(
+                new DoaSignOffRequest(seeded.Id, "Concurrent PI sign-off", ExpectedVersionIndex: seeded.VersionIndex),
+                BuildCtmsCaller(Pi.Id, tenant.ToString(), studyCode, siteCode),
+                ct);
+            allowLoserSave.TrySetResult();
+            return res;
+        }
+
+        async Task RunLoserAsync()
+        {
+            using var binding = ctmsPg.TenantAccessor.Bind(tenant.Value);
+            await using var loserDb = ctmsPg.CreateContext();
+            var coordinatingTrust = new BarrierKernelTrustClient(
+                innerTrustClient,
+                onGrantIssued: async _ =>
+                {
+                    if (Interlocked.Increment(ref grantsIssued) == 2)
+                    {
+                        bothReceivedGrant.TrySetResult();
+                    }
+
+                    await bothReceivedGrant.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+                    await allowLoserSave.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+                });
+            var service = new DoaMutationService(
+                loserDb,
+                new CtmsUnitOfWork(loserDb),
+                new CtmsSiteScopeService(loserDb),
+                fixture.Clock,
+                NullLogger<DoaMutationService>.Instance,
+                coordinatingTrust);
+            await service.SignOffDelegationAsync(
+                new DoaSignOffRequest(seeded.Id, "Concurrent PI sign-off", ExpectedVersionIndex: seeded.VersionIndex),
+                BuildCtmsCaller(Pi.Id, tenant.ToString(), studyCode, siteCode),
+                ct);
+        }
+
+        var winnerTask = Task.Run(RunWinnerAsync, ct);
+        var loserTask = Task.Run(RunLoserAsync, ct);
+
+        var winnerResult = await winnerTask;
+        var ok = winnerResult.Should().BeOfType<Ok<DelegationResponseDto>>().Subject;
+        ok.Value!.SignedOff.Should().BeTrue();
+        ok.Value.VersionIndex.Should().Be(seeded.VersionIndex + 1);
+        var winningGrantId = ok.Value.KernelGrantId.Should().NotBeNull().And.Subject!.Value;
+
+        Func<Task> awaitLoser = () => loserTask;
+        await awaitLoser.Should().ThrowAsync<DbUpdateConcurrencyException>(
+            "the losing same-version sign-off must fail optimistic concurrency on PostgreSQL");
+
+        // Verify in live PostgreSQL Kernel that the winner's grant was NOT revoked by the losing request.
+        fixture.CurrentActor.Actor = Pi;
+        using (var grantsRes = await kernelHttpClient.GetAsync($"/api/v1/kernel/grants?study_code={studyCode}&site_code={siteCode}&include_inactive=true", ct))
+        {
+            grantsRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            var rows = await grantsRes.Content.ReadFromJsonAsync<List<JsonElement>>(ct);
+            var winningGrantRow = rows.Should().ContainSingle(r => r.GetProperty("grant_id").GetGuid() == winningGrantId).Subject;
+            winningGrantRow.GetProperty("revoked").GetBoolean().Should().BeFalse("losing concurrent sign-off must never revoke the winning request's grant");
+            winningGrantRow.GetProperty("in_effect").GetBoolean().Should().BeTrue("winning request's grant must remain active in Kernel");
+        }
+
+        using (var verifyBinding = ctmsPg.TenantAccessor.Bind(tenant.Value))
+        await using (var verifyDb = ctmsPg.CreateContext())
+        {
+            var persisted = await verifyDb.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(d => d.Id == seeded.Id, ct);
+            persisted.SignedOff.Should().BeTrue();
+            persisted.KernelGrantId.Should().Be(winningGrantId);
+            persisted.VersionIndex.Should().Be(seeded.VersionIndex + 1);
+        }
+    }
+
+    [Fact(DisplayName = "CoreFeat728_PostgresUncertainCommitAfterSuccess_ReconcilesAndKeepsGrantActive")]
+    [KernelRule("K-AUTH-3")]
+    public async Task PostgresUncertainCommitAfterSuccessReconcilesAndKeepsGrantActive()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, _, studySite, studyCode, siteCode) = await SeedStudyAndSiteAsync(ct);
+
+        var evaluator = new AuthorityEvaluator(fixture.AuthorityStore, new KernelAuthorityOptions(new HashSet<string>([Platform.Id])));
+        var kernelAuth = new KernelAuthorization(
+            evaluator,
+            fixture.CurrentActor,
+            KernelCommandCatalog.Kernel,
+            fixture.Clock,
+            NullLogger<KernelAuthorization>.Instance,
+            fixture.AuthorityStore);
+        fixture.Authorizer.Inner = kernelAuth;
+
+        _ = await AsAsync(Platform, new DefineRole(tenant, RoleId.New(), "SITE_CRC", "Site Coordinator", ["collection.record"], Key(), "Seed CRC role"), ct);
+        var piRole = await AsAsync(Platform, new DefineRole(tenant, RoleId.New(), "SITE_PI", "Principal Investigator", ["collection.record", "grant.delegate"], Key(), "Seed PI role"), ct);
+        Tick();
+        await AsAsync(
+            Platform,
+            new IssueGrant(tenant, GrantId.New(), Pi, null, piRole.RoleId, AuthorityScope.StudySite(studySite), fixture.Clock.UtcNow.AddDays(-1), null, true, Key(), "Appoint PI"),
+            ct);
+        Tick();
+
+        await using var kernelApp = await BuildKernelTrustHostAsync(tenant, kernelAuth, ct);
+        using var kernelHttpClient = kernelApp.GetTestClient();
+        var trustClient = new HttpCtmsKernelTrustClient(
+            kernelHttpClient,
+            new FixedOptionsMonitor<GatewayAuthenticationOptions>(new GatewayAuthenticationOptions
+            {
+                GatewaySecret = TestSecurityContext.GatewaySecret,
+            }),
+            fixture.Clock);
+
+        await using var ctmsPg = await CreateMigratedCtmsPostgresAsync(tenant, ct);
+        var seeded = await SeedPostgresEndorsementAsync(ctmsPg, studyCode, siteCode, ct);
+
+        using (var binding = ctmsPg.TenantAccessor.Bind(tenant.Value))
+        await using (var db = ctmsPg.CreateContext())
+        {
+            var uncertainUow = new CommitThenThrowUnitOfWork(
+                new CtmsUnitOfWork(db),
+                new InvalidOperationException("Simulated connection reset after PostgreSQL commit"));
+            var service = new DoaMutationService(
+                db,
+                uncertainUow,
+                new CtmsSiteScopeService(db),
+                fixture.Clock,
+                NullLogger<DoaMutationService>.Instance,
+                trustClient);
+
+            Func<Task> act = () => service.SignOffDelegationAsync(
+                new DoaSignOffRequest(seeded.Id, "PI sign-off with post-commit error", ExpectedVersionIndex: seeded.VersionIndex),
+                BuildCtmsCaller(Pi.Id, tenant.ToString(), studyCode, siteCode),
+                ct);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("Simulated connection reset after PostgreSQL commit");
+        }
+
+        Guid committedGrantId;
+        using (var verifyBinding = ctmsPg.TenantAccessor.Bind(tenant.Value))
+        await using (var verifyDb = ctmsPg.CreateContext())
+        {
+            var persisted = await verifyDb.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(d => d.Id == seeded.Id, ct);
+            persisted.SignedOff.Should().BeTrue("commit succeeded before the caller observed the error");
+            persisted.VersionIndex.Should().Be(seeded.VersionIndex + 1);
+            committedGrantId = persisted.KernelGrantId.Should().NotBeNull().And.Subject!.Value;
+        }
+
+        fixture.CurrentActor.Actor = Pi;
+        using (var grantsRes = await kernelHttpClient.GetAsync($"/api/v1/kernel/grants?study_code={studyCode}&site_code={siteCode}&include_inactive=true", ct))
+        {
+            grantsRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            var rows = await grantsRes.Content.ReadFromJsonAsync<List<JsonElement>>(ct);
+            var grantRow = rows.Should().ContainSingle(r => r.GetProperty("grant_id").GetGuid() == committedGrantId).Subject;
+            grantRow.GetProperty("revoked").GetBoolean().Should().BeFalse("reconciliation must detect the committed sign-off and skip revoking the active grant");
+            grantRow.GetProperty("in_effect").GetBoolean().Should().BeTrue();
+        }
+    }
+
+    private async Task<MigratedCtmsPostgresContext> CreateMigratedCtmsPostgresAsync(TenantId tenant, CancellationToken ct)
+    {
+        var throwaway = new ThrowawayPostgresDatabase();
+        await throwaway.InitializeAsync();
+        throwaway.SkipIfUnavailable();
+
+        string adminConn = throwaway.AdminDatabaseConnectionString!;
+        await using (var schemaConn = new NpgsqlConnection(adminConn))
+        {
+            await schemaConn.OpenAsync(ct);
+            await using var schemaCmd = new NpgsqlCommand($"CREATE SCHEMA IF NOT EXISTS \"{CtmsDbContextFactory.Schema}\";", schemaConn);
+            await schemaCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        string schemaScopedConn = new NpgsqlConnectionStringBuilder(adminConn)
+        {
+            SearchPath = CtmsDbContextFactory.Schema,
+        }.ConnectionString;
+
+        var migrateOptions = new DbContextOptionsBuilder<CtmsDbContext>()
+            .UseNpgsql(schemaScopedConn, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", CtmsDbContextFactory.Schema))
+            .Options;
+        await using (var migrateDb = new CtmsDbContext(migrateOptions))
+        {
+            await migrateDb.Database.MigrateAsync(ct);
+        }
+
+        var accessor = new CurrentTenantAccessor(new DeterministicTenantCodeResolver(), httpContextAccessor: null);
+        var auditInterceptor = new GxPAuditInterceptor(() => Pi.Id, fixture.Clock);
+        return new MigratedCtmsPostgresContext(throwaway, schemaScopedConn, accessor, auditInterceptor, tenant);
+    }
+
+    private async Task<CtmsDoaTaskEndorsement> SeedPostgresEndorsementAsync(
+        MigratedCtmsPostgresContext ctmsPg,
+        string studyCode,
+        string siteCode,
+        CancellationToken ct)
+    {
+        using var binding = ctmsPg.TenantAccessor.Bind(ctmsPg.Tenant.Value);
+        await using var seedDb = ctmsPg.CreateContext();
+        var endorsement = new CtmsDoaTaskEndorsement
+        {
+            TenantId = ctmsPg.Tenant,
+            StudyId = studyCode,
+            SiteId = siteCode,
+            StaffUserId = Crc.Id,
+            TaskCodes = JsonSerializer.Serialize(new[] { "CRF_DATA_ENTRY" }),
+            StartDate = fixture.Clock.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            IsActive = true,
+            SignedOff = false,
+            CreatedAt = fixture.Clock.UtcNow.UtcDateTime,
+            CreatedBy = Crc.Id,
+            ReasonForChange = "Assign CRC data entry",
+        };
+        seedDb.CtmsDoaTaskEndorsements.Add(endorsement);
+        await seedDb.SaveChangesAsync(ct);
+        return await seedDb.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(d => d.Id == endorsement.Id, ct);
+    }
+
+    private sealed class MigratedCtmsPostgresContext(
+        ThrowawayPostgresDatabase throwaway,
+        string schemaScopedConnectionString,
+        CurrentTenantAccessor tenantAccessor,
+        GxPAuditInterceptor auditInterceptor,
+        TenantId tenant) : IAsyncDisposable
+    {
+        public CurrentTenantAccessor TenantAccessor { get; } = tenantAccessor;
+        public TenantId Tenant { get; } = tenant;
+
+        public CtmsDbContext CreateContext()
+        {
+            var builder = new DbContextOptionsBuilder<CtmsDbContext>();
+            builder
+                .UseNpgsql(schemaScopedConnectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", CtmsDbContextFactory.Schema))
+                .UseCadenceStandaloneTenancy(TenantAccessor, isRelational: true)
+                .AddInterceptors(
+                    StandaloneTenantConnectionInterceptor.Instance,
+                    auditInterceptor,
+                    StandaloneTenantSaveChangesInterceptor.Instance,
+                    StandaloneConcurrencyTokenInterceptor.Instance);
+            return new CtmsDbContext(builder.Options);
+        }
+
+        public ValueTask DisposeAsync() => throwaway.DisposeAsync();
+    }
+
+    private sealed class BarrierKernelTrustClient(
+        ICtmsKernelTrustClient inner,
+        Func<CtmsKernelGrantRecord, Task> onGrantIssued) : ICtmsKernelTrustClient
+    {
+        public async Task<CtmsKernelGrantRecord> IssueOrDelegateSiteGrantAsync(
+            TenantId tenantId,
+            string? tenantCode,
+            string studyCode,
+            string siteCode,
+            string staffUserId,
+            IReadOnlyList<string> taskCodes,
+            DateTimeOffset validFrom,
+            string actorSubject,
+            IReadOnlyList<string> actorRoles,
+            string reasonForChange,
+            string idempotencyKey,
+            CancellationToken ct)
+        {
+            var grant = await inner.IssueOrDelegateSiteGrantAsync(
+                tenantId,
+                tenantCode,
+                studyCode,
+                siteCode,
+                staffUserId,
+                taskCodes,
+                validFrom,
+                actorSubject,
+                actorRoles,
+                reasonForChange,
+                idempotencyKey,
+                ct);
+            await onGrantIssued(grant);
+            return grant;
+        }
+
+        public Task<CtmsKernelGrantRecord?> RevokeSiteGrantAsync(
+            TenantId tenantId,
+            string? tenantCode,
+            Guid grantId,
+            string studyCode,
+            string siteCode,
+            DateTimeOffset effectiveAt,
+            string actorSubject,
+            IReadOnlyList<string> actorRoles,
+            string reasonForChange,
+            string idempotencyKey,
+            CancellationToken ct) =>
+            inner.RevokeSiteGrantAsync(
+                tenantId,
+                tenantCode,
+                grantId,
+                studyCode,
+                siteCode,
+                effectiveAt,
+                actorSubject,
+                actorRoles,
+                reasonForChange,
+                idempotencyKey,
+                ct);
+
+        public Task<IReadOnlyList<CtmsKernelGrantRecord>> ListSiteGrantsAsync(
+            TenantId tenantId,
+            string? tenantCode,
+            string studyCode,
+            string siteCode,
+            DateTimeOffset? asOfValid,
+            DateTimeOffset? asOfRecorded,
+            bool includeInactive,
+            CancellationToken ct) =>
+            inner.ListSiteGrantsAsync(tenantId, tenantCode, studyCode, siteCode, asOfValid, asOfRecorded, includeInactive, ct);
+    }
+
+    private sealed class CommitThenThrowUnitOfWork(ICtmsUnitOfWork inner, Exception postCommitError) : ICtmsUnitOfWork
+    {
+        public async Task<int> PersistAuditedChangesAsync(CancellationToken cancellationToken = default)
+        {
+            _ = await inner.PersistAuditedChangesAsync(cancellationToken);
+            throw postCommitError;
+        }
+
+        public Task CommitExternalContextAsync(object? externalContext, CancellationToken cancellationToken = default) =>
+            inner.CommitExternalContextAsync(externalContext, cancellationToken);
     }
 
     private async Task<WebApplication> BuildKernelTrustHostAsync(

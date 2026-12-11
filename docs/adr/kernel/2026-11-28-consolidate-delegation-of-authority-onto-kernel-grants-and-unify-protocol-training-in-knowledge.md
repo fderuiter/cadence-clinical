@@ -71,3 +71,10 @@ Site-staff Delegation of Authority (DoA) and protocol training qualification wer
 
 - **Affected Repositories / Services:** `packages/kernel`, `packages/security`, `packages/telemetry`, `apps/ctms`, `apps/knowledge`, `apps/execution_forms`, `apps/web`, `docs/openapi/`, `docs/api/`, `docs/schema/`, and `docs/adr/kernel/`.
 - **Verification Plan:** Verified via `KernelTrustAndTrainingConsolidationTests`, `DoaEndpointsTests`, `DelegationSignOffAuthorityTests`, `TrainingEndpointsTests`, `ExecutionFormModuleTests`, `CtmsStudySiteScopePostgresTests`, `StandaloneTenantIsolationPostgresTests`, `apps/web` Vitest suites, Playwright accessibility E2E suites, and `pnpm cadence check`.
+
+## 7. Addendum (2026-12-11): Sign-Off Coordination & Persistent Attempt Identifier
+
+- **Schema Change (`20261211225352_AddDoaSignOffAttempt`):** Added a non-nullable `SignOffAttempt` (`bigint`, default `0`) column to `ctms.ctms_doa_task_endorsements`.
+- **Idempotency & Reconciliation:** `DoaMutationService.SignOffDelegationAsync` includes `SignOffAttempt` in the Kernel sign-off idempotency key (`ctms-doa-signoff:{endorsementId}:{nextVersion}:{attempt}`), coordinates local persistence and failure compensation under a per-endorsement PostgreSQL session advisory lock (`pg_advisory_lock`), reconciles the committed endorsement row before issuing any compensating revoke (so a losing concurrent request or a post-commit error never revokes an active committed grant), and atomically advances `SignOffAttempt` only after a confirmed compensating revoke so fresh-context retries succeed with a single active grant without requiring an unrelated endorsement edit.
+- **Verification:** Covered by `CtmsKernelTrustClientAndDoaSignOffTests` (unit/fresh-context retry and post-commit timeout replay) and `KernelTrustContractAndDoaSignOffPostgresTests` (concurrent same-version PostgreSQL sign-off race and uncertain post-commit failure reconciliation).
+

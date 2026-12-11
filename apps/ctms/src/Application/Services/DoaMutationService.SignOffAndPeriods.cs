@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Kernel;
-using Cadence.Database;
 using Cadence.Database.Concurrency;
 using Cadence.Database.Temporal;
 using Cadence.Database.Tenancy;
@@ -21,7 +20,6 @@ using Cadence.Security.Rbac;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Cadence.Apps.Ctms.Application.Services;
 
@@ -72,6 +70,7 @@ public sealed partial class DoaMutationService
         var (tenantId, tenantCode, actorRoles) = await ResolveCallerContextAsync(httpContext, role, ct);
         var now = clock.UtcNow;
         long baselineVersion = db.Entry(endorsement).Property(x => x.VersionIndex).OriginalValue;
+        long baselineAttempt = db.Entry(endorsement).Property(x => x.SignOffAttempt).OriginalValue;
 
         var taskCodes = ParseTaskCodes(endorsement.TaskCodes);
         DateTimeOffset validFrom = ParseDelegationStartDate(endorsement.StartDate, now);
@@ -89,7 +88,7 @@ public sealed partial class DoaMutationService
                 user,
                 actorRoles,
                 reason,
-                $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}",
+                $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}:{baselineAttempt}",
                 ct);
         }
         catch (CtmsKernelTrustException ex)
@@ -110,8 +109,22 @@ public sealed partial class DoaMutationService
                 statusCode: StatusCodes.Status409Conflict);
         }
 
+        await using var signOffLock = await AcquireEndorsementSignOffLockAsync(tenantId, endorsement.Id, ct);
         try
         {
+            var latestState = await db.CtmsDoaTaskEndorsements.AsNoTracking()
+                .Where(d => d.Id == endorsement.Id)
+                .Select(d => new { d.SignedOff, d.VersionIndex, d.SignOffAttempt })
+                .SingleOrDefaultAsync(ct);
+            if (latestState is null
+                || latestState.SignedOff
+                || latestState.VersionIndex != baselineVersion
+                || latestState.SignOffAttempt != baselineAttempt)
+            {
+                throw new DbUpdateConcurrencyException(
+                    $"Delegation '{endorsement.Id}' changed concurrently during sign-off (expected version {baselineVersion}, attempt {baselineAttempt}).");
+            }
+
             endorsement.KernelGrantId = kernelGrant.GrantId;
             endorsement.SignedOff = true;
             endorsement.SignedOffAt = now;
@@ -140,13 +153,14 @@ public sealed partial class DoaMutationService
         }
         catch
         {
-            await TryCompensateKernelGrantAsync(
+            await ReconcileAndCompensateSignOffFailureAsync(
                 tenantId,
                 tenantCode,
                 kernelGrant.GrantId,
                 endorsement.StudyId.Raw,
                 endorsement.SiteId.Raw,
                 endorsement.Id,
+                baselineAttempt,
                 validFrom,
                 now,
                 user,
@@ -157,114 +171,6 @@ public sealed partial class DoaMutationService
 
         return TypedResults.Ok(ToResponseDto(endorsement));
     }
-
-    private async Task TryCompensateKernelGrantAsync(
-        TenantId tenantId,
-        string? tenantCode,
-        Guid kernelGrantId,
-        string studyId,
-        string siteId,
-        string endorsementId,
-        DateTimeOffset effectiveAt,
-        DateTimeOffset recordedAt,
-        string actorSubject,
-        string actorRole,
-        IReadOnlyList<string> actorRoles)
-    {
-        if (kernelGrantId == Guid.Empty)
-        {
-            return;
-        }
-
-        try
-        {
-            await _kernelTrust.RevokeSiteGrantAsync(
-                tenantId,
-                tenantCode,
-                kernelGrantId,
-                studyId,
-                siteId,
-                effectiveAt,
-                actorSubject,
-                actorRoles,
-                $"Compensating revoke after CTMS DoA sign-off persistence failure for endorsement {endorsementId}.",
-                $"ctms-doa-signoff-compensate:{endorsementId}:{kernelGrantId:D}",
-                CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            // Best-effort compensation: log and audit the orphaned grant for inspection and manual remediation
-            // while preserving the primary persistence error.
-            LogCompensatingRevokeFailed(_logger, ex, kernelGrantId, endorsementId, studyId, siteId);
-            await TryAuditCompensatingRevokeFailureAsync(
-                kernelGrantId,
-                studyId,
-                siteId,
-                endorsementId,
-                recordedAt,
-                actorSubject,
-                actorRole,
-                ex);
-        }
-    }
-
-    private async Task TryAuditCompensatingRevokeFailureAsync(
-        Guid kernelGrantId,
-        string studyId,
-        string siteId,
-        string endorsementId,
-        DateTimeOffset recordedAt,
-        string actorSubject,
-        string actorRole,
-        Exception compensationError)
-    {
-        try
-        {
-            // Discard uncommitted failed sign-off mutations so only the compensation-failure audit row is persisted.
-            db.ChangeTracker.Clear();
-            db.CtmsAuditLogs.Add(new CtmsAuditLog
-            {
-                Timestamp = recordedAt,
-                UserId = actorSubject,
-                UserRole = actorRole,
-                Action = "DOA_SIGN_OFF_COMPENSATION_FAILED",
-                Details = $"Compensating Kernel grant revocation failed after CTMS DoA sign-off persistence failure for endorsement {endorsementId} (orphaned kernel grant {kernelGrantId:D}) at site {siteId} in study {studyId}. Manual revocation is required. Error: {compensationError.GetType().Name}: {compensationError.Message}",
-                StudyId = studyId,
-                SiteId = siteId,
-                ReasonForChange = $"Compensating revoke failed for endorsement {endorsementId} (grant {kernelGrantId:D}); manual revocation required.",
-                CreatedAt = recordedAt.UtcDateTime,
-                CreatedBy = actorSubject,
-                VersionIndex = 1,
-            });
-            await db.PersistAuditedChangesAsync(_ => Task.FromResult(0), CancellationToken.None);
-        }
-        catch (Exception auditEx)
-        {
-            LogCompensatingRevokeAuditFailed(_logger, auditEx, kernelGrantId, endorsementId, studyId, siteId);
-        }
-    }
-
-    [LoggerMessage(
-        Level = LogLevel.Error,
-        Message = "Compensating Kernel grant revocation failed after CTMS DoA sign-off persistence failure. Orphaned KernelGrantId={KernelGrantId} EndorsementId={EndorsementId} StudyId={StudyId} SiteId={SiteId}. Manual revocation is required.")]
-    private static partial void LogCompensatingRevokeFailed(
-        ILogger logger,
-        Exception ex,
-        Guid kernelGrantId,
-        string endorsementId,
-        string studyId,
-        string siteId);
-
-    [LoggerMessage(
-        Level = LogLevel.Error,
-        Message = "Failed to persist DOA_SIGN_OFF_COMPENSATION_FAILED audit row for orphaned KernelGrantId={KernelGrantId} EndorsementId={EndorsementId} StudyId={StudyId} SiteId={SiteId}.")]
-    private static partial void LogCompensatingRevokeAuditFailed(
-        ILogger logger,
-        Exception ex,
-        Guid kernelGrantId,
-        string endorsementId,
-        string studyId,
-        string siteId);
 
     public static List<string> ParseTaskCodes(string taskCodesJson)
     {
