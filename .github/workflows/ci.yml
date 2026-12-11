@@ -29,49 +29,17 @@ permissions:
   contents: read
 
 jobs:
-  actionlint:
-    name: Workflow Action Pinning & Actionlint Gate
-    needs: [native-aot-build]
+  static-and-lint:
+    name: Static and Lint Verification
+    needs: [classify, native-aot-build]
     if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-
-      - name: Download Cadence CLI Artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ./bin
-
-      - name: Provision CLI linters
-        run: node scripts/run-cli.js doctor --auto-fix --linters-only
-
-      - name: Run actionlint
-        run: node scripts/run-cli.js check actionlint
-
-  lint-and-static:
-    name: Lint and Static Verification
-    needs: [native-aot-build]
-    if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.ref == 'refs/heads/main' ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled() &&
+      needs.native-aot-build.result == 'success' && (
+        github.event_name != 'workflow_dispatch' ||
+        github.ref == 'refs/heads/main' ||
+        startsWith(github.ref, 'refs/heads/release/') ||
+        startsWith(github.ref, 'refs/tags/v')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -83,43 +51,65 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
         with:
-          node-version: "22"
-          cache: "pnpm"
+          cache: "false"
 
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Fetch Cadence CLI and provision linters
+        uses: ./.github/actions/fetch-cadence-cli
+        with:
+          provision-linters: "true"
+
+      - name: Run actionlint
+        run: node scripts/run-cli.js check actionlint
 
       - name: Build frontend workspace
         run: pnpm build
-
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-
-      - name: Download Cadence CLI Artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ./bin
-
-      - name: Provision CLI linters
-        run: node scripts/run-cli.js doctor --auto-fix --linters-only
 
       - name: Run frontend style and lint
         run: |
           pnpm exec prettier --check --ignore-path .prettierignore "**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,json,css,md,yaml,yml}"
           node scripts/run-cli.js check eslint
           pnpm -r typecheck
+
+      - name: Run frontend constitution policy and dependency gates
+        if: >-
+          github.event_name == 'push' ||
+          github.event_name == 'workflow_dispatch' ||
+          needs.classify.outputs.frontend == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            export CADENCE_FRONTEND_BASE="$BASE_SHA"
+          fi
+          pnpm frontend:policy
+          pnpm frontend:dependencies
+
+      - name: Run frontend constitution RuleTester and component tests
+        if: >-
+          github.event_name == 'push' ||
+          github.event_name == 'workflow_dispatch' ||
+          needs.classify.outputs.frontend == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        run: |
+          pnpm frontend:test-rules
+          pnpm --filter ui exec vitest run tests/clinical-primitives.test.ts tests/clinical-workflows.test.ts
+          pnpm --filter web exec vitest run src/modules/_reference/pages/VisitNotesReferencePage.test.ts
+
+      - name: Build and enforce initial JavaScript budget
+        if: >-
+          github.event_name == 'push' ||
+          github.event_name == 'workflow_dispatch' ||
+          needs.classify.outputs.frontend == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        run: pnpm frontend:bundle
 
       - name: Run Hadolint on Dockerfiles
         run: node scripts/run-cli.js check hadolint
@@ -169,17 +159,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
+        uses: ./.github/actions/setup-dotnet
 
       - name: Build .NET solution
         run: dotnet build Cadence.sln
@@ -270,17 +250,7 @@ jobs:
 
       - name: Setup .NET SDK
         if: steps.cadence-cli-cache.outputs.cache-hit != 'true'
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
+        uses: ./.github/actions/setup-dotnet
 
       # Warnings are errors, so any trim or AOT warning (IL2xxx/IL3xxx) fails this step (#4794, ADR-2496).
       - name: Publish the CLI as Native AOT
@@ -324,39 +294,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
+        uses: ./.github/actions/setup-dotnet
 
-      - name: Download Cadence CLI Artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ./bin
+      - name: Fetch Cadence CLI
+        uses: ./.github/actions/fetch-cadence-cli
 
       - name: Build UI package
         run: pnpm --filter ui build
@@ -402,34 +347,15 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
+        uses: ./.github/actions/setup-dotnet
 
-      - name: Download Cadence CLI Artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ./bin
+      - name: Fetch Cadence CLI
+        uses: ./.github/actions/fetch-cadence-cli
 
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: "22"
+          install-dependencies: "false"
 
       - name: Run dependency audit
         id: run_audit
@@ -593,20 +519,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
       - name: Build UI package
         run: pnpm --filter ui build
@@ -682,17 +596,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
+        uses: ./.github/actions/setup-dotnet
 
       - name: Restore NuGet Packages
         run: dotnet restore Cadence.sln
@@ -767,20 +671,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
       - name: Cache Playwright Browsers
         id: playwright-cache
@@ -904,20 +796,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
       - name: Cache Playwright Browsers
         id: playwright-cache
@@ -957,17 +837,7 @@ jobs:
         run: pnpm --filter ui build
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
+        uses: ./.github/actions/setup-dotnet
 
       - name: Run Web Application E2E Workflow Tests
         id: run_web_workflows
@@ -1057,30 +927,15 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        uses: ./.github/actions/setup-dotnet
         with:
-          global-json-file: global.json
+          cache: "false"
 
-      - name: Download Cadence CLI Artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ./bin
+      - name: Fetch Cadence CLI
+        uses: ./.github/actions/fetch-cadence-cli
 
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
       - name: Download .NET Test Evidence
         if: needs.dotnet-tests.result == 'success'
@@ -1177,30 +1032,12 @@ jobs:
           fi
           node scripts/run-cli.js check gxp-snapshot "${SCOPE_ARGS[@]}"
 
-  frontend-constitution:
-    needs: [classify]
-    if: >-
-      always() && !cancelled() && (
-        github.event_name == 'push' ||
-        (github.event_name == 'workflow_dispatch' && (
-          github.ref == 'refs/heads/main' ||
-          startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
-        )) ||
-        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
-          needs.classify.outputs.frontend == 'true' ||
-          needs.classify.outputs.workflows == 'true'
-        ))
-      )
-    uses: ./.github/workflows/web-ci.yml
-
   ci-gate:
     name: CI Gate
     needs:
       [
         classify,
-        actionlint,
-        lint-and-static,
+        static-and-lint,
         dotnet-quality,
         native-aot-build,
         docs-build,
@@ -1211,10 +1048,9 @@ jobs:
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
-        frontend-constitution,
       ]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -1230,8 +1066,7 @@ jobs:
           CLASSIFY_WORKFLOWS: ${{ needs.classify.outputs.workflows }}
           CLASSIFY_CONTAINER_SCAN: ${{ needs.classify.outputs.container_scan }}
           PR_DEPENDENCY_FORCE: ${{ github.event_name == 'pull_request' && (github.actor == 'dependabot[bot]' || contains(github.event.pull_request.labels.*.name, 'dependencies')) }}
-          ACTIONLINT_RESULT: ${{ needs.actionlint.result }}
-          LINT_AND_STATIC_RESULT: ${{ needs.lint-and-static.result }}
+          STATIC_AND_LINT_RESULT: ${{ needs.static-and-lint.result }}
           DOTNET_QUALITY_RESULT: ${{ needs.dotnet-quality.result }}
           NATIVE_AOT_BUILD_RESULT: ${{ needs.native-aot-build.result }}
           DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
@@ -1242,10 +1077,10 @@ jobs:
           E2E_STATIC_A11Y_RESULT: ${{ needs.e2e-static-a11y.result }}
           E2E_LIVE_STACK_RESULT: ${{ needs.e2e-live-stack.result }}
           COMPLIANCE_RESULT: ${{ needs.compliance.result }}
-          FRONTEND_CONSTITUTION_RESULT: ${{ needs.frontend-constitution.result }}
         run: |
           set -euo pipefail
           FAILED=0
+          SUMMARY_ROWS=()
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo "Manual dispatch requested for target='${DISPATCH_TARGET:-all}' on ref='${REF_NAME}'"
@@ -1263,6 +1098,9 @@ jobs:
             if [ "${CLASSIFY_RESULT:-}" != "success" ]; then
               echo "::error::Change classification job 'classify' did not succeed on $EVENT_NAME (result: ${CLASSIFY_RESULT:-<empty>})."
               FAILED=1
+              SUMMARY_ROWS+=("| \`classify\` | required | \`${CLASSIFY_RESULT:-<empty>}\` | FAIL |")
+            else
+              SUMMARY_ROWS+=("| \`classify\` | required | \`${CLASSIFY_RESULT}\` | PASS |")
             fi
           fi
 
@@ -1273,6 +1111,9 @@ jobs:
             if [ "$result" != "success" ]; then
               echo "::error::Required validation job '$job' did not succeed (result: $result)."
               FAILED=1
+              SUMMARY_ROWS+=("| \`$job\` | required | \`${result:-<empty>}\` | FAIL |")
+            else
+              SUMMARY_ROWS+=("| \`$job\` | required | \`$result\` | PASS |")
             fi
           }
 
@@ -1280,20 +1121,33 @@ jobs:
             local job="$1"
             local result="$2"
             local expected_run="$3"
+            local job_failed=0
             echo "$job: $result (expected_run=$expected_run)"
             if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
               if [ "$expected_run" = "true" ]; then
                 if [ "$result" != "success" ]; then
                   echo "::error::Conditional validation job '$job' was expected to run on $EVENT_NAME but did not succeed (result: $result)."
                   FAILED=1
+                  job_failed=1
                 fi
               elif [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
                 echo "::error::Conditional validation job '$job' failed or cancelled (result: $result)."
                 FAILED=1
+                job_failed=1
               fi
-            elif [ "$result" != "success" ]; then
-              echo "::error::Validation job '$job' did not succeed on $EVENT_NAME (result: $result)."
-              FAILED=1
+              if [ "$job_failed" -ne 0 ]; then
+                SUMMARY_ROWS+=("| \`$job\` | conditional (expected=\`$expected_run\`) | \`${result:-<empty>}\` | FAIL |")
+              else
+                SUMMARY_ROWS+=("| \`$job\` | conditional (expected=\`$expected_run\`) | \`$result\` | PASS |")
+              fi
+            else
+              if [ "$result" != "success" ]; then
+                echo "::error::Validation job '$job' did not succeed on $EVENT_NAME (result: $result)."
+                FAILED=1
+                SUMMARY_ROWS+=("| \`$job\` | required ($EVENT_NAME) | \`${result:-<empty>}\` | FAIL |")
+              else
+                SUMMARY_ROWS+=("| \`$job\` | required ($EVENT_NAME) | \`$result\` | PASS |")
+              fi
             fi
           }
 
@@ -1327,8 +1181,7 @@ jobs:
             EXPECT_CONTAINERS="true"
           fi
 
-          check_required "actionlint" "$ACTIONLINT_RESULT"
-          check_required "lint-and-static" "$LINT_AND_STATIC_RESULT"
+          check_required "static-and-lint" "$STATIC_AND_LINT_RESULT"
           check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
           check_required "security" "$SECURITY_RESULT"
 
@@ -1339,8 +1192,30 @@ jobs:
           check_conditional "e2e-static-a11y" "$E2E_STATIC_A11Y_RESULT" "$EXPECT_DOCS"
           check_conditional "e2e-live-stack" "$E2E_LIVE_STACK_RESULT" "$EXPECT_E2E_LIVE"
           check_conditional "compliance" "$COMPLIANCE_RESULT" "$EXPECT_COMPLIANCE"
-          check_conditional "frontend-constitution" "$FRONTEND_CONSTITUTION_RESULT" "$EXPECT_FRONTEND"
           check_conditional "container-security" "$CONTAINER_SECURITY_RESULT" "$EXPECT_CONTAINERS"
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            GATE_STATUS="PASS"
+            if [ "$FAILED" -ne 0 ]; then
+              GATE_STATUS="FAIL"
+            fi
+            {
+              echo "## CI Gate Summary"
+              echo ""
+              echo "- **Event:** \`${EVENT_NAME}\`"
+              echo "- **Ref:** \`${REF_NAME}\`"
+              echo "- **Gate:** **${GATE_STATUS}**"
+              if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
+                echo "- **Domains:** \`dotnet=${CLASSIFY_DOTNET:-false}\`, \`frontend=${CLASSIFY_FRONTEND:-false}\`, \`docs=${CLASSIFY_DOCS:-false}\`, \`workflows=${CLASSIFY_WORKFLOWS:-false}\`, \`container_scan=${CLASSIFY_CONTAINER_SCAN:-false}\`"
+              fi
+              echo ""
+              echo "| Job | Mode | Result | Gate |"
+              echo "| :--- | :--- | :--- | :--- |"
+              for row in "${SUMMARY_ROWS[@]}"; do
+                echo "$row"
+              done
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
           if [ "$FAILED" -ne 0 ]; then
             exit 1
@@ -1349,7 +1224,7 @@ jobs:
   classify:
     name: Classify Change
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     outputs:
       is_safe: ${{ steps.classify.outputs.is_safe }}
@@ -1466,7 +1341,7 @@ jobs:
             esac
 
             case "$file" in
-              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
                 FRONTEND=true
                 ;;
             esac
@@ -1591,8 +1466,7 @@ jobs:
     name: Call Production Pipeline
     needs:
       [
-        actionlint,
-        lint-and-static,
+        static-and-lint,
         dotnet-quality,
         native-aot-build,
         docs-build,
@@ -1603,7 +1477,6 @@ jobs:
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
-        frontend-constitution,
       ]
     if: >-
       always() &&
@@ -1620,8 +1493,7 @@ jobs:
         startsWith(github.ref, 'refs/heads/release/') ||
         startsWith(github.ref, 'refs/tags/v')
       ) &&
-      needs.actionlint.result == 'success' &&
-      needs.lint-and-static.result == 'success' &&
+      needs.static-and-lint.result == 'success' &&
       needs.dotnet-quality.result == 'success' &&
       needs.native-aot-build.result == 'success' &&
       needs.docs-build.result == 'success' &&
@@ -1631,8 +1503,7 @@ jobs:
       needs.dotnet-tests.result == 'success' &&
       needs.e2e-static-a11y.result == 'success' &&
       needs.e2e-live-stack.result == 'success' &&
-      needs.compliance.result == 'success' &&
-      needs.frontend-constitution.result == 'success'
+      needs.compliance.result == 'success'
     permissions:
       contents: write
       packages: write
@@ -1644,8 +1515,7 @@ jobs:
     name: Call Deploy Docs
     needs:
       [
-        actionlint,
-        lint-and-static,
+        static-and-lint,
         dotnet-quality,
         native-aot-build,
         docs-build,
@@ -1656,7 +1526,6 @@ jobs:
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
-        frontend-constitution,
       ]
     if: >-
       always() &&
@@ -1669,8 +1538,7 @@ jobs:
         )
       ) &&
       github.ref == 'refs/heads/main' &&
-      needs.actionlint.result == 'success' &&
-      needs.lint-and-static.result == 'success' &&
+      needs.static-and-lint.result == 'success' &&
       needs.dotnet-quality.result == 'success' &&
       needs.native-aot-build.result == 'success' &&
       needs.docs-build.result == 'success' &&
@@ -1680,8 +1548,7 @@ jobs:
       needs.dotnet-tests.result == 'success' &&
       needs.e2e-static-a11y.result == 'success' &&
       needs.e2e-live-stack.result == 'success' &&
-      needs.compliance.result == 'success' &&
-      needs.frontend-constitution.result == 'success'
+      needs.compliance.result == 'success'
     permissions:
       contents: read
       pages: write

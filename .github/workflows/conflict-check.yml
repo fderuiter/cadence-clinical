@@ -16,7 +16,7 @@ permissions:
 jobs:
   conflict-check:
     name: Check for Merge Conflicts
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
       contents: read

@@ -107,7 +107,7 @@ public sealed partial class ContainerImagePinTests
     {
         var dockerfiles = LocalCiEnvironment.DiscoverFiles(
             Root,
-            new CiStep("lint-and-static", "Run Hadolint on Dockerfiles") { Files = CiFileSource.Dockerfiles },
+            new CiStep("static-and-lint", "Run Hadolint on Dockerfiles") { Files = CiFileSource.Dockerfiles },
             "origin/main");
 
         dockerfiles.Should().Equal(

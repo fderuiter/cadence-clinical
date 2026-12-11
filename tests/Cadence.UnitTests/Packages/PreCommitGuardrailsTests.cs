@@ -1460,7 +1460,7 @@ public sealed class PreCommitGuardrailsTests : IDisposable
     [Fact]
     public void CiPlan_FrontendStyleAndLintStep_DelegatesEslintToCadenceCli()
     {
-        var lintJob = CiPlan.Jobs.Single(j => j.Key == "lint-and-static");
+        var lintJob = CiPlan.Jobs.Single(j => j.Key == "static-and-lint");
         var step = lintJob.Steps.Single(s => s.Name == "Run frontend style and lint");
 
         step.EnvironmentIfPassed.Should().Contain(

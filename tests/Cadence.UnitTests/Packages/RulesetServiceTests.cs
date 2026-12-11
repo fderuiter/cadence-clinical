@@ -335,6 +335,8 @@ public sealed class RulesetServiceTests : IDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        string summaryFile = Path.Combine(_root, $"summary-{Guid.NewGuid():N}.md");
+        psi.Environment["GITHUB_STEP_SUMMARY"] = summaryFile;
         psi.Environment["EVENT_NAME"] = eventName;
         psi.Environment["REF_NAME"] = refName;
         psi.Environment["CLASSIFY_RESULT"] = eventName is "pull_request" or "merge_group" ? "success" : "skipped";
@@ -362,19 +364,27 @@ public sealed class RulesetServiceTests : IDisposable
         proc.ExitCode.Should().Be(
             expectedExitCode,
             $"ci-gate outcome mismatch for event={eventName}, ref={refName}, container-security={containerSecurityResult}: {stdout}\n{stderr}");
+        if (refName != "refs/heads/feature/unprotected")
+        {
+            File.Exists(summaryFile).Should().BeTrue();
+            string summaryText = File.ReadAllText(summaryFile);
+            summaryText.Should().Contain("## CI Gate Summary")
+                .And.Contain($"**Event:** `{eventName}`")
+                .And.Contain("| `static-and-lint` |");
+        }
     }
 
     [Theory]
-    [InlineData("pull_request", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
-    [InlineData("merge_group", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
-    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "success", "success", "skipped", "success", 0)]
-    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
-    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "success", "success", "success", "success", "success", "success", 0)]
-    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "skipped", "success", "success", "success", "success", "success", 1)]
-    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", 0)]
-    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "skipped", "skipped", "skipped", "skipped", "skipped", "success", "success", 1)]
-    [InlineData("pull_request", "failure", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
-    [InlineData("push", "skipped", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("pull_request", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
+    [InlineData("merge_group", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
+    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "success", "success", "skipped", "success", 0)]
+    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "success", "success", "success", "success", "success", 0)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "skipped", "success", "success", "success", "success", 1)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "skipped", "skipped", "skipped", "success", "success", 0)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", 1)]
+    [InlineData("pull_request", "failure", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("push", "skipped", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
     public void CiWorkflowCiGate_EnforcesDomainPathFilteringParityAcrossEvents(
         string eventName,
         string classifyResult,
@@ -385,7 +395,6 @@ public sealed class RulesetServiceTests : IDisposable
         string dotnetQualityResult,
         string dotnetTestsResult,
         string unitTestsResult,
-        string frontendConstitutionResult,
         string docsBuildResult,
         string e2eStaticResult,
         string e2eLiveResult,
@@ -415,14 +424,12 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_WORKFLOWS"] = workflows;
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
         psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
-        psi.Environment["ACTIONLINT_RESULT"] = "success";
-        psi.Environment["LINT_AND_STATIC_RESULT"] = "success";
+        psi.Environment["STATIC_AND_LINT_RESULT"] = "success";
         psi.Environment["NATIVE_AOT_BUILD_RESULT"] = "success";
         psi.Environment["SECURITY_RESULT"] = "success";
         psi.Environment["DOTNET_QUALITY_RESULT"] = dotnetQualityResult;
         psi.Environment["DOTNET_TESTS_RESULT"] = dotnetTestsResult;
         psi.Environment["UNIT_TESTS_RESULT"] = unitTestsResult;
-        psi.Environment["FRONTEND_CONSTITUTION_RESULT"] = frontendConstitutionResult;
         psi.Environment["DOCS_BUILD_RESULT"] = docsBuildResult;
         psi.Environment["E2E_STATIC_A11Y_RESULT"] = e2eStaticResult;
         psi.Environment["E2E_LIVE_STACK_RESULT"] = e2eLiveResult;
@@ -1195,8 +1202,7 @@ public sealed class RulesetServiceTests : IDisposable
 
     private static readonly string[] RequiredCiGateEnvVars =
     [
-        "ACTIONLINT_RESULT",
-        "LINT_AND_STATIC_RESULT",
+        "STATIC_AND_LINT_RESULT",
         "DOTNET_QUALITY_RESULT",
         "NATIVE_AOT_BUILD_RESULT",
         "DOCS_BUILD_RESULT",
@@ -1206,7 +1212,6 @@ public sealed class RulesetServiceTests : IDisposable
         "E2E_STATIC_A11Y_RESULT",
         "E2E_LIVE_STACK_RESULT",
         "COMPLIANCE_RESULT",
-        "FRONTEND_CONSTITUTION_RESULT",
     ];
 
     private static string ExtractCiGateScript(string[] lines)

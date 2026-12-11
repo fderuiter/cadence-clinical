@@ -1,0 +1,36 @@
+name: Fetch Cadence CLI
+description: Download the Native AOT Cadence CLI artifact, mark it executable, and optionally provision SHA-256 verified CLI linters.
+
+inputs:
+  artifact-name:
+    description: Artifact name for the compiled Cadence CLI binary
+    required: false
+    default: ""
+  path:
+    description: Destination directory for the downloaded binary
+    required: false
+    default: "./bin"
+  provision-linters:
+    description: Whether to provision SHA-256 verified CLI linters (--linters-only)
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Download Cadence CLI Artifact
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.artifact-name || format('cadence-cli-{0}-{1}', github.run_id, github.run_attempt) }}
+        path: ${{ inputs.path }}
+
+    - name: Ensure Cadence CLI binary is executable
+      shell: bash
+      env:
+        CLI_DIR: ${{ inputs.path }}
+      run: chmod +x "${CLI_DIR}/cadence"
+
+    - name: Provision CLI linters
+      if: inputs.provision-linters == 'true'
+      shell: bash
+      run: node scripts/run-cli.js doctor --auto-fix --linters-only
