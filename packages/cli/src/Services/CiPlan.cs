@@ -217,12 +217,24 @@ public static class CiPlan
         ["frontend-constitution"] = "calls the reusable .github/workflows/web-ci.yml workflow, whose gates run locally through the `pnpm frontend:*` scripts instead",
     };
 
-    /// <summary>Container matrix targets in <c>.github/workflows/ci.yml</c>.</summary>
+    /// <summary>Active 2+8 runtime container targets scanned by <c>.github/workflows/ci.yml</c> on pushes and default runs.</summary>
+    public static IReadOnlyList<CiContainerScanTarget> ActiveContainerScanTargets { get; } =
+    [
+        new("gateway", ".", "docker/Dockerfile.dotnet", "gateway"),
+        new("platform-host", ".", "docker/Dockerfile.dotnet", "platform-host"),
+        new("beacon-portal", ".", "docker/Dockerfile.dotnet", "beacon-portal"),
+        new("kernel-api", ".", "docker/Dockerfile.dotnet", "kernel-api"),
+        new("sce-python", "docker/sce/python", "docker/sce/python/Dockerfile", ""),
+        new("sce-r", "docker/sce/r", "docker/sce/r/Dockerfile", ""),
+    ];
+
+    /// <summary>Full container matrix targets scanned by <c>.github/workflows/nightly-assurance.yml</c> (and targeted by <c>ci.yml</c> when modified).</summary>
     public static IReadOnlyList<CiContainerScanTarget> ContainerScanTargets { get; } =
     [
         new("gateway", ".", "docker/Dockerfile.dotnet", "gateway"),
         new("designer", ".", "docker/Dockerfile.dotnet", "designer"),
         new("platform-host", ".", "docker/Dockerfile.dotnet", "platform-host"),
+        new("beacon-portal", ".", "docker/Dockerfile.dotnet", "beacon-portal"),
         new("etmf", ".", "docker/Dockerfile.dotnet", "etmf"),
         new("interop", ".", "docker/Dockerfile.dotnet", "interop"),
         new("quality", ".", "docker/Dockerfile.dotnet", "quality"),
@@ -264,6 +276,8 @@ public static class CiPlan
         "*.csproj",
         "apps/**/*.cs",
         "packages/**/*.cs",
+        "platform/**/*.cs",
+        "products/**/*.cs",
     ];
 
     /// <summary>Whether a repository-relative path matches <see cref="ContainerScanTriggerGlobs"/> as bash <c>case</c> evaluates them.</summary>
@@ -295,6 +309,12 @@ public static class CiPlan
                 && normalized.EndsWith(".cs", StringComparison.Ordinal))
             || (normalized.StartsWith("packages/", StringComparison.Ordinal)
                 && normalized["packages/".Length..].Contains('/', StringComparison.Ordinal)
+                && normalized.EndsWith(".cs", StringComparison.Ordinal))
+            || (normalized.StartsWith("platform/", StringComparison.Ordinal)
+                && normalized["platform/".Length..].Contains('/', StringComparison.Ordinal)
+                && normalized.EndsWith(".cs", StringComparison.Ordinal))
+            || (normalized.StartsWith("products/", StringComparison.Ordinal)
+                && normalized["products/".Length..].Contains('/', StringComparison.Ordinal)
                 && normalized.EndsWith(".cs", StringComparison.Ordinal))
             || normalized is ".dockerignore"
                 or ".github/dependabot.yml"

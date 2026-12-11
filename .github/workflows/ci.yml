@@ -487,108 +487,7 @@ jobs:
       security-events: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: gateway
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: gateway
-            build_target: runtime
-          - target: designer
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: designer
-            build_target: runtime
-          - target: platform-host
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: platform-host
-            build_target: runtime
-          - target: etmf
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: etmf
-            build_target: runtime
-          - target: interop
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: interop
-            build_target: runtime
-          - target: quality
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: quality
-            build_target: runtime
-          - target: notifications
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: notifications
-            build_target: runtime
-          - target: ctms
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: ctms
-            build_target: runtime
-          - target: safety
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: safety
-            build_target: runtime
-          - target: tickets
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: tickets
-            build_target: runtime
-          - target: eisf
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: eisf
-            build_target: runtime
-          - target: econsent
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: econsent
-            build_target: runtime
-          - target: org
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: org
-            build_target: runtime
-          - target: fileshare
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: fileshare
-            build_target: runtime
-          - target: imaging
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: imaging
-            build_target: runtime
-          - target: knowledge
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: knowledge
-            build_target: runtime
-          - target: payments
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: payments
-            build_target: runtime
-          - target: kernel-api
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: kernel-api
-            build_target: runtime
-          - target: sce-python
-            context: docker/sce/python
-            dockerfile: docker/sce/python/Dockerfile
-            app_name: ""
-            build_target: ""
-          - target: sce-r
-            context: docker/sce/r
-            dockerfile: docker/sce/r/Dockerfile
-            app_name: ""
-            build_target: ""
+      matrix: ${{ fromJson(needs.classify.outputs.container_matrix || '{"include":[{"target":"gateway","context":".","dockerfile":"docker/Dockerfile.dotnet","app_name":"gateway","build_target":"runtime"},{"target":"platform-host","context":".","dockerfile":"docker/Dockerfile.dotnet","app_name":"platform-host","build_target":"runtime"},{"target":"beacon-portal","context":".","dockerfile":"docker/Dockerfile.dotnet","app_name":"beacon-portal","build_target":"runtime"},{"target":"kernel-api","context":".","dockerfile":"docker/Dockerfile.dotnet","app_name":"kernel-api","build_target":"runtime"},{"target":"sce-python","context":"docker/sce/python","dockerfile":"docker/sce/python/Dockerfile","app_name":"","build_target":""},{"target":"sce-r","context":"docker/sce/r","dockerfile":"docker/sce/r/Dockerfile","app_name":"","build_target":""}]}') }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1184,6 +1083,7 @@ jobs:
     outputs:
       is_safe: ${{ steps.classify.outputs.is_safe }}
       container_scan: ${{ steps.classify.outputs.container_scan }}
+      container_matrix: ${{ steps.classify.outputs.container_matrix }}
     permissions:
       contents: read
       pull-requests: write
@@ -1218,11 +1118,27 @@ jobs:
             echo "No files changed."
             echo "is_safe=false" >> "$GITHUB_OUTPUT"
             echo "container_scan=false" >> "$GITHUB_OUTPUT"
+            echo "container_matrix=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           SAFE=true
           CONTAINER_SCAN=false
+          declare -A SELECTED_TARGETS=()
+          add_target() {
+            SELECTED_TARGETS["$1"]=1
+          }
+          add_active_dotnet_targets() {
+            add_target "gateway"
+            add_target "platform-host"
+            add_target "beacon-portal"
+            add_target "kernel-api"
+          }
+          add_all_active_targets() {
+            add_active_dotnet_targets
+            add_target "sce-python"
+            add_target "sce-r"
+          }
           while IFS= read -r file; do
             if [[ "$file" =~ (^|/)(AGENTS|CLAUDE|SECURITY)\.md$ ]] || \
                [[ "$file" == docs/.vitepress/* ]] || \
@@ -1251,15 +1167,89 @@ jobs:
             fi
 
             case "$file" in
-              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs)
+              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
-                CONTAINER_SCAN=true
+                case "$file" in
+                  docker/sce/python/*)
+                    add_target "sce-python"
+                    ;;
+                  docker/sce/r/*)
+                    add_target "sce-r"
+                    ;;
+                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
+                    add_active_dotnet_targets
+                    ;;
+                  platform/host/Cadence.Platform.Host/*)
+                    add_target "platform-host"
+                    ;;
+                  platform/*)
+                    add_target "platform-host"
+                    add_target "beacon-portal"
+                    ;;
+                  products/beacon/portal/*)
+                    add_target "beacon-portal"
+                    ;;
+                  products/*)
+                    add_target "platform-host"
+                    ;;
+                  apps/*)
+                    service="${file#apps/}"
+                    service="${service%%/*}"
+                    case "$service" in
+                      gateway|designer|platform-host|etmf|interop|quality|notifications|ctms|safety|tickets|eisf|econsent|org|fileshare|imaging|knowledge|payments|kernel-api)
+                        add_target "$service"
+                        ;;
+                      *)
+                        echo "App path '$file' has no container image target; skipping container build."
+                        ;;
+                    esac
+                    ;;
+                  *.csproj)
+                    add_active_dotnet_targets
+                    ;;
+                  *)
+                    add_all_active_targets
+                    ;;
+                esac
                 ;;
             esac
           done < changed_files.txt
 
+          ORDERED_TARGETS=(
+            gateway designer platform-host beacon-portal etmf interop quality notifications
+            ctms safety tickets eisf econsent org fileshare imaging knowledge payments
+            kernel-api sce-python sce-r
+          )
+
+          MATRIX_ITEMS=()
+          for target in "${ORDERED_TARGETS[@]}"; do
+            if [ "${SELECTED_TARGETS[$target]+isset}" = "isset" ]; then
+              case "$target" in
+                sce-python)
+                  MATRIX_ITEMS+=('{"target":"sce-python","context":"docker/sce/python","dockerfile":"docker/sce/python/Dockerfile","app_name":"","build_target":""}')
+                  ;;
+                sce-r)
+                  MATRIX_ITEMS+=('{"target":"sce-r","context":"docker/sce/r","dockerfile":"docker/sce/r/Dockerfile","app_name":"","build_target":""}')
+                  ;;
+                *)
+                  MATRIX_ITEMS+=("{\"target\":\"${target}\",\"context\":\".\",\"dockerfile\":\"docker/Dockerfile.dotnet\",\"app_name\":\"${target}\",\"build_target\":\"runtime\"}")
+                  ;;
+              esac
+            fi
+          done
+
+          if [ "${#MATRIX_ITEMS[@]}" -gt 0 ]; then
+            CONTAINER_SCAN=true
+            CONTAINER_MATRIX="$(printf '%s\n' "${MATRIX_ITEMS[@]}" | jq -cs '{include: .}')"
+          else
+            CONTAINER_SCAN=false
+            CONTAINER_MATRIX=""
+          fi
+
+          echo "Selected container targets (${#MATRIX_ITEMS[@]}): ${CONTAINER_MATRIX:-<none>}"
           echo "is_safe=$SAFE" >> "$GITHUB_OUTPUT"
           echo "container_scan=$CONTAINER_SCAN" >> "$GITHUB_OUTPUT"
+          echo "container_matrix=$CONTAINER_MATRIX" >> "$GITHUB_OUTPUT"
 
       - name: Apply label
         if: github.event_name == 'pull_request' && steps.classify.outputs.is_safe == 'true' && github.event.pull_request.head.repo.full_name == github.repository

@@ -815,10 +815,12 @@ public partial class LocalCiPlanTests
     {
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         string raw = string.Join('\n', lines);
+        string nightlyRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "nightly-assurance.yml"));
 
         var containerJob = CiPlan.Jobs.Single(j => j.Key == CiPlan.ContainerSecurityJobKey);
         containerJob.Needs.Should().Equal("classify");
-        CiPlan.ContainerScanTargets.Should().HaveCount(20);
+        CiPlan.ActiveContainerScanTargets.Should().HaveCount(6);
+        CiPlan.ContainerScanTargets.Should().HaveCount(21);
 
         var composeStep = containerJob.Steps.Single(s => s.Name == "Validate Docker Compose configuration");
         composeStep.RequiredTool.Should().Be("docker");
@@ -843,11 +845,17 @@ public partial class LocalCiPlanTests
         var sarifStep = containerJob.Steps.Single(s => s.Name == "Upload Trivy scan results to GitHub Security tab");
         sarifStep.NotRunLocally.Should().NotBeNullOrWhiteSpace();
 
+        raw.Should().Contain("matrix: ${{ fromJson(needs.classify.outputs.container_matrix ||");
+        foreach (var target in CiPlan.ActiveContainerScanTargets)
+        {
+            raw.Should().Contain($"\"target\":\"{target.Target}\"");
+        }
+
         foreach (var target in CiPlan.ContainerScanTargets)
         {
-            raw.Should().Contain($"- target: {target.Target}");
-            raw.Should().Contain($"context: {target.Context}");
-            raw.Should().Contain($"dockerfile: {target.Dockerfile}");
+            nightlyRaw.Should().Contain($"- target: {target.Target}");
+            nightlyRaw.Should().Contain($"context: {target.Context}");
+            nightlyRaw.Should().Contain($"dockerfile: {target.Dockerfile}");
         }
 
         raw.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
@@ -861,6 +869,13 @@ public partial class LocalCiPlanTests
             .And.Contain("severity: \"CRITICAL,HIGH\"")
             .And.Contain("limit-severities-for-sarif: true");
 
+        nightlyRaw.Should().Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
+            .And.Contain("cron: \"0 4 * * *\"")
+            .And.Contain("cron: \"0 3 1 1,4,7,10 *\"")
+            .And.Contain("annex11-rehearsal:");
+        File.Exists(Path.Combine(RepoRoot(), ".github", "workflows", "annex11-recovery-rehearsal.yml")).Should().BeFalse();
+
         var triggerLine = lines
             .Select(l => l.Trim())
             .Single(l => l.StartsWith("docker/*|", StringComparison.Ordinal) && l.EndsWith(')'));
@@ -869,6 +884,8 @@ public partial class LocalCiPlanTests
 
         CiPlan.IsContainerScanTrigger("apps/gateway/src/Program.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("packages/kernel/src/Cadence.Kernel.Domain/Entity.cs").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("platform/host/Cadence.Platform.Host/Program.cs").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("products/beacon/portal/Program.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("Cadence.sln").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".editorconfig").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("BannedSymbols.txt").Should().BeTrue();
@@ -1013,6 +1030,9 @@ public partial class LocalCiPlanTests
             "combined .NET and browser TRX evidence must be verified before committed docs/SDLC reports are deleted");
         generateStep.Run.Should().Contain("rm -f docs/SDLC/Requirements_Traceability_Matrix.md docs/SDLC/IQ_OQ_PQ_Execution_Report.md")
             .And.Contain("node scripts/run-cli.js gxp snapshot --results-dir TestResults/gxp");
+
+        var rehearsalJob = parsedJobs.Single(j => j.Key == "annex11-recovery-rehearsal");
+        rehearsalJob.If.Should().Be("startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v')");
 
         var containerPublishJob = parsedJobs.Single(j => j.Key == "publish-container-images");
         containerPublishJob.Needs.Should().Equal("release-and-archive", "annex11-recovery-rehearsal");
