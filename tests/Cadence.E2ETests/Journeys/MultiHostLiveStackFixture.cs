@@ -328,6 +328,16 @@ public sealed class MultiHostLiveStackFixture : IAsyncLifetime, IJourneyArranger
                 new ConsentTemplateSummary("ICF-MAIN", "v2.0", "en", "2.0", SeededTemplateDigest, 80, true, SystemClock.Instance.UtcNow, DefaultComprehensionAnswers),
                 ct).ConfigureAwait(false);
 
+            await consentService.RequireReconsentAsync(
+                staffCaller,
+                tenantKey,
+                studyKey,
+                participantKey,
+                "ICF-MAIN",
+                "v2.0",
+                "Protocol amendment v2.0 requires participant re-consent",
+                ct).ConfigureAwait(false);
+
             IGxPAuthorityStore? authorityStore = scope.ServiceProvider.GetService<IGxPAuthorityStore>();
             if (authorityStore is not null)
             {
@@ -336,6 +346,8 @@ public sealed class MultiHostLiveStackFixture : IAsyncLifetime, IJourneyArranger
                 [
                     "atlas.startup.read",
                     "atlas.startup.write",
+                    "atlas.documents.read",
+                    "atlas.documents.write",
                     "atlas.webhooks.etmf",
                     "beacon.subjects.read",
                     "beacon.subjects.write",
@@ -465,13 +477,25 @@ public sealed class MultiHostLiveStackFixture : IAsyncLifetime, IJourneyArranger
     }
 
     /// <summary>Reads durable GxP audit rows from <c>beacon.audit_log_entries</c> for <paramref name="tenant"/> as database owner.</summary>
-    public async Task<IReadOnlyList<BeaconAuditRow>> BeaconAuditAsync(TenantId tenant, CancellationToken ct)
+    public Task<IReadOnlyList<BeaconAuditRow>> BeaconAuditAsync(TenantId tenant, CancellationToken ct)
+        => ProductAuditAsync("beacon", tenant, ct);
+
+    /// <summary>Reads durable GxP audit rows from <c>atlas.audit_log_entries</c> for <paramref name="tenant"/> as database owner.</summary>
+    public Task<IReadOnlyList<BeaconAuditRow>> AtlasAuditAsync(TenantId tenant, CancellationToken ct)
+        => ProductAuditAsync("atlas", tenant, ct);
+
+    private async Task<IReadOnlyList<BeaconAuditRow>> ProductAuditAsync(string schema, TenantId tenant, CancellationToken ct)
     {
+        if (!ProductAndCoreSchemas.Contains(schema, StringComparer.Ordinal))
+        {
+            throw new ArgumentOutOfRangeException(nameof(schema), $"Unknown product schema '{schema}'.");
+        }
+
         var rows = new List<BeaconAuditRow>();
         await using var connection = new NpgsqlConnection(_adminConnectionString);
         await connection.OpenAsync(ct);
         await using var command = new NpgsqlCommand(
-            "SELECT \"Id\", \"UserId\", \"Action\", \"EntityName\", \"EntityId\", \"ReasonForChange\" FROM beacon.audit_log_entries WHERE tenant_id = @tenant ORDER BY \"Timestamp\", \"Id\"",
+            $"SELECT \"Id\", \"UserId\", \"Action\", \"EntityName\", \"EntityId\", \"ReasonForChange\" FROM \"{schema}\".audit_log_entries WHERE tenant_id = @tenant ORDER BY \"Timestamp\", \"Id\"",
             connection);
         command.Parameters.AddWithValue("tenant", tenant.Value);
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct);

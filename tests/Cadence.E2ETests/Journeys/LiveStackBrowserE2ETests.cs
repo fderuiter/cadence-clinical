@@ -161,6 +161,8 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
         IReadOnlyList<KernelHostJourneyFixture.AuditRow> prePlaywrightKernelAudit = await fixture.KernelAuditAsync(study.Tenant, ct);
         IReadOnlyList<MultiHostLiveStackFixture.BeaconAuditRow> prePlaywrightBeaconAudit = await fixture.BeaconAuditAsync(study.Tenant, ct);
         HashSet<Guid> prePlaywrightBeaconAuditIds = prePlaywrightBeaconAudit.Select(static r => r.Id).ToHashSet();
+        IReadOnlyList<MultiHostLiveStackFixture.BeaconAuditRow> prePlaywrightAtlasAudit = await fixture.AtlasAuditAsync(study.Tenant, ct);
+        HashSet<Guid> prePlaywrightAtlasAuditIds = prePlaywrightAtlasAudit.Select(static r => r.Id).ToHashSet();
 
         await using LiveStackSigningProxy proxy = await fixture.StartSigningProxyAsync(
             personas["dm"],
@@ -217,6 +219,14 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
         newBeaconAuditRows.Should().Contain(
             r => r.UserId == participantActorId && r.Action == "OFFLINE_SUBMISSION_CONFIRMED" && r.EntityName == "BeaconOfflineSubmissionReceipt",
             "Playwright participant offline envelope replay must append a new OFFLINE_SUBMISSION_CONFIRMED row in beacon.audit_log_entries");
+
+        IReadOnlyList<MultiHostLiveStackFixture.BeaconAuditRow> postPlaywrightAtlasAudit = await fixture.AtlasAuditAsync(study.Tenant, ct);
+        IReadOnlyList<MultiHostLiveStackFixture.BeaconAuditRow> newAtlasAuditRows = postPlaywrightAtlasAudit
+            .Where(r => !prePlaywrightAtlasAuditIds.Contains(r.Id))
+            .ToArray();
+        newAtlasAuditRows.Should().Contain(
+            r => r.Action == "FILE_ESSENTIAL_DOCUMENT" && r.EntityName == "AtlasEssentialDocumentRecord" && r.ReasonForChange.Contains("eTMF", StringComparison.OrdinalIgnoreCase),
+            "Playwright eTMF document upload and signed filing must append new FILE_ESSENTIAL_DOCUMENT rows in atlas.audit_log_entries");
     }
 
     private static async Task<(int ExitCode, string Output)> RunLivePlaywrightAsync(

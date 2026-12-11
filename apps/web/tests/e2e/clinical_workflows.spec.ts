@@ -214,6 +214,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
 
     test("should complete participant portal ePRO and consent workflows through physically isolated Beacon.Portal without MSW or page.route stubs", async ({
       page,
+      browser,
     }) => {
       test.skip(
         !liveParticipantToken || !liveStudyKey,
@@ -288,7 +289,18 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
       );
       expect(perimeterResp.status()).toBe(403);
 
-      // 1. Server-graded comprehension quiz -> signed comprehension attestation token
+      // 0. Verify seeded pending protocol amendment re-consent requirement (v2.0) is open before signing
+      const eligibilityUrl = `http://127.0.0.1:5174/api/v1/participant/studies/${encodeURIComponent(liveStudyKey)}/eligibility`;
+      const beforeEligibilityResp = await page.request.get(eligibilityUrl, {
+        headers: authHeaders,
+      });
+      expect(beforeEligibilityResp.status()).toBe(200);
+      const beforeEligibility = await beforeEligibilityResp.json();
+      expect(beforeEligibility.hasActiveConsent).toBe(false);
+      expect(beforeEligibility.activeConsentRevision ?? null).toBeNull();
+      expect(beforeEligibility.pendingReconsentRevisions).toContain("v2.0");
+
+      // 1. Server-graded comprehension quiz for v2.0 -> signed comprehension attestation token
       const compResp = await page.request.post(
         `http://127.0.0.1:5174/api/v1/participant/studies/${encodeURIComponent(liveStudyKey)}/consent/comprehension`,
         {
@@ -298,7 +310,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
             studyKey: { value: liveStudyKey },
             participantKey: { value: liveParticipantId },
             templateCode: "ICF-MAIN",
-            consentRevision: "v1.0",
+            consentRevision: "v2.0",
             locale: "en",
             documentDigestSha256: liveTemplateDigest,
             answers: { q1: "voluntary", q2: "withdraw-anytime" },
@@ -348,7 +360,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
       const stepUpBody = await stepUpResp.json();
       expect(typeof stepUpBody.sig_token).toBe("string");
 
-      // 4. Canonical participant consent capture through Beacon.Portal -> Platform.Host -> PostgreSQL 18
+      // 4. Canonical participant consent capture for v2.0 through Beacon.Portal -> Platform.Host -> PostgreSQL 18
       const consentResp = await page.request.post(
         `http://127.0.0.1:5174${consentPath}`,
         {
@@ -362,7 +374,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
             siteKey: { value: liveSiteKey },
             participantKey: { value: liveParticipantId },
             templateCode: "ICF-MAIN",
-            consentRevision: "v1.0",
+            consentRevision: "v2.0",
             locale: "en",
             comprehensionAttestationToken: compBody.attestationToken,
             livenessAttestationToken: livenessBody.livenessToken,
@@ -372,6 +384,47 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
         }
       );
       expect([200, 201, 202]).toContain(consentResp.status());
+
+      // 4b. Open a fresh browser context/session to confirm the v2.0 re-consent requirement is durably closed server-side and stays cleared
+      const freshContext = await browser.newContext({
+        serviceWorkers: "block",
+      });
+      try {
+        const freshPage = await freshContext.newPage();
+        await freshPage.addInitScript(
+          ({ participantId, token, studyKey, tenantKey, siteKey }) => {
+            sessionStorage.setItem("mock_user_id", participantId);
+            sessionStorage.setItem("mock_token", token);
+            sessionStorage.setItem("cadence_study_key", studyKey);
+            sessionStorage.setItem("cadence_tenant_key", tenantKey);
+            sessionStorage.setItem("cadence_site_key", siteKey);
+          },
+          {
+            participantId: liveParticipantId,
+            token: liveParticipantToken,
+            studyKey: liveStudyKey,
+            tenantKey: liveTenantKey,
+            siteKey: liveSiteKey,
+          }
+        );
+        await freshPage.goto("http://127.0.0.1:5174/subject-portal/");
+        await freshPage.waitForLoadState("networkidle");
+        const afterEligibilityResp = await freshPage.request.get(
+          eligibilityUrl,
+          { headers: authHeaders }
+        );
+        expect(afterEligibilityResp.status()).toBe(200);
+        const afterEligibility = await afterEligibilityResp.json();
+        expect(afterEligibility.isEligible).toBe(true);
+        expect(afterEligibility.hasActiveConsent).toBe(true);
+        expect(afterEligibility.activeConsentRevision).toBe("v2.0");
+        expect(afterEligibility.pendingReconsentRevisions).toEqual([]);
+        await expect(
+          freshPage.locator("#reconsent-modal-backdrop")
+        ).toBeHidden();
+      } finally {
+        await freshContext.close();
+      }
 
       // 5. Multiple real participant ePRO submissions through Beacon.Portal -> Platform.Host -> PostgreSQL 18
       const nowIso = new Date().toISOString();
@@ -383,7 +436,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
         participantKey: { value: liveParticipantId },
         diaryId: "inst_daily_diary",
         idempotencyKey: firstKey,
-        consentRevision: "v1.0",
+        consentRevision: "v2.0",
         deviceTimestampUtc: nowIso,
         answersJson: JSON.stringify({
           vssbp: 120,
@@ -402,7 +455,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
         participantKey: { value: liveParticipantId },
         diaryId: "inst_evening_diary",
         idempotencyKey: secondKey,
-        consentRevision: "v1.0",
+        consentRevision: "v2.0",
         deviceTimestampUtc: laterIso,
         answersJson: JSON.stringify({
           vssbp: 118,
@@ -457,7 +510,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
           participantKey: { value: liveParticipantId },
           diaryId: "inst_daily_diary",
           idempotencyKey: `live-epro-quar-${Date.now()}`,
-          consentRevision: "v1.0",
+          consentRevision: "v2.0",
           deviceTimestampUtc: laterIso,
           answersJson: JSON.stringify({ vssbp: 999 }),
           offlineSyncMarkersJson: JSON.stringify({
@@ -492,7 +545,7 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
       const offlineUrl = `http://127.0.0.1:5174/api/v1/participant/studies/${encodeURIComponent(liveStudyKey)}/offline-submissions`;
       const offlineEnvelope = {
         idempotencyKey: offlineKey,
-        consentRevision: "v1.0",
+        consentRevision: "v2.0",
         participantKey: { value: liveParticipantId },
         capturedAtUtc: nowIso,
         payloadHash: `sha256:${payloadSha256Hex}`,

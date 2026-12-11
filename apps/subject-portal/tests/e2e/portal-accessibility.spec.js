@@ -1372,6 +1372,11 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
                   id: "req_amendment_scroll_v2",
                   study_id: "STUDY-01",
                   protocol_version: "2.0",
+                  consent_revision: "v2.0",
+                  document_digest_sha256: "a".repeat(64),
+                  comprehension_attestation_token:
+                    "e2e-comprehension-attestation",
+                  liveness_attestation_token: "e2e-liveness-attestation",
                   change_summary:
                     "Updated safety monitoring schedule and participant stipend disbursement options.",
                 },
