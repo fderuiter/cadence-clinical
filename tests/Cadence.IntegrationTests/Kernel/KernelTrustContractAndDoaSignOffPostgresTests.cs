@@ -357,9 +357,12 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
             new DoaSignOffRequest(piEndorsement.Id, "PI endorses CRC delegation"),
             BuildCtmsCaller(Pi.Id, tenant.ToString(), studyCode, siteCode),
             ct);
-        string diag = okResult is ProblemHttpResult p
-            ? $"status={p.StatusCode} title={p.ProblemDetails.Title} detail={p.ProblemDetails.Detail} code={(p.ProblemDetails.Extensions.TryGetValue("code", out var c) ? c : null)}"
-            : okResult.GetType().Name;
+        string diag = okResult.GetType().Name;
+        if (okResult is ProblemHttpResult p)
+        {
+            p.ProblemDetails.Extensions.TryGetValue("code", out var code);
+            diag = $"status={p.StatusCode} title={p.ProblemDetails.Title} detail={p.ProblemDetails.Detail} code={code}";
+        }
         var ok = okResult.Should().BeOfType<Ok<DelegationResponseDto>>(diag).Subject;
         ok.Value!.SignedOff.Should().BeTrue();
         ok.Value.KernelGrantId.Should().NotBeNull();
@@ -461,7 +464,7 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
         return result.Value!;
     }
 
-    private DateTimeOffset Tick() => fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+    private void Tick() => fixture.Clock.Advance(TimeSpan.FromSeconds(1));
 
     private static string Key() => $"k728-{Guid.NewGuid():N}";
 
