@@ -27,10 +27,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: repo-sync-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   detect-sync-scope:
     name: Detect Repo Sync Scope
@@ -95,7 +91,7 @@ jobs:
               case "$file" in
                 docs/adr/README.md)
                   ;;
-                docs/adr/*.md|docs/adr/*/*.md|scripts/generate-adr-register.mjs)
+                docs/adr/*.md|scripts/generate-adr-register.mjs)
                   RUN_ADR="true"
                   ;;
                 docs/parity/parity-ledger.json|docs/parity/protection-ledger.json|docs/parity/amb-disposition-register.json|scripts/generate-parity-views.mjs)
@@ -120,6 +116,9 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       needs.detect-sync-scope.outputs.run_adr == 'true'
+    concurrency:
+      group: sync-adr-register-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
@@ -223,6 +222,9 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       needs.detect-sync-scope.outputs.run_parity == 'true'
+    concurrency:
+      group: sync-parity-views-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:

@@ -65,7 +65,8 @@ public sealed class DatabaseTestEvidenceTests : IDisposable
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Kernel.LineageBenchmarkPostgresTests", "BenchmarkTenMillionEdgesTraceLatency", "NotExecuted"),
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Folio.Ecrf.FormQueryWorklistBenchmarkPostgresTests", "BenchmarkThreeHundredStudyFormsWorklistSqlLatencyAndAllocations", "NotExecuted"),
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Etmf.EtmfReadProjectionBenchmarkPostgresTests", "BenchmarkThreeThousandStudyDocumentsProjectedReadsSqlScopeAndReconciledMutations", "NotExecuted"),
-            ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Kernel.KernelObservationHostPostgresTests", "BrowserCorrectionReachesTheDatabaseWithItsReason", "NotExecuted"));
+            ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Kernel.KernelObservationHostPostgresTests", "BrowserCorrectionReachesTheDatabaseWithItsReason", "NotExecuted"),
+            ("Cadence.E2ETests.dll", "Cadence.E2ETests.Journeys.LiveStackBrowserE2ETests", "LiveStackBrowserE2EDrivesNonDemoWebThroughSigningProxyIntoPostgresWithoutMsw", "NotExecuted")); // pragma: allowlist secret
 
         var skipped = DatabaseTestEvidence.FindSkipped(_dir);
 

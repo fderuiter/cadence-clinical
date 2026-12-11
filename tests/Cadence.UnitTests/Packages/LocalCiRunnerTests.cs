@@ -928,14 +928,14 @@ public class LocalCiRunnerTests
             WriteMinimalDatabaseRepoFixture(tempRepo, includeIntegrationTrx: false, includeDatabaseMetadata: true);
             var envUnitOnly = CreateInProcessTestEnvironment(tempRepo);
 
-            var dotnetJobs = CiPlan.Select(["dotnet-tests"]);
+            var dotnetJobs = CiPlan.Select(["dotnet-test-postgres"]);
             var strictUnitOnlyResults = LocalCiRunner.Run(dotnetJobs, Defaults with { AllowMissingTools = true }, envUnitOnly);
-            strictUnitOnlyResults.Single(r => r.Step.Name == "Execute .NET 11 xUnit Test Suites").Outcome.Should().Be(CiOutcome.Failed);
-            strictUnitOnlyResults.Single(r => r.Step.Name == "Execute .NET 11 xUnit Test Suites").Note
+            strictUnitOnlyResults.Single(r => r.Step.Name == "Run Cadence.IntegrationTests").Outcome.Should().Be(CiOutcome.Failed);
+            strictUnitOnlyResults.Single(r => r.Step.Name == "Run Cadence.IntegrationTests").Note
                 .Should().Contain("1 database test(s) did not execute").And.Contain("RlsTests.Isolates");
             strictUnitOnlyResults.Single(r => r.Step.Name == "Fail the run when a PostgreSQL test did not execute").Outcome.Should().Be(CiOutcome.NotRun);
 
-            var gateStepOnly = new CiJob("dotnet-tests", ".NET", [dotnetJobs.Single().Steps.Single(s => s.Name == "Fail the run when a PostgreSQL test did not execute")]);
+            var gateStepOnly = new CiJob("dotnet-test-postgres", ".NET", [dotnetJobs.Single(j => j.Key == "dotnet-test-postgres").Steps.Single(s => s.Name == "Fail the run when a PostgreSQL test did not execute")]);
             LocalCiRunner.Run([gateStepOnly], Defaults with { AllowMissingTools = true }, envUnitOnly).Single().Outcome.Should().Be(CiOutcome.Failed);
             LocalCiRunner.Run([gateStepOnly], Defaults with { AllowDbSkip = true }, envUnitOnly).Single().Outcome.Should().Be(CiOutcome.Passed);
 
@@ -948,8 +948,8 @@ public class LocalCiRunnerTests
             var envMissingMetadata = CreateInProcessTestEnvironment(tempRepo);
 
             var strictMissingMetadataResults = LocalCiRunner.Run(dotnetJobs, Defaults with { AllowMissingTools = true }, envMissingMetadata);
-            strictMissingMetadataResults.Single(r => r.Step.Name == "Execute .NET 11 xUnit Test Suites").Outcome.Should().Be(CiOutcome.Failed);
-            strictMissingMetadataResults.Single(r => r.Step.Name == "Execute .NET 11 xUnit Test Suites").Note
+            strictMissingMetadataResults.Single(r => r.Step.Name == "Run Cadence.IntegrationTests").Outcome.Should().Be(CiOutcome.Failed);
+            strictMissingMetadataResults.Single(r => r.Step.Name == "Run Cadence.IntegrationTests").Note
                 .Should().Contain("*.database.txt").And.Contain("--allow-db-skip");
             LocalCiRunner.Run([gateStepOnly], Defaults with { AllowMissingTools = true }, envMissingMetadata).Single().Outcome.Should().Be(CiOutcome.Failed);
             LocalCiRunner.Run([complianceOnly], Defaults with { AllowMissingTools = true }, envMissingMetadata).Single().Outcome.Should().Be(CiOutcome.Failed);
@@ -958,7 +958,7 @@ public class LocalCiRunnerTests
                 .Should().OnlyContain(r => r.Outcome == CiOutcome.Passed);
             LocalCiRunner.Run([complianceOnly], Defaults with { AllowDbSkip = true }, envMissingMetadata).Single().Outcome.Should().Be(CiOutcome.Passed);
 
-            // With both full TRX and *.database.txt for every database assembly, strict mode passes both dotnet-tests and compliance.
+            // With both full TRX and *.database.txt for every database assembly, strict mode passes both dotnet-test-postgres and compliance.
             WriteMinimalDatabaseRepoFixture(tempRepo, includeIntegrationTrx: true, includeDatabaseMetadata: true);
             var envComplete = CreateInProcessTestEnvironment(tempRepo);
             LocalCiRunner.Run(dotnetJobs, Defaults, envComplete).Should().OnlyContain(r => r.Outcome == CiOutcome.Passed);

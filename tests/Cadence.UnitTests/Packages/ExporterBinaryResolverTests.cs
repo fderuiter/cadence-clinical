@@ -151,6 +151,21 @@ public sealed class ExporterBinaryResolverTests : IDisposable
         invocation.PrebuiltDllPath.Should().Be(debugDll);
     }
 
+    [Fact]
+    public void ResolveInvocation_WhenOnlyReleasePrebuiltExistsWithTouchedExtractionTimestamp_ReusesReleaseWithoutDotnetRun()
+    {
+        // Simulates a downstream CI runner after actions/checkout (BaseTimestampUtc) extracts
+        // bin/Release via `tar -m` (BuildTimestampUtc > BaseTimestampUtc) with no bin/Debug present.
+        string releaseDll = WritePrebuiltOutput("Release", BuildTimestampUtc, BuildTimestampUtc);
+
+        var invocation = ExporterBinaryResolver.ResolveInvocation(_root, ExporterProject, ["--connection", "Host=localhost;Database=cadence"]);
+
+        invocation.ReusedPrebuilt.Should().BeTrue();
+        invocation.PrebuiltDllPath.Should().Be(releaseDll);
+        invocation.FileName.Should().Be("dotnet");
+        invocation.Arguments.Should().Equal(releaseDll, "--connection", "Host=localhost;Database=cadence");
+    }
+
     private string WritePrebuiltOutput(string configuration, DateTime exporterTimestampUtc, DateTime serviceDllTimestampUtc)
     {
         string binRel = $"packages/tooling_core/src/Cadence.OpenApiExporter/bin/{configuration}/net11.0";

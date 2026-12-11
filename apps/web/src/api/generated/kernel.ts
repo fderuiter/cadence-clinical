@@ -5111,7 +5111,16 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Forbidden */
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -5120,7 +5129,16 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Unprocessable Entity */
+      /** @description Not Found. Kernel errors: `K.Command.ReferencedResourceNotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.Invalid`. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -10286,6 +10304,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
       /** @description Forbidden */
       403: {
         headers: {
@@ -10304,7 +10331,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict */
+      /** @description Conflict. Kernel errors: `K.Protocol.ConformanceContextMismatch`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -10322,7 +10349,7 @@ export interface operations {
           "application/json": components["schemas"]["Kernel_KernelStudyValidationResponse"];
         };
       };
-      /** @description Service Unavailable */
+      /** @description Service Unavailable. Kernel errors: `K.Protocol.ConformanceIndeterminate`. */
       503: {
         headers: {
           [name: string]: unknown;

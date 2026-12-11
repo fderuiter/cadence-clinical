@@ -3,6 +3,7 @@ using System.Linq;
 
 using Cadence.Database.Tenancy;
 using Cadence.Security.Authentication;
+using Cadence.Security.FieldProtection;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -21,14 +22,17 @@ internal static class TestEfServiceProviders
 {
     public static IServiceProvider InMemory { get; } = new ServiceCollection()
         .AddEntityFrameworkInMemoryDatabase()
+        .AddSingleton<IModelCacheKeyFactory, FieldEncryptionModelCacheKeyFactory>()
         .BuildServiceProvider();
 
     public static IServiceProvider InMemoryIgnoringTransactions { get; } = new ServiceCollection()
         .AddEntityFrameworkInMemoryDatabase()
+        .AddSingleton<IModelCacheKeyFactory, FieldEncryptionModelCacheKeyFactory>()
         .BuildServiceProvider();
 
     public static IServiceProvider Sqlite { get; } = new ServiceCollection()
         .AddEntityFrameworkSqlite()
+        .AddSingleton<IModelCacheKeyFactory, FieldEncryptionModelCacheKeyFactory>()
         .BuildServiceProvider();
 
     public static void RemoveBackgroundHostedServices(

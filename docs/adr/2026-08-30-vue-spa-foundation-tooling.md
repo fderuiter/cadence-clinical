@@ -11,7 +11,7 @@
 - **Superseded-By:** ADR-FRONTEND-20261201-vue-frontend-constitution
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** eslint.frontend.config.mjs, .dependency-cruiser.frontend.cjs, .github/workflows/web-ci.yml
+- **Enforced-By:** eslint.frontend.config.mjs, .dependency-cruiser.frontend.cjs, .github/workflows/ci.yml
   Also known as: ADR-132 (former number)
 
 > [!NOTE]

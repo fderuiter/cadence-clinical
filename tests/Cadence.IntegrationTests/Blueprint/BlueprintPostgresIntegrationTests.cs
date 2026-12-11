@@ -581,6 +581,7 @@ public sealed class BlueprintPostgresIntegrationTests(ThrowawayPostgresDatabase 
             builder.UseEnvironment("Development")
                 .UseTestGatewaySecret()
                 .UseTestBiometricLivenessKey()
+                .UseTestBeaconComprehensionKey()
                 .UseSetting("PlatformHost:EnableKernelPersistence", "true")
                 .UseSetting("ConnectionStrings:cadence", connectionString)
                 .UseSetting("Logging:LogLevel:Default", "Warning")

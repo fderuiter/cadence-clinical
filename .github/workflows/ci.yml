@@ -62,6 +62,7 @@ jobs:
       - name: Fetch Cadence CLI and provision linters
         uses: ./.github/actions/fetch-cadence-cli
         with:
+          artifact-name: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
           provision-linters: "true"
 
       - name: Run actionlint
@@ -126,11 +127,60 @@ jobs:
       - name: Validate web API clients against OpenAPI types
         run: node scripts/run-cli.js check api-clients
 
-  dotnet-quality:
-    name: .NET Quality & Sentinel Checks
+  dotnet-build:
+    name: .NET 11 Solution Build
     needs: [classify]
     if: >-
       always() && !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MSBUILDDISABLENODEREUSE: "1"
+      UseSharedCompilation: "false"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    permissions:
+      contents: read
+    outputs:
+      build_artifact_name: ${{ steps.upload_build_artifact.outputs.artifact-name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Restore NuGet Packages
+        run: dotnet restore Cadence.sln
+
+      - name: Build .NET 11 Solution
+        run: dotnet build Cadence.sln --configuration Release --no-restore
+
+      - name: Upload .NET Build Artifact
+        id: upload_build_artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: upload
+
+  dotnet-quality:
+    name: .NET Quality & Sentinel Checks
+    needs: [classify, dotnet-build]
+    if: >-
+      always() && !cancelled() &&
+      needs.dotnet-build.result == 'success' && (
         github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
@@ -161,8 +211,11 @@ jobs:
       - name: Setup .NET SDK
         uses: ./.github/actions/setup-dotnet
 
-      - name: Build .NET solution
-        run: dotnet build Cadence.sln
+      - name: Download .NET Build Artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
+          artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
 
       - name: Run Cadence quality sentinels
         env:
@@ -207,13 +260,7 @@ jobs:
               echo "CADENCE_GXP_SNAPSHOT=1" >> "$GITHUB_ENV"
             fi
           fi
-          dotnet run --no-build --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
-
-      - name: Run architecture tests
-        run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --no-build --blame-hang-timeout 3m
-
-      - name: Run module architecture and ADR governance tests
-        run: dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --no-build --blame-hang-timeout 3m
+          dotnet run --no-build --configuration Release --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
 
       - name: Upload Duplication Summary
         if: always()
@@ -234,6 +281,8 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+    outputs:
+      cli_artifact_name: ${{ steps.upload_cli_artifact.outcome == 'success' && format('cadence-cli-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -258,12 +307,13 @@ jobs:
         run: dotnet publish packages/cli/src/Cadence.Cli.csproj -c Release -r linux-x64 -o ./bin
 
       - name: Upload Cadence CLI Artifact
+        id: upload_cli_artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
+          name: cadence-cli-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ./bin/cadence
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   docs-build:
     name: Documentation Compilation
@@ -287,6 +337,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      docs_artifact_name: ${{ steps.upload_docs_artifact.outcome == 'success' && format('vitepress-dist-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -302,6 +354,8 @@ jobs:
 
       - name: Fetch Cadence CLI
         uses: ./.github/actions/fetch-cadence-cli
+        with:
+          artifact-name: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
 
       - name: Build UI package
         run: pnpm --filter ui build
@@ -316,12 +370,13 @@ jobs:
         run: node scripts/run-cli.js check public-bundle
 
       - name: Upload VitePress Documentation Artifact
+        id: upload_docs_artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          name: vitepress-dist-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: docs/.vitepress/dist
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   security:
     name: Security and Vulnerability Audit
@@ -351,6 +406,8 @@ jobs:
 
       - name: Fetch Cadence CLI
         uses: ./.github/actions/fetch-cadence-cli
+        with:
+          artifact-name: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
 
       - name: Set up Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
@@ -512,6 +569,7 @@ jobs:
       CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-frontend
     outputs:
       test_outcome: ${{ steps.run_tests.outcome == 'success' && steps.upload_frontend_evidence.outcome == 'success' && 'success' || 'failure' }}
+      evidence_artifact_name: ${{ steps.upload_frontend_evidence.outcome == 'success' && format('gxp-frontend-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -537,16 +595,17 @@ jobs:
         if: steps.run_tests.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: gxp-frontend-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          name: gxp-frontend-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp-frontend
           if-no-files-found: error
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
-  dotnet-tests:
-    name: .NET 11 C# xUnit Verification
-    needs: [classify]
+  dotnet-test-unit:
+    name: .NET 11 Unit & Architecture xUnit Tests
+    needs: [classify, dotnet-build]
     if: >-
-      always() && !cancelled() && (
+      always() && !cancelled() &&
+      needs.dotnet-build.result == 'success' && (
         github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
@@ -559,11 +618,103 @@ jobs:
         ))
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
-      test_outcome: ${{ steps.run_dotnet_tests.outcome == 'success' && steps.database_test_gate.outcome == 'success' && steps.upload_gxp_evidence.outcome == 'success' && 'success' || 'failure' }}
+      test_outcome: ${{ steps.run_unit_tests.outcome == 'success' && steps.run_arch_tests.outcome == 'success' && steps.run_arch_mod_tests.outcome == 'success' && steps.run_kernel_consumer_tests.outcome == 'success' && steps.verify_unit_trx.outcome == 'success' && steps.upload_gxp_unit_evidence.outcome == 'success' && 'success' || 'failure' }}
+      evidence_artifact_name: ${{ steps.upload_gxp_unit_evidence.outcome == 'success' && format('gxp-dotnet-unit-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+    env:
+      CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-unit
+      MSBUILDDISABLENODEREUSE: "1"
+      UseSharedCompilation: "false"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Download .NET Build Artifact
+        id: download_build_artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
+          artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
+
+      - name: Run Cadence.UnitTests
+        id: run_unit_tests
+        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
+        run: dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_unit"
+
+      - name: Run Cadence.ArchitectureTests
+        id: run_arch_tests
+        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
+        run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_arch"
+
+      - name: Run Cadence.Architecture.Tests
+        id: run_arch_mod_tests
+        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
+        run: dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_arch_mod"
+
+      - name: Run Cadence.Kernel.ConsumerTests
+        id: run_kernel_consumer_tests
+        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
+        run: dotnet test packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_kernel_consumer"
+
+      - name: Upload .NET Unit TRX Test Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: trx-report-dotnet-unit-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp-unit/*.trx
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
+
+      - name: Verify .NET Unit TRX Evidence
+        id: verify_unit_trx
+        if: steps.run_unit_tests.outcome == 'success' && steps.run_arch_tests.outcome == 'success' && steps.run_arch_mod_tests.outcome == 'success' && steps.run_kernel_consumer_tests.outcome == 'success'
+        run: |
+          bash scripts/test-check-dotnet-unit-test-results.sh
+          bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp-unit
+
+      - name: Upload Verified .NET Unit GxP Test Evidence
+        id: upload_gxp_unit_evidence
+        if: steps.verify_unit_trx.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gxp-dotnet-unit-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp-unit
+          if-no-files-found: error
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
+
+  dotnet-test-postgres:
+    name: .NET 11 PostgreSQL Integration & E2E Tests
+    needs: [classify, dotnet-build]
+    if: >-
+      always() && !cancelled() &&
+      needs.dotnet-build.result == 'success' && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.workflows == 'true'
+        ))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      test_outcome: ${{ steps.run_integration_tests.outcome == 'success' && steps.run_e2e_tests.outcome == 'success' && steps.database_test_gate.outcome == 'success' && steps.upload_gxp_evidence.outcome == 'success' && 'success' || 'failure' }}
+      evidence_artifact_name: ${{ steps.upload_gxp_evidence.outcome == 'success' && format('gxp-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     # tests/Cadence.IntegrationTests and tests/Cadence.E2ETests run against this database; without
     # CADENCE_TEST_POSTGRES they would be skipped (docs/TESTING.md).
     services:
@@ -598,22 +749,28 @@ jobs:
       - name: Setup .NET SDK
         uses: ./.github/actions/setup-dotnet
 
-      - name: Restore NuGet Packages
-        run: dotnet restore Cadence.sln
+      - name: Download .NET Build Artifact
+        id: download_build_artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
+          artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
 
-      - name: Build .NET 11 Solution
-        run: dotnet build Cadence.sln --configuration Release --no-restore
+      - name: Run Cadence.IntegrationTests
+        id: run_integration_tests
+        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
+        run: dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp_integration"
 
-      - name: Execute .NET 11 xUnit Test Suites
-        id: run_dotnet_tests
-        if: always()
-        run: dotnet test Cadence.sln --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp"
+      - name: Run Cadence.E2ETests
+        id: run_e2e_tests
+        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
+        run: dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp_e2e"
 
-      - name: Upload .NET TRX Test Report
+      - name: Upload .NET PostgreSQL TRX Test Report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: trx-report-dotnet-${{ github.run_id }}-${{ github.run_attempt }}
+          name: trx-report-dotnet-postgres-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             TestResults/gxp/*.trx
             TestResults/gxp/*.database.txt
@@ -621,10 +778,10 @@ jobs:
 
       # A database test that did not execute is skipped, not passed: the fixtures report it as NotExecuted when
       # CADENCE_TEST_POSTGRES is missing (#5325). test_outcome above waits on this step, so the compliance job is
-      # blocked too. NOT YET VERIFIED BY A CI RUN: Actions is out of minutes (#5685).
+      # blocked too.
       - name: Fail the run when a PostgreSQL test did not execute
         id: database_test_gate
-        if: steps.run_dotnet_tests.outcome == 'success'
+        if: steps.run_integration_tests.outcome == 'success' && steps.run_e2e_tests.outcome == 'success'
         run: |
           bash scripts/test-check-database-test-results.sh
           bash scripts/check-database-test-results.sh
@@ -634,7 +791,7 @@ jobs:
         if: steps.database_test_gate.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: gxp-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          name: gxp-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp
           if-no-files-found: error
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
@@ -661,6 +818,8 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+    outputs:
+      evidence_artifact_name: ${{ steps.upload_static_browser_evidence.outcome == 'success' && format('gxp-browser-static-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     env:
       CADENCE_TEST_BROWSER: "1"
       CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-browser-static
@@ -712,9 +871,10 @@ jobs:
         run: pnpm --filter ui build
 
       - name: Download VitePress Documentation Artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ needs.docs-build.outputs.docs_artifact_name }}
+          expected-prefix: vitepress-dist
           path: docs/.vitepress/dist
 
       - name: Run Documentation Portal E2E Accessibility Tests
@@ -733,15 +893,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: trx-report-browser-static-${{ github.run_id }}-${{ github.run_attempt }}
+          name: trx-report-browser-static-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp-browser-static/*.xml
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
       - name: Upload Verified Static Browser GxP Test Evidence
+        id: upload_static_browser_evidence
         if: steps.run_docs_a11y.outcome == 'success' && steps.run_subject_portal_a11y.outcome == 'success' && steps.run_web_a11y.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          name: gxp-browser-static-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp-browser-static
           if-no-files-found: error
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
@@ -767,6 +928,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      evidence_artifact_name: ${{ steps.upload_browser_evidence.outcome == 'success' && format('gxp-browser-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     services:
       postgres:
         # BrowserCorrectionReachesTheDatabaseWithItsReason verifies browser-to-PostgreSQL 18 observation corrections (ADR-2533, ADR-2620).
@@ -857,7 +1020,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: trx-report-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          name: trx-report-browser-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             TestResults/gxp-browser/*.trx
             TestResults/gxp-browser/*.xml
@@ -865,10 +1028,11 @@ jobs:
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
       - name: Upload Verified Browser GxP Test Evidence
+        id: upload_browser_evidence
         if: steps.run_web_workflows.outcome == 'success' && steps.run_browser_correction_test.outcome == 'success' && steps.run_live_stack_browser_tests.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          name: gxp-browser-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp-browser
           if-no-files-found: error
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
@@ -882,7 +1046,8 @@ jobs:
         classify,
         native-aot-build,
         unit-tests,
-        dotnet-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
       ]
@@ -899,7 +1064,8 @@ jobs:
             ))
           ) &&
           needs.unit-tests.outputs.test_outcome == 'success' &&
-          needs.dotnet-tests.outputs.test_outcome == 'success' &&
+          needs.dotnet-test-unit.outputs.test_outcome == 'success' &&
+          needs.dotnet-test-postgres.outputs.test_outcome == 'success' &&
           needs.e2e-static-a11y.result == 'success' &&
           needs.e2e-live-stack.result == 'success'
         ) ||
@@ -912,7 +1078,8 @@ jobs:
             needs.classify.outputs.workflows == 'true'
           ) &&
           (needs.unit-tests.result == 'skipped' || needs.unit-tests.outputs.test_outcome == 'success') &&
-          (needs.dotnet-tests.result == 'skipped' || needs.dotnet-tests.outputs.test_outcome == 'success') &&
+          (needs.dotnet-test-unit.result == 'skipped' || needs.dotnet-test-unit.outputs.test_outcome == 'success') &&
+          (needs.dotnet-test-postgres.result == 'skipped' || needs.dotnet-test-postgres.outputs.test_outcome == 'success') &&
           (needs.e2e-static-a11y.result == 'skipped' || needs.e2e-static-a11y.result == 'success') &&
           (needs.e2e-live-stack.result == 'skipped' || needs.e2e-live-stack.result == 'success')
         )
@@ -933,40 +1100,60 @@ jobs:
 
       - name: Fetch Cadence CLI
         uses: ./.github/actions/fetch-cadence-cli
+        with:
+          artifact-name: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
 
       - name: Set up Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
 
-      - name: Download .NET Test Evidence
-        if: needs.dotnet-tests.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download .NET Unit Test Evidence
+        if: needs.dotnet-test-unit.result == 'success'
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ needs.dotnet-test-unit.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-dotnet-unit-test-evidence
+          path: TestResults/gxp/dotnet-unit
+
+      - name: Download .NET PostgreSQL Test Evidence
+        if: needs.dotnet-test-postgres.result == 'success'
+        uses: ./.github/actions/download-verified-artifact
+        with:
+          artifact-name: ${{ needs.dotnet-test-postgres.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-test-evidence
           path: TestResults/gxp
 
       - name: Download Frontend Test Evidence
         if: needs.unit-tests.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-frontend-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ needs.unit-tests.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-frontend-test-evidence
           path: TestResults/gxp/frontend
 
       - name: Download Static Browser Test Evidence
         if: needs.e2e-static-a11y.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ needs.e2e-static-a11y.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-browser-static-test-evidence
           path: TestResults/gxp/browser-static
 
       - name: Download Browser Test Evidence
         if: needs.e2e-live-stack.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ needs.e2e-live-stack.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-browser-test-evidence
           path: TestResults/gxp/browser
 
+      - name: Verify Downloaded .NET TRX Evidence
+        if: needs.dotnet-test-unit.result == 'success' && needs.dotnet-test-postgres.result == 'success'
+        run: |
+          bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit
+          bash scripts/check-database-test-results.sh
+
       - name: Generate Compliance Reports
-        if: needs.dotnet-tests.result == 'success'
+        if: needs.dotnet-test-unit.result == 'success' && needs.dotnet-test-postgres.result == 'success'
         # A feature branch validates its requirement tags and results and writes a preview; it never changes the
         # committed snapshot (ADR-2532). Snapshot PRs from the repository owner, merge_group, and reviewed main/release
         # pushes with a 'Gxp-Snapshot: refreshed' trailer export CADENCE_GXP_SNAPSHOT=1.
@@ -1038,13 +1225,15 @@ jobs:
       [
         classify,
         static-and-lint,
+        dotnet-build,
         dotnet-quality,
         native-aot-build,
         docs-build,
         security,
         container-security,
         unit-tests,
-        dotnet-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
@@ -1067,13 +1256,15 @@ jobs:
           CLASSIFY_CONTAINER_SCAN: ${{ needs.classify.outputs.container_scan }}
           PR_DEPENDENCY_FORCE: ${{ github.event_name == 'pull_request' && (github.actor == 'dependabot[bot]' || contains(github.event.pull_request.labels.*.name, 'dependencies')) }}
           STATIC_AND_LINT_RESULT: ${{ needs.static-and-lint.result }}
+          DOTNET_BUILD_RESULT: ${{ needs.dotnet-build.result }}
           DOTNET_QUALITY_RESULT: ${{ needs.dotnet-quality.result }}
           NATIVE_AOT_BUILD_RESULT: ${{ needs.native-aot-build.result }}
           DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
           CONTAINER_SECURITY_RESULT: ${{ needs.container-security.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
-          DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
+          DOTNET_TEST_UNIT_RESULT: ${{ needs.dotnet-test-unit.result }}
+          DOTNET_TEST_POSTGRES_RESULT: ${{ needs.dotnet-test-postgres.result }}
           E2E_STATIC_A11Y_RESULT: ${{ needs.e2e-static-a11y.result }}
           E2E_LIVE_STACK_RESULT: ${{ needs.e2e-live-stack.result }}
           COMPLIANCE_RESULT: ${{ needs.compliance.result }}
@@ -1185,10 +1376,12 @@ jobs:
           check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
           check_required "security" "$SECURITY_RESULT"
 
+          check_conditional "dotnet-build" "$DOTNET_BUILD_RESULT" "$EXPECT_DOTNET"
           check_conditional "dotnet-quality" "$DOTNET_QUALITY_RESULT" "$EXPECT_DOTNET"
           check_conditional "docs-build" "$DOCS_BUILD_RESULT" "$EXPECT_DOCS"
           check_conditional "unit-tests" "$UNIT_TESTS_RESULT" "$EXPECT_FRONTEND"
-          check_conditional "dotnet-tests" "$DOTNET_TESTS_RESULT" "$EXPECT_DOTNET"
+          check_conditional "dotnet-test-unit" "$DOTNET_TEST_UNIT_RESULT" "$EXPECT_DOTNET"
+          check_conditional "dotnet-test-postgres" "$DOTNET_TEST_POSTGRES_RESULT" "$EXPECT_DOTNET"
           check_conditional "e2e-static-a11y" "$E2E_STATIC_A11Y_RESULT" "$EXPECT_DOCS"
           check_conditional "e2e-live-stack" "$E2E_LIVE_STACK_RESULT" "$EXPECT_E2E_LIVE"
           check_conditional "compliance" "$COMPLIANCE_RESULT" "$EXPECT_COMPLIANCE"
@@ -1355,7 +1548,7 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/openapi/*)
+              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/openapi/*)
                 DOTNET=true
                 ;;
             esac
@@ -1467,13 +1660,15 @@ jobs:
     needs:
       [
         static-and-lint,
+        dotnet-build,
         dotnet-quality,
         native-aot-build,
         docs-build,
         security,
         container-security,
         unit-tests,
-        dotnet-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
@@ -1494,13 +1689,15 @@ jobs:
         startsWith(github.ref, 'refs/tags/v')
       ) &&
       needs.static-and-lint.result == 'success' &&
+      needs.dotnet-build.result == 'success' &&
       needs.dotnet-quality.result == 'success' &&
       needs.native-aot-build.result == 'success' &&
       needs.docs-build.result == 'success' &&
       needs.security.result == 'success' &&
       needs.container-security.result == 'success' &&
       needs.unit-tests.result == 'success' &&
-      needs.dotnet-tests.result == 'success' &&
+      needs.dotnet-test-unit.result == 'success' &&
+      needs.dotnet-test-postgres.result == 'success' &&
       needs.e2e-static-a11y.result == 'success' &&
       needs.e2e-live-stack.result == 'success' &&
       needs.compliance.result == 'success'
@@ -1510,19 +1707,28 @@ jobs:
       id-token: write
       attestations: write
     uses: ./.github/workflows/production-pipeline.yml
+    with:
+      dotnet_postgres_evidence_artifact: ${{ needs.dotnet-test-postgres.outputs.evidence_artifact_name }}
+      dotnet_unit_evidence_artifact: ${{ needs.dotnet-test-unit.outputs.evidence_artifact_name }}
+      frontend_evidence_artifact: ${{ needs.unit-tests.outputs.evidence_artifact_name }}
+      browser_static_evidence_artifact: ${{ needs.e2e-static-a11y.outputs.evidence_artifact_name }}
+      browser_evidence_artifact: ${{ needs.e2e-live-stack.outputs.evidence_artifact_name }}
+      cadence_cli_artifact: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
 
   deploy-docs:
     name: Call Deploy Docs
     needs:
       [
         static-and-lint,
+        dotnet-build,
         dotnet-quality,
         native-aot-build,
         docs-build,
         security,
         container-security,
         unit-tests,
-        dotnet-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
         compliance,
@@ -1539,13 +1745,15 @@ jobs:
       ) &&
       github.ref == 'refs/heads/main' &&
       needs.static-and-lint.result == 'success' &&
+      needs.dotnet-build.result == 'success' &&
       needs.dotnet-quality.result == 'success' &&
       needs.native-aot-build.result == 'success' &&
       needs.docs-build.result == 'success' &&
       needs.security.result == 'success' &&
       needs.container-security.result == 'success' &&
       needs.unit-tests.result == 'success' &&
-      needs.dotnet-tests.result == 'success' &&
+      needs.dotnet-test-unit.result == 'success' &&
+      needs.dotnet-test-postgres.result == 'success' &&
       needs.e2e-static-a11y.result == 'success' &&
       needs.e2e-live-stack.result == 'success' &&
       needs.compliance.result == 'success'
@@ -1555,3 +1763,5 @@ jobs:
       id-token: write
       attestations: write
     uses: ./.github/workflows/deploy-docs.yml
+    with:
+      docs_artifact_name: ${{ needs.docs-build.outputs.docs_artifact_name }}

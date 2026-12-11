@@ -5014,7 +5014,7 @@
         "ADR-FRONTEND-20261201-vue-frontend-constitution"
       ],
       "enforcedBy": [
-        ".github/workflows/web-ci.yml",
+        ".github/workflows/ci.yml",
         "tools/frontend-checks/approved-dependencies.mjs",
         ".dependency-cruiser.frontend.cjs"
       ]
@@ -8698,7 +8698,7 @@
       "enforcedBy": [
         "eslint.frontend.config.mjs",
         ".dependency-cruiser.frontend.cjs",
-        ".github/workflows/web-ci.yml"
+        ".github/workflows/ci.yml"
       ]
     },
     {
@@ -13368,7 +13368,7 @@
       "enforcedBy": [
         "packages/ui/tests/clinical-workflows.test.ts",
         ".dependency-cruiser.frontend.cjs",
-        ".github/workflows/web-ci.yml"
+        ".github/workflows/ci.yml"
       ]
     },
     {
@@ -14582,7 +14582,7 @@
         "tools/frontend-checks/bundle-budget.mjs",
         "packages/ui/tests/clinical-workflows.test.ts",
         "packages/ui/tests/clinical-primitives.test.ts",
-        ".github/workflows/web-ci.yml"
+        ".github/workflows/ci.yml"
       ]
     },
     {

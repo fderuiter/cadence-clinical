@@ -1,0 +1,154 @@
+name: Transfer .NET Build Artifact
+description: Package/upload or download/extract compiled .NET Release build outputs (bin/Release and obj) for --no-build downstream jobs.
+
+inputs:
+  mode:
+    description: Transfer direction ('upload' or 'download')
+    required: true
+  artifact-name:
+    description: Artifact name (optional override on upload; required producer output on download so failed-jobs-only reruns resolve the producer's attempt)
+    required: false
+    default: ""
+
+outputs:
+  artifact-name:
+    description: Resolved artifact name uploaded or downloaded for this workflow run and commit SHA
+    value: ${{ steps.resolve_artifact_name.outputs.artifact_name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate transfer mode
+      if: inputs.mode != 'upload' && inputs.mode != 'download'
+      shell: bash
+      env:
+        TRANSFER_MODE: ${{ inputs.mode }}
+      run: |
+        echo "::error::Unsupported dotnet-build-artifact mode '${TRANSFER_MODE}'. Expected 'upload' or 'download'."
+        exit 1
+
+    - name: Resolve and validate build artifact identifier
+      id: resolve_artifact_name
+      shell: bash
+      env:
+        TRANSFER_MODE: ${{ inputs.mode }}
+        INPUT_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        EXPECTED_SHA: ${{ github.sha }}
+        EXPECTED_RUN_ID: ${{ github.run_id }}
+        CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        EXPECTED_PREFIX="dotnet-build-out-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-"
+        if [ "${TRANSFER_MODE}" = "upload" ]; then
+          ARTIFACT_NAME="${INPUT_ARTIFACT_NAME:-${EXPECTED_PREFIX}${CURRENT_RUN_ATTEMPT}}"
+        else
+          if [ -z "${INPUT_ARTIFACT_NAME}" ]; then
+            echo "::error::Missing required artifact-name input for dotnet-build-artifact download. Pass the producer job's build_artifact_name output."
+            exit 1
+          fi
+          ARTIFACT_NAME="${INPUT_ARTIFACT_NAME}"
+        fi
+        if [[ ! "${ARTIFACT_NAME}" =~ ^dotnet-build-out-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-[0-9]+$ ]]; then
+          echo "::error::Build artifact '${ARTIFACT_NAME}' is not bound to current revision '${EXPECTED_SHA}' and run '${EXPECTED_RUN_ID}'."
+          exit 1
+        fi
+        echo "artifact_name=${ARTIFACT_NAME}" >> "${GITHUB_OUTPUT}"
+
+    - name: Package .NET Release build outputs
+      if: inputs.mode == 'upload'
+      shell: bash
+      env:
+        ARTIFACT_NAME: ${{ steps.resolve_artifact_name.outputs.artifact_name }}
+        EXPECTED_SHA: ${{ github.sha }}
+        EXPECTED_RUN_ID: ${{ github.run_id }}
+        CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        OUT_DIR="${RUNNER_TEMP}/dotnet-build-artifact"
+        rm -rf "${OUT_DIR}"
+        mkdir -p "${OUT_DIR}"
+        LIST_FILE="${OUT_DIR}/paths.lst"
+        find apps packages platform products tests -maxdepth 6 -type d \( -path '*/bin/Release' -o -name obj \) ! -path '*/node_modules/*' ! -path '*/obj/*' -print0 > "${LIST_FILE}"
+        if [ ! -s "${LIST_FILE}" ]; then
+          echo "::error::No .NET Release build outputs (bin/Release or obj) found to package."
+          exit 1
+        fi
+        if command -v zstd >/dev/null 2>&1; then
+          tar --null -T "${LIST_FILE}" -cf - | zstd -T0 -1 -q -o "${OUT_DIR}/dotnet-build-out.tar.zst"
+        else
+          tar --null -T "${LIST_FILE}" -cf - | gzip -1 > "${OUT_DIR}/dotnet-build-out.tar.gz"
+        fi
+        rm -f "${LIST_FILE}"
+        {
+          echo "GITHUB_SHA=${EXPECTED_SHA}"
+          echo "GITHUB_RUN_ID=${EXPECTED_RUN_ID}"
+          echo "GITHUB_RUN_ATTEMPT=${CURRENT_RUN_ATTEMPT}"
+          echo "ARTIFACT_NAME=${ARTIFACT_NAME}"
+        } > "${OUT_DIR}/dotnet-build-meta.env"
+
+    - name: Upload .NET Build Artifact
+      if: inputs.mode == 'upload'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ${{ steps.resolve_artifact_name.outputs.artifact_name }}
+        path: |
+          ${{ runner.temp }}/dotnet-build-artifact/dotnet-build-out.tar.*
+          ${{ runner.temp }}/dotnet-build-artifact/dotnet-build-meta.env
+        if-no-files-found: error
+        retention-days: 7
+        compression-level: 0
+
+    - name: Download .NET Build Artifact
+      id: download_artifact
+      if: inputs.mode == 'download'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ steps.resolve_artifact_name.outputs.artifact_name }}
+        path: ${{ runner.temp }}/dotnet-build-artifact
+
+    - name: Report missing or expired .NET Build Artifact
+      if: failure() && inputs.mode == 'download' && steps.download_artifact.outcome == 'failure'
+      shell: bash
+      env:
+        ARTIFACT_NAME: ${{ steps.resolve_artifact_name.outputs.artifact_name }}
+      run: |
+        echo "::error::Failed to download .NET build artifact '${ARTIFACT_NAME}'. On a failed-jobs-only rerun after the 7-day artifact retention window expires, the reused dotnet-build producer's artifact is no longer available — trigger 'Re-run all jobs' to rebuild and republish artifacts for this run."
+        exit 1
+
+    - name: Verify and extract .NET Release build outputs
+      if: inputs.mode == 'download'
+      shell: bash
+      env:
+        ARTIFACT_NAME: ${{ steps.resolve_artifact_name.outputs.artifact_name }}
+        EXPECTED_SHA: ${{ github.sha }}
+        EXPECTED_RUN_ID: ${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        IN_DIR="${RUNNER_TEMP}/dotnet-build-artifact"
+        META_FILE="${IN_DIR}/dotnet-build-meta.env"
+        if [ ! -f "${META_FILE}" ]; then
+          echo "::error::Build artifact '${ARTIFACT_NAME}' is missing provenance manifest ${META_FILE}."
+          exit 1
+        fi
+        META_SHA="$(awk -F= '$1 == "GITHUB_SHA" { print $2; exit }' "${META_FILE}")"
+        META_RUN_ID="$(awk -F= '$1 == "GITHUB_RUN_ID" { print $2; exit }' "${META_FILE}")"
+        META_ARTIFACT="$(awk -F= '$1 == "ARTIFACT_NAME" { print $2; exit }' "${META_FILE}")"
+        if [ "${META_SHA}" != "${EXPECTED_SHA}" ] || [ "${META_RUN_ID}" != "${EXPECTED_RUN_ID}" ] || [ "${META_ARTIFACT}" != "${ARTIFACT_NAME}" ]; then
+          echo "::error::Build artifact provenance mismatch (got sha='${META_SHA}', run_id='${META_RUN_ID}', artifact='${META_ARTIFACT}'; expected sha='${EXPECTED_SHA}', run_id='${EXPECTED_RUN_ID}', artifact='${ARTIFACT_NAME}')."
+          exit 1
+        fi
+        # Extract with -m (--touch) so bin/Release DLLs receive the current runner's
+        # extraction mtime rather than the earlier dotnet-build runner's mtime.
+        # Otherwise actions/checkout on downstream runners leaves source/config files
+        # newer than the extracted DLLs, causing ExporterBinaryResolver to treat
+        # Cadence.DatabaseMigrator/SchemaDocExporter/OpenApiExporter as stale and
+        # trigger a full Debug `dotnet run` compilation inside --no-build jobs.
+        if [ -f "${IN_DIR}/dotnet-build-out.tar.zst" ]; then
+          tar --zstd -m -xf "${IN_DIR}/dotnet-build-out.tar.zst"
+        elif [ -f "${IN_DIR}/dotnet-build-out.tar.gz" ]; then
+          tar -m -xzf "${IN_DIR}/dotnet-build-out.tar.gz"
+        else
+          echo "::error::Expected dotnet-build-out archive under ${IN_DIR} was not found."
+          exit 1
+        fi
+        rm -rf "${IN_DIR}"

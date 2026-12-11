@@ -474,6 +474,25 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
                     NodeRef.For(entitlement.SubscriptionId),
                     FallbackParent: tenantRef);
 
+            case NodeKinds.ClinicalNotificationSubscription:
+                var notificationSubId = Cadence.Kernel.Notifications.ClinicalNotificationSubscriptionId.FromGuid(node.Id);
+                var notificationSub = await db.ClinicalNotificationSubscriptions.AsNoTracking()
+                    .Where(s => s.TenantId == tenant && s.Id == notificationSubId)
+                    .Select(s => new { s.ResourceType, s.ChannelKind, s.Status, s.VersionIndex })
+                    .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+                if (notificationSub is null)
+                {
+                    return null;
+                }
+
+                return new ScopeNode(
+                    new NodeSummary(
+                        NodeRef.For(notificationSubId, notificationSub.VersionIndex),
+                        $"{notificationSub.ResourceType} notification subscription",
+                        notificationSub.ChannelKind.ToString(),
+                        notificationSub.Status.ToString()),
+                    tenantRef);
+
             default:
                 return null;
         }
@@ -1198,6 +1217,22 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
                     FallbackParent: tenantRef);
             }
         }
+
+        if (byKind.TryGetValue(NodeKinds.ClinicalNotificationSubscription, out var notificationSubGuids))
+        {
+            var notificationSubIds = notificationSubGuids
+                .Select(Cadence.Kernel.Notifications.ClinicalNotificationSubscriptionId.FromGuid)
+                .ToList();
+            var matched = await db.ClinicalNotificationSubscriptions.AsNoTracking().IgnoreAutoIncludes()
+                .Where(s => s.TenantId == tenant && notificationSubIds.Contains(s.Id))
+                .Select(s => s.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var id in matched)
+            {
+                found[NodeRef.For(id)] = new ScopeParent(tenantRef);
+            }
+        }
     }
 
     private static async Task PopulateGovernanceAndValidationParentsAsync(
@@ -1814,6 +1849,28 @@ internal sealed class KernelScopeGraph(KernelTenantDbContextFactory contexts) : 
                         entitlement.IsEnabled ? "Enabled" : "Disabled"),
                     NodeRef.For(entitlement.SubscriptionId),
                     FallbackParent: tenantRef);
+            }
+        }
+
+        var notificationSubscriptionIds = distinct
+            .Where(n => n.Kind == NodeKinds.ClinicalNotificationSubscription)
+            .Select(n => Cadence.Kernel.Notifications.ClinicalNotificationSubscriptionId.FromGuid(n.Id))
+            .ToList();
+        if (notificationSubscriptionIds.Count > 0)
+        {
+            var notificationSubs = await db.ClinicalNotificationSubscriptions.AsNoTracking()
+                .Where(s => s.TenantId == tenant && notificationSubscriptionIds.Contains(s.Id))
+                .Select(s => new { s.Id, s.ResourceType, s.ChannelKind, s.Status, s.VersionIndex })
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var notificationSub in notificationSubs)
+            {
+                found[NodeRef.For(notificationSub.Id)] = new ScopeNode(
+                    new NodeSummary(
+                        NodeRef.For(notificationSub.Id, notificationSub.VersionIndex),
+                        $"{notificationSub.ResourceType} notification subscription",
+                        notificationSub.ChannelKind.ToString(),
+                        notificationSub.Status.ToString()),
+                    tenantRef);
             }
         }
     }

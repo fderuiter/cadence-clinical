@@ -698,6 +698,16 @@ public sealed class KernelApiHostPostgresTests(KernelPostgresFixture fixture) : 
         var observationFinding = collectionStageFindings.Single(f => f.Target.Kind == FindingTargetKind.Observation).Id;
         var orphanDatasetFinding = collectionStageFindings.Single(f => f.Target.Key == missingFormGuid.ToString("D")).Id;
 
+        var clinicalNotificationSubscription = Cadence.Kernel.Domain.Entities.ClinicalNotificationSubscription.Create(
+            Cadence.Kernel.Notifications.ClinicalNotificationSubscriptionId.New(fixture.Clock.UtcNow),
+            tenant,
+            Actor.Person(SponsorAdmin),
+            new Cadence.Kernel.Notifications.NotificationSubscriptionCriteria("Observation", "ObservationRecorded", NodeRef.For(world.Study), null),
+            Cadence.Kernel.Notifications.NotificationChannelKind.Webhook,
+            "https://notifications.cadence.test/hooks/observations",
+            fixture.Clock.UtcNow);
+        await fixture.SeedAsync(clinicalNotificationSubscription);
+
         Tick();
         using var adminClient = Client(tenantCode, SponsorAdmin);
         using var crcClient = Client(tenantCode, SiteCrc);
@@ -743,6 +753,7 @@ public sealed class KernelApiHostPostgresTests(KernelPostgresFixture fixture) : 
             [NodeKinds.Subscription] = NodeRef.For(subscription),
             [NodeKinds.ProductEntitlement] = NodeRef.For(productEntitlement),
             [NodeKinds.TaskConfiguration] = NodeRef.For(world.AttestedTaskConfiguration),
+            [NodeKinds.ClinicalNotificationSubscription] = NodeRef.For(clinicalNotificationSubscription.Id),
         };
 
         seededNodes.Keys.Should().BeEquivalentTo(NodeKinds.All, "every registered NodeKinds.All entry must be exercised");

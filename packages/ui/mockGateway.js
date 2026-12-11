@@ -136,6 +136,10 @@ export const SIGNED_ENDPOINT_CONTRACTS = Object.freeze([
   }),
   Object.freeze({
     method: "POST",
+    path: "/api/v1/kernel/studies/{studyRef}/withdraw",
+  }),
+  Object.freeze({
+    method: "POST",
     path: "/api/v1/kernel/validation/findings/{findingRef}/accept",
   }),
   Object.freeze({

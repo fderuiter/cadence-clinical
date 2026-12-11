@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Platform.Host;
 using Cadence.Testing;
@@ -18,8 +20,12 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
@@ -80,11 +86,11 @@ public sealed class PlatformHostIntegrationTests
 
         HttpResponseMessage auditResponse = await adminClient.GetAsync("/api/v1/core/audit/verify", ct);
         auditResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var verification = await auditResponse.Content.ReadFromJsonAsync<GxPAuditVerificationResult>(
+        var verification = await auditResponse.Content.ReadFromJsonAsync<GxPDurableAuditVerificationResult>(
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower },
             ct);
         verification.Should().NotBeNull();
-        verification!.IsValid.Should().BeTrue();
+        verification!.Status.Should().Be(GxPAuditVerificationStatus.UninitializedEmpty);
     }
 
     private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory() =>
@@ -101,6 +107,18 @@ public sealed class PlatformHostIntegrationTests
                     ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
                     ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
                     ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
+                });
+            });
+            builder.ConfigureServices(services =>
+            {
+                string auditDbName = $"platform-host-core-audit-{Guid.NewGuid():N}";
+                services.RemoveAll<IGxPProductAuditVerifier>();
+                services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
+                services.AddDbContext<CoreAuditDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase(auditDbName);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
             });
         });

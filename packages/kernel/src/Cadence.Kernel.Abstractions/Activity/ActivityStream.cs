@@ -60,6 +60,7 @@ public static class KernelEventFamilies
         ["ProtocolVersionReturnedToDraft"] = EventFamily.Knowledge,
         ["ProtocolVersionApproved"] = EventFamily.Knowledge,
         ["ProtocolVersionWithdrawn"] = EventFamily.Knowledge,
+        ["StudyWithdrawn"] = EventFamily.Knowledge,
         ["ParticipantRegistered"] = EventFamily.Execution,
         ["ParticipantScreened"] = EventFamily.Execution,
         ["ParticipantEnrolled"] = EventFamily.Execution,

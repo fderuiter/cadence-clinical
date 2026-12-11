@@ -2,6 +2,31 @@ name: Production Pipeline
 
 on:
   workflow_call:
+    inputs:
+      dotnet_postgres_evidence_artifact:
+        description: Exact PostgreSQL GxP test evidence artifact name emitted by dotnet-test-postgres.
+        required: true
+        type: string
+      dotnet_unit_evidence_artifact:
+        description: Exact .NET unit GxP test evidence artifact name emitted by dotnet-test-unit.
+        required: true
+        type: string
+      frontend_evidence_artifact:
+        description: Exact frontend GxP test evidence artifact name emitted by unit-tests.
+        required: true
+        type: string
+      browser_static_evidence_artifact:
+        description: Exact static browser GxP test evidence artifact name emitted by e2e-static-a11y.
+        required: true
+        type: string
+      browser_evidence_artifact:
+        description: Exact live-stack browser GxP test evidence artifact name emitted by e2e-live-stack.
+        required: true
+        type: string
+      cadence_cli_artifact:
+        description: Exact Native AOT Cadence CLI artifact name emitted by native-aot-build.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -19,8 +44,10 @@ jobs:
       contents: read
       id-token: write
       attestations: write
+    outputs:
+      release_evidence_artifact_name: ${{ steps.upload_release_evidence.outcome == 'success' && format('gxp-release-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     env:
-      # Pinned PostgreSQL 18 qualification baseline verified in dotnet-tests and e2e-live-stack (ADR-2533).
+      # Pinned PostgreSQL 18 qualification baseline verified in dotnet-test-postgres and e2e-live-stack (ADR-2533).
       EXPECTED_POSTGRES_IMAGE: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
     steps:
       - name: Checkout Repository
@@ -54,34 +81,47 @@ jobs:
         run: node scripts/run-cli.js check vulnerabilities
 
       - name: Download Verified .NET Test Evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ inputs.dotnet_postgres_evidence_artifact }}
+          expected-prefix: gxp-test-evidence
           path: TestResults/gxp/dotnet
 
-      - name: Download Verified Frontend Unit Test Evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download Verified .NET Unit Test Evidence
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-frontend-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ inputs.dotnet_unit_evidence_artifact }}
+          expected-prefix: gxp-dotnet-unit-test-evidence
+          path: TestResults/gxp/dotnet-unit
+
+      - name: Download Verified Frontend Unit Test Evidence
+        uses: ./.github/actions/download-verified-artifact
+        with:
+          artifact-name: ${{ inputs.frontend_evidence_artifact }}
+          expected-prefix: gxp-frontend-test-evidence
           path: TestResults/gxp/frontend
 
       - name: Download Verified Static Browser Test Evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ inputs.browser_static_evidence_artifact }}
+          expected-prefix: gxp-browser-static-test-evidence
           path: TestResults/gxp/browser-static
 
       - name: Download Verified Browser-to-Database Test Evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ inputs.browser_evidence_artifact }}
+          expected-prefix: gxp-browser-test-evidence
           path: TestResults/gxp/browser
 
       - name: Verify Combined Database and Browser Test Evidence
         env:
           CADENCE_GXP_SNAPSHOT: "1"
         run: |
-          echo "Verifying PostgreSQL 18 and Chromium browser TRX evidence qualified against $EXPECTED_POSTGRES_IMAGE"
+          echo "Verifying .NET unit, PostgreSQL 18, and Chromium browser TRX evidence qualified against $EXPECTED_POSTGRES_IMAGE"
+          bash scripts/test-check-dotnet-unit-test-results.sh
+          bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit
           bash scripts/test-check-database-test-results.sh
           bash scripts/check-database-test-results.sh
           if ! grep -Rqs '^server_version=18\.' TestResults/gxp/; then
@@ -118,6 +158,7 @@ jobs:
           subject-path: "tmp_etmf/*"
 
       - name: Upload Release Evidence
+        id: upload_release_evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: gxp-release-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -297,7 +338,7 @@ jobs:
       - name: Upload Container Digest Manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ghcr-digest-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ghcr-digest-${{ matrix.target }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ghcr-digests/ghcr-digest-${{ matrix.target }}.txt
           if-no-files-found: error
           retention-days: 400
@@ -319,28 +360,32 @@ jobs:
           persist-credentials: false
 
       - name: Download Stamped GxP Release Evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: gxp-release-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ needs.release-and-archive.outputs.release_evidence_artifact_name }}
+          expected-prefix: gxp-release-evidence
           path: tmp_etmf
 
       - name: Download Native AOT Cadence CLI Binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: ./.github/actions/download-verified-artifact
         with:
-          name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-name: ${{ inputs.cadence_cli_artifact }}
+          expected-prefix: cadence-cli
           path: release-staging/cadence-cli
 
       - name: Download GHCR Container Digest Manifests
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: ghcr-digest-*-${{ github.run_id }}-${{ github.run_attempt }}
-          path: release-staging/ghcr-digests
-          merge-multiple: true
+          pattern: ghcr-digest-*-${{ github.sha }}-${{ github.run_id }}-*
+          path: release-staging/ghcr-digests-raw
+          merge-multiple: false
 
       - name: Assemble Release Bundle and Checksum Manifest
         id: bundle
         env:
           TAG_NAME: ${{ github.ref_name }}
+          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           CLI_ARCHIVE="cadence-cli-${TAG_NAME}-linux-x64.tar.gz"
@@ -353,13 +398,21 @@ jobs:
             -C release-staging/cadence-cli \
             -czf "tmp_etmf/${CLI_ARCHIVE}" .
 
+          mkdir -p release-staging/ghcr-digests
           for target in gateway kernel-api sce-python sce-r; do
-            digest_file="release-staging/ghcr-digests/ghcr-digest-${target}.txt"
-            if [ ! -s "$digest_file" ]; then
-              echo "::error::Missing GHCR digest manifest for '${target}' ($digest_file)."
+            latest_dir="$(
+              find release-staging/ghcr-digests-raw -maxdepth 1 -mindepth 1 -type d \
+                -name "ghcr-digest-${target}-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-*" \
+                | sort -V \
+                | tail -n 1
+            )"
+            digest_file="${latest_dir}/ghcr-digest-${target}.txt"
+            if [ -z "$latest_dir" ] || [ ! -s "$digest_file" ]; then
+              echo "::error::Missing GHCR digest manifest for '${target}' bound to ${EXPECTED_SHA} / run ${EXPECTED_RUN_ID}."
               exit 1
             fi
-            if ! grep -Eq "^ghcr\.io/[^@]+/cadence-${target}@sha256:[0-9a-f]{64}$" "$digest_file"; then
+            cp "$digest_file" "release-staging/ghcr-digests/ghcr-digest-${target}.txt"
+            if ! grep -Eq "^ghcr\.io/[^@]+/cadence-${target}@sha256:[0-9a-f]{64}$" "release-staging/ghcr-digests/ghcr-digest-${target}.txt"; then
               echo "::error::Invalid digest-pinned GHCR reference in $digest_file."
               exit 1
             fi

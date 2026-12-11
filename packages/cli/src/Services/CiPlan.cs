@@ -113,8 +113,8 @@ public sealed record CiStep(string Job, string Name)
     public bool NeedsPostgres { get; init; }
 
     /// <summary>
-    /// The step runs a filtered PostgreSQL test outside <c>dotnet-tests</c>, so full-repository TRX and <c>*.database.txt</c>
-    /// discovery stays scoped to <c>dotnet-tests</c> and <c>compliance</c>.
+    /// The step runs a filtered PostgreSQL test outside <c>dotnet-test-postgres</c>, so full-repository TRX and <c>*.database.txt</c>
+    /// discovery stays scoped to <c>dotnet-test-postgres</c> and <c>compliance</c>.
     /// </summary>
     public bool ScopedDatabaseTest { get; init; }
 
@@ -144,7 +144,7 @@ public sealed record CiStep(string Job, string Name)
 }
 
 /// <summary>A job of <c>ci.yml</c>.</summary>
-/// <param name="Key">The job key, for example <c>dotnet-tests</c>.</param>
+/// <param name="Key">The job key, for example <c>dotnet-test-postgres</c>.</param>
 /// <param name="Name">The job's display name, exactly as in <c>ci.yml</c>.</param>
 /// <param name="Steps">The job's steps that run a command, in CI order.</param>
 public sealed record CiJob(string Key, string Name, IReadOnlyList<CiStep> Steps)
@@ -182,6 +182,7 @@ public static class CiPlan
     private const string Cli = "packages/cli/src/Cadence.Cli.csproj";
     private const string NativeAotPublish = "native-aot-build/Publish the CLI as Native AOT";
     private const string QualitySentinels = "dotnet-quality/Run Cadence quality sentinels";
+    private const string StyleNodeInstall = "static-and-lint/Set up Node.js and pnpm";
     private const string StyleFrontendBuild = "static-and-lint/Build frontend workspace";
     private const string E2eStaticA11yJob = "e2e-static-a11y"; // deid-ignore: the ci.yml job key, not an account number
     private const string E2eLiveStackJob = "e2e-live-stack"; // deid-ignore: the ci.yml job key, not an account number
@@ -338,9 +339,9 @@ public static class CiPlan
         CiText = string.Join(' ', args.Prepend("pnpm")),
     };
 
-    /// <summary><c>dotnet run --no-build --project packages/cli/... -- args</c>, as <c>dotnet-quality</c> calls the CLI.</summary>
+    /// <summary><c>dotnet run --no-build --configuration Release --project packages/cli/... -- args</c>, as <c>dotnet-quality</c> calls the CLI.</summary>
     private static CiCommand CadenceCliNoBuild(params string[] args) =>
-        Dotnet(["run", "--no-build", "--project", Cli, "--", .. args]) with
+        Dotnet(["run", "--no-build", "--configuration", "Release", "--project", Cli, "--", .. args]) with
         {
             ForwardsBaseRef = args.FirstOrDefault() == "check",
         };
@@ -365,6 +366,7 @@ public static class CiPlan
 
         var staticAndLint = new CiJob("static-and-lint", "Static and Lint Verification",
         [
+            new("static-and-lint", "Set up Node.js and pnpm") { Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("static-and-lint", "Run actionlint")
             {
                 RequiredTool = "actionlint",
@@ -440,28 +442,29 @@ public static class CiPlan
             Needs = ["classify", "native-aot-build"],
         };
 
-        var dotnetQuality = new CiJob("dotnet-quality", ".NET Quality & Sentinel Checks",
+        var dotnetBuild = new CiJob("dotnet-build", ".NET 11 Solution Build",
         [
-            new("dotnet-quality", "Build .NET solution") { Commands = [Dotnet("build", "Cadence.sln")] },
-            new("dotnet-quality", "Run Cadence quality sentinels")
-            {
-                Commands = [CadenceCliNoBuild("check", "--exclude", "prettier", "--exclude", "eslint", "--exclude", "typecheck", "--exclude", "actionlint", "--exclude", "hadolint", "--exclude", "shellcheck", "--exclude", "api-clients", "--exclude", "vulnerabilities", "--exclude", "public-bundle", "--exclude", "architecture-tests", "--exclude", "unit-tests")],
-            },
-            new("dotnet-quality", "Run architecture tests")
-            {
-                Commands = [Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--no-build", "--blame-hang-timeout", "3m")],
-            },
-            new("dotnet-quality", "Run module architecture and ADR governance tests")
-            {
-                Commands = [Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--no-build", "--blame-hang-timeout", "3m")],
-            },
+            new("dotnet-build", "Restore NuGet Packages") { Commands = [Dotnet("restore", "Cadence.sln")] },
+            new("dotnet-build", "Build .NET 11 Solution") { Commands = [Dotnet("build", "Cadence.sln", "--configuration", "Release", "--no-restore")] },
         ])
         {
             Needs = ["classify"],
         };
 
+        var dotnetQuality = new CiJob("dotnet-quality", ".NET Quality & Sentinel Checks",
+        [
+            new("dotnet-quality", "Run Cadence quality sentinels")
+            {
+                Commands = [CadenceCliNoBuild("check", "--exclude", "prettier", "--exclude", "eslint", "--exclude", "typecheck", "--exclude", "actionlint", "--exclude", "hadolint", "--exclude", "shellcheck", "--exclude", "api-clients", "--exclude", "vulnerabilities", "--exclude", "public-bundle", "--exclude", "architecture-tests", "--exclude", "unit-tests")],
+            },
+        ])
+        {
+            Needs = ["classify", "dotnet-build"],
+        };
+
         var docsBuild = new CiJob("docs-build", "Documentation Compilation",
         [
+            new("docs-build", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("docs-build", "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
             new("docs-build", "Run documentation compilation") { Commands = [Pnpm("docs:build")] },
             new("docs-build", "Build and stage co-hosted interactive demos") { Commands = [Pnpm("docs:stage-demos")] },
@@ -552,6 +555,7 @@ public static class CiPlan
 
         var frontend = new CiJob("unit-tests", "Frontend Unit Tests",
         [
+            new("unit-tests", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("unit-tests", "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
             new("unit-tests", "Run frontend unit tests")
             {
@@ -572,11 +576,79 @@ public static class CiPlan
             Needs = ["classify"],
         };
 
-        var dotnetTests = new CiJob("dotnet-tests", ".NET 11 C# xUnit Verification",
+        var dotnetTestUnit = new CiJob("dotnet-test-unit", ".NET 11 Unit & Architecture xUnit Tests",
         [
-            new("dotnet-tests", "Restore NuGet Packages") { Commands = [Dotnet("restore", "Cadence.sln")] },
-            new("dotnet-tests", "Build .NET 11 Solution") { Commands = [Dotnet("build", "Cadence.sln", "--configuration", "Release", "--no-restore")] },
-            new("dotnet-tests", "Execute .NET 11 xUnit Test Suites")
+            new("dotnet-test-unit", "Run Cadence.UnitTests")
+            {
+                Always = true,
+                CleanDirectories = ["TestResults/gxp-unit"],
+                Environment = new Dictionary<string, string>
+                {
+                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
+                },
+                Commands =
+                [
+                    Dotnet("test", "tests/Cadence.UnitTests/Cadence.UnitTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
+                        "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_unit"),
+                ],
+            },
+            new("dotnet-test-unit", "Run Cadence.ArchitectureTests")
+            {
+                Always = true,
+                Environment = new Dictionary<string, string>
+                {
+                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
+                },
+                Commands =
+                [
+                    Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
+                        "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_arch"),
+                ],
+            },
+            new("dotnet-test-unit", "Run Cadence.Architecture.Tests")
+            {
+                Always = true,
+                Environment = new Dictionary<string, string>
+                {
+                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
+                },
+                Commands =
+                [
+                    Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
+                        "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_arch_mod"),
+                ],
+            },
+            new("dotnet-test-unit", "Run Cadence.Kernel.ConsumerTests")
+            {
+                Always = true,
+                Environment = new Dictionary<string, string>
+                {
+                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
+                },
+                Commands =
+                [
+                    Dotnet("test", "packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
+                        "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_kernel_consumer"),
+                ],
+            },
+            new("dotnet-test-unit", "Verify .NET Unit TRX Evidence")
+            {
+                RequiredTool = "bash",
+                ToolHint = "install bash to verify unit/architecture/consumer TRX evidence",
+                Commands =
+                [
+                    new CiCommand("bash", ["scripts/test-check-dotnet-unit-test-results.sh"]),
+                    new CiCommand("bash", ["scripts/check-dotnet-unit-test-results.sh", "TestResults/gxp-unit"]),
+                ],
+            },
+        ])
+        {
+            Needs = ["classify", "dotnet-build"],
+        };
+
+        var dotnetTestPostgres = new CiJob("dotnet-test-postgres", ".NET 11 PostgreSQL Integration & E2E Tests",
+        [
+            new("dotnet-test-postgres", "Run Cadence.IntegrationTests")
             {
                 // The TRX files go where 'gxp sync' writes them, so the compliance job builds the RTM from this run
                 // instead of running every test a second time.
@@ -585,15 +657,29 @@ public static class CiPlan
                 CleanDirectories = [RtmGeneratorService.DefaultResultsDir],
                 Commands =
                 [
-                    Dotnet("test", "Cadence.sln", "--configuration", "Release", "-nologo", "--no-build", "--blame-hang-timeout", "3m",
-                        "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp")
+                    Dotnet("test", "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj", "--configuration", "Release", "-nologo", "--no-build", "--blame-hang-timeout", "3m",
+                        "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_integration")
                         with
                         {
-                            CiText = $"dotnet test Cadence.sln --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RtmGeneratorService.DefaultResultsDir} --logger \"trx;LogFilePrefix=gxp\"",
+                            CiText = $"dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RtmGeneratorService.DefaultResultsDir} --logger \"trx;LogFilePrefix=gxp_integration\"",
                         },
                 ],
             },
-            new("dotnet-tests", "Fail the run when a PostgreSQL test did not execute")
+            new("dotnet-test-postgres", "Run Cadence.E2ETests")
+            {
+                Always = true,
+                NeedsPostgres = true,
+                Commands =
+                [
+                    Dotnet("test", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "--configuration", "Release", "-nologo", "--no-build", "--blame-hang-timeout", "3m",
+                        "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_e2e")
+                        with
+                        {
+                            CiText = $"dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RtmGeneratorService.DefaultResultsDir} --logger \"trx;LogFilePrefix=gxp_e2e\"",
+                        },
+                ],
+            },
+            new("dotnet-test-postgres", "Fail the run when a PostgreSQL test did not execute")
             {
                 // Runs the shell gate self-test and invokes SyncGxPService.VerifyDatabaseEvidence in-process so unit-only
                 // TRX reports or missing *.database.txt files fail unless --allow-db-skip (or --allow-skip) is passed.
@@ -616,11 +702,12 @@ public static class CiPlan
             },
         ])
         {
-            Needs = ["classify"],
+            Needs = ["classify", "dotnet-build"],
         };
 
         var e2eStaticA11y = new CiJob(E2eStaticA11yJob, "Static & Accessibility E2E Testing",
         [
+            new(E2eStaticA11yJob, "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new(E2eStaticA11yJob, "Install Playwright Browsers")
             {
                 NotRunLocally = "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
@@ -658,6 +745,7 @@ public static class CiPlan
 
         var e2eLiveStack = new CiJob(E2eLiveStackJob, "Live Stack & Workflow E2E Testing",
         [
+            new(E2eLiveStackJob, "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new(E2eLiveStackJob, "Install Playwright Browsers")
             {
                 NotRunLocally = "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
@@ -714,6 +802,19 @@ public static class CiPlan
 
         var compliance = new CiJob("compliance", "GxP Compliance & Qualification Reporting",
         [
+            new("compliance", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
+            new("compliance", "Verify Downloaded .NET TRX Evidence")
+            {
+                NeedsPostgres = true,
+                RequiredTool = "bash",
+                ToolHint = "install bash to verify .NET unit and PostgreSQL TRX evidence before compliance reporting",
+                Commands =
+                [
+                    new CiCommand("bash", ["scripts/check-dotnet-unit-test-results.sh", "TestResults/gxp-unit"],
+                        CiText: "bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit"),
+                    new CiCommand("bash", ["scripts/check-database-test-results.sh"]),
+                ],
+            },
             new("compliance", "Generate Compliance Reports")
             {
                 // A feature branch writes a preview and validates its tags, results, and PostgreSQL evidence; only snapshot
@@ -724,6 +825,17 @@ public static class CiPlan
                     bool snapshot = GxpSnapshotPolicy.IsSnapshotMode();
                     string outputDir = snapshot ? "docs/SDLC" : GxpSnapshotPolicy.PreviewDir;
                     string results = Path.Combine(repoRoot, RtmGeneratorService.DefaultResultsDir);
+                    string dotnetUnitResults = Path.Combine(repoRoot, "TestResults", "gxp-unit");
+                    if (Directory.Exists(dotnetUnitResults))
+                    {
+                        string mergedDotnetUnitDir = Path.Combine(results, "dotnet-unit");
+                        Directory.CreateDirectory(mergedDotnetUnitDir);
+                        foreach (string trx in Directory.EnumerateFiles(dotnetUnitResults, "*.trx", SearchOption.AllDirectories))
+                        {
+                            File.Copy(trx, Path.Combine(mergedDotnetUnitDir, Path.GetFileName(trx)), overwrite: true);
+                        }
+                    }
+
                     string frontendResults = Path.Combine(repoRoot, "TestResults", "gxp-frontend");
                     if (Directory.Exists(frontendResults))
                     {
@@ -776,14 +888,14 @@ public static class CiPlan
             },
         ])
         {
-            Needs = ["classify", "native-aot-build", "unit-tests", "dotnet-tests", E2eStaticA11yJob, E2eLiveStackJob],
+            Needs = ["classify", "native-aot-build", "unit-tests", "dotnet-test-unit", "dotnet-test-postgres", E2eStaticA11yJob, E2eLiveStackJob],
             NeedsStep = new Dictionary<string, string>
             {
                 ["unit-tests"] = "unit-tests/Run frontend unit tests",
             },
         };
 
-        return [nativeAotBuild, staticAndLint, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTests, e2eStaticA11y, e2eLiveStack, compliance];
+        return [nativeAotBuild, staticAndLint, dotnetBuild, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTestUnit, dotnetTestPostgres, e2eStaticA11y, e2eLiveStack, compliance];
     }
 
     /// <summary>

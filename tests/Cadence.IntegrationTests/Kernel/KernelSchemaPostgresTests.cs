@@ -58,7 +58,8 @@ public sealed class KernelSchemaPostgresTests(KernelPostgresFixture fixture) : I
             "qualifications", "qualification_periods", "qualification_requirements", "qualification_requirement_periods", "proposals",
             "form_version_snapshots", "observations", "observation_revisions", "assertions", "lock_certificates", "collection_instances",
             "collection_instance_members", "subscriptions", "subscription_periods", "product_entitlements",
-            "biostat_export_audit_logs", "recovery_epochs");
+            "biostat_export_audit_logs", "recovery_epochs",
+            "clinical_notification_subscriptions", "eligible_notification_deliveries");
     }
 
     /// <summary>
@@ -143,6 +144,127 @@ public sealed class KernelSchemaPostgresTests(KernelPostgresFixture fixture) : I
             StudySiteId.New(), graph.Tenant.Id, StudyId.New(), SiteId.New(), "Selected", KernelPostgresFixture.ActorId, Reason));
         (await dangling.Should().ThrowAsync<DbUpdateException>())
             .WithInnerException<PostgresException>().Which.SqlState.Should().Be(PostgresErrorCodes.ForeignKeyViolation);
+    }
+
+    /// <summary>
+    /// Validates that <see cref="KernelDatabase.GrantAppRoleSql"/> and <see cref="KernelDatabase.GrantAppRoleSqlForQuotedRole"/>
+    /// execute cleanly for both ordinary roles and quoted roles containing dollar-quote delimiters (<c>$$</c>), both when
+    /// every insert-only table exists (revoking <c>UPDATE</c>) and when an insert-only table is absent.
+    /// </summary>
+    [Fact(DisplayName = "GrantAppRoleSql_RevokesInsertOnlyUpdate_ForOrdinaryAndDollarQuotedRoles_WhenTablePresentOrAbsent")]
+    public async Task GrantAppRoleSqlRevokesInsertOnlyUpdateForOrdinaryAndDollarQuotedRolesWhenTablePresentOrAbsent()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var tempDbName = $"cadence_grant_test_{suffix}";
+        var ordinaryRole = $"cadence_ord_{suffix}";
+        var dollarRoleName = $"cadence$$role_{suffix}";
+        var quotedDollarRole = $"\"{dollarRoleName}\"";
+
+        var serverAdminBuilder = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString!) { Database = "postgres" };
+        var tempDbBuilder = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString!) { Database = tempDbName };
+
+        await using (var serverConn = new NpgsqlConnection(serverAdminBuilder.ConnectionString))
+        {
+            await serverConn.OpenAsync(ct);
+            await using (var createDb = new NpgsqlCommand($"CREATE DATABASE \"{tempDbName}\";", serverConn))
+            {
+                await createDb.ExecuteNonQueryAsync(ct);
+            }
+
+            await using var createRoles = new NpgsqlCommand(
+                $"""
+                CREATE ROLE "{ordinaryRole}" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+                CREATE ROLE {quotedDollarRole} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+                """,
+                serverConn);
+            await createRoles.ExecuteNonQueryAsync(ct);
+        }
+
+        try
+        {
+            await KernelDatabase.MigrateAsync(tempDbBuilder.ConnectionString, ct);
+
+            await using var dbConn = new NpgsqlConnection(tempDbBuilder.ConnectionString);
+            await dbConn.OpenAsync(ct);
+
+            // 1. Insert-only tables present: both ordinary and dollar-sign roles succeed and have UPDATE revoked.
+            await using (var grantOrdinary = new NpgsqlCommand(KernelDatabase.GrantAppRoleSql(ordinaryRole), dbConn))
+            {
+                await grantOrdinary.ExecuteNonQueryAsync(ct);
+            }
+
+            await using (var grantDollar = new NpgsqlCommand(KernelDatabase.GrantAppRoleSqlForQuotedRole(quotedDollarRole), dbConn))
+            {
+                await grantDollar.ExecuteNonQueryAsync(ct);
+            }
+
+            foreach (var roleName in new[] { ordinaryRole, dollarRoleName })
+            {
+                await using var checkCmd = new NpgsqlCommand(
+                    "SELECT has_table_privilege(@role, 'kernel.audit_entries', 'UPDATE'), has_table_privilege(@role, 'kernel.audit_entries', 'INSERT'), has_table_privilege(@role, 'kernel.studies', 'UPDATE');",
+                    dbConn);
+                checkCmd.Parameters.AddWithValue("role", roleName);
+                await using var reader = await checkCmd.ExecuteReaderAsync(ct);
+                (await reader.ReadAsync(ct)).Should().BeTrue();
+                reader.GetBoolean(0).Should().BeFalse($"UPDATE on insert-only kernel.audit_entries must be revoked for {roleName}");
+                reader.GetBoolean(1).Should().BeTrue($"INSERT on kernel.audit_entries must remain granted for {roleName}");
+                reader.GetBoolean(2).Should().BeTrue($"UPDATE on mutable kernel.studies must remain granted for {roleName}");
+            }
+
+            // 2. Insert-only table absent: drop one insert-only table and verify both grant scripts still succeed cleanly
+            //    while still revoking UPDATE on remaining insert-only tables.
+            await using (var dropCmd = new NpgsqlCommand("DROP TABLE kernel.recovery_epochs CASCADE;", dbConn))
+            {
+                await dropCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            await using (var regrantOrdinary = new NpgsqlCommand(KernelDatabase.GrantAppRoleSql(ordinaryRole), dbConn))
+            {
+                await regrantOrdinary.ExecuteNonQueryAsync(ct);
+            }
+
+            await using (var regrantDollar = new NpgsqlCommand(KernelDatabase.GrantAppRoleSqlForQuotedRole(quotedDollarRole), dbConn))
+            {
+                await regrantDollar.ExecuteNonQueryAsync(ct);
+            }
+
+            foreach (var roleName in new[] { ordinaryRole, dollarRoleName })
+            {
+                await using var checkCmd = new NpgsqlCommand(
+                    "SELECT has_table_privilege(@role, 'kernel.audit_entries', 'UPDATE');",
+                    dbConn);
+                checkCmd.Parameters.AddWithValue("role", roleName);
+                ((bool)(await checkCmd.ExecuteScalarAsync(ct))!).Should().BeFalse(
+                    $"UPDATE on remaining insert-only kernel.audit_entries must stay revoked for {roleName} when another insert-only table is absent");
+            }
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var cleanupConn = new NpgsqlConnection(serverAdminBuilder.ConnectionString);
+            await cleanupConn.OpenAsync(ct);
+            await using (var terminateCmd = new NpgsqlCommand(
+                $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{tempDbName}' AND pid <> pg_backend_pid();",
+                cleanupConn))
+            {
+                await terminateCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            await using (var dropDbCmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{tempDbName}\";", cleanupConn))
+            {
+                await dropDbCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            await using var dropRolesCmd = new NpgsqlCommand(
+                $"""
+                DROP ROLE IF EXISTS "{ordinaryRole}";
+                DROP ROLE IF EXISTS {quotedDollarRole};
+                """,
+                cleanupConn);
+            await dropRolesCmd.ExecuteNonQueryAsync(ct);
+        }
     }
 
     internal static (Tenant Tenant, Organization Sponsor, Organization Institution, Site Site, Study Study, StudySite StudySite) NewGraph()

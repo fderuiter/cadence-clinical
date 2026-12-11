@@ -375,16 +375,17 @@ public sealed class RulesetServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("pull_request", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
-    [InlineData("merge_group", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
-    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "success", "success", "skipped", "success", 0)]
-    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
-    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "success", "success", "success", "success", "success", 0)]
-    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "skipped", "success", "success", "success", "success", 1)]
-    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "skipped", "skipped", "skipped", "success", "success", 0)]
-    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", 1)]
-    [InlineData("pull_request", "failure", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
-    [InlineData("push", "skipped", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("pull_request", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
+    [InlineData("merge_group", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
+    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "success", "success", "skipped", "success", 0)]
+    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "skipped", "skipped", "success", "success", "success", "success", "success", 0)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "success", "success", "success", "success", 1)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "success", "success", "skipped", "skipped", "skipped", "success", "success", 0)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "skipped", "success", "skipped", "skipped", "skipped", "success", "success", 1)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", 1)]
+    [InlineData("pull_request", "failure", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("push", "skipped", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
     public void CiWorkflowCiGate_EnforcesDomainPathFilteringParityAcrossEvents(
         string eventName,
         string classifyResult,
@@ -392,8 +393,10 @@ public sealed class RulesetServiceTests : IDisposable
         string frontend,
         string docs,
         string workflows,
+        string dotnetBuildResult,
         string dotnetQualityResult,
-        string dotnetTestsResult,
+        string dotnetTestUnitResult,
+        string dotnetTestPostgresResult,
         string unitTestsResult,
         string docsBuildResult,
         string e2eStaticResult,
@@ -427,8 +430,10 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["STATIC_AND_LINT_RESULT"] = "success";
         psi.Environment["NATIVE_AOT_BUILD_RESULT"] = "success";
         psi.Environment["SECURITY_RESULT"] = "success";
+        psi.Environment["DOTNET_BUILD_RESULT"] = dotnetBuildResult;
         psi.Environment["DOTNET_QUALITY_RESULT"] = dotnetQualityResult;
-        psi.Environment["DOTNET_TESTS_RESULT"] = dotnetTestsResult;
+        psi.Environment["DOTNET_TEST_UNIT_RESULT"] = dotnetTestUnitResult;
+        psi.Environment["DOTNET_TEST_POSTGRES_RESULT"] = dotnetTestPostgresResult;
         psi.Environment["UNIT_TESTS_RESULT"] = unitTestsResult;
         psi.Environment["DOCS_BUILD_RESULT"] = docsBuildResult;
         psi.Environment["E2E_STATIC_A11Y_RESULT"] = e2eStaticResult;
@@ -1203,12 +1208,14 @@ public sealed class RulesetServiceTests : IDisposable
     private static readonly string[] RequiredCiGateEnvVars =
     [
         "STATIC_AND_LINT_RESULT",
+        "DOTNET_BUILD_RESULT",
         "DOTNET_QUALITY_RESULT",
         "NATIVE_AOT_BUILD_RESULT",
         "DOCS_BUILD_RESULT",
         "SECURITY_RESULT",
         "UNIT_TESTS_RESULT",
-        "DOTNET_TESTS_RESULT",
+        "DOTNET_TEST_UNIT_RESULT",
+        "DOTNET_TEST_POSTGRES_RESULT",
         "E2E_STATIC_A11Y_RESULT",
         "E2E_LIVE_STACK_RESULT",
         "COMPLIANCE_RESULT",

@@ -30,8 +30,9 @@ benchmark_display_name_trx='<TestRun><Results>
 </Results></TestRun>'
 
 browser_optin_trx='<TestRun><Results>
-<UnitTestResult testName="BrowserCorrection_ReachesTheDatabaseWithItsReason" outcome="NotExecuted" />
-</Results></TestRun>'
+<UnitTestResult testName="BrowserCorrection_ReachesTheDatabaseWithItsReason" outcome="NotExecuted" />'
+browser_optin_trx+=$'\n<UnitTestResult testName="LiveStackBrowserE2E_DrivesNonDemoWebThroughSigningProxyIntoPostgresWithoutMsw" outcome="NotExecuted" />' # pragma: allowlist secret
+browser_optin_trx+=$'\n</Results></TestRun>'
 
 # new_tree <name> <integration-trx> [e2e-trx]: writes non-empty reports and prints the tree root.
 new_tree() {

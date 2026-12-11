@@ -85,8 +85,9 @@ describe("GitHub Pages co-hosted subpath portal configuration (ADR-2550)", () =>
       path.join(repoRoot, ".github", "workflows", "deploy-docs.yml"),
       "utf8"
     );
-    const artifactName =
-      "vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}";
+    const ciArtifactName =
+      "vitepress-dist-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}";
+    const deployArtifactInput = "${{ inputs.docs_artifact_name }}";
 
     const docsBuildIdx = ciWorkflow.indexOf("pnpm docs:build");
     const stageDemosIdx = ciWorkflow.indexOf("pnpm docs:stage-demos");
@@ -94,20 +95,28 @@ describe("GitHub Pages co-hosted subpath portal configuration (ADR-2550)", () =>
       "Upload VitePress Documentation Artifact"
     );
     const ciArtifactNameIdx = ciWorkflow.indexOf(
-      artifactName,
+      ciArtifactName,
       uploadArtifactIdx
+    );
+    const ciDeployDocsPassIdx = ciWorkflow.indexOf(
+      "docs_artifact_name: ${{ needs.docs-build.outputs.docs_artifact_name }}",
+      ciArtifactNameIdx
     );
 
     expect(docsBuildIdx).toBeGreaterThan(-1);
     expect(stageDemosIdx).toBeGreaterThan(docsBuildIdx);
     expect(uploadArtifactIdx).toBeGreaterThan(stageDemosIdx);
     expect(ciArtifactNameIdx).toBeGreaterThan(uploadArtifactIdx);
+    expect(ciDeployDocsPassIdx).toBeGreaterThan(ciArtifactNameIdx);
 
+    const validateArtifactIdx = deployWorkflow.indexOf(
+      "Validate VitePress Documentation Artifact Provenance"
+    );
     const downloadArtifactIdx = deployWorkflow.indexOf(
       "Download VitePress Documentation Artifact"
     );
     const deployArtifactNameIdx = deployWorkflow.indexOf(
-      artifactName,
+      deployArtifactInput,
       downloadArtifactIdx
     );
     const shaIdx = deployWorkflow.indexOf(
@@ -117,7 +126,8 @@ describe("GitHub Pages co-hosted subpath portal configuration (ADR-2550)", () =>
       "Generate SLSA Build Provenance for Documentation"
     );
 
-    expect(downloadArtifactIdx).toBeGreaterThan(-1);
+    expect(validateArtifactIdx).toBeGreaterThan(-1);
+    expect(downloadArtifactIdx).toBeGreaterThan(validateArtifactIdx);
     expect(deployArtifactNameIdx).toBeGreaterThan(downloadArtifactIdx);
     expect(shaIdx).toBeGreaterThan(deployArtifactNameIdx);
     expect(slsaIdx).toBeGreaterThan(shaIdx);

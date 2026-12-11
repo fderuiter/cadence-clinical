@@ -1,4 +1,5 @@
 using System;
+using System.Data;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,6 +8,7 @@ using Cadence.Kernel.Persistence.Background;
 using Cadence.Kernel.Recovery;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 using Npgsql;
 
@@ -21,7 +23,9 @@ namespace Cadence.Kernel.Persistence.Recovery;
 internal sealed class KernelWriteAuthorityGuard(KernelConnectionString connectionString) : IKernelWriteAuthorityGuard
 {
     private const string ActiveEpochQuery = "SELECT COALESCE(MAX(epoch_number), 0) AS \"Value\" FROM kernel.recovery_epochs";
-    private const string BindEpochSql = $"SELECT pg_catalog.set_config('{RecoveryEpochSql.WriterEpochSetting}', {{0}}, true)";
+    private const string EnforceAndBindEpochSql =
+        $"SELECT COALESCE((SELECT MAX(epoch_number) FROM kernel.recovery_epochs), 0) AS \"Value\" "
+        + $"FROM (SELECT pg_catalog.set_config('{RecoveryEpochSql.WriterEpochSetting}', @writer_epoch, true)) AS _bind";
 
     private long _hostEpoch;
 
@@ -63,19 +67,30 @@ internal sealed class KernelWriteAuthorityGuard(KernelConnectionString connectio
     internal async Task EnforceInTransactionAsync(KernelDbContext db, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var active = await db.Database
-            .SqlQueryRaw<long>(ActiveEpochQuery)
-            .SingleAsync(cancellationToken)
-            .ConfigureAwait(false);
         var host = HostEpoch;
+        var boundEpoch = host.ToString(CultureInfo.InvariantCulture);
+
+        var connection = db.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = EnforceAndBindEpochSql;
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "writer_epoch";
+        parameter.Value = boundEpoch;
+        command.Parameters.Add(parameter);
+
+        var scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        var active = Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
 
         if (active > 0 && host != active)
         {
             throw new WriteAuthorityFencedException(host, active);
         }
-
-        var boundEpoch = host.ToString(CultureInfo.InvariantCulture);
-        await db.Database.ExecuteSqlRawAsync(BindEpochSql, [boundEpoch], cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<long> ReadActiveEpochDirectAsync(CancellationToken cancellationToken)
