@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Cadence.Cli.Commands;
+using Cadence.Cli.Services;
+
+using FluentAssertions;
+
+using Xunit;
+
+namespace Cadence.UnitTests.Packages;
+
+public class PreflightTests
+{
+    private sealed class FakeEnvHarness
+    {
+        public List<string> Processes { get; } = [];
+        public List<string> Gates { get; } = [];
+        public Dictionary<string, int> ProcessExitCodes { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int> GateExitCodes { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string?> CsprojMap { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> ExistingFiles { get; } = new(StringComparer.Ordinal);
+        public bool BackendOpenApiAffected { get; set; }
+        public Func<string, bool> ApiClientsPredicate { get; set; } = static _ => false;
+        public PreflightDiffResult DiffResult { get; set; } = new(true, "origin/main", []);
+
+        public PreflightEnvironment Build() => new()
+        {
+            RepoRoot = "/repo",
+            ResolveChangedFiles = _ => DiffResult,
+            FindNearestCsproj = file => CsprojMap.GetValueOrDefault(file),
+            AffectsBackendOpenApi = _ => BackendOpenApiAffected,
+            AffectsApiClients = file => ApiClientsPredicate(file),
+            FileExists = rel => ExistingFiles.Count == 0 || ExistingFiles.Contains(rel),
+            RunProcess = (fileName, args) =>
+            {
+                string line = $"{fileName} {string.Join(' ', args)}";
+                Processes.Add(line);
+                foreach (var (key, code) in ProcessExitCodes)
+                {
+                    if (line.Contains(key, StringComparison.Ordinal))
+                    {
+                        return code;
+                    }
+                }
+
+                return 0;
+            },
+            RunQualityGate = (gate, targetFiles, baseRef) =>
+            {
+                string suffix = baseRef is not null
+                    ? $" --base {baseRef}"
+                    : targetFiles is not null
+                        ? $" [{string.Join(',', targetFiles)}]"
+                        : string.Empty;
+                Gates.Add($"{gate}{suffix}");
+                return GateExitCodes.GetValueOrDefault(gate);
+            },
+        };
+    }
+
+    [Fact]
+    public void BuildPlan_CSharpOnlyChanges_ScopesFormatAndReleaseBuildToTouchedProjects_AndSkipsFrontendAndOpenApi()
+    {
+        var harness = new FakeEnvHarness();
+        harness.CsprojMap["packages/cli/src/Commands/PreflightCommand.cs"] = "packages/cli/src/Cadence.Cli.csproj";
+        harness.CsprojMap["packages/cli/src/Services/PreflightRunner.cs"] = "packages/cli/src/Cadence.Cli.csproj";
+        harness.CsprojMap["tests/Cadence.UnitTests/Packages/PreflightTests.cs"] = "tests/Cadence.UnitTests/Cadence.UnitTests.csproj";
+
+        var env = harness.Build();
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            [
+                "packages/cli/src/Commands/PreflightCommand.cs",
+                "packages/cli/src/Services/PreflightRunner.cs",
+                "tests/Cadence.UnitTests/Packages/PreflightTests.cs",
+            ],
+            env);
+
+        plan.IsFullScope.Should().BeFalse();
+        plan.RunWhitespaceFormat.Should().BeTrue();
+        plan.CSharpFormatFiles.Should().Equal(
+            "packages/cli/src/Commands/PreflightCommand.cs",
+            "packages/cli/src/Services/PreflightRunner.cs",
+            "tests/Cadence.UnitTests/Packages/PreflightTests.cs");
+        plan.ReleaseBuildTargets.Should().Equal(
+            "packages/cli/src/Cadence.Cli.csproj",
+            "tests/Cadence.UnitTests/Cadence.UnitTests.csproj");
+        plan.RunFileSizeSentinel.Should().BeTrue();
+        plan.RunSecurityAndDeid.Should().BeTrue();
+        plan.RunFrontendChecks.Should().BeFalse();
+        plan.RunOpenApi.Should().BeFalse();
+        plan.RunApiClients.Should().BeFalse();
+    }
+
+    [Fact]
+    public void BuildPlan_GlobalMsBuildChange_PromotesReleaseBuildToCadenceSln()
+    {
+        var harness = new FakeEnvHarness();
+        var env = harness.Build();
+
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["Directory.Build.props"],
+            env);
+
+        plan.RunWhitespaceFormat.Should().BeTrue();
+        plan.ReleaseBuildTargets.Should().Equal(PreflightPlanner.SolutionFile);
+    }
+
+    [Fact]
+    public void BuildPlan_JsTsChanges_EnablesPrettierEslintTypecheck_AndSkipsDotnetFormatAndBuild()
+    {
+        var harness = new FakeEnvHarness
+        {
+            ApiClientsPredicate = f => f.StartsWith("apps/web/", StringComparison.Ordinal),
+        };
+        var env = harness.Build();
+
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["apps/web/src/components/StudyCard.vue", "apps/web/src/utils/format.ts"],
+            env);
+
+        plan.RunWhitespaceFormat.Should().BeFalse();
+        plan.ReleaseBuildTargets.Should().BeEmpty();
+        plan.RunFrontendChecks.Should().BeTrue();
+        plan.FrontendPrettierFiles.Should().Equal("apps/web/src/components/StudyCard.vue", "apps/web/src/utils/format.ts");
+        plan.FrontendEslintFiles.Should().Equal("apps/web/src/components/StudyCard.vue", "apps/web/src/utils/format.ts");
+        plan.FrontendTypecheckFiles.Should().Equal("apps/web/src/components/StudyCard.vue", "apps/web/src/utils/format.ts");
+        plan.RunOpenApi.Should().BeFalse();
+        plan.RunApiClients.Should().BeTrue();
+    }
+
+    [Fact]
+    public void BuildPlan_OpenApiDocChange_EnablesBothOpenApiAndApiClients()
+    {
+        var harness = new FakeEnvHarness();
+        var env = harness.Build();
+
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["docs/openapi/platform.json"],
+            env);
+
+        plan.RunOpenApi.Should().BeTrue();
+        plan.RunApiClients.Should().BeTrue();
+        plan.RunFrontendChecks.Should().BeFalse();
+    }
+
+    [Fact]
+    public void BuildPlan_AllFlag_EnablesFullSolutionScope()
+    {
+        var harness = new FakeEnvHarness();
+        var env = harness.Build();
+
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main", All: true),
+            "origin/main",
+            [],
+            env);
+
+        plan.IsFullScope.Should().BeTrue();
+        plan.RunWhitespaceFormat.Should().BeTrue();
+        plan.CSharpFormatFiles.Should().BeEmpty();
+        plan.ReleaseBuildTargets.Should().Equal(PreflightPlanner.SolutionFile);
+        plan.RunFileSizeSentinel.Should().BeTrue();
+        plan.RunSecurityAndDeid.Should().BeTrue();
+        plan.RunFrontendChecks.Should().BeTrue();
+        plan.RunOpenApi.Should().BeTrue();
+        plan.RunApiClients.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Run_ScopedCSharpPlan_ExecutesExpectedCommandsAndSkipsUnrelatedChecks()
+    {
+        var harness = new FakeEnvHarness();
+        harness.ExistingFiles.Add("packages/cli/src/Commands/PreflightCommand.cs");
+        harness.ExistingFiles.Add("packages/cli/src/obj/project.assets.json");
+        harness.ExistingFiles.Add("tests/Cadence.ArchitectureTests/obj/project.assets.json");
+        harness.CsprojMap["packages/cli/src/Commands/PreflightCommand.cs"] = "packages/cli/src/Cadence.Cli.csproj";
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
+        var plan = PreflightPlanner.BuildPlan(options, "origin/main", ["packages/cli/src/Commands/PreflightCommand.cs"], env);
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle(r => r.Name == "dotnet-format" && r.Outcome == PreflightOutcome.Passed);
+        results.Should().ContainSingle(r => r.Name == "release-build" && r.Outcome == PreflightOutcome.Passed);
+        results.Should().ContainSingle(r => r.Name == "file-size-sentinel" && r.Outcome == PreflightOutcome.Passed);
+        results.Should().ContainSingle(r => r.Name == "security" && r.Outcome == PreflightOutcome.Passed);
+        results.Should().ContainSingle(r => r.Name == "deid" && r.Outcome == PreflightOutcome.Passed);
+        results.Where(r => r.Name is "prettier" or "eslint" or "typecheck" or "openapi" or "api-clients")
+            .Should().OnlyContain(r => r.Outcome == PreflightOutcome.Skipped);
+
+        harness.Processes.Should().Equal(
+            "dotnet format whitespace Cadence.sln --no-restore --verify-no-changes --include packages/cli/src/Commands/PreflightCommand.cs",
+            "dotnet build packages/cli/src/Cadence.Cli.csproj -c Release --no-restore -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true --nologo",
+            "dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --no-restore --nologo --filter FullyQualifiedName~PackageFileSizeSentinelTests");
+        harness.Gates.Should().Equal(
+            "security --base origin/main",
+            "deid --base origin/main");
+    }
+
+    [Fact]
+    public void Run_WithFailFast_StopsAfterFirstFailure()
+    {
+        var harness = new FakeEnvHarness();
+        harness.ProcessExitCodes["format whitespace"] = 1;
+        harness.CsprojMap["packages/cli/src/Program.cs"] = "packages/cli/src/Cadence.Cli.csproj";
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main", FailFast: true);
+        var plan = PreflightPlanner.BuildPlan(options, "origin/main", ["packages/cli/src/Program.cs"], env);
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle();
+        results[0].Name.Should().Be("dotnet-format");
+        results[0].Outcome.Should().Be(PreflightOutcome.Failed);
+        harness.Gates.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Execute_WhenBaseRefCannotBeResolved_FailsClosedWithExitCodeOne()
+    {
+        var harness = new FakeEnvHarness
+        {
+            DiffResult = new PreflightDiffResult(false, "origin/missing", [], "Could not resolve base ref 'origin/missing'."),
+        };
+
+        int exitCode = PreflightCommand.Execute(new PreflightOptions("origin/missing"), list: false, environment: harness.Build());
+
+        exitCode.Should().Be(1);
+        harness.Processes.Should().BeEmpty();
+        harness.Gates.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Execute_WithListOption_PrintsPlanWithoutRunningChecks()
+    {
+        var harness = new FakeEnvHarness
+        {
+            DiffResult = new PreflightDiffResult(true, "origin/main", ["docs/cli.md"]),
+        };
+
+        int exitCode = PreflightCommand.Execute(new PreflightOptions("origin/main"), list: true, environment: harness.Build());
+
+        exitCode.Should().Be(0);
+        harness.Processes.Should().BeEmpty();
+        harness.Gates.Should().BeEmpty();
+    }
+}
