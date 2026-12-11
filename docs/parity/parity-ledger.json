@@ -15251,7 +15251,7 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      ".github/workflows/annex11-recovery-rehearsal.yml",
+      ".github/workflows/nightly-assurance.yml",
       ".github/workflows/production-pipeline.yml",
       "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelBackupCaptureService.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryActivationService.cs",
@@ -20653,7 +20653,7 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      ".github/workflows/annex11-recovery-rehearsal.yml",
+      ".github/workflows/nightly-assurance.yml",
       ".github/workflows/production-pipeline.yml",
       "scripts/run-annex11-recovery-rehearsal.sh"
     ],
