@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -224,18 +225,29 @@ public sealed partial class DoaMutationService(
 
         if (endorsement.KernelGrantId is { } kernelGrantId && kernelGrantId != Guid.Empty)
         {
-            await _kernelTrust.RevokeSiteGrantAsync(
-                tenantId,
-                tenantCode,
-                kernelGrantId,
-                endorsement.StudyId.Raw,
-                endorsement.SiteId.Raw,
-                now,
-                user,
-                actorRoles,
-                reason,
-                $"ctms-doa-revoke:{endorsement.Id}:{baselineVersion + 1}",
-                ct);
+            try
+            {
+                await _kernelTrust.RevokeSiteGrantAsync(
+                    tenantId,
+                    tenantCode,
+                    kernelGrantId,
+                    endorsement.StudyId.Raw,
+                    endorsement.SiteId.Raw,
+                    now,
+                    user,
+                    actorRoles,
+                    reason,
+                    $"ctms-doa-revoke:{endorsement.Id}:{baselineVersion + 1}",
+                    ct);
+            }
+            catch (CtmsKernelTrustException ex)
+            {
+                return MapKernelTrustFailure(ex);
+            }
+            catch (HttpRequestException ex)
+            {
+                return MapKernelTrustHttpFailure(ex);
+            }
         }
 
         endorsement.IsActive = false;

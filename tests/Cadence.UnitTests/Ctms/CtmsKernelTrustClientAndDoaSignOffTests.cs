@@ -1,0 +1,325 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Apps.Ctms.Application;
+using Cadence.Apps.Ctms.Application.Services;
+using Cadence.Apps.Ctms.Domain;
+using Cadence.Apps.Ctms.Endpoints;
+using Cadence.Apps.Ctms.Infrastructure.Kernel;
+using Cadence.Apps.Ctms.Infrastructure.Persistence;
+using Cadence.Kernel;
+using Cadence.Kernel.Time;
+using Cadence.Security.Authentication;
+using Cadence.Security.Rbac;
+using Cadence.Testing.Security;
+using Cadence.Testing.Time;
+
+using FluentAssertions;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+using Xunit;
+
+namespace Cadence.UnitTests.Ctms;
+
+/// <summary>
+/// Unit tests for <c>CORE-FEAT-728</c> Atlas DoA sign-off resilience:
+/// <list type="bullet">
+/// <item><see cref="HttpCtmsKernelTrustClient"/> queries active delegable parent grants cleanly and delegates via
+/// <c>/delegate</c> (round-tripping versioned <c>NodeRef</c>s) without requiring <c>grant.issue</c>.</item>
+/// <item>Parent-grant lookup failures never silently fall back to <c>POST /api/v1/kernel/grants</c>.</item>
+/// <item><see cref="DoaMutationService.SignOffDelegationAsync"/> translates Kernel <c>403</c>/<c>409</c>/<c>400</c>
+/// and upstream failures into structured ProblemDetails (never unhandled <c>500</c>) with zero unauthorized mutation.</item>
+/// </list>
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
+{
+    private const string StudyCode = "STUDY-728";
+    private const string SiteCode = "SITE-101";
+
+    private readonly CtmsDbContext _db;
+    private readonly FakeClock _clock;
+
+    public CtmsKernelTrustClientAndDoaSignOffTests()
+    {
+        var options = new DbContextOptionsBuilder<CtmsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        _db = new CtmsDbContext(options);
+        _clock = new FakeClock(new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero));
+    }
+
+    public ValueTask DisposeAsync() => _db.DisposeAsync();
+
+    [Fact(DisplayName = "HttpCtmsKernelTrustClient_PiWithOnlyGrantDelegate_RoundTripsVersionedNodeRefAndSucceeds")]
+    public async Task HttpCtmsKernelTrustClientPiWithOnlyGrantDelegateRoundTripsVersionedNodeRefAndSucceeds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parentGrantId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var childGrantId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var parentRef = $"grant:{parentGrantId:D}@1";
+        var recordedCalls = new List<(HttpMethod Method, string PathAndQuery)>();
+
+        using var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            string pathAndQuery = req.RequestUri!.PathAndQuery;
+            recordedCalls.Add((req.Method, pathAndQuery));
+
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/roles", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new { code = "SITE_CRC", capabilities = new[] { "collection.record" } },
+                }));
+            }
+
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/grants", StringComparison.Ordinal))
+            {
+                pathAndQuery.Should().Contain("include_inactive=false");
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new
+                    {
+                        @ref = parentRef,
+                        grant_id = parentGrantId,
+                        grantee_kind = "Person",
+                        grantee_id = "pi-user",
+                        role_code = "SITE_PI",
+                        capabilities = new[] { "collection.record", "grant.delegate" },
+                        scope_level = "StudySite",
+                        study_code = StudyCode,
+                        site_code = SiteCode,
+                        with_grant_option = true,
+                        issued_by = "platform",
+                        in_effect = true,
+                        valid_from = _clock.UtcNow.AddDays(-1),
+                        valid_to = (DateTimeOffset?)null,
+                        revoked = false,
+                        periods = Array.Empty<object>(),
+                    },
+                }));
+            }
+
+            if (req.Method == HttpMethod.Post && pathAndQuery.EndsWith("/delegate", StringComparison.Ordinal))
+            {
+                pathAndQuery.Should().Contain(Uri.EscapeDataString(parentRef));
+                return Task.FromResult(JsonResponse(HttpStatusCode.Created, new
+                {
+                    @ref = $"grant:{childGrantId:D}@1",
+                    grant_id = childGrantId,
+                    grantee_kind = "Person",
+                    grantee_id = "staff-crc-01",
+                    role_code = "SITE_CRC",
+                    capabilities = new[] { "collection.record" },
+                    scope_level = "StudySite",
+                    study_code = StudyCode,
+                    site_code = SiteCode,
+                    with_grant_option = false,
+                    issued_by = "pi-user",
+                    in_effect = true,
+                    valid_from = _clock.UtcNow,
+                    valid_to = (DateTimeOffset?)null,
+                    revoked = false,
+                    periods = Array.Empty<object>(),
+                }));
+            }
+
+            throw new InvalidOperationException($"Unexpected call {req.Method} {pathAndQuery}");
+        });
+
+        var client = CreateTrustClient(handler);
+        var endorsement = await SeedUnsignedEndorsementAsync(ct);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+        var caller = BuildPiCaller("pi-user");
+
+        var result = await service.SignOffDelegationAsync(
+            new DoaSignOffRequest(endorsement.Id, "PI sign-off via grant.delegate"),
+            caller,
+            ct);
+
+        var ok = result.Should().BeOfType<Ok<DelegationResponseDto>>().Subject;
+        ok.Value!.SignedOff.Should().BeTrue();
+        ok.Value.KernelGrantId.Should().Be(childGrantId);
+        recordedCalls.Should().NotContain(c => c.Method == HttpMethod.Post && c.PathAndQuery == "/api/v1/kernel/grants",
+            "PI holding a delegable parent grant must use /delegate and never POST /api/v1/kernel/grants");
+    }
+
+    [Fact(DisplayName = "HttpCtmsKernelTrustClient_ParentLookupFailure_NeverFallsBackToPostKernelGrants")]
+    public async Task HttpCtmsKernelTrustClientParentLookupFailureNeverFallsBackToPostKernelGrants()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var recordedCalls = new List<(HttpMethod Method, string PathAndQuery)>();
+
+        using var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            string pathAndQuery = req.RequestUri!.PathAndQuery;
+            recordedCalls.Add((req.Method, pathAndQuery));
+
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/roles", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, Array.Empty<object>()));
+            }
+
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/grants", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, new
+                {
+                    title = "Bad Request",
+                    detail = "Simulated contract error on parent grant lookup",
+                    status = 400,
+                }));
+            }
+
+            throw new InvalidOperationException($"Unexpected fallback call {req.Method} {pathAndQuery}");
+        });
+
+        var client = CreateTrustClient(handler);
+        var endorsement = await SeedUnsignedEndorsementAsync(ct);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+
+        var result = await service.SignOffDelegationAsync(
+            new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt"),
+            BuildPiCaller("pi-user"),
+            ct);
+
+        var problem = result.Should().BeOfType<ProblemHttpResult>().Subject;
+        problem.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        problem.ProblemDetails.Detail.Should().Contain("Simulated contract error");
+        recordedCalls.Should().NotContain(c => c.Method == HttpMethod.Post,
+            "parent-grant lookup contract/transport failures must never fall back to POST /api/v1/kernel/grants");
+
+        var stored = await _db.CtmsDoaTaskEndorsements.FindAsync([endorsement.Id], ct);
+        stored!.SignedOff.Should().BeFalse("failed sign-off must leave endorsement unsigned");
+    }
+
+    [Theory(DisplayName = "SignOffDelegation_TranslatesKernel403_409_400_IntoStructuredProblemDetailsNever500")]
+    [InlineData(HttpStatusCode.Forbidden, "K.Authorization.Denied", "Principal Investigator lacks delegation authority.", StatusCodes.Status403Forbidden)]
+    [InlineData(HttpStatusCode.Conflict, "K.Aggregate.ConcurrencyConflict", "The parent grant version changed; reload and retry.", StatusCodes.Status409Conflict)]
+    [InlineData(HttpStatusCode.BadRequest, "K.Validation.Invalid", "Invalid grant delegation payload.", StatusCodes.Status400BadRequest)]
+    public async Task SignOffDelegationTranslatesKernelClientErrorsIntoStructuredProblemDetailsNever500(
+        HttpStatusCode kernelStatus,
+        string kernelCode,
+        string kernelDetail,
+        int expectedStatus)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            string pathAndQuery = req.RequestUri!.PathAndQuery;
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/roles", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, Array.Empty<object>()));
+            }
+
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/grants", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, Array.Empty<object>()));
+            }
+
+            return Task.FromResult(JsonResponse(kernelStatus, new
+            {
+                title = kernelCode,
+                detail = kernelDetail,
+                status = (int)kernelStatus,
+                code = kernelCode,
+            }));
+        });
+
+        var client = CreateTrustClient(handler);
+        var endorsement = await SeedUnsignedEndorsementAsync(ct);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+
+        var result = await service.SignOffDelegationAsync(
+            new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt"),
+            BuildPiCaller("pi-no-authority"),
+            ct);
+
+        var problem = result.Should().BeOfType<ProblemHttpResult>().Subject;
+        problem.StatusCode.Should().Be(expectedStatus);
+        problem.ProblemDetails.Detail.Should().Be(kernelDetail);
+        problem.ProblemDetails.Extensions["code"].Should().Be(kernelCode);
+
+        var stored = await _db.CtmsDoaTaskEndorsements.FindAsync([endorsement.Id], ct);
+        stored!.SignedOff.Should().BeFalse();
+        stored.KernelGrantId.Should().BeNull();
+    }
+
+    private HttpCtmsKernelTrustClient CreateTrustClient(HttpMessageHandler handler)
+    {
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://kernel.test") };
+        var opts = new FixedOptionsMonitor<GatewayAuthenticationOptions>(new GatewayAuthenticationOptions
+        {
+            GatewaySecret = TestSecurityContext.GatewaySecret,
+        });
+        return new HttpCtmsKernelTrustClient(httpClient, opts, _clock);
+    }
+
+    private async Task<CtmsDoaTaskEndorsement> SeedUnsignedEndorsementAsync(CancellationToken ct)
+    {
+        var endorsement = new CtmsDoaTaskEndorsement
+        {
+            StudyId = StudyCode,
+            SiteId = SiteCode,
+            StaffUserId = "staff-crc-01",
+            TaskCodes = JsonSerializer.Serialize(new[] { "CRF_DATA_ENTRY" }),
+            StartDate = "2026-12-11",
+            IsActive = true,
+            SignedOff = false,
+            CreatedAt = _clock.UtcNow.UtcDateTime,
+            CreatedBy = "crc-1",
+            ReasonForChange = "Initial delegation assignment",
+            VersionIndex = 1,
+        };
+        _db.CtmsDoaTaskEndorsements.Add(endorsement);
+        await _db.SaveChangesAsync(ct);
+        return endorsement;
+    }
+
+    private static DefaultHttpContext BuildPiCaller(string userId)
+    {
+        var normalized = RoleNormalization.GetNormalizedRoles([RoleNormalization.ROLE_PRINCIPAL_INVESTIGATOR]);
+        var ctx = new DefaultHttpContext();
+        ctx.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
+        {
+            UserId = userId,
+            TenantId = TestSecurityContext.TenantCode,
+            Roles = normalized,
+            RawRoles = [RoleNormalization.ROLE_PRINCIPAL_INVESTIGATOR],
+            AssignedStudies = [StudyCode],
+            AssignedSites = [SiteCode],
+        };
+        return ctx;
+    }
+
+    private static HttpResponseMessage JsonResponse(HttpStatusCode status, object payload) =>
+        new(status)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+        };
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            handler(request, cancellationToken);
+    }
+
+    private sealed class FixedOptionsMonitor<T>(T currentValue) : IOptionsMonitor<T>
+    {
+        public T CurrentValue => currentValue;
+
+        public T Get(string? name) => currentValue;
+
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
+    }
+}
