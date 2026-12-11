@@ -221,10 +221,10 @@ jobs:
           dotnet run --no-build --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
 
       - name: Run architecture tests
-        run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --no-build
+        run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --no-build --blame-hang-timeout 3m
 
       - name: Run module architecture and ADR governance tests
-        run: dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --no-build
+        run: dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --no-build --blame-hang-timeout 3m
 
       - name: Upload Duplication Summary
         if: always()
@@ -232,7 +232,7 @@ jobs:
         with:
           name: duplication-summary-${{ github.run_id }}-${{ github.run_attempt }}
           path: duplication_summary.json
-          retention-days: 400
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
   native-aot-build:
     name: Native AOT Compilation
@@ -284,7 +284,7 @@ jobs:
           name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}
           path: ./bin/cadence
           if-no-files-found: error
-          retention-days: 400
+          retention-days: 1
 
   docs-build:
     name: Documentation Compilation
@@ -614,8 +614,8 @@ jobs:
           tags: cadence-${{ matrix.target }}:latest
           load: true
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=img-${{ matrix.target }}
+          cache-to: type=gha,scope=img-${{ matrix.target }},mode=${{ github.event_name == 'pull_request' && 'min' || 'max' }}
 
       - name: Run container vulnerability scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -691,7 +691,7 @@ jobs:
           name: gxp-frontend-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp-frontend
           if-no-files-found: error
-          retention-days: 400
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
   dotnet-tests:
     name: .NET 11 C# xUnit Verification
@@ -759,7 +759,7 @@ jobs:
       - name: Execute .NET 11 xUnit Test Suites
         id: run_dotnet_tests
         if: always()
-        run: dotnet test Cadence.sln --configuration Release --no-build --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp"
+        run: dotnet test Cadence.sln --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp"
 
       - name: Upload .NET TRX Test Report
         if: always()
@@ -769,7 +769,7 @@ jobs:
           path: |
             TestResults/gxp/*.trx
             TestResults/gxp/*.database.txt
-          retention-days: 400
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
       # A database test that did not execute is skipped, not passed: the fixtures report it as NotExecuted when
       # CADENCE_TEST_POSTGRES is missing (#5325). test_outcome above waits on this step, so the compliance job is
@@ -789,7 +789,7 @@ jobs:
           name: gxp-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp
           if-no-files-found: error
-          retention-days: 400
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
   accessibility-e2e:
     name: Parallel E2E Accessibility Testing
@@ -915,11 +915,11 @@ jobs:
 
       - name: Run Browser-to-Database Correction Integration Test
         id: run_browser_correction_test
-        run: dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_browser"
+        run: dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_browser"
 
       - name: Run Live Postgres SigningProxy E2E Workflow Tests
         id: run_live_stack_browser_tests
-        run: dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_live_browser"
+        run: dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_live_browser"
 
       - name: Upload Browser TRX Test Report
         if: always()
@@ -930,7 +930,7 @@ jobs:
             TestResults/gxp-browser/*.trx
             TestResults/gxp-browser/*.xml
             TestResults/gxp-browser/*.database.txt
-          retention-days: 400
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
       - name: Upload Verified Browser GxP Test Evidence
         if: steps.run_browser_correction_test.outcome == 'success' && steps.run_live_stack_browser_tests.outcome == 'success'
@@ -939,7 +939,7 @@ jobs:
           name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: TestResults/gxp-browser
           if-no-files-found: error
-          retention-days: 400
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
   compliance:
     name: GxP Compliance & Qualification Reporting

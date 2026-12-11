@@ -853,8 +853,8 @@ public partial class LocalCiPlanTests
         raw.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
             .And.Contain("docker/setup-buildx-action@")
             .And.Contain("docker/build-push-action@")
-            .And.Contain("cache-from: type=gha")
-            .And.Contain("cache-to: type=gha,mode=max")
+            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=${{ github.event_name == 'pull_request' && 'min' || 'max' }}")
             .And.Contain("exit-code: \"1\"")
             .And.Contain("ignore-unfixed: true")
             .And.Contain("vuln-type: \"os,library\"")
@@ -1136,7 +1136,7 @@ public partial class LocalCiPlanTests
         uploadBlock.Should().Contain("name: cadence-cli-${{ github.run_id }}-${{ github.run_attempt }}")
             .And.Contain("path: ./bin/cadence")
             .And.Contain("if-no-files-found: error")
-            .And.Contain("retention-days: 400");
+            .And.Contain("retention-days: 1");
 
         foreach (string downstream in expectedDownstreamJobs)
         {

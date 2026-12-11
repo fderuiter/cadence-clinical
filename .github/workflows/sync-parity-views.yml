@@ -56,8 +56,10 @@ jobs:
 
       - name: Push sync branch and open or update pull request
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.PARITY_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+
           GENERATED_VIEWS=(
             "docs/parity/README.md"
             "docs/parity/protection-ledger.md"
@@ -104,10 +106,30 @@ jobs:
               --title "$PR_TITLE" \
               --body "$PR_BODY"
           else
-            gh pr create \
+            if ! PR_OUTPUT="$(gh pr create \
               --repo "$GITHUB_REPOSITORY" \
               --base main \
               --head "$SYNC_BRANCH" \
               --title "$PR_TITLE" \
-              --body "$PR_BODY"
+              --body "$PR_BODY" 2>&1)"; then
+              if printf '%s\n' "$PR_OUTPUT" | grep -qiE 'not permitted to create or approve pull requests|Resource not accessible by integration'; then
+                COMPARE_URL="https://github.com/${GITHUB_REPOSITORY}/compare/main...${SYNC_BRANCH}?expand=1"
+                echo "::warning::Updated branch '${SYNC_BRANCH}' successfully, but GitHub Actions is not permitted to create pull requests with GITHUB_TOKEN. Enable Settings -> Actions -> General -> 'Allow GitHub Actions to create and approve pull requests' or configure secrets.PARITY_SYNC_TOKEN. Open PR manually: ${COMPARE_URL}"
+                if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                  {
+                    echo "### Parity Views Sync Branch Updated"
+                    echo ""
+                    echo "Pushed regenerated parity markdown views to \`${SYNC_BRANCH}\`, but automated PR creation is blocked by repository Actions permissions."
+                    echo ""
+                    echo "- **Open PR now:** ${COMPARE_URL}"
+                    echo "- **Enable automated PRs:** Repository Settings → Actions → General → Workflow permissions → *Allow GitHub Actions to create and approve pull requests* (or configure \`PARITY_SYNC_TOKEN\`)."
+                  } >> "$GITHUB_STEP_SUMMARY"
+                fi
+              else
+                printf '%s\n' "$PR_OUTPUT" >&2
+                exit 1
+              fi
+            else
+              printf '%s\n' "$PR_OUTPUT"
+            fi
           fi
