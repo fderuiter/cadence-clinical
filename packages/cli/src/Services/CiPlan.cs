@@ -432,11 +432,11 @@ public static class CiPlan
             },
             new("dotnet-quality", "Run architecture tests")
             {
-                Commands = [Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--no-build")],
+                Commands = [Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--no-build", "--blame-hang-timeout", "3m")],
             },
             new("dotnet-quality", "Run module architecture and ADR governance tests")
             {
-                Commands = [Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--no-build")],
+                Commands = [Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--no-build", "--blame-hang-timeout", "3m")],
             },
         ]);
 
@@ -567,11 +567,11 @@ public static class CiPlan
                 CleanDirectories = [RtmGeneratorService.DefaultResultsDir],
                 Commands =
                 [
-                    Dotnet("test", "Cadence.sln", "--configuration", "Release", "-nologo", "--no-build",
+                    Dotnet("test", "Cadence.sln", "--configuration", "Release", "-nologo", "--no-build", "--blame-hang-timeout", "3m",
                         "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp")
                         with
                         {
-                            CiText = $"dotnet test Cadence.sln --configuration Release --no-build --results-directory {RtmGeneratorService.DefaultResultsDir} --logger \"trx;LogFilePrefix=gxp\"",
+                            CiText = $"dotnet test Cadence.sln --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RtmGeneratorService.DefaultResultsDir} --logger \"trx;LogFilePrefix=gxp\"",
                         },
                 ],
             },
@@ -655,11 +655,12 @@ public static class CiPlan
                 Commands =
                 [
                     Dotnet("test", "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj", "--configuration", "Release",
+                        "--blame-hang-timeout", "3m",
                         "--filter", "FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason",
                         "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_browser")
                         with
                         {
-                            CiText = "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
+                            CiText = "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
                         },
                 ],
             },
@@ -671,11 +672,12 @@ public static class CiPlan
                 Commands =
                 [
                     Dotnet("test", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "--configuration", "Release",
+                        "--blame-hang-timeout", "3m",
                         "--filter", "FullyQualifiedName~LiveStackBrowserE2ETests",
                         "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_live_browser")
                         with
                         {
-                            CiText = "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
+                            CiText = "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
                         },
                 ],
             },
