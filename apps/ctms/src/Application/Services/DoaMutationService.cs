@@ -17,6 +17,7 @@ using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Cadence.Apps.Ctms.Application.Services;
 
@@ -46,7 +47,8 @@ public sealed partial class DoaMutationService(
     ICtmsUnitOfWork unitOfWork,
     ICtmsSiteScopeService siteScope,
     IClock clock,
-    ICtmsKernelTrustClient? kernelTrust = null) : IDoaMutationService
+    ICtmsKernelTrustClient? kernelTrust = null,
+    ILogger<DoaMutationService>? logger = null) : IDoaMutationService
 {
     private readonly ICtmsKernelTrustClient _kernelTrust = kernelTrust ?? new InMemoryCtmsKernelTrustClient(clock);
 

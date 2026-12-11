@@ -21,6 +21,7 @@ using Cadence.Security.Rbac;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Cadence.Apps.Ctms.Application.Services;
 
@@ -88,7 +89,7 @@ public sealed partial class DoaMutationService
                 user,
                 actorRoles,
                 reason,
-                $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}",
+                $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}:{Guid.NewGuid():N}",
                 ct);
         }
         catch (CtmsKernelTrustException ex)
@@ -177,11 +178,26 @@ public sealed partial class DoaMutationService
                 $"ctms-doa-signoff-compensate:{endorsementId}:{kernelGrantId:D}",
                 CancellationToken.None);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Best-effort compensation: preserve the original persistence failure so the caller receives the primary error.
+            // Best-effort compensation: log the orphaned grant for manual remediation while preserving the primary error.
+            if (logger is not null)
+            {
+                LogCompensatingRevokeFailed(logger, ex, kernelGrantId, endorsementId, studyId, siteId);
+            }
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Compensating Kernel grant revocation failed after CTMS DoA sign-off persistence failure. Orphaned KernelGrantId={KernelGrantId} EndorsementId={EndorsementId} StudyId={StudyId} SiteId={SiteId}. Manual revocation is required.")]
+    private static partial void LogCompensatingRevokeFailed(
+        ILogger logger,
+        Exception ex,
+        Guid kernelGrantId,
+        string endorsementId,
+        string studyId,
+        string siteId);
 
     public static List<string> ParseTaskCodes(string taskCodesJson)
     {

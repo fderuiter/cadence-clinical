@@ -26,6 +26,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Xunit;
@@ -410,7 +411,8 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         var client = CreateTrustClient(handler);
         var endorsement = await SeedUnsignedEndorsementAsync(ct);
         var failingUnitOfWork = new FailingUnitOfWork(new DbUpdateConcurrencyException("Simulated CTMS concurrency conflict"));
-        var service = new DoaMutationService(_db, failingUnitOfWork, new CtmsSiteScopeService(_db), _clock, client);
+        var logger = new CapturingLogger<DoaMutationService>();
+        var service = new DoaMutationService(_db, failingUnitOfWork, new CtmsSiteScopeService(_db), _clock, client, logger);
 
         Func<Task> act = () => service.SignOffDelegationAsync(
             new DoaSignOffRequest(endorsement.Id, "PI sign-off with persistence failure"),
@@ -423,6 +425,165 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         revokeCalls.Should().ContainSingle();
         revokeCalls[0].PathAndQuery.Should().Be($"/api/v1/kernel/grants/{issuedGrantId:D}/revoke");
         revokeCalls[0].IdempotencyKey.Should().Be($"ctms-doa-signoff-compensate:{endorsement.Id}:{issuedGrantId:D}");
+
+        if (compensateStatus == HttpStatusCode.InternalServerError)
+        {
+            logger.Entries.Should().ContainSingle(e => e.Level == LogLevel.Error);
+            var entry = logger.Entries.Single(e => e.Level == LogLevel.Error);
+            entry.Message.Should().Contain(issuedGrantId.ToString("D"));
+            entry.Message.Should().Contain(endorsement.Id);
+            entry.Exception.Should().BeOfType<CtmsKernelTrustException>();
+        }
+        else
+        {
+            logger.Entries.Should().NotContain(e => e.Level == LogLevel.Error);
+        }
+    }
+
+    [Fact(DisplayName = "SignOffDelegation_TransientSaveFailure_CompensatesAndRetryAtSameVersionIssuesFreshActiveGrant")]
+    public async Task SignOffDelegationTransientSaveFailureCompensatesAndRetryAtSameVersionIssuesFreshActiveGrant()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parentGrantId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var firstGrantId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        var secondGrantId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        var delegateIdempotencyKeys = new List<string>();
+        var grantByKey = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        var revokedGrants = new HashSet<Guid>();
+
+        using var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            string pathAndQuery = req.RequestUri!.PathAndQuery;
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/roles", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new { code = "SITE_CRC", capabilities = new[] { "collection.record" } },
+                }));
+            }
+
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/grants", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new
+                    {
+                        @ref = $"grant:{parentGrantId:D}@1",
+                        grant_id = parentGrantId,
+                        grantee_kind = "Person",
+                        grantee_id = "pi-user",
+                        role_code = "SITE_PI",
+                        capabilities = new[] { "collection.record", "grant.delegate" },
+                        scope_level = "StudySite",
+                        study_code = StudyCode,
+                        site_code = SiteCode,
+                        with_grant_option = true,
+                        issued_by = "platform",
+                        in_effect = true,
+                        valid_from = _clock.UtcNow.AddDays(-1),
+                        valid_to = (DateTimeOffset?)null,
+                        revoked = false,
+                        periods = Array.Empty<object>(),
+                    },
+                }));
+            }
+
+            if (req.Method == HttpMethod.Post && pathAndQuery.EndsWith("/delegate", StringComparison.Ordinal))
+            {
+                string idem = req.Headers.GetValues("Idempotency-Key").Single();
+                delegateIdempotencyKeys.Add(idem);
+                if (!grantByKey.TryGetValue(idem, out var grantId))
+                {
+                    grantId = grantByKey.Count == 0 ? firstGrantId : secondGrantId;
+                    grantByKey[idem] = grantId;
+                }
+
+                bool isRevoked = revokedGrants.Contains(grantId);
+                return Task.FromResult(JsonResponse(HttpStatusCode.Created, new
+                {
+                    @ref = $"grant:{grantId:D}@{(isRevoked ? 2 : 1)}",
+                    grant_id = grantId,
+                    grantee_kind = "Person",
+                    grantee_id = "staff-crc-01",
+                    role_code = "SITE_CRC",
+                    capabilities = new[] { "collection.record" },
+                    scope_level = "StudySite",
+                    study_code = StudyCode,
+                    site_code = SiteCode,
+                    with_grant_option = false,
+                    issued_by = "pi-user",
+                    in_effect = !isRevoked,
+                    valid_from = _clock.UtcNow,
+                    valid_to = isRevoked ? _clock.UtcNow : (DateTimeOffset?)null,
+                    revoked = isRevoked,
+                    periods = Array.Empty<object>(),
+                }));
+            }
+
+            if (req.Method == HttpMethod.Post && pathAndQuery.EndsWith("/revoke", StringComparison.Ordinal))
+            {
+                string segment = pathAndQuery.Split('/')[5];
+                var targetGrantId = Guid.Parse(segment);
+                revokedGrants.Add(targetGrantId);
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new
+                {
+                    @ref = $"grant:{targetGrantId:D}@2",
+                    grant_id = targetGrantId,
+                    grantee_kind = "Person",
+                    grantee_id = "staff-crc-01",
+                    role_code = "SITE_CRC",
+                    capabilities = new[] { "collection.record" },
+                    scope_level = "StudySite",
+                    study_code = StudyCode,
+                    site_code = SiteCode,
+                    with_grant_option = false,
+                    issued_by = "pi-user",
+                    in_effect = false,
+                    valid_from = _clock.UtcNow,
+                    valid_to = _clock.UtcNow,
+                    revoked = true,
+                    periods = Array.Empty<object>(),
+                }));
+            }
+
+            throw new InvalidOperationException($"Unexpected call {req.Method} {pathAndQuery}");
+        });
+
+        var client = CreateTrustClient(handler);
+        var endorsement = await SeedUnsignedEndorsementAsync(ct);
+
+        // Attempt 1: transient non-concurrency DB failure leaves the endorsement unsigned at VersionIndex == 1.
+        var transientFailureUow = new FailingUnitOfWork(new InvalidOperationException("Simulated transient DB timeout"));
+        var failingService = new DoaMutationService(_db, transientFailureUow, new CtmsSiteScopeService(_db), _clock, client);
+        Func<Task> firstAttempt = () => failingService.SignOffDelegationAsync(
+            new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt 1"),
+            BuildPiCaller("pi-user"),
+            ct);
+        await firstAttempt.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Simulated transient DB timeout");
+        revokedGrants.Should().ContainSingle().Which.Should().Be(firstGrantId);
+
+        // Reset tracked in-memory changes to match the rolled-back database state (still VersionIndex == 1, unsigned).
+        _db.ChangeTracker.Clear();
+        var reloadedBeforeRetry = await _db.CtmsDoaTaskEndorsements.SingleAsync(x => x.Id == endorsement.Id, ct);
+        reloadedBeforeRetry.SignedOff.Should().BeFalse();
+        reloadedBeforeRetry.VersionIndex.Should().Be(1);
+
+        // Attempt 2: retry at the same baseline VersionIndex == 1 must use a fresh idempotency key and active grant.
+        var succeedingService = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+        var retryResult = await succeedingService.SignOffDelegationAsync(
+            new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt 2"),
+            BuildPiCaller("pi-user"),
+            ct);
+
+        var ok = retryResult.Should().BeOfType<Ok<DelegationResponseDto>>().Subject;
+        delegateIdempotencyKeys.Should().HaveCount(2);
+        delegateIdempotencyKeys[1].Should().NotBe(
+            delegateIdempotencyKeys[0],
+            "retrying at the same baseline version after compensation must not replay the revoked grant");
+        ok.Value!.SignedOff.Should().BeTrue();
+        ok.Value.KernelGrantId.Should().Be(secondGrantId);
+        revokedGrants.Should().NotContain(secondGrantId);
     }
 
     private HttpCtmsKernelTrustClient CreateTrustClient(HttpMessageHandler handler)
@@ -478,6 +639,23 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         _db.CtmsDoaTaskEndorsements.Add(endorsement);
         await _db.SaveChangesAsync(ct);
         return endorsement;
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception), exception));
     }
 
     private sealed class FailingUnitOfWork(Exception exception) : ICtmsUnitOfWork
