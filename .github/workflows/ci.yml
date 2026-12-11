@@ -1116,9 +1116,11 @@ jobs:
 
           if [ ! -s changed_files.txt ]; then
             echo "No files changed."
-            echo "is_safe=false" >> "$GITHUB_OUTPUT"
-            echo "container_scan=false" >> "$GITHUB_OUTPUT"
-            echo "container_matrix=" >> "$GITHUB_OUTPUT"
+            {
+              echo "is_safe=false"
+              echo "container_scan=false"
+              echo "container_matrix="
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -1247,9 +1249,11 @@ jobs:
           fi
 
           echo "Selected container targets (${#MATRIX_ITEMS[@]}): ${CONTAINER_MATRIX:-<none>}"
-          echo "is_safe=$SAFE" >> "$GITHUB_OUTPUT"
-          echo "container_scan=$CONTAINER_SCAN" >> "$GITHUB_OUTPUT"
-          echo "container_matrix=$CONTAINER_MATRIX" >> "$GITHUB_OUTPUT"
+          {
+            echo "is_safe=$SAFE"
+            echo "container_scan=$CONTAINER_SCAN"
+            echo "container_matrix=$CONTAINER_MATRIX"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Apply label
         if: github.event_name == 'pull_request' && steps.classify.outputs.is_safe == 'true' && github.event.pull_request.head.repo.full_name == github.repository
