@@ -241,13 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  getCurrentInstance,
-  ref,
-  useSlots,
-  watch,
-} from "vue";
+import { computed, getCurrentInstance, ref, useSlots, watch } from "vue";
 import { ClinicalGovernanceBanner } from "ui";
 import { type KernelLock, type KernelLockKind } from "../../api/kernelApi";
 import type {

@@ -148,7 +148,10 @@ const LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS: ReadonlyArray<{
   { suffix: "src/views/MdrView.vue", maxIncJsBytes: 350 * 1024 },
   { suffix: "src/views/MedicalCodingView.vue", maxIncJsBytes: 150 * 1024 },
   { suffix: "src/views/NotificationsView.vue", maxIncJsBytes: 35 * 1024 },
-  { suffix: "src/views/ProtocolDigitizationView.vue", maxIncJsBytes: 165 * 1024 },
+  {
+    suffix: "src/views/ProtocolDigitizationView.vue",
+    maxIncJsBytes: 165 * 1024,
+  },
   { suffix: "src/views/QualityCockpitView.vue", maxIncJsBytes: 260 * 1024 },
   { suffix: "src/views/RulesView.vue", maxIncJsBytes: 135 * 1024 },
   { suffix: "src/views/TelehealthDtpView.vue", maxIncJsBytes: 150 * 1024 },

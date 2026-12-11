@@ -134,7 +134,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { ClinicalDataTable, ClinicalIcon } from "ui";
 import {
   downloadInspectionBinderFile,

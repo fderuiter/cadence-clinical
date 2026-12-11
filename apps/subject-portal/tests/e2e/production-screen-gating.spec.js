@@ -90,7 +90,7 @@ test.describe("Production Build Screen Gating & Zero-404 Guarantee", () => {
             locale: "en",
             protocol_version: "1.0",
             document_digest_sha256:
-              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
             minimum_comprehension_score: 80,
             requires_reconsent: false,
             published_at_utc: "2026-12-01T00:00:00Z",

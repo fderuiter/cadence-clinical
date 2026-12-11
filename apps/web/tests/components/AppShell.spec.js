@@ -513,9 +513,9 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
       const demoCraWrapper = mount(AppShell, {
         global: { plugins: [router] },
       });
-      expect(
-        demoCraWrapper.find("#nav-product-folio").attributes("href")
-      ).toBe("/folio/ecrf?studyId=CADENCE-101&siteId=SITE-101");
+      expect(demoCraWrapper.find("#nav-product-folio").attributes("href")).toBe(
+        "/folio/ecrf?studyId=CADENCE-101&siteId=SITE-101"
+      );
       demoCraWrapper.unmount();
     } finally {
       vi.unstubAllEnvs();

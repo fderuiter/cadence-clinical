@@ -3630,7 +3630,6 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
     expect(seedResult.corrStatus, seedResult.corrBody).toBe(200);
 
     await page.evaluate(() => {
-
       const win = window as unknown as {
         __origFetchForLayoutSpec?: typeof window.fetch;
         __mockExpiredEntitlements?: boolean;

@@ -938,34 +938,37 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     );
 
     // Outside demo mode, My Consent and My Wallet are rendered in the tablist (with My Consent active while unsigned) and gated views use region + aria-label with zero dangling aria-labelledby
-    await page.route("**/participant/studies/*/consent/template**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          template_code: "ICF-MAIN",
-          template_title: "Main Informed Consent Form",
-          consent_revision: "v1.0",
-          locale: "en",
-          protocol_version: "1.0",
-          document_digest_sha256:
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          minimum_comprehension_score: 80,
-          requires_reconsent: false,
-          published_at_utc: "2026-12-01T00:00:00Z",
-          supported_locales: ["en"],
-          study_id: "study_001",
-          clauses: [
-            {
-              id: "clause-risk",
-              title: "Risks & Side Effects",
-              text: "There is a risk of mild temporary headache.",
-            },
-          ],
-          questions: [],
-        }),
-      });
-    });
+    await page.route(
+      "**/participant/studies/*/consent/template**",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            template_code: "ICF-MAIN",
+            template_title: "Main Informed Consent Form",
+            consent_revision: "v1.0",
+            locale: "en",
+            protocol_version: "1.0",
+            document_digest_sha256:
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
+            minimum_comprehension_score: 80,
+            requires_reconsent: false,
+            published_at_utc: "2026-12-01T00:00:00Z",
+            supported_locales: ["en"],
+            study_id: "study_001",
+            clauses: [
+              {
+                id: "clause-risk",
+                title: "Risks & Side Effects",
+                text: "There is a risk of mild temporary headache.",
+              },
+            ],
+            questions: [],
+          }),
+        });
+      }
+    );
 
     await page.goto(PROD_PORTAL_URL);
     await completeInitialPinSetupIfOpen(page);
@@ -2256,7 +2259,7 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
             locale: "en",
             protocol_version: "1.0",
             document_digest_sha256:
-              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
             minimum_comprehension_score: 80,
             requires_reconsent: false,
             published_at_utc: "2026-12-01T00:00:00Z",

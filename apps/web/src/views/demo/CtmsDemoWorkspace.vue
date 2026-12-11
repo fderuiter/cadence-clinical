@@ -3260,7 +3260,11 @@ const activeTab = ref(
 );
 
 watch([() => route?.path, () => route?.query?.tab], ([nextPath, nextTab]) => {
-  if (nextPath === "/ssu" || nextPath === "/atlas/ssu" || nextTab === "startup") {
+  if (
+    nextPath === "/ssu" ||
+    nextPath === "/atlas/ssu" ||
+    nextTab === "startup"
+  ) {
     activeTab.value = "startup";
   } else if (
     typeof nextTab === "string" &&
