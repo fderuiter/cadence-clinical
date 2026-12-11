@@ -43,8 +43,8 @@ describe("Vue SPA Smoke Tests", () => {
     });
 
     expect(wrapper.text()).toContain("Cadence");
-    expect(wrapper.text()).toContain("Studies");
-    expect(wrapper.text()).toContain("Data collection");
+    expect(wrapper.text()).toContain("Blueprint");
+    expect(wrapper.text()).toContain("Folio");
     expect(wrapper.text()).not.toContain("Execution & EDC");
     // No design screen has a .NET backend yet (#4829).
     expect(wrapper.text()).not.toContain("Design & Metadata");

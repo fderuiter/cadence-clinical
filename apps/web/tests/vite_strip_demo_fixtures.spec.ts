@@ -87,6 +87,11 @@ function parseSubjectPortalRouteViews(routesSource: string) {
   )) {
     importMap.set(match[1], match[2]);
   }
+  for (const match of routesSource.matchAll(
+    /const\s+(\w+)\s*=\s*defineAsyncComponent\(\s*\(\)\s*=>\s*import\("\.\.\/views\/([^"]+)"\)\s*\);/g
+  )) {
+    importMap.set(match[1], match[2]);
+  }
   const entries: Array<{ name: string; viewFile: string }> = [];
   for (const match of routesSource.matchAll(
     /name:\s*"([^"]+)",\s*component:\s*(\w+)/g
@@ -255,6 +260,10 @@ describe("vite-strip-demo-fixtures plugin", () => {
       }
     }
 
+    for (const liveFile of expectedLive) {
+      expectedStubbed.delete(liveFile);
+    }
+
     expect(Array.from(expectedStubbed).sort()).toEqual(
       [...WEB_NON_DEMO_STUBBED_VIEWS].sort()
     );
@@ -328,7 +337,7 @@ describe("vite-strip-demo-fixtures plugin", () => {
     expect([...expectedPortalStubbed].sort()).toEqual(
       [...SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS].sort()
     );
-    expect(expectedPortalStubbed).toHaveLength(6);
+    expect(expectedPortalStubbed).toHaveLength(5);
 
     const prodBuild = createResolver(subjectPortalDir, "build", "production");
     const demoBuild = createResolver(subjectPortalDir, "build", "demo");

@@ -85,39 +85,18 @@ public sealed class CliRecoveryReconcilerService(
 
             var latestSeal = await ReadLatestSealSequenceAsync(connection, tx, tenantId, cancellationToken)
                 .ConfigureAwait(false);
-            var sealCoversHead = chain.EntriesChecked == 0 || latestSeal >= chain.EntriesChecked;
-            var tenantDiscrepancies = 0;
-
-            if (!chain.IsIntact)
-            {
-                tenantDiscrepancies++;
-                blockingReasons.Add(
-                    $"Tenant '{tenantId}' audit chain is broken at sequence {chain.BrokenAtSequence}: {chain.Problem}");
-            }
-
-            if (requireAllChainsSealed && !sealCoversHead)
-            {
-                tenantDiscrepancies++;
-                blockingReasons.Add(
-                    $"Tenant '{tenantId}' audit chain head ({chain.EntriesChecked}) is not covered by a seal (latest seal: {latestSeal}).");
-            }
-
-            if (watermarksByTenant.TryGetValue(tenantId, out var watermark))
-            {
-                if (chain.EntriesChecked < watermark.AuditHeadSequence)
-                {
-                    tenantDiscrepancies++;
-                    blockingReasons.Add(
-                        $"Tenant '{tenantId}' candidate audit chain ({chain.EntriesChecked}) is shorter than manifest watermark ({watermark.AuditHeadSequence}).");
-                }
-                else if (chain.EntriesChecked == watermark.AuditHeadSequence
-                    && !string.Equals(chain.LastHash, watermark.AuditHeadHash, StringComparison.Ordinal))
-                {
-                    tenantDiscrepancies++;
-                    blockingReasons.Add(
-                        $"Tenant '{tenantId}' candidate audit head hash does not match backup manifest watermark.");
-                }
-            }
+            watermarksByTenant.TryGetValue(tenantId, out var watermark);
+            var (sealCoversHead, tenantDiscrepancies) = RecoverySharedLogic.EvaluateTenantChainAndWatermark(
+                tenantId,
+                chain.IsIntact,
+                chain.EntriesChecked,
+                chain.BrokenAtSequence,
+                chain.Problem,
+                chain.LastHash,
+                latestSeal,
+                requireAllChainsSealed,
+                watermark,
+                blockingReasons);
 
             var auditsByActivity = await ReadAuditProjectionsAsync(connection, tx, tenantId, cancellationToken)
                 .ConfigureAwait(false);
@@ -186,41 +165,10 @@ public sealed class CliRecoveryReconcilerService(
                 chain.Problem));
         }
 
-        var passed = blockingReasons.Count == 0;
-        ReconciliationCertificate? certificate = null;
-        if (passed)
-        {
-            var unsignedCert = new ReconciliationCertificate(
-                Guid.CreateVersion7(reconciledAt),
-                manifest.BackupId,
-                candidateDigest,
-                reconciledAt,
-                caller.Actor.Id,
-                receiptOutcomes.Count,
-                versionOutcomes.Count,
-                totalAuditEntries,
-                CertificateSignature: string.Empty);
-            certificate = unsignedCert with
-            {
-                CertificateSignature = signer.ComputeCertificateSignature(unsignedCert),
-            };
-        }
-
-        var report = new ReconciliationReport(
-            reportId,
-            manifest.BackupId,
-            candidateDigest,
-            reconciledAt,
-            passed ? ReconciliationStatus.Verified : ReconciliationStatus.Blocked,
-            manifestSealValid,
-            EligibleForActivation: passed,
-            tenantSummaries,
-            receiptOutcomes,
-            versionOutcomes,
-            blockingReasons,
-            certificate);
-
-        return CommandResult<ReconciliationReport>.Success(report);
+        return RecoverySharedLogic.BuildReconciliationResult(
+            reportId, manifest, candidateDigest, reconciledAt, caller.Actor.Id, manifestSealValid,
+            tenantSummaries, receiptOutcomes, versionOutcomes, blockingReasons, totalAuditEntries,
+            signer.ComputeCertificateSignature);
     }
 
     /// <summary>Verifies every artifact listed in <paramref name="manifest"/> against its on-disk SHA-256 digest.</summary>
@@ -308,50 +256,13 @@ public sealed class CliRecoveryReconcilerService(
         string? pgRestoreExecutable = null,
         CancellationToken cancellationToken = default)
     {
-        var builder = DatabaseResetService.ParsePostgresConnectionString("Candidate", candidateConnectionString);
         var exe = string.IsNullOrWhiteSpace(pgRestoreExecutable) ? "pg_restore" : pgRestoreExecutable;
-
-        var psi = new ProcessStartInfo(exe)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-
-        if (!string.IsNullOrWhiteSpace(builder.Host))
-        {
-            psi.ArgumentList.Add("-h");
-            psi.ArgumentList.Add(builder.Host);
-        }
-
-        if (builder.Port > 0)
-        {
-            psi.ArgumentList.Add("-p");
-            psi.ArgumentList.Add(builder.Port.ToString(CultureInfo.InvariantCulture));
-        }
-
-        if (!string.IsNullOrWhiteSpace(builder.Username))
-        {
-            psi.ArgumentList.Add("-U");
-            psi.ArgumentList.Add(builder.Username);
-        }
-
-        if (!string.IsNullOrWhiteSpace(builder.Database))
-        {
-            psi.ArgumentList.Add("-d");
-            psi.ArgumentList.Add(builder.Database);
-        }
-
+        var psi = CliBackupCaptureService.CreatePostgresToolProcessStartInfo("Candidate", candidateConnectionString, exe);
         psi.ArgumentList.Add("--clean");
         psi.ArgumentList.Add("--if-exists");
         psi.ArgumentList.Add("--no-owner");
         psi.ArgumentList.Add("--no-privileges");
         psi.ArgumentList.Add(dumpDirectory);
-
-        if (!string.IsNullOrEmpty(builder.Password))
-        {
-            psi.Environment["PGPASSWORD"] = builder.Password;
-        }
 
         using var process = Process.Start(psi)
             ?? throw new InvalidOperationException($"Failed to launch '{exe}'.");

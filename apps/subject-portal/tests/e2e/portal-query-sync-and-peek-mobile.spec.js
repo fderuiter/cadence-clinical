@@ -127,6 +127,44 @@ test.describe("Mobile 390x844 Query-Synced Routes, Breadcrumbs, 90dvh Peek Sheet
       });
     });
 
+    await page.route(
+      "**/participant/studies/*/consent/template**",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            template_code: "consent_doc_mobile_01",
+            template_title: "Cardiology Companion Study Informed Consent",
+            consent_revision: "v2.1",
+            locale: "en",
+            protocol_version: "2.1",
+            document_digest_sha256:
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            minimum_comprehension_score: 80,
+            requires_reconsent: false,
+            published_at_utc: "2026-12-01T00:00:00Z",
+            supported_locales: ["en"],
+            study_id: "CADENCE-101",
+            clauses: [
+              {
+                id: "clause_1",
+                title: "Voluntary Participation",
+                text: "Taking part in this research study is completely your choice.",
+              },
+            ],
+            questions: [
+              {
+                id: "cq_voluntary",
+                text: "Can you leave the study at any time?",
+                options: ["Yes, at any time", "No"],
+              },
+            ],
+          }),
+        });
+      }
+    );
+
     await page.route("**/econsent/templates/**", async (route) => {
       await route.fulfill({
         status: 200,
@@ -272,6 +310,7 @@ test.describe("Mobile 390x844 Query-Synced Routes, Breadcrumbs, 90dvh Peek Sheet
     await expect(page.locator("#consent-metadata-display")).not.toContainText(
       "CADENCE-101"
     );
+    await page.click("#consent-step-tab-4");
     const signConsentBtn = page.locator("#btn-trigger-consent-sign");
     await expect(signConsentBtn).toBeDisabled();
     await expect(signConsentBtn).toHaveAttribute(

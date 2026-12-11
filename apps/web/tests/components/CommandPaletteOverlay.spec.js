@@ -306,6 +306,7 @@ describe("CommandPaletteOverlay.vue - Unified Global Command Palette", () => {
       ).toBe(false);
 
       await input.trigger("keydown", { key: "Enter", shiftKey: true });
+      await flushPromises();
       expect(pushSpy).toHaveBeenCalledWith({
         name: "study",
         params: { studyCode: "CAD-101" },
@@ -364,7 +365,8 @@ describe("CommandPaletteOverlay.vue - Unified Global Command Palette", () => {
       expect(scrollSpy).toHaveBeenLastCalledWith({ block: "nearest" });
 
       await input.trigger("keydown", { key: "Enter" });
-      expect(pushSpy).toHaveBeenCalledWith("/studies");
+      await flushPromises();
+      expect(pushSpy).toHaveBeenCalledWith("/blueprint/studies");
       expect(wrapper.emitted("close")).toBeTruthy();
       wrapper.unmount();
 
@@ -840,6 +842,8 @@ describe("CommandPaletteOverlay.vue - Unified Global Command Palette", () => {
 
       await participantOption.trigger("click", { shiftKey: true });
       expect(wrapper.emitted("close")).toBeTruthy();
+      await wrapper.vm.$nextTick();
+      await Promise.resolve();
       expect(events).toEqual(["push:start"]);
 
       resolveGate();

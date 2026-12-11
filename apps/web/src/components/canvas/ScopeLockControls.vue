@@ -241,7 +241,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, ref, useSlots, watch } from "vue";
+import {
+  computed,
+  getCurrentInstance,
+  ref,
+  useSlots,
+  watch,
+} from "vue";
 import { ClinicalGovernanceBanner } from "ui";
 import { type KernelLock, type KernelLockKind } from "../../api/kernelApi";
 import type {
@@ -251,9 +257,9 @@ import type {
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import { useSignedKernelLock } from "../../composables/useSignedKernelLock";
-import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 import LockBlockerList from "./LockBlockerList.vue";
 import NodeRefChip from "./NodeRefChip.vue";
+import SignatureCaptureModal from "../SignatureCaptureModal.vue";
 
 export type {
   CoveringScopeLockItem,

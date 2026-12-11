@@ -38,6 +38,34 @@ public sealed class PostgresSigTokenUseStore<TContext>(
     private volatile string? _cachedQuotedTableName;
 
     /// <inheritdoc />
+    public async Task<bool> IsConsumedAsync(string tokenId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(tokenId) || tokenId.Length > ConsumedSignatureTokenConfiguration.MaxTokenIdLength)
+        {
+            return false;
+        }
+
+        TContext? requestContext = TryResolveCleanRequestDbContext();
+        AsyncServiceScope? scope = requestContext is null ? scopes.CreateAsyncScope() : null;
+        try
+        {
+            var db = requestContext ?? scope!.Value.ServiceProvider.GetRequiredService<TContext>();
+            DateTimeOffset now = clock.UtcNow;
+            return await db.Set<ConsumedSignatureToken>()
+                .AsNoTracking()
+                .AnyAsync(t => t.TokenId == tokenId && t.RetainUntil > now, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            if (scope is { } ownedScope)
+            {
+                await ownedScope.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public Task<bool> TryRecordFirstUseAsync(string tokenId, DateTimeOffset retainUntil, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tokenId);

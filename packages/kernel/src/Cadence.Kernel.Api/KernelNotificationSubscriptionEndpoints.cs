@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Application.Notifications;
+using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Navigation;
@@ -35,7 +36,12 @@ internal static class KernelNotificationSubscriptionEndpoints
             .Produces<KernelClinicalNotificationSubscriptionResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesKernelErrors(
+                KernelErrors.ActorUnresolved,
+                KernelErrors.CommandInvalid,
+                KernelErrors.AuthorizationDenied,
+                KernelErrors.ReferencedResourceNotFound);
 
         group.MapGet("/notifications/subscriptions", ListMineAsync)
             .WithName("KernelListClinicalNotificationSubscriptions")

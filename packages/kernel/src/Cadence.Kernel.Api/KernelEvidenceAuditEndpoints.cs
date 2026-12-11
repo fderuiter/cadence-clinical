@@ -83,20 +83,10 @@ internal static class KernelEvidenceAuditEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        NodeRef? scopeRef = null;
-        NodeRef gate = NodeRef.For(tenant);
-        if (scope is not null)
+        var (scopeRef, gate, scopeProblem) = await ResolveEvidenceGateAsync(tenant, scope, context, navigator, cancellationToken).ConfigureAwait(false);
+        if (scopeProblem is not null)
         {
-            var (resolvedScope, scopeProblem) = await KernelStudyLookup
-                .ResolveScopeOrStudyCodeAsync(tenant, scope, context, navigator, cancellationToken)
-                .ConfigureAwait(false);
-            if (scopeProblem is not null)
-            {
-                return scopeProblem;
-            }
-
-            scopeRef = resolvedScope.ScopeRef;
-            gate = resolvedScope.PinnedRef;
+            return scopeProblem;
         }
 
         var masks = await KernelReadMasking
@@ -115,6 +105,26 @@ internal static class KernelEvidenceAuditEndpoints
 
         return TypedResults.Ok(KernelAuditEvidencePageResponse.From(page));
     }
+
+    private static async Task<(NodeRef? ScopeRef, NodeRef Gate, ProblemHttpResult? Problem)> ResolveEvidenceGateAsync(
+        TenantId tenant,
+        string? scope,
+        HttpContext context,
+        IKernelNavigator navigator,
+        CancellationToken cancellationToken)
+    {
+        if (scope is null)
+        {
+            return (null, NodeRef.For(tenant), null);
+        }
+
+        var (resolvedScope, scopeProblem) = await KernelStudyLookup
+            .ResolveScopeOrStudyCodeAsync(tenant, scope, context, navigator, cancellationToken)
+            .ConfigureAwait(false);
+        return scopeProblem is not null
+            ? (null, NodeRef.For(tenant), scopeProblem)
+            : (resolvedScope.ScopeRef, resolvedScope.PinnedRef, null);
+    }
 }
 
 /// <summary>Page of readable hash-chained audit evidence.</summary>
@@ -128,41 +138,17 @@ public sealed record KernelAuditEvidencePageResponse(
 
 /// <summary>One readable hash-chained audit evidence entry.</summary>
 public sealed record KernelAuditEvidenceEntryResponse(
-    Guid Id,
-    long Sequence,
-    DateTimeOffset RecordedAt,
-    DateTimeOffset? OccurredValid,
-    string ActorId,
-    string? DelegatedClientId,
-    string Action,
-    string Outcome,
-    string? AggregateType,
-    string? AggregateId,
-    long? AggregateVersion,
-    string ReasonForChange,
-    Guid ActivityId,
-    string Changes,
-    string PredecessorHash,
-    string Hash,
-    string HashVersion)
+    Guid Id, long Sequence, DateTimeOffset RecordedAt, DateTimeOffset? OccurredValid,
+    string ActorId, string? DelegatedClientId, string Action, string Outcome,
+    string? AggregateType, string? AggregateId, long? AggregateVersion,
+    string ReasonForChange, Guid ActivityId, string Changes,
+    string PredecessorHash, string Hash, string HashVersion)
 {
     internal static KernelAuditEvidenceEntryResponse From(AuditEvidenceEntry entry) =>
         new(
-            entry.Id,
-            entry.Sequence,
-            entry.RecordedAt,
-            entry.OccurredValid,
-            entry.ActorId,
-            entry.DelegatedClientId,
-            entry.Action,
-            entry.Outcome,
-            entry.AggregateType,
-            entry.AggregateId,
-            entry.AggregateVersion,
-            entry.ReasonForChange,
-            entry.ActivityId,
-            entry.Changes,
-            entry.PredecessorHash,
-            entry.Hash,
-            entry.HashVersion);
+            entry.Id, entry.Sequence, entry.RecordedAt, entry.OccurredValid,
+            entry.ActorId, entry.DelegatedClientId, entry.Action, entry.Outcome,
+            entry.AggregateType, entry.AggregateId, entry.AggregateVersion,
+            entry.ReasonForChange, entry.ActivityId, entry.Changes,
+            entry.PredecessorHash, entry.Hash, entry.HashVersion);
 }

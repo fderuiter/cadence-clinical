@@ -61,7 +61,7 @@ test.describe("Production Build Screen Gating & Zero-404 Guarantee", () => {
     });
   });
 
-  test("routes authenticated participants on / to /wallet, hides unbacked tabs, and makes zero interop or econsent requests", async ({
+  test("routes authenticated participants on / to /consent, keeps /wallet backed, hides unbacked tabs, and makes zero legacy interop or econsent requests", async ({
     page,
   }, testInfo) => {
     const unmountedRequests = [];
@@ -76,6 +76,35 @@ test.describe("Production Build Screen Gating & Zero-404 Guarantee", () => {
           status: 404,
           contentType: "application/json",
           body: JSON.stringify({ error: "Not mounted" }),
+        });
+        return;
+      }
+      if (url.includes("/consent/template")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            template_code: "ICF-MAIN",
+            template_title: "Main Informed Consent Form",
+            consent_revision: "v1.0",
+            locale: "en",
+            protocol_version: "1.0",
+            document_digest_sha256:
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            minimum_comprehension_score: 80,
+            requires_reconsent: false,
+            published_at_utc: "2026-12-01T00:00:00Z",
+            supported_locales: ["en"],
+            study_id: "CADENCE-101",
+            clauses: [
+              {
+                id: "clause_1",
+                title: "Voluntary Participation",
+                text: "Participation is voluntary.",
+              },
+            ],
+            questions: [],
+          }),
         });
         return;
       }
@@ -111,15 +140,19 @@ test.describe("Production Build Screen Gating & Zero-404 Guarantee", () => {
     await page.goto("");
     await completeInitialPinSetupIfOpen(page);
 
-    await expect(page.locator("#view-wallet")).toBeVisible();
+    await expect(page.locator("#view-consent")).toBeVisible();
+    await expect(page.locator("#btn-tab-btn-consent")).toBeVisible();
     await expect(page.locator("#btn-tab-btn-wallet")).toBeVisible();
     await expect(page.locator("#tab-btn-tasks")).toHaveCount(0);
     await expect(page.locator("#tab-btn-compliance")).toHaveCount(0);
     await expect(page.locator("#tab-btn-inbox")).toHaveCount(0);
-    await expect(page.locator("#tab-btn-consent")).toHaveCount(0);
     await expect(page.locator("#tab-btn-lay-summaries")).toHaveCount(0);
-    expect(page.url()).toContain("/wallet");
+    expect(page.url()).toContain("/consent");
     expect(unmountedRequests).toEqual([]);
+
+    await page.click("#btn-tab-btn-wallet");
+    await expect(page.locator("#view-wallet")).toBeVisible();
+    expect(page.url()).toContain("/wallet");
 
     const walletAxe = await new AxeBuilder({ page })
       .withTags(WCAG_AA_TAGS)
@@ -130,15 +163,13 @@ test.describe("Production Build Screen Gating & Zero-404 Guarantee", () => {
       path: testInfo.outputPath("subject-portal-gated-wallet.png"),
     });
 
-    // Direct navigation to unbacked /consent shows UnavailableView with Go to My Wallet
-    await page.goto("consent");
+    // Direct navigation to unbacked /tasks shows UnavailableView with return to default backed route
+    await page.goto("tasks");
     await completeInitialPinSetupIfOpen(page);
     await expect(page.locator("#view-unavailable")).toBeVisible();
-    await expect(page.locator("#btn-unavailable-return-tasks")).toContainText(
-      "Go to My Wallet"
-    );
+    await expect(page.locator("#btn-unavailable-return-tasks")).toBeVisible();
     await page.click("#btn-unavailable-return-tasks");
-    await expect(page.locator("#view-wallet")).toBeVisible();
+    await expect(page.locator("#view-consent")).toBeVisible();
     expect(unmountedRequests).toEqual([]);
   });
 });

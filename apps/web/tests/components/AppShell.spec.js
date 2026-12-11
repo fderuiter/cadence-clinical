@@ -62,63 +62,63 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
     const authStore = useAuthStore();
     authStore.isAuthenticated = true;
 
-    // 1. Site Investigator / Coordinator sees Studies, Data collection (Clinical Canvas Conduct), and Site readiness (/ssu)
+    // 1. Site Investigator / Coordinator sees Blueprint, Folio (/folio/ecrf), and Atlas (/atlas/ssu)
     authStore.rawRoles = ["Site Investigator"];
     const crcWrapper = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(crcWrapper.find("#nav-studies").exists()).toBe(true);
-    expect(crcWrapper.find("#nav-data-collection").attributes("href")).toBe(
-      "/studies?stage=conduct&section=participants"
+    expect(crcWrapper.find("#nav-product-blueprint").exists()).toBe(true);
+    expect(crcWrapper.find("#nav-product-folio").attributes("href")).toBe(
+      "/folio/ecrf"
     );
-    expect(crcWrapper.find("#nav-site-readiness").attributes("href")).toBe(
-      "/ssu"
+    expect(crcWrapper.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ssu"
     );
     crcWrapper.unmount();
 
-    // In static demo mode, #nav-data-collection targets /ecrf
+    // In static demo mode, #nav-product-folio still targets /folio/ecrf
     vi.stubEnv("VITE_DEMO_MODE", "true");
     const demoCrcWrapper = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(demoCrcWrapper.find("#nav-data-collection").attributes("href")).toBe(
-      "/ecrf"
+    expect(demoCrcWrapper.find("#nav-product-folio").attributes("href")).toBe(
+      "/folio/ecrf"
     );
     demoCrcWrapper.unmount();
     vi.unstubAllEnvs();
 
-    // 2. CRA / Monitor sees Studies, Data collection (/ecrf), and Site readiness (/ctms)
+    // 2. CRA / Monitor sees Blueprint, Folio (/folio/ecrf), and Atlas (/atlas/ctms)
     authStore.rawRoles = ["CRA"];
     const craWrapper = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(craWrapper.find("#nav-studies").exists()).toBe(true);
-    expect(craWrapper.find("#nav-data-collection").exists()).toBe(true);
-    expect(craWrapper.find("#nav-site-readiness").attributes("href")).toBe(
-      "/ctms"
+    expect(craWrapper.find("#nav-product-blueprint").exists()).toBe(true);
+    expect(craWrapper.find("#nav-product-folio").exists()).toBe(true);
+    expect(craWrapper.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ctms"
     );
     craWrapper.unmount();
 
-    // 3. Data Manager sees Studies, Data collection (/ecrf), and Site readiness (/ctms)
+    // 3. Data Manager sees Blueprint, Folio (/folio/ecrf), and Atlas (/atlas/ctms)
     authStore.rawRoles = ["Data Manager"];
     const dmWrapper = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(dmWrapper.find("#nav-studies").exists()).toBe(true);
-    expect(dmWrapper.find("#nav-data-collection").exists()).toBe(true);
-    expect(dmWrapper.find("#nav-site-readiness").attributes("href")).toBe(
-      "/ctms"
+    expect(dmWrapper.find("#nav-product-blueprint").exists()).toBe(true);
+    expect(dmWrapper.find("#nav-product-folio").exists()).toBe(true);
+    expect(dmWrapper.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ctms"
     );
     dmWrapper.unmount();
 
-    // 4. Auditor and Study Designer see Studies without unauthorized workflow links
+    // 4. Auditor sees Blueprint and Assure without unauthorized Folio workflow link
     authStore.rawRoles = ["Auditor"];
     const auditWrapper = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(auditWrapper.find("#nav-studies").exists()).toBe(true);
-    expect(auditWrapper.find("#nav-data-collection").exists()).toBe(false);
-    expect(auditWrapper.find("#nav-site-readiness").exists()).toBe(false);
+    expect(auditWrapper.find("#nav-product-blueprint").exists()).toBe(true);
+    expect(auditWrapper.find("#nav-product-folio").exists()).toBe(false);
+    expect(auditWrapper.find("#nav-product-assure").exists()).toBe(true);
     auditWrapper.unmount();
   });
 
@@ -348,8 +348,8 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
       global: { plugins: [router] },
     });
 
-    expect(wrapper.find("#nav-data-collection").attributes("href")).toBe(
-      "/studies/CAD-101?stage=conduct&subject=017-0001"
+    expect(wrapper.find("#nav-product-folio").attributes("href")).toBe(
+      "/folio/ecrf?studyId=CAD-101&siteId=SITE-01&subjectId=017-0001"
     );
     expect(wrapper.find("#shell-context-bar").exists()).toBe(false);
 
@@ -375,8 +375,8 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
       const demoWrapper = mount(AppShell, {
         global: { plugins: [router] },
       });
-      expect(demoWrapper.find("#nav-data-collection").attributes("href")).toBe(
-        "/ecrf?studyId=CAD-101&subjectId=017-0001&enrollmentId=0192f3c4-0000-7000-8000-00000000e001"
+      expect(demoWrapper.find("#nav-product-folio").attributes("href")).toBe(
+        "/folio/ecrf?studyId=CAD-101&siteId=SITE-01&subjectId=017-0001"
       );
       const demoPaletteItems = buildWorkspacePaletteItems({
         isAuthenticated: true,
@@ -495,39 +495,39 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
     const craWrapper = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(craWrapper.find("#nav-site-readiness").attributes("href")).toBe(
-      "/ctms?studyId=CADENCE-101&siteId=SITE-101"
+    expect(craWrapper.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ctms?studyId=CADENCE-101&siteId=SITE-101"
     );
-    expect(craWrapper.find("#nav-studies").attributes("href")).toBe(
-      "/studies/CADENCE-101?site=SITE-101"
+    expect(craWrapper.find("#nav-product-blueprint").attributes("href")).toBe(
+      "/blueprint/studies/CADENCE-101?site=SITE-101"
     );
-    expect(craWrapper.find("#nav-data-collection").attributes("href")).toBe(
-      "/studies/CADENCE-101?stage=conduct&site=SITE-101&section=participants"
+    expect(craWrapper.find("#nav-product-folio").attributes("href")).toBe(
+      "/folio/ecrf?studyId=CADENCE-101&siteId=SITE-101"
     );
     expect(craWrapper.find("#shell-context-bar").exists()).toBe(false);
     craWrapper.unmount();
 
-    // Static demo builds preserve /ecrf?studyId=CADENCE-101&siteId=SITE-101
+    // Static demo builds preserve /folio/ecrf?studyId=CADENCE-101&siteId=SITE-101
     vi.stubEnv("VITE_DEMO_MODE", "true");
     try {
       const demoCraWrapper = mount(AppShell, {
         global: { plugins: [router] },
       });
       expect(
-        demoCraWrapper.find("#nav-data-collection").attributes("href")
-      ).toBe("/ecrf?studyId=CADENCE-101&siteId=SITE-101");
+        demoCraWrapper.find("#nav-product-folio").attributes("href")
+      ).toBe("/folio/ecrf?studyId=CADENCE-101&siteId=SITE-101");
       demoCraWrapper.unmount();
     } finally {
       vi.unstubAllEnvs();
     }
 
-    // 2. Site coordinator/investigator at /studies/CADENCE-101?site=SITE-101 -> /ssu?studyId=CADENCE-101&siteId=SITE-101
+    // 2. Site coordinator/investigator at /studies/CADENCE-101?site=SITE-101 -> /atlas/ssu?studyId=CADENCE-101&siteId=SITE-101
     authStore.rawRoles = ["Site Investigator"];
     const crcWrapper = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(crcWrapper.find("#nav-site-readiness").attributes("href")).toBe(
-      "/ssu?studyId=CADENCE-101&siteId=SITE-101"
+    expect(crcWrapper.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ssu?studyId=CADENCE-101&siteId=SITE-101"
     );
     crcWrapper.unmount();
 
@@ -537,14 +537,14 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
     const fromEcrf = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(fromEcrf.find("#nav-studies").attributes("href")).toBe(
-      "/studies/CADENCE-101"
+    expect(fromEcrf.find("#nav-product-blueprint").attributes("href")).toBe(
+      "/blueprint/studies/CADENCE-101"
     );
-    expect(fromEcrf.find("#nav-data-collection").attributes("href")).toBe(
-      "/studies/CADENCE-101?stage=conduct&section=participants"
+    expect(fromEcrf.find("#nav-product-folio").attributes("href")).toBe(
+      "/folio/ecrf?studyId=CADENCE-101"
     );
-    expect(fromEcrf.find("#nav-site-readiness").attributes("href")).toBe(
-      "/ctms?studyId=CADENCE-101"
+    expect(fromEcrf.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ctms?studyId=CADENCE-101"
     );
     fromEcrf.unmount();
 
@@ -552,11 +552,11 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
     const fromCtms = mount(AppShell, {
       global: { plugins: [router] },
     });
-    expect(fromCtms.find("#nav-studies").attributes("href")).toBe(
-      "/studies/CADENCE-101"
+    expect(fromCtms.find("#nav-product-blueprint").attributes("href")).toBe(
+      "/blueprint/studies/CADENCE-101"
     );
-    expect(fromCtms.find("#nav-data-collection").attributes("href")).toBe(
-      "/studies/CADENCE-101?stage=conduct&section=participants"
+    expect(fromCtms.find("#nav-product-folio").attributes("href")).toBe(
+      "/folio/ecrf?studyId=CADENCE-101"
     );
     expect(fromCtms.find("#shell-context-bar").exists()).toBe(true);
     fromCtms.unmount();
@@ -574,14 +574,16 @@ describe("AppShell.vue - Unified Study-Centric Application Shell", () => {
     expect(contextBar.text()).toContain("CADENCE-101");
     expect(contextBar.text()).toContain("SITE-101");
     expect(contextBar.text()).toContain("SUBJ-042");
-    expect(fullScopeWrapper.find("#nav-studies").attributes("href")).toBe(
-      "/studies/CADENCE-101?site=SITE-101&participant=SUBJ-042"
+    expect(
+      fullScopeWrapper.find("#nav-product-blueprint").attributes("href")
+    ).toBe("/blueprint/studies/CADENCE-101?site=SITE-101&participant=SUBJ-042");
+    expect(fullScopeWrapper.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ctms?studyId=CADENCE-101&siteId=SITE-101&subjectId=SUBJ-042"
     );
-    expect(fullScopeWrapper.find("#nav-support").attributes("href")).toBe(
-      "/tickets?studyId=CADENCE-101&siteId=SITE-101&subjectId=SUBJ-042"
-    );
-    expect(fullScopeWrapper.find("#nav-knowledge").attributes("href")).toBe(
-      "/knowledge?studyId=CADENCE-101&siteId=SITE-101&subjectId=SUBJ-042"
+    expect(
+      fullScopeWrapper.find("#nav-product-assure").attributes("href")
+    ).toBe(
+      "/assure/quality?studyId=CADENCE-101&siteId=SITE-101&subjectId=SUBJ-042"
     );
     fullScopeWrapper.unmount();
 

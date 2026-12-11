@@ -110,6 +110,11 @@ public sealed class ElectronicSignatureEndpointFilter(
             return ReauthenticationRequired();
         }
 
+        if (await verifier.IsConsumedAsync(token, httpContext.RequestAborted).ConfigureAwait(false))
+        {
+            return ReauthenticationRequired();
+        }
+
         var consumptionContext = new SigTokenConsumptionContext(token, verifier);
         httpContext.Items[VerifiedTokenItemKey] = token;
         httpContext.Items[ConsumptionContextItemKey] = consumptionContext;

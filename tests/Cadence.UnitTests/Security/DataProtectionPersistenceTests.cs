@@ -417,6 +417,8 @@ public sealed class DataProtectionPersistenceTests
             .UseTestGatewaySecret()
             .UseTestPostgresConnectionString()
             .UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey()
+            .UseTestBiometricLivenessKey()
+            .UseTestBeaconComprehensionKey()
             .UsePersistentDataProtection(keysDirectory, masterKeyBase64, isolateByApplicationName));
 
     private sealed class TempDirectory : IDisposable

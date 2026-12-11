@@ -223,26 +223,15 @@ public sealed record KernelGrantResponse(
 
 /// <summary>Wire representation of a Kernel qualification.</summary>
 public sealed record KernelQualificationResponse(
-    string Ref,
-    QualificationId QualificationId,
-    string HolderKind,
-    string HolderId,
-    string Kind,
-    string Code,
-    string? ProtocolVersionRef,
-    ProtocolVersionId? ProtocolVersionId,
-    int? ProtocolVersionNumber,
-    StudyId? StudyId,
-    string? StudyCode,
-    string? EvidenceArtifactRef,
-    string EvidenceArtifactVersionRef,
-    ArtifactVersionId EvidenceArtifactVersionId,
-    string? RecordedBy,
-    bool InEffect,
-    DateTimeOffset? ValidFrom,
-    DateTimeOffset? ValidTo,
-    bool Revoked,
-    IReadOnlyList<KernelBitemporalPeriodResponse> Periods)
+    string Ref, QualificationId QualificationId,
+    string HolderKind, string HolderId,
+    string Kind, string Code,
+    string? ProtocolVersionRef, ProtocolVersionId? ProtocolVersionId, int? ProtocolVersionNumber,
+    StudyId? StudyId, string? StudyCode,
+    string? EvidenceArtifactRef, string EvidenceArtifactVersionRef, ArtifactVersionId EvidenceArtifactVersionId,
+    string? RecordedBy, bool InEffect,
+    DateTimeOffset? ValidFrom, DateTimeOffset? ValidTo,
+    bool Revoked, IReadOnlyList<KernelBitemporalPeriodResponse> Periods)
 {
     internal static KernelQualificationResponse From(QualificationState state, int? versionNumber = null, StudyId? studyId = null, string? studyCode = null, string? recordedBy = null, DateTimeOffset? recordedAt = null)
     {

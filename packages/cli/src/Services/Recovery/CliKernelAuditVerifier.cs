@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Recovery;
 
 using Npgsql;
 
@@ -30,24 +31,7 @@ public sealed record CliAuditChainVerification(
 }
 
 /// <summary>Projected row from <c>kernel.audit_entries</c> for hash verification and reconciliation.</summary>
-internal sealed record CliAuditEntryRow(
-    TenantId TenantId,
-    long Sequence,
-    DateTimeOffset RecordedAt,
-    DateTimeOffset? OccurredValid,
-    string ActorId,
-    string? DelegatedClientId,
-    string Action,
-    string Outcome,
-    string? AggregateType,
-    string? AggregateId,
-    long? AggregateVersion,
-    string ReasonForChange,
-    Guid ActivityId,
-    string Changes,
-    string PredecessorHash,
-    string HashVersion,
-    string Hash);
+internal readonly record struct CliAuditEntryRow(KernelAuditHashInput Input, string Hash);
 
 /// <summary>
 /// Pure Npgsql, Native AOT-compatible audit chain verifier and canonical hash engine matching
@@ -63,62 +47,10 @@ public static class CliKernelAuditVerifier
 
     private const int BatchSize = 1000;
 
-    internal static string ComputeHash(CliAuditEntryRow entry) =>
-        string.Equals(entry.HashVersion, EnvelopeV1, StringComparison.Ordinal)
-            ? ComputeV1(entry)
-            : ComputeV2(entry);
-
-    internal static string ComputeV1(CliAuditEntryRow entry)
+    internal static string ComputeHash(CliAuditEntryRow entry)
     {
-        var buffer = new ArrayBufferWriter<byte>(512);
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            writer.WriteStringValue(EnvelopeV1);
-            writer.WriteStringValue(entry.TenantId.Value.ToString("D"));
-            writer.WriteNumberValue(entry.Sequence);
-            writer.WriteStringValue(FormatTime(entry.RecordedAt));
-            writer.WriteStringValue(entry.ActorId);
-            writer.WriteStringValue(entry.Action);
-            WriteNullable(writer, entry.AggregateType);
-            WriteNullable(writer, entry.AggregateId);
-            WriteNullableLong(writer, entry.AggregateVersion);
-            writer.WriteStringValue(entry.ReasonForChange);
-            writer.WriteStringValue(entry.ActivityId.ToString("D"));
-            writer.WriteStringValue(entry.Changes);
-            writer.WriteStringValue(entry.PredecessorHash);
-            writer.WriteEndArray();
-        }
-
-        return Convert.ToHexStringLower(SHA256.HashData(buffer.WrittenSpan));
-    }
-
-    internal static string ComputeV2(CliAuditEntryRow entry)
-    {
-        var buffer = new ArrayBufferWriter<byte>(512);
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            writer.WriteStringValue(EnvelopeV2);
-            writer.WriteStringValue(entry.TenantId.Value.ToString("D"));
-            writer.WriteNumberValue(entry.Sequence);
-            writer.WriteStringValue(FormatTime(entry.RecordedAt));
-            WriteNullableTime(writer, entry.OccurredValid);
-            writer.WriteStringValue(entry.ActorId);
-            WriteNullable(writer, entry.DelegatedClientId);
-            writer.WriteStringValue(entry.Action);
-            writer.WriteStringValue(entry.Outcome);
-            WriteNullable(writer, entry.AggregateType);
-            WriteNullable(writer, entry.AggregateId);
-            WriteNullableLong(writer, entry.AggregateVersion);
-            writer.WriteStringValue(entry.ReasonForChange);
-            writer.WriteStringValue(entry.ActivityId.ToString("D"));
-            writer.WriteStringValue(entry.Changes);
-            writer.WriteStringValue(entry.PredecessorHash);
-            writer.WriteEndArray();
-        }
-
-        return Convert.ToHexStringLower(SHA256.HashData(buffer.WrittenSpan));
+        var input = entry.Input;
+        return KernelAuditCanonicalHash.Compute(in input);
     }
 
     public static async Task<CliAuditChainVerification> VerifyTenantAsync(
@@ -259,22 +191,11 @@ public static class CliKernelAuditVerifier
                 : reader.GetInt64(9);
 
             rows.Add(new CliAuditEntryRow(
-                tenantId,
-                reader.GetInt64(0),
-                recordedAt,
-                occurredValid,
-                reader.GetString(3),
-                delegatedClientId,
-                reader.GetString(5),
-                reader.GetString(6),
-                aggregateType,
-                aggregateId,
-                aggregateVersion,
-                reader.GetString(10),
-                reader.GetGuid(11),
-                reader.GetString(12),
-                reader.GetString(13),
-                reader.GetString(14),
+                new KernelAuditHashInput(
+                    tenantId, reader.GetInt64(0), recordedAt, occurredValid, reader.GetString(3),
+                    delegatedClientId, reader.GetString(5), reader.GetString(6), aggregateType,
+                    aggregateId, aggregateVersion, reader.GetString(10), reader.GetGuid(11),
+                    reader.GetString(12), reader.GetString(13), reader.GetString(14)),
                 reader.GetString(15)));
         }
 
@@ -287,12 +208,12 @@ public static class CliKernelAuditVerifier
         string expectedPredecessor,
         Dictionary<long, string> seals)
     {
-        if (entry.Sequence != checkedCount + 1)
+        if (entry.Input.Sequence != checkedCount + 1)
         {
             return $"Sequence {checkedCount + 1} is missing.";
         }
 
-        if (!string.Equals(entry.PredecessorHash, expectedPredecessor, StringComparison.Ordinal))
+        if (!string.Equals(entry.Input.PredecessorHash, expectedPredecessor, StringComparison.Ordinal))
         {
             return "The predecessor hash does not match the previous link.";
         }
@@ -302,47 +223,10 @@ public static class CliKernelAuditVerifier
             return "The stored hash does not match the entry's contents.";
         }
 
-        return seals.TryGetValue(entry.Sequence, out var sealedHash) && !string.Equals(sealedHash, entry.Hash, StringComparison.Ordinal)
+        return seals.TryGetValue(entry.Input.Sequence, out var sealedHash) && !string.Equals(sealedHash, entry.Hash, StringComparison.Ordinal)
             ? "The link no longer matches the hash it was sealed with."
             : null;
     }
 
-    internal static string FormatTime(DateTimeOffset value) =>
-        value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", CultureInfo.InvariantCulture);
-
-    private static void WriteNullable(Utf8JsonWriter writer, string? value)
-    {
-        if (value is null)
-        {
-            writer.WriteNullValue();
-        }
-        else
-        {
-            writer.WriteStringValue(value);
-        }
-    }
-
-    private static void WriteNullableLong(Utf8JsonWriter writer, long? value)
-    {
-        if (value is { } number)
-        {
-            writer.WriteNumberValue(number);
-        }
-        else
-        {
-            writer.WriteNullValue();
-        }
-    }
-
-    private static void WriteNullableTime(Utf8JsonWriter writer, DateTimeOffset? value)
-    {
-        if (value is { } timestamp)
-        {
-            writer.WriteStringValue(FormatTime(timestamp));
-        }
-        else
-        {
-            writer.WriteNullValue();
-        }
-    }
+    internal static string FormatTime(DateTimeOffset value) => KernelAuditCanonicalHash.FormatTime(value);
 }

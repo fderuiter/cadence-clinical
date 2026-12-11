@@ -66,6 +66,9 @@ public sealed class RouteAuthorizationTests
         ("kernel", "POST /api/v1/execution/forms/{formId:guid}/queries/{queryId:guid}/reassign", "Sends ReassignFormQuery, which the kernel authorizes against the caller's grant on the query's enrollment (execution.query.manage)."),
         ("kernel", "POST /api/v1/execution/forms/{formId:guid}/queries/{queryId:guid}/close", "Sends CloseFormQuery, which the kernel authorizes against the caller's grant on the query's enrollment (execution.query.manage)."),
         ("kernel", "POST /api/v1/execution/forms/{formId:guid}/queries/{queryId:guid}/cancel", "Sends CancelFormQuery, which the kernel authorizes against the caller's grant on the query's enrollment (execution.query.manage)."),
+        ("kernel", "POST /api/v1/execution/forms/{formId:guid}/verifications", "Sends VerifyForm, which the kernel authorizes against the caller's grant on the form's enrollment (execution.form.verify)."),
+        ("kernel", "POST /api/v1/execution/forms/{formId:guid}/reviews", "Sends ReviewForm, which the kernel authorizes against the caller's grant on the form's enrollment (execution.form.review)."),
+        ("kernel", "POST /api/v1/execution/forms/{formId:guid}/edit-checks/run", "Answers only when the caller may see the form's enrollment and evaluates pinned edit checks against the form."),
         ("kernel", "POST /api/v1/ai/intent/route", "Matches fixed patterns, reads and writes no record, and filters recommendations by the caller's signed roles."),
         ("kernel", "GET /api/v1/ai/runs", "Lists only the caller's own agent runs (requested_by is the signed subject), under the tenant's Row-Level Security."),
         ("kernel", "GET /api/v1/ai/runs/{runId:guid}", "Answers only the caller's own agent run; another person's is 404."),
@@ -178,12 +181,20 @@ public sealed class RouteAuthorizationTests
     {
         string route = Describe(endpoint);
         var authorize = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();
+        string pattern = Pattern(endpoint);
         if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
-            string pattern = Pattern(endpoint);
             return AnonymousRoutes.Contains(pattern, StringComparer.Ordinal) || IsStatusProbe(pattern)
                 ? null
                 : $"{host} {route} allows anonymous callers";
+        }
+
+        // Mediated participant internal edge routes use a dedicated non-staff HMAC scheme (BEACON_EDGE_INTERNAL_KEY).
+        if (string.Equals(host, "platform-host", StringComparison.Ordinal)
+            && pattern.StartsWith("/internal/v1/beacon/participant/", StringComparison.Ordinal)
+            && authorize.Count > 0)
+        {
+            return null;
         }
 
         if (authorize.Count == 0)
@@ -386,6 +397,7 @@ public sealed class RouteAuthorizationTests
 
         var missingScopeMetadata = booted.Endpoints
             .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is null)
+            .Where(e => !Pattern(e).StartsWith("/internal/v1/beacon/participant/", StringComparison.Ordinal))
             .Where(e => e.Metadata.GetMetadata<EndpointScopeMetadata>() is null)
             .Select(e => $"{host} {Describe(e)}")
             .ToList();
@@ -819,12 +831,27 @@ public sealed class RouteAuthorizationTests
             roles: caller.Roles.ToArray());
 
         using var signedClient = booted.CreateSignedClient(caller with { SigToken = sigToken });
+        bool firstSucceeded;
         using (var firstReq = BuildProbeHttpRequest(method, pathAndQuery, jsonBody))
         {
             using var firstResp = await signedClient.SendAsync(firstReq, Ct);
             firstResp.StatusCode.Should().NotBe(
                 HttpStatusCode.Unauthorized,
                 $"{service} {method} {pathOnly} must accept a valid first-use X-Sig-Token before handler execution");
+            firstSucceeded = firstResp.IsSuccessStatusCode;
+        }
+
+        // Under ADR-SECURITY-20261209, failed/404 requests never burn a fresh X-Sig-Token. Verify that invariant
+        // when the unseeded probe did not succeed, then record a committed first use so step 3 proves replay rejection.
+        if (!firstSucceeded)
+        {
+            var parsedToken = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(sigToken);
+            (await replayStore.IsConsumedAsync(parsedToken.Id, Ct)).Should().BeFalse(
+                $"{service} {method} {pathOnly} must not burn X-Sig-Token when the handler does not succeed (ADR-SECURITY-20261209)");
+            await replayStore.TryRecordFirstUseAsync(
+                parsedToken.Id,
+                SigTokenVerifier.ComputeRetainUntil(parsedToken),
+                Ct);
         }
 
         // 3. Replayed X-Sig-Token -> 401 REAUTHENTICATION_REQUIRED

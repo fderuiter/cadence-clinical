@@ -130,6 +130,7 @@ public class KernelDbContextModelTests
             ("IX_audit_entries_tenant_id_sequence", true, "TenantId,Sequence"),
             ("IX_audit_entries_activity_id", false, "ActivityId"),
             ("IX_audit_entries_tenant_id_aggregate_type_aggregate_id_sequence", false, "TenantId,AggregateType,AggregateId,Sequence"),
+            ("IX_audit_entries_tenant_id_recorded_at_sequence", false, "TenantId,RecordedAt,Sequence"),
         ]);
     }
 

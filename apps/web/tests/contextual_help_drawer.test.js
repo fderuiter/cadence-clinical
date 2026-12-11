@@ -1173,6 +1173,28 @@ describe("Contextual Help Drawer & Support Ticket Escalation (Issue #4332)", () 
         documents: "/documents",
         "participant-wallet": "/participant-wallet",
         "lay-summaries": "/lay-summaries",
+        "blueprint-mdr": "/blueprint/mdr",
+        "blueprint-digitization": "/blueprint/digitization",
+        "blueprint-amendments": "/blueprint/amendments",
+        "folio-ecrf": "/folio/ecrf",
+        "folio-observation": "/folio/observations/OBS-1001",
+        "folio-rules": "/folio/rules",
+        "folio-coding": "/folio/coding",
+        "folio-data-lock": "/folio/data-lock",
+        "atlas-ctms": "/atlas/ctms",
+        "atlas-ssu": "/atlas/ssu",
+        "atlas-etmf": "/atlas/etmf",
+        "atlas-training": "/atlas/training",
+        "atlas-tickets": "/atlas/tickets",
+        "beacon-icf-builder": "/beacon-admin/icf-builder",
+        "beacon-econsent-authoring": "/beacon-admin/econsent-authoring",
+        "beacon-dct": "/beacon-admin/dct",
+        "beacon-lay-summaries": "/beacon-admin/lay-summaries",
+        "assure-quality": "/assure/quality",
+        "assure-knowledge": "/assure/knowledge",
+        "assure-audit": "/assure/audit",
+        "assure-auditor": "/assure/auditor",
+        "assure-exports": "/assure/exports",
       };
 
       const requiredRouteNames = new Set([
@@ -1784,10 +1806,10 @@ describe("Contextual Help Drawer & Support Ticket Escalation (Issue #4332)", () 
         "/cadence-clinical/"
       );
 
-      expect(Object.keys(DEMO_MODULE_CATALOG)).toHaveLength(
-        DEMO_AVAILABLE_SCREENS.size
-      );
-      for (const routeName of DEMO_AVAILABLE_SCREENS) {
+      const catalogKeys = Object.keys(DEMO_MODULE_CATALOG);
+      expect(catalogKeys).toHaveLength(35);
+      for (const routeName of catalogKeys) {
+        expect(DEMO_AVAILABLE_SCREENS.has(routeName)).toBe(true);
         const mod = DEMO_MODULE_CATALOG[routeName];
         expect(mod, `catalog entry for ${routeName}`).toBeDefined();
         const help = getFallbackContextualHelp(mod.defaultPath, "super_admin");

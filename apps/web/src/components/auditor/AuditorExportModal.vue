@@ -129,7 +129,7 @@
               id="auditor-export-start-date"
               v-model="startDate"
               type="date"
-              class="export-start-date modal-input"
+              class="export-start-date modal-input touch-target-interactive"
             />
           </div>
           <div>
@@ -140,7 +140,7 @@
               id="auditor-export-end-date"
               v-model="endDate"
               type="date"
-              class="export-end-date modal-input"
+              class="export-end-date modal-input touch-target-interactive"
             />
           </div>
         </div>

@@ -93,6 +93,7 @@ public class PaymentDecimalCalculationTests
     {
         var options = new DbContextOptionsBuilder<PaymentsDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .Options;
 
         using var dbContext = new PaymentsDbContext(options, TestFieldProtection.CreateEncryptor());

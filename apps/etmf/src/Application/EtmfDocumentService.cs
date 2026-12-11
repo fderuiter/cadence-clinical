@@ -204,7 +204,7 @@ public sealed partial class EtmfDocumentService(
                 d.RedactionSourceId,
                 d.IdempotencyKey))
             .FirstOrDefaultAsync(ct);
-        if (doc == null || ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, doc.StudyCode, doc.SiteCode, allowUnassignedSiteForScopedCaller: true) is not null)
+        if (doc is null || ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, doc.StudyCode, doc.SiteCode, allowUnassignedSiteForScopedCaller: true) is not null)
         {
             return TypedResults.NotFound(new { error = $"Document '{documentId}' not found." });
         }

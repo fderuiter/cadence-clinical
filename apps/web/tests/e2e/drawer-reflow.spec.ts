@@ -495,6 +495,10 @@ test.describe("Bounded ClinicalDrawer Viewport Reflow & Scrollable Body Verifica
     }
 
     await page.keyboard.press("Escape");
+    const discardBtn = page.getByRole("button", { name: /Discard and close/i });
+    if (await discardBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await discardBtn.click();
+    }
     await expect(ehrDrawer).toBeHidden();
 
     // 13. BulkIpKitReconciliationDrawer (/studies/CADENCE-101?stage=conduct&section=supply&site=SITE-101)

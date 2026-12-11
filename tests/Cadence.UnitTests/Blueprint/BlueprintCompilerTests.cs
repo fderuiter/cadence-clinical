@@ -146,6 +146,7 @@ public sealed class BlueprintCompilerTests
 
         DbContextOptions<BlueprintDbContext> dbOptions = new DbContextOptionsBuilder<BlueprintDbContext>()
             .UseInMemoryDatabase($"blueprint-unit-{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .Options;
         var db = new BlueprintDbContext(dbOptions);

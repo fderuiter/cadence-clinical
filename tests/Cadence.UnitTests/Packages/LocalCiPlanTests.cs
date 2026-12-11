@@ -1015,7 +1015,7 @@ public partial class LocalCiPlanTests
             .And.Contain("node scripts/run-cli.js gxp snapshot --results-dir TestResults/gxp");
 
         var containerPublishJob = parsedJobs.Single(j => j.Key == "publish-container-images");
-        containerPublishJob.Needs.Should().Equal("release-and-archive");
+        containerPublishJob.Needs.Should().Equal("release-and-archive", "annex11-recovery-rehearsal");
         containerPublishJob.If.Should().Be("startsWith(github.ref, 'refs/tags/v')");
 
         var githubReleaseJob = parsedJobs.Single(j => j.Key == "publish-github-release");
@@ -1061,8 +1061,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(10);
-        cachedSetupDotnetCount.Should().Be(8);
+        setupDotnetCount.Should().Be(12);
+        cachedSetupDotnetCount.Should().Be(10);
         violations.Should().BeEmpty(
             "every restoring actions/setup-dotnet step must enable cache: true and hash global.json, Directory.Build.props, Directory.Build.targets, Directory.Packages.props, NuGet.Config, and **/*.csproj, while non-restoring CLI artifact consumer jobs must omit cache: true");
 

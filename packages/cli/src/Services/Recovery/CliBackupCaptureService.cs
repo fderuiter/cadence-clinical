@@ -32,14 +32,6 @@ public sealed class CliBackupCaptureService(
     CliRecoverySigner signer,
     IClock? clock = null) : IKernelBackupCaptureService
 {
-    private static readonly string[] RequiredAuditCategories =
-    [
-        "audit_entries",
-        "audit_chain_heads",
-        "audit_chain_seals",
-        "idempotency_records",
-    ];
-
     private readonly IClock _clock = clock ?? SystemClock.Instance;
 
     public async Task<CommandResult<BackupManifest>> CaptureAsync(
@@ -67,56 +59,31 @@ public sealed class CliBackupCaptureService(
 
         await ExecuteNonQueryAsync(connection, transaction, "SET TRANSACTION READ ONLY", cancellationToken).ConfigureAwait(false);
 
-        var (snapshotId, pgVersion, walLsn) = await ReadSnapshotMetadataAsync(connection, transaction, cancellationToken)
+        var (snapshotId, pgVersion, walLsn) = await RecoverySharedLogic.ReadSnapshotMetadataAsync(connection, transaction, cancellationToken)
             .ConfigureAwait(false);
-        var activeEpoch = await ReadActiveEpochAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        var activeEpoch = await RecoverySharedLogic.ReadActiveEpochAsync(connection, transaction, cancellationToken)
+            .ConfigureAwait(false);
 
         var watermarks = new List<TenantAuditWatermark>(orderedTenants.Count);
         foreach (var tenantId in orderedTenants)
         {
-            watermarks.Add(await ReadTenantWatermarkAsync(connection, transaction, tenantId, cancellationToken)
-                .ConfigureAwait(false));
+            watermarks.Add(await RecoverySharedLogic.ReadTenantWatermarkAsync(
+                connection,
+                transaction,
+                tenantId,
+                CliKernelAuditVerifier.GenesisHash,
+                (conn, tx, val, ct) => CliKernelAuditVerifier.SetLocalTenantAsync((NpgsqlConnection)conn, (NpgsqlTransaction)tx, val, ct),
+                cancellationToken).ConfigureAwait(false));
         }
 
-        IReadOnlyList<BackupArtifactDigest> artifacts;
-        if (artifactExporter is not null)
-        {
-            artifacts = await artifactExporter(snapshotId, cancellationToken).ConfigureAwait(false);
-        }
-        else if (request.PreCapturedArtifacts is not null)
-        {
-            artifacts = request.PreCapturedArtifacts;
-        }
-        else
-        {
-            artifacts = BuildLogicalSnapshotArtifacts(snapshotId, walLsn, watermarks);
-        }
+        var artifacts = artifactExporter is not null
+            ? await artifactExporter(snapshotId, cancellationToken).ConfigureAwait(false)
+            : request.PreCapturedArtifacts ?? RecoverySharedLogic.BuildLogicalSnapshotArtifacts(snapshotId, walLsn, watermarks);
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-        var findings = EvaluateCompleteness(watermarks, artifacts);
-        var isEligible = findings.Count == 0;
-        var completeness = isEligible
-            ? BackupCompletenessStatus.Complete
-            : BackupCompletenessStatus.IneligibleForActivation;
-
-        var unsignedManifest = new BackupManifest(
-            backupId,
-            capturedAt,
-            request.Scope,
-            pgVersion,
-            walLsn,
-            snapshotId,
-            activeEpoch,
-            watermarks,
-            artifacts,
-            completeness,
-            isEligible,
-            findings,
-            ManifestIntegritySeal: string.Empty);
-
-        var seal = signer.ComputeManifestSeal(unsignedManifest);
-        return CommandResult<BackupManifest>.Success(unsignedManifest with { ManifestIntegritySeal = seal });
+        return RecoveryCanonicalSigner.BuildSignedManifest(
+            backupId, capturedAt, request.Scope, pgVersion, walLsn, snapshotId, activeEpoch, watermarks, artifacts, signer.ComputeManifestSeal);
     }
 
     /// <summary>
@@ -137,48 +104,11 @@ public sealed class CliBackupCaptureService(
             }
 
             Directory.CreateDirectory(outputDirectory);
-            var builder = DatabaseResetService.ParsePostgresConnectionString("BackupSource", connectionString);
             var exe = string.IsNullOrWhiteSpace(pgDumpExecutable) ? "pg_dump" : pgDumpExecutable;
-
-            var psi = new ProcessStartInfo(exe)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-
-            if (!string.IsNullOrWhiteSpace(builder.Host))
-            {
-                psi.ArgumentList.Add("-h");
-                psi.ArgumentList.Add(builder.Host);
-            }
-
-            if (builder.Port > 0)
-            {
-                psi.ArgumentList.Add("-p");
-                psi.ArgumentList.Add(builder.Port.ToString(CultureInfo.InvariantCulture));
-            }
-
-            if (!string.IsNullOrWhiteSpace(builder.Username))
-            {
-                psi.ArgumentList.Add("-U");
-                psi.ArgumentList.Add(builder.Username);
-            }
-
-            if (!string.IsNullOrWhiteSpace(builder.Database))
-            {
-                psi.ArgumentList.Add("-d");
-                psi.ArgumentList.Add(builder.Database);
-            }
-
+            var psi = CreatePostgresToolProcessStartInfo("BackupSource", connectionString, exe);
             psi.ArgumentList.Add("--format=directory");
             psi.ArgumentList.Add($"--snapshot={snapshotId}");
             psi.ArgumentList.Add($"--file={dumpDir}");
-
-            if (!string.IsNullOrEmpty(builder.Password))
-            {
-                psi.Environment["PGPASSWORD"] = builder.Password;
-            }
 
             using var process = Process.Start(psi)
                 ?? throw new InvalidOperationException($"Failed to launch '{exe}'.");
@@ -235,7 +165,7 @@ public sealed class CliBackupCaptureService(
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
-        var digests = new List<BackupArtifactDigest>(files.Count + RequiredAuditCategories.Length);
+        var digests = new List<BackupArtifactDigest>(files.Count + RecoverySharedLogic.RequiredAuditCategories.Length);
         foreach (var file in files)
         {
             var relPath = Path.GetRelativePath(outputDirectory, file).Replace('\\', '/');
@@ -251,7 +181,7 @@ public sealed class CliBackupCaptureService(
         var tocArtifact = digests.FirstOrDefault(d => d.Category == "pg_dump_toc");
         if (tocArtifact is not null)
         {
-            foreach (var category in RequiredAuditCategories)
+            foreach (var category in RecoverySharedLogic.RequiredAuditCategories)
             {
                 var markerRel = $"dump/{category}.index";
                 var markerPath = Path.Combine(outputDirectory, markerRel.Replace('/', Path.DirectorySeparatorChar));
@@ -274,119 +204,52 @@ public sealed class CliBackupCaptureService(
         return (Convert.ToHexStringLower(hash), stream.Length);
     }
 
-    public static bool IsValidSha256Hex(string? value)
+    internal static ProcessStartInfo CreatePostgresToolProcessStartInfo(
+        string label,
+        string connectionString,
+        string executable)
     {
-        if (string.IsNullOrEmpty(value) || value.Length != 64)
+        var builder = DatabaseResetService.ParsePostgresConnectionString(label, connectionString);
+        var psi = new ProcessStartInfo(executable)
         {
-            return false;
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        if (!string.IsNullOrWhiteSpace(builder.Host))
+        {
+            psi.ArgumentList.Add("-h");
+            psi.ArgumentList.Add(builder.Host);
         }
 
-        foreach (var c in value)
+        if (builder.Port > 0)
         {
-            if (!Uri.IsHexDigit(c))
-            {
-                return false;
-            }
+            psi.ArgumentList.Add("-p");
+            psi.ArgumentList.Add(builder.Port.ToString(CultureInfo.InvariantCulture));
         }
 
-        return true;
-    }
-
-    private static async Task<(string SnapshotId, string PostgresVersion, string WalLsn)> ReadSnapshotMetadataAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        const string sql = "SELECT pg_export_snapshot(), version(), pg_current_wal_lsn()::text";
-        await using var cmd = new NpgsqlCommand(sql, connection, transaction);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        if (!string.IsNullOrWhiteSpace(builder.Username))
         {
-            throw new InvalidOperationException("PostgreSQL failed to export a consistent snapshot.");
+            psi.ArgumentList.Add("-U");
+            psi.ArgumentList.Add(builder.Username);
         }
 
-        return (reader.GetString(0), reader.GetString(1), reader.GetString(2));
-    }
-
-    private static async Task<long> ReadActiveEpochAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        const string sql = "SELECT COALESCE(MAX(epoch_number), 0) FROM kernel.recovery_epochs";
-        await using var cmd = new NpgsqlCommand(sql, connection, transaction);
-        var scalar = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
-    }
-
-    private static async Task<TenantAuditWatermark> ReadTenantWatermarkAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        TenantId tenantId,
-        CancellationToken cancellationToken)
-    {
-        await CliKernelAuditVerifier.SetLocalTenantAsync(connection, transaction, tenantId.Value.ToString("D"), cancellationToken)
-            .ConfigureAwait(false);
-
-        long headSeq = 0;
-        string headHash = CliKernelAuditVerifier.GenesisHash;
-        const string headSql = "SELECT last_sequence, last_hash FROM kernel.audit_chain_heads WHERE tenant_id = @tenant";
-        await using (var headCmd = new NpgsqlCommand(headSql, connection, transaction))
+        if (!string.IsNullOrWhiteSpace(builder.Database))
         {
-            headCmd.Parameters.AddWithValue("tenant", tenantId.Value);
-            await using var reader = await headCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                headSeq = reader.GetInt64(0);
-                headHash = reader.GetString(1);
-            }
+            psi.ArgumentList.Add("-d");
+            psi.ArgumentList.Add(builder.Database);
         }
 
-        long sealSeq = 0;
-        string? sealHash = null;
-        const string sealSql = """
-            SELECT sequence, hash
-            FROM kernel.audit_chain_seals
-            WHERE tenant_id = @tenant
-            ORDER BY sequence DESC
-            LIMIT 1
-            """;
-        await using (var sealCmd = new NpgsqlCommand(sealSql, connection, transaction))
+        if (!string.IsNullOrEmpty(builder.Password))
         {
-            sealCmd.Parameters.AddWithValue("tenant", tenantId.Value);
-            await using var reader = await sealCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                sealSeq = reader.GetInt64(0);
-                sealHash = reader.GetString(1);
-            }
+            psi.Environment["PGPASSWORD"] = builder.Password;
         }
 
-        var auditCount = await ReadCountAsync(
-            connection, transaction, "SELECT COUNT(*) FROM kernel.audit_entries WHERE tenant_id = @tenant", tenantId, cancellationToken)
-            .ConfigureAwait(false);
-        var idempotencyCount = await ReadCountAsync(
-            connection, transaction, "SELECT COUNT(*) FROM kernel.idempotency_records WHERE tenant_id = @tenant", tenantId, cancellationToken)
-            .ConfigureAwait(false);
-
-        await CliKernelAuditVerifier.SetLocalTenantAsync(connection, transaction, string.Empty, cancellationToken)
-            .ConfigureAwait(false);
-
-        return new TenantAuditWatermark(tenantId, headSeq, headHash, sealSeq, sealHash, auditCount, idempotencyCount);
+        return psi;
     }
 
-    private static async Task<long> ReadCountAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        string sql,
-        TenantId tenantId,
-        CancellationToken cancellationToken)
-    {
-        await using var cmd = new NpgsqlCommand(sql, connection, transaction);
-        cmd.Parameters.AddWithValue("tenant", tenantId.Value);
-        var scalar = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
-    }
+    public static bool IsValidSha256Hex(string? value) => RecoverySharedLogic.IsValidSha256Hex(value);
 
     private static async Task ExecuteNonQueryAsync(
         NpgsqlConnection connection,
@@ -396,79 +259,5 @@ public sealed class CliBackupCaptureService(
     {
         await using var cmd = new NpgsqlCommand(sql, connection, transaction);
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private static List<BackupArtifactDigest> BuildLogicalSnapshotArtifacts(
-        string snapshotId,
-        string walLsn,
-        IReadOnlyList<TenantAuditWatermark> watermarks)
-    {
-        var summary = string.Join(
-            '|',
-            watermarks.Select(w => $"{w.TenantId}:{w.AuditHeadSequence}:{w.AuditHeadHash}:{w.LatestSealSequence}:{w.AuditEntryCount}:{w.IdempotencyRecordCount}"));
-
-        static BackupArtifactDigest MakeDigest(string path, string category, string seed)
-        {
-            var bytes = Encoding.UTF8.GetBytes(seed);
-            var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
-            return new BackupArtifactDigest(path, sha, bytes.LongLength, category);
-        }
-
-        return
-        [
-            MakeDigest("logical/clinical_records.snap", "clinical_records", $"clinical|{snapshotId}|{walLsn}|{summary}"),
-            MakeDigest("logical/audit_entries.snap", "audit_entries", $"audit_entries|{snapshotId}|{walLsn}|{summary}"),
-            MakeDigest("logical/audit_chain_heads.snap", "audit_chain_heads", $"audit_chain_heads|{snapshotId}|{walLsn}|{summary}"),
-            MakeDigest("logical/audit_chain_seals.snap", "audit_chain_seals", $"audit_chain_seals|{snapshotId}|{walLsn}|{summary}"),
-            MakeDigest("logical/idempotency_records.snap", "idempotency_records", $"idempotency_records|{snapshotId}|{walLsn}|{summary}"),
-        ];
-    }
-
-    private static List<string> EvaluateCompleteness(
-        IReadOnlyList<TenantAuditWatermark> watermarks,
-        IReadOnlyList<BackupArtifactDigest> artifacts)
-    {
-        var findings = new List<string>();
-        if (artifacts.Count == 0)
-        {
-            findings.Add("Backup package contains zero captured artifacts.");
-        }
-
-        var presentCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var artifact in artifacts)
-        {
-            if (!IsValidSha256Hex(artifact.Sha256Hex))
-            {
-                findings.Add($"Artifact '{artifact.RelativePath}' has a missing or malformed SHA-256 digest.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(artifact.Category))
-            {
-                presentCategories.Add(artifact.Category);
-            }
-        }
-
-        foreach (var required in RequiredAuditCategories)
-        {
-            if (!presentCategories.Contains(required))
-            {
-                findings.Add($"Backup package is missing required integrity evidence category '{required}'.");
-            }
-        }
-
-        foreach (var wm in watermarks)
-        {
-            if (wm.IdempotencyRecordCount > 0 && (wm.AuditEntryCount == 0 || wm.AuditHeadSequence == 0))
-            {
-                findings.Add($"Tenant '{wm.TenantId}' has acknowledged write receipts without corresponding audit chain evidence.");
-            }
-
-            if (wm.AuditHeadSequence != wm.AuditEntryCount)
-            {
-                findings.Add($"Tenant '{wm.TenantId}' audit chain head sequence ({wm.AuditHeadSequence}) does not match captured audit entry count ({wm.AuditEntryCount}).");
-            }
-        }
-
-        return findings;
     }
 }
