@@ -40,7 +40,10 @@ public sealed partial class PostgresVersionPinTests
 
         PostgresImages().Matches(compose).Select(m => m.Value).Should().Equal(PostgresTestImage.Image);
         PostgresImages().Matches(ci).Select(m => m.Value).Should().Equal(PostgresTestImage.Image, PostgresTestImage.Image);
-        PostgresImages().Matches(productionPipeline).Select(m => m.Value).Should().Equal(PostgresTestImage.Image);
+        PostgresImages().Matches(productionPipeline).Select(m => m.Value).Should().Equal(
+            PostgresTestImage.Image,
+            PostgresTestImage.Image,
+            PostgresTestImage.Image);
         PostgresTestImage.Image.Should().StartWith($"postgres:{PostgresTestImage.Major}-").And.Contain("@sha256:");
     }
 

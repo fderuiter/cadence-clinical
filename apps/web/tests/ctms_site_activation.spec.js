@@ -173,7 +173,7 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     expect(wrapper.text()).toContain("aren't available yet");
     expect(wrapper.text()).not.toContain("#4829");
     expect(wrapper.find("#ctms-unbacked-scope-note").text()).toContain(
-      "Orbit and Allocate roadmap"
+      "Atlas and Allocate roadmap"
     );
     expect(
       wrapper.find("#ctms-unbacked-scope-note a").attributes("href")
@@ -766,8 +766,8 @@ describe("CTMS site activation and live workspaces (Execution + CTMS)", () => {
     await flushPromises();
     expect(ctmsApi.getSiteDoaLog).toHaveBeenCalledWith("SITE-101");
 
-    // Tab 6: Supply (Sponsor Admin sees randomization schemes for CADENCE-101; Pharmacist sees kit inventory for SITE-101)
-    useAuthStore().rawRoles = ["Sponsor Admin", "Pharmacist"];
+    // Tab 6: Supply (Unblinded Statistician sees randomization schemes for CADENCE-101 per ADR-2833; Pharmacist sees kit inventory for SITE-101)
+    useAuthStore().rawRoles = ["Unblinded Statistician", "Pharmacist"];
     await wrapper.find("#ctms-tab-supply").trigger("click");
     await flushPromises();
     expect(executionApi.getSiteIpKitInventory).toHaveBeenCalledWith(

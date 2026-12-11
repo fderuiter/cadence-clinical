@@ -45,12 +45,12 @@ describe("ModalErrorAlert Retry Actions Across Overlays (#4523)", () => {
       });
 
       // Fill in required fields
-      const vm = wrapper.vm as Record<string, any>;
-      vm.password = "Secret123!"; // pragma: allowlist secret
-      vm.signingReason = "APPROVAL";
+      await wrapper.find("#sig-password").setValue("Secret123!"); // pragma: allowlist secret
+      await wrapper.find("#sig-reason").setValue("APPROVAL");
 
       // First attempt fails via mockOnSign
-      await vm.confirm();
+      await wrapper.find("#btn-confirm-sig").trigger("click");
+      await wrapper.vm.$nextTick();
 
       expect(mockOnSign).toHaveBeenCalledTimes(1);
       expect(wrapper.find("#sig-error-msg").exists()).toBe(true);
@@ -59,12 +59,13 @@ describe("ModalErrorAlert Retry Actions Across Overlays (#4523)", () => {
       );
 
       // Re-enter password for GxP safety check
-      vm.password = "Secret123!"; // pragma: allowlist secret
+      await wrapper.find("#sig-password").setValue("Secret123!"); // pragma: allowlist secret
 
       // Click Retry button in ModalErrorAlert
       const retryBtn = wrapper.find('[data-testid="modal-error-retry-btn"]');
       expect(retryBtn.exists()).toBe(true);
       await retryBtn.trigger("click");
+      await wrapper.vm.$nextTick();
 
       // Verify confirm action was re-invoked and succeeded
       expect(mockOnSign).toHaveBeenCalledTimes(2);
@@ -163,10 +164,10 @@ describe("ModalErrorAlert Retry Actions Across Overlays (#4523)", () => {
         },
       });
 
-      const vm = wrapper.vm as Record<string, any>;
-      vm.password = "Secret123!"; // pragma: allowlist secret
-      vm.signingReason = "APPROVAL";
-      await vm.confirm();
+      await wrapper.find("#sig-password").setValue("Secret123!"); // pragma: allowlist secret
+      await wrapper.find("#sig-reason").setValue("APPROVAL");
+      await wrapper.find("#btn-confirm-sig").trigger("click");
+      await wrapper.vm.$nextTick();
 
       expect(wrapper.emitted("success")).toBeUndefined();
       expect(wrapper.find("#sig-error-msg").text()).toContain(

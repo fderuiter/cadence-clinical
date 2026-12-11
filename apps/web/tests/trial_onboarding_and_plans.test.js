@@ -59,7 +59,7 @@ describe("Keycloak self-registration, /plans catalog, and kernel trial bootstrap
     expect(text).toContain("Select");
     expect(text).toContain("Complete");
     expect(text).toContain("Blueprint");
-    expect(text).toContain("Capture");
+    expect(text).toContain("Folio");
     expect(text).toContain("Castor");
     expect(text).toContain("Pre-release unvalidated environment");
 

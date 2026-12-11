@@ -379,18 +379,29 @@
 }
 
 /* Route-Scoped Product Accent Binding (DESIGN.md: light mode >= 4.5:1 on white text) */
+:is(
+  [data-cadence-product="blueprint"],
+  [data-cadence-product="folio"],
+  [data-cadence-product="atlas"],
+  [data-cadence-product="beacon"],
+  [data-cadence-product="assure"]
+) {
+  --semantic-color-primary: var(--cadence-product-accent);
+  --semantic-color-primary-dark: var(--cadence-product-accent-hover);
+  --semantic-color-interactive-primary: var(--cadence-product-accent);
+  --semantic-color-interactive-primary-hover: var(
+    --cadence-product-accent-hover
+  );
+  --primary: var(--cadence-product-accent);
+  --primary-dark: var(--cadence-product-accent-hover);
+  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
+}
+
 [data-cadence-product="blueprint"] {
   --cadence-product-accent: var(--color-cadence-blueprint);
   --cadence-product-accent-hover: #3730a3;
   --cadence-product-accent-surface: #eef2ff;
   --cadence-product-accent-indicator: #818cf8;
-  --semantic-color-primary: var(--color-cadence-blueprint);
-  --semantic-color-primary-dark: #3730a3;
-  --semantic-color-interactive-primary: var(--color-cadence-blueprint);
-  --semantic-color-interactive-primary-hover: #3730a3;
-  --primary: var(--color-cadence-blueprint);
-  --primary-dark: #3730a3;
-  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
 }
 
 [data-cadence-product="folio"] {
@@ -398,13 +409,6 @@
   --cadence-product-accent-hover: #1e40af;
   --cadence-product-accent-surface: #eff6ff;
   --cadence-product-accent-indicator: #60a5fa;
-  --semantic-color-primary: var(--color-cadence-folio);
-  --semantic-color-primary-dark: #1e40af;
-  --semantic-color-interactive-primary: var(--color-cadence-folio);
-  --semantic-color-interactive-primary-hover: #1e40af;
-  --primary: var(--color-cadence-folio);
-  --primary-dark: #1e40af;
-  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
 }
 
 [data-cadence-product="atlas"] {
@@ -412,13 +416,6 @@
   --cadence-product-accent-hover: #115e59;
   --cadence-product-accent-surface: #f0fdfa;
   --cadence-product-accent-indicator: #2dd4bf;
-  --semantic-color-primary: var(--color-cadence-atlas);
-  --semantic-color-primary-dark: #115e59;
-  --semantic-color-interactive-primary: var(--color-cadence-atlas);
-  --semantic-color-interactive-primary-hover: #115e59;
-  --primary: var(--color-cadence-atlas);
-  --primary-dark: #115e59;
-  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
 }
 
 [data-cadence-product="beacon"] {
@@ -426,13 +423,6 @@
   --cadence-product-accent-hover: #065f46;
   --cadence-product-accent-surface: #ecfdf5;
   --cadence-product-accent-indicator: #34d399;
-  --semantic-color-primary: var(--color-cadence-beacon);
-  --semantic-color-primary-dark: #065f46;
-  --semantic-color-interactive-primary: var(--color-cadence-beacon);
-  --semantic-color-interactive-primary-hover: #065f46;
-  --primary: var(--color-cadence-beacon);
-  --primary-dark: #065f46;
-  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
 }
 
 [data-cadence-product="assure"] {
@@ -440,13 +430,6 @@
   --cadence-product-accent-hover: #713f12;
   --cadence-product-accent-surface: #fefce8;
   --cadence-product-accent-indicator: #facc15;
-  --semantic-color-primary: var(--color-cadence-assure);
-  --semantic-color-primary-dark: #713f12;
-  --semantic-color-interactive-primary: var(--color-cadence-assure);
-  --semantic-color-interactive-primary-hover: #713f12;
-  --primary: var(--color-cadence-assure);
-  --primary-dark: #713f12;
-  --semantic-color-text-on-primary: var(--semantic-color-cadence-action-text);
 }
 
 /* Paired Dark Theme Semantic Token Contract (CLINICAL_CANVAS.md §2.13, WCAG 2.1 AA >= 4.5:1) */
@@ -686,6 +669,18 @@
   --cadence-product-accent-indicator: #818cf8;
 }
 
+:root[data-theme="dark"] [data-cadence-product],
+[data-theme="dark"] [data-cadence-product],
+.dark [data-cadence-product] {
+  --semantic-color-primary: var(--color-primary);
+  --semantic-color-primary-dark: var(--color-primary-dark);
+  --semantic-color-interactive-primary: var(--color-primary);
+  --semantic-color-interactive-primary-hover: var(--color-primary-dark);
+  --semantic-color-text-on-primary: #0f172a;
+  --primary: var(--color-primary);
+  --primary-dark: var(--color-primary-dark);
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]),
   :root[data-theme="auto"] {
@@ -903,6 +898,17 @@
     --cadence-product-accent-hover: #a5b4fc;
     --cadence-product-accent-surface: #1e1b4b;
     --cadence-product-accent-indicator: #818cf8;
+  }
+
+  :root:not([data-theme="light"]) [data-cadence-product],
+  :root[data-theme="auto"] [data-cadence-product] {
+    --semantic-color-primary: var(--color-primary);
+    --semantic-color-primary-dark: var(--color-primary-dark);
+    --semantic-color-interactive-primary: var(--color-primary);
+    --semantic-color-interactive-primary-hover: var(--color-primary-dark);
+    --semantic-color-text-on-primary: #0f172a;
+    --primary: var(--color-primary);
+    --primary-dark: var(--color-primary-dark);
   }
 }
 

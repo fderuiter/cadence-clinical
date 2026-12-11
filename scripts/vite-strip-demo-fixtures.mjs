@@ -657,30 +657,17 @@ export function isDemoBuildResolved(appDir, resolved) {
 export const WEB_NON_DEMO_STUBBED_VIEWS = Object.freeze([
   // Unbacked top-level DEMO_AVAILABLE_SCREENS views (apps/web/src/router/availability.js)
   "AggregateSafetyView.vue",
-  "AuditView.vue",
-  "AuditorView.vue",
   "CecAdjudicationView.vue",
-  "ConsentAuthoringView.vue",
   "DeviceInvestigationView.vue",
   "DocumentsHubView.vue",
-  "ICFBuilderView.vue",
   "ImagingView.vue",
   "LabGovernanceView.vue",
   "LakehouseView.vue",
-  "LaySummaryPortal.vue",
-  "MdrView.vue",
-  "MedicalCodingView.vue",
-  "NotificationsView.vue",
   "ParticipantWalletView.vue",
-  "ProtocolDigitizationView.vue",
-  "QualityCockpitView.vue",
-  "RulesView.vue",
   "SensorTelemetryView.vue",
-  "TelehealthDtpView.vue",
   // Legacy top-level views whose beforeEnter redirects in non-demo builds (apps/web/src/router/index.js)
   "AmendmentDiffView.vue",
   "DataLockView.vue",
-  "EcrfView.vue",
   "ExportWizardView.vue",
 ]);
 

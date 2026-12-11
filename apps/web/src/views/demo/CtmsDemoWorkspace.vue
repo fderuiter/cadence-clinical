@@ -453,7 +453,7 @@
         <!-- Monitoring Visits Card -->
         <div v-if="!sectionMode || sectionMode === 'monitoring'" class="card">
           <div class="card-title">Site Monitoring Visits (MVR)</div>
-          <div id="ctms-visits-container">
+          <div id="ctms-visits-container" tabindex="0">
             <table class="clinical-visit-matrix">
               <thead>
                 <tr>
@@ -3252,13 +3252,19 @@ const canSignDoa = computed(() => canSignOffDoa(authStore));
 
 // Tabs selection
 const activeTab = ref(
-  route?.path === "/ssu" || route?.query?.tab === "startup"
+  route?.path === "/ssu" ||
+    route?.path === "/atlas/ssu" ||
+    route?.query?.tab === "startup"
     ? "startup"
     : "operations"
 );
 
 watch([() => route?.path, () => route?.query?.tab], ([nextPath, nextTab]) => {
-  if (nextPath === "/ssu" || nextTab === "startup") {
+  if (
+    nextPath === "/ssu" ||
+    nextPath === "/atlas/ssu" ||
+    nextTab === "startup"
+  ) {
     activeTab.value = "startup";
   } else if (
     typeof nextTab === "string" &&

@@ -385,8 +385,8 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
         }
 
         standaloneSignatureRoutesVerified.Should().Be(
-            28,
-            "all 28 mutating standalone ElectronicSignatureRequired clinical routes across ctms, econsent, platform-host, imaging, interop, knowledge, payments, safety, and tickets must be verified");
+            41,
+            "all 41 mutating standalone ElectronicSignatureRequired clinical routes across ctms, econsent, etmf, platform-host, imaging, interop, knowledge, payments, safety, and tickets must be verified");
         readExportSignatureRoutesFound.Should().Be(
             1,
             "ctms GET /api/v1/ctms/doa/sites/{site_id}/export-pdf is a safe-read inspection export preserved for expired tenants under PRD-SYS-053");

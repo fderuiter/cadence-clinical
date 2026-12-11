@@ -16,6 +16,7 @@ using Cadence.Apps.Etmf.Endpoints;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Apps.Etmf.Services;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
@@ -1365,6 +1366,14 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             builder.ConfigureTestServices(services =>
             {
                 TestSupport.TestEfServiceProviders.RemoveBackgroundHostedServices(services);
+                services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
+                services.AddDbContext<CoreAuditDbContext>(options =>
+                {
+                    options.UseInMemoryDatabase($"{atlasDbName}-core-audit");
+                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
+                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                });
                 services.RemoveAll<DbContextOptions<AssureDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
                 services.AddDbContext<AssureDbContext>(options =>

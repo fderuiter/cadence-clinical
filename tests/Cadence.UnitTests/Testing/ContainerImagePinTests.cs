@@ -222,11 +222,11 @@ public sealed partial class ContainerImagePinTests
     public void ComposeAndCiAppNameTargets_ResolveToExistingServiceProjects()
     {
         string compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
-        ComposeDotnetBuilds().Matches(compose).Should().HaveCount(19,
-            "docker-compose.yml builds all 18 .NET services plus dotnet-dev from docker/Dockerfile.dotnet");
+        ComposeDotnetBuilds().Matches(compose).Should().HaveCount(20,
+            "docker-compose.yml builds all 19 .NET services plus dotnet-dev from docker/Dockerfile.dotnet");
 
         var composeApps = ComposeAppName().Matches(compose).Select(m => m.Groups["app"].Value).ToList();
-        composeApps.Should().HaveCount(18).And.OnlyHaveUniqueItems();
+        composeApps.Should().HaveCount(19).And.OnlyHaveUniqueItems();
 
         string ci = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "ci.yml"));
         var ciTargets = CiMatrixTarget().Matches(ci).Select(m => m.Groups["target"].Value).ToList();
@@ -246,9 +246,12 @@ public sealed partial class ContainerImagePinTests
 
         foreach (string appName in composeApps.Concat(ciDotnetApps).Distinct(StringComparer.Ordinal))
         {
-            string projectDir = string.Equals(appName, "platform-host", StringComparison.Ordinal)
-                ? Path.Combine(Root, "platform", "host", "Cadence.Platform.Host")
-                : Path.Combine(Root, "apps", appName, "src");
+            string projectDir = appName switch
+            {
+                "platform-host" => Path.Combine(Root, "platform", "host", "Cadence.Platform.Host"),
+                "beacon-portal" => Path.Combine(Root, "products", "beacon", "portal"),
+                _ => Path.Combine(Root, "apps", appName, "src"),
+            };
             Directory.Exists(projectDir).Should().BeTrue($"APP_NAME '{appName}' must resolve to its .csproj project directory");
             Directory.GetFiles(projectDir, "*.csproj").Should().ContainSingle(
                 $"project directory '{projectDir}' must contain a single .csproj for docker/Dockerfile.dotnet");

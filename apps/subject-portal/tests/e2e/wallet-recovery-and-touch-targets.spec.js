@@ -228,9 +228,9 @@ test.describe("Idempotent Wallet Recovery, Payout Confirmation, and 48px Touch T
       }
     );
 
-    await page.goto("");
+    await page.goto("wallet");
 
-    // Production landing opens /wallet directly; while wallet response is in flight, skeleton renders instead of "$0.00 USD"
+    // Navigating directly to /wallet renders the loading skeleton while the wallet response is in flight instead of "$0.00 USD"
     const skeleton = page.locator("#wallet-loading-skeleton");
     await expect(skeleton).toBeVisible();
     await expect(page.locator("#view-wallet")).not.toContainText("$0.00 USD");

@@ -28,7 +28,9 @@ export class EtmfPage {
   }
 
   async verifyDocumentInBinder(documentName: string) {
-    const table = this.page.locator(".clinical-table").first();
+    const table = this.page.getByRole("table", {
+      name: "eTMF Document Directory Registry",
+    });
     await expect(table).toContainText(documentName);
   }
 

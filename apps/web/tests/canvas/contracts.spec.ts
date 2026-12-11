@@ -687,8 +687,11 @@ describe("Canvas authority mirror & all 34 can* helpers", () => {
     expect(canSignOffDoa({ rawRoles: ["principal_investigator"] })).toBe(true);
     expect(canSignOffDoa({ rawRoles: ["sysadmin"] })).toBe(true);
     expect(canReadRandomizationSchemes({ rawRoles: ["tmf_auditor"] })).toBe(
-      true
+      false
     );
+    expect(
+      canReadRandomizationSchemes({ rawRoles: ["unblinded_statistician"] })
+    ).toBe(true);
     expect(canStageEtmfQc({ rawRoles: ["tmf_auditor"] })).toBe(false);
     expect(canReviewEtmfQc({ rawRoles: ["tmf_auditor"] })).toBe(false);
 

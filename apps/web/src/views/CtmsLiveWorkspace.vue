@@ -155,7 +155,9 @@ function resolveInitialLiveTab(targetPath, queryTab) {
   if (typeof queryTab === "string" && liveTabs.some((t) => t.id === queryTab)) {
     return queryTab;
   }
-  return targetPath === "/ssu" ? "startup" : "activation";
+  return targetPath === "/ssu" || targetPath === "/atlas/ssu"
+    ? "startup"
+    : "activation";
 }
 
 const liveTab = ref(resolveInitialLiveTab(route?.path, route?.query?.tab));
@@ -163,9 +165,12 @@ const liveTab = ref(resolveInitialLiveTab(route?.path, route?.query?.tab));
 watch([() => route?.path, () => route?.query?.tab], ([nextPath, nextTab]) => {
   if (typeof nextTab === "string" && liveTabs.some((t) => t.id === nextTab)) {
     liveTab.value = nextTab;
-  } else if (nextPath === "/ssu") {
+  } else if (nextPath === "/ssu" || nextPath === "/atlas/ssu") {
     liveTab.value = "startup";
-  } else if (nextPath === "/ctms" && liveTab.value === "startup") {
+  } else if (
+    (nextPath === "/ctms" || nextPath === "/atlas/ctms") &&
+    liveTab.value === "startup"
+  ) {
     liveTab.value = "activation";
   }
 });

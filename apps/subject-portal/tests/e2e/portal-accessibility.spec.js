@@ -937,17 +937,53 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       }
     );
 
-    // Outside demo mode, only My Wallet is rendered in the tablist and gated views use region + aria-label with zero dangling aria-labelledby
+    // Outside demo mode, My Consent and My Wallet are rendered in the tablist (with My Consent active while unsigned) and gated views use region + aria-label with zero dangling aria-labelledby
+    await page.route(
+      "**/participant/studies/*/consent/template**",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            template_code: "ICF-MAIN",
+            template_title: "Main Informed Consent Form",
+            consent_revision: "v1.0",
+            locale: "en",
+            protocol_version: "1.0",
+            document_digest_sha256:
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
+            minimum_comprehension_score: 80,
+            requires_reconsent: false,
+            published_at_utc: "2026-12-01T00:00:00Z",
+            supported_locales: ["en"],
+            study_id: "study_001",
+            clauses: [
+              {
+                id: "clause-risk",
+                title: "Risks & Side Effects",
+                text: "There is a risk of mild temporary headache.",
+              },
+            ],
+            questions: [],
+          }),
+        });
+      }
+    );
+
     await page.goto(PROD_PORTAL_URL);
     await completeInitialPinSetupIfOpen(page);
-    await expect(page.locator('.nav-tabs [role="tab"]')).toHaveCount(1);
-    await expect(page.locator("#btn-tab-btn-wallet")).toHaveAttribute(
+    await expect(page.locator('.nav-tabs [role="tab"]')).toHaveCount(2);
+    await expect(page.locator("#btn-tab-btn-consent")).toHaveAttribute(
       "aria-selected",
       "true"
     );
-    await expect(page.locator("#btn-tab-btn-wallet")).toHaveAttribute(
+    await expect(page.locator("#btn-tab-btn-consent")).toHaveAttribute(
       "tabindex",
       "0"
+    );
+    await expect(page.locator("#btn-tab-btn-wallet")).toHaveAttribute(
+      "aria-selected",
+      "false"
     );
     const nonDemoStates = await page.evaluate(() => {
       const danglingLabelledBy = Array.from(
@@ -2210,6 +2246,49 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       });
     });
 
+    await page.route(
+      "**/participant/studies/*/consent/template**",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            template_code: "template-icf",
+            template_title: "Main Informed Consent Form",
+            consent_revision: "v1.0",
+            locale: "en",
+            protocol_version: "1.0",
+            document_digest_sha256:
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
+            minimum_comprehension_score: 80,
+            requires_reconsent: false,
+            published_at_utc: "2026-12-01T00:00:00Z",
+            supported_locales: ["en"],
+            study_id: "CADENCE-101",
+            clauses: [
+              {
+                id: "clause-risk",
+                title: "Risks & Side Effects",
+                text: "There is a risk of mild temporary headache.",
+              },
+            ],
+            questions: [
+              {
+                id: "q_headache",
+                text: "What is a potential temporary side effect?",
+                options: ["Headache", "Nausea", "Vision Loss"],
+              },
+              {
+                id: "q_withdraw",
+                text: "Can you withdraw from the study at any time?",
+                options: ["Yes", "No"],
+              },
+            ],
+          }),
+        });
+      }
+    );
+
     await page.route("**/econsent/templates/**", async (route) => {
       const url = route.request().url();
       if (url.includes("approved-content")) {
@@ -2328,6 +2407,8 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     // ConsentView MOCK_COMPREHENSION_CHECK: 2 query panels (total = 10)
     await page.click("#tab-btn-consent button");
     await expect(page.locator("#view-consent")).toBeVisible();
+    await page.click("#consent-step-tab-2");
+    await expect(page.locator("#consent-comprehension-card")).toBeVisible();
     await exerciseQueryPanels(
       ["q_headache", "q_withdraw"],
       "#consent-questions-container"

@@ -61,7 +61,8 @@ describe("Clinical store cold-boot deferral & synchronous session bridge", () =>
       expect(
         (pinia as unknown as { _s: Map<string, unknown> })._s.has("clinical")
       ).toBe(false);
-      expect(isScreenAvailable("mdr")).toBe(false);
+      expect(isScreenAvailable("mdr")).toBe(true);
+      expect(isScreenAvailable("imaging")).toBe(false);
 
       wrapper.unmount();
     }

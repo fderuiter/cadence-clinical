@@ -111,6 +111,7 @@ public sealed class GatewayRouteCoverageTests
             .UseTestSceSigningKey()
             .UseTestImagingDeidentificationKeys()
             .UseTestBiometricLivenessKey()
+            .UseTestBeaconComprehensionKey()
             .ConfigureTestServices(services => services.RemoveBackgroundHostedServices()));
         return PathsOf(factory.Services);
     }

@@ -2193,11 +2193,16 @@ public sealed class TreatmentBlindingHostRegressionTests : IAsyncLifetime
                     2)
                 : null);
 
+        private static readonly IServiceProvider ExecutionInternalServices = new ServiceCollection()
+            .AddEntityFrameworkInMemoryDatabase()
+            .Replace(ServiceDescriptor.Singleton<IModelCustomizer, InMemoryExecutionModelCustomizer>())
+            .BuildServiceProvider();
+
         public ExecutionModuleDbContext Create(TenantId tenant)
         {
             var options = new DbContextOptionsBuilder<ExecutionModuleDbContext>()
                 .UseInMemoryDatabase($"{_inMemoryDbName}-{tenant.Value.ToString("N", CultureInfo.InvariantCulture)}")
-                .ReplaceService<IModelCustomizer, InMemoryExecutionModelCustomizer>()
+                .UseInternalServiceProvider(ExecutionInternalServices)
                 .Options;
             return new ExecutionModuleDbContext(options);
         }

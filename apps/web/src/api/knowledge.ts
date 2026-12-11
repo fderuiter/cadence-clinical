@@ -2194,7 +2194,16 @@ function parseRouteAndCanvasQuery(rawRoute?: string): ParsedCanvasRoute {
   const rawQuery = qIndex >= 0 ? withoutHash.slice(qIndex + 1) : "";
 
   const prefixed = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
-  const path = prefixed.replace(/\/+$/, "") || "/";
+  const rawNormalized = prefixed.replace(/\/+$/, "") || "/";
+  const strippedProductPrefix =
+    rawNormalized.replace(
+      /^\/(?:blueprint|folio|atlas|beacon-admin|assure)(?=\/|$)/,
+      ""
+    ) || "/";
+  const path =
+    strippedProductPrefix === "/amendments"
+      ? "/amendment-diff"
+      : strippedProductPrefix;
 
   let stage: string | null = null;
   let section: string | null = null;
@@ -2576,7 +2585,8 @@ export function getFallbackContextualHelp(route?: string, persona?: string) {
     DEFAULT_CONTEXTUAL_SOPS["/ecrf"] &&
     (cleanRoute.includes("subject") ||
       cleanRoute.includes("form") ||
-      cleanRoute.includes("visit"))
+      cleanRoute.includes("visit") ||
+      cleanRoute.includes("observation"))
   ) {
     selected = clone(DEFAULT_CONTEXTUAL_SOPS["/ecrf"]);
   }

@@ -332,11 +332,11 @@ describe("Clinical Canvas RTSM workflows", () => {
       "sig-scheme-approve-001"
     );
 
-    // 3. Sponsor Data Manager seeds IP kit inventory as ACTIVE_AT_SITE with treatment_arm.
+    // 3. Site Pharmacist seeds IP kit inventory as ACTIVE_AT_SITE with treatment_arm (ADR-2833).
     signIn({
-      id: "usr-dm-1",
-      username: "dm.lead",
-      roles: ["sponsor_dm"],
+      id: "usr-pharm-seed-1",
+      username: "pharm.lead",
+      roles: ["pharmacist"],
     });
     await flushPromises();
     vi.mocked(executionApi.seedSiteIpKitInventory).mockResolvedValue({
@@ -861,11 +861,11 @@ describe("Clinical Canvas RTSM workflows", () => {
     wrapper.unmount();
     vi.mocked(executionApi.getSiteIpKitInventory).mockClear();
 
-    // 2. Sponsor Data Manager: CGT certificates fail with 502 while randomization schemes succeed.
+    // 2. Dual-scoped caller: CGT certificates fail with 502 while randomization schemes succeed.
     signIn({
       id: "usr-dm-2",
       username: "dm.lead",
-      roles: ["sponsor_dm"],
+      roles: ["sponsor_dm", "unblinded_statistician"],
     });
     vi.mocked(executionApi.listCgtCertificates).mockRejectedValueOnce(
       new ApiError("CGT ledger upstream timeout", 502, "Bad Gateway", {
@@ -958,10 +958,10 @@ describe("Clinical Canvas RTSM workflows", () => {
       );
 
       await appRouter.push("/ctms");
-      expect(appRouter.currentRoute.value.path).toBe("/ctms");
+      expect(appRouter.currentRoute.value.path).toBe("/atlas/ctms");
 
       await appRouter.push("/ssu");
-      expect(appRouter.currentRoute.value.path).toBe("/ssu");
+      expect(appRouter.currentRoute.value.path).toBe("/atlas/ssu");
     }
   });
 });

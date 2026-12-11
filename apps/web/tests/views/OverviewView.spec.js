@@ -146,6 +146,13 @@ describe("OverviewView Orientation Hub Component", () => {
         expectedLaunchers.length
       );
 
+      const canonicalPath = (path) =>
+        path === "/ctms"
+          ? "/atlas/ctms"
+          : path === "/ssu"
+            ? "/atlas/ssu"
+            : path;
+
       for (let i = 0; i < launcherBtns.length; i++) {
         await router.push("/overview");
         pushSpy.mockClear();
@@ -154,7 +161,9 @@ describe("OverviewView Orientation Hub Component", () => {
           expectedLaunchers[i]
         );
         await pushSpy.mock.results[0].value;
-        expect(router.currentRoute.value.path).toBe(expectedLaunchers[i]);
+        expect(router.currentRoute.value.path).toBe(
+          canonicalPath(expectedLaunchers[i])
+        );
       }
 
       const taskLaunchBtns = wrapper.findAll(".btn-task-launch");
@@ -170,7 +179,9 @@ describe("OverviewView Orientation Hub Component", () => {
           expectedChecklistRoutes[i]
         );
         await pushSpy.mock.results[0].value;
-        expect(router.currentRoute.value.path).toBe(expectedChecklistRoutes[i]);
+        expect(router.currentRoute.value.path).toBe(
+          canonicalPath(expectedChecklistRoutes[i])
+        );
       }
 
       // Guard blocks direct unauthorized/unavailable route invocation
@@ -201,7 +212,7 @@ describe("OverviewView Orientation Hub Component", () => {
       await wrapper.findAll(".btn-launcher-action")[1].trigger("click");
       expect(pushSpy).toHaveBeenCalledWith("/ecrf");
       await pushSpy.mock.results[0].value;
-      expect(router.currentRoute.value.path).toBe("/ecrf");
+      expect(router.currentRoute.value.path).toBe("/folio/ecrf");
       pushSpy.mockRestore();
       wrapper.unmount();
     } finally {
@@ -246,9 +257,9 @@ describe("OverviewView Orientation Hub Component", () => {
       expect(mdrBtn.exists()).toBe(true);
       const pushSpy = vi.spyOn(router, "push");
       await mdrBtn.trigger("click");
-      expect(pushSpy).toHaveBeenCalledWith("/mdr");
+      expect(pushSpy).toHaveBeenCalledWith("/blueprint/mdr");
       await pushSpy.mock.results[0].value;
-      expect(router.currentRoute.value.path).toBe("/mdr");
+      expect(router.currentRoute.value.path).toBe("/blueprint/mdr");
       pushSpy.mockRestore();
 
       await router.push("/overview");

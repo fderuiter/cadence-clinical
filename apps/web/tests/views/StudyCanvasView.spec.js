@@ -202,8 +202,8 @@ describe("Clinical Canvas (StudyCanvasView)", () => {
 
     expect(wrapper.find("#study-canvas").exists()).toBe(true);
     expect(wrapper.find(".app-sidebar").exists()).toBe(false);
-    expect(wrapper.find("#nav-studies").attributes("href")).toBe(
-      "/studies/CAD-101"
+    expect(wrapper.find("#nav-product-blueprint").attributes("href")).toBe(
+      "/blueprint/studies/CAD-101"
     );
     expect(wrapper.find("#btn-open-palette").exists()).toBe(true);
     expect(wrapper.find("#persona-select").exists()).toBe(true);
@@ -216,8 +216,8 @@ describe("Clinical Canvas (StudyCanvasView)", () => {
     await flushPromises();
     expect(wrapper.find("#workflow-screen").exists()).toBe(true);
     expect(wrapper.find(".app-sidebar").exists()).toBe(false);
-    expect(wrapper.find("#nav-studies").attributes("href")).toBe(
-      "/studies/CAD-101"
+    expect(wrapper.find("#nav-product-blueprint").attributes("href")).toBe(
+      "/blueprint/studies/CAD-101"
     );
     expect(wrapper.find("#btn-open-palette").exists()).toBe(true);
     expect(wrapper.find("#persona-select").exists()).toBe(true);
@@ -679,6 +679,7 @@ describe("Clinical Canvas (StudyCanvasView)", () => {
       expect(options[0].text()).toContain("017-0003");
       await body.find("#canvas-palette-input").trigger("keydown", {
         key: "Enter",
+        shiftKey: true,
       });
       await flushPromises();
 
@@ -733,6 +734,7 @@ describe("Clinical Canvas (StudyCanvasView)", () => {
 
       await body.find("#canvas-palette-input").trigger("keydown", {
         key: "Enter",
+        shiftKey: true,
       });
       await flushPromises();
 

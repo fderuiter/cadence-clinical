@@ -397,9 +397,17 @@ function normalizeSpecToRouteName(routeSpec) {
   if (
     raw === "observation" ||
     raw === "/observations" ||
-    raw.startsWith("/observations/")
+    raw.startsWith("/observations/") ||
+    raw === "/folio/observations" ||
+    raw.startsWith("/folio/observations/")
   ) {
     return "observation";
+  }
+  const catalogByPath = Object.values(DEMO_MODULE_CATALOG).find(
+    (entry) => entry.defaultPath === raw
+  );
+  if (catalogByPath) {
+    return catalogByPath.routeName;
   }
   return raw.replace(/^\//, "");
 }

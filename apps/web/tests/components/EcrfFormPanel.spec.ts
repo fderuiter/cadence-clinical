@@ -640,9 +640,9 @@ describe("useEcrfForm outcomes (ADR-2622)", () => {
       } as never);
 
     const view = await edit("note");
-    expect(view.find('[data-testid="ecrf-form-outcome"]').text()).toBe(
-      "Failed to fetch"
-    );
+    expect(
+      view.find('[data-testid="ecrf-save-uncertain-strip"]').text()
+    ).toContain("Save status unconfirmed");
     await view.find("#ecrf-form-page").trigger("submit");
     await flushPromises();
 

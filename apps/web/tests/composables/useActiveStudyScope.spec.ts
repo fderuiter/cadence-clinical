@@ -109,15 +109,15 @@ describe("useActiveStudyScope bidirectional navigation", () => {
     );
     await flushPromises();
 
-    // AppShell primary navigation forwards active study to unified Conduct canvas and /ctms
-    expect(shell.find("#nav-studies").attributes("href")).toBe(
-      "/studies/CADENCE-101"
+    // AppShell primary navigation forwards active study to 2+8 product switcher links
+    expect(shell.find("#nav-product-blueprint").attributes("href")).toBe(
+      "/blueprint/studies/CADENCE-101"
     );
-    expect(shell.find("#nav-data-collection").attributes("href")).toBe(
-      "/studies/CADENCE-101?stage=conduct&section=participants"
+    expect(shell.find("#nav-product-folio").attributes("href")).toBe(
+      "/folio/ecrf?studyId=CADENCE-101"
     );
-    expect(shell.find("#nav-site-readiness").attributes("href")).toBe(
-      "/ctms?studyId=CADENCE-101"
+    expect(shell.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ctms?studyId=CADENCE-101"
     );
 
     // Navigate via CommandPaletteOverlay to /etmf, /training, /overview, /ctms, Conduct canvas, and back to /studies/CADENCE-101
@@ -177,11 +177,11 @@ describe("useActiveStudyScope bidirectional navigation", () => {
     await router.push("/ssu?studyId=CADENCE-303");
     await flushPromises();
 
-    expect(shell.find("#nav-site-readiness").attributes("href")).toBe(
-      "/ssu?studyId=CADENCE-303"
+    expect(shell.find("#nav-product-atlas").attributes("href")).toBe(
+      "/atlas/ssu?studyId=CADENCE-303"
     );
-    expect(shell.find("#nav-studies").attributes("href")).toBe(
-      "/studies/CADENCE-303"
+    expect(shell.find("#nav-product-blueprint").attributes("href")).toBe(
+      "/blueprint/studies/CADENCE-303"
     );
 
     // Navigating to /training without a query param still preserves CADENCE-303

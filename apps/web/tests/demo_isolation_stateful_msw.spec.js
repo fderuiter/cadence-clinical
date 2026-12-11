@@ -383,6 +383,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
           headers: {
             ...DEMO_HEADERS,
             "X-Change-Reason": "Investigator review complete",
+            "X-Sig-Token": "sig-demo-form-sign-1",
           },
           body: JSON.stringify({ meaning: "approved" }),
         }
@@ -510,6 +511,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
           headers: {
             ...DEMO_HEADERS,
             "X-Change-Reason": "SSU readiness sign-off",
+            "X-Sig-Token": "sig-demo-ssu-certify-1",
           },
         }
       );
@@ -747,9 +749,9 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       expect(upgraded.tier).toBe("Select");
       expect(upgraded.product_families).toEqual([
         "Blueprint",
-        "Capture",
-        "Orbit",
-        "Engage",
+        "Folio",
+        "Atlas",
+        "Beacon",
         "Allocate",
       ]);
 
@@ -772,13 +774,18 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
 
   describe("Demo route availability & router guard behavior", () => {
     it("unlocks DEMO_AVAILABLE_SCREENS only in demo builds while preserving AVAILABLE_SCREENS in standard builds", () => {
-      expect(AVAILABLE_SCREENS.has("mdr")).toBe(false);
+      expect(AVAILABLE_SCREENS.has("mdr")).toBe(true);
+      expect(AVAILABLE_SCREENS.has("imaging")).toBe(false);
+      expect(DEMO_AVAILABLE_SCREENS.has("imaging")).toBe(true);
       expect(DEMO_AVAILABLE_SCREENS.has("mdr")).toBe(true);
 
-      expect(isScreenAvailable("mdr", { MODE: "production" })).toBe(false);
-      expect(isScreenAvailable("rules", { MODE: "test" })).toBe(false);
+      expect(isScreenAvailable("mdr", { MODE: "production" })).toBe(true);
+      expect(isScreenAvailable("imaging", { MODE: "production" })).toBe(false);
+      expect(isScreenAvailable("imaging", { MODE: "test" })).toBe(false);
       expect(isScreenAvailable("mdr", { MODE: "demo" })).toBe(true);
-      expect(isScreenAvailable("rules", { VITE_DEMO_MODE: "true" })).toBe(true);
+      expect(isScreenAvailable("imaging", { VITE_DEMO_MODE: "true" })).toBe(
+        true
+      );
       expect(isScreenAvailable("nonexistent-route", { MODE: "demo" })).toBe(
         false
       );
@@ -794,7 +801,7 @@ describe("Isolated static demo builds & stateful MSW handlers (web)", () => {
       await router.push("/mdr");
       await router.isReady();
 
-      expect(router.currentRoute.value.name).toBe("mdr");
+      expect(router.currentRoute.value.name).toBe("blueprint-mdr");
     });
 
     it("rewrites default createOpenApiClient requests when VITE_API_BASE_URL updates after client construction", async () => {

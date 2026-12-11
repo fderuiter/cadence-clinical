@@ -30,6 +30,7 @@ public class EconsentScoreDecimalPrecisionTests
     {
         var options = new DbContextOptionsBuilder<EconsentDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .Options;
 
         using var dbContext = new EconsentDbContext(options, TestFieldProtection.CreateEncryptor());
@@ -78,6 +79,7 @@ public class EconsentScoreDecimalPrecisionTests
     {
         var options = new DbContextOptionsBuilder<EconsentDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
             .Options;
 
         var dbContext = new EconsentDbContext(options, TestFieldProtection.CreateEncryptor());

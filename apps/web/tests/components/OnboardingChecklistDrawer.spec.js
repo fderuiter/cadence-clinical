@@ -97,6 +97,15 @@ const router = createRouter({
         requiresRole: ["sponsor_designer", "data_manager", "sponsor_admin"],
       },
     },
+    {
+      path: "/blueprint/mdr",
+      name: "blueprint-mdr",
+      component: DummyView,
+      meta: {
+        requiresAuth: true,
+        requiresRole: ["sponsor_designer", "data_manager", "sponsor_admin"],
+      },
+    },
   ],
 });
 
@@ -505,7 +514,7 @@ describe("OnboardingChecklistDrawer.vue & AppShell Integration", () => {
           { id: "demo_mdr", routeName: "mdr", route: "/mdr" },
           authStore.normalizedRoles
         )
-      ).toBe("/mdr");
+      ).toBe("/blueprint/mdr");
       expect(isTourRouteAuthorized("mdr", authStore.normalizedRoles)).toBe(
         true
       );
@@ -524,7 +533,7 @@ describe("OnboardingChecklistDrawer.vue & AppShell Integration", () => {
         routeName: "mdr",
         route: "/mdr",
       });
-      expect(pushSpy).toHaveBeenCalledWith("/mdr");
+      expect(pushSpy).toHaveBeenCalledWith("/blueprint/mdr");
 
       pushSpy.mockClear();
       authStore.switchPersona("auditor");

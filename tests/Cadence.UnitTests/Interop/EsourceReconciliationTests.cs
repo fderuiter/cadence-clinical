@@ -15,6 +15,7 @@ using Cadence.Apps.Interop.Application.Services;
 using Cadence.Apps.Interop.Endpoints;
 using Cadence.Apps.Interop.Infrastructure.Persistence;
 using Cadence.Apps.Interop.Infrastructure.Security;
+using Cadence.Database.Signatures;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
@@ -486,6 +487,7 @@ public class EsourceReconciliationTests
         builder.Services.AddLogging();
         builder.Services.AddProblemDetails();
         builder.Services.AddCadenceSecurity();
+        builder.Services.AddCadenceDurableSigTokenStore<InteropDbContext>();
         builder.Services.AddSingleton<ISmartSigningKeys, ConfigurationSmartSigningKeys>();
         builder.Services.AddSingleton<IClock>(clock);
         builder.Services.AddDbContext<InteropDbContext>(options => options.UseInMemoryDatabase(dbName));

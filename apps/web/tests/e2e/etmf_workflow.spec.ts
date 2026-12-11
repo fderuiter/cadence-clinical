@@ -136,23 +136,25 @@ test.describe("eTMF Document Management Workflow", () => {
         .analyze();
       expect(modalAudit.violations).toEqual([]);
 
-      await page.fill("#sig-username", "admin@cadence.clinical");
-      await page.fill("#sig-password", "admin_password");
-      await page.selectOption("#sig-reason", "APPROVAL");
+      await modal.getByLabel("Meaning of Signing").selectOption("APPROVAL");
+      await modal.getByLabel("Password").fill("admin_password");
 
       // Click sign button
-      await page.click("#btn-confirm-sig");
+      await modal.getByRole("button", { name: "Verify & Sign" }).click();
 
       // Verify version incremented to v1.1 and status is SIGNED
-      const versionCell = page
-        .locator(".clinical-table tbody tr")
+      const etmfTable = page.getByRole("table", {
+        name: "eTMF Document Directory Registry",
+      });
+      const versionCell = etmfTable
+        .locator("tbody tr")
         .first()
         .locator("td")
         .nth(5);
       await expect(versionCell).toContainText("v1.1");
 
-      const statusCell = page
-        .locator(".clinical-table tbody tr")
+      const statusCell = etmfTable
+        .locator("tbody tr")
         .first()
         .locator("td")
         .nth(4);

@@ -373,7 +373,7 @@ describe("ecrfQueriesApi (#5461, ADR-2625)", () => {
       describeQueryError(
         new ApiError("Expired", 403, null, { code: "K.Subscription.Expired" })
       )
-    ).toContain("Capture subscription");
+    ).toContain("Folio subscription");
   });
 });
 
