@@ -56,14 +56,23 @@ internal sealed class RecordQualificationHandler : ICommandHandler<RecordQualifi
     }
 }
 
-/// <summary>Handles <see cref="RevokeQualification"/>.</summary>
+/// <summary>
+/// Handles <see cref="RevokeQualification"/>. It takes the qualification's lock and then checks an expected
+/// version against the qualification it changes, so concurrent revocations run one after another (K-TX-4).
+/// </summary>
 internal sealed class RevokeQualificationHandler : ICommandHandler<RevokeQualification, QualificationState>
 {
     public async Task<CommandResult<QualificationState>> HandleAsync(RevokeQualification command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<Qualification>(command.QualificationId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<Qualification>(command.QualificationId, cancellationToken).ConfigureAwait(false) is not { } qualification)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedVersion is { } expected && qualification.VersionIndex != expected)
+        {
+            return StaleVersion.Of("qualification", qualification.VersionIndex, expected);
         }
 
         if (qualification.Revoke(command.EffectiveAt, context.RecordedAt) is { } error)
@@ -118,15 +127,24 @@ internal sealed class DefineQualificationRequirementHandler : ICommandHandler<De
     }
 }
 
-/// <summary>Handles <see cref="RetireQualificationRequirement"/>.</summary>
+/// <summary>
+/// Handles <see cref="RetireQualificationRequirement"/>. It takes the requirement's lock and then checks an expected
+/// version against the requirement it changes, so concurrent retirements run one after another (K-TX-4).
+/// </summary>
 internal sealed class RetireQualificationRequirementHandler : ICommandHandler<RetireQualificationRequirement, QualificationRequirementState>
 {
     public async Task<CommandResult<QualificationRequirementState>> HandleAsync(
         RetireQualificationRequirement command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<QualificationRequirement>(command.RequirementId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<QualificationRequirement>(command.RequirementId, cancellationToken).ConfigureAwait(false) is not { } requirement)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedVersion is { } expected && requirement.VersionIndex != expected)
+        {
+            return StaleVersion.Of("qualification requirement", requirement.VersionIndex, expected);
         }
 
         if (requirement.Retire(command.EffectiveAt, context.RecordedAt) is { } error)

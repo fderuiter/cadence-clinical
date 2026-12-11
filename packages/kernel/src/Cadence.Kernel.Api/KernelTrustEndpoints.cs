@@ -395,7 +395,8 @@ public static class KernelTrustEndpoints
                 request.ValidTo,
                 request.WithGrantOption,
                 idempotencyKey,
-                reason),
+                reason,
+                expectedVersion),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -443,7 +444,7 @@ public static class KernelTrustEndpoints
 
         var effectiveAt = request?.EffectiveAt ?? now;
         var result = await sender.SendAsync(
-            new RevokeGrant(tenant, grantId, effectiveAt, idempotencyKey, reason),
+            new RevokeGrant(tenant, grantId, effectiveAt, idempotencyKey, reason, expectedVersion),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -645,7 +646,7 @@ public static class KernelTrustEndpoints
 
         var effectiveAt = request?.EffectiveAt ?? now;
         var result = await sender.SendAsync(
-            new RevokeQualification(tenant, qualificationId, effectiveAt, idempotencyKey, reason),
+            new RevokeQualification(tenant, qualificationId, effectiveAt, idempotencyKey, reason, expectedVersion),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -834,7 +835,7 @@ public static class KernelTrustEndpoints
 
         var effectiveAt = request?.EffectiveAt ?? now;
         var result = await sender.SendAsync(
-            new RetireQualificationRequirement(tenant, requirementId, effectiveAt, idempotencyKey, reason),
+            new RetireQualificationRequirement(tenant, requirementId, effectiveAt, idempotencyKey, reason, expectedVersion),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -1261,6 +1262,11 @@ public static class KernelTrustEndpoints
             now);
     }
 
+    /// <summary>
+    /// Refuses a stale <c>@version</c> early, before the command is built. It is only a fast path: the expected version
+    /// also travels in the command, and the handler checks it in the command's transaction, so a change committed after
+    /// this read is still refused. The qualification and requirement checks below work the same way.
+    /// </summary>
     private static async Task<ProblemHttpResult?> ValidateGrantVersionAsync(
         TenantId tenant,
         GrantId grantId,

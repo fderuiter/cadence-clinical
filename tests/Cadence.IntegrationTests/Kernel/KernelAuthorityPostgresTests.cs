@@ -361,6 +361,105 @@ public sealed class KernelAuthorityPostgresTests : IClassFixture<KernelPostgresF
         }
     }
 
+    /// <summary>
+    /// A delegation that names the parent grant's version (<c>grant:&lt;id&gt;@&lt;version&gt;</c>) is decided under the
+    /// parent's lock (K-TX-4). A revocation of the parent that is mid-commit when the delegation arrives makes the
+    /// delegation wait; once the revocation commits, the parent is at a newer version and the delegation is refused with
+    /// 409, so no delegation is ever signed under a parent that changed after the caller read it.
+    /// </summary>
+    [Fact(DisplayName = "VersionedDelegation_ParentRevokedMidCommit_WaitsAndIsRefusedWithConcurrencyConflict")]
+    [KernelRule("K-TX-4")]
+    public async Task VersionedDelegationParentRevokedMidCommitWaitsAndIsRefusedWithConcurrencyConflict()
+    {
+        _fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, study, _) = await NewStudyWithArtifactAsync(ct);
+        var holder = Actor.Person(KernelPostgresFixture.ActorId);
+        var parent = await _scenario.OkAsync(
+            new IssueGrant(tenant, GrantId.New(), holder, "artifact.add_version", null, AuthorityScope.Study(study), _fixture.Clock.UtcNow, null, true, Key(), "PI appointed"), ct);
+        Tick();
+        var seen = await GrantVersionAsync(tenant, parent.GrantId, ct);
+
+        using (var paused = new KernelCommitPause(_fixture))
+        {
+            var revoking = paused.HoldAsync(() => _fixture.Sender.SendAsync(
+                new RevokeGrant(tenant, parent.GrantId, _fixture.Clock.UtcNow, Key(), "PI left the site", seen), cancellationToken: ct));
+            await paused.Reached.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            var delegating = _fixture.Sender.SendAsync(
+                new DelegateGrant(
+                    tenant, GrantId.New(), parent.GrantId, Crc, "artifact.add_version", null, AuthorityScope.Study(study),
+                    _fixture.Clock.UtcNow, null, false, Key(), "Delegation of authority entry", seen),
+                cancellationToken: ct);
+            await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+            delegating.IsCompleted.Should().BeFalse("the delegation waits for the parent grant's lock, held by the revocation");
+            paused.Release();
+
+            var revoked = await revoking;
+            revoked.IsSuccess.Should().BeTrue(revoked.Error?.Message);
+            var refused = await delegating;
+            refused.Error!.Code.Should().Be(KernelErrors.ConcurrencyConflict.Code, refused.Error.Message);
+            refused.Error.HttpStatus.Should().Be(409);
+        }
+
+        (await GrantVersionAsync(tenant, parent.GrantId, ct)).Should().Be(seen + 1, "the revocation is a new version of the grant");
+        await using var db = _fixture.CreateContext(tenant);
+        (await db.Grants.AsNoTracking().CountAsync(g => g.ParentGrantId == parent.GrantId, ct)).Should().Be(0, "the refused delegation wrote nothing");
+    }
+
+    /// <summary>
+    /// Two revocations of a grant, two of a qualification and two retirements of a requirement race from the same
+    /// version: in each pair exactly one commits and the other is refused with 409, because the expected version
+    /// travels in the command and is checked under the aggregate's lock, after the first one committed.
+    /// </summary>
+    [Fact(DisplayName = "VersionedTrustMutations_RaceFromTheSameVersion_OneCommitsAndOneIsRefused")]
+    [KernelRule("K-TX-4")]
+    public async Task VersionedTrustMutationsRaceFromTheSameVersionOneCommitsAndOneIsRefused()
+    {
+        _fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, study, _) = await NewStudyWithArtifactAsync(ct);
+        var record = await TrainingRecordAsync(tenant, study, ct);
+        var from = _fixture.Clock.UtcNow;
+        var grant = await _scenario.OkAsync(
+            new IssueGrant(tenant, GrantId.New(), Crc, "artifact.add_version", null, AuthorityScope.Study(study), from, null, false, Key(), "Coordinator appointed"), ct);
+        var qualification = await _scenario.OkAsync(
+            new RecordQualification(tenant, QualificationId.New(), Crc, QualificationKind.Training, "gcp", null, record, from, null, Key(), "GCP training filed"), ct);
+        var requirement = await _scenario.OkAsync(
+            new DefineQualificationRequirement(
+                tenant, QualificationRequirementId.New(), "artifact.add_version", "gcp", null, AuthorityScope.Study(study), from, null, Key(), "Require GCP training"), ct);
+        Tick();
+        var at = _fixture.Clock.UtcNow;
+
+        await using (var db = _fixture.CreateContext(tenant))
+        {
+            var grantVersion = await db.Grants.AsNoTracking().Where(g => g.Id == grant.GrantId).Select(g => g.VersionIndex).SingleAsync(ct);
+            var qualificationVersion = await db.Qualifications.AsNoTracking().Where(q => q.Id == qualification.QualificationId).Select(q => q.VersionIndex).SingleAsync(ct);
+            var requirementVersion = await db.QualificationRequirements.AsNoTracking().Where(r => r.Id == requirement.RequirementId).Select(r => r.VersionIndex).SingleAsync(ct);
+
+            AssertOneWins(await Task.WhenAll(
+                _fixture.Sender.SendAsync(new RevokeGrant(tenant, grant.GrantId, at, Key(), "Left the study", grantVersion), cancellationToken: ct),
+                _fixture.Sender.SendAsync(new RevokeGrant(tenant, grant.GrantId, at, Key(), "Left the study", grantVersion), cancellationToken: ct)));
+            AssertOneWins(await Task.WhenAll(
+                _fixture.Sender.SendAsync(new RevokeQualification(tenant, qualification.QualificationId, at, Key(), "Filed in error", qualificationVersion), cancellationToken: ct),
+                _fixture.Sender.SendAsync(new RevokeQualification(tenant, qualification.QualificationId, at, Key(), "Filed in error", qualificationVersion), cancellationToken: ct)));
+            AssertOneWins(await Task.WhenAll(
+                _fixture.Sender.SendAsync(new RetireQualificationRequirement(tenant, requirement.RequirementId, at, Key(), "No longer required", requirementVersion), cancellationToken: ct),
+                _fixture.Sender.SendAsync(new RetireQualificationRequirement(tenant, requirement.RequirementId, at, Key(), "No longer required", requirementVersion), cancellationToken: ct)));
+        }
+
+        static void AssertOneWins<TResult>(CommandResult<TResult>[] results)
+        {
+            results.Count(r => r.IsSuccess).Should().Be(1);
+            results.Single(r => !r.IsSuccess).Error!.Code.Should().Be(KernelErrors.ConcurrencyConflict.Code);
+        }
+    }
+
+    private async Task<long> GrantVersionAsync(TenantId tenant, GrantId grant, CancellationToken ct)
+    {
+        await using var db = _fixture.CreateContext(tenant);
+        return await db.Grants.AsNoTracking().Where(g => g.Id == grant).Select(g => g.VersionIndex).SingleAsync(ct);
+    }
+
     private async Task<ArtifactVersionId> TrainingRecordAsync(TenantId tenant, StudyId study, CancellationToken ct)
     {
         var version = ArtifactVersionId.New();

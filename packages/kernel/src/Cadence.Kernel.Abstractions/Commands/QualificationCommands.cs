@@ -61,6 +61,11 @@ public sealed record RecordQualification(
 /// Ends a qualification's validity at <c>EffectiveAt</c>, for example when a licence is suspended or a training record
 /// was filed in error. The earlier record stays, so decisions made while it was known remain explained by it.
 /// </summary>
+/// <remarks>
+/// <para><c>ExpectedVersion</c>: The qualification version the caller saw. When given, the handler checks it in the
+/// command's transaction and refuses a qualification that has changed since with
+/// <see cref="KernelErrors.ConcurrencyConflict"/>. Null skips the check.</para>
+/// </remarks>
 [KernelCapability("qualification.revoke", VerbClass.Approve, Resource = nameof(QualificationId))]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(typeof(QualificationErrors), nameof(QualificationErrors.RevocationInvalid))]
@@ -71,7 +76,8 @@ public sealed record RevokeQualification(
     QualificationId QualificationId,
     DateTimeOffset EffectiveAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<QualificationState>;
+    string ReasonForChange,
+    long? ExpectedVersion = null) : ICommand<QualificationState>;
 
 /// <summary>
 /// Requires a current qualification of <c>QualificationCode</c> to exercise <c>Capability</c> within <c>Scope</c>
@@ -110,6 +116,11 @@ public sealed record DefineQualificationRequirement(
     string ReasonForChange) : ICommand<QualificationRequirementState>;
 
 /// <summary>Ends a qualification requirement at <c>EffectiveAt</c>; decisions made while it applied stay explained by it.</summary>
+/// <remarks>
+/// <para><c>ExpectedVersion</c>: The requirement version the caller saw. When given, the handler checks it in the
+/// command's transaction and refuses a requirement that has changed since with
+/// <see cref="KernelErrors.ConcurrencyConflict"/>. Null skips the check.</para>
+/// </remarks>
 [KernelCapability("qualification_requirement.retire", VerbClass.Approve, Resource = nameof(RequirementId))]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(typeof(QualificationErrors), nameof(QualificationErrors.RevocationInvalid))]
@@ -120,7 +131,8 @@ public sealed record RetireQualificationRequirement(
     QualificationRequirementId RequirementId,
     DateTimeOffset EffectiveAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<QualificationRequirementState>;
+    string ReasonForChange,
+    long? ExpectedVersion = null) : ICommand<QualificationRequirementState>;
 
 /// <summary>A qualification after a command. <c>ValidTo</c> is null when it does not expire; <c>Revoked</c> when nothing remains valid.</summary>
 public sealed record QualificationState(

@@ -1005,6 +1005,76 @@ public sealed class AuthorityTests
             ct)).Value.Should().NotBeNull();
     }
 
+    /// <summary>
+    /// A versioned trust mutation carries the version the caller saw into its command, and the handler checks it against
+    /// the aggregate it decides from, inside the command's transaction: a stale version is refused with
+    /// <see cref="KernelErrors.ConcurrencyConflict"/> and nothing changes. Delegation and revocation take the grant's
+    /// lock first, so a revocation cannot slip in between a delegation's check and its commit.
+    /// </summary>
+    [Fact(DisplayName = "TrustMutations_StaleExpectedVersion_RefusedInTheHandlerWithConcurrencyConflict")]
+    public async Task TrustMutationsStaleExpectedVersionRefusedInTheHandlerWithConcurrencyConflict()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // Delegation names the parent version it saw; the parent is read under its lock.
+        var parent = Grant.Issue(
+            GrantId.New(), Tenant, Pi, "observation.record", null, AuthorityScope.Tenant(), T0, null, withGrantOption: true, parentGrantId: null, Admin, T0).Value!;
+        parent.VersionIndex = 2;
+        var delegationWork = new GrantHandlerWork(parent);
+        var delegationContext = new GrantHandlerContext(Pi, Tenant, T0, delegationWork);
+        var delegateHandler = new DelegateGrantHandler();
+        DelegateGrant Delegation(long? expectedParentVersion) =>
+            new(Tenant, GrantId.New(), parent.Id, Crc, "observation.record", null, AuthorityScope.Tenant(), T0, null, false, "idem", "Delegate entry", expectedParentVersion);
+
+        var staleDelegation = await delegateHandler.HandleAsync(Delegation(1), delegationContext, ct);
+        staleDelegation.Error!.Code.Should().Be(KernelErrors.ConcurrencyConflict.Code);
+        staleDelegation.Error.HttpStatus.Should().Be(409);
+        delegationWork.Aggregates.OfType<Grant>().Should().ContainSingle("a refused delegation adds no grant");
+        delegationWork.Locks.Should().Equal(parent.Id);
+
+        (await delegateHandler.HandleAsync(Delegation(2), delegationContext, ct)).Value!.ParentGrantId.Should().Be(parent.Id);
+        (await delegateHandler.HandleAsync(Delegation(null), delegationContext, ct)).IsSuccess.Should().BeTrue("an unversioned reference skips the check");
+
+        // Revocation checks the grant it changes, under the same lock.
+        var grant = Issue(grantee: Crc).Value!;
+        grant.VersionIndex = 3;
+        var revokeWork = new GrantHandlerWork(grant);
+        var revokeContext = new GrantHandlerContext(Admin, Tenant, T0.AddDays(1), revokeWork);
+        var revokeHandler = new RevokeGrantHandler();
+
+        var staleRevoke = await revokeHandler.HandleAsync(new RevokeGrant(Tenant, grant.Id, T0.AddDays(1), "idem", "Left the site", ExpectedVersion: 2), revokeContext, ct);
+        staleRevoke.Error!.Code.Should().Be(KernelErrors.ConcurrencyConflict.Code);
+        grant.State().ValidTo.Should().BeNull("a refused revocation leaves the grant open");
+        revokeWork.Locks.Should().Equal(grant.Id);
+        (await revokeHandler.HandleAsync(new RevokeGrant(Tenant, grant.Id, T0.AddDays(1), "idem", "Left the site", ExpectedVersion: 3), revokeContext, ct))
+            .Value!.ValidTo.Should().Be(T0.AddDays(1));
+
+        // Qualification revocation and requirement retirement follow the same rule.
+        var qualification = Qualify().Value!;
+        qualification.VersionIndex = 4;
+        var requirement = Require().Value!;
+        requirement.VersionIndex = 5;
+        var qualificationContext = new GrantHandlerContext(Admin, Tenant, T0.AddDays(1), new GrantHandlerWork(qualification, requirement));
+        var revokeQualification = new RevokeQualificationHandler();
+        var retireRequirement = new RetireQualificationRequirementHandler();
+
+        (await revokeQualification.HandleAsync(
+            new RevokeQualification(Tenant, qualification.Id, T0.AddDays(1), "idem", "Filed in error", ExpectedVersion: 3), qualificationContext, ct))
+            .Error!.Code.Should().Be(KernelErrors.ConcurrencyConflict.Code);
+        qualification.State().ValidTo.Should().BeNull();
+        (await revokeQualification.HandleAsync(
+            new RevokeQualification(Tenant, qualification.Id, T0.AddDays(1), "idem", "Filed in error", ExpectedVersion: 4), qualificationContext, ct))
+            .Value!.ValidTo.Should().Be(T0.AddDays(1));
+
+        (await retireRequirement.HandleAsync(
+            new RetireQualificationRequirement(Tenant, requirement.Id, T0.AddDays(1), "idem", "No longer required", ExpectedVersion: 6), qualificationContext, ct))
+            .Error!.Code.Should().Be(KernelErrors.ConcurrencyConflict.Code);
+        requirement.IsInEffect(T0.AddDays(2), T0.AddDays(2)).Should().BeTrue("a refused retirement leaves the requirement in effect");
+        (await retireRequirement.HandleAsync(
+            new RetireQualificationRequirement(Tenant, requirement.Id, T0.AddDays(1), "idem", "No longer required", ExpectedVersion: 5), qualificationContext, ct))
+            .IsSuccess.Should().BeTrue();
+    }
+
     [KernelCapability("search.refresh_index", VerbClass.Execute, Operational = true)]
     private sealed record RefreshOperationalIndex(TenantId TenantId, string IdempotencyKey, string ReasonForChange) : ICommand<bool>;
 
@@ -1013,6 +1083,10 @@ public sealed class AuthorityTests
     private sealed class GrantHandlerWork(params AggregateRootBase[] seeded) : IKernelUnitOfWork
     {
         private readonly List<AggregateRootBase> _aggregates = [.. seeded];
+
+        public IReadOnlyList<AggregateRootBase> Aggregates => _aggregates;
+
+        public List<object> Locks { get; } = [];
 
         public Task<TAggregate?> FindAsync<TAggregate>(object id, CancellationToken cancellationToken)
             where TAggregate : AggregateRootBase =>
@@ -1033,8 +1107,11 @@ public sealed class AuthorityTests
             Task.FromResult(_aggregates.OfType<TAggregate>().Any(a => MatchesId(a, id)));
 
         public Task LockAsync<TAggregate>(object id, CancellationToken cancellationToken)
-            where TAggregate : AggregateRootBase =>
-            Task.CompletedTask;
+            where TAggregate : AggregateRootBase
+        {
+            Locks.Add(id);
+            return Task.CompletedTask;
+        }
 
         public Task LockCollectionAsync(CollectionInstanceId instance, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -1065,6 +1142,8 @@ public sealed class AuthorityTests
             {
                 Grant g when id is GrantId gid => g.Id == gid,
                 Role r when id is RoleId rid => r.Id == rid,
+                Qualification q when id is QualificationId qid => q.Id == qid,
+                QualificationRequirement q when id is QualificationRequirementId qrid => q.Id == qrid,
                 _ => false,
             };
     }

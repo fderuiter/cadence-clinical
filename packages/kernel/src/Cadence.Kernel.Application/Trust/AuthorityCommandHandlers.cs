@@ -79,7 +79,9 @@ internal sealed class IssueGrantHandler(KernelCommandCatalog? catalog = null) : 
 
 /// <summary>
 /// Handles <see cref="DelegateGrant"/>: the actor holds the parent, in effect now and with the grant option, and the
-/// delegation's capabilities, scope and validity lie within it.
+/// delegation's capabilities, scope and validity lie within it. The parent is read under its lock, which
+/// <see cref="RevokeGrantHandler"/> also takes, so a revocation cannot change the parent between this decision and the
+/// commit (K-TX-4), and an expected parent version is checked against the parent the decision used.
 /// </summary>
 internal sealed class DelegateGrantHandler(KernelCommandCatalog? catalog = null) : ICommandHandler<DelegateGrant, GrantState>
 {
@@ -87,6 +89,7 @@ internal sealed class DelegateGrantHandler(KernelCommandCatalog? catalog = null)
 
     public async Task<CommandResult<GrantState>> HandleAsync(DelegateGrant command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<Grant>(command.ParentGrantId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.ExistsAsync<Grant>(command.GrantId, cancellationToken).ConfigureAwait(false))
         {
             return KernelErrors.AlreadyExists;
@@ -95,6 +98,11 @@ internal sealed class DelegateGrantHandler(KernelCommandCatalog? catalog = null)
         if (await context.Work.ReadAsync<Grant>(command.ParentGrantId, cancellationToken).ConfigureAwait(false) is not { } parent)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedParentVersion is { } expectedParent && parent.VersionIndex != expectedParent)
+        {
+            return StaleVersion.Of("parent grant", parent.VersionIndex, expectedParent);
         }
 
         if (parent.Grantee != context.Actor || !parent.IsInEffect(context.RecordedAt, context.RecordedAt))
@@ -140,14 +148,24 @@ internal sealed class DelegateGrantHandler(KernelCommandCatalog? catalog = null)
     }
 }
 
-/// <summary>Handles <see cref="RevokeGrant"/>.</summary>
+/// <summary>
+/// Handles <see cref="RevokeGrant"/>. It takes the grant's lock, as <see cref="DelegateGrantHandler"/> does for a
+/// parent, so a delegation decided from this grant and its revocation run one after another (K-TX-4), and then checks
+/// an expected version against the grant it changes.
+/// </summary>
 internal sealed class RevokeGrantHandler : ICommandHandler<RevokeGrant, GrantState>
 {
     public async Task<CommandResult<GrantState>> HandleAsync(RevokeGrant command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<Grant>(command.GrantId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<Grant>(command.GrantId, cancellationToken).ConfigureAwait(false) is not { } grant)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedVersion is { } expected && grant.VersionIndex != expected)
+        {
+            return StaleVersion.Of("grant", grant.VersionIndex, expected);
         }
 
         if (grant.Revoke(command.EffectiveAt, context.RecordedAt) is { } error)
@@ -158,6 +176,14 @@ internal sealed class RevokeGrantHandler : ICommandHandler<RevokeGrant, GrantSta
         context.Work.Raise(new GrantRevoked(grant.TenantId, grant.Id, command.EffectiveAt));
         return CommandResult<GrantState>.Success(grant.State());
     }
+}
+
+/// <summary>The refusal of a command whose expected version is not the aggregate's current version.</summary>
+internal static class StaleVersion
+{
+    public static KernelError Of(string what, long current, long expected) =>
+        KernelErrors.ConcurrencyConflict.WithMessage(
+            $"The {what} is at version {current}, not {expected}; reload it and retry.");
 }
 
 /// <summary>Checks shared by the grant handlers, read in the command's transaction.</summary>

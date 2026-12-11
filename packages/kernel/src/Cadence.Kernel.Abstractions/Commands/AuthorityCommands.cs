@@ -74,6 +74,12 @@ public sealed record IssueGrant(
 /// to another actor (spec §9.3). The delegation is bounded by the parent: its capabilities, scope and valid period lie
 /// within the parent's, and it stops authorizing as soon as the parent does.
 /// </summary>
+/// <remarks>
+/// <para><c>ExpectedParentVersion</c>: The parent grant's version the delegator saw (a versioned
+/// <c>grant:&lt;id&gt;@&lt;version&gt;</c> reference). When given, the handler checks it under the parent's lock in the
+/// command's transaction and refuses a parent that has changed since with <see cref="KernelErrors.ConcurrencyConflict"/>.
+/// Null skips the check.</para>
+/// </remarks>
 [KernelCapability("grant.delegate", VerbClass.Execute, Resource = nameof(ParentGrantId))]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(
@@ -103,13 +109,19 @@ public sealed record DelegateGrant(
     DateTimeOffset? ValidTo,
     bool WithGrantOption,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<GrantState>;
+    string ReasonForChange,
+    long? ExpectedParentVersion = null) : ICommand<GrantState>;
 
 /// <summary>
 /// Ends a grant's validity at <c>EffectiveAt</c>. The earlier record stays: decisions made while it was known remain
 /// explained by it. A grant revoked at or before its start no longer grants anything. The delegator may revoke a
 /// delegation it signed.
 /// </summary>
+/// <remarks>
+/// <para><c>ExpectedVersion</c>: The grant version the caller saw. When given, the handler checks it in the command's
+/// transaction and refuses a grant that has changed since with <see cref="KernelErrors.ConcurrencyConflict"/>. Null skips
+/// the check.</para>
+/// </remarks>
 [KernelCapability("grant.revoke", VerbClass.Approve, Resource = nameof(GrantId))]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(typeof(AuthorityErrors), nameof(AuthorityErrors.RevocationInvalid))]
@@ -120,7 +132,8 @@ public sealed record RevokeGrant(
     GrantId GrantId,
     DateTimeOffset EffectiveAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<GrantState>;
+    string ReasonForChange,
+    long? ExpectedVersion = null) : ICommand<GrantState>;
 
 /// <summary>A role after a command.</summary>
 public sealed record RoleState(RoleId RoleId, string Code, string Name, IReadOnlyList<string> Capabilities);
