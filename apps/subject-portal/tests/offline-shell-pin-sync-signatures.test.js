@@ -763,6 +763,11 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
       id: "amend_v2_01",
       study_id: "CADENCE-101",
       protocol_version: "2.1",
+      consent_revision: "v2.1",
+      document_digest_sha256:
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
+      comprehension_attestation_token: "comp-attestation-v2-1",
+      liveness_attestation_token: "live-attestation-v2-1",
       change_summary: "Added Week 8 remote blood pressure check.",
       clause_diffs: [
         {

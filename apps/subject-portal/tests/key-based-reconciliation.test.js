@@ -7,6 +7,7 @@ import {
   openDatabase,
   queueSubmission,
   getAllSubmissions,
+  updateSubmissionStatus,
   bulkUpdateSubmissionStatuses,
   clearAllSubmissions,
 } from "../src/sync-queue.js";
@@ -425,5 +426,84 @@ describe("Key-Based Sync Reconciliation Integration Tests", () => {
     const itemAFinal = allFinal.find((x) => x.sequence_number === 1);
     expect(itemAFinal.status).toBe("CREATED");
     expect(itemAFinal.resolved_answers).toEqual({ pain: 1 });
+  });
+
+  it("quarantines queued submissions missing device_timestamp instead of stamping sync time", async () => {
+    const sub = await queueSubmission({
+      subject_id: "sub_ts_missing",
+      diary_id: "diary_1",
+      assignment_id: "assign_ts",
+      answers: { pain: 2 },
+      change_reason: "Initial capture",
+      username: "sub_ts_missing",
+    });
+
+    // Simulate a corrupt queued record lacking device_timestamp in IndexedDB
+    await updateSubmissionStatus(sub.sequence_number, "QUEUED", {
+      device_timestamp: "",
+    });
+
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy;
+
+    await syncOfflineQueue(false, { noRetry: true });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const all = await getAllSubmissions();
+    const quarantined = all.find(
+      (x) => x.sequence_number === sub.sequence_number
+    );
+    expect(quarantined.status).toBe("LOCAL_QUARANTINED");
+    expect(quarantined.error).toMatch(/capture timestamp/i);
+  });
+
+  it("fixes idempotency_key at queue time, keeps it stable across retries, and computes a real SHA-256 payloadHash over serialized submissions", async () => {
+    const sub = await queueSubmission({
+      subject_id: "sub_idem",
+      diary_id: "diary_1",
+      assignment_id: "assign_idem",
+      answers: { pain: 3 },
+      change_reason: "Initial capture",
+      username: "sub_idem",
+    });
+
+    expect(sub.idempotency_key).toBe(
+      `epro-${sub.client_id}-${sub.sequence_number}`
+    );
+
+    const capturedPayloads = [];
+    globalThis.fetch = vi.fn().mockImplementation((_url, options) => {
+      capturedPayloads.push(JSON.parse(options.body));
+      return Promise.reject(new Error("Temporary network outage"));
+    });
+
+    await syncOfflineQueue(false, { noRetry: true });
+    await syncOfflineQueue(false, { noRetry: true });
+
+    expect(capturedPayloads).toHaveLength(2);
+    expect(capturedPayloads[0].idempotencyKey).toBe(
+      capturedPayloads[1].idempotencyKey
+    );
+    expect(capturedPayloads[0].submissions[0].idempotencyKey).toBe(
+      sub.idempotency_key
+    );
+    expect(capturedPayloads[1].submissions[0].idempotencyKey).toBe(
+      sub.idempotency_key
+    );
+    expect(capturedPayloads[0].capturedAtUtc).toBe(sub.device_timestamp);
+    expect(capturedPayloads[0].payloadHash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(capturedPayloads[0].payloadHash).not.toBe(
+      `sha256:${capturedPayloads[0].idempotencyKey}`
+    );
+
+    // Verify payloadHash equals SHA-256 of JSON.stringify(payload.submissions)
+    const expectedDigestBuf = await globalThis.crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify(capturedPayloads[0].submissions))
+    );
+    const expectedHex = Array.from(new Uint8Array(expectedDigestBuf), (b) =>
+      b.toString(16).padStart(2, "0")
+    ).join("");
+    expect(capturedPayloads[0].payloadHash).toBe(`sha256:${expectedHex}`);
   });
 });

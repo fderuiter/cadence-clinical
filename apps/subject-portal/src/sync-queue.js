@@ -614,6 +614,7 @@ export async function queueSubmission({
   const db = await openDatabase();
   const sequence_number = await getNextSequenceNumber();
   const client_id = await getClientId();
+  const idempotency_key = `epro-${client_id}-${sequence_number}`;
   const device_timestamp = new Date().toISOString();
 
   const instrument = await getInstrumentFromDB(diary_id);
@@ -629,6 +630,7 @@ export async function queueSubmission({
   const submission = {
     sequence_number,
     client_id,
+    idempotency_key,
     subject_id: encSubjectId,
     diary_id,
     version_index,

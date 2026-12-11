@@ -391,6 +391,42 @@ export async function submitReconsentSignature() {
 
   try {
     if (isAuthenticatedSession()) {
+      const p = state.pendingReconsent;
+      const c = state.consentContent;
+      const pick = (...vals) => String(vals.find(Boolean) || "").trim();
+      const consentRevision = pick(
+        p?.consent_revision,
+        p?.consentRevision,
+        c?.consent_revision
+      );
+      const documentDigestSha256 = pick(
+        p?.document_digest_sha256,
+        p?.documentDigestSha256,
+        c?.document_digest_sha256,
+        c?.digest_sha256
+      );
+      const comprehensionAttestationToken = pick(
+        p?.comprehension_attestation_token,
+        p?.comprehensionAttestationToken,
+        state.consentComprehensionToken
+      );
+      const livenessAttestationToken = pick(
+        p?.liveness_attestation_token,
+        p?.livenessAttestationToken,
+        state.consentLivenessToken
+      );
+
+      if (
+        !consentRevision ||
+        !/^(?!0{64})[0-9a-f]{64}$/i.test(documentDigestSha256) ||
+        !comprehensionAttestationToken ||
+        !livenessAttestationToken
+      ) {
+        state.reconsentModalError =
+          "Consent revision, digest, or verification attestations are missing. Nothing was saved.";
+        return;
+      }
+
       const studyKey = resolveConsentStudyKey();
       const siteKey = resolveConsentSiteKey();
       const tenantKey = resolveConsentTenantKey();
@@ -410,7 +446,6 @@ export async function submitReconsentSignature() {
       );
       const sigToken = tokenResponse.sig_token;
 
-      const pending = state.pendingReconsent;
       const persistRes = await dispatchApi(consentEndpoint, {
         method: "POST",
         body: JSON.stringify({
@@ -418,25 +453,13 @@ export async function submitReconsentSignature() {
           studyKey,
           siteKey,
           participantKey: state.session.userId || cleanUsername,
-          templateCode:
-            pending?.template_code ||
-            state.consentContent?.template_code ||
-            "ICF-MAIN",
-          consentRevision: pending?.consent_revision || `v${protocolVersion}`,
-          locale: pending?.locale || state.consentLanguage || "en",
-          comprehensionAttestationToken:
-            pending?.comprehension_attestation_token ||
-            state.consentComprehensionToken ||
-            "",
-          livenessAttestationToken:
-            pending?.liveness_attestation_token ||
-            state.consentLivenessToken ||
-            "",
+          templateCode: p?.template_code || c?.template_code || "ICF-MAIN",
+          consentRevision,
+          locale: p?.locale || state.consentLanguage || "en",
+          comprehensionAttestationToken,
+          livenessAttestationToken,
           signingIntent: declReason,
-          documentDigestSha256:
-            pending?.document_digest_sha256 ||
-            state.consentContent?.document_digest_sha256 ||
-            "0".repeat(64),
+          documentDigestSha256,
         }),
         headers: {
           "X-Sig-Token": sigToken,
