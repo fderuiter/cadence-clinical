@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+
+using Cadence.Kernel.Commands;
 
 namespace Cadence.Kernel.Execution;
 
@@ -11,8 +14,18 @@ namespace Cadence.Kernel.Execution;
 /// </summary>
 public interface IStudyDirectory
 {
-    /// <summary>Lists all studies in <paramref name="tenant"/>, ordered by study code.</summary>
+    /// <summary>Lists active studies in <paramref name="tenant"/>, ordered by study code (ordinary discovery excludes withdrawn studies).</summary>
     Task<IReadOnlyList<StudyDirectoryEntry>> ListStudiesAsync(TenantId tenant, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists studies in <paramref name="tenant"/>, ordered by study code. When <paramref name="includeWithdrawn"/> is
+    /// <c>true</c>, withdrawn studies retained under legal hold are included for authorized custodian retrieval.
+    /// </summary>
+    Task<IReadOnlyList<StudyDirectoryEntry>> ListStudiesAsync(
+        TenantId tenant,
+        bool includeWithdrawn,
+        CancellationToken cancellationToken = default) =>
+        ListStudiesAsync(tenant, cancellationToken);
 
     /// <summary>Finds one study in <paramref name="tenant"/> by its identifier, or null when absent.</summary>
     Task<StudyDirectoryEntry?> FindStudyAsync(TenantId tenant, StudyId studyId, CancellationToken cancellationToken = default);
@@ -76,6 +89,14 @@ public interface IStudyDirectory
 /// <param name="SponsorCode">Sponsor organization's code.</param>
 /// <param name="SponsorName">Sponsor organization's display name.</param>
 /// <param name="SiteCount">Number of linked study sites.</param>
+/// <param name="IsActive">True while the study is active; false once withdrawn.</param>
+/// <param name="Status">Lifecycle status of the study (<see cref="StudyStatus.Active"/> or <see cref="StudyStatus.Withdrawn"/>).</param>
+/// <param name="WithdrawnAt">UTC timestamp when the study was withdrawn, when applicable.</param>
+/// <param name="WithdrawalReason">Attested reason for withdrawing the study, when applicable.</param>
+/// <param name="WithdrawalAttestationId">Part 11 <c>Withdrawn</c> attestation identifier, when applicable.</param>
+/// <param name="LegalHoldActive">True when the retired study is preserved under an active legal hold.</param>
+/// <param name="RetentionPolicy">Retention policy governing custodian retrieval, when applicable.</param>
+/// <param name="RetentionUntil">Optional UTC retention floor timestamp, when applicable.</param>
 public sealed record StudyDirectoryEntry(
     StudyId StudyId,
     long VersionIndex,
@@ -86,7 +107,15 @@ public sealed record StudyDirectoryEntry(
     long SponsorVersionIndex,
     string SponsorCode,
     string SponsorName,
-    int SiteCount);
+    int SiteCount,
+    bool IsActive = true,
+    StudyStatus Status = StudyStatus.Active,
+    DateTimeOffset? WithdrawnAt = null,
+    string? WithdrawalReason = null,
+    AttestationId? WithdrawalAttestationId = null,
+    bool LegalHoldActive = false,
+    string? RetentionPolicy = null,
+    DateTimeOffset? RetentionUntil = null);
 
 /// <summary>An organization row in a tenant's organization directory.</summary>
 /// <param name="OrganizationId">The organization's kernel identifier.</param>

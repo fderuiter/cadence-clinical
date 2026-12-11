@@ -702,11 +702,45 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Lists visible studies in the caller's tenant. */
+    /** Lists visible active studies in the caller's tenant. Authorized records custodians (protocol.withdraw) may pass include_withdrawn=true to include withdrawn studies under retention. */
     get: operations["KernelListStudies"];
     put?: never;
     /** Registers a new study in the caller's tenant with a signed reason for change (study.register), optional atomic initial protocol revision (CORE-FEAT-701), and optional one-step site link. */
     post: operations["KernelCreateStudy"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/studies/{studyRef}/withdraw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Records a 21 CFR Part 11 Withdrawn attestation bound to the study state and retires an active study under legal-hold retention (protocol.withdraw, CORE-FEAT-706). */
+    post: operations["KernelWithdrawStudy"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/studies/{studyRef}/retention": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Retrieves retained study withdrawal and protocol version history for authorized records custodians under retention policy (protocol.withdraw, CORE-FEAT-706). */
+    get: operations["KernelGetStudyRetention"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3143,6 +3177,15 @@ export interface components {
       /** Format: uuid */
       attestation_id?: null | string;
     };
+    Kernel_KernelRetainedProtocolVersionResponse: {
+      ref: string;
+      /** Format: int32 */
+      number: number | string;
+      status: string;
+      content_hash: null | string;
+      approval_attestation_ref: null | string;
+      withdrawal_reason: null | string;
+    };
     Kernel_KernelRetireQualificationRequirementRequest: {
       /** Format: date-time */
       effective_at?: null | string;
@@ -3432,6 +3475,23 @@ export interface components {
       locks: components["schemas"]["Kernel_KernelLockResponse"][];
       hidden: components["schemas"]["Kernel_KernelHiddenContentResponse"];
     };
+    Kernel_KernelStudyRetentionResponse: {
+      ref: string;
+      code: string;
+      title: string;
+      phase: string;
+      status: string;
+      is_active: boolean;
+      /** Format: date-time */
+      withdrawn_at: null | string;
+      withdrawal_reason: null | string;
+      withdrawal_attestation_ref: null | string;
+      legal_hold_active: boolean;
+      retention_policy: null | string;
+      /** Format: date-time */
+      retention_until: null | string;
+      protocol_versions: components["schemas"]["Kernel_KernelRetainedProtocolVersionResponse"][];
+    };
     Kernel_KernelStudyRulePacksResponse: {
       study_ref: string;
       profile_ref: null | string;
@@ -3529,6 +3589,21 @@ export interface components {
       context: components["schemas"]["Kernel_KernelConformanceContextResponse"];
       findings: components["schemas"]["Kernel_KernelConformanceFindingResponse"][];
       diagnostic_summary?: null | string;
+    };
+    Kernel_KernelStudyWithdrawalResponse: {
+      ref: string;
+      code: string;
+      title: string;
+      status: string;
+      is_active: boolean;
+      /** Format: date-time */
+      withdrawn_at: string;
+      withdrawal_reason: string;
+      withdrawal_attestation_ref: string;
+      legal_hold_active: boolean;
+      retention_policy: string;
+      /** Format: date-time */
+      retention_until: null | string;
     };
     Kernel_KernelSubscriptionScopingResponse: {
       study_phase: string;
@@ -3643,6 +3718,16 @@ export interface components {
       expected_content_hash?: null | string;
       /** Format: uuid */
       attestation_id?: null | string;
+    };
+    Kernel_KernelWithdrawStudyRequest: {
+      meaning?: null | string;
+      /** Format: uuid */
+      attestation_id?: null | string;
+      /** @default true */
+      legal_hold_active: boolean;
+      retention_policy?: null | string;
+      /** Format: date-time */
+      retention_until?: null | string;
     };
     Kernel_KernelWorkItemResponse: {
       subject: null | string;
@@ -6269,7 +6354,9 @@ export interface operations {
   };
   KernelListStudies: {
     parameters: {
-      query?: never;
+      query?: {
+        include_withdrawn?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -6375,6 +6462,127 @@ export interface operations {
       };
       /** @description Service Unavailable. Kernel errors: `K.Protocol.ConformanceIndeterminate`. */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelWithdrawStudy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyRef: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelWithdrawStudyRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelStudyWithdrawalResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`, `K.Trust.AuthenticationStale`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`, `K.Trust.PersonRequired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Study.StudyUnknown`, `K.Trust.TargetUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`, `K.Study.AlreadyWithdrawn`, `K.Trust.TargetContentChanged`, `K.Trust.TargetNotSignable`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Study.AttestationRejected`, `K.Study.RetentionPolicyInvalid`, `K.Trust.MethodRequired`, `K.Trust.TargetKindUnsupported`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelGetStudyRetention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        studyRef: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelStudyRetentionResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };

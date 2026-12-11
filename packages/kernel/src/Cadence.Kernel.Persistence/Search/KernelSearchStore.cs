@@ -38,7 +38,8 @@ internal sealed record KernelSearchSource(
     string Title,
     string Detail,
     string? ExtraSearch = null,
-    bool IsInitialTable = false)
+    bool IsInitialTable = false,
+    string? Filter = null)
 {
     /// <summary>The indexed full-text expression: code, title, and optional extra searchable text, <c>simple</c> configuration (no stemming, any language).</summary>
     public string Document => ExtraSearch is null
@@ -60,7 +61,7 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
     [
         new("organizations", NodeKinds.Organization, "organizations", "kernel.organizations t", "t.id", "t.version_index", "t.code", "t.name", "NULL", IsInitialTable: true),
         new("sites", NodeKinds.Site, "sites", "kernel.sites t", "t.id", "t.version_index", "t.site_code", "t.name", "t.country", IsInitialTable: true),
-        new("studies", NodeKinds.Study, "studies", "kernel.studies t", "t.id", "t.version_index", "t.study_code", "t.title", "NULL", IsInitialTable: true),
+        new("studies", NodeKinds.Study, "studies", "kernel.studies t", "t.id", "t.version_index", "t.study_code", "t.title", "NULL", IsInitialTable: true, Filter: "t.is_active = true"),
         new("concepts", NodeKinds.Concept, "concepts", "kernel.concepts t", "t.id", "t.version", "t.external_code", "t.preferred_label", "NULL", IsInitialTable: true),
         new("code_systems", NodeKinds.CodeSystem, "code_systems", "kernel.code_systems t", "t.id", "t.version_index", "NULL", "t.name", "t.publisher", IsInitialTable: true),
         new(
@@ -88,7 +89,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.site_code",
             "t.name",
             "st.study_code || ' · ' || t.country || ' (' || ss.status || ')'",
-            IsInitialTable: true),
+            IsInitialTable: true,
+            Filter: "st.is_active = true"),
         new(
             "enrollments",
             NodeKinds.Enrollment,
@@ -101,7 +103,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.subject_code",
             "'Participant ' || t.subject_code",
             "st.study_code || ' · ' || s.site_code || ' · ' || t.status",
-            ExtraSearch: "translate(t.subject_code, '_-', '  ') || ' ' || t.status"),
+            ExtraSearch: "translate(t.subject_code, '_-', '  ') || ' ' || t.status",
+            Filter: "st.is_active = true"),
         new(
             "protocol_versions",
             NodeKinds.ProtocolVersion,
@@ -112,7 +115,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "'v' || (t.number)::text",
             "'Protocol v' || (t.number)::text || ' (' || t.status || ')'",
             "st.study_code || ' · ' || t.status",
-            ExtraSearch: "left(t.content, 16384)"), // deid-ignore: protocol JSON prefix length cap, not a postal code
+            ExtraSearch: "left(t.content, 16384)", // deid-ignore: protocol JSON prefix length cap, not a postal code
+            Filter: "st.is_active = true AND t.status <> 'Withdrawn'"),
         new(
             "collection_instances",
             NodeKinds.CollectionInstance,
@@ -126,7 +130,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.collection_spec_id",
             "CASE WHEN t.planned_activity_id IS NOT NULL AND t.planned_activity_id <> '' THEN t.collection_spec_id || ' (' || t.planned_activity_id || ')' ELSE t.collection_spec_id END",
             "st.study_code || ' · ' || s.site_code || ' · ' || e.subject_code",
-            ExtraSearch: "translate(t.collection_spec_id, '_-', '  ') || ' ' || coalesce(translate(t.planned_activity_id, '_-', '  '), '')"),
+            ExtraSearch: "translate(t.collection_spec_id, '_-', '  ') || ' ' || coalesce(translate(t.planned_activity_id, '_-', '  '), '')",
+            Filter: "st.is_active = true"),
         new(
             "observations",
             NodeKinds.Observation,
@@ -142,7 +147,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.value ->> 'code'",
             "coalesce(t.value ->> 'value', t.value ->> 'code', t.value ->> 'detail', t.value ->> 'reason', 'Observation')",
             "st.study_code || ' · ' || s.site_code || ' · ' || e.subject_code",
-            ExtraSearch: "translate(coalesce(t.value ->> 'value', t.value ->> 'code', ''), '_-', '  ') || ' ' || coalesce(t.value ->> 'unit', '') || ' ' || coalesce(t.value ->> 'reason', '') || ' ' || coalesce(t.value ->> 'detail', '')"),
+            ExtraSearch: "translate(coalesce(t.value ->> 'value', t.value ->> 'code', ''), '_-', '  ') || ' ' || coalesce(t.value ->> 'unit', '') || ' ' || coalesce(t.value ->> 'reason', '') || ' ' || coalesce(t.value ->> 'detail', '')",
+            Filter: "st.is_active = true"),
         new(
             "observation_concepts",
             NodeKinds.Observation,
@@ -157,7 +163,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.external_code",
             "t.preferred_label",
             "st.study_code || ' · ' || s.site_code || ' · ' || e.subject_code",
-            IsInitialTable: true),
+            IsInitialTable: true,
+            Filter: "st.is_active = true"),
         new(
             "observation_items",
             NodeKinds.Observation,
@@ -172,7 +179,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.item_id",
             "t.item_id",
             "st.study_code || ' · ' || s.site_code || ' · ' || e.subject_code",
-            ExtraSearch: "translate(t.item_id, '_-', '  ')"),
+            ExtraSearch: "translate(t.item_id, '_-', '  ')",
+            Filter: "st.is_active = true"),
         new(
             "validation_detections",
             NodeKinds.ValidationFinding,
@@ -184,7 +192,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.rule_id",
             "t.message",
             "st.study_code || ' · ' || t.dataset || ' · ' || t.severity",
-            ExtraSearch: "translate(t.rule_id, '_-', '  ') || ' ' || coalesce(t.dataset, '') || ' ' || coalesce(translate(t.variable, '_-', '  '), '') || ' ' || coalesce(translate(t.pack_key, '_-', '  '), '') || ' ' || coalesce(t.severity, '')"),
+            ExtraSearch: "translate(t.rule_id, '_-', '  ') || ' ' || coalesce(t.dataset, '') || ' ' || coalesce(translate(t.variable, '_-', '  '), '') || ' ' || coalesce(translate(t.pack_key, '_-', '  '), '') || ' ' || coalesce(t.severity, '')",
+            Filter: "st.is_active = true"),
         new(
             "validation_findings",
             NodeKinds.ValidationFinding,
@@ -195,7 +204,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.decision",
             "coalesce(t.decision_text, t.classification, 'Validation finding')",
             "st.study_code || ' · ' || coalesce(t.decision, 'Decided')",
-            ExtraSearch: "coalesce(t.classification, '')"),
+            ExtraSearch: "coalesce(t.classification, '')",
+            Filter: "st.is_active = true"),
         new(
             "qualifications",
             NodeKinds.Qualification,
@@ -217,7 +227,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "t.kind",
             "t.title",
             "CASE WHEN st.study_code IS NOT NULL THEN st.study_code || ' · ' || t.kind ELSE t.kind END",
-            ExtraSearch: "translate(t.title, '_-', '  ') || ' ' || translate(t.kind, '_-', '  ')"),
+            ExtraSearch: "translate(t.title, '_-', '  ') || ' ' || translate(t.kind, '_-', '  ')",
+            Filter: "(t.study_id IS NULL OR st.is_active = true)"),
         new(
             "proposals",
             NodeKinds.Proposal,
@@ -228,7 +239,8 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
             "NULL",
             "t.intent",
             "st.study_code || ' · ' || t.status",
-            ExtraSearch: "t.status"),
+            ExtraSearch: "t.status",
+            Filter: "st.is_active = true"),
     ];
 
     private readonly Dictionary<string, KernelSearchSource> _sources = BuiltInSources.ToDictionary(s => s.Name, StringComparer.Ordinal);
@@ -259,13 +271,14 @@ internal sealed class KernelSearchStore(KernelTenantDbContextFactory contexts) :
                 sql.Append(" UNION ALL ");
             }
 
+            var extraFilter = string.IsNullOrWhiteSpace(s.Filter) ? string.Empty : $"\n                  AND ({s.Filter})";
             sql.Append($"""
                 SELECT '{s.Kind}' AS "Kind", {s.Id} AS "Id", ({s.Version})::bigint AS "Version", ({s.Title})::text AS "Title",
                   ({s.Code})::text AS "Code", ({s.Detail})::text AS "Detail",
                   coalesce(lower(({s.Code})::text) = lower(@text), false) AS "ExactCode",
                   ts_rank({s.Document}, to_tsquery('simple'::regconfig, @query))::double precision AS "Rank"
                 FROM {s.From}
-                WHERE t.tenant_id = @tenant
+                WHERE t.tenant_id = @tenant{extraFilter}
                   AND ({s.Document} @@ to_tsquery('simple'::regconfig, @query) OR lower(({s.Code})::text) = lower(@text))
                 """);
         }

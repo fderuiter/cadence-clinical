@@ -449,6 +449,7 @@ public sealed class KernelCommandPipeline(
 
         if (command is RegisterStudy
             or RegisterStudyWithInitialProtocol
+            or WithdrawStudy
             or RegisterSite
             or LinkSiteToStudy
             or DeclareEffectivity

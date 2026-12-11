@@ -16,13 +16,19 @@ namespace Cadence.Kernel.Persistence.Execution;
 /// </summary>
 internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts) : IStudyDirectory
 {
-    public async Task<IReadOnlyList<StudyDirectoryEntry>> ListStudiesAsync(TenantId tenant, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<StudyDirectoryEntry>> ListStudiesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+        ListStudiesAsync(tenant, includeWithdrawn: false, cancellationToken);
+
+    public async Task<IReadOnlyList<StudyDirectoryEntry>> ListStudiesAsync(
+        TenantId tenant,
+        bool includeWithdrawn,
+        CancellationToken cancellationToken = default)
     {
         await using var db = contexts.Create(tenant);
         var rows = await (
                 from s in db.Studies.AsNoTracking()
                 join o in db.Organizations.AsNoTracking() on new { s.TenantId, Id = s.SponsorId } equals new { o.TenantId, o.Id }
-                where s.TenantId == tenant
+                where s.TenantId == tenant && (includeWithdrawn || s.IsActive)
                 orderby s.StudyCode
                 select new StudyDirectoryEntry(
                     s.Id,
@@ -34,7 +40,15 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     o.VersionIndex,
                     o.Code,
                     o.Name,
-                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.StudyId == s.Id)))
+                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.StudyId == s.Id),
+                    s.IsActive,
+                    s.Status,
+                    s.WithdrawnAt,
+                    s.WithdrawalReason,
+                    s.WithdrawalAttestationId,
+                    s.LegalHoldActive,
+                    s.RetentionPolicy,
+                    s.RetentionUntil))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         return rows;
@@ -57,7 +71,15 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     o.VersionIndex,
                     o.Code,
                     o.Name,
-                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.StudyId == s.Id)))
+                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.StudyId == s.Id),
+                    s.IsActive,
+                    s.Status,
+                    s.WithdrawnAt,
+                    s.WithdrawalReason,
+                    s.WithdrawalAttestationId,
+                    s.LegalHoldActive,
+                    s.RetentionPolicy,
+                    s.RetentionUntil))
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
     }
@@ -85,7 +107,15 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     o.VersionIndex,
                     o.Code,
                     o.Name,
-                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.StudyId == s.Id)))
+                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.StudyId == s.Id),
+                    s.IsActive,
+                    s.Status,
+                    s.WithdrawnAt,
+                    s.WithdrawalReason,
+                    s.WithdrawalAttestationId,
+                    s.LegalHoldActive,
+                    s.RetentionPolicy,
+                    s.RetentionUntil))
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
     }

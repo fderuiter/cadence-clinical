@@ -1594,16 +1594,24 @@ Entity: `Study`
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `is_active` | `boolean` | no |  |  |
+| `legal_hold_active` | `boolean` | no | `False` |  |
 | `phase` | `character varying(32)` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
+| `retention_policy` | `character varying(128)` | yes |  |  |
+| `retention_until` | `timestamp with time zone` | yes |  |  |
 | `sponsor_id` | `uuid` | no |  |  |
+| `status` | `character varying(32)` | no | `Active` |  |
 | `study_code` | `character varying(64)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 | `title` | `character varying(1000)` | no |  |  |
 | `version_index` | `bigint` | no |  |  |
+| `withdrawal_attestation_id` | `uuid` | yes |  |  |
+| `withdrawal_reason` | `character varying(1000)` | yes |  |  |
+| `withdrawn_at` | `timestamp with time zone` | yes |  |  |
 
 Foreign keys:
 
+- `FK_studies_attestations_tenant_id_withdrawal_attestation_id`: (`tenant_id`, `withdrawal_attestation_id`) references `kernel.attestations` (`tenant_id`, `id`), on delete restrict
 - `FK_studies_organizations_tenant_id_sponsor_id`: (`tenant_id`, `sponsor_id`) references `kernel.organizations` (`tenant_id`, `id`), on delete restrict
 - `FK_studies_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
 
@@ -1612,6 +1620,7 @@ Indexes:
 - `AK_studies_tenant_id_id`: unique constraint (`tenant_id`, `id`)
 - `IX_studies_tenant_id_sponsor_id`: (`tenant_id`, `sponsor_id`)
 - `IX_studies_tenant_id_study_code`: unique (`tenant_id`, `study_code`)
+- `IX_studies_tenant_id_withdrawal_attestation_id`: (`tenant_id`, `withdrawal_attestation_id`)
 
 ## kernel.study_sites
 

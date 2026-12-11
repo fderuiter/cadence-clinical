@@ -32,6 +32,7 @@ public sealed partial class TrialOnboardingService
         "qualification_requirement.define",
         "qualification_requirement.retire",
         "study.register",
+        "protocol.withdraw",
         "site.register",
         "study_site.link",
         "study_site.activate",

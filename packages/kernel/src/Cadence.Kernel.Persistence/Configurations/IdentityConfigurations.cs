@@ -1,3 +1,4 @@
+using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 
 using Microsoft.EntityFrameworkCore;
@@ -89,11 +90,23 @@ internal sealed class StudyConfiguration : IEntityTypeConfiguration<Study>
         builder.Property(x => x.StudyCode).HasMaxLength(64).IsRequired();
         builder.Property(x => x.Title).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.Phase).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired().HasDefaultValue(StudyStatus.Active);
+        builder.Property(x => x.WithdrawnAt).HasColumnType("timestamp with time zone");
+        builder.Property(x => x.WithdrawalReason).HasMaxLength(1000);
+        builder.Property(x => x.LegalHoldActive).HasDefaultValue(false);
+        builder.Property(x => x.RetentionPolicy).HasMaxLength(128);
+        builder.Property(x => x.RetentionUntil).HasColumnType("timestamp with time zone");
+        builder.Ignore(x => x.ContentHash);
+        builder.Ignore(x => x.SignableTarget);
         builder.HasIndex(x => new { x.TenantId, x.StudyCode }).IsUnique();
+        builder.HasIndex(x => new { x.TenantId, x.WithdrawalAttestationId });
         builder.HasAlternateKey(x => new { x.TenantId, x.Id });
         builder.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Organization>().WithMany()
             .HasForeignKey(x => new { x.TenantId, x.SponsorId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Attestation>().WithMany()
+            .HasForeignKey(x => new { x.TenantId, x.WithdrawalAttestationId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
         AuditColumns.Configure(builder);
     }
