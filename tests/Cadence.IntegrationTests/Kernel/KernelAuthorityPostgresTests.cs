@@ -430,22 +430,20 @@ public sealed class KernelAuthorityPostgresTests : IClassFixture<KernelPostgresF
         Tick();
         var at = _fixture.Clock.UtcNow;
 
-        await using (var db = _fixture.CreateContext(tenant))
-        {
-            var grantVersion = await db.Grants.AsNoTracking().Where(g => g.Id == grant.GrantId).Select(g => g.VersionIndex).SingleAsync(ct);
-            var qualificationVersion = await db.Qualifications.AsNoTracking().Where(q => q.Id == qualification.QualificationId).Select(q => q.VersionIndex).SingleAsync(ct);
-            var requirementVersion = await db.QualificationRequirements.AsNoTracking().Where(r => r.Id == requirement.RequirementId).Select(r => r.VersionIndex).SingleAsync(ct);
+        await using var db = _fixture.CreateContext(tenant);
+        var grantVersion = await db.Grants.AsNoTracking().Where(g => g.Id == grant.GrantId).Select(g => g.VersionIndex).SingleAsync(ct);
+        var qualificationVersion = await db.Qualifications.AsNoTracking().Where(q => q.Id == qualification.QualificationId).Select(q => q.VersionIndex).SingleAsync(ct);
+        var requirementVersion = await db.QualificationRequirements.AsNoTracking().Where(r => r.Id == requirement.RequirementId).Select(r => r.VersionIndex).SingleAsync(ct);
 
-            AssertOneWins(await Task.WhenAll(
-                _fixture.Sender.SendAsync(new RevokeGrant(tenant, grant.GrantId, at, Key(), "Left the study", grantVersion), cancellationToken: ct),
-                _fixture.Sender.SendAsync(new RevokeGrant(tenant, grant.GrantId, at, Key(), "Left the study", grantVersion), cancellationToken: ct)));
-            AssertOneWins(await Task.WhenAll(
-                _fixture.Sender.SendAsync(new RevokeQualification(tenant, qualification.QualificationId, at, Key(), "Filed in error", qualificationVersion), cancellationToken: ct),
-                _fixture.Sender.SendAsync(new RevokeQualification(tenant, qualification.QualificationId, at, Key(), "Filed in error", qualificationVersion), cancellationToken: ct)));
-            AssertOneWins(await Task.WhenAll(
-                _fixture.Sender.SendAsync(new RetireQualificationRequirement(tenant, requirement.RequirementId, at, Key(), "No longer required", requirementVersion), cancellationToken: ct),
-                _fixture.Sender.SendAsync(new RetireQualificationRequirement(tenant, requirement.RequirementId, at, Key(), "No longer required", requirementVersion), cancellationToken: ct)));
-        }
+        AssertOneWins(await Task.WhenAll(
+            _fixture.Sender.SendAsync(new RevokeGrant(tenant, grant.GrantId, at, Key(), "Left the study", grantVersion), cancellationToken: ct),
+            _fixture.Sender.SendAsync(new RevokeGrant(tenant, grant.GrantId, at, Key(), "Left the study", grantVersion), cancellationToken: ct)));
+        AssertOneWins(await Task.WhenAll(
+            _fixture.Sender.SendAsync(new RevokeQualification(tenant, qualification.QualificationId, at, Key(), "Filed in error", qualificationVersion), cancellationToken: ct),
+            _fixture.Sender.SendAsync(new RevokeQualification(tenant, qualification.QualificationId, at, Key(), "Filed in error", qualificationVersion), cancellationToken: ct)));
+        AssertOneWins(await Task.WhenAll(
+            _fixture.Sender.SendAsync(new RetireQualificationRequirement(tenant, requirement.RequirementId, at, Key(), "No longer required", requirementVersion), cancellationToken: ct),
+            _fixture.Sender.SendAsync(new RetireQualificationRequirement(tenant, requirement.RequirementId, at, Key(), "No longer required", requirementVersion), cancellationToken: ct)));
 
         static void AssertOneWins<TResult>(CommandResult<TResult>[] results)
         {
