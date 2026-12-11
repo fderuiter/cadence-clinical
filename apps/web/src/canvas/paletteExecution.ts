@@ -418,7 +418,11 @@ export async function executePaletteTarget(
     return;
   }
 
-  if (target.nodeRef) {
+  if (
+    target.nodeRef &&
+    (!target.participant ||
+      parseNodeRef(unpinNodeRefString(target.nodeRef))?.kind !== "participant")
+  ) {
     const steps = await tryFetchZoomPath(target.nodeRef);
     const stepOf = (level: string) =>
       steps?.find((step) => step.level === level && !step.mask);

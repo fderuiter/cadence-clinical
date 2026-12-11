@@ -64,6 +64,13 @@ public class SigTokenVerifier(ISigTokenUseStore useStore, IClock? clock = null)
         return ValidateBound(sigToken, expectedUserId, binding, secret);
     }
 
+    /// <summary>Returns <see langword="true"/> when <paramref name="verifiedToken"/> was already consumed.</summary>
+    public Task<bool> IsConsumedAsync(JwtSecurityToken verifiedToken, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(verifiedToken);
+        return _useStore.IsConsumedAsync(verifiedToken.Id, cancellationToken);
+    }
+
     /// <summary>Computes the replay retention horizon (<c>exp + ClockSkew</c>) for a verified token.</summary>
     public static DateTimeOffset ComputeRetainUntil(JwtSecurityToken token)
     {

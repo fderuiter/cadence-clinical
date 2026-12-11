@@ -134,7 +134,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { ClinicalDataTable, ClinicalIcon } from "ui";
 import {
   downloadInspectionBinderFile,
@@ -190,16 +190,6 @@ const verificationErrorMessage = computed(() => {
   if (!err) return null;
   return err instanceof Error ? err.message : String(err);
 });
-
-watch(
-  binders,
-  (list) => {
-    if (!selectedBinder.value && list.length > 0) {
-      selectedBinder.value = list[0];
-    }
-  },
-  { immediate: true }
-);
 
 function formatSealedAt(iso: string): string {
   const parsed = new Date(iso);

@@ -20,78 +20,8 @@ namespace Cadence.Cli.Services.Recovery;
 /// </summary>
 public sealed class CliRecoveryScopeAuthorizer : IRecoveryScopeAuthorizer
 {
-    public KernelError? Authorize(RecoveryCallerContext caller, RecoveryScope scope, string requiredCapability)
-    {
-        if (caller is null
-            || scope is null
-            || string.IsNullOrWhiteSpace(requiredCapability)
-            || caller.Actor is null
-            || string.IsNullOrWhiteSpace(caller.Actor.Id)
-            || caller.GrantedCapabilities is null
-            || !caller.GrantedCapabilities.Contains(requiredCapability))
-        {
-            return RecoveryErrors.UnauthorizedScope;
-        }
-
-        if (scope.TenantIds is null
-            || scope.TenantIds.Count == 0
-            || caller.AuthorizedTenants is null
-            || caller.AuthorizedTenants.Count == 0)
-        {
-            return RecoveryErrors.UnauthorizedScope;
-        }
-
-        foreach (var tenantId in scope.TenantIds)
-        {
-            if (tenantId.IsEmpty || !caller.AuthorizedTenants.Contains(tenantId))
-            {
-                return RecoveryErrors.UnauthorizedScope;
-            }
-        }
-
-        if (scope.StudyId is { } studyId)
-        {
-            if (studyId.IsEmpty || (caller.AuthorizedStudies is not null && !caller.AuthorizedStudies.Contains(studyId)))
-            {
-                return RecoveryErrors.UnauthorizedScope;
-            }
-        }
-        else if (caller.AuthorizedStudies is { Count: > 0 })
-        {
-            return RecoveryErrors.UnauthorizedScope;
-        }
-
-        if (scope.SiteId is { } siteId)
-        {
-            if (siteId.IsEmpty || (caller.AuthorizedSites is not null && !caller.AuthorizedSites.Contains(siteId)))
-            {
-                return RecoveryErrors.UnauthorizedScope;
-            }
-        }
-        else if (caller.AuthorizedSites is { Count: > 0 })
-        {
-            return RecoveryErrors.UnauthorizedScope;
-        }
-
-        if (scope.ParticipantId is { } participantId)
-        {
-            if (participantId.IsEmpty || (caller.AuthorizedParticipants is not null && !caller.AuthorizedParticipants.Contains(participantId)))
-            {
-                return RecoveryErrors.UnauthorizedScope;
-            }
-        }
-        else if (caller.AuthorizedParticipants is { Count: > 0 })
-        {
-            return RecoveryErrors.UnauthorizedScope;
-        }
-
-        if (scope.IncludeBlindedRecords && !caller.CanAccessBlindedScope)
-        {
-            return RecoveryErrors.UnauthorizedScope;
-        }
-
-        return null;
-    }
+    public KernelError? Authorize(RecoveryCallerContext caller, RecoveryScope scope, string requiredCapability) =>
+        RecoveryCanonicalSigner.AuthorizeScope(caller, scope, requiredCapability);
 }
 
 /// <summary>
@@ -100,11 +30,8 @@ public sealed class CliRecoveryScopeAuthorizer : IRecoveryScopeAuthorizer
 /// </summary>
 public sealed class CliRecoverySigner
 {
-    public const int MinimumSecretBytes = 32;
+    public const int MinimumSecretBytes = RecoveryCanonicalSigner.MinimumSecretBytes;
     public const string SigningKeyEnvironmentVariable = "CADENCE_RECOVERY_SIGNING_KEY";
-
-    private const string ManifestEnvelopeVersion = "cadence.kernel.recovery.manifest/v1";
-    private const string CertificateEnvelopeVersion = "cadence.kernel.recovery.certificate/v1";
 
     private readonly byte[] _key;
 
@@ -161,164 +88,17 @@ public sealed class CliRecoverySigner
         return utf8;
     }
 
-    public string ComputeManifestSeal(BackupManifest manifest)
-    {
-        ArgumentNullException.ThrowIfNull(manifest);
-        return Convert.ToHexStringLower(HMACSHA256.HashData(_key, SerializeCanonicalManifest(manifest)));
-    }
+    public string ComputeManifestSeal(BackupManifest manifest) =>
+        RecoveryCanonicalSigner.ComputeManifestSeal(_key, manifest);
 
-    public bool VerifyManifestSeal(BackupManifest manifest)
-    {
-        ArgumentNullException.ThrowIfNull(manifest);
-        if (string.IsNullOrWhiteSpace(manifest.ManifestIntegritySeal))
-        {
-            return false;
-        }
+    public bool VerifyManifestSeal(BackupManifest manifest) =>
+        RecoveryCanonicalSigner.VerifyManifestSeal(_key, manifest);
 
-        return FixedTimeEqualsHex(ComputeManifestSeal(manifest), manifest.ManifestIntegritySeal);
-    }
+    public string ComputeCertificateSignature(ReconciliationCertificate certificate) =>
+        RecoveryCanonicalSigner.ComputeCertificateSignature(_key, certificate);
 
-    public string ComputeCertificateSignature(ReconciliationCertificate certificate)
-    {
-        ArgumentNullException.ThrowIfNull(certificate);
-        return Convert.ToHexStringLower(HMACSHA256.HashData(_key, SerializeCanonicalCertificate(certificate)));
-    }
-
-    public bool VerifyCertificateSignature(ReconciliationCertificate certificate)
-    {
-        ArgumentNullException.ThrowIfNull(certificate);
-        if (string.IsNullOrWhiteSpace(certificate.CertificateSignature))
-        {
-            return false;
-        }
-
-        return FixedTimeEqualsHex(ComputeCertificateSignature(certificate), certificate.CertificateSignature);
-    }
-
-    private static bool FixedTimeEqualsHex(string expected, string actual)
-    {
-        var left = Encoding.UTF8.GetBytes(expected);
-        var right = Encoding.UTF8.GetBytes(actual);
-        return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
-    }
-
-    private static byte[] SerializeCanonicalManifest(BackupManifest manifest)
-    {
-        var buffer = new ArrayBufferWriter<byte>(1024);
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            writer.WriteStringValue(ManifestEnvelopeVersion);
-            writer.WriteStringValue(manifest.BackupId.ToString("D"));
-            writer.WriteStringValue(FormatUtc(manifest.CapturedAtUtc));
-            writer.WriteStringValue(manifest.PostgresVersion);
-            writer.WriteStringValue(manifest.ConsistencyWatermarkLsn);
-            writer.WriteStringValue(manifest.ExportedSnapshotId);
-            writer.WriteNumberValue(manifest.ActiveRecoveryEpoch);
-            writer.WriteStringValue(manifest.CompletenessStatus.ToString());
-            writer.WriteBooleanValue(manifest.IsEligibleForActivation);
-
-            writer.WriteStartArray();
-            foreach (var tenant in manifest.DeclaredScope.TenantIds.OrderBy(t => t.Value))
-            {
-                writer.WriteStringValue(tenant.Value.ToString("D"));
-            }
-
-            writer.WriteEndArray();
-            WriteNullableGuid(writer, manifest.DeclaredScope.StudyId?.Value);
-            WriteNullableGuid(writer, manifest.DeclaredScope.SiteId?.Value);
-            WriteNullableGuid(writer, manifest.DeclaredScope.ParticipantId?.Value);
-            writer.WriteBooleanValue(manifest.DeclaredScope.IncludeBlindedRecords);
-
-            writer.WriteStartArray();
-            foreach (var wm in manifest.TenantWatermarks.OrderBy(w => w.TenantId.Value))
-            {
-                writer.WriteStartArray();
-                writer.WriteStringValue(wm.TenantId.Value.ToString("D"));
-                writer.WriteNumberValue(wm.AuditHeadSequence);
-                writer.WriteStringValue(wm.AuditHeadHash);
-                writer.WriteNumberValue(wm.LatestSealSequence);
-                WriteNullableString(writer, wm.LatestSealHash);
-                writer.WriteNumberValue(wm.AuditEntryCount);
-                writer.WriteNumberValue(wm.IdempotencyRecordCount);
-                writer.WriteEndArray();
-            }
-
-            writer.WriteEndArray();
-
-            writer.WriteStartArray();
-            foreach (var artifact in manifest.Artifacts.OrderBy(a => a.RelativePath, StringComparer.Ordinal))
-            {
-                writer.WriteStartArray();
-                writer.WriteStringValue(artifact.RelativePath);
-                writer.WriteStringValue(artifact.Sha256Hex);
-                writer.WriteNumberValue(artifact.ByteLength);
-                writer.WriteStringValue(artifact.Category);
-                writer.WriteEndArray();
-            }
-
-            writer.WriteEndArray();
-
-            writer.WriteStartArray();
-            foreach (var finding in manifest.CompletenessFindings.OrderBy(f => f, StringComparer.Ordinal))
-            {
-                writer.WriteStringValue(finding);
-            }
-
-            writer.WriteEndArray();
-            writer.WriteEndArray();
-        }
-
-        return buffer.WrittenSpan.ToArray();
-    }
-
-    private static byte[] SerializeCanonicalCertificate(ReconciliationCertificate certificate)
-    {
-        var buffer = new ArrayBufferWriter<byte>(512);
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            writer.WriteStringValue(CertificateEnvelopeVersion);
-            writer.WriteStringValue(certificate.CertificateId.ToString("D"));
-            writer.WriteStringValue(certificate.BackupId.ToString("D"));
-            writer.WriteStringValue(certificate.CandidateDigest);
-            writer.WriteStringValue(FormatUtc(certificate.IssuedAtUtc));
-            writer.WriteStringValue(certificate.IssuedBy);
-            writer.WriteNumberValue(certificate.VerifiedReceipts);
-            writer.WriteNumberValue(certificate.VerifiedVersions);
-            writer.WriteNumberValue(certificate.VerifiedAuditEntries);
-            writer.WriteEndArray();
-        }
-
-        return buffer.WrittenSpan.ToArray();
-    }
-
-    private static string FormatUtc(DateTimeOffset value) =>
-        value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", CultureInfo.InvariantCulture);
-
-    private static void WriteNullableGuid(Utf8JsonWriter writer, Guid? value)
-    {
-        if (value is { } id)
-        {
-            writer.WriteStringValue(id.ToString("D"));
-        }
-        else
-        {
-            writer.WriteNullValue();
-        }
-    }
-
-    private static void WriteNullableString(Utf8JsonWriter writer, string? value)
-    {
-        if (value is null)
-        {
-            writer.WriteNullValue();
-        }
-        else
-        {
-            writer.WriteStringValue(value);
-        }
-    }
+    public bool VerifyCertificateSignature(ReconciliationCertificate certificate) =>
+        RecoveryCanonicalSigner.VerifyCertificateSignature(_key, certificate);
 }
 
 /// <summary>

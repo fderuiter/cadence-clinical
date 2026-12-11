@@ -121,7 +121,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseTestGatewaySecret().UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey();
+        builder.UseTestGatewaySecret().UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey().UseTestBiometricLivenessKey().UseTestBeaconComprehensionKey();
         builder.UseTestPostgresConnectionString();
 
         builder.ConfigureServices(services =>

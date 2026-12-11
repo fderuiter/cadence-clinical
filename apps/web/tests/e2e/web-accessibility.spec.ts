@@ -688,10 +688,18 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
 
     // Verify 200% zoom / short reflow viewport (1024x416 at zoom: 2) caps height within 90dvh and scrolls to action buttons
     await page.setViewportSize({ width: 1024, height: 416 });
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       document.documentElement.style.zoom = "2";
       window.dispatchEvent(new Event("resize"));
+      await new Promise((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(r))
+      );
     });
+    await expect
+      .poll(async () =>
+        tourPopover.evaluate((el) => el.getBoundingClientRect().right)
+      )
+      .toBeLessThanOrEqual(1024 - 11.5);
     const zoomOverflowState = await tourPopover.evaluate((el) => {
       const style = window.getComputedStyle(el);
       el.scrollTop = el.scrollHeight;
@@ -3571,16 +3579,16 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
     await expect(page.locator("#study-canvas")).toBeVisible();
     await expect(page.locator("#participants-section")).toBeVisible();
 
-    await page.evaluate(async () => {
+    const seedResult = await page.evaluate(async () => {
       const formId = "00000000-0000-0000-0000-000000002001";
       const obsRef = "observation:00000000-0000-0000-0000-000000000001";
-      await fetch(
+      const signResp = await fetch(
         `/cadence-clinical/api/v1/execution/forms/${formId}/signatures`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-Cadence-Reason-For-Change":
+            "X-Change-Reason":
               "Investigator baseline sign-off prior to source amendment",
           },
           body: JSON.stringify({ meaning: "approved" }),
@@ -3590,13 +3598,13 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
         `/cadence-clinical/api/v1/kernel/observations/${encodeURIComponent(obsRef)}`
       );
       const obsJson = await obsResp.json();
-      await fetch(
+      const corrResp = await fetch(
         `/cadence-clinical/api/v1/kernel/observations/${encodeURIComponent(obsRef)}/corrections`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-Cadence-Reason-For-Change":
+            "X-Change-Reason":
               "Source chart verification correction superseding prior signature",
           },
           body: JSON.stringify({
@@ -3610,7 +3618,18 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
           }),
         }
       );
+      return {
+        signStatus: signResp.status,
+        signBody: await signResp.text(),
+        obsStatus: obsResp.status,
+        corrStatus: corrResp.status,
+        corrBody: await corrResp.text(),
+      };
+    });
+    expect(seedResult.signStatus, seedResult.signBody).toBe(201);
+    expect(seedResult.corrStatus, seedResult.corrBody).toBe(200);
 
+    await page.evaluate(() => {
       const win = window as unknown as {
         __origFetchForLayoutSpec?: typeof window.fetch;
         __mockExpiredEntitlements?: boolean;
@@ -5211,7 +5230,7 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
       .filter({ hasText: "SUBJ-102-001" })
       .first();
     await expect(subjOption).toBeVisible();
-    await subjOption.click();
+    await subjOption.click({ modifiers: ["Shift"] });
 
     await expect
       .poll(() => page.url())

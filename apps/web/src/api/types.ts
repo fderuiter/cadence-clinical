@@ -146,14 +146,6 @@ export interface paths {
     /** Get Audit Trail */
     get: operations["get_audit_trail_api_v1_etmf_audit_logs_get"];
   };
-  "/api/v1/etmf/completeness": {
-    /** Check Completeness */
-    get: operations["check_completeness_api_v1_etmf_completeness_get"];
-  };
-  "/api/v1/etmf/documents/{document_id}/sign-off": {
-    /** Sign Document Endpoint */
-    post: operations["sign_document_endpoint_api_v1_etmf_documents__document_id__sign_off_post"];
-  };
   "/api/v1/core/audit/integrity": {
     /**
      * Get Execution Audit Integrity
@@ -1544,19 +1536,6 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
-    /** ArtifactDetail */
-    ETMF_ArtifactDetail: {
-      /** Artifact Type */
-      artifact_type: string;
-      /** Scope */
-      scope: string;
-      /** Status */
-      status: string;
-      /** Document Id */
-      document_id?: string | null;
-      /** Version Index */
-      version_index?: number | null;
-    };
     /** AuditLogResponse */
     ETMF_AuditLogResponse: {
       /** Id */
@@ -1586,104 +1565,6 @@ export interface components {
       /** Sha256 Hash */
       sha256_hash?: string | null;
     };
-    /** CompletenessResponse */
-    ETMF_CompletenessResponse: {
-      /** Study Id */
-      study_id: string;
-      /** Site Id */
-      site_id?: string | null;
-      /** Milestone */
-      milestone: string;
-      /** Is Complete */
-      is_complete: boolean;
-      /** Scope */
-      scope: string;
-      /** Present Artifacts */
-      present_artifacts: string[];
-      /** Missing Artifacts */
-      missing_artifacts: string[];
-      /** Per Artifact Detail */
-      per_artifact_detail: components["schemas"]["ETMF_ArtifactDetail"][];
-    };
-    /** DocumentResponse */
-    ETMF_DocumentResponse: {
-      /** Id */
-      id: string;
-      /** Study Id */
-      study_id: string;
-      /** Site Id */
-      site_id?: string | null;
-      /** Zone */
-      zone: number;
-      /** Section */
-      section: string;
-      /** Artifact Type */
-      artifact_type: string;
-      /** Filename */
-      filename: string;
-      /** Mime Type */
-      mime_type: string;
-      /** Created At */
-      created_at: string;
-      /** Created By */
-      created_by: string;
-      /** Version Index */
-      version_index: number;
-      /** Status */
-      status: string;
-      /** Taxonomy Version */
-      taxonomy_version: string;
-      /** Artifact Code */
-      artifact_code: string;
-      /** Metadata Json */
-      metadata_json?: {
-        [key: string]: unknown;
-      } | null;
-      /** Document Type */
-      document_type?: string | null;
-      /**
-       * Approval Status
-       * @default PENDING
-       */
-      approval_status?: string;
-      /** Signature Manifestation */
-      signature_manifestation?: {
-        [key: string]: unknown;
-      } | null;
-      /** Signer */
-      signer?: string | null;
-      /** Signing Timestamp */
-      signing_timestamp?: string | null;
-      /**
-       * Is Redacted
-       * @default false
-       */
-      is_redacted?: boolean;
-      /** Redaction Source Id */
-      redaction_source_id?: string | null;
-      /** Redaction Manifest Json */
-      redaction_manifest_json?: {
-        [key: string]: unknown;
-      } | null;
-      /** Reason For Change */
-      reason_for_change?: string | null;
-      protocol_version?:
-        components["schemas"]["ETMF_ProtocolVersionRefDTO"] | null;
-      /** Issue Date */
-      issue_date?: string | null;
-      /** Expiration Date */
-      expiration_date?: string | null;
-      /** Document Owner Id */
-      document_owner_id?: string | null;
-      /** Correlation Key */
-      correlation_key?: string | null;
-      /** Content Checksum */
-      content_checksum?: string | null;
-      /** Source System */
-      source_system?: string | null;
-      /** Sync Status */
-      sync_status?: string | null;
-    };
     /** HTTPValidationError */
     ETMF_HTTPValidationError: {
       /** Detail */
@@ -1706,62 +1587,6 @@ export interface components {
       /** Has More */
       has_more: boolean;
     };
-    /**
-     * ProtocolVersionRefDTO
-     * @description Pydantic v2 ACL model representing a reference to a specific clinical trial protocol version.
-     */
-    ETMF_ProtocolVersionRefDTO: {
-      /**
-       * Study Id
-       * @description Unique identifier of the clinical study (e.g. 'STUDY-101').
-       */
-      study_id: string;
-      /**
-       * Version Tag
-       * @description The semantic or alphanumeric version tag representing the protocol version (e.g. '1.0', 'v2.1').
-       */
-      version_tag: string;
-      /**
-       * Version Index
-       * @description Chronological, incrementing index of the protocol version (must be >= 1).
-       */
-      version_index: number;
-      /** @description Current controlled status of this protocol version. */
-      status: components["schemas"]["ETMF_ProtocolVersionStatusDTO"];
-    };
-    /**
-     * ProtocolVersionStatusDTO
-     * @description Controlled vocabulary of statuses for a clinical protocol or study version.
-     * @enum {string}
-     */
-    ETMF_ProtocolVersionStatusDTO:
-      "DRAFT" | "ACTIVE" | "LOCKED" | "PUBLISHED" | "ARCHIVED" | "FROZEN";
-    /** SignDocumentRequest */
-    ETMF_SignDocumentRequest: {
-      /** @description Controlled reason for creating this electronic signature in compliance with 21 CFR Part 11 */
-      signing_reason: components["schemas"]["ETMF_SigningReason"];
-    };
-    /**
-     * SigningReason
-     * @description Controlled reasons for creating an electronic signature in compliance with 21 CFR Part 11.
-     * @enum {string}
-     */
-    ETMF_SigningReason:
-      | "AUTHOR"
-      | "REVIEW"
-      | "APPROVAL"
-      | "SPONSOR_APPROVAL"
-      | "INVESTIGATOR_SIGNATURE"
-      | "TECHNICAL_QC"
-      | "CLINICAL_QC"
-      | "DATA_LOCK"
-      | "SYSTEM_SEAL"
-      | "PROTOCOL_APPROVAL"
-      | "REGULATORY_FORM_SIGNATURE"
-      | "TRAINING_ACKNOWLEDGEMENT"
-      | "SITE_VISIT_SIGN_OFF"
-      | "ADJUDICATION_SIGN_OFF"
-      | "ENDPOINT_ADJUDICATION";
     /** ValidationError */
     ETMF_ValidationError: {
       /** Location */
@@ -4602,60 +4427,6 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["ETMF_PaginatedAuditLogResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        content: {
-          "application/json": components["schemas"]["ETMF_HTTPValidationError"];
-        };
-      };
-    };
-  };
-  /** Check Completeness */
-  check_completeness_api_v1_etmf_completeness_get: {
-    parameters: {
-      query: {
-        /** @description The clinical study ID */
-        study_id: string;
-        /** @description The transition milestone to check */
-        milestone: string;
-        /** @description Optional clinical site ID */
-        site_id?: string | null;
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        content: {
-          "application/json": components["schemas"]["ETMF_CompletenessResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        content: {
-          "application/json": components["schemas"]["ETMF_HTTPValidationError"];
-        };
-      };
-    };
-  };
-  /** Sign Document Endpoint */
-  sign_document_endpoint_api_v1_etmf_documents__document_id__sign_off_post: {
-    parameters: {
-      path: {
-        document_id: string;
-      };
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ETMF_SignDocumentRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        content: {
-          "application/json": components["schemas"]["ETMF_DocumentResponse"];
         };
       };
       /** @description Validation Error */

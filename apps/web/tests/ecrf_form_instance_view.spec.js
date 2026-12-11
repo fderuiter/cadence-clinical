@@ -221,6 +221,11 @@ describe("eCRF screen: the participant's case report form", () => {
     ).toBeUndefined();
     expect(confirmStore.activeRequest).toBeNull();
 
+    // Browser refresh / tab close is guarded while dirty.
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+
     const acceptPromise = updateGuard(
       { query: { formId: SECOND_FORM_ID } },
       { query: { formId: FIRST_FORM_ID } }
@@ -229,10 +234,6 @@ describe("eCRF screen: the participant's case report form", () => {
     confirmStore.resolveConfirm();
     expect(await acceptPromise).toBeUndefined();
     expect(confirm).not.toHaveBeenCalled();
-
-    const event = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
   });
 
   it("resolves participant enrollment via kernelStudy, populates #ecrf-enrollment-id, clears stale openError, and handles missing enrollments", async () => {

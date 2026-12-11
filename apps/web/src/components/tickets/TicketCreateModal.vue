@@ -402,6 +402,8 @@ const handleSubmit = async () => {
 </script>
 
 <style scoped>
+@import "./ticketModalControls.css";
+
 :deep(.ticket-create-modal-body) {
   padding: 0;
   overflow: hidden;
@@ -521,5 +523,3 @@ const handleSubmit = async () => {
   }
 }
 </style>
-
-<style scoped src="./ticketModalControls.css"></style>

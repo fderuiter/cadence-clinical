@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Cadence.Apps.Ctms;
 using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
+using Cadence.Database.Signatures;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 using Cadence.Security.DependencyInjection;
@@ -56,6 +57,7 @@ public sealed class CtmsRoutingTests : IAsyncDisposable
                     services.AddSingleton(_db);
                     services.AddCtmsApplicationServices();
                     services.AddCadenceSecurity();
+                    services.AddCadenceDurableSigTokenStore<CtmsDbContext>();
                 });
                 webHost.Configure(app =>
                 {

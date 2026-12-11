@@ -222,6 +222,7 @@ describe("Clinical Canvas canonical enrollment:<uuid> NodeRefs", () => {
     await flushPromises();
     await body.find("#canvas-palette-input").trigger("keydown", {
       key: "Enter",
+      shiftKey: true,
     });
     await flushPromises();
 

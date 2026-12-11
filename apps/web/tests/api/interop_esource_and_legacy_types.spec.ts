@@ -700,10 +700,10 @@ describe("legacy web contract isolation and reachability invariants", () => {
       schemasMap.set(schemaMember.name, schemaMember.value);
     }
 
-    expect(declaredPaths).toHaveLength(61);
-    expect(declaredOps).toHaveLength(67);
-    expect(operationsMap.size).toBe(67);
-    expect(schemasMap.size).toBe(148);
+    expect(declaredPaths).toHaveLength(59);
+    expect(declaredOps).toHaveLength(65);
+    expect(operationsMap.size).toBe(65);
+    expect(schemasMap.size).toBe(141);
 
     // Zero migrated eSource, designer amendment, or GET knowledge routes remain in legacy types.ts
     expect(

@@ -143,6 +143,9 @@ export const DEMO_PRODUCT_FAMILY_ORDER = IS_PRODUCTION_LIVE_BUILD
       "Folio",
       "Atlas",
       "Beacon",
+      "Allocate",
+      "Lens",
+      "Vigil",
       "Assure",
       "Cadence Core",
     ]);

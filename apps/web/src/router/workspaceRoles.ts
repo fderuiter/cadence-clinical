@@ -253,7 +253,8 @@ export const STAFF_PRODUCT_DEFINITIONS: readonly StaffProductDefinition[] =
       defaultPath: "/atlas/ctms",
       defaultRouteName: "atlas-ctms",
       accentToken: "--color-cadence-atlas",
-      description: "Site activation, greenlight, monitoring, eTMF, and tickets",
+      description:
+        "Site activation, greenlight, monitoring, trial documents, and tickets",
       requiredRoles: Object.freeze([
         ...new Set([
           ...CTMS_ROUTE_ROLES,

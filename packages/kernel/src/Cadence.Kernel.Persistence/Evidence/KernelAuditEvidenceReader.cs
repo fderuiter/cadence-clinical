@@ -23,7 +23,7 @@ namespace Cadence.Kernel.Persistence.Evidence;
 internal sealed class KernelAuditEvidenceReader(
     KernelTenantDbContextFactory contexts,
     INodeVisibility visibility,
-    ICurrentActor currentActor) : IAuditEvidenceReader
+    ICurrentActor? currentActor = null) : IAuditEvidenceReader
 {
     public async Task<AuditEvidencePage> ReadAsync(
         TenantId tenant,
@@ -31,7 +31,7 @@ internal sealed class KernelAuditEvidenceReader(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        if (currentActor.Actor is not { } actor)
+        if (currentActor?.Actor is not { } actor)
         {
             return new AuditEvidencePage([], null);
         }

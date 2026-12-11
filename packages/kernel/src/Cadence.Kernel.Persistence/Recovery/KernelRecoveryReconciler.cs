@@ -84,39 +84,18 @@ internal sealed class KernelRecoveryReconciler(
                 .MaxAsync(cancellationToken)
                 .ConfigureAwait(false) ?? 0L;
 
-            var sealCoversHead = chain.EntriesChecked == 0 || latestSeal >= chain.EntriesChecked;
-            var tenantDiscrepancies = 0;
-
-            if (!chain.IsIntact)
-            {
-                tenantDiscrepancies++;
-                blockingReasons.Add(
-                    $"Tenant '{tenantId}' audit chain is broken at sequence {chain.BrokenAtSequence}: {chain.Problem}");
-            }
-
-            if (requireAllChainsSealed && !sealCoversHead)
-            {
-                tenantDiscrepancies++;
-                blockingReasons.Add(
-                    $"Tenant '{tenantId}' audit chain head ({chain.EntriesChecked}) is not covered by a seal (latest seal: {latestSeal}).");
-            }
-
-            if (watermarksByTenant.TryGetValue(tenantId, out var watermark))
-            {
-                if (chain.EntriesChecked < watermark.AuditHeadSequence)
-                {
-                    tenantDiscrepancies++;
-                    blockingReasons.Add(
-                        $"Tenant '{tenantId}' candidate audit chain ({chain.EntriesChecked}) is shorter than manifest watermark ({watermark.AuditHeadSequence}).");
-                }
-                else if (chain.EntriesChecked == watermark.AuditHeadSequence
-                    && !string.Equals(chain.LastHash, watermark.AuditHeadHash, StringComparison.Ordinal))
-                {
-                    tenantDiscrepancies++;
-                    blockingReasons.Add(
-                        $"Tenant '{tenantId}' candidate audit head hash does not match backup manifest watermark.");
-                }
-            }
+            watermarksByTenant.TryGetValue(tenantId, out var watermark);
+            var (sealCoversHead, tenantDiscrepancies) = RecoverySharedLogic.EvaluateTenantChainAndWatermark(
+                tenantId,
+                chain.IsIntact,
+                chain.EntriesChecked,
+                chain.BrokenAtSequence,
+                chain.Problem,
+                chain.LastHash,
+                latestSeal,
+                requireAllChainsSealed,
+                watermark,
+                blockingReasons);
 
             var audits = await db.AuditEntries.AsNoTracking()
                 .Where(e => e.TenantId == tenantId)
@@ -248,41 +227,19 @@ internal sealed class KernelRecoveryReconciler(
                 chain.Problem));
         }
 
-        var passed = blockingReasons.Count == 0;
-        ReconciliationCertificate? certificate = null;
-        if (passed)
-        {
-            var unsignedCert = new ReconciliationCertificate(
-                Guid.CreateVersion7(reconciledAt),
-                manifest.BackupId,
-                candidateDigest,
-                reconciledAt,
-                caller.Actor.Id,
-                receiptOutcomes.Count,
-                versionOutcomes.Count,
-                totalAuditEntries,
-                CertificateSignature: string.Empty);
-            certificate = unsignedCert with
-            {
-                CertificateSignature = signer.ComputeCertificateSignature(unsignedCert),
-            };
-        }
-
-        var report = new ReconciliationReport(
+        return RecoverySharedLogic.BuildReconciliationResult(
             reportId,
-            manifest.BackupId,
+            manifest,
             candidateDigest,
             reconciledAt,
-            passed ? ReconciliationStatus.Verified : ReconciliationStatus.Blocked,
+            caller.Actor.Id,
             manifestSealValid,
-            EligibleForActivation: passed,
             tenantSummaries,
             receiptOutcomes,
             versionOutcomes,
             blockingReasons,
-            certificate);
-
-        return CommandResult<ReconciliationReport>.Success(report);
+            totalAuditEntries,
+            signer.ComputeCertificateSignature);
     }
 
     private sealed record AuditProjection(

@@ -297,6 +297,8 @@ const handleSign = async () => {
 </script>
 
 <style scoped>
+@import "./ticketModalControls.css";
+
 :deep(.ticket-sign-modal) {
   width: 100%;
   max-width: 540px;
@@ -363,5 +365,3 @@ const handleSign = async () => {
   }
 }
 </style>
-
-<style scoped src="./ticketModalControls.css"></style>

@@ -46,9 +46,9 @@ describe("Responsive Clinical Modals - Accessibility and Mobile Adaptability", (
         },
       });
 
-      // Assert radio button formats have touch targets
+      // Assert radio button formats have touch targets (CSV and JSON)
       const formatLabels = wrapper.findAll("label.touch-target-interactive");
-      expect(formatLabels.length).toBeGreaterThanOrEqual(3);
+      expect(formatLabels.length).toBeGreaterThanOrEqual(2);
 
       // Assert start and end date inputs are touch compliant
       const startDateInput = wrapper.find(".export-start-date");

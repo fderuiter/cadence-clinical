@@ -562,7 +562,7 @@ describe("Demo persona RBAC scoping, blinding, sign-out & sandbox reset", () => 
       });
       await flushPromises();
 
-      expect(wrapper.find("#nav-site-readiness").exists()).toBe(true);
+      expect(wrapper.find("#nav-product-atlas").exists()).toBe(true);
 
       // Switch to auditor while standing on /ctms -> redirects to /forbidden and hides restricted nav
       await wrapper.find("#persona-select").setValue("auditor");

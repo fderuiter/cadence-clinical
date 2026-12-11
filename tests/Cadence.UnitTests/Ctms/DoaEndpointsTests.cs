@@ -18,6 +18,7 @@ using Cadence.Apps.Ctms.Infrastructure.Kernel;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
 using Cadence.Compliance;
 using Cadence.Database.Audit;
+using Cadence.Database.Signatures;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Time;
@@ -77,6 +78,7 @@ public sealed class DoaEndpointsTests : IAsyncDisposable
                     services.AddSingleton<ICtmsKernelTrustClient>(_kernelTrust);
                     services.AddCtmsApplicationServices();
                     services.AddCadenceSecurity();
+                    services.AddCadenceDurableSigTokenStore<CtmsDbContext>();
                 });
                 webHost.Configure(app =>
                 {

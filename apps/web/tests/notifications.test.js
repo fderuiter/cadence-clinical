@@ -101,7 +101,7 @@ describe("Notifications System End-to-End Visual Integration", () => {
       });
 
       expect(wrapper.find(".app-sidebar").exists()).toBe(false);
-      expect(wrapper.find("#nav-studies").exists()).toBe(true);
+      expect(wrapper.find("#nav-product-blueprint").exists()).toBe(true);
     });
   });
 

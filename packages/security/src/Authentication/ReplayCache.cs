@@ -50,6 +50,13 @@ public interface ISigTokenUseStore
         DateTimeOffset retainUntil,
         CancellationToken cancellationToken) =>
         TryRecordFirstUseAsync(tokenId, retainUntil, cancellationToken);
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="tokenId"/> has already been recorded as consumed and its
+    /// retention horizon has not yet passed, without mutating store state.
+    /// </summary>
+    Task<bool> IsConsumedAsync(string tokenId, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
 }
 
 /// <summary>
@@ -69,6 +76,21 @@ public class ReplayCache(IClock? clock = null) : ISigTokenUseStore
     private readonly Dictionary<string, DateTimeOffset> _used = new(StringComparer.Ordinal);
     private readonly object _lock = new();
     private readonly IClock _clock = clock ?? SystemClock.Instance;
+
+    /// <inheritdoc />
+    public Task<bool> IsConsumedAsync(string tokenId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(tokenId))
+        {
+            return Task.FromResult(false);
+        }
+
+        var now = _clock.UtcNow;
+        lock (_lock)
+        {
+            return Task.FromResult(_used.TryGetValue(tokenId, out var retainUntil) && retainUntil > now);
+        }
+    }
 
     /// <inheritdoc />
     public Task<bool> TryRecordFirstUseAsync(string tokenId, DateTimeOffset retainUntil, CancellationToken cancellationToken)

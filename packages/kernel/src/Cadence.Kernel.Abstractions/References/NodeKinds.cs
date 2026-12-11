@@ -2,6 +2,7 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 
+using Cadence.Kernel.Notifications;
 using Cadence.Kernel.Standards;
 using Cadence.Kernel.Validation;
 
@@ -52,6 +53,7 @@ public static class NodeKinds
     public const string Subscription = "subscription";
     public const string ProductEntitlement = "product_entitlement";
     public const string TaskConfiguration = "task_configuration";
+    public const string ClinicalNotificationSubscription = "clinical_notification_subscription";
 
     private static readonly FrozenDictionary<Type, string> ByIdType = new Dictionary<Type, string>
     {
@@ -93,6 +95,7 @@ public static class NodeKinds
         [typeof(SubscriptionId)] = Subscription,
         [typeof(ProductEntitlementId)] = ProductEntitlement,
         [typeof(TaskConfigurationId)] = TaskConfiguration,
+        [typeof(ClinicalNotificationSubscriptionId)] = ClinicalNotificationSubscription,
     }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<string, Type> ByKind =

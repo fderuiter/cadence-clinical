@@ -1255,6 +1255,7 @@ describe("Targeted SDV flags, medical review (SDR), open-query exclusion, and cr
         headers: {
           ...demoHeaders,
           "X-Change-Reason": "Attempt final lock before source data review",
+          "X-Sig-Token": "sig-demo-final-lock-blocked-1",
         },
         body: JSON.stringify({
           study_ref: finalBlocked.study_ref,
