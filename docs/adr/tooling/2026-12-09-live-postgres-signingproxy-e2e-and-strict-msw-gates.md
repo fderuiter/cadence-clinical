@@ -3,7 +3,7 @@
 - **ID:** ADR-TOOLING-20261209-live-postgres-signingproxy-e2e-and-strict-msw-gates
 - **Status:** Accepted
 - **Date:** 2026-12-09
-- **Last-Revised:** 2026-12-09
+- **Last-Revised:** 2026-12-10
 - **Category:** tooling
 - **Scope:** Cross-Cutting
 - **GxP-Impact:** 21 CFR Part 11, Data Integrity
@@ -59,4 +59,5 @@ Browser workflow E2E tests previously booted `apps/web` with `--mode demo` and M
 ## 6. Implementation & Verification
 
 - **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `tests/Cadence.TestSupport`, `tests/Cadence.IntegrationTests`, `tests/Cadence.E2ETests`, `packages/tooling_core`, `packages/cli`, `.github/workflows/ci.yml`.
+- **Signed Contract Parity Maintenance (2026-12-10):** Synchronized `POST /api/v1/kernel/studies/{studyRef}/withdraw` (`CORE-FEAT-706`) into `SIGNED_ENDPOINT_CONTRACTS` in `packages/ui/mockGateway.js`, `ARCHITECTURE.md`, and `docs/SDLC/Signature_Token_Cryptographic_Contract.md`.
 - **Verification Plan:** Verified by `MswContractParityValidatorServiceTests`, `QualityGateRegistryTests`, `LocalCiPlanTests`, `packages/ui/tests/mockGateway.test.js`, `apps/web/tests/msw_mock_gateway.test.js`, `apps/subject-portal/tests/msw_mock_gateway.test.js`, `KernelObservationHostPostgresTests`, and `LiveStackBrowserE2ETests`.

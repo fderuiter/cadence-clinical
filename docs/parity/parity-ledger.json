@@ -15251,7 +15251,7 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      ".github/workflows/annex11-recovery-rehearsal.yml",
+      ".github/workflows/nightly-assurance.yml",
       ".github/workflows/production-pipeline.yml",
       "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelBackupCaptureService.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryActivationService.cs",
@@ -15267,7 +15267,7 @@
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Closed: Pre-release production-pipeline.yml (gating publish-container-images) and quarterly scheduled annex11-recovery-rehearsal.yml execute shared scripts/run-annex11-recovery-rehearsal.sh against pinned PostgreSQL 18, enforcing RTO < 60 minutes, zero-RPO reconciliation, epoch fencing, and SHA-256 + SLSA-attested tmp_etmf evidence.",
+    "gap_summary": "Closed: Pre-release production-pipeline.yml (gating publish-container-images) and scheduled nightly-assurance.yml execute shared scripts/run-annex11-recovery-rehearsal.sh against pinned PostgreSQL 18, enforcing RTO < 60 minutes, zero-RPO reconciliation, epoch fencing, and SHA-256 + SLSA-attested tmp_etmf evidence.",
     "pr_ref": null,
     "last_verified_sha": "3749faeec064"
   },
@@ -20653,7 +20653,7 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      ".github/workflows/annex11-recovery-rehearsal.yml",
+      ".github/workflows/nightly-assurance.yml",
       ".github/workflows/production-pipeline.yml",
       "scripts/run-annex11-recovery-rehearsal.sh"
     ],
@@ -20664,7 +20664,7 @@
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Closed: production-pipeline.yml runs the timed Annex 11 restore rehearsal prior to publish-container-images and annex11-recovery-rehearsal.yml runs on a quarterly cron (0 3 1 1,4,7,10 *) plus workflow_dispatch against pinned PostgreSQL 18, failing if elapsed RTO >= 60 minutes (3600s) and archiving SHA-256 + SLSA-attested tmp_etmf evidence.",
+    "gap_summary": "Closed: production-pipeline.yml runs the timed Annex 11 restore rehearsal prior to publish-container-images and nightly-assurance.yml runs the scheduled Annex 11 recovery rehearsal (plus workflow_dispatch) against pinned PostgreSQL 18, failing if elapsed RTO >= 60 minutes (3600s) and archiving SHA-256 + SLSA-attested tmp_etmf evidence.",
     "pr_ref": null,
     "last_verified_sha": "3749faeec064"
   },

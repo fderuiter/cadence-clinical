@@ -16086,7 +16086,7 @@
       "category": "tooling",
       "path": "docs/adr/tooling/2026-12-09-live-postgres-signingproxy-e2e-and-strict-msw-gates.md",
       "date": "2026-12-09",
-      "lastRevised": "2026-12-09",
+      "lastRevised": "2026-12-10",
       "status": "Accepted",
       "scope": [
         "Cross-Cutting"

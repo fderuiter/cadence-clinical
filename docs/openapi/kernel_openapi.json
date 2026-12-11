@@ -1719,8 +1719,28 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Command.ReferencedResourceNotFound\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1730,7 +1750,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.Invalid\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1739,7 +1759,25 @@
               }
             }
           }
-        }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Command.ReferencedResourceNotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          }
+        ]
       },
       "get": {
         "tags": [
