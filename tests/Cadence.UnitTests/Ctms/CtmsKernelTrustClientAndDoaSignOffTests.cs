@@ -27,6 +27,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using Xunit;
@@ -141,7 +142,7 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
 
         var client = CreateTrustClient(handler);
         var endorsement = await SeedUnsignedEndorsementAsync(ct);
-        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
         var caller = BuildPiCaller("pi-user");
 
         var result = await service.SignOffDelegationAsync(
@@ -187,7 +188,7 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
 
         var client = CreateTrustClient(handler);
         var endorsement = await SeedUnsignedEndorsementAsync(ct);
-        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
 
         var result = await service.SignOffDelegationAsync(
             new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt"),
@@ -239,7 +240,7 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
 
         var client = CreateTrustClient(handler);
         var endorsement = await SeedUnsignedEndorsementAsync(ct);
-        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
 
         var result = await service.SignOffDelegationAsync(
             new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt"),
@@ -282,7 +283,7 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
 
         var client = CreateTrustClient(handler);
         var endorsement = await SeedSignedOffEndorsementAsync(kernelGrantId, versionIndex: 2, ct);
-        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
 
         var result = await service.RevokeDelegationAsync(
             new RevokeDelegationRequest(endorsement.Id, "Staff rotated off site"),
@@ -412,7 +413,7 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         var endorsement = await SeedUnsignedEndorsementAsync(ct);
         var failingUnitOfWork = new FailingUnitOfWork(new DbUpdateConcurrencyException("Simulated CTMS concurrency conflict"));
         var logger = new CapturingLogger<DoaMutationService>();
-        var service = new DoaMutationService(_db, failingUnitOfWork, new CtmsSiteScopeService(_db), _clock, client, logger);
+        var service = new DoaMutationService(_db, failingUnitOfWork, new CtmsSiteScopeService(_db), _clock, logger, client);
 
         Func<Task> act = () => service.SignOffDelegationAsync(
             new DoaSignOffRequest(endorsement.Id, "PI sign-off with persistence failure"),
@@ -426,6 +427,11 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         revokeCalls[0].PathAndQuery.Should().Be($"/api/v1/kernel/grants/{issuedGrantId:D}/revoke");
         revokeCalls[0].IdempotencyKey.Should().Be($"ctms-doa-signoff-compensate:{endorsement.Id}:{issuedGrantId:D}");
 
+        var storedEndorsement = await _db.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(d => d.Id == endorsement.Id, ct);
+        storedEndorsement.SignedOff.Should().BeFalse("failed sign-off persistence must leave endorsement unsigned");
+        storedEndorsement.VersionIndex.Should().Be(1);
+
+        var audits = await _db.CtmsAuditLogs.AsNoTracking().ToListAsync(ct);
         if (compensateStatus == HttpStatusCode.InternalServerError)
         {
             logger.Entries.Should().ContainSingle(e => e.Level == LogLevel.Error);
@@ -433,15 +439,23 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
             entry.Message.Should().Contain(issuedGrantId.ToString("D"));
             entry.Message.Should().Contain(endorsement.Id);
             entry.Exception.Should().BeOfType<CtmsKernelTrustException>();
+
+            audits.Should().ContainSingle(a => a.Action == "DOA_SIGN_OFF_COMPENSATION_FAILED");
+            var compAudit = audits.Single(a => a.Action == "DOA_SIGN_OFF_COMPENSATION_FAILED");
+            compAudit.Details.Should().Contain(issuedGrantId.ToString("D"));
+            compAudit.Details.Should().Contain(endorsement.Id);
+            compAudit.StudyId.Should().Be(StudyCode);
+            compAudit.SiteId.Should().Be(SiteCode);
         }
         else
         {
             logger.Entries.Should().NotContain(e => e.Level == LogLevel.Error);
+            audits.Should().BeEmpty();
         }
     }
 
-    [Fact(DisplayName = "SignOffDelegation_TransientSaveFailure_CompensatesAndRetryAtSameVersionIssuesFreshActiveGrant")]
-    public async Task SignOffDelegationTransientSaveFailureCompensatesAndRetryAtSameVersionIssuesFreshActiveGrant()
+    [Fact(DisplayName = "SignOffDelegation_TransientSaveFailure_CompensatesAndRetryAtSameVersionRejectsRevokedGrantWith409")]
+    public async Task SignOffDelegationTransientSaveFailureCompensatesAndRetryAtSameVersionRejectsRevokedGrantWith409()
     {
         var ct = TestContext.Current.CancellationToken;
         var parentGrantId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -554,7 +568,7 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
 
         // Attempt 1: transient non-concurrency DB failure leaves the endorsement unsigned at VersionIndex == 1.
         var transientFailureUow = new FailingUnitOfWork(new InvalidOperationException("Simulated transient DB timeout"));
-        var failingService = new DoaMutationService(_db, transientFailureUow, new CtmsSiteScopeService(_db), _clock, client);
+        var failingService = new DoaMutationService(_db, transientFailureUow, new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
         Func<Task> firstAttempt = () => failingService.SignOffDelegationAsync(
             new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt 1"),
             BuildPiCaller("pi-user"),
@@ -569,21 +583,138 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         reloadedBeforeRetry.SignedOff.Should().BeFalse();
         reloadedBeforeRetry.VersionIndex.Should().Be(1);
 
-        // Attempt 2: retry at the same baseline VersionIndex == 1 must use a fresh idempotency key and active grant.
-        var succeedingService = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, client);
+        // Attempt 2: retry at the same baseline VersionIndex == 1 replays the stable key, detects the grant is revoked,
+        // and rejects with 409 Conflict rather than signing off pointing at a revoked grant.
+        var succeedingService = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
         var retryResult = await succeedingService.SignOffDelegationAsync(
             new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt 2"),
             BuildPiCaller("pi-user"),
             ct);
 
-        var ok = retryResult.Should().BeOfType<Ok<DelegationResponseDto>>().Subject;
+        var problem = retryResult.Should().BeOfType<ProblemHttpResult>().Subject;
+        problem.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        problem.ProblemDetails.Detail.Should().Contain(firstGrantId.ToString("D"));
         delegateIdempotencyKeys.Should().HaveCount(2);
-        delegateIdempotencyKeys[1].Should().NotBe(
-            delegateIdempotencyKeys[0],
-            "retrying at the same baseline version after compensation must not replay the revoked grant");
+        delegateIdempotencyKeys[1].Should().Be(delegateIdempotencyKeys[0]);
+        grantByKey.Should().ContainSingle("stable idempotency key must not issue a second grant");
+
+        var storedAfterRetry = await _db.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(x => x.Id == endorsement.Id, ct);
+        storedAfterRetry.SignedOff.Should().BeFalse("must not sign off pointing at a revoked Kernel grant");
+        storedAfterRetry.KernelGrantId.Should().BeNull();
+        (await _db.CtmsAuditLogs.CountAsync(ct)).Should().Be(0);
+    }
+
+    [Fact(DisplayName = "SignOffDelegation_KernelTimeoutAfterCommit_RetryReplaysActiveGrantWithoutDuplication")]
+    public async Task SignOffDelegationKernelTimeoutAfterCommitRetryReplaysActiveGrantWithoutDuplication()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parentGrantId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var committedGrantId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var delegateIdempotencyKeys = new List<string>();
+        var grantByKey = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        int delegateAttempts = 0;
+
+        using var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            string pathAndQuery = req.RequestUri!.PathAndQuery;
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/roles", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new { code = "SITE_CRC", capabilities = new[] { "collection.record" } },
+                }));
+            }
+
+            if (req.Method == HttpMethod.Get && pathAndQuery.StartsWith("/api/v1/kernel/grants", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new
+                    {
+                        @ref = $"grant:{parentGrantId:D}@1",
+                        grant_id = parentGrantId,
+                        grantee_kind = "Person",
+                        grantee_id = "pi-user",
+                        role_code = "SITE_PI",
+                        capabilities = new[] { "collection.record", "grant.delegate" },
+                        scope_level = "StudySite",
+                        study_code = StudyCode,
+                        site_code = SiteCode,
+                        with_grant_option = true,
+                        issued_by = "platform",
+                        in_effect = true,
+                        valid_from = _clock.UtcNow.AddDays(-1),
+                        valid_to = (DateTimeOffset?)null,
+                        revoked = false,
+                        periods = Array.Empty<object>(),
+                    },
+                }));
+            }
+
+            if (req.Method == HttpMethod.Post && pathAndQuery.EndsWith("/delegate", StringComparison.Ordinal))
+            {
+                delegateAttempts++;
+                string idem = req.Headers.GetValues("Idempotency-Key").Single();
+                delegateIdempotencyKeys.Add(idem);
+                if (!grantByKey.TryGetValue(idem, out var grantId))
+                {
+                    grantId = grantByKey.Count == 0 ? committedGrantId : Guid.NewGuid();
+                    grantByKey[idem] = grantId;
+                }
+
+                if (delegateAttempts == 1)
+                {
+                    // Kernel committed the grant, but the response timed out in transit before reaching CTMS.
+                    throw new HttpRequestException("Simulated transport timeout after Kernel commit");
+                }
+
+                return Task.FromResult(JsonResponse(HttpStatusCode.Created, new
+                {
+                    @ref = $"grant:{grantId:D}@1",
+                    grant_id = grantId,
+                    grantee_kind = "Person",
+                    grantee_id = "staff-crc-01",
+                    role_code = "SITE_CRC",
+                    capabilities = new[] { "collection.record" },
+                    scope_level = "StudySite",
+                    study_code = StudyCode,
+                    site_code = SiteCode,
+                    with_grant_option = false,
+                    issued_by = "pi-user",
+                    in_effect = true,
+                    valid_from = _clock.UtcNow,
+                    valid_to = (DateTimeOffset?)null,
+                    revoked = false,
+                    periods = Array.Empty<object>(),
+                }));
+            }
+
+            throw new InvalidOperationException($"Unexpected call {req.Method} {pathAndQuery}");
+        });
+
+        var client = CreateTrustClient(handler);
+        var endorsement = await SeedUnsignedEndorsementAsync(ct);
+        var service = new DoaMutationService(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, NullLogger<DoaMutationService>.Instance, client);
+
+        // Attempt 1: Kernel commits grant, CTMS sees transport failure and returns 503.
+        var firstResult = await service.SignOffDelegationAsync(
+            new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt 1"),
+            BuildPiCaller("pi-user"),
+            ct);
+        var problem = firstResult.Should().BeOfType<ProblemHttpResult>().Subject;
+        problem.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+
+        // Attempt 2: user retries; stable idempotency key replays the active grant without issuing a duplicate.
+        var secondResult = await service.SignOffDelegationAsync(
+            new DoaSignOffRequest(endorsement.Id, "PI sign-off attempt 2"),
+            BuildPiCaller("pi-user"),
+            ct);
+        var ok = secondResult.Should().BeOfType<Ok<DelegationResponseDto>>().Subject;
         ok.Value!.SignedOff.Should().BeTrue();
-        ok.Value.KernelGrantId.Should().Be(secondGrantId);
-        revokedGrants.Should().NotContain(secondGrantId);
+        ok.Value.KernelGrantId.Should().Be(committedGrantId);
+        delegateIdempotencyKeys.Should().HaveCount(2);
+        delegateIdempotencyKeys[1].Should().Be(delegateIdempotencyKeys[0]);
+        grantByKey.Should().ContainSingle("retrying after a post-commit timeout must replay the original grant, not create a duplicate");
     }
 
     private HttpCtmsKernelTrustClient CreateTrustClient(HttpMessageHandler handler)

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -11,6 +10,7 @@ using System.Threading.Tasks;
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Kernel;
+using Cadence.Database;
 using Cadence.Database.Concurrency;
 using Cadence.Database.Temporal;
 using Cadence.Database.Tenancy;
@@ -89,7 +89,7 @@ public sealed partial class DoaMutationService
                 user,
                 actorRoles,
                 reason,
-                $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}:{Guid.NewGuid():N}",
+                $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}",
                 ct);
         }
         catch (CtmsKernelTrustException ex)
@@ -99,6 +99,15 @@ public sealed partial class DoaMutationService
         catch (HttpRequestException ex)
         {
             return MapKernelTrustHttpFailure(ex);
+        }
+
+        bool grantEffective = !kernelGrant.Revoked && (kernelGrant.InEffect || validFrom > now);
+        if (!grantEffective)
+        {
+            return TypedResults.Problem(
+                title: "Delegation grant no longer in effect",
+                detail: $"Kernel grant '{kernelGrant.GrantId:D}' for delegation '{endorsement.Id}' is no longer in effect (revoked or expired). Reload the delegation record before retrying.",
+                statusCode: StatusCodes.Status409Conflict);
         }
 
         try
@@ -139,7 +148,9 @@ public sealed partial class DoaMutationService
                 endorsement.SiteId.Raw,
                 endorsement.Id,
                 validFrom,
+                now,
                 user,
+                role,
                 actorRoles);
             throw;
         }
@@ -155,7 +166,9 @@ public sealed partial class DoaMutationService
         string siteId,
         string endorsementId,
         DateTimeOffset effectiveAt,
+        DateTimeOffset recordedAt,
         string actorSubject,
+        string actorRole,
         IReadOnlyList<string> actorRoles)
     {
         if (kernelGrantId == Guid.Empty)
@@ -180,11 +193,54 @@ public sealed partial class DoaMutationService
         }
         catch (Exception ex)
         {
-            // Best-effort compensation: log the orphaned grant for manual remediation while preserving the primary error.
-            if (logger is not null)
+            // Best-effort compensation: log and audit the orphaned grant for inspection and manual remediation
+            // while preserving the primary persistence error.
+            LogCompensatingRevokeFailed(_logger, ex, kernelGrantId, endorsementId, studyId, siteId);
+            await TryAuditCompensatingRevokeFailureAsync(
+                kernelGrantId,
+                studyId,
+                siteId,
+                endorsementId,
+                recordedAt,
+                actorSubject,
+                actorRole,
+                ex);
+        }
+    }
+
+    private async Task TryAuditCompensatingRevokeFailureAsync(
+        Guid kernelGrantId,
+        string studyId,
+        string siteId,
+        string endorsementId,
+        DateTimeOffset recordedAt,
+        string actorSubject,
+        string actorRole,
+        Exception compensationError)
+    {
+        try
+        {
+            // Discard uncommitted failed sign-off mutations so only the compensation-failure audit row is persisted.
+            db.ChangeTracker.Clear();
+            db.CtmsAuditLogs.Add(new CtmsAuditLog
             {
-                LogCompensatingRevokeFailed(logger, ex, kernelGrantId, endorsementId, studyId, siteId);
-            }
+                Timestamp = recordedAt,
+                UserId = actorSubject,
+                UserRole = actorRole,
+                Action = "DOA_SIGN_OFF_COMPENSATION_FAILED",
+                Details = $"Compensating Kernel grant revocation failed after CTMS DoA sign-off persistence failure for endorsement {endorsementId} (orphaned kernel grant {kernelGrantId:D}) at site {siteId} in study {studyId}. Manual revocation is required. Error: {compensationError.GetType().Name}: {compensationError.Message}",
+                StudyId = studyId,
+                SiteId = siteId,
+                ReasonForChange = $"Compensating revoke failed for endorsement {endorsementId} (grant {kernelGrantId:D}); manual revocation required.",
+                CreatedAt = recordedAt.UtcDateTime,
+                CreatedBy = actorSubject,
+                VersionIndex = 1,
+            });
+            await db.PersistAuditedChangesAsync(_ => Task.FromResult(0), CancellationToken.None);
+        }
+        catch (Exception auditEx)
+        {
+            LogCompensatingRevokeAuditFailed(_logger, auditEx, kernelGrantId, endorsementId, studyId, siteId);
         }
     }
 
@@ -192,6 +248,17 @@ public sealed partial class DoaMutationService
         Level = LogLevel.Error,
         Message = "Compensating Kernel grant revocation failed after CTMS DoA sign-off persistence failure. Orphaned KernelGrantId={KernelGrantId} EndorsementId={EndorsementId} StudyId={StudyId} SiteId={SiteId}. Manual revocation is required.")]
     private static partial void LogCompensatingRevokeFailed(
+        ILogger logger,
+        Exception ex,
+        Guid kernelGrantId,
+        string endorsementId,
+        string studyId,
+        string siteId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to persist DOA_SIGN_OFF_COMPENSATION_FAILED audit row for orphaned KernelGrantId={KernelGrantId} EndorsementId={EndorsementId} StudyId={StudyId} SiteId={SiteId}.")]
+    private static partial void LogCompensatingRevokeAuditFailed(
         ILogger logger,
         Exception ex,
         Guid kernelGrantId,
@@ -464,68 +531,5 @@ public sealed partial class DoaMutationService
         }
 
         return (endorsement, reason, null);
-    }
-
-    internal static IResult MapKernelTrustFailure(CtmsKernelTrustException ex)
-    {
-        int statusCode = ex.StatusCode switch
-        {
-            HttpStatusCode.BadRequest => StatusCodes.Status400BadRequest,
-            HttpStatusCode.Forbidden => StatusCodes.Status403Forbidden,
-            HttpStatusCode.NotFound => StatusCodes.Status404NotFound,
-            HttpStatusCode.Conflict => StatusCodes.Status409Conflict,
-            HttpStatusCode.UnprocessableEntity => StatusCodes.Status422UnprocessableEntity,
-            _ => StatusCodes.Status502BadGateway,
-        };
-
-        string title = statusCode == StatusCodes.Status502BadGateway
-            ? "Kernel trust service unavailable"
-            : ex.Title;
-        string detail = statusCode == StatusCodes.Status502BadGateway
-            ? "Unable to complete delegation authority check with Kernel trust service."
-            : ex.Detail;
-
-        Dictionary<string, object?>? extensions = !string.IsNullOrWhiteSpace(ex.ErrorCode)
-            && statusCode != StatusCodes.Status502BadGateway
-            ? new Dictionary<string, object?> { ["code"] = ex.ErrorCode }
-            : null;
-
-        return TypedResults.Problem(
-            title: title,
-            detail: detail,
-            statusCode: statusCode,
-            extensions: extensions);
-    }
-
-    internal static IResult MapKernelTrustHttpFailure(HttpRequestException ex)
-    {
-        int statusCode = ex.StatusCode switch
-        {
-            HttpStatusCode.BadRequest => StatusCodes.Status400BadRequest,
-            HttpStatusCode.Forbidden => StatusCodes.Status403Forbidden,
-            HttpStatusCode.NotFound => StatusCodes.Status404NotFound,
-            HttpStatusCode.Conflict => StatusCodes.Status409Conflict,
-            HttpStatusCode.UnprocessableEntity => StatusCodes.Status422UnprocessableEntity,
-            _ => StatusCodes.Status503ServiceUnavailable,
-        };
-
-        string title = statusCode switch
-        {
-            StatusCodes.Status400BadRequest => "Invalid Kernel delegation request",
-            StatusCodes.Status403Forbidden => "Delegation authority denied",
-            StatusCodes.Status404NotFound => "Delegation target not found",
-            StatusCodes.Status409Conflict => "Delegation authority conflict",
-            StatusCodes.Status422UnprocessableEntity => "Delegation authority rejected",
-            _ => "Kernel trust service unavailable",
-        };
-
-        string detail = statusCode == StatusCodes.Status503ServiceUnavailable
-            ? "Unable to reach Kernel trust service to authorize delegation sign-off."
-            : "Kernel trust service rejected the delegation authority request.";
-
-        return TypedResults.Problem(
-            title: title,
-            detail: detail,
-            statusCode: statusCode);
     }
 }

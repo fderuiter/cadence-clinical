@@ -350,7 +350,13 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
         ctmsDb.CtmsDoaTaskEndorsements.AddRange(piEndorsement, unauthEndorsement);
         await ctmsDb.SaveChangesAsync(ct);
 
-        var doaService = new DoaMutationService(ctmsDb, new CtmsUnitOfWork(ctmsDb), new CtmsSiteScopeService(ctmsDb), fixture.Clock, trustClient);
+        var doaService = new DoaMutationService(
+            ctmsDb,
+            new CtmsUnitOfWork(ctmsDb),
+            new CtmsSiteScopeService(ctmsDb),
+            fixture.Clock,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DoaMutationService>.Instance,
+            trustClient);
 
         // 1. Authorized PI (grant.delegate only, no grant.issue) -> 200 OK!
         var okResult = await doaService.SignOffDelegationAsync(
