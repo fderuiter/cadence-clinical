@@ -1508,7 +1508,9 @@ public partial class LocalCiPlanTests
             .And.Contain("dotnet-build-meta.env")
             .And.Contain("retention-days: 7")
             .And.Contain("Re-run all jobs")
-            .And.Contain("if-no-files-found: error");
+            .And.Contain("if-no-files-found: error")
+            .And.Contain("tar --zstd -m -xf")
+            .And.Contain("tar -m -xzf");
 
         var buildJob = Workflow.Single(j => j.Key == "dotnet-build");
         buildJob.Needs.Should().Equal("classify");

@@ -137,10 +137,16 @@ runs:
           echo "::error::Build artifact provenance mismatch (got sha='${META_SHA}', run_id='${META_RUN_ID}', artifact='${META_ARTIFACT}'; expected sha='${EXPECTED_SHA}', run_id='${EXPECTED_RUN_ID}', artifact='${ARTIFACT_NAME}')."
           exit 1
         fi
+        # Extract with -m (--touch) so bin/Release DLLs receive the current runner's
+        # extraction mtime rather than the earlier dotnet-build runner's mtime.
+        # Otherwise actions/checkout on downstream runners leaves source/config files
+        # newer than the extracted DLLs, causing ExporterBinaryResolver to treat
+        # Cadence.DatabaseMigrator/SchemaDocExporter/OpenApiExporter as stale and
+        # trigger a full Debug `dotnet run` compilation inside --no-build jobs.
         if [ -f "${IN_DIR}/dotnet-build-out.tar.zst" ]; then
-          tar --zstd -xf "${IN_DIR}/dotnet-build-out.tar.zst"
+          tar --zstd -m -xf "${IN_DIR}/dotnet-build-out.tar.zst"
         elif [ -f "${IN_DIR}/dotnet-build-out.tar.gz" ]; then
-          tar -xzf "${IN_DIR}/dotnet-build-out.tar.gz"
+          tar -m -xzf "${IN_DIR}/dotnet-build-out.tar.gz"
         else
           echo "::error::Expected dotnet-build-out archive under ${IN_DIR} was not found."
           exit 1
