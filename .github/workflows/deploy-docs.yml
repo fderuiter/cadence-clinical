@@ -13,72 +13,26 @@ concurrency:
 
 jobs:
   build:
-    name: Build Developer Documentation
+    name: Stage Pre-Built Developer Documentation
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
       attestations: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Download VitePress Documentation Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-
-      - name: Enable Corepack
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          corepack enable --install-directory "$HOME/.local/bin"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            global.json
-            Directory.Build.props
-            Directory.Build.targets
-            Directory.Packages.props
-            NuGet.Config
-            **/*.csproj
-
-      - name: Cache Cadence CLI
-        id: cadence-cli-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ./bin/cadence
-          key: cadence-cli-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'NuGet.Config', 'BannedSymbols.txt', 'packages/cli/src/**', 'packages/compliance/src/**', 'packages/security/src/**', 'packages/tooling_core/src/**', 'packages/kernel/src/Cadence.Kernel.Abstractions/**', 'packages/deid/src/**', 'packages/topology/src/**') }}
-
-      - name: Build UI package
-        run: pnpm --filter ui build
-
-      - name: Build Documentation Portal
-        env:
-          CADENCE_CLI_CACHE_HIT: ${{ steps.cadence-cli-cache.outputs.cache-hit }}
-        run: pnpm docs:build
-
-      - name: Build and Stage Co-Hosted Interactive Demos
-        run: pnpm docs:stage-demos
-
-      - name: Verify Public Bundles
-        env:
-          CADENCE_CLI_CACHE_HIT: ${{ steps.cadence-cli-cache.outputs.cache-hit }}
-        run: node scripts/run-cli.js check public-bundle
+          name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          path: docs/.vitepress/dist
 
       - name: Generate Documentation Artifact SHA256 Checksums
         run: |
+          if [ ! -f docs/.vitepress/dist/index.html ]; then
+            echo "::error::Pre-built VitePress documentation artifact is missing docs/.vitepress/dist/index.html."
+            exit 1
+          fi
           (cd docs/.vitepress/dist && LC_ALL=C find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/SHA256SUMS"
           mv "$RUNNER_TEMP/SHA256SUMS" docs/.vitepress/dist/SHA256SUMS
           (cd docs/.vitepress/dist && sha256sum -c SHA256SUMS)

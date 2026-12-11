@@ -595,7 +595,8 @@ public partial class LocalCiPlanTests
             "container-security",
             "unit-tests",
             "dotnet-tests",
-            "accessibility-e2e",
+            "e2e-static-a11y",
+            "e2e-live-stack",
             "compliance");
     }
 
@@ -612,7 +613,8 @@ public partial class LocalCiPlanTests
             "container-security",
             "unit-tests",
             "dotnet-tests",
-            "accessibility-e2e",
+            "e2e-static-a11y",
+            "e2e-live-stack",
             "compliance",
             "frontend-constitution");
 
@@ -900,11 +902,12 @@ public partial class LocalCiPlanTests
     {
         CiPlan.Select(["container-security"]).Select(j => j.Key).Should().Equal("container-security");
         CiPlan.Select(["actionlint"]).Select(j => j.Key).Should().Equal("native-aot-build", "actionlint");
-        CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "unit-tests", "dotnet-tests", "accessibility-e2e", "compliance");
+        CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "unit-tests", "dotnet-tests", "e2e-static-a11y", "e2e-live-stack", "compliance");
         CiPlan.Select(["lint-and-static"]).Select(j => j.Key).Should().Equal("native-aot-build", "lint-and-static");
         CiPlan.Select(["docs-build"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build");
         CiPlan.Select(["security"]).Select(j => j.Key).Should().Equal("native-aot-build", "security");
-        CiPlan.Select(["accessibility-e2e", "dotnet-quality"]).Select(j => j.Key).Should().Equal("dotnet-quality", "accessibility-e2e");
+        CiPlan.Select(["e2e-static-a11y"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "e2e-static-a11y");
+        CiPlan.Select(["e2e-live-stack", "dotnet-quality"]).Select(j => j.Key).Should().Equal("dotnet-quality", "e2e-live-stack");
     }
 
     [Theory]
@@ -944,7 +947,8 @@ public partial class LocalCiPlanTests
             "container-security",
             "unit-tests",
             "dotnet-tests",
-            "accessibility-e2e",
+            "e2e-static-a11y",
+            "e2e-live-stack",
             "compliance",
             "frontend-constitution",
         ];
@@ -969,10 +973,14 @@ public partial class LocalCiPlanTests
     {
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         var complianceJob = Workflow.Single(j => j.Key == "compliance");
-        complianceJob.Needs.Should().Equal("native-aot-build", "unit-tests", "dotnet-tests", "accessibility-e2e");
-        complianceJob.If.Should().Contain("needs.accessibility-e2e.result == 'success'");
+        complianceJob.Needs.Should().Equal("native-aot-build", "unit-tests", "dotnet-tests", "e2e-static-a11y", "e2e-live-stack");
+        complianceJob.If.Should().Contain("needs.e2e-static-a11y.result == 'success'")
+            .And.Contain("needs.e2e-live-stack.result == 'success'");
 
         var complianceBlocks = ExtractJobStepBlocks(lines, "compliance");
+        string downloadStaticBrowserBlock = complianceBlocks.Single(b => b.Contains("- name: Download Static Browser Test Evidence", StringComparison.Ordinal));
+        downloadStaticBrowserBlock.Should().Contain("gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
+            .And.Contain("path: TestResults/gxp/browser-static");
         string downloadBrowserBlock = complianceBlocks.Single(b => b.Contains("- name: Download Browser Test Evidence", StringComparison.Ordinal));
         downloadBrowserBlock.Should().Contain("gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}")
             .And.Contain("path: TestResults/gxp/browser");
@@ -1047,18 +1055,33 @@ public partial class LocalCiPlanTests
     }
 
     [Fact]
-    public void DeployDocsWorkflow_RunsUnconditionalPreBuildChecksViaWorkflowCall()
+    public void DeployDocsWorkflow_ConsumesPreBuiltVitePressArtifactViaWorkflowCall()
     {
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "deploy-docs.yml"));
         string raw = string.Join('\n', lines);
 
         raw.Should().NotContain("github.event_name == 'workflow_call'",
             "reusable workflows inherit the caller's push or workflow_dispatch event_name in GitHub Actions");
+        raw.Should().NotContain("pnpm docs:build",
+            "deploy-docs must reuse the pre-built docs-build artifact instead of running a redundant VitePress build");
+        raw.Should().NotContain("CADENCE_DOCS_SKIP_CHECKS");
 
         var buildBlocks = ExtractJobStepBlocks(lines, "build");
-        string portalBuildBlock = buildBlocks.Single(b => b.Contains("- name: Build Documentation Portal", StringComparison.Ordinal));
-        portalBuildBlock.Should().NotContain("CADENCE_DOCS_SKIP_CHECKS")
-            .And.Contain("run: pnpm docs:build");
+        string downloadDocsBlock = buildBlocks.Single(b => b.Contains("- name: Download VitePress Documentation Artifact", StringComparison.Ordinal));
+        downloadDocsBlock.Should().Contain("actions/download-artifact@")
+            .And.Contain("name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}")
+            .And.Contain("path: docs/.vitepress/dist");
+        buildBlocks.Should().ContainSingle(b => b.Contains("actions/upload-pages-artifact@", StringComparison.Ordinal));
+        buildBlocks.Should().ContainSingle(b => b.Contains("actions/attest-build-provenance@", StringComparison.Ordinal));
+
+        string[] ciLines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
+        var docsBuildBlocks = ExtractJobStepBlocks(ciLines, "docs-build");
+        string uploadDocsBlock = docsBuildBlocks.Single(b => b.Contains("- name: Upload VitePress Documentation Artifact", StringComparison.Ordinal));
+        uploadDocsBlock.Should().Contain("actions/upload-artifact@")
+            .And.Contain("name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}")
+            .And.Contain("path: docs/.vitepress/dist")
+            .And.Contain("if-no-files-found: error")
+            .And.Contain("retention-days: 1");
     }
 
     [Fact]
@@ -1081,8 +1104,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(12);
-        cachedSetupDotnetCount.Should().Be(10);
+        setupDotnetCount.Should().Be(11);
+        cachedSetupDotnetCount.Should().Be(9);
         violations.Should().BeEmpty(
             "every restoring actions/setup-dotnet step must enable cache: true and hash global.json, Directory.Build.props, Directory.Build.targets, Directory.Packages.props, NuGet.Config, and **/*.csproj, while non-restoring CLI artifact consumer jobs must omit cache: true");
 
@@ -1332,9 +1355,9 @@ public partial class LocalCiPlanTests
         }
 
         Regex.Matches(workflowContents["ci.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
-            .Should().HaveCount(6);
+            .Should().HaveCount(7);
         Regex.Matches(workflowContents["deploy-docs.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
-            .Should().HaveCount(1);
+            .Should().BeEmpty();
         Regex.Matches(workflowContents["production-pipeline.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
             .Should().HaveCount(1);
 
@@ -1345,39 +1368,48 @@ public partial class LocalCiPlanTests
     }
 
     [Fact]
-    public void AccessibilityE2eJob_RunsDocsPortalAndWebWorkflowSuitesWithExpectedEnvironment()
+    public void SplitE2eJobs_ReuseDocsArtifactAndRunStaticA11yAndLiveStackSuitesInParallel()
     {
-        var e2eJob = CiPlan.Jobs.Single(j => j.Key == "accessibility-e2e"); // deid-ignore: ci.yml job key
+        var staticJob = CiPlan.Jobs.Single(j => j.Key == "e2e-static-a11y");
+        staticJob.Needs.Should().Equal("docs-build");
+        staticJob.Steps.Should().NotContain(s => s.Name == "Build Documentation Portal",
+            "e2e-static-a11y reuses the pre-built docs-build VitePress artifact without rebuilding docs");
 
-        var docsBuildStep = e2eJob.Steps.Single(s => s.Name == "Build Documentation Portal");
-        docsBuildStep.CoveredBy.Should().Be("docs-build/Run documentation compilation");
-        docsBuildStep.Commands.Select(c => c.Display).Should().Equal("pnpm docs:build");
-
-        var docsE2eStep = e2eJob.Steps.Single(s => s.Name == "Run Documentation Portal E2E Accessibility Tests");
+        var docsE2eStep = staticJob.Steps.Single(s => s.Name == "Run Documentation Portal E2E Accessibility Tests");
         docsE2eStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter subject-portal test:e2e:docs-portal");
 
-        var workflowStep = e2eJob.Steps.Single(s => s.Name == "Run Web Application E2E Workflow Tests");
+        var liveJob = CiPlan.Jobs.Single(j => j.Key == "e2e-live-stack");
+        liveJob.Needs.Should().BeEmpty();
+
+        var workflowStep = liveJob.Steps.Single(s => s.Name == "Run Web Application E2E Workflow Tests");
         workflowStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter web test:e2e:demo-workflows");
         workflowStep.Environment.Should().Contain("CADENCE_TEST_BROWSER", "1")
             .And.Contain("DEMO_MODE", "true");
 
-        var liveStackStep = e2eJob.Steps.Single(s => s.Name == "Run Live Postgres SigningProxy E2E Workflow Tests");
+        var liveStackStep = liveJob.Steps.Single(s => s.Name == "Run Live Postgres SigningProxy E2E Workflow Tests");
         liveStackStep.NeedsPostgres.Should().BeTrue();
         liveStackStep.Environment.Should().Contain("CADENCE_TEST_BROWSER", "1");
 
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
-        var e2eBlocks = ExtractJobStepBlocks(lines, "accessibility-e2e"); // deid-ignore: ci.yml job key
-        e2eBlocks.Single(b => b.Contains("name: Build Documentation Portal", StringComparison.Ordinal))
-            .Should().Contain("run: pnpm docs:build");
-        e2eBlocks.Single(b => b.Contains("name: Run Documentation Portal E2E Accessibility Tests", StringComparison.Ordinal))
+        var staticBlocks = ExtractJobStepBlocks(lines, "e2e-static-a11y");
+        staticBlocks.Single(b => b.Contains("name: Download VitePress Documentation Artifact", StringComparison.Ordinal))
+            .Should().Contain("name: vitepress-dist-${{ github.run_id }}-${{ github.run_attempt }}")
+            .And.Contain("path: docs/.vitepress/dist");
+        staticBlocks.Single(b => b.Contains("name: Run Documentation Portal E2E Accessibility Tests", StringComparison.Ordinal))
             .Should().Contain("run: pnpm --filter subject-portal test:e2e:docs-portal");
-        string workflowBlock = e2eBlocks
+        staticBlocks.Single(b => b.Contains("name: Upload Verified Static Browser GxP Test Evidence", StringComparison.Ordinal))
+            .Should().Contain("name: gxp-browser-static-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}");
+
+        var liveBlocks = ExtractJobStepBlocks(lines, "e2e-live-stack");
+        string workflowBlock = liveBlocks
             .Single(b => b.Contains("name: Run Web Application E2E Workflow Tests", StringComparison.Ordinal));
         workflowBlock.Should().Contain("DEMO_MODE: \"true\"")
             .And.Contain("run: pnpm --filter web test:e2e:demo-workflows");
-        string liveStackBlock = e2eBlocks
+        string liveStackBlock = liveBlocks
             .Single(b => b.Contains("name: Run Live Postgres SigningProxy E2E Workflow Tests", StringComparison.Ordinal));
         liveStackBlock.Should().Contain("FullyQualifiedName~LiveStackBrowserE2ETests");
+        liveBlocks.Single(b => b.Contains("name: Upload Verified Browser GxP Test Evidence", StringComparison.Ordinal))
+            .Should().Contain("name: gxp-browser-test-evidence-${{ github.run_id }}-${{ github.run_attempt }}");
     }
 
     [Fact]

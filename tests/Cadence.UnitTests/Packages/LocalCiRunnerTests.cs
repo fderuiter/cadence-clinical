@@ -974,21 +974,21 @@ public class LocalCiRunnerTests
     }
 
     [Fact]
-    public void AccessibilityE2E_StandaloneRun_DoesNotRequireFullRepositoryDatabaseEvidence()
+    public void E2eLiveStack_StandaloneRun_DoesNotRequireFullRepositoryDatabaseEvidence()
     {
         string? observedDiscoveryRoot = "not-called";
         var env = Environment(
             hasRecordedDatabaseEnvironment: false,
             onFindSkippedDatabaseTests: (_, repoRoot) => observedDiscoveryRoot = repoRoot);
 
-        var e2eJobs = CiPlan.Select(["accessibility-e2e"]);
+        var e2eJobs = CiPlan.Select(["e2e-live-stack"]);
         var results = LocalCiRunner.Run(
             e2eJobs,
-            Defaults with { RequestedJobs = ["accessibility-e2e"] },
+            Defaults with { RequestedJobs = ["e2e-live-stack"] },
             env);
 
         results.Where(r => r.Step.NotRunLocally is null).Should().OnlyContain(r => r.Outcome == CiOutcome.Passed);
-        observedDiscoveryRoot.Should().BeNull("standalone accessibility-e2e runs one filtered integration test rather than the full solution TRX suite");
+        observedDiscoveryRoot.Should().BeNull("standalone e2e-live-stack runs filtered browser integration tests rather than the full solution TRX suite");
     }
 
     [Fact]
