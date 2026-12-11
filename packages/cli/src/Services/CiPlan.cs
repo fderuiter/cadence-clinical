@@ -182,6 +182,7 @@ public static class CiPlan
     private const string Cli = "packages/cli/src/Cadence.Cli.csproj";
     private const string NativeAotPublish = "native-aot-build/Publish the CLI as Native AOT";
     private const string QualitySentinels = "dotnet-quality/Run Cadence quality sentinels";
+    private const string StyleNodeInstall = "static-and-lint/Set up Node.js and pnpm";
     private const string StyleFrontendBuild = "static-and-lint/Build frontend workspace";
     private const string E2eStaticA11yJob = "e2e-static-a11y"; // deid-ignore: the ci.yml job key, not an account number
     private const string E2eLiveStackJob = "e2e-live-stack"; // deid-ignore: the ci.yml job key, not an account number
@@ -365,6 +366,7 @@ public static class CiPlan
 
         var staticAndLint = new CiJob("static-and-lint", "Static and Lint Verification",
         [
+            new("static-and-lint", "Set up Node.js and pnpm") { Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("static-and-lint", "Run actionlint")
             {
                 RequiredTool = "actionlint",
@@ -462,6 +464,7 @@ public static class CiPlan
 
         var docsBuild = new CiJob("docs-build", "Documentation Compilation",
         [
+            new("docs-build", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("docs-build", "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
             new("docs-build", "Run documentation compilation") { Commands = [Pnpm("docs:build")] },
             new("docs-build", "Build and stage co-hosted interactive demos") { Commands = [Pnpm("docs:stage-demos")] },
@@ -552,6 +555,7 @@ public static class CiPlan
 
         var frontend = new CiJob("unit-tests", "Frontend Unit Tests",
         [
+            new("unit-tests", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("unit-tests", "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
             new("unit-tests", "Run frontend unit tests")
             {
@@ -621,6 +625,7 @@ public static class CiPlan
 
         var e2eStaticA11y = new CiJob(E2eStaticA11yJob, "Static & Accessibility E2E Testing",
         [
+            new(E2eStaticA11yJob, "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new(E2eStaticA11yJob, "Install Playwright Browsers")
             {
                 NotRunLocally = "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
@@ -658,6 +663,7 @@ public static class CiPlan
 
         var e2eLiveStack = new CiJob(E2eLiveStackJob, "Live Stack & Workflow E2E Testing",
         [
+            new(E2eLiveStackJob, "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new(E2eLiveStackJob, "Install Playwright Browsers")
             {
                 NotRunLocally = "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
@@ -714,6 +720,7 @@ public static class CiPlan
 
         var compliance = new CiJob("compliance", "GxP Compliance & Qualification Reporting",
         [
+            new("compliance", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("compliance", "Generate Compliance Reports")
             {
                 // A feature branch writes a preview and validates its tags, results, and PostgreSQL evidence; only snapshot

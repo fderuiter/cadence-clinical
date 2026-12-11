@@ -1407,6 +1407,43 @@ public partial class LocalCiPlanTests
         string[] ciLines = File.ReadAllLines(Path.Combine(workflowsDir, "ci.yml"));
         var ciGateBlocks = ExtractJobStepBlocks(ciLines, "ci-gate");
         ciGateBlocks.Should().ContainSingle(b => b.Contains("GITHUB_STEP_SUMMARY", StringComparison.Ordinal));
+
+        // repo-sync.yml must serialize writes per sync target at the job level so a parity-only push
+        // or dispatch cannot replace a pending ADR sync (and vice versa).
+        repoSyncRaw.Should().NotContain("\nconcurrency:\n",
+            "repo-sync.yml must not share one workflow-level concurrency group across ADR and parity targets");
+        repoSyncRaw.Should().Contain("group: sync-adr-register-${{ github.ref }}")
+            .And.Contain("group: sync-parity-views-${{ github.ref }}");
+    }
+
+    [Fact]
+    public void LocalCiPlan_PreservesFrozenPnpmInstallAndReusesItAcrossNodeJobs()
+    {
+        var staticJob = CiPlan.Jobs.Single(j => j.Key == "static-and-lint");
+        var primaryInstall = staticJob.Steps[0];
+        primaryInstall.Name.Should().Be("Set up Node.js and pnpm");
+        primaryInstall.CoveredBy.Should().BeNull();
+        primaryInstall.Commands.Select(c => c.Display).Should().Equal("pnpm install --frozen-lockfile");
+
+        string[] downstreamNodeJobs = ["docs-build", "unit-tests", "e2e-static-a11y", "e2e-live-stack", "compliance"];
+        foreach (string jobKey in downstreamNodeJobs)
+        {
+            var job = CiPlan.Jobs.Single(j => j.Key == jobKey);
+            var installStep = job.Steps[0];
+            installStep.Name.Should().Be("Set up Node.js and pnpm");
+            installStep.CoveredBy.Should().Be("static-and-lint/Set up Node.js and pnpm");
+            installStep.Commands.Select(c => c.Display).Should().Equal("pnpm install --frozen-lockfile");
+        }
+
+        // Security uses install-dependencies: "false" and must not run pnpm install.
+        var securityJob = CiPlan.Jobs.Single(j => j.Key == "security");
+        securityJob.Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
+
+        // Selecting an individual frontend job includes its own executable pnpm install step.
+        var selectedUnitTests = CiPlan.Select(["unit-tests"]);
+        selectedUnitTests.Select(j => j.Key).Should().Equal("unit-tests");
+        selectedUnitTests[0].Steps[0].Commands.Select(c => c.Display)
+            .Should().Equal("pnpm install --frozen-lockfile");
     }
 
     [Fact]
@@ -1611,11 +1648,24 @@ public partial class LocalCiPlanTests
         List<WorkflowStep> steps = [];
         string? stepName = null, stepIf = null, stepRun = null, stepUses = null;
         bool inStep = false;
+        bool inStepWith = false;
+        bool stepInstallsNodeDependencies = true;
 
         void FlushStep()
         {
-            if (inStep && stepName is not null) steps.Add(new WorkflowStep(stepName, stepIf, stepRun, stepUses));
+            if (inStep && stepName is not null)
+            {
+                if (stepUses == "./.github/actions/setup-node-pnpm" && stepInstallsNodeDependencies && stepRun is null)
+                {
+                    stepRun = "pnpm install --frozen-lockfile";
+                }
+
+                steps.Add(new WorkflowStep(stepName, stepIf, stepRun, stepUses));
+            }
+
             inStep = false;
+            inStepWith = false;
+            stepInstallsNodeDependencies = true;
             stepName = stepIf = stepRun = stepUses = null;
         }
 
@@ -1681,19 +1731,31 @@ public partial class LocalCiPlanTests
             }
             else if (TryMatch(line, @"^        name: (.+)$", out var nestedName))
             {
+                inStepWith = false;
                 stepName = Unquote(nestedName);
             }
             else if (TryMatch(line, @"^        if: (.+)$", out var stepCondition))
             {
+                inStepWith = false;
                 stepIf = stepCondition;
             }
             else if (TryMatch(line, @"^        uses:\s*([^\s@#]+)", out var action))
             {
+                inStepWith = false;
                 stepUses = action;
                 if (UsesCommands.TryGetValue(action, out var mappedRun)) stepRun = mappedRun;
             }
+            else if (line == "        with:")
+            {
+                inStepWith = true;
+            }
+            else if (inStepWith && TryMatch(line, @"^          install-dependencies:\s*(.+)$", out var installDeps))
+            {
+                stepInstallsNodeDependencies = !string.Equals(Unquote(installDeps), "false", StringComparison.OrdinalIgnoreCase);
+            }
             else if (TryMatch(line, @"^        run: (.*)$", out var run))
             {
+                inStepWith = false;
                 if (!run.StartsWith('|'))
                 {
                     stepRun = run;

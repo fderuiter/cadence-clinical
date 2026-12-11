@@ -27,10 +27,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: repo-sync-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   detect-sync-scope:
     name: Detect Repo Sync Scope
@@ -122,6 +118,9 @@ jobs:
       needs.detect-sync-scope.outputs.run_adr == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 10
+    concurrency:
+      group: sync-adr-register-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
@@ -225,6 +224,9 @@ jobs:
       needs.detect-sync-scope.outputs.run_parity == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 10
+    concurrency:
+      group: sync-parity-views-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
