@@ -632,14 +632,12 @@ public sealed class CtmsKernelTrustClientAndDoaSignOffTests : IAsyncDisposable
         grantByKey.Values.Where(id => !revokedGrants.Contains(id)).Should().ContainSingle()
             .Which.Should().Be(secondGrantId, "exactly one active grant must remain after recovery");
 
-        await using (var verifyDb = new CtmsDbContext(BuildOptions()))
-        {
-            var storedAfterRetry = await verifyDb.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(x => x.Id == endorsementId, ct);
-            storedAfterRetry.SignedOff.Should().BeTrue();
-            storedAfterRetry.KernelGrantId.Should().Be(secondGrantId);
-            storedAfterRetry.VersionIndex.Should().Be(2);
-            (await verifyDb.CtmsAuditLogs.CountAsync(a => a.Action == "DOA_PI_SIGN_OFF", ct)).Should().Be(1);
-        }
+        await using var verifyDb = new CtmsDbContext(BuildOptions());
+        var storedAfterRetry = await verifyDb.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(x => x.Id == endorsementId, ct);
+        storedAfterRetry.SignedOff.Should().BeTrue();
+        storedAfterRetry.KernelGrantId.Should().Be(secondGrantId);
+        storedAfterRetry.VersionIndex.Should().Be(2);
+        (await verifyDb.CtmsAuditLogs.CountAsync(a => a.Action == "DOA_PI_SIGN_OFF", ct)).Should().Be(1);
     }
 
     [Fact(DisplayName = "SignOffDelegation_KernelTimeoutAfterCommit_RetryReplaysActiveGrantWithoutDuplication")]

@@ -522,14 +522,12 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
             winningGrantRow.GetProperty("in_effect").GetBoolean().Should().BeTrue("winning request's grant must remain active in Kernel");
         }
 
-        using (var verifyBinding = ctmsPg.TenantAccessor.Bind(tenant.Value))
-        await using (var verifyDb = ctmsPg.CreateContext())
-        {
-            var persisted = await verifyDb.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(d => d.Id == seeded.Id, ct);
-            persisted.SignedOff.Should().BeTrue();
-            persisted.KernelGrantId.Should().Be(winningGrantId);
-            persisted.VersionIndex.Should().Be(seeded.VersionIndex + 1);
-        }
+        using var verifyBinding = ctmsPg.TenantAccessor.Bind(tenant.Value);
+        await using var verifyDb = ctmsPg.CreateContext();
+        var persisted = await verifyDb.CtmsDoaTaskEndorsements.AsNoTracking().SingleAsync(d => d.Id == seeded.Id, ct);
+        persisted.SignedOff.Should().BeTrue();
+        persisted.KernelGrantId.Should().Be(winningGrantId);
+        persisted.VersionIndex.Should().Be(seeded.VersionIndex + 1);
     }
 
     [Fact(DisplayName = "CoreFeat728_PostgresUncertainCommitAfterSuccess_ReconcilesAndKeepsGrantActive")]
@@ -606,14 +604,12 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
         }
 
         fixture.CurrentActor.Actor = Pi;
-        using (var grantsRes = await kernelHttpClient.GetAsync($"/api/v1/kernel/grants?study_code={studyCode}&site_code={siteCode}&include_inactive=true", ct))
-        {
-            grantsRes.StatusCode.Should().Be(HttpStatusCode.OK);
-            var rows = await grantsRes.Content.ReadFromJsonAsync<List<JsonElement>>(ct);
-            var grantRow = rows.Should().ContainSingle(r => r.GetProperty("grant_id").GetGuid() == committedGrantId).Subject;
-            grantRow.GetProperty("revoked").GetBoolean().Should().BeFalse("reconciliation must detect the committed sign-off and skip revoking the active grant");
-            grantRow.GetProperty("in_effect").GetBoolean().Should().BeTrue();
-        }
+        using var grantsRes = await kernelHttpClient.GetAsync($"/api/v1/kernel/grants?study_code={studyCode}&site_code={siteCode}&include_inactive=true", ct);
+        grantsRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var rows = await grantsRes.Content.ReadFromJsonAsync<List<JsonElement>>(ct);
+        var grantRow = rows.Should().ContainSingle(r => r.GetProperty("grant_id").GetGuid() == committedGrantId).Subject;
+        grantRow.GetProperty("revoked").GetBoolean().Should().BeFalse("reconciliation must detect the committed sign-off and skip revoking the active grant");
+        grantRow.GetProperty("in_effect").GetBoolean().Should().BeTrue();
     }
 
     private async Task<MigratedCtmsPostgresContext> CreateMigratedCtmsPostgresAsync(TenantId tenant, CancellationToken ct)
@@ -711,7 +707,7 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
             string? tenantCode,
             string studyCode,
             string siteCode,
-            string staffUserId,
+            string granteeId,
             IReadOnlyList<string> taskCodes,
             DateTimeOffset validFrom,
             string actorSubject,
@@ -725,7 +721,7 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
                 tenantCode,
                 studyCode,
                 siteCode,
-                staffUserId,
+                granteeId,
                 taskCodes,
                 validFrom,
                 actorSubject,
@@ -767,11 +763,11 @@ public sealed class KernelTrustContractAndDoaSignOffPostgresTests(KernelPostgres
             string? tenantCode,
             string studyCode,
             string siteCode,
-            DateTimeOffset? asOfValid,
-            DateTimeOffset? asOfRecorded,
+            DateTimeOffset? validAt,
+            DateTimeOffset? knownAt,
             bool includeInactive,
             CancellationToken ct) =>
-            inner.ListSiteGrantsAsync(tenantId, tenantCode, studyCode, siteCode, asOfValid, asOfRecorded, includeInactive, ct);
+            inner.ListSiteGrantsAsync(tenantId, tenantCode, studyCode, siteCode, validAt, knownAt, includeInactive, ct);
     }
 
     private sealed class CommitThenThrowUnitOfWork(ICtmsUnitOfWork inner, Exception postCommitError) : ICtmsUnitOfWork
