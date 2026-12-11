@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Endpoints;
+using Cadence.Apps.Ctms.Infrastructure.Kernel;
 using Cadence.Database.Concurrency;
 using Cadence.Database.Temporal;
 using Cadence.Database.Tenancy;
@@ -71,19 +74,31 @@ public sealed partial class DoaMutationService
 
         var taskCodes = ParseTaskCodes(endorsement.TaskCodes);
         DateTimeOffset validFrom = ParseDelegationStartDate(endorsement.StartDate, now);
-        var kernelGrant = await _kernelTrust.IssueOrDelegateSiteGrantAsync(
-            tenantId,
-            tenantCode,
-            endorsement.StudyId.Raw,
-            endorsement.SiteId.Raw,
-            endorsement.StaffUserId,
-            taskCodes,
-            validFrom,
-            user,
-            actorRoles,
-            reason,
-            $"ctms-doa-signoff:{endorsement.Id}",
-            ct);
+        CtmsKernelGrantRecord kernelGrant;
+        try
+        {
+            kernelGrant = await _kernelTrust.IssueOrDelegateSiteGrantAsync(
+                tenantId,
+                tenantCode,
+                endorsement.StudyId.Raw,
+                endorsement.SiteId.Raw,
+                endorsement.StaffUserId,
+                taskCodes,
+                validFrom,
+                user,
+                actorRoles,
+                reason,
+                $"ctms-doa-signoff:{endorsement.Id}",
+                ct);
+        }
+        catch (CtmsKernelTrustException ex)
+        {
+            return MapKernelTrustFailure(ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            return MapKernelTrustHttpFailure(ex);
+        }
 
         endorsement.KernelGrantId = kernelGrant.GrantId;
         endorsement.SignedOff = true;
@@ -379,5 +394,68 @@ public sealed partial class DoaMutationService
         }
 
         return (endorsement, reason, null);
+    }
+
+    internal static IResult MapKernelTrustFailure(CtmsKernelTrustException ex)
+    {
+        int statusCode = ex.StatusCode switch
+        {
+            HttpStatusCode.BadRequest => StatusCodes.Status400BadRequest,
+            HttpStatusCode.Forbidden => StatusCodes.Status403Forbidden,
+            HttpStatusCode.NotFound => StatusCodes.Status404NotFound,
+            HttpStatusCode.Conflict => StatusCodes.Status409Conflict,
+            HttpStatusCode.UnprocessableEntity => StatusCodes.Status422UnprocessableEntity,
+            _ => StatusCodes.Status502BadGateway,
+        };
+
+        string title = statusCode == StatusCodes.Status502BadGateway
+            ? "Kernel trust service unavailable"
+            : ex.Title;
+        string detail = statusCode == StatusCodes.Status502BadGateway
+            ? "Unable to complete delegation authority check with Kernel trust service."
+            : ex.Detail;
+
+        Dictionary<string, object?>? extensions = !string.IsNullOrWhiteSpace(ex.ErrorCode)
+            && statusCode != StatusCodes.Status502BadGateway
+            ? new Dictionary<string, object?> { ["code"] = ex.ErrorCode }
+            : null;
+
+        return TypedResults.Problem(
+            title: title,
+            detail: detail,
+            statusCode: statusCode,
+            extensions: extensions);
+    }
+
+    internal static IResult MapKernelTrustHttpFailure(HttpRequestException ex)
+    {
+        int statusCode = ex.StatusCode switch
+        {
+            HttpStatusCode.BadRequest => StatusCodes.Status400BadRequest,
+            HttpStatusCode.Forbidden => StatusCodes.Status403Forbidden,
+            HttpStatusCode.NotFound => StatusCodes.Status404NotFound,
+            HttpStatusCode.Conflict => StatusCodes.Status409Conflict,
+            HttpStatusCode.UnprocessableEntity => StatusCodes.Status422UnprocessableEntity,
+            _ => StatusCodes.Status503ServiceUnavailable,
+        };
+
+        string title = statusCode switch
+        {
+            StatusCodes.Status400BadRequest => "Invalid Kernel delegation request",
+            StatusCodes.Status403Forbidden => "Delegation authority denied",
+            StatusCodes.Status404NotFound => "Delegation target not found",
+            StatusCodes.Status409Conflict => "Delegation authority conflict",
+            StatusCodes.Status422UnprocessableEntity => "Delegation authority rejected",
+            _ => "Kernel trust service unavailable",
+        };
+
+        string detail = statusCode == StatusCodes.Status503ServiceUnavailable
+            ? "Unable to reach Kernel trust service to authorize delegation sign-off."
+            : "Kernel trust service rejected the delegation authority request.";
+
+        return TypedResults.Problem(
+            title: title,
+            detail: detail,
+            statusCode: statusCode);
     }
 }

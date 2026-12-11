@@ -13029,30 +13029,38 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 5,
     "assertions_total": 5,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P0",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
-    "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
+    "scorecard_link": null,
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustResponses.cs",
+      "apps/ctms/src/Infrastructure/Kernel/CtmsKernelTrustClient.cs",
+      "apps/ctms/src/Infrastructure/Kernel/CtmsKernelTrustException.cs",
+      "apps/ctms/src/Application/Services/DoaMutationService.SignOffAndPeriods.cs",
+      "apps/ctms/src/Application/Services/DoaMutationService.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.UnitTests/Kernel/Api/KernelTrustEndpointsTests.cs",
+      "tests/Cadence.UnitTests/Ctms/CtmsKernelTrustClientAndDoaSignOffTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelTrustContractAndDoaSignOffPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelGrantVisibilityPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
-    "amb_refs": ["CORE-AMB-714"],
-    "gap_summary": "Bitemporal grant and blinding enforcement exists. Qualify consent and emergency precedence plus revoked authority across native and exchange operations.",
+    "amb_refs": [],
+    "gap_summary": "Verified: Optional include_inactive query parameter defaulting to false on Kernel trust list endpoints (/grants, /qualifications, /qualification-requirements); versioned and unversioned NodeRef round-tripping on /delegate, /revoke, and /retire with fail-closed zero-disclosure version consistency checks; resilient Atlas DoA sign-off for grant.delegate-only Principal Investigators (200 OK) without silent fallback to POST /api/v1/kernel/grants; and structured RFC 9457 ProblemDetails translation for Kernel 400/403/409 responses.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "aa045a64a"
   },
   {
     "id": "CORE-FEAT-729",

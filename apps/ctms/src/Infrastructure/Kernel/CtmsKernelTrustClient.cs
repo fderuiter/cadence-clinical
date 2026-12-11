@@ -184,7 +184,10 @@ public sealed class HttpCtmsKernelTrustClient(
         HttpRequestMessage request;
         if (delegableParent is not null)
         {
-            request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/kernel/grants/{delegableParent.GrantId:D}/delegate")
+            string parentSegment = !string.IsNullOrWhiteSpace(delegableParent.Ref)
+                ? Uri.EscapeDataString(delegableParent.Ref.Trim())
+                : delegableParent.GrantId.ToString("D");
+            request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/kernel/grants/{parentSegment}/delegate")
             {
                 Content = JsonContent.Create(new
                 {
@@ -223,7 +226,15 @@ public sealed class HttpCtmsKernelTrustClient(
         {
             AttachActorHeaders(request, effectiveTenant, actorSubject, actorRoles, studyCode, siteCode, reasonForChange, idempotencyKey);
             using var response = await httpClient.SendAsync(request, ct).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
+            if (!response.IsSuccessStatusCode)
+            {
+                throw await CtmsKernelTrustException.FromResponseAsync(
+                    response,
+                    fallbackTitle: "Kernel grant authorization failed",
+                    fallbackDetail: "Kernel trust service rejected the delegation authority request.",
+                    ct).ConfigureAwait(false);
+            }
+
             var created = await response.Content.ReadFromJsonAsync<WireGrantResponse>(SnakeJson, ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("Kernel grant mutation returned an empty payload.");
             return ToRecord(created, studyCode, siteCode);
@@ -256,7 +267,15 @@ public sealed class HttpCtmsKernelTrustClient(
             return null;
         }
 
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CtmsKernelTrustException.FromResponseAsync(
+                response,
+                fallbackTitle: "Kernel grant revocation failed",
+                fallbackDetail: "Kernel trust service rejected the delegation revocation request.",
+                ct).ConfigureAwait(false);
+        }
+
         var updated = await response.Content.ReadFromJsonAsync<WireGrantResponse>(SnakeJson, ct).ConfigureAwait(false);
         return updated is null ? null : ToRecord(updated, studyCode, siteCode);
     }
@@ -320,12 +339,16 @@ public sealed class HttpCtmsKernelTrustClient(
     {
         using var req = new HttpRequestMessage(
             HttpMethod.Get,
-            $"/api/v1/kernel/grants?grantee_id={Uri.EscapeDataString(actorSubject)}");
+            $"/api/v1/kernel/grants?grantee_id={Uri.EscapeDataString(actorSubject)}&include_inactive=false");
         AttachServiceHeaders(req, effectiveTenant);
         using var res = await httpClient.SendAsync(req, ct).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode)
         {
-            return null;
+            throw await CtmsKernelTrustException.FromResponseAsync(
+                res,
+                fallbackTitle: "Kernel parent grant lookup failed",
+                fallbackDetail: "Unable to query active delegable parent grants from Kernel trust service.",
+                ct).ConfigureAwait(false);
         }
 
         var actorGrants = await res.Content.ReadFromJsonAsync<List<WireGrantResponse>>(SnakeJson, ct).ConfigureAwait(false) ?? [];
@@ -349,16 +372,22 @@ public sealed class HttpCtmsKernelTrustClient(
             using var rolesReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/kernel/roles");
             AttachServiceHeaders(rolesReq, effectiveTenant);
             using var rolesRes = await httpClient.SendAsync(rolesReq, ct).ConfigureAwait(false);
-            if (rolesRes.IsSuccessStatusCode)
+            if (!rolesRes.IsSuccessStatusCode)
             {
-                var roles = await rolesRes.Content.ReadFromJsonAsync<List<WireRoleResponse>>(SnakeJson, ct).ConfigureAwait(false) ?? [];
-                var targetRole = roles.FirstOrDefault(r => string.Equals(r.Code, roleCode, StringComparison.OrdinalIgnoreCase));
-                if (targetRole?.Capabilities is { Count: > 0 } needed)
-                {
-                    return delegable.FirstOrDefault(g =>
-                        g.Capabilities is not null
-                        && needed.All(cap => g.Capabilities.Contains(cap, StringComparer.Ordinal)));
-                }
+                throw await CtmsKernelTrustException.FromResponseAsync(
+                    rolesRes,
+                    fallbackTitle: "Kernel role catalog lookup failed",
+                    fallbackDetail: "Unable to resolve role capabilities from Kernel trust service.",
+                    ct).ConfigureAwait(false);
+            }
+
+            var roles = await rolesRes.Content.ReadFromJsonAsync<List<WireRoleResponse>>(SnakeJson, ct).ConfigureAwait(false) ?? [];
+            var targetRole = roles.FirstOrDefault(r => string.Equals(r.Code, roleCode, StringComparison.OrdinalIgnoreCase));
+            if (targetRole?.Capabilities is { Count: > 0 } needed)
+            {
+                return delegable.FirstOrDefault(g =>
+                    g.Capabilities is not null
+                    && needed.All(cap => g.Capabilities.Contains(cap, StringComparer.Ordinal)));
             }
         }
 
@@ -469,6 +498,7 @@ public sealed class HttpCtmsKernelTrustClient(
         DateTimeOffset? RecordedTo);
 
     private sealed record WireGrantResponse(
+        string? Ref,
         Guid GrantId,
         string? GranteeKind,
         string? GranteeId,

@@ -181,14 +181,14 @@ public static class KernelTrustEndpoints
         [FromQuery(Name = "site_code")] string? siteCode,
         [FromQuery(Name = "grantee_id")] string? granteeId,
         [FromQuery(Name = "role_code")] string? roleCode,
-        [FromQuery(Name = "include_inactive")] bool includeInactive,
         [FromQuery(Name = "valid_at")] DateTimeOffset? validAt,
         [FromQuery(Name = "known_at")] DateTimeOffset? knownAt,
         HttpContext context,
         INodeVisibility visibility,
         ICurrentActor actor,
         IClock clock,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery(Name = "include_inactive")] bool includeInactive = false)
     {
         var tenant = KernelRequestTenant.Get(context);
         var reader = context.RequestServices.GetService<IKernelTrustReader>();
@@ -321,9 +321,9 @@ public static class KernelTrustEndpoints
         IClock clock,
         CancellationToken cancellationToken)
     {
-        if (!TryParseGrantId(grantRef, out var parentGrantId))
+        if (!TryParseGrantId(grantRef, out var parentGrantId, out var expectedVersion))
         {
-            return KernelProblems.BadRequest("Invalid NodeRef", $"'{grantRef}' is not a grant NodeRef (grant:<uuid>) or UUID.");
+            return KernelProblems.BadRequest("Invalid NodeRef", $"'{grantRef}' is not a grant NodeRef (grant:<uuid>[@<version>]) or UUID.");
         }
 
         if (request is null)
@@ -338,6 +338,20 @@ public static class KernelTrustEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
+        var now = clock.UtcNow;
+        if (expectedVersion is { } version
+            && await ValidateGrantVersionAsync(
+                tenant,
+                parentGrantId,
+                version,
+                new Capability("grant.delegate", VerbClass.Execute),
+                context,
+                now,
+                cancellationToken).ConfigureAwait(false) is { } versionProblem)
+        {
+            return versionProblem;
+        }
+
         if (!TryParseActor(request.GranteeId, request.GranteeKind, out var grantee))
         {
             return KernelErrorEndpoints.Problem(AuthorityErrors.GrantTargetInvalid);
@@ -367,7 +381,6 @@ public static class KernelTrustEndpoints
         var grantId = request.GrantId is { IsEmpty: false } given
             ? given
             : GrantId.FromGuid(DeriveGuid(tenant, $"delegate-grant:{parentGrantId.Value:D}", idempotencyKey));
-        var now = clock.UtcNow;
 
         var result = await sender.SendAsync(
             new DelegateGrant(
@@ -402,9 +415,9 @@ public static class KernelTrustEndpoints
         IClock clock,
         CancellationToken cancellationToken)
     {
-        if (!TryParseGrantId(grantRef, out var grantId))
+        if (!TryParseGrantId(grantRef, out var grantId, out var expectedVersion))
         {
-            return KernelProblems.BadRequest("Invalid NodeRef", $"'{grantRef}' is not a grant NodeRef (grant:<uuid>) or UUID.");
+            return KernelProblems.BadRequest("Invalid NodeRef", $"'{grantRef}' is not a grant NodeRef (grant:<uuid>[@<version>]) or UUID.");
         }
 
         var (idempotencyKey, reason, headerProblem) = ReadMutationHeaders(context, changeReason);
@@ -414,7 +427,21 @@ public static class KernelTrustEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        var effectiveAt = request?.EffectiveAt ?? clock.UtcNow;
+        var now = clock.UtcNow;
+        if (expectedVersion is { } version
+            && await ValidateGrantVersionAsync(
+                tenant,
+                grantId,
+                version,
+                new Capability("grant.revoke", VerbClass.Approve),
+                context,
+                now,
+                cancellationToken).ConfigureAwait(false) is { } versionProblem)
+        {
+            return versionProblem;
+        }
+
+        var effectiveAt = request?.EffectiveAt ?? now;
         var result = await sender.SendAsync(
             new RevokeGrant(tenant, grantId, effectiveAt, idempotencyKey, reason),
             cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -431,14 +458,14 @@ public static class KernelTrustEndpoints
         [FromQuery(Name = "holder_id")] string? holderId,
         [FromQuery(Name = "code")] string? code,
         [FromQuery(Name = "study_code")] string? studyCode,
-        [FromQuery(Name = "include_inactive")] bool includeInactive,
         [FromQuery(Name = "valid_at")] DateTimeOffset? validAt,
         [FromQuery(Name = "known_at")] DateTimeOffset? knownAt,
         HttpContext context,
         INodeVisibility visibility,
         ICurrentActor actor,
         IClock clock,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery(Name = "include_inactive")] bool includeInactive = false)
     {
         var tenant = KernelRequestTenant.Get(context);
         var reader = context.RequestServices.GetService<IKernelTrustReader>();
@@ -591,9 +618,9 @@ public static class KernelTrustEndpoints
         IClock clock,
         CancellationToken cancellationToken)
     {
-        if (!TryParseQualificationId(qualificationRef, out var qualificationId))
+        if (!TryParseQualificationId(qualificationRef, out var qualificationId, out var expectedVersion))
         {
-            return KernelProblems.BadRequest("Invalid NodeRef", $"'{qualificationRef}' is not a qualification NodeRef (qualification:<uuid>) or UUID.");
+            return KernelProblems.BadRequest("Invalid NodeRef", $"'{qualificationRef}' is not a qualification NodeRef (qualification:<uuid>[@<version>]) or UUID.");
         }
 
         var (idempotencyKey, reason, headerProblem) = ReadMutationHeaders(context, changeReason);
@@ -603,7 +630,20 @@ public static class KernelTrustEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        var effectiveAt = request?.EffectiveAt ?? clock.UtcNow;
+        var now = clock.UtcNow;
+        if (expectedVersion is { } version
+            && await ValidateQualificationVersionAsync(
+                tenant,
+                qualificationId,
+                version,
+                context,
+                now,
+                cancellationToken).ConfigureAwait(false) is { } versionProblem)
+        {
+            return versionProblem;
+        }
+
+        var effectiveAt = request?.EffectiveAt ?? now;
         var result = await sender.SendAsync(
             new RevokeQualification(tenant, qualificationId, effectiveAt, idempotencyKey, reason),
             cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -620,14 +660,14 @@ public static class KernelTrustEndpoints
         [FromQuery(Name = "study_code")] string? studyCode,
         [FromQuery(Name = "capability")] string? capability,
         [FromQuery(Name = "qualification_code")] string? qualificationCode,
-        [FromQuery(Name = "include_inactive")] bool includeInactive,
         [FromQuery(Name = "valid_at")] DateTimeOffset? validAt,
         [FromQuery(Name = "known_at")] DateTimeOffset? knownAt,
         HttpContext context,
         INodeVisibility visibility,
         ICurrentActor actor,
         IClock clock,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery(Name = "include_inactive")] bool includeInactive = false)
     {
         var tenant = KernelRequestTenant.Get(context);
         var reader = context.RequestServices.GetService<IKernelTrustReader>();
@@ -767,9 +807,9 @@ public static class KernelTrustEndpoints
         IClock clock,
         CancellationToken cancellationToken)
     {
-        if (!TryParseRequirementId(requirementRef, out var requirementId))
+        if (!TryParseRequirementId(requirementRef, out var requirementId, out var expectedVersion))
         {
-            return KernelProblems.BadRequest("Invalid NodeRef", $"'{requirementRef}' is not a qualification_requirement NodeRef (qualification_requirement:<uuid>) or UUID.");
+            return KernelProblems.BadRequest("Invalid NodeRef", $"'{requirementRef}' is not a qualification_requirement NodeRef (qualification_requirement:<uuid>[@<version>]) or UUID.");
         }
 
         var (idempotencyKey, reason, headerProblem) = ReadMutationHeaders(context, changeReason);
@@ -779,7 +819,20 @@ public static class KernelTrustEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        var effectiveAt = request?.EffectiveAt ?? clock.UtcNow;
+        var now = clock.UtcNow;
+        if (expectedVersion is { } version
+            && await ValidateRequirementVersionAsync(
+                tenant,
+                requirementId,
+                version,
+                context,
+                now,
+                cancellationToken).ConfigureAwait(false) is { } versionProblem)
+        {
+            return versionProblem;
+        }
+
+        var effectiveAt = request?.EffectiveAt ?? now;
         var result = await sender.SendAsync(
             new RetireQualificationRequirement(tenant, requirementId, effectiveAt, idempotencyKey, reason),
             cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -1208,60 +1261,192 @@ public static class KernelTrustEndpoints
             now);
     }
 
-    private static bool TryParseGrantId(string raw, out GrantId grantId)
+    private static async Task<ProblemHttpResult?> ValidateGrantVersionAsync(
+        TenantId tenant,
+        GrantId grantId,
+        long expectedVersion,
+        Capability capability,
+        HttpContext context,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanInspectTargetVersionAsync(tenant, NodeRef.For(grantId), capability, context, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var reader = context.RequestServices.GetService<IKernelTrustReader>();
+        if (reader is null)
+        {
+            return null;
+        }
+
+        var rows = await reader.ListGrantsAsync(
+            tenant,
+            new KernelGrantQuery(now, now, IncludeInactive: true),
+            cancellationToken).ConfigureAwait(false);
+        var current = rows.FirstOrDefault(r => r.GrantId == grantId);
+        return current is not null && current.VersionIndex != expectedVersion
+            ? KernelErrorEndpoints.Problem(KernelErrors.ConcurrencyConflict)
+            : null;
+    }
+
+    private static async Task<ProblemHttpResult?> ValidateQualificationVersionAsync(
+        TenantId tenant,
+        QualificationId qualificationId,
+        long expectedVersion,
+        HttpContext context,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanInspectTargetVersionAsync(
+            tenant,
+            NodeRef.For(qualificationId),
+            new Capability("qualification.revoke", VerbClass.Approve),
+            context,
+            cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var reader = context.RequestServices.GetService<IKernelTrustReader>();
+        if (reader is null)
+        {
+            return null;
+        }
+
+        var rows = await reader.ListQualificationsAsync(
+            tenant,
+            new KernelQualificationQuery(now, now, IncludeInactive: true),
+            cancellationToken).ConfigureAwait(false);
+        var current = rows.FirstOrDefault(r => r.QualificationId == qualificationId);
+        return current is not null && current.VersionIndex != expectedVersion
+            ? KernelErrorEndpoints.Problem(KernelErrors.ConcurrencyConflict)
+            : null;
+    }
+
+    private static async Task<ProblemHttpResult?> ValidateRequirementVersionAsync(
+        TenantId tenant,
+        QualificationRequirementId requirementId,
+        long expectedVersion,
+        HttpContext context,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanInspectTargetVersionAsync(
+            tenant,
+            NodeRef.For(requirementId),
+            new Capability("qualification_requirement.retire", VerbClass.Approve),
+            context,
+            cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var reader = context.RequestServices.GetService<IKernelTrustReader>();
+        if (reader is null)
+        {
+            return null;
+        }
+
+        var rows = await reader.ListQualificationRequirementsAsync(
+            tenant,
+            new KernelQualificationRequirementQuery(now, now, IncludeInactive: true),
+            cancellationToken).ConfigureAwait(false);
+        var current = rows.FirstOrDefault(r => r.RequirementId == requirementId);
+        return current is not null && current.VersionIndex != expectedVersion
+            ? KernelErrorEndpoints.Problem(KernelErrors.ConcurrencyConflict)
+            : null;
+    }
+
+    private static async Task<bool> CanInspectTargetVersionAsync(
+        TenantId tenant,
+        NodeRef resourceRef,
+        Capability capability,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var probe = context.RequestServices.GetService<IAuthorizationProbe>();
+        if (probe is not null)
+        {
+            var decision = await probe.CanIAsync(tenant, capability, resourceRef, cancellationToken).ConfigureAwait(false);
+            return decision.Permitted;
+        }
+
+        var visibility = context.RequestServices.GetService<INodeVisibility>();
+        var actor = context.RequestServices.GetService<ICurrentActor>();
+        if (visibility is not null && actor is not null && !IsTrustedTrustReader(actor.Actor))
+        {
+            var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [resourceRef], cancellationToken).ConfigureAwait(false);
+            return masks.For(resourceRef) is null;
+        }
+
+        return true;
+    }
+
+    internal static bool TryParseGrantId(string raw, out GrantId grantId, out long? expectedVersion)
     {
         var trimmed = (raw ?? string.Empty).Trim();
-        if (NodeRef.TryParse(trimmed, out var node) && node.Kind == NodeKinds.Grant && node.Version is null)
+        if (NodeRef.TryParse(trimmed, out var node) && node.Kind == NodeKinds.Grant)
         {
             grantId = GrantId.FromGuid(node.Id);
+            expectedVersion = node.Version;
             return true;
         }
 
         if (Guid.TryParse(trimmed, out var guid) && guid != Guid.Empty)
         {
             grantId = GrantId.FromGuid(guid);
+            expectedVersion = null;
             return true;
         }
 
         grantId = default;
+        expectedVersion = null;
         return false;
     }
 
-    private static bool TryParseQualificationId(string raw, out QualificationId qualificationId)
+    internal static bool TryParseQualificationId(string raw, out QualificationId qualificationId, out long? expectedVersion)
     {
         var trimmed = (raw ?? string.Empty).Trim();
-        if (NodeRef.TryParse(trimmed, out var node) && node.Kind == NodeKinds.Qualification && node.Version is null)
+        if (NodeRef.TryParse(trimmed, out var node) && node.Kind == NodeKinds.Qualification)
         {
             qualificationId = QualificationId.FromGuid(node.Id);
+            expectedVersion = node.Version;
             return true;
         }
 
         if (Guid.TryParse(trimmed, out var guid) && guid != Guid.Empty)
         {
             qualificationId = QualificationId.FromGuid(guid);
+            expectedVersion = null;
             return true;
         }
 
         qualificationId = default;
+        expectedVersion = null;
         return false;
     }
 
-    private static bool TryParseRequirementId(string raw, out QualificationRequirementId requirementId)
+    internal static bool TryParseRequirementId(string raw, out QualificationRequirementId requirementId, out long? expectedVersion)
     {
         var trimmed = (raw ?? string.Empty).Trim();
-        if (NodeRef.TryParse(trimmed, out var node) && node.Kind == NodeKinds.QualificationRequirement && node.Version is null)
+        if (NodeRef.TryParse(trimmed, out var node) && node.Kind == NodeKinds.QualificationRequirement)
         {
             requirementId = QualificationRequirementId.FromGuid(node.Id);
+            expectedVersion = node.Version;
             return true;
         }
 
         if (Guid.TryParse(trimmed, out var guid) && guid != Guid.Empty)
         {
             requirementId = QualificationRequirementId.FromGuid(guid);
+            expectedVersion = null;
             return true;
         }
 
         requirementId = default;
+        expectedVersion = null;
         return false;
     }
 

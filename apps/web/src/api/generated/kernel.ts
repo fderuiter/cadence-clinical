@@ -5671,14 +5671,14 @@ export interface operations {
   };
   KernelListGrants: {
     parameters: {
-      query: {
+      query?: {
         study_code?: string;
         site_code?: string;
         grantee_id?: string;
         role_code?: string;
-        include_inactive: boolean;
         valid_at?: string;
         known_at?: string;
+        include_inactive?: boolean;
       };
       header?: never;
       path?: never;
@@ -5958,13 +5958,13 @@ export interface operations {
   };
   KernelListQualifications: {
     parameters: {
-      query: {
+      query?: {
         holder_id?: string;
         code?: string;
         study_code?: string;
-        include_inactive: boolean;
         valid_at?: string;
         known_at?: string;
+        include_inactive?: boolean;
       };
       header?: never;
       path?: never;
@@ -6165,13 +6165,13 @@ export interface operations {
   };
   KernelListQualificationRequirements: {
     parameters: {
-      query: {
+      query?: {
         study_code?: string;
         capability?: string;
         qualification_code?: string;
-        include_inactive: boolean;
         valid_at?: string;
         known_at?: string;
+        include_inactive?: boolean;
       };
       header?: never;
       path?: never;
