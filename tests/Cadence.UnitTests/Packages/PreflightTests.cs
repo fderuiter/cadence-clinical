@@ -49,11 +49,20 @@ public class PreflightTests
             },
             RunQualityGate = (gate, targetFiles, baseRef) =>
             {
-                string suffix = baseRef is not null
-                    ? $" --base {baseRef}"
-                    : targetFiles is not null
-                        ? $" [{string.Join(',', targetFiles)}]"
-                        : string.Empty;
+                string suffix;
+                if (baseRef is not null)
+                {
+                    suffix = $" --base {baseRef}";
+                }
+                else if (targetFiles is not null)
+                {
+                    suffix = $" [{string.Join(',', targetFiles)}]";
+                }
+                else
+                {
+                    suffix = string.Empty;
+                }
+
                 Gates.Add($"{gate}{suffix}");
                 return GateExitCodes.GetValueOrDefault(gate);
             },
@@ -146,6 +155,26 @@ public class PreflightTests
             new PreflightOptions("origin/main"),
             "origin/main",
             ["docs/openapi/platform.json"],
+            env);
+
+        plan.RunOpenApi.Should().BeTrue();
+        plan.RunApiClients.Should().BeTrue();
+        plan.RunFrontendChecks.Should().BeFalse();
+    }
+
+    [Fact]
+    public void BuildPlan_BackendOpenApiContractChange_EnablesOpenApiAndApiClients()
+    {
+        var harness = new FakeEnvHarness
+        {
+            BackendOpenApiAffected = true,
+        };
+        var env = harness.Build();
+
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["products/folio/Cadence.Products.Folio/Endpoints/FolioEndpoints.cs"],
             env);
 
         plan.RunOpenApi.Should().BeTrue();
