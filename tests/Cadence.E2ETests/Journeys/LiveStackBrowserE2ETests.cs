@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -9,7 +10,11 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Security;
@@ -84,6 +89,30 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
             await fixture.EnrollStaffPersonaAsync(study.Tenant, study.Study, study.StudySite, personaSubject, ct);
         }
 
+        // Grant execution query capabilities for live CRA/CRC query lifecycle (raise -> answer -> close)
+        DateTimeOffset grantFrom = SystemClock.Instance.UtcNow.AddHours(-2);
+        await fixture.ArrangeAsync(
+            new IssueGrant(study.Tenant, GrantId.New(), Actor.Person(JourneyStudy.Monitor), "execution.query.raise", null, AuthorityScope.StudySite(study.StudySite), grantFrom, null, false, JourneyStudy.Key(), "Grant CRA query raise for live E2E"),
+            ct);
+        await fixture.ArrangeAsync(
+            new IssueGrant(study.Tenant, GrantId.New(), Actor.Person(JourneyStudy.Monitor), "execution.query.manage", null, AuthorityScope.StudySite(study.StudySite), grantFrom, null, false, JourneyStudy.Key(), "Grant CRA query close for live E2E"),
+            ct);
+        await fixture.ArrangeAsync(
+            new IssueGrant(study.Tenant, GrantId.New(), Actor.Person(JourneyStudy.Coordinator), "execution.query.answer", null, AuthorityScope.StudySite(study.StudySite), grantFrom, null, false, JourneyStudy.Key(), "Grant CRC query answer for live E2E"),
+            ct);
+
+        // Seed an enrolled kernel participant so live Playwright can execute eCRF form capture & CRA query lifecycle
+        ParticipantId kernelParticipant = await fixture.ArrangeAsync(
+            new RegisterParticipant(study.Tenant, ParticipantId.New(), JourneyStudy.Key(), "Seed live E2E participant"),
+            ct);
+        SubjectCode.TryFrom($"E2E-{Guid.NewGuid():N}"[..12].ToUpperInvariant(), out SubjectCode subjectCode).Should().BeTrue();
+        EnrollmentState screened = await fixture.ArrangeAsync(
+            new ScreenParticipant(study.Tenant, EnrollmentId.New(), kernelParticipant, study.StudySite, subjectCode, SystemClock.Instance.UtcNow.AddMinutes(-30), JourneyStudy.Key(), "Screen live E2E participant"),
+            ct);
+        EnrollmentState enrolled = await fixture.ArrangeAsync(
+            new ChangeEnrollmentStatus(study.Tenant, screened.EnrollmentId, EnrollmentStatus.Enrolled, SystemClock.Instance.UtcNow.AddMinutes(-20), JourneyStudy.Key(), "Enroll live E2E participant"),
+            ct);
+
         // Verify physical isolation: ParticipantPortalPerimeterMiddleware on Cadence.Beacon.Portal must reject
         // staff routes (/api/v1/beacon/*) with 403 Forbidden even when carrying a valid participant bearer token.
         using (HttpClient portalCheckClient = fixture.CreateBeaconPortalClient())
@@ -119,7 +148,19 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
                 TenantId: study.TenantCode,
                 StudyIds: TestSecurityContext.AllStudies,
                 ProductFamilies: TestSecurityContext.AllProductFamilies),
+            ["cra"] = new GatewayIdentity(
+                JourneyStudy.Monitor,
+                ["CRA", "Clinical Research Associate"],
+                [siteRef],
+                TenantId: study.TenantCode,
+                StudyIds: TestSecurityContext.AllStudies,
+                ProductFamilies: TestSecurityContext.AllProductFamilies),
         };
+
+        // Snapshot pre-Playwright audit baselines so post-Playwright assertions prove NEW browser-triggered writes
+        IReadOnlyList<KernelHostJourneyFixture.AuditRow> prePlaywrightKernelAudit = await fixture.KernelAuditAsync(study.Tenant, ct);
+        IReadOnlyList<MultiHostLiveStackFixture.BeaconAuditRow> prePlaywrightBeaconAudit = await fixture.BeaconAuditAsync(study.Tenant, ct);
+        HashSet<Guid> prePlaywrightBeaconAuditIds = prePlaywrightBeaconAudit.Select(static r => r.Id).ToHashSet();
 
         await using LiveStackSigningProxy proxy = await fixture.StartSigningProxyAsync(
             personas["dm"],
@@ -133,6 +174,7 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
             studyRef,
             siteRef,
             study.StudySite.Value.ToString("D"),
+            enrolled.EnrollmentId.Value.ToString("D"),
             participant,
             ct);
         exitCode.Should().Be(0, $"Live Playwright E2E failed:\n{output}");
@@ -140,13 +182,41 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
         output.Should().NotContain("skipped", "live Playwright specs must not silently skip");
         output.Should().NotContain("0 passed", "live Playwright specs must execute at least one live spec");
 
-        // Verify durable GxP audit rows in PostgreSQL 18 written by both staff Workspace (Kernel.Host)
+        // Verify strictly NEW durable GxP audit rows written DURING Playwright by both staff Workspace (Kernel.Host)
         // and participant portal actions (Beacon.Portal -> Platform.Host).
-        IReadOnlyList<KernelHostJourneyFixture.AuditRow> kernelAuditRows = await fixture.KernelAuditAsync(study.Tenant, ct);
-        kernelAuditRows.Should().NotBeEmpty("real-stack staff Workspace writes must leave durable GxP audit rows in kernel.audit_entries");
+        IReadOnlyList<KernelHostJourneyFixture.AuditRow> postPlaywrightKernelAudit = await fixture.KernelAuditAsync(study.Tenant, ct);
+        IReadOnlyList<KernelHostJourneyFixture.AuditRow> newKernelAuditRows = postPlaywrightKernelAudit.Skip(prePlaywrightKernelAudit.Count).ToArray();
+        newKernelAuditRows.Should().NotBeEmpty("Playwright staff mutations must append new GxP audit rows in kernel.audit_entries");
+        newKernelAuditRows.Should().Contain(
+            r => r.ActorId == JourneyStudy.Coordinator && r.ReasonForChange.Contains("Week 12 visit performed", StringComparison.Ordinal),
+            "Playwright CRC eCRF form open must be audited under the CRC actor in kernel.audit_entries");
+        newKernelAuditRows.Should().Contain(
+            r => r.ActorId == JourneyStudy.Monitor && r.ReasonForChange.Contains("CRA raised systolic discrepancy query", StringComparison.Ordinal),
+            "Playwright CRA query raise must be audited under the CRA actor in kernel.audit_entries");
+        newKernelAuditRows.Should().Contain(
+            r => r.ActorId == JourneyStudy.Coordinator && r.ReasonForChange.Contains("CRC answered discrepancy query from source", StringComparison.Ordinal),
+            "Playwright CRC query answer must be audited under the CRC actor in kernel.audit_entries");
+        newKernelAuditRows.Should().Contain(
+            r => r.ActorId == JourneyStudy.Monitor && r.ReasonForChange.Contains("CRA verified response and closed query", StringComparison.Ordinal),
+            "Playwright CRA query close must be audited under the CRA actor in kernel.audit_entries");
 
-        long beaconAuditRows = await fixture.CountProductAuditRowsAsync("beacon", study.Tenant, ct);
-        beaconAuditRows.Should().BeGreaterThan(0, "real-stack participant portal actions through Beacon.Portal -> Platform.Host must leave durable GxP audit rows in beacon.audit_log_entries");
+        string participantActorId = participant.ParticipantKey.ToString();
+        IReadOnlyList<MultiHostLiveStackFixture.BeaconAuditRow> postPlaywrightBeaconAudit = await fixture.BeaconAuditAsync(study.Tenant, ct);
+        IReadOnlyList<MultiHostLiveStackFixture.BeaconAuditRow> newBeaconAuditRows = postPlaywrightBeaconAudit
+            .Where(r => !prePlaywrightBeaconAuditIds.Contains(r.Id))
+            .ToArray();
+        newBeaconAuditRows.Should().Contain(
+            r => r.UserId == participantActorId && r.Action == "CAPTURE_CONSENT" && r.EntityName == "BeaconConsentRecord",
+            "Playwright participant consent capture must append a new CAPTURE_CONSENT row in beacon.audit_log_entries");
+        newBeaconAuditRows.Should().Contain(
+            r => r.UserId == participantActorId && r.Action == "EPRO_SUBMISSION_ACCEPTED" && r.EntityName == "BeaconEproSubmission",
+            "Playwright participant ePRO submission must append a new EPRO_SUBMISSION_ACCEPTED row in beacon.audit_log_entries");
+        newBeaconAuditRows.Should().Contain(
+            r => r.UserId == participantActorId && r.Action == "EPRO_SUBMISSION_QUARANTINED" && r.EntityName == "BeaconEproQuarantinedSubmission",
+            "Playwright invalid participant ePRO submission must append a new EPRO_SUBMISSION_QUARANTINED row in beacon.audit_log_entries");
+        newBeaconAuditRows.Should().Contain(
+            r => r.UserId == participantActorId && r.Action == "OFFLINE_SUBMISSION_CONFIRMED" && r.EntityName == "BeaconOfflineSubmissionReceipt",
+            "Playwright participant offline envelope replay must append a new OFFLINE_SUBMISSION_CONFIRMED row in beacon.audit_log_entries");
     }
 
     private static async Task<(int ExitCode, string Output)> RunLivePlaywrightAsync(
@@ -156,6 +226,7 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
         string studyRef,
         string siteRef,
         string siteKeyGuid,
+        string enrollmentIdGuid,
         MultiHostLiveStackFixture.SeededParticipantContext participant,
         CancellationToken ct)
     {
@@ -181,6 +252,7 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
         psi.Environment["LIVE_E2E_STUDY_CODE"] = studyCode;
         psi.Environment["LIVE_E2E_STUDY_REF"] = studyRef;
         psi.Environment["LIVE_E2E_SITE_REF"] = siteRef;
+        psi.Environment["LIVE_E2E_ENROLLMENT_ID"] = enrollmentIdGuid;
         psi.Environment["LIVE_E2E_TENANT_KEY"] = participant.TenantKey.Value.ToString("D");
         psi.Environment["LIVE_E2E_STUDY_KEY"] = participant.StudyKey.Value.ToString("D");
         psi.Environment["LIVE_E2E_SITE_KEY"] = siteKeyGuid;

@@ -36,6 +36,7 @@ const CONFIRMED_SYNC_STATUSES = new Set([
   "UPDATED_CLIENT_WINS",
   "MERGED",
   "SYNCED",
+  "DUPLICATE_REPLAY",
 ]);
 
 function isValidationFailure(err) {
@@ -224,6 +225,12 @@ function resolveParticipantEndpoint(suffix) {
   return buildParticipantStudyEndpoint(resolveConsentStudyKey(), suffix);
 }
 
+const OUTCOME_STATUS_MAP = {
+  QUARANTINED: "QUARANTINED",
+  DUPLICATE_REPLAY: "DUPLICATE_REPLAY",
+  DEFEATED: "IGNORED_SERVER_WINS",
+};
+
 async function isolateSubmissionsIndividually(validSubmissions) {
   const updates = [];
   let hasQuarantined = false;
@@ -243,11 +250,8 @@ async function isolateSubmissionsIndividually(validSubmissions) {
 
       const rawStatus =
         singleRes?.status ||
-        (singleRes?.outcome === "QUARANTINED"
-          ? "QUARANTINED"
-          : singleRes?.accepted
-            ? "CREATED"
-            : null);
+        OUTCOME_STATUS_MAP[singleRes?.outcome] ||
+        (singleRes?.accepted ? "CREATED" : null);
       const isServerQuarantined = rawStatus === "QUARANTINED";
       if (isServerQuarantined) {
         hasQuarantined = true;
@@ -256,10 +260,15 @@ async function isolateSubmissionsIndividually(validSubmissions) {
       const resolvedStatus =
         rawStatus &&
         (CONFIRMED_SYNC_STATUSES.has(rawStatus) ||
-          rawStatus === "QUARANTINED" ||
+          isServerQuarantined ||
           rawStatus === "IGNORED_SERVER_WINS")
           ? rawStatus
-          : "CREATED";
+          : null;
+
+      if (!resolvedStatus) {
+        // Keep unconfirmed items pending in the queue rather than marking CREATED
+        continue;
+      }
 
       const syncVerificationToken =
         singleRes?.syncVerificationToken ??
@@ -567,32 +576,27 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
           }
         }
       } else if (response && response.accepted) {
-        const token =
-          response.receiptId ??
-          response.syncVerificationToken ??
-          response.sync_verification_token ??
-          null;
-        for (const item of validSubmissions) {
-          updates.push(
-            buildSyncUpdate(
-              item.sequence_number,
-              "CREATED",
-              token,
-              item.answers
-            )
-          );
-        }
+        // Envelope receipt confirms offline replay eligibility only; persist and
+        // reconcile each queued diary item individually via epro/submissions so
+        // no item is marked CREATED without a server-confirmed per-item outcome.
+        ({
+          updates,
+          hasQuarantined,
+          localQuarantinedCount: isolatedQuarantinedCount,
+          transientError: transientFallbackError,
+        } = await isolateSubmissionsIndividually(validSubmissions));
       }
     } catch (batchErr) {
       if (!isValidationFailure(batchErr)) {
         throw batchErr;
       }
       // Batch validation failed: isolate surveys individually via POST epro/submit
-      const isolated = await isolateSubmissionsIndividually(validSubmissions);
-      updates = isolated.updates;
-      hasQuarantined = isolated.hasQuarantined;
-      isolatedQuarantinedCount = isolated.localQuarantinedCount;
-      transientFallbackError = isolated.transientError;
+      ({
+        updates,
+        hasQuarantined,
+        localQuarantinedCount: isolatedQuarantinedCount,
+        transientError: transientFallbackError,
+      } = await isolateSubmissionsIndividually(validSubmissions));
     }
 
     if (updates.length > 0) {

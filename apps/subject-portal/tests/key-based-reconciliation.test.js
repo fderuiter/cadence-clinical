@@ -506,4 +506,143 @@ describe("Key-Based Sync Reconciliation Integration Tests", () => {
     ).join("");
     expect(capturedPayloads[0].payloadHash).toBe(`sha256:${expectedHex}`);
   });
+
+  it("reconciles each queued diary item via epro/submissions when offline-submissions returns an envelope receipt without per-item results", async () => {
+    const subCreated = await queueSubmission({
+      subject_id: "sub_batch_1",
+      diary_id: "diary_a",
+      assignment_id: "assign_a",
+      answers: { pain: 2 },
+      change_reason: "Initial capture",
+      username: "sub_batch_1",
+    });
+    const subDuplicate = await queueSubmission({
+      subject_id: "sub_batch_1",
+      diary_id: "diary_b",
+      assignment_id: "assign_b",
+      answers: { pain: 4 },
+      change_reason: "Retry capture",
+      username: "sub_batch_1",
+    });
+    const subQuarantined = await queueSubmission({
+      subject_id: "sub_batch_1",
+      diary_id: "diary_c",
+      assignment_id: "assign_c",
+      answers: { pain: 6 },
+      change_reason: "Server quarantine",
+      username: "sub_batch_1",
+    });
+    const subUnconfirmed = await queueSubmission({
+      subject_id: "sub_batch_1",
+      diary_id: "diary_d",
+      assignment_id: "assign_d",
+      answers: { pain: 8 },
+      change_reason: "Unconfirmed item",
+      username: "sub_batch_1",
+    });
+
+    const calledUrls = [];
+    globalThis.fetch = vi.fn().mockImplementation((url, options) => {
+      calledUrls.push(String(url));
+      if (String(url).includes("/offline-submissions")) {
+        // Real .NET BeaconOfflineReplayService returns an envelope receipt without per-item results
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () =>
+            Promise.resolve({
+              accepted: true,
+              wasDuplicateReplay: false,
+              receiptId: "receipt-env-001",
+            }),
+        });
+      }
+
+      const body = JSON.parse(options.body);
+      if (body.idempotencyKey === subCreated.idempotency_key) {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () =>
+            Promise.resolve({
+              accepted: true,
+              wasDuplicateReplay: false,
+              outcome: "ACCEPTED",
+              recordId: "rec-created-1",
+            }),
+        });
+      }
+      if (body.idempotencyKey === subDuplicate.idempotency_key) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              accepted: true,
+              wasDuplicateReplay: true,
+              outcome: "DUPLICATE_REPLAY",
+              recordId: "rec-dup-2",
+            }),
+        });
+      }
+      if (body.idempotencyKey === subQuarantined.idempotency_key) {
+        return Promise.resolve({
+          ok: true,
+          status: 202,
+          json: () =>
+            Promise.resolve({
+              accepted: false,
+              wasDuplicateReplay: false,
+              outcome: "QUARANTINED",
+              recordId: "rec-quar-3",
+            }),
+        });
+      }
+      // Unconfirmed response: accepted is false and no recognized terminal outcome
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            accepted: false,
+            wasDuplicateReplay: false,
+            outcome: "PENDING_REVIEW",
+          }),
+      });
+    });
+
+    await syncOfflineQueue(false, { noRetry: true });
+
+    expect(
+      calledUrls.filter((u) => u.includes("/offline-submissions"))
+    ).toHaveLength(1);
+    expect(
+      calledUrls.filter((u) => u.includes("/epro/submissions"))
+    ).toHaveLength(4);
+
+    const all = await getAllSubmissions();
+    const bySeq = new Map(all.map((item) => [item.sequence_number, item]));
+
+    expect(bySeq.get(subCreated.sequence_number).status).toBe("CREATED");
+    expect(bySeq.get(subCreated.sequence_number).sync_verification_token).toBe(
+      "rec-created-1"
+    );
+
+    expect(bySeq.get(subDuplicate.sequence_number).status).toBe(
+      "DUPLICATE_REPLAY"
+    );
+    expect(
+      bySeq.get(subDuplicate.sequence_number).sync_verification_token
+    ).toBe("rec-dup-2");
+
+    expect(bySeq.get(subQuarantined.sequence_number).status).toBe(
+      "QUARANTINED"
+    );
+    expect(
+      bySeq.get(subQuarantined.sequence_number).sync_verification_token
+    ).toBe("rec-quar-3");
+
+    // Unconfirmed item must remain QUEUED (never falsely marked CREATED)
+    expect(bySeq.get(subUnconfirmed.sequence_number).status).toBe("QUEUED");
+  });
 });

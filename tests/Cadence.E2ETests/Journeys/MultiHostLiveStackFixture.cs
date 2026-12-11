@@ -464,6 +464,40 @@ public sealed class MultiHostLiveStackFixture : IAsyncLifetime, IJourneyArranger
         return Convert.ToInt64(await command.ExecuteScalarAsync(ct));
     }
 
+    /// <summary>Reads durable GxP audit rows from <c>beacon.audit_log_entries</c> for <paramref name="tenant"/> as database owner.</summary>
+    public async Task<IReadOnlyList<BeaconAuditRow>> BeaconAuditAsync(TenantId tenant, CancellationToken ct)
+    {
+        var rows = new List<BeaconAuditRow>();
+        await using var connection = new NpgsqlConnection(_adminConnectionString);
+        await connection.OpenAsync(ct);
+        await using var command = new NpgsqlCommand(
+            "SELECT \"Id\", \"UserId\", \"Action\", \"EntityName\", \"EntityId\", \"ReasonForChange\" FROM beacon.audit_log_entries WHERE tenant_id = @tenant ORDER BY \"Timestamp\", \"Id\"",
+            connection);
+        command.Parameters.AddWithValue("tenant", tenant.Value);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            rows.Add(new BeaconAuditRow(
+                reader.GetGuid(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.GetString(5)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>Structured audit entry read from <c>beacon.audit_log_entries</c>.</summary>
+    public sealed record BeaconAuditRow(
+        Guid Id,
+        string UserId,
+        string Action,
+        string EntityName,
+        string EntityId,
+        string ReasonForChange);
+
     private static async Task MigrateAllProductAndCoreSchemasAsync(string adminConn, string appRole, CancellationToken ct)
     {
         foreach (string schema in ProductAndCoreSchemas)
