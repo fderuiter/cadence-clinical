@@ -158,7 +158,6 @@ public sealed class CliBuildModeAndDependenciesTests : IDisposable
         {
             ".github/workflows/ci.yml",
             ".github/workflows/production-pipeline.yml",
-            ".github/workflows/deploy-docs.yml",
         })
         {
             string workflowContent = File.ReadAllText(Path.Combine(repoRoot, workflowRelPath));

@@ -184,7 +184,8 @@ public static class CiPlan
     private const string QualitySentinels = "dotnet-quality/Run Cadence quality sentinels";
     private const string StyleNodeInstall = "lint-and-static/Install Node dependencies";
     private const string StyleFrontendBuild = "lint-and-static/Build frontend workspace";
-    private const string E2eJob = "accessibility-e2e"; // deid-ignore: the ci.yml job key, not an account number
+    private const string E2eStaticA11yJob = "e2e-static-a11y"; // deid-ignore: the ci.yml job key, not an account number
+    private const string E2eLiveStackJob = "e2e-live-stack"; // deid-ignore: the ci.yml job key, not an account number
     private const string DockerBuildCiText = "docker build";
     private static readonly IReadOnlyList<CiEnvironmentIfPassed> NativeAotCacheHit =
     [
@@ -618,21 +619,16 @@ public static class CiPlan
             },
         ]);
 
-        var e2e = new CiJob(E2eJob, "Parallel E2E Accessibility Testing",
+        var e2eStaticA11y = new CiJob(E2eStaticA11yJob, "Static & Accessibility E2E Testing",
         [
-            EnableCorepack(E2eJob),
-            new(E2eJob, "Install Node dependencies") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
-            new(E2eJob, "Install Playwright Browsers")
+            EnableCorepack(E2eStaticA11yJob),
+            new(E2eStaticA11yJob, "Install Node dependencies") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
+            new(E2eStaticA11yJob, "Install Playwright Browsers")
             {
                 NotRunLocally = "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
             },
-            new(E2eJob, "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
-            new(E2eJob, "Build Documentation Portal")
-            {
-                CoveredBy = "docs-build/Run documentation compilation",
-                Commands = [Pnpm("docs:build")],
-            },
-            new(E2eJob, "Run Documentation Portal E2E Accessibility Tests")
+            new(E2eStaticA11yJob, "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
+            new(E2eStaticA11yJob, "Run Documentation Portal E2E Accessibility Tests")
             {
                 Environment = new Dictionary<string, string>
                 {
@@ -640,7 +636,7 @@ public static class CiPlan
                 },
                 Commands = [Pnpm("--filter", "subject-portal", "test:e2e:docs-portal")],
             },
-            new(E2eJob, "Run Subject Portal E2E Accessibility Tests")
+            new(E2eStaticA11yJob, "Run Subject Portal E2E Accessibility Tests")
             {
                 Environment = new Dictionary<string, string>
                 {
@@ -648,7 +644,7 @@ public static class CiPlan
                 },
                 Commands = [Pnpm("--filter", "subject-portal", "test:e2e")],
             },
-            new(E2eJob, "Run Web Application E2E Accessibility Tests")
+            new(E2eStaticA11yJob, "Run Web Application E2E Accessibility Tests")
             {
                 Environment = new Dictionary<string, string>
                 {
@@ -657,7 +653,21 @@ public static class CiPlan
                 },
                 Commands = [Pnpm("--filter", "web", "test:e2e")],
             },
-            new(E2eJob, "Run Web Application E2E Workflow Tests")
+        ])
+        {
+            Needs = ["docs-build"],
+        };
+
+        var e2eLiveStack = new CiJob(E2eLiveStackJob, "Live Stack & Workflow E2E Testing",
+        [
+            EnableCorepack(E2eLiveStackJob),
+            new(E2eLiveStackJob, "Install Node dependencies") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
+            new(E2eLiveStackJob, "Install Playwright Browsers")
+            {
+                NotRunLocally = "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+            },
+            new(E2eLiveStackJob, "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
+            new(E2eLiveStackJob, "Run Web Application E2E Workflow Tests")
             {
                 Environment = new Dictionary<string, string>
                 {
@@ -667,7 +677,7 @@ public static class CiPlan
                 },
                 Commands = [Pnpm("--filter", "web", "test:e2e:demo-workflows")],
             },
-            new(E2eJob, "Run Browser-to-Database Correction Integration Test")
+            new(E2eLiveStackJob, "Run Browser-to-Database Correction Integration Test")
             {
                 NeedsPostgres = true,
                 ScopedDatabaseTest = true,
@@ -684,7 +694,7 @@ public static class CiPlan
                         },
                 ],
             },
-            new(E2eJob, "Run Live Postgres SigningProxy E2E Workflow Tests")
+            new(E2eLiveStackJob, "Run Live Postgres SigningProxy E2E Workflow Tests")
             {
                 NeedsPostgres = true,
                 ScopedDatabaseTest = true,
@@ -769,14 +779,14 @@ public static class CiPlan
             },
         ])
         {
-            Needs = ["native-aot-build", "unit-tests", "dotnet-tests", E2eJob],
+            Needs = ["native-aot-build", "unit-tests", "dotnet-tests", E2eStaticA11yJob, E2eLiveStackJob],
             NeedsStep = new Dictionary<string, string>
             {
                 ["unit-tests"] = "unit-tests/Run frontend unit tests",
             },
         };
 
-        return [nativeAotBuild, actionlint, lintAndStatic, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTests, e2e, compliance];
+        return [nativeAotBuild, actionlint, lintAndStatic, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTests, e2eStaticA11y, e2eLiveStack, compliance];
     }
 
     /// <summary>
@@ -792,14 +802,30 @@ public static class CiPlan
         }
 
         var wanted = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Queue<string>();
         foreach (var key in jobKeys)
         {
             var job = Jobs.FirstOrDefault(j => j.Key == key)
                 ?? throw new ArgumentException(GitHubOnlyJobs.TryGetValue(key, out var why)
                     ? $"Job '{key}' {why}, so it has no local equivalent."
                     : $"Unknown job '{key}'. Jobs: {string.Join(", ", Jobs.Select(j => j.Key))}.");
-            wanted.Add(job.Key);
-            wanted.UnionWith(job.Needs.Where(need => !GitHubOnlyJobs.ContainsKey(need)));
+            if (wanted.Add(job.Key))
+            {
+                pending.Enqueue(job.Key);
+            }
+        }
+
+        while (pending.Count > 0)
+        {
+            string currentKey = pending.Dequeue();
+            var current = Jobs.First(j => j.Key == currentKey);
+            foreach (string need in current.Needs.Where(need => !GitHubOnlyJobs.ContainsKey(need)))
+            {
+                if (wanted.Add(need))
+                {
+                    pending.Enqueue(need);
+                }
+            }
         }
 
         return [.. Jobs.Where(j => wanted.Contains(j.Key))];

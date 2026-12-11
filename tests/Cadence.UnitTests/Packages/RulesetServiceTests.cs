@@ -1117,7 +1117,8 @@ public sealed class RulesetServiceTests : IDisposable
         "SECURITY_RESULT",
         "UNIT_TESTS_RESULT",
         "DOTNET_TESTS_RESULT",
-        "ACCESSIBILITY_E2E_RESULT",
+        "E2E_STATIC_A11Y_RESULT",
+        "E2E_LIVE_STACK_RESULT",
         "COMPLIANCE_RESULT",
         "FRONTEND_CONSTITUTION_RESULT",
     ];

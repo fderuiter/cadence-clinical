@@ -1181,7 +1181,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
     private static string ExtractClassifyLoopFromCiWorkflow(string[] lines)
     {
         int start = Array.FindIndex(lines, l => l.Trim() == "SAFE=true");
-        int end = Array.FindIndex(lines, start, l => l.Contains("echo \"container_scan=$CONTAINER_SCAN\" >> \"$GITHUB_OUTPUT\"", StringComparison.Ordinal));
+        int end = Array.FindIndex(lines, start, l => l.Trim() == "} >> \"$GITHUB_OUTPUT\"");
         start.Should().BeGreaterThan(0);
         end.Should().BeGreaterThan(start);
 
