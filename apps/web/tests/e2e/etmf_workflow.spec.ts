@@ -35,9 +35,7 @@ test.describe("eTMF & Regulatory Inspection Workflow", () => {
     await page.waitForLoadState("networkidle");
     await expect(page.locator("h1")).toContainText("Site readiness");
 
-    const atlasAudit = await new AxeBuilder({ page })
-      .include("#app")
-      .analyze();
+    const atlasAudit = await new AxeBuilder({ page }).include("#app").analyze();
     expect(atlasAudit.violations).toEqual([]);
 
     await page.goto(

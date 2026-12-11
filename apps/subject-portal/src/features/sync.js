@@ -54,11 +54,8 @@ function buildSingleSubmissionPayload(item) {
     item.idempotency_key ||
     `epro-${item.client_id || "portal"}-${item.sequence_number ?? Date.now()}`;
   const consentRevision =
-    item.consent_revision ||
-    state.consentContent?.consent_revision ||
-    "v1.0";
-  const deviceTimestampUtc =
-    item.device_timestamp || new Date().toISOString();
+    item.consent_revision || state.consentContent?.consent_revision || "v1.0";
+  const deviceTimestampUtc = item.device_timestamp || new Date().toISOString();
   return {
     participantKey: item.subject_id || state.session.userId,
     diaryId: item.diary_id,

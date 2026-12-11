@@ -35,7 +35,9 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
       const serverErrors: string[] = [];
       page.on("response", (res) => {
         if (res.status() >= 500 && res.url().includes("/api/v1/")) {
-          serverErrors.push(`${res.request().method()} ${res.url()} -> ${res.status()}`);
+          serverErrors.push(
+            `${res.request().method()} ${res.url()} -> ${res.status()}`
+          );
         }
       });
 

@@ -76,7 +76,9 @@ test.describe("Suite 6: Advanced Clinical, Devices & GxP Compliance Golden Path"
     // Verify 21 CFR Part 11 Auditor read access against live Kernel.Host studies endpoint
     const studyCode = process.env.LIVE_STUDY_CODE;
     if (studyCode) {
-      await page.goto(`/cadence-clinical/studies/${encodeURIComponent(studyCode)}`);
+      await page.goto(
+        `/cadence-clinical/studies/${encodeURIComponent(studyCode)}`
+      );
       await page.waitForLoadState("networkidle");
       await expect(page.locator("body")).toBeVisible();
     }

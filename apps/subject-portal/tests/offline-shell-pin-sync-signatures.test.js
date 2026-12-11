@@ -870,7 +870,10 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
           json: async () => ({ sig_token: "reconsent-sig-token" }),
         };
       }
-      if (urlStr.includes("/api/v1/participant/studies/") && urlStr.endsWith("/consent")) {
+      if (
+        urlStr.includes("/api/v1/participant/studies/") &&
+        urlStr.endsWith("/consent")
+      ) {
         return {
           ok: true,
           status: 202,

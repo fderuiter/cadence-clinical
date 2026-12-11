@@ -40,7 +40,11 @@ test.describe("Suite 3: CRA Clinical Monitor Golden Path", () => {
     // Verify CTMS Site Readiness Header & live workspace content
     await expect(page.locator("h1")).toContainText("Site readiness");
     await expect(
-      page.locator("#kpi-total-subjects, .stat-card, h2:has-text('Site readiness workspace')").first()
+      page
+        .locator(
+          "#kpi-total-subjects, .stat-card, h2:has-text('Site readiness workspace')"
+        )
+        .first()
     ).toBeVisible();
     await demoPause(page, 500);
 
