@@ -40,6 +40,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -328,15 +329,13 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
     [KernelRule("K-SCOPE-1")]
     public void BeaconPortal_FailsClosedOnStartup_WhenNeitherOidcNorExplicitParticipantTokenSecretConfigured()
     {
-        using WebApplicationFactory<BeaconPortalEntryPoint> rootFactory = new();
-        using WebApplicationFactory<BeaconPortalEntryPoint> unconfiguredFactory = rootFactory
-            .WithWebHostBuilder(builder => builder
-                .UseSetting("BEACON_PORTAL_SIGNATURE_SECRET", TestSecurityContext.BeaconPortalSignatureSecret)
-                .UseSetting("BEACON_EDGE_INTERNAL_KEY", TestSecurityContext.BeaconEdgeInternalKey));
+        using var unconfiguredFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseSetting("BEACON_PORTAL_SIGNATURE_SECRET", TestSecurityContext.BeaconPortalSignatureSecret)
+            .UseSetting("BEACON_EDGE_INTERNAL_KEY", TestSecurityContext.BeaconEdgeInternalKey));
 
-        Action boot = () => unconfiguredFactory.CreateClient();
-        boot.Should().Throw<OptionsValidationException>()
-            .WithMessage("*OIDC_AUTHORITY*ParticipantTokenSecret*");
+        unconfiguredFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Match("*OIDC_AUTHORITY*ParticipantTokenSecret*");
     }
 
     [Fact]
@@ -696,19 +695,24 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         ready.StatusCode.Should().Be(HttpStatusCode.OK);
 
         // Replacing IParticipantSigTokenUseStore with non-durable InMemoryParticipantSigTokenReplayCache must fail fast in Production.
-        using WebApplicationFactory<BeaconPortalEntryPoint> nonDurableFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
-            .WithWebHostBuilder(builder => builder
-                .UseEnvironment("Production")
-                .UseTestBeaconPortalKeys()
-                .ConfigureTestServices(services =>
-                {
-                    services.RemoveAll<IParticipantSigTokenUseStore>();
-                    services.AddSingleton<IParticipantSigTokenUseStore>(sp =>
-                        new InMemoryParticipantSigTokenReplayCache(sp.GetRequiredService<IClock>()));
-                }));
+        using var nonDurableFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IParticipantSigTokenUseStore>();
+                services.AddSingleton<IParticipantSigTokenUseStore>(sp =>
+                    new InMemoryParticipantSigTokenReplayCache(sp.GetRequiredService<IClock>()));
+            }));
 
-        Action bootNonDurable = () => nonDurableFactory.CreateClient();
-        bootNonDurable.Should().Throw<InvalidOperationException>()
+        nonDurableFactory.ValidateStartup().Should().BeNull();
+        ParticipantSigTokenUseStoreStartupCheck startupCheck = nonDurableFactory.Services
+            .GetServices<IHostedService>()
+            .OfType<ParticipantSigTokenUseStoreStartupCheck>()
+            .Single();
+
+        Func<Task> bootNonDurable = () => startupCheck.StartAsync(ct);
+        await bootNonDurable.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*process memory*");
     }
 
