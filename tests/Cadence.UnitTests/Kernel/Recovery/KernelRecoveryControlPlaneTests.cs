@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -165,5 +166,18 @@ public sealed class KernelRecoveryControlPlaneTests
 
         public Task<WriteAuthorityStatus> CheckAlignmentAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Status);
+
+        public Task EnforceOnTransactionAsync(
+            DbConnection connection,
+            DbTransaction transaction,
+            CancellationToken cancellationToken = default)
+        {
+            if (Status.HostEpoch != Status.ActiveDatabaseEpoch)
+            {
+                throw new WriteAuthorityFencedException(Status.HostEpoch, Status.ActiveDatabaseEpoch);
+            }
+
+            return Task.CompletedTask;
+        }
     }
 }

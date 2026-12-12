@@ -1,17 +1,22 @@
 using System;
+using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Security;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
+using Npgsql;
+
 namespace Cadence.Database;
 
 /// <summary>
 /// The single sanctioned audited write site for GxP product module contexts (ADR-PLATFORM-20261202-gxp-product-audited-write-transaction).
-/// Product modules stage changes and never call <c>SaveChanges*</c> or commit themselves; this type saves the staged
+/// Product modules stage changes and never call <c>SaveChanges*</c> or commit themselves; this type enforces
+/// monotonic recovery-epoch write-authority fencing (<see cref="IKernelWriteAuthorityGuard"/>), saves the staged
 /// change set through the GxP audit interceptor, enlists any pending single-use <c>X-Sig-Token</c> consumption and
 /// Core electronic signature receipt writes into the same relational transaction, and commits atomically via
 /// <see cref="CadenceTransactions.ExecuteInTransactionAsync{TResult}(DbContext, Func{CancellationToken, Task{TResult}}, System.Data.IsolationLevel, CancellationToken)"/>.
@@ -19,7 +24,9 @@ namespace Cadence.Database;
 /// </summary>
 public static class GxPProductWriteTransaction
 {
-    /// <summary>Stages an audited change, saves it, enlists pending signature writes, and commits through the execution strategy.</summary>
+    private const string WriteAuthorityFencedSqlState = "KF001";
+
+    /// <summary>Stages an audited change, enforces write-authority fencing, saves it, enlists pending signature writes, and commits through the execution strategy.</summary>
     /// <typeparam name="TResult">Result produced by the staging delegate.</typeparam>
     /// <param name="db">Product module context that owns the staged rows.</param>
     /// <param name="stageChanges">Adds or modifies tracked rows; it may run again when the strategy retries.</param>
@@ -33,44 +40,69 @@ public static class GxPProductWriteTransaction
         ArgumentNullException.ThrowIfNull(stageChanges);
 
         ISigTokenTransactionParticipant? sigToken = SigTokenTransactionAmbient.Current;
+        IKernelWriteAuthorityGuard? writeAuthorityGuard = WriteAuthorityGuardAmbient.Current ?? db.TryGetWriteAuthorityGuard();
         bool enlistedSigToken = false;
         TransactionWriteEnlistmentScope? committedScope = null;
 
-        TResult result = await db.ExecuteInTransactionAsync(
-            async ct =>
-            {
-                enlistedSigToken = false;
-                var enlistmentScope = new TransactionWriteEnlistmentScope();
-                using IDisposable scopeLease = TransactionWriteEnlistmentAmbient.Push(enlistmentScope);
-
-                TResult stagedResult = await stageChanges(ct).ConfigureAwait(false);
-                await db.SaveChangesAsync(ct).ConfigureAwait(false);
-
-                if (db.Database.IsRelational() && db.Database.CurrentTransaction is { } currentTx)
+        try
+        {
+            TResult result = await db.ExecuteInTransactionAsync(
+                async ct =>
                 {
-                    System.Data.Common.DbConnection connection = db.Database.GetDbConnection();
-                    System.Data.Common.DbTransaction transaction = currentTx.GetDbTransaction();
+                    enlistedSigToken = false;
+                    var enlistmentScope = new TransactionWriteEnlistmentScope();
+                    using IDisposable scopeLease = TransactionWriteEnlistmentAmbient.Push(enlistmentScope);
 
-                    if (sigToken is { IsCommitted: false })
+                    DbConnection? relationalConnection = null;
+                    DbTransaction? relationalTransaction = null;
+                    if (db.Database.IsRelational() && db.Database.CurrentTransaction is { } currentTx)
                     {
-                        await sigToken.EnlistBeforeCommitAsync(connection, transaction, ct).ConfigureAwait(false);
-                        enlistedSigToken = true;
+                        relationalConnection = db.Database.GetDbConnection();
+                        relationalTransaction = currentTx.GetDbTransaction();
+
+                        if (writeAuthorityGuard is not null)
+                        {
+                            await writeAuthorityGuard
+                                .EnforceOnTransactionAsync(relationalConnection, relationalTransaction, ct)
+                                .ConfigureAwait(false);
+                        }
                     }
 
-                    await enlistmentScope.FlushBeforeCommitAsync(connection, transaction, ct).ConfigureAwait(false);
-                }
+                    TResult stagedResult = await stageChanges(ct).ConfigureAwait(false);
+                    await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
-                committedScope = enlistmentScope;
-                return stagedResult;
-            },
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+                    if (relationalConnection is not null && relationalTransaction is not null)
+                    {
+                        if (sigToken is { IsCommitted: false })
+                        {
+                            await sigToken.EnlistBeforeCommitAsync(relationalConnection, relationalTransaction, ct).ConfigureAwait(false);
+                            enlistedSigToken = true;
+                        }
 
-        if (enlistedSigToken)
-        {
-            sigToken?.MarkCommitted();
+                        await enlistmentScope.FlushBeforeCommitAsync(relationalConnection, relationalTransaction, ct).ConfigureAwait(false);
+                    }
+
+                    committedScope = enlistmentScope;
+                    return stagedResult;
+                },
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            if (enlistedSigToken)
+            {
+                sigToken?.MarkCommitted();
+            }
+
+            committedScope?.NotifyCommitted();
+            return result;
         }
-
-        committedScope?.NotifyCommitted();
-        return result;
+        catch (PostgresException ex) when (string.Equals(ex.SqlState, WriteAuthorityFencedSqlState, StringComparison.Ordinal))
+        {
+            throw new WriteAuthorityFencedException(writeAuthorityGuard?.HostEpoch ?? 0, -1);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pgEx
+            && string.Equals(pgEx.SqlState, WriteAuthorityFencedSqlState, StringComparison.Ordinal))
+        {
+            throw new WriteAuthorityFencedException(writeAuthorityGuard?.HostEpoch ?? 0, -1);
+        }
     }
 }

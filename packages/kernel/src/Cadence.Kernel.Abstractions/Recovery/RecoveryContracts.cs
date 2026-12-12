@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -98,6 +99,23 @@ public sealed record TenantAuditWatermark(
     long AuditEntryCount,
     long IdempotencyRecordCount);
 
+/// <summary>Per-tenant, per-schema GxP audit chain watermark captured at the backup's consistency point.</summary>
+public sealed record SchemaAuditWatermark(
+    TenantId TenantId,
+    string SchemaName,
+    long EntryCount,
+    string SchemaMerkleRootSha256,
+    string? LatestBlockHash,
+    bool RequiresBlindingAuthority = false,
+    bool BlindedScopeWithheld = false);
+
+/// <summary>Per-tenant Core electronic signature receipt and consumed token watermark.</summary>
+public sealed record SignatureReceiptWatermark(
+    TenantId TenantId,
+    long ReceiptCount,
+    long ConsumedTokenCount,
+    string ReceiptsDigestSha256);
+
 /// <summary>Identifiable, integrity-sealed manifest for a consistent Kernel backup package (<c>CORE-FEAT-753</c>).</summary>
 public sealed record BackupManifest(
     Guid BackupId,
@@ -112,7 +130,9 @@ public sealed record BackupManifest(
     BackupCompletenessStatus CompletenessStatus,
     bool IsEligibleForActivation,
     IReadOnlyList<string> CompletenessFindings,
-    string ManifestIntegritySeal);
+    string ManifestIntegritySeal,
+    IReadOnlyList<SchemaAuditWatermark>? SchemaWatermarks = null,
+    IReadOnlyList<SignatureReceiptWatermark>? SignatureWatermarks = null);
 
 /// <summary>Request to capture a consistent Kernel backup package (<c>CORE-FEAT-753</c>).</summary>
 public sealed record BackupCaptureRequest(
@@ -174,6 +194,34 @@ public sealed record ReconciliationCertificate(
     long VerifiedAuditEntries,
     string CertificateSignature);
 
+/// <summary>Per-tenant, per-schema reconciliation summary (redacted of PHI and blinded treatment data).</summary>
+public sealed record SchemaReconciliationSummary(
+    TenantId TenantId,
+    string SchemaName,
+    bool AuditChainIntact,
+    long AuditEntriesChecked,
+    string SchemaMerkleRootSha256,
+    long SignatureReceiptsChecked,
+    long ConsumedTokensMatched,
+    int DiscrepancyCount,
+    bool BlindedScopeWithheld,
+    string? Problem);
+
+/// <summary>Redacted audit reference collected in application memory for cross-schema Part 11 signature linkage verification.</summary>
+public sealed record VerifiedSchemaAuditReference(
+    string SchemaName,
+    string EntityName,
+    string EntityId,
+    long VersionIndex,
+    string Action,
+    string BlockHash);
+
+/// <summary>Outcome produced by an <see cref="IRecoverySchemaParticipant"/> during candidate reconciliation.</summary>
+public sealed record RecoverySchemaReconciliationResult(
+    SchemaReconciliationSummary Summary,
+    IReadOnlyList<string> BlockingReasons,
+    IReadOnlyList<VerifiedSchemaAuditReference>? VerifiedAuditReferences = null);
+
 /// <summary>Structured reconciliation report produced by <see cref="IKernelRecoveryReconciler"/> (<c>CORE-FEAT-754</c>).</summary>
 public sealed record ReconciliationReport(
     Guid ReportId,
@@ -187,7 +235,8 @@ public sealed record ReconciliationReport(
     IReadOnlyList<ReceiptReconciliationEntry> ReceiptOutcomes,
     IReadOnlyList<VersionReconciliationEntry> VersionOutcomes,
     IReadOnlyList<string> BlockingReasons,
-    ReconciliationCertificate? Certificate);
+    ReconciliationCertificate? Certificate,
+    IReadOnlyList<SchemaReconciliationSummary>? SchemaSummaries = null);
 
 /// <summary>Request to activate a verified recovery candidate and fence prior write epochs (<c>CORE-FEAT-755</c>).</summary>
 public sealed record RecoveryActivationRequest(
@@ -293,4 +342,57 @@ public interface IKernelWriteAuthorityGuard
 
     /// <summary>Checks whether this host's epoch matches the authoritative epoch in PostgreSQL for readiness probes.</summary>
     Task<WriteAuthorityStatus> CheckAlignmentAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Validates that this host's <see cref="HostEpoch"/> matches the authoritative epoch in
+    /// <c>kernel.recovery_epochs</c> and binds transaction-local <c>cadence.writer_epoch</c> via
+    /// <c>pg_catalog.set_config(..., true)</c> on an active relational transaction.
+    /// Throws <see cref="WriteAuthorityFencedException"/> on mismatch.
+    /// </summary>
+    Task EnforceOnTransactionAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Self-registering single-schema participant for multi-schema backup watermark capture and candidate
+/// reconciliation (<c>CORE-NFR-704</c>, <c>CORE-NFR-710</c>) with zero cross-schema SQL joins.
+/// </summary>
+public interface IRecoverySchemaParticipant
+{
+    /// <summary>PostgreSQL schema or participant identifier (e.g. <c>core</c>, <c>folio</c>, <c>allocate</c>, <c>core.signatures</c>).</summary>
+    string SchemaName { get; }
+
+    /// <summary>True when accessing this schema requires explicit caller blinding authority (<c>CanAccessBlindedScope</c>).</summary>
+    bool RequiresBlindingAuthority { get; }
+
+    /// <summary>Captures a consistent per-tenant audit watermark inside the open backup snapshot transaction.</summary>
+    Task<SchemaAuditWatermark> CaptureWatermarkAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Optionally captures a Core signature receipt and consumed-token watermark inside the open backup snapshot transaction.</summary>
+    Task<SignatureReceiptWatermark?> CaptureSignatureWatermarkAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<SignatureReceiptWatermark?>(null);
+
+    /// <summary>
+    /// Reconciles this participant's schema for <paramref name="tenantId"/> against its manifest watermark,
+    /// returning redacted summary diagnostics and verified audit references for in-memory Part 11 linkage checks.
+    /// </summary>
+    Task<RecoverySchemaReconciliationResult> ReconcileSchemaAsync(
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        SchemaAuditWatermark? expectedWatermark,
+        SignatureReceiptWatermark? expectedSignatureWatermark,
+        IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditReferences,
+        CancellationToken cancellationToken = default);
 }

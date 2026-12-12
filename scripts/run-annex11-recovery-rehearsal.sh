@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Timed EU Annex 11 disaster recovery rehearsal (CORE-NFR-705, PLAT-NFR-703, PLAT-NFR-704).
+# Timed EU Annex 11 disaster recovery rehearsal (CORE-NFR-704, CORE-NFR-705, CORE-NFR-710, PLAT-NFR-703, PLAT-NFR-704).
 # Executes live PostgreSQL 18 zero-RPO fault-injection, consistent backup capture, isolated
 # candidate restore reconciliation, monotonic epoch write-authority fencing, and critical-boundary
 # readiness requalification, enforces RTO < 60 minutes (3600s), and writes SHA-256 verified
@@ -48,7 +48,7 @@ CADENCE_TEST_EVIDENCE_DIR="${ROOT_DIR}/${OUTPUT_DIR}" \
   dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj \
     --configuration Release \
     --no-build \
-    --filter "FullyQualifiedName~KernelRecoveryPostgresTests|FullyQualifiedName~KernelRecoveryZeroRpoPostgresTests" \
+    --filter "FullyQualifiedName~KernelRecoveryPostgresTests|FullyQualifiedName~KernelRecoveryZeroRpoPostgresTests|FullyQualifiedName~MultiSchemaRecoveryQualificationPostgresTests" \
     --results-directory "$OUTPUT_DIR" \
     --logger "trx;LogFilePrefix=annex11-recovery" \
     || TEST_EXIT_CODE=$?
@@ -148,7 +148,9 @@ jq -n \
       "CORE-FEAT-753",
       "CORE-FEAT-754",
       "CORE-FEAT-755",
+      "CORE-NFR-704",
       "CORE-NFR-705",
+      "CORE-NFR-710",
       "PLAT-NFR-703",
       "PLAT-NFR-704"
     ],
@@ -179,7 +181,8 @@ jq -n \
       not_executed: $not_executed_count,
       suites: [
         "KernelRecoveryPostgresTests",
-        "KernelRecoveryZeroRpoPostgresTests"
+        "KernelRecoveryZeroRpoPostgresTests",
+        "MultiSchemaRecoveryQualificationPostgresTests"
       ]
     }
   }' > "$JSON_REPORT"
@@ -189,7 +192,7 @@ cat > "$MD_REPORT" <<EOF
 
 - **Status:** \`${OVERALL_STATUS}\`
 - **Rehearsal Kind:** \`${REHEARSAL_KIND}\`
-- **Requirements Covered:** \`CORE-FEAT-753\`, \`CORE-FEAT-754\`, \`CORE-FEAT-755\`, \`CORE-NFR-705\`, \`PLAT-NFR-703\`, \`PLAT-NFR-704\`
+- **Requirements Covered:** \`CORE-FEAT-753\`, \`CORE-FEAT-754\`, \`CORE-FEAT-755\`, \`CORE-NFR-704\`, \`CORE-NFR-705\`, \`CORE-NFR-710\`, \`PLAT-NFR-703\`, \`PLAT-NFR-704\`
 - **Commit SHA:** \`${COMMIT_SHA}\`
 - **Git Ref:** \`${GIT_REF}\`
 - **Workflow Run ID:** \`${WORKFLOW_RUN_ID}\` (\`${TRIGGER_EVENT}\`)
@@ -213,6 +216,7 @@ cat > "$MD_REPORT" <<EOF
 
 - \`KernelRecoveryPostgresTests\`: consistent PostgreSQL 18 backup capture, incomplete/unauthorized fail-closed enforcement, isolated candidate reconciliation, monotonic epoch promotion, stale-writer fencing, and readiness gate verification.
 - \`KernelRecoveryZeroRpoPostgresTests\`: mid-commit \`FaultInjector\` abort recovery, post-commit crash + isolated candidate restore zero-RPO reconciliation, and stale-writer retry rejection (\`WriteAuthorityFenced\` / 409) with zero persisted mutations.
+- \`MultiSchemaRecoveryQualificationPostgresTests\`: unified multi-schema write-authority fencing (\`KF001\` / HTTP 409 across \`core\` and all 8 product schemas), self-registered multi-schema backup watermark & candidate reconciliation (\`CORE-NFR-704\`), Part 11 / ALCOA+ create-amend-esign-export-restore reconstruction with deterministic one-byte tamper detection (\`CORE-NFR-710\`), and \`Allocate\` blinding isolation preservation.
 EOF
 
 # Remove any empty subdirectories created by test runners so subject-path globs only match regular files.

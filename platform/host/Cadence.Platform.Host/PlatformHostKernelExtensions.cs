@@ -1,5 +1,6 @@
 using System;
 
+using Cadence.Database;
 using Cadence.Ddf;
 using Cadence.Kernel;
 using Cadence.Kernel.Application.Authorization;
@@ -21,6 +22,7 @@ using Cadence.Kernel.Protocol.Import;
 using Cadence.Kernel.Simulation;
 using Cadence.Security.Authentication;
 
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -64,6 +66,7 @@ internal static class PlatformHostKernelExtensions
             .AddKernelInProcessEvents();
         services.TryAddScoped<ServiceActorScope>();
         services.TryAddScoped<ICurrentActor, PlatformHostCurrentActor>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());
         services.AddKernelGrantVisibility();
         return services;
     }

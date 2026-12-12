@@ -1,5 +1,6 @@
 using System;
 using System.Data;
+using System.Data.Common;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -59,6 +60,40 @@ internal sealed class KernelWriteAuthorityGuard(KernelConnectionString connectio
         return new WriteAuthorityStatus(aligned, host, active, detail);
     }
 
+    /// <inheritdoc />
+    public async Task EnforceOnTransactionAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        var host = HostEpoch;
+        var boundEpoch = host.ToString(CultureInfo.InvariantCulture);
+
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = EnforceAndBindEpochSql;
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "writer_epoch";
+        parameter.Value = boundEpoch;
+        command.Parameters.Add(parameter);
+
+        var scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        var active = Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
+
+        if (active > 0 && host != active)
+        {
+            throw new WriteAuthorityFencedException(host, active);
+        }
+    }
+
     /// <summary>
     /// Validates write authority inside an active <see cref="KernelDbContext"/> transaction and binds the
     /// transaction-local <c>cadence.writer_epoch</c> GUC so PostgreSQL's <c>BEFORE INSERT</c> trigger independently
@@ -67,17 +102,22 @@ internal sealed class KernelWriteAuthorityGuard(KernelConnectionString connectio
     internal async Task EnforceInTransactionAsync(KernelDbContext db, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var host = HostEpoch;
-        var boundEpoch = host.ToString(CultureInfo.InvariantCulture);
-
         var connection = db.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open)
         {
             await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        if (db.Database.CurrentTransaction is { } currentTx)
+        {
+            await EnforceOnTransactionAsync(connection, currentTx.GetDbTransaction(), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var host = HostEpoch;
+        var boundEpoch = host.ToString(CultureInfo.InvariantCulture);
         await using var command = connection.CreateCommand();
-        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = EnforceAndBindEpochSql;
         var parameter = command.CreateParameter();
         parameter.ParameterName = "writer_epoch";

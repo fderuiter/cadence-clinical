@@ -116,7 +116,9 @@ public static class RecoveryCanonicalSigner
         long activeEpoch,
         IReadOnlyList<TenantAuditWatermark> watermarks,
         IReadOnlyList<BackupArtifactDigest> artifacts,
-        Func<BackupManifest, string> computeManifestSeal)
+        Func<BackupManifest, string> computeManifestSeal,
+        IReadOnlyList<SchemaAuditWatermark>? schemaWatermarks = null,
+        IReadOnlyList<SignatureReceiptWatermark>? signatureWatermarks = null)
     {
         ArgumentNullException.ThrowIfNull(computeManifestSeal);
 
@@ -139,7 +141,9 @@ public static class RecoveryCanonicalSigner
             completeness,
             isEligible,
             findings,
-            ManifestIntegritySeal: string.Empty);
+            ManifestIntegritySeal: string.Empty,
+            SchemaWatermarks: schemaWatermarks is { Count: > 0 } ? schemaWatermarks : null,
+            SignatureWatermarks: signatureWatermarks is { Count: > 0 } ? signatureWatermarks : null);
 
         var seal = computeManifestSeal(unsignedManifest);
         return CommandResult<BackupManifest>.Success(unsignedManifest with { ManifestIntegritySeal = seal });
@@ -258,6 +262,47 @@ public static class RecoveryCanonicalSigner
             }
 
             writer.WriteEndArray();
+
+            if (manifest.SchemaWatermarks is { Count: > 0 } || manifest.SignatureWatermarks is { Count: > 0 })
+            {
+                writer.WriteStartArray();
+                if (manifest.SchemaWatermarks is { Count: > 0 } schemaWms)
+                {
+                    foreach (var sw in schemaWms
+                        .OrderBy(w => w.TenantId.Value)
+                        .ThenBy(w => w.SchemaName, StringComparer.Ordinal))
+                    {
+                        writer.WriteStartArray();
+                        writer.WriteStringValue(sw.TenantId.Value.ToString("D"));
+                        writer.WriteStringValue(sw.SchemaName);
+                        writer.WriteNumberValue(sw.EntryCount);
+                        writer.WriteStringValue(sw.SchemaMerkleRootSha256);
+                        WriteNullableString(writer, sw.LatestBlockHash);
+                        writer.WriteBooleanValue(sw.RequiresBlindingAuthority);
+                        writer.WriteBooleanValue(sw.BlindedScopeWithheld);
+                        writer.WriteEndArray();
+                    }
+                }
+
+                writer.WriteEndArray();
+
+                writer.WriteStartArray();
+                if (manifest.SignatureWatermarks is { Count: > 0 } sigWms)
+                {
+                    foreach (var sig in sigWms.OrderBy(w => w.TenantId.Value))
+                    {
+                        writer.WriteStartArray();
+                        writer.WriteStringValue(sig.TenantId.Value.ToString("D"));
+                        writer.WriteNumberValue(sig.ReceiptCount);
+                        writer.WriteNumberValue(sig.ConsumedTokenCount);
+                        writer.WriteStringValue(sig.ReceiptsDigestSha256);
+                        writer.WriteEndArray();
+                    }
+                }
+
+                writer.WriteEndArray();
+            }
+
             writer.WriteEndArray();
         }
 

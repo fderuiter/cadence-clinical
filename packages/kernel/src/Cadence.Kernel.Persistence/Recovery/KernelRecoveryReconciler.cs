@@ -27,8 +27,16 @@ internal sealed class KernelRecoveryReconciler(
     KernelAuditChainVerifier auditChainVerifier,
     IRecoveryScopeAuthorizer scopeAuthorizer,
     RecoveryManifestSigner signer,
-    IClock clock) : IKernelRecoveryReconciler
+    IClock clock,
+    IEnumerable<IRecoverySchemaParticipant>? schemaParticipants = null) : IKernelRecoveryReconciler
 {
+    private const string CoreSignaturesParticipantName = "core.signatures";
+
+    private readonly IRecoverySchemaParticipant[] _schemaParticipants = (schemaParticipants ?? [])
+        .GroupBy(static p => p.SchemaName, StringComparer.Ordinal)
+        .Select(static g => g.First())
+        .OrderBy(static p => p.SchemaName, StringComparer.Ordinal)
+        .ToArray();
     /// <inheritdoc />
     public async Task<CommandResult<ReconciliationReport>> ReconcileAsync(
         RecoveryCallerContext caller,
@@ -66,9 +74,14 @@ internal sealed class KernelRecoveryReconciler(
         }
 
         var watermarksByTenant = manifest.TenantWatermarks.ToDictionary(w => w.TenantId);
+        var schemaWatermarksByKey = (manifest.SchemaWatermarks ?? [])
+            .ToDictionary(w => (w.TenantId, w.SchemaName));
+        var signatureWatermarksByTenant = (manifest.SignatureWatermarks ?? [])
+            .ToDictionary(w => w.TenantId);
         var tenantSummaries = new List<TenantReconciliationSummary>();
         var receiptOutcomes = new List<ReceiptReconciliationEntry>();
         var versionOutcomes = new List<VersionReconciliationEntry>();
+        var schemaSummaries = new List<SchemaReconciliationSummary>();
         long totalAuditEntries = 0;
 
         foreach (var tenantId in manifest.DeclaredScope.TenantIds.Distinct().OrderBy(t => t.Value))
@@ -225,6 +238,77 @@ internal sealed class KernelRecoveryReconciler(
                 committedRevisions.Count,
                 tenantDiscrepancies,
                 chain.Problem));
+
+            var verifiedAuditRefs = new List<VerifiedSchemaAuditReference>();
+            foreach (var audit in audits)
+            {
+                if (!string.IsNullOrWhiteSpace(audit.AggregateType) && !string.IsNullOrWhiteSpace(audit.AggregateId))
+                {
+                    verifiedAuditRefs.Add(new VerifiedSchemaAuditReference(
+                        "kernel",
+                        audit.AggregateType,
+                        audit.AggregateId,
+                        audit.AggregateVersion ?? 0,
+                        audit.Outcome,
+                        audit.Hash));
+                }
+            }
+
+            var registeredSchemaNames = new HashSet<string>(_schemaParticipants.Select(static p => p.SchemaName), StringComparer.Ordinal);
+            foreach (var expectedSw in (manifest.SchemaWatermarks ?? []).Where(w => w.TenantId == tenantId))
+            {
+                if (!registeredSchemaNames.Contains(expectedSw.SchemaName))
+                {
+                    blockingReasons.Add($"Backup manifest requires schema '{expectedSw.SchemaName}' which is missing from candidate reconciliation participants.");
+                }
+            }
+
+            var auditParticipants = _schemaParticipants
+                .Where(static p => !string.Equals(p.SchemaName, CoreSignaturesParticipantName, StringComparison.Ordinal))
+                .ToList();
+            var signatureParticipants = _schemaParticipants
+                .Where(static p => string.Equals(p.SchemaName, CoreSignaturesParticipantName, StringComparison.Ordinal))
+                .ToList();
+
+            foreach (var participant in auditParticipants)
+            {
+                schemaWatermarksByKey.TryGetValue((tenantId, participant.SchemaName), out var expectedSw);
+                var result = await participant.ReconcileSchemaAsync(
+                    caller,
+                    tenantId,
+                    expectedSw,
+                    expectedSignatureWatermark: null,
+                    verifiedAuditRefs,
+                    cancellationToken).ConfigureAwait(false);
+
+                schemaSummaries.Add(result.Summary);
+                totalAuditEntries += result.Summary.AuditEntriesChecked;
+                blockingReasons.AddRange(result.BlockingReasons);
+                if (result.VerifiedAuditReferences is { Count: > 0 } refs)
+                {
+                    verifiedAuditRefs.AddRange(refs);
+                }
+            }
+
+            signatureWatermarksByTenant.TryGetValue(tenantId, out var expectedSigWm);
+            if (signatureParticipants.Count == 0 && expectedSigWm is { ReceiptCount: > 0 })
+            {
+                blockingReasons.Add("Backup manifest contains Core electronic signature receipts, but no Core signature recovery participant is registered.");
+            }
+
+            foreach (var sigParticipant in signatureParticipants)
+            {
+                var result = await sigParticipant.ReconcileSchemaAsync(
+                    caller,
+                    tenantId,
+                    expectedWatermark: null,
+                    expectedSigWm,
+                    verifiedAuditRefs,
+                    cancellationToken).ConfigureAwait(false);
+
+                schemaSummaries.Add(result.Summary);
+                blockingReasons.AddRange(result.BlockingReasons);
+            }
         }
 
         return RecoverySharedLogic.BuildReconciliationResult(
@@ -239,7 +323,8 @@ internal sealed class KernelRecoveryReconciler(
             versionOutcomes,
             blockingReasons,
             totalAuditEntries,
-            signer.ComputeCertificateSignature);
+            signer.ComputeCertificateSignature,
+            schemaSummaries);
     }
 
     private sealed record AuditProjection(

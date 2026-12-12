@@ -1247,8 +1247,11 @@
     "kind": "AMB",
     "summary": "Readiness and operational limits lack representative measurements. Approve capability dependencies, signal freshness, design-basis failures and pilot workload. · Operations · Exercise cold start, partial initialization and dependency loss under CORE-FEAT-749 through CORE-FEAT-750 and measure CORE-NFR-704 through CORE-NFR-708.",
     "status": "Needs-New-ADR",
-    "linked_adr_ids": ["ADR-2490"],
-    "rationale": "Startup validation is decided. Per-capability dependency freshness, failure scope and pilot workload remain open."
+    "linked_adr_ids": [
+      "ADR-2490",
+      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
+    ],
+    "rationale": "Startup validation and multi-schema write-authority/recovery design-basis failure handling (CORE-NFR-704, CORE-NFR-710) are decided in ADR-2490 and ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation. Per-capability dependency freshness and pilot workload measurements (CORE-NFR-706 through CORE-NFR-708) remain open."
   },
   {
     "id": "CORE-AMB-711",

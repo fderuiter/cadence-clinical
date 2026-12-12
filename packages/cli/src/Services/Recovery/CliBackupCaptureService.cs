@@ -30,9 +30,11 @@ public sealed class CliBackupCaptureService(
     string connectionString,
     IRecoveryScopeAuthorizer scopeAuthorizer,
     CliRecoverySigner signer,
-    IClock? clock = null) : IKernelBackupCaptureService
+    IClock? clock = null,
+    IReadOnlyList<string>? governedSchemas = null) : IKernelBackupCaptureService
 {
     private readonly IClock _clock = clock ?? SystemClock.Instance;
+    private readonly IReadOnlyList<string> _governedSchemas = governedSchemas ?? [];
 
     public async Task<CommandResult<BackupManifest>> CaptureAsync(
         RecoveryCallerContext caller,
@@ -65,6 +67,9 @@ public sealed class CliBackupCaptureService(
             .ConfigureAwait(false);
 
         var watermarks = new List<TenantAuditWatermark>(orderedTenants.Count);
+        var schemaWatermarks = new List<SchemaAuditWatermark>();
+        var signatureWatermarks = new List<SignatureReceiptWatermark>();
+
         foreach (var tenantId in orderedTenants)
         {
             watermarks.Add(await RecoverySharedLogic.ReadTenantWatermarkAsync(
@@ -74,6 +79,17 @@ public sealed class CliBackupCaptureService(
                 CliKernelAuditVerifier.GenesisHash,
                 (conn, tx, val, ct) => CliKernelAuditVerifier.SetLocalTenantAsync((NpgsqlConnection)conn, (NpgsqlTransaction)tx, val, ct),
                 cancellationToken).ConfigureAwait(false));
+
+            if (_governedSchemas.Count > 0)
+            {
+                var (tenantSchemaWms, tenantSigWm) = await CliMultiSchemaRecoveryRunner.CaptureTenantAsync(
+                    connection, transaction, caller, tenantId, _governedSchemas, cancellationToken).ConfigureAwait(false);
+                schemaWatermarks.AddRange(tenantSchemaWms);
+                if (tenantSigWm is not null)
+                {
+                    signatureWatermarks.Add(tenantSigWm);
+                }
+            }
         }
 
         var artifacts = artifactExporter is not null
@@ -83,7 +99,8 @@ public sealed class CliBackupCaptureService(
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         return RecoveryCanonicalSigner.BuildSignedManifest(
-            backupId, capturedAt, request.Scope, pgVersion, walLsn, snapshotId, activeEpoch, watermarks, artifacts, signer.ComputeManifestSeal);
+            backupId, capturedAt, request.Scope, pgVersion, walLsn, snapshotId, activeEpoch, watermarks, artifacts, signer.ComputeManifestSeal,
+            schemaWatermarks, signatureWatermarks);
     }
 
     /// <summary>

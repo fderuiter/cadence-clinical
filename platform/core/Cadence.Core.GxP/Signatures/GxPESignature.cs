@@ -258,7 +258,7 @@ internal sealed class GxPESignatureService(
         return new DateTimeOffset(utc.Ticks - (utc.Ticks % 10), TimeSpan.Zero);
     }
 
-    private static string ComputeSignatureHmac(
+    internal static string ComputeSignatureHmac(
         byte[] key,
         string keyId,
         Guid signatureId,
@@ -274,6 +274,7 @@ internal sealed class GxPESignatureService(
         string? signatureTokenId,
         DateTimeOffset signedAtUtc)
     {
+        DateTimeOffset normalized = NormalizeToMicroseconds(signedAtUtc);
         var sb = new StringBuilder(512);
         AppendLengthPrefixed(sb, CanonicalVersion);
         AppendLengthPrefixed(sb, keyId);
@@ -288,7 +289,7 @@ internal sealed class GxPESignatureService(
         AppendLengthPrefixed(sb, recordDigest);
         AppendLengthPrefixed(sb, reasonForChange);
         AppendLengthPrefixed(sb, signatureTokenId ?? string.Empty);
-        AppendLengthPrefixed(sb, signedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        AppendLengthPrefixed(sb, normalized.ToString("O", CultureInfo.InvariantCulture));
 
         byte[] payload = Encoding.UTF8.GetBytes(sb.ToString());
         byte[] mac = HMACSHA256.HashData(key, payload);

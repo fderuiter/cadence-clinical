@@ -304,7 +304,8 @@ public static class RecoverySharedLogic
         List<VersionReconciliationEntry> versionOutcomes,
         List<string> blockingReasons,
         long totalAuditEntries,
-        Func<ReconciliationCertificate, string> computeCertificateSignature)
+        Func<ReconciliationCertificate, string> computeCertificateSignature,
+        IReadOnlyList<SchemaReconciliationSummary>? schemaSummaries = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(tenantSummaries);
@@ -345,7 +346,8 @@ public static class RecoverySharedLogic
             receiptOutcomes,
             versionOutcomes,
             blockingReasons,
-            certificate);
+            certificate,
+            SchemaSummaries: schemaSummaries is { Count: > 0 } ? schemaSummaries : null);
 
         return CommandResult<ReconciliationReport>.Success(report);
     }

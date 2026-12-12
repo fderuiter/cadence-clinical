@@ -4,7 +4,9 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Recovery;
 using Cadence.Database;
+using Cadence.Kernel.Recovery;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -46,6 +48,7 @@ public static class GxPProductPostgres
         services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService<TContext>, PostgresGxPMerkleAuditService<TContext>>());
         services.TryAddSingleton(new GxPProductAuditSchema<TContext>(normalizedSchema));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IGxPProductAuditVerifier, PostgresGxPProductAuditVerifier<TContext>>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRecoverySchemaParticipant, PostgresGxPRecoverySchemaParticipant<TContext>>());
 
         return services;
     }
