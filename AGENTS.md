@@ -127,10 +127,11 @@ Use the [parity audit skill](.agents/skills/cadence-parity-audit/SKILL.md) for S
 - Keep Stitch suggestions in `CREATE_SUGGESTIONS`, preserve the five calibrated
   v2 tracks, and leave local Stitch scratch files outside this repository.
 - Cloud-VM Pre-PR Checklist: work from the Loop-Mapped Next-Up Queue in
-  `docs/parity/README.md`, run `dotnet build Cadence.sln`, architecture tests,
+  `docs/parity/README.md`, update only the relevant per-domain shard(s) under
+  `docs/parity/ledger/<product>.json`, run `dotnet build Cadence.sln`, architecture tests,
   `node scripts/generate-parity-views.mjs --dry-run` (derived markdown views
   under `docs/parity/*.md` are regenerated post-merge via a sync PR
-  opened/updated against `main` by `.github/workflows/sync-parity-views.yml`),
+  opened/updated against `main` by `.github/workflows/repo-sync.yml`),
   `pnpm -r typecheck`,
   `pnpm frontend:policy`, and `pnpm frontend:bundle`, and never add `[Fact(Skip=...)]`
   on `CADENCE_TEST_POSTGRES` tests when local Docker is absent.

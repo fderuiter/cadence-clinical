@@ -11,6 +11,8 @@ public sealed partial class ParityLedgerGovernanceTests
     private static readonly string Root = ArchitectureInputs.RepositoryRoot();
     private static readonly string Specs = Path.Combine(Root, CleanRoomBaselineIntegrityTests.BaselinePath, "02-cadence-specs");
     private static readonly string Master = Path.Combine(Root, CleanRoomBaselineIntegrityTests.BaselinePath, "03-master-spec");
+    private static readonly string LedgerDirectory = Path.Combine(Root, "docs", "parity", "ledger");
+    private static readonly string LegacyMonolithicLedgerPath = Path.Combine(Root, "docs", "parity", "parity-ledger.json");
 
     private static readonly IReadOnlyDictionary<string, (string Product, string Tier)> Scopes =
         new Dictionary<string, (string, string)>(StringComparer.Ordinal)
@@ -27,6 +29,9 @@ public sealed partial class ParityLedgerGovernanceTests
             ["VIGI"] = ("vigil", "tier-3"),
             ["LENS"] = ("lens", "tier-3"),
         };
+
+    private static readonly IReadOnlyDictionary<string, string> PrefixByProduct =
+        Scopes.ToDictionary(pair => pair.Value.Product, pair => pair.Key, StringComparer.Ordinal);
 
     /// <summary>
     /// Single toggle controlling the Tier 3 (Allocate, Vigil, Lens) UI freeze.
@@ -50,9 +55,20 @@ public sealed partial class ParityLedgerGovernanceTests
          "Triaged-Accept", "Planned-ADR", "In-Progress", "Verified-CI", "Closed-RTM"];
 
     [Fact]
+    public void ParityLedgerIsShardedByDomainWithoutMonolithicFile()
+    {
+        Assert.False(
+            File.Exists(LegacyMonolithicLedgerPath),
+            "Monolithic docs/parity/parity-ledger.json is retired; edit per-domain shards under docs/parity/ledger/<product>.json instead.");
+
+        using var ledger = ShardedParityLedger.Load(LedgerDirectory);
+        Assert.Equal(814, ledger.Rows.Count);
+    }
+
+    [Fact]
     public void EveryCanonicalRequirementHasExactlyOneWellFormedLedgerRow()
     {
-        using var ledger = Open("docs/parity/parity-ledger.json");
+        using var ledger = ShardedParityLedger.Load(LedgerDirectory);
         using var catalog = Open(Path.Combine(Master, "02-master-feature-catalog.json"));
         string[] features = catalog.RootElement.GetProperty("features").EnumerateArray()
             .Select(row => Text(row, "feature_id")).ToArray();
@@ -66,9 +82,9 @@ public sealed partial class ParityLedgerGovernanceTests
         Assert.Equal(814, expected.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(
             expected.Order(StringComparer.Ordinal),
-            ledger.RootElement.EnumerateArray().Select(row => Text(row, "id")).Order(StringComparer.Ordinal));
+            ledger.Rows.Select(row => Text(row, "id")).Order(StringComparer.Ordinal));
 
-        foreach (JsonElement row in ledger.RootElement.EnumerateArray())
+        foreach (JsonElement row in ledger.Rows)
         {
             string id = Text(row, "id");
             (string product, string tier) = Scopes[id.Split('-')[0]];
@@ -106,11 +122,11 @@ public sealed partial class ParityLedgerGovernanceTests
     [Fact]
     public void PositiveClaimsAndPreservedCapabilitiesHaveRepositoryEvidence()
     {
-        using var ledger = Open("docs/parity/parity-ledger.json");
+        using var ledger = ShardedParityLedger.Load(LedgerDirectory);
         using var protection = Open("docs/parity/protection-ledger.json");
         var protectedIds = protection.RootElement.EnumerateArray().ToDictionary(row => Text(row, "id"), StringComparer.Ordinal);
 
-        foreach (JsonElement row in ledger.RootElement.EnumerateArray())
+        foreach (JsonElement row in ledger.Rows)
         {
             string status = Text(row, "parity_status");
             if (status is "Implemented" or "Exceeds-Benchmark")
@@ -145,11 +161,11 @@ public sealed partial class ParityLedgerGovernanceTests
     [Fact]
     public void DivergencesAndResolvedAmbiguitiesCiteRegisteredAdrs()
     {
-        using var ledger = Open("docs/parity/parity-ledger.json");
+        using var ledger = ShardedParityLedger.Load(LedgerDirectory);
         using var ambiguities = Open("docs/parity/amb-disposition-register.json");
         var adrIds = AdrGovernanceTests.RegisteredAdrIds();
 
-        foreach (JsonElement row in ledger.RootElement.EnumerateArray())
+        foreach (JsonElement row in ledger.Rows)
         {
             string[] refs = Strings(row, "adr_refs");
             if (Text(row, "parity_status") == "Divergent")
@@ -189,8 +205,8 @@ public sealed partial class ParityLedgerGovernanceTests
             return;
         }
 
-        using var ledger = Open("docs/parity/parity-ledger.json");
-        foreach (JsonElement row in ledger.RootElement.EnumerateArray().Where(row =>
+        using var ledger = ShardedParityLedger.Load(LedgerDirectory);
+        foreach (JsonElement row in ledger.Rows.Where(row =>
                      Text(row, "product") is "allocate" or "vigil" or "lens"))
         {
             Assert.False(row.GetProperty("ui_allowed").GetBoolean(), Text(row, "id"));
@@ -209,7 +225,7 @@ public sealed partial class ParityLedgerGovernanceTests
             Assert.True(File.Exists(Path.Combine(Root, viewPath)), $"Missing generated parity view: {viewPath}");
         }
 
-        // Derived markdown views are regenerated post-merge on main (.github/workflows/sync-parity-views.yml)
+        // Derived markdown views are regenerated post-merge on main (.github/workflows/repo-sync.yml)
         // to avoid merge collisions across parallel feature PRs. Validate that the JSON ledgers render cleanly
         // by default, and enforce byte-for-byte on-disk freshness when CADENCE_ENFORCE_PARITY_VIEW_FRESHNESS is enabled.
         string? enforceFreshness = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_PARITY_VIEW_FRESHNESS");
@@ -240,6 +256,229 @@ public sealed partial class ParityLedgerGovernanceTests
         }
 
         Assert.True(process.ExitCode == 0, (await output) + (await errors));
+    }
+
+    [Fact]
+    public void ShardLoader_RejectsDuplicateIdsAcrossShards()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            string duplicateRow = """
+                [
+                  { "id": "CORE-FEAT-701", "product": "core" },
+                  { "id": "CORE-FEAT-701", "product": "core" }
+                ]
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "core.json"), duplicateRow);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir));
+            Assert.Contains("CORE-FEAT-701", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ShardLoader_RejectsRowPlacedInWrongDomainShard()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            string wrongShardRow = """
+                [
+                  { "id": "CORE-FEAT-701", "product": "core" }
+                ]
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "folio.json"), wrongShardRow);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir));
+            Assert.Contains("folio.json", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("CORE-FEAT-701", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ShardLoader_RejectsMissingOrUnexpectedShardFiles()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            File.Delete(Path.Combine(tempDir, "lens.json"));
+            File.WriteAllText(Path.Combine(tempDir, "unknown.json"), "[]\n");
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir));
+            Assert.Contains("lens.json", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("unknown.json", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ShardLoader_RejectsUnsortedRowsInShard()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            string unsortedRows = """
+                [
+                  { "id": "CORE-FEAT-702", "product": "core" },
+                  { "id": "CORE-FEAT-701", "product": "core" }
+                ]
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "core.json"), unsortedRows);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir));
+            Assert.Contains("core.json", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("not strictly sorted", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static string CreateTempShardFixture()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-parity-shards-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        foreach (string product in PrefixByProduct.Keys)
+        {
+            File.WriteAllText(Path.Combine(tempDir, $"{product}.json"), "[]\n");
+        }
+
+        return tempDir;
+    }
+
+    private sealed class ShardedParityLedger : IDisposable
+    {
+        private readonly List<JsonDocument> _documents;
+
+        private ShardedParityLedger(List<JsonDocument> documents, IReadOnlyList<JsonElement> rows)
+        {
+            _documents = documents;
+            Rows = rows;
+        }
+
+        public IReadOnlyList<JsonElement> Rows { get; }
+
+        public static ShardedParityLedger Load(string ledgerDirectory)
+        {
+            if (!Directory.Exists(ledgerDirectory))
+            {
+                throw new InvalidOperationException($"Missing sharded parity ledger directory: {ledgerDirectory}");
+            }
+
+            string[] subdirs = Directory.GetDirectories(ledgerDirectory);
+            if (subdirs.Length > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Unexpected subdirectories in parity ledger directory: {string.Join(", ", subdirs.Select(Path.GetFileName))}");
+            }
+
+            string[] actualFiles = Directory.GetFiles(ledgerDirectory)
+                .Select(Path.GetFileName)
+                .Where(name => name is not null)
+                .Cast<string>()
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+            string[] expectedFiles = PrefixByProduct.Keys
+                .Select(product => $"{product}.json")
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+
+            string[] missing = expectedFiles.Except(actualFiles, StringComparer.Ordinal).ToArray();
+            string[] unexpected = actualFiles.Except(expectedFiles, StringComparer.Ordinal).ToArray();
+            if (missing.Length > 0 || unexpected.Length > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Invalid parity ledger shard set. missing=[{string.Join(", ", missing)}]; unexpected=[{string.Join(", ", unexpected)}]");
+            }
+
+            var documents = new List<JsonDocument>(expectedFiles.Length);
+            var rows = new List<(string Id, JsonElement Row)>();
+            var seenIds = new Dictionary<string, string>(StringComparer.Ordinal);
+            try
+            {
+                foreach (string fileName in expectedFiles)
+                {
+                    string product = Path.GetFileNameWithoutExtension(fileName);
+                    string expectedPrefix = PrefixByProduct[product];
+                    string fullPath = Path.Combine(ledgerDirectory, fileName);
+                    JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(fullPath));
+                    documents.Add(document);
+
+                    if (document.RootElement.ValueKind != JsonValueKind.Array)
+                    {
+                        throw new InvalidOperationException($"Expected JSON array in {fileName}.");
+                    }
+
+                    string? previousId = null;
+                    foreach (JsonElement row in document.RootElement.EnumerateArray())
+                    {
+                        string id = Text(row, "id");
+                        string rowProduct = Text(row, "product");
+                        if (!string.Equals(rowProduct, product, StringComparison.Ordinal))
+                        {
+                            throw new InvalidOperationException(
+                                $"Wrong shard placement for {id} in {fileName}: expected product '{product}', found '{rowProduct}'.");
+                        }
+
+                        string prefix = id.Split('-')[0];
+                        if (!string.Equals(prefix, expectedPrefix, StringComparison.Ordinal))
+                        {
+                            throw new InvalidOperationException(
+                                $"Wrong shard placement for {id} in {fileName}: expected ID prefix '{expectedPrefix}', found '{prefix}'.");
+                        }
+
+                        if (!seenIds.TryAdd(id, fileName))
+                        {
+                            throw new InvalidOperationException(
+                                $"Duplicate requirement ID '{id}' found in {seenIds[id]} and {fileName}.");
+                        }
+
+                        if (previousId is not null && StringComparer.Ordinal.Compare(previousId, id) >= 0)
+                        {
+                            throw new InvalidOperationException(
+                                $"Shard {fileName} is not strictly sorted by ID: '{previousId}' precedes '{id}'.");
+                        }
+
+                        previousId = id;
+                        rows.Add((id, row));
+                    }
+                }
+
+                return new ShardedParityLedger(
+                    documents,
+                    rows.OrderBy(entry => entry.Id, StringComparer.Ordinal).Select(entry => entry.Row).ToArray());
+            }
+            catch
+            {
+                foreach (JsonDocument document in documents)
+                {
+                    document.Dispose();
+                }
+
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (JsonDocument document in _documents)
+            {
+                document.Dispose();
+            }
+        }
     }
 
     private static void AssertEvidence(JsonElement row)
