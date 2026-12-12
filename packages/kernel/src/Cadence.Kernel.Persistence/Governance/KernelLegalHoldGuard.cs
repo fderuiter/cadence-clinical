@@ -301,6 +301,7 @@ internal sealed class KernelLegalHoldGuard(
         var studyIds = new HashSet<StudyId>();
         var subjectKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { request.ScopeKey.Trim() };
         var participantIds = new HashSet<ParticipantId>();
+        var personIds = new HashSet<PersonId>();
 
         if (request.StudyId is { IsEmpty: false } explicitStudyId)
         {
@@ -323,20 +324,38 @@ internal sealed class KernelLegalHoldGuard(
             participantIds.Add(explicitParticipant);
             subjectKeys.Add(explicitParticipant.Value.ToString("D"));
             subjectKeys.Add($"participant:{explicitParticipant.Value:D}");
+
+            if (identityVaultStore is null)
+            {
+                return (studyIds, subjectKeys, "Identity vault store is unavailable; cannot confirm linked person or cross-enrollment study holds for participant.");
+            }
+
+            PersonId? linkedPerson = await identityVaultStore
+                .LinkedPersonAsync(request.TenantId, explicitParticipant, cancellationToken)
+                .ConfigureAwait(false);
+            if (linkedPerson is { IsEmpty: false } resolvedPerson)
+            {
+                personIds.Add(resolvedPerson);
+            }
         }
 
         if (request.PersonId is { IsEmpty: false } explicitPerson)
         {
-            subjectKeys.Add(explicitPerson.Value.ToString("D"));
-            subjectKeys.Add($"person:{explicitPerson.Value:D}");
-
             if (identityVaultStore is null)
             {
                 return (studyIds, subjectKeys, "Identity vault store is unavailable; cannot confirm linked participant study holds for person erasure.");
             }
 
-            IReadOnlyList<ParticipantId> linked = await identityVaultStore
-                .LinkedParticipantsAsync(request.TenantId, explicitPerson, cancellationToken)
+            personIds.Add(explicitPerson);
+        }
+
+        foreach (PersonId person in personIds)
+        {
+            subjectKeys.Add(person.Value.ToString("D"));
+            subjectKeys.Add($"person:{person.Value:D}");
+
+            IReadOnlyList<ParticipantId> linked = await identityVaultStore!
+                .LinkedParticipantsAsync(request.TenantId, person, cancellationToken)
                 .ConfigureAwait(false);
             foreach (ParticipantId pid in linked)
             {

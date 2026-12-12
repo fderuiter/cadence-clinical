@@ -113,14 +113,183 @@ public static class AuditCheckpointCrypto
             checkpoint.Algorithm,
             checkpoint.EnvelopeVersion);
 
-        if (!AsymmetricSigner.AsymmetricVerify(payloadBytes, checkpoint.SignatureBase64, publicKeyPem))
+        if (!TryImportNistP256PublicKey(publicKeyPem, out ECDsa? ecdsa, out string? keyFailure))
         {
-            failureReason = "Audit checkpoint asymmetric signature verification failed.";
+            failureReason = keyFailure;
             return false;
+        }
+
+        using (ecdsa)
+        {
+            byte[] signatureBytes;
+            try
+            {
+                signatureBytes = Convert.FromBase64String(checkpoint.SignatureBase64);
+            }
+            catch (FormatException)
+            {
+                failureReason = "Audit checkpoint signature is not valid Base64.";
+                return false;
+            }
+
+            if (!ecdsa!.VerifyData(payloadBytes, signatureBytes, HashAlgorithmName.SHA256))
+            {
+                failureReason = "Audit checkpoint asymmetric signature verification failed.";
+                return false;
+            }
         }
 
         failureReason = null;
         return true;
+    }
+
+    internal static bool IsNistP256(ECDsa ecdsa)
+    {
+        if (ecdsa.KeySize != 256)
+        {
+            return false;
+        }
+
+        ECParameters parameters = ecdsa.ExportParameters(includePrivateParameters: false);
+        string? actualOid = parameters.Curve.Oid?.Value;
+        string? expectedOid = ECCurve.NamedCurves.nistP256.Oid?.Value;
+        return !string.IsNullOrWhiteSpace(actualOid)
+            && string.Equals(actualOid, expectedOid, StringComparison.Ordinal);
+    }
+
+    internal static bool TryImportNistP256PublicKey(string publicKeyPem, out ECDsa? ecdsa, out string? failureReason)
+    {
+        ecdsa = null;
+        ReadOnlySpan<char> span = publicKeyPem.AsSpan().Trim();
+        if (!PemEncoding.TryFind(span, out PemFields fields))
+        {
+            failureReason = "Audit checkpoint verification key must be a valid SubjectPublicKeyInfo PUBLIC KEY PEM.";
+            return false;
+        }
+
+        ReadOnlySpan<char> label = span[fields.Label];
+        if (!label.Equals("PUBLIC KEY", StringComparison.Ordinal))
+        {
+            failureReason = $"Audit checkpoint verification requires a SubjectPublicKeyInfo 'PUBLIC KEY' PEM (rejected '{label.ToString()}').";
+            return false;
+        }
+
+        if (PemEncoding.TryFind(span[fields.Location.End..], out _))
+        {
+            failureReason = "Audit checkpoint verification key must contain a single SubjectPublicKeyInfo PUBLIC KEY PEM block.";
+            return false;
+        }
+
+        byte[] spkiBytes;
+        try
+        {
+            spkiBytes = Convert.FromBase64String(span[fields.Base64Data].ToString());
+        }
+        catch (FormatException)
+        {
+            failureReason = "Audit checkpoint verification public key PEM contains invalid Base64.";
+            return false;
+        }
+
+        ECDsa candidate = ECDsa.Create();
+        try
+        {
+            candidate.ImportSubjectPublicKeyInfo(spkiBytes, out int bytesRead);
+            if (bytesRead != spkiBytes.Length)
+            {
+                candidate.Dispose();
+                failureReason = "Audit checkpoint verification public key PEM contains trailing data.";
+                return false;
+            }
+
+            if (!IsNistP256(candidate))
+            {
+                candidate.Dispose();
+                failureReason = "Audit checkpoint verification public key must use NIST P-256 (secp256r1).";
+                return false;
+            }
+
+            ecdsa = candidate;
+            failureReason = null;
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            candidate.Dispose();
+            failureReason = "Audit checkpoint verification public key is not a valid ECDSA NIST P-256 SubjectPublicKeyInfo key.";
+            return false;
+        }
+    }
+
+    internal static ECDsa ImportValidatedNistP256PrivateKey(string privateKeyPem, string paramName)
+    {
+        ReadOnlySpan<char> span = privateKeyPem.AsSpan().Trim();
+        if (!PemEncoding.TryFind(span, out PemFields fields))
+        {
+            throw new ArgumentException("Audit checkpoint private key must be a valid PKCS#8 or EC private key PEM.", paramName);
+        }
+
+        ReadOnlySpan<char> label = span[fields.Label];
+        bool isPkcs8 = label.Equals("PRIVATE KEY", StringComparison.Ordinal);
+        bool isSec1 = label.Equals("EC PRIVATE KEY", StringComparison.Ordinal);
+        if (!isPkcs8 && !isSec1)
+        {
+            throw new ArgumentException(
+                $"Audit checkpoint signing requires a 'PRIVATE KEY' or 'EC PRIVATE KEY' PEM (rejected '{label.ToString()}').",
+                paramName);
+        }
+
+        if (PemEncoding.TryFind(span[fields.Location.End..], out _))
+        {
+            throw new ArgumentException("Audit checkpoint private key PEM must contain a single PEM block.", paramName);
+        }
+
+        byte[] keyBytes;
+        try
+        {
+            keyBytes = Convert.FromBase64String(span[fields.Base64Data].ToString());
+        }
+        catch (FormatException ex)
+        {
+            throw new ArgumentException("Audit checkpoint private key PEM contains invalid Base64.", paramName, ex);
+        }
+
+        ECDsa ecdsa = ECDsa.Create();
+        try
+        {
+            int bytesRead;
+            if (isPkcs8)
+            {
+                ecdsa.ImportPkcs8PrivateKey(keyBytes, out bytesRead);
+            }
+            else
+            {
+                ecdsa.ImportECPrivateKey(keyBytes, out bytesRead);
+            }
+
+            if (bytesRead != keyBytes.Length)
+            {
+                throw new ArgumentException("Audit checkpoint private key PEM contains trailing data.", paramName);
+            }
+
+            ECParameters privateParams = ecdsa.ExportParameters(includePrivateParameters: true);
+            if (privateParams.D is not { Length: > 0 } || !IsNistP256(ecdsa))
+            {
+                throw new ArgumentException("Audit checkpoint private key must be an ECDSA NIST P-256 (secp256r1) private key.", paramName);
+            }
+
+            return ecdsa;
+        }
+        catch (CryptographicException ex)
+        {
+            ecdsa.Dispose();
+            throw new ArgumentException("Audit checkpoint private key is not a valid ECDSA NIST P-256 private key.", paramName, ex);
+        }
+        catch
+        {
+            ecdsa.Dispose();
+            throw;
+        }
     }
 }
 
@@ -163,8 +332,7 @@ public sealed class AsymmetricAuditCheckpointSigner : IAuditCheckpointSigner
         else
         {
             _privateKeyPem = privateKeyPem.Trim();
-            using var ecdsa = ECDsa.Create();
-            ecdsa.ImportFromPem(_privateKeyPem);
+            using ECDsa ecdsa = AuditCheckpointCrypto.ImportValidatedNistP256PrivateKey(_privateKeyPem, nameof(privateKeyPem));
             PublicKeyPem = ecdsa.ExportSubjectPublicKeyInfoPem();
             IsExplicitlyConfigured = true;
         }
@@ -225,7 +393,8 @@ public sealed class AsymmetricAuditCheckpointSigner : IAuditCheckpointSigner
             Algorithm,
             AuditCheckpointCrypto.EnvelopeVersionV1);
 
-        string signatureBase64 = AsymmetricSigner.AsymmetricSign(payloadBytes, _privateKeyPem);
+        using ECDsa ecdsa = AuditCheckpointCrypto.ImportValidatedNistP256PrivateKey(_privateKeyPem, nameof(_privateKeyPem));
+        string signatureBase64 = Convert.ToBase64String(ecdsa.SignData(payloadBytes, HashAlgorithmName.SHA256));
 
         return new AuditCheckpointEnvelope(
             checkpointId,

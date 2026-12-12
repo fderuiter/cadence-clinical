@@ -20,6 +20,7 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Governance;
+using Cadence.Kernel.Modules;
 using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Time;
 using Cadence.Security.Audit;
@@ -389,7 +390,7 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
             db.EphemeralCopies.Remove(unscopedCopy);
             Func<Task> act = () => db.SaveChangesAsync(ct);
             await act.Should().ThrowAsync<InvalidOperationException>()
-                .WithMessage("*neither owning StudyId nor ParticipantId could be resolved*");
+                .WithMessage("*none of owning StudyId, ParticipantId, or PersonId could be resolved*");
         }
 
         // 4. Confirmed clear with valid StudyId allows physical deletion and records Clear disposition decision.
@@ -566,6 +567,152 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
         signatureService.Verify(restored, "sha256:deadbeef", expectedRevision: 3).Should().BeFalse();
     }
 
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 5: AuditCheckpointCrypto enforces strict NIST P-256 and public/private PEM validation")]
+    public void AuditCheckpointCryptoEnforcesStrictNistP256AndPemTypes()
+    {
+        (string p256PrivatePkcs8, string p256PublicPem) = GenerateEcdsaKeyPair();
+
+        string p256Sec1PrivatePem;
+        using (var sec1 = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+        {
+            p256Sec1PrivatePem = sec1.ExportECPrivateKeyPem();
+        }
+
+        string p384PrivatePem;
+        string p384PublicPem;
+        using (var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384))
+        {
+            p384PrivatePem = p384.ExportPkcs8PrivateKeyPem();
+            p384PublicPem = p384.ExportSubjectPublicKeyInfoPem();
+        }
+
+        // Signer rejects public-key-only PEM and non-P-256 curves (e.g. P-384).
+        Action publicAsPrivate = () => _ = new AsymmetricAuditCheckpointSigner(p256PublicPem);
+        publicAsPrivate.Should().Throw<ArgumentException>().WithMessage("*PRIVATE KEY*");
+
+        Action p384AsPrivate = () => _ = new AsymmetricAuditCheckpointSigner(p384PrivatePem);
+        p384AsPrivate.Should().Throw<ArgumentException>().WithMessage("*NIST P-256*");
+
+        // Signer accepts both PKCS#8 and SEC1 NIST P-256 private keys.
+        var pkcs8Signer = new AsymmetricAuditCheckpointSigner(p256PrivatePkcs8, "pkcs8-p256");
+        var sec1Signer = new AsymmetricAuditCheckpointSigner(p256Sec1PrivatePem, "sec1-p256");
+
+        var tenantId = TenantId.New();
+        IReadOnlyList<AuditEvidenceEntry> entries = BuildChain(tenantId, count: 3);
+        AuditCheckpointEnvelope checkpoint = pkcs8Signer.Sign(
+            Guid.CreateVersion7(),
+            tenantId,
+            $"kernel-audit:{tenantId.Value:D}",
+            entries.Count,
+            entries[^1].Hash,
+            entries[^1].RecordedAt,
+            BaseUtc.AddMinutes(1),
+            "svc:sealer");
+
+        // Verifier rejects private-key PEM and non-P-256 public key PEM.
+        AuditCheckpointCrypto.VerifyEnvelopeSignature(checkpoint, p256PrivatePkcs8, out string? privateKeyReason)
+            .Should().BeFalse();
+        privateKeyReason.Should().Contain("PUBLIC KEY");
+
+        AuditCheckpointCrypto.VerifyEnvelopeSignature(checkpoint, p384PublicPem, out string? p384Reason)
+            .Should().BeFalse();
+        p384Reason.Should().Contain("NIST P-256");
+
+        // Verifier succeeds with valid NIST P-256 SubjectPublicKeyInfo PUBLIC KEY PEM.
+        AuditCheckpointCrypto.VerifyEnvelopeSignature(checkpoint, p256PublicPem, out string? okReason)
+            .Should().BeTrue();
+        okReason.Should().BeNull();
+
+        AuditCheckpointEnvelope sec1Checkpoint = sec1Signer.Sign(
+            Guid.CreateVersion7(),
+            tenantId,
+            $"kernel-audit:{tenantId.Value:D}",
+            entries.Count,
+            entries[^1].Hash,
+            entries[^1].RecordedAt,
+            BaseUtc.AddMinutes(1),
+            "svc:sealer");
+        AuditCheckpointCrypto.VerifyEnvelopeSignature(sec1Checkpoint, sec1Signer.PublicKeyPem, out string? sec1OkReason)
+            .Should().BeTrue();
+        sec1OkReason.Should().BeNull();
+    }
+
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: PlaceLegalHold endpoint passes Guid.Empty when HoldId is omitted for idempotent retries")]
+    public async Task KernelLegalHoldEndpointPassesEmptyHoldIdWhenOmittedForIdempotentRetries()
+    {
+        var tenantId = TenantId.New();
+        var sender = new CapturingLegalHoldCommandSender();
+        var changeReason = new StubKernelChangeReason();
+        var httpContext = new DefaultHttpContext();
+        KernelRequestTenant.Set(httpContext, tenantId);
+        httpContext.Request.Headers["Idempotency-Key"] = "idem-place-hold-001";
+
+        var request = new KernelPlaceLegalHoldRequest("Tenant", tenantId.Value.ToString("D"), "Regulatory inspection", HoldId: null);
+
+        var first = await KernelLegalHoldEndpoints.PlaceLegalHoldAsync(
+            request, httpContext, sender, changeReason, TestContext.Current.CancellationToken);
+        var second = await KernelLegalHoldEndpoints.PlaceLegalHoldAsync(
+            request, httpContext, sender, changeReason, TestContext.Current.CancellationToken);
+
+        first.Result.Should().BeOfType<Ok<KernelLegalHoldResponse>>();
+        second.Result.Should().BeOfType<Ok<KernelLegalHoldResponse>>();
+        sender.SentCommands.Should().HaveCount(2);
+        sender.SentCommands[0].HoldId.Should().Be(Guid.Empty);
+        sender.SentCommands[1].HoldId.Should().Be(Guid.Empty);
+        sender.SentCommands[0].Should().Be(sender.SentCommands[1]);
+    }
+
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: GxPDeletionDispositionGuard extracts PersonId and defers Clear decisions until SavedChangesAsync")]
+    public async Task GxPDeletionDispositionGuardExtractsPersonIdAndDefersClearRecordingUntilSaved()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+
+        var clearGuard = new StubLegalHoldGuard(LegalHoldEvaluation.Clear());
+        var interceptor = new GxPAuditInterceptor(
+            () => "custodian@cadence.test",
+            new FakeClock(BaseUtc),
+            () => "Disposition cleanup",
+            clearGuard);
+
+        DbContextOptions<DispositionTestDbContext> options = new DbContextOptionsBuilder<DispositionTestDbContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(interceptor)
+            .Options;
+
+        await using var db = new DispositionTestDbContext(options);
+        await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+
+        Guid tenantId = Guid.CreateVersion7();
+        Guid studyId = Guid.CreateVersion7();
+        Guid personId = Guid.CreateVersion7();
+        var regulated = new RegulatedClinicalRecord { Id = Guid.CreateVersion7(), TenantId = tenantId, Value = "regulated" };
+        var eligibleCopy = new EphemeralExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, StudyId = studyId, Label = "copy-1" };
+        var personCopy = new PersonScopedExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, PersonId = personId, Label = "person-copy" };
+        db.RegulatedRecords.Add(regulated);
+        db.EphemeralCopies.Add(eligibleCopy);
+        db.PersonCopies.Add(personCopy);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Batch containing an eligible copy (Clear) AND a regulated entity (prohibited) must fail before recording any Clear decision.
+        db.EphemeralCopies.Remove(eligibleCopy);
+        db.RegulatedRecords.Remove(regulated);
+        Func<Task> mixedBatch = () => db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await mixedBatch.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*Physical deletion of regulated IGxPAuditable entity*");
+        clearGuard.Decisions.Should().BeEmpty("Clear decisions must not be recorded when the save fails");
+
+        // Detach the regulated removal and delete only the person-scoped eligible copy: PersonId is extracted and Clear is recorded after commit.
+        db.Entry(regulated).State = EntityState.Unchanged;
+        db.Entry(eligibleCopy).State = EntityState.Unchanged;
+        db.PersonCopies.Remove(personCopy);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        clearGuard.LastRequest.Should().NotBeNull();
+        clearGuard.LastRequest!.PersonId.Should().Be(PersonId.FromGuid(personId));
+        clearGuard.Decisions.Should().ContainSingle(d => d.Decision == LegalHoldDecision.Clear && d.RecordClass == "person_export_copy");
+    }
+
     private static (string PrivatePem, string PublicPem) GenerateEcdsaKeyPair()
     {
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -703,6 +850,39 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
             Task.FromResult(tenants);
     }
 
+    private sealed class StubKernelChangeReason : IKernelChangeReason
+    {
+        public string? Read(HttpContext context) => null;
+    }
+
+    private sealed class CapturingLegalHoldCommandSender : IKernelCommandSender
+    {
+        public List<PlaceLegalHold> SentCommands { get; } = [];
+
+        public Task<CommandResult<TResult>> SendAsync<TResult>(
+            ICommand<TResult> command,
+            CommandMetadata? metadata = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (command is PlaceLegalHold place)
+            {
+                SentCommands.Add(place);
+                var record = new LegalHoldRecord(
+                    place.HoldId == Guid.Empty ? Guid.CreateVersion7() : place.HoldId,
+                    place.TenantId,
+                    place.Scope,
+                    place.ScopeKey,
+                    LegalHoldStatus.Active,
+                    place.ReasonForChange,
+                    "custodian@cadence.test",
+                    BaseUtc);
+                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)record));
+            }
+
+            throw new NotSupportedException($"Unexpected command {command.GetType().Name}");
+        }
+    }
+
     private sealed class RegulatedClinicalRecord : AggregateRootBase
     {
         public Guid Id { get; set; }
@@ -719,10 +899,20 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
         public string Label { get; set; } = string.Empty;
     }
 
+    [EligibleNonRegulatedCopy("person_export_copy")]
+    private sealed class PersonScopedExportCopy : AggregateRootBase
+    {
+        public Guid Id { get; set; }
+        public Guid TenantId { get; set; }
+        public Guid PersonId { get; set; }
+        public string Label { get; set; } = string.Empty;
+    }
+
     private sealed class DispositionTestDbContext(DbContextOptions<DispositionTestDbContext> options) : DbContext(options)
     {
         public DbSet<RegulatedClinicalRecord> RegulatedRecords => Set<RegulatedClinicalRecord>();
         public DbSet<EphemeralExportCopy> EphemeralCopies => Set<EphemeralExportCopy>();
+        public DbSet<PersonScopedExportCopy> PersonCopies => Set<PersonScopedExportCopy>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

@@ -87,19 +87,12 @@ public class GxPAuditInterceptor(
             }
         }
 
-        // This interceptor is the only audit writer, so there is exactly one entry per changed entity per save
-        // and one chain per EntityName (the aggregate's CLR type name). Semantic actions recorded through
-        // AuditActions label the matching entity's entry; any left over become action-only entries.
-        var actions = AuditActions.Drain(context);
-        var chain = new AuditChainCursor(context);
-        InFlight.AddOrUpdate(context, new SaveAttempt(actions.ToList(), chain.Added));
-
         // Snapshot to a list before mutating the change tracker (context.Add below).
         var auditableEntries = context.ChangeTracker.Entries<IGxPAuditable>()
             .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToList();
 
-        await GxPDeletionDispositionGuard.EnforceAsync(
+        IReadOnlyList<DispositionDecisionRecord> pendingClearDispositions = await GxPDeletionDispositionGuard.EnforceAsync(
             auditableEntries,
             targetTenantId,
             currentUser,
@@ -107,6 +100,13 @@ public class GxPAuditInterceptor(
             legalHoldGuard,
             BuildEntityId,
             cancellationToken).ConfigureAwait(false);
+
+        // This interceptor is the only audit writer, so there is exactly one entry per changed entity per save
+        // and one chain per EntityName (the aggregate's CLR type name). Semantic actions recorded through
+        // AuditActions label the matching entity's entry; any left over become action-only entries.
+        var actions = AuditActions.Drain(context);
+        var chain = new AuditChainCursor(context);
+        InFlight.AddOrUpdate(context, new SaveAttempt(actions.ToList(), chain.Added, pendingClearDispositions));
 
         string? scopedReason = AmbientAuditActorScope.Current?.ChangeReason;
 
@@ -167,15 +167,31 @@ public class GxPAuditInterceptor(
         return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
     }
 
-    public override ValueTask<int> SavedChangesAsync(
+    public override async ValueTask<int> SavedChangesAsync(
         SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
     {
+        IReadOnlyList<DispositionDecisionRecord>? pendingClearDispositions = null;
         if (eventData.Context is not null)
         {
+            if (InFlight.TryGetValue(eventData.Context, out SaveAttempt? attempt))
+            {
+                pendingClearDispositions = attempt.PendingClearDispositions;
+            }
+
             InFlight.Remove(eventData.Context);
         }
 
-        return base.SavedChangesAsync(eventData, result, cancellationToken);
+        if (legalHoldGuard is not null && pendingClearDispositions is { Count: > 0 })
+        {
+            foreach (DispositionDecisionRecord decision in pendingClearDispositions)
+            {
+                await legalHoldGuard
+                    .RecordDispositionDecisionAsync(decision, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+
+        return await base.SavedChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -196,7 +212,10 @@ public class GxPAuditInterceptor(
 
     private static readonly ConditionalWeakTable<DbContext, SaveAttempt> InFlight = new();
 
-    private sealed record SaveAttempt(List<AuditAction> Actions, List<AuditLogEntry> AddedEntries);
+    private sealed record SaveAttempt(
+        List<AuditAction> Actions,
+        List<AuditLogEntry> AddedEntries,
+        IReadOnlyList<DispositionDecisionRecord> PendingClearDispositions);
 
     private static void RollBackAttempt(DbContext? context)
     {

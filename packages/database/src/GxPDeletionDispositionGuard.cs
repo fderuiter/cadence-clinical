@@ -28,7 +28,7 @@ namespace Cadence.Database;
 /// </summary>
 internal static class GxPDeletionDispositionGuard
 {
-    public static async Task EnforceAsync(
+    public static async Task<IReadOnlyList<DispositionDecisionRecord>> EnforceAsync(
         IReadOnlyList<EntityEntry<IGxPAuditable>> auditableEntries,
         Guid targetTenantId,
         string currentUser,
@@ -37,6 +37,8 @@ internal static class GxPDeletionDispositionGuard
         Func<EntityEntry<IGxPAuditable>, string> entityIdBuilder,
         CancellationToken cancellationToken)
     {
+        List<DispositionDecisionRecord> pendingClearDecisions = [];
+
         foreach (EntityEntry<IGxPAuditable> entry in auditableEntries)
         {
             if (entry.State != EntityState.Deleted)
@@ -65,12 +67,13 @@ internal static class GxPDeletionDispositionGuard
             TenantId tenant = TenantId.FromGuid(effectiveTenantId);
             StudyId? studyId = ResolveStudyId(entry, eligibleCopy, entityType, entityId);
             ParticipantId? participantId = ResolveParticipantId(entry, eligibleCopy, entityType, entityId);
-            if (studyId is null && participantId is null && !eligibleCopy.IsTenantScopedOnly)
+            PersonId? personId = ResolvePersonId(entry, eligibleCopy, entityType, entityId);
+            if (studyId is null && participantId is null && personId is null && !eligibleCopy.IsTenantScopedOnly)
             {
                 throw new InvalidOperationException(
                     $"Physical deletion of eligible copy '{entityType.Name}' ({entityId}) is blocked fail-closed " +
-                    "because neither owning StudyId nor ParticipantId could be resolved to evaluate study/subject legal holds " +
-                    "(PLAT-FEAT-703 Req 8). Populate StudyId/ParticipantId or explicitly mark IsTenantScopedOnly = true.");
+                    "because none of owning StudyId, ParticipantId, or PersonId could be resolved to evaluate study/subject legal holds " +
+                    "(PLAT-FEAT-703 Req 8). Populate StudyId/ParticipantId/PersonId or explicitly mark IsTenantScopedOnly = true.");
             }
 
             var checkRequest = new LegalHoldCheckRequest(
@@ -80,7 +83,8 @@ internal static class GxPDeletionDispositionGuard
                 "PhysicalDelete",
                 RecordClass: eligibleCopy.RecordClass,
                 StudyId: studyId,
-                ParticipantId: participantId);
+                ParticipantId: participantId,
+                PersonId: personId);
 
             LegalHoldEvaluation evaluation = await legalHoldGuard
                 .EvaluateAsync(checkRequest, cancellationToken)
@@ -93,6 +97,7 @@ internal static class GxPDeletionDispositionGuard
                 holdStateConfirmed = evaluation.HoldStateConfirmed,
                 evaluatedStudyId = studyId?.Value,
                 evaluatedParticipantId = participantId?.Value,
+                evaluatedPersonId = personId?.Value,
             });
 
             var decisionRecord = new DispositionDecisionRecord(
@@ -108,17 +113,44 @@ internal static class GxPDeletionDispositionGuard
                 nowUtc,
                 summaryJson);
 
-            await legalHoldGuard
-                .RecordDispositionDecisionAsync(decisionRecord, cancellationToken)
-                .ConfigureAwait(false);
-
             if (evaluation.IsBlocked || !evaluation.HoldStateConfirmed)
             {
+                await legalHoldGuard
+                    .RecordDispositionDecisionAsync(decisionRecord, cancellationToken)
+                    .ConfigureAwait(false);
+
                 throw new InvalidOperationException(
                     $"Physical deletion of eligible copy '{entityType.Name}' ({entityId}) was blocked by legal-hold guard " +
                     $"({evaluation.Decision}): {evaluation.Reason}");
             }
+
+            pendingClearDecisions.Add(decisionRecord);
         }
+
+        return pendingClearDecisions;
+    }
+
+    private static PersonId? ResolvePersonId(
+        EntityEntry<IGxPAuditable> entry,
+        EligibleNonRegulatedCopyAttribute eligibleCopy,
+        Type entityType,
+        string entityId)
+    {
+        if (!string.IsNullOrWhiteSpace(eligibleCopy.PersonIdProperty))
+        {
+            if (TryReadGuidProperty(entry, eligibleCopy.PersonIdProperty.Trim(), "person:", out Guid explicitGuid))
+            {
+                return PersonId.FromGuid(explicitGuid);
+            }
+
+            throw new InvalidOperationException(
+                $"Physical deletion of eligible copy '{entityType.Name}' ({entityId}) is blocked fail-closed " +
+                $"because declared PersonIdProperty '{eligibleCopy.PersonIdProperty}' could not be resolved to a non-empty person ID.");
+        }
+
+        return TryReadGuidProperty(entry, "PersonId", "person:", out Guid personGuid)
+            ? PersonId.FromGuid(personGuid)
+            : null;
     }
 
     private static StudyId? ResolveStudyId(
@@ -205,6 +237,12 @@ internal static class GxPDeletionDispositionGuard
         if (value is ParticipantId pid && !pid.IsEmpty)
         {
             result = pid.Value;
+            return true;
+        }
+
+        if (value is PersonId personId && !personId.IsEmpty)
+        {
+            result = personId.Value;
             return true;
         }
 

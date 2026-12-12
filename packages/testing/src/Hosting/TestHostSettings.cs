@@ -41,5 +41,6 @@ public static class TestHostSettings
             .UseSetting("PlatformHost:EnableKernelPersistence", "false")
             .UseSetting("ConnectionStrings:cadence", connectionString)
             .UseTestBiometricLivenessKey()
+            .UseTestAuditCheckpointKey()
             .UseTestBeaconComprehensionKey();
 }

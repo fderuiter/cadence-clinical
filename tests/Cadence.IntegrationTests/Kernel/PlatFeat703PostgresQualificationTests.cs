@@ -25,10 +25,12 @@ using Cadence.Kernel.References;
 using Cadence.Kernel.Trust;
 using Cadence.Security.Audit;
 using Cadence.Testing;
+using Cadence.Testing.Security;
 using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -522,6 +524,116 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             .Should().BeTrue();
         sigService.Verify(restoredReceipt, storedAttestation.TargetContentHash, (int)studyRow.VersionIndex + 1)
             .Should().BeFalse("signature must not verify against a different revision");
+    }
+
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 5: Real Kernel host service provider resolves IAuditCheckpointSigner and AuditCheckpointKeyStartupCheck")]
+    public async Task KernelHostServiceProviderResolvesAuditCheckpointSignerAndStartupCheck()
+    {
+        fixture.SkipIfUnavailable();
+
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string privatePem = ecdsa.ExportPkcs8PrivateKeyPem();
+
+        await using var host = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseTestGatewaySecret()
+            .UseTestBiometricLivenessKey()
+            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
+            .UseSetting(AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable, privatePem)
+            .UseSetting(AuditCheckpointSignerOptions.KeyIdEnvironmentVariable, "kernel-host-di-test"));
+
+        IServiceProvider services = host.Services;
+        IAuditCheckpointSigner signer = services.GetRequiredService<IAuditCheckpointSigner>();
+        IAuditCheckpointVerifier verifier = services.GetRequiredService<IAuditCheckpointVerifier>();
+        IEnumerable<IHostedService> hostedServices = services.GetServices<IHostedService>();
+
+        signer.Should().BeOfType<AsymmetricAuditCheckpointSigner>();
+        signer.IsExplicitlyConfigured.Should().BeTrue();
+        signer.KeyId.Should().Be("kernel-host-di-test");
+        verifier.Should().NotBeNull();
+        hostedServices.Should().ContainSingle(s => s is AuditCheckpointKeyStartupCheck);
+    }
+
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: Transitive Participant->Person->Study holds, linked Person Subject holds, null vault fail-closed, and PlaceLegalHold idempotency")]
+    public async Task TransitiveParticipantToPersonToStudyHoldAndPlaceLegalHoldIdempotency()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var (tenant, studyUnheld) = await _scenario.NewStudyAsync(ct);
+        var orgId = (await fixture.CreateContext(tenant).Studies.AsNoTracking().SingleAsync(s => s.Id == studyUnheld, ct)).SponsorId;
+        var studyHeld = StudyId.New();
+        await _scenario.OkAsync(
+            new RegisterStudy(tenant, studyHeld, orgId, "PLAT-703-HELD", "Held Study", "Phase III", Key(), Reason),
+            ct);
+
+        var siteId = SiteId.New();
+        await _scenario.OkAsync(new RegisterSite(tenant, siteId, orgId, "SITE-TR-1", "Site One", "US", Key(), Reason), ct);
+        var studySiteUnheld = StudySiteId.New();
+        var studySiteHeld = StudySiteId.New();
+        await _scenario.OkAsync(new LinkSiteToStudy(tenant, studySiteUnheld, studyUnheld, siteId, Key(), Reason), ct);
+        await _scenario.OkAsync(new LinkSiteToStudy(tenant, studySiteHeld, studyHeld, siteId, Key(), Reason), ct);
+
+        var participant1 = ParticipantId.New();
+        var participant2 = ParticipantId.New();
+        await _scenario.OkAsync(new RegisterParticipant(tenant, participant1, Key(), Reason), ct);
+        await _scenario.OkAsync(new RegisterParticipant(tenant, participant2, Key(), Reason), ct);
+        await _scenario.OkAsync(
+            new ScreenParticipant(tenant, EnrollmentId.New(), participant1, studySiteUnheld, SubjectCode.From("SUBJ-TR-01"), fixture.Clock.UtcNow, Key(), Reason),
+            ct);
+        await _scenario.OkAsync(
+            new ScreenParticipant(tenant, EnrollmentId.New(), participant2, studySiteHeld, SubjectCode.From("SUBJ-TR-02"), fixture.Clock.UtcNow, Key(), Reason),
+            ct);
+
+        var person = PersonId.New();
+        await _scenario.OkAsync(new RegisterPerson(tenant, person, Key(), Reason), ct);
+        await _scenario.OkAsync(new RegisterTenantMembership(tenant, TenantMembershipId.New(), person, Key(), Reason), ct);
+        await _scenario.OkAsync(new LinkParticipantToPerson(tenant, participant1, person, Key(), Reason), ct);
+        await _scenario.OkAsync(new LinkParticipantToPerson(tenant, participant2, person, Key(), Reason), ct);
+
+        await _scenario.OkAsync(new RecordSiteLocalIdentity(tenant, participant1, new IdentityDetails { SiteLocalNumber = "SCR-TR-01" }, Key(), Reason), ct);
+        await _scenario.OkAsync(new RecordSiteLocalIdentity(tenant, participant2, new IdentityDetails { SiteLocalNumber = "SCR-TR-02" }, Key(), Reason), ct);
+        await _scenario.OkAsync(new RecordPersonIdentity(tenant, person, new IdentityDetails { GivenName = "Grace", FamilyName = "Hopper" }, Key(), Reason), ct);
+
+        // Place study hold on studyHeld using Guid.Empty HoldId and verify identical retry with same Idempotency-Key returns same HoldId.
+        string idemKey = Key();
+        LegalHoldRecord firstHold = await _scenario.OkAsync(
+            new PlaceLegalHold(tenant, Guid.Empty, LegalHoldScope.Study, studyHeld.Value.ToString("D"), idemKey, "Hold study 2"),
+            ct);
+        LegalHoldRecord retryHold = await _scenario.OkAsync(
+            new PlaceLegalHold(tenant, Guid.Empty, LegalHoldScope.Study, studyHeld.Value.ToString("D"), idemKey, "Hold study 2"),
+            ct);
+        retryHold.HoldId.Should().Be(firstHold.HoldId);
+
+        // Erasing participant1 (enrolled only in studyUnheld) MUST be blocked transitively via participant1 -> person -> participant2 -> studyHeld!
+        var blockedByTransitiveStudy = await fixture.Sender.SendAsync(
+            new EraseSiteLocalIdentity(tenant, participant1, Key(), "Attempt site-local erasure under transitive study hold"),
+            cancellationToken: ct);
+        blockedByTransitiveStudy.IsSuccess.Should().BeFalse();
+        blockedByTransitiveStudy.Error!.Code.Should().Be(LegalHoldErrors.DispositionBlocked.Code);
+
+        // Release studyHeld hold, then place a Subject hold on the linked PersonId: participant1 erasure MUST still be blocked!
+        await _scenario.OkAsync(new ReleaseLegalHold(tenant, firstHold.HoldId, Key(), "Release study 2 hold"), ct);
+        LegalHoldRecord personHold = await _scenario.OkAsync(
+            new PlaceLegalHold(tenant, Guid.Empty, LegalHoldScope.Subject, $"person:{person.Value:D}", Key(), "Hold linked person"),
+            ct);
+
+        var blockedByPersonSubjectHold = await fixture.Sender.SendAsync(
+            new EraseSiteLocalIdentity(tenant, participant1, Key(), "Attempt site-local erasure under linked person hold"),
+            cancellationToken: ct);
+        blockedByPersonSubjectHold.IsSuccess.Should().BeFalse();
+        blockedByPersonSubjectHold.Error!.Code.Should().Be(LegalHoldErrors.DispositionBlocked.Code);
+
+        // Guard constructed without IIdentityVaultStore MUST fail closed (BlockedUnconfirmed) when ParticipantId is supplied.
+        var nullVaultGuard = new KernelLegalHoldGuard(fixture.TenantContexts, identityVaultStore: null);
+        LegalHoldEvaluation unconfirmed = await nullVaultGuard.EvaluateAsync(
+            new LegalHoldCheckRequest(tenant, LegalHoldScope.Subject, participant1.Value.ToString("D"), "EraseSiteLocalIdentity", ParticipantId: participant1),
+            ct);
+        unconfirmed.Decision.Should().Be(LegalHoldDecision.BlockedUnconfirmed);
+        unconfirmed.IsBlocked.Should().BeTrue();
+
+        // Release person hold -> participant1 erasure now succeeds.
+        await _scenario.OkAsync(new ReleaseLegalHold(tenant, personHold.HoldId, Key(), "Release linked person hold"), ct);
+        await _scenario.OkAsync(new EraseSiteLocalIdentity(tenant, participant1, Key(), "Erase participant 1 after all holds released"), ct);
     }
 
     private static string Key() => KernelProtocolScenario.Key();

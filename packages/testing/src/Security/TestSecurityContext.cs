@@ -55,6 +55,9 @@ public static class TestSecurityContext
 
     private static readonly string s_testLockCertPrivateKeyPem = CreateTestEcdsaPrivateKeyPem();
 
+    /// <summary>Ephemeral test-only ECDSA P-256 PKCS#8 private key PEM for <c>AuditCheckpointKeyStartupCheck</c> outside Development.</summary>
+    public static string AuditCheckpointPrivateKeyPem { get; } = CreateTestEcdsaPrivateKeyPem();
+
     /// <summary>Shared test-only asymmetric kernel lock certificate signer; interop hosts receive only <see cref="KernelLockCertPublicKeyPem"/>.</summary>
     public static KernelLockCertificateSigner TestLockCertificateSigner { get; } = new(s_testLockCertPrivateKeyPem, keyId: "kernel-lock-test");
 
@@ -344,6 +347,10 @@ public static class SignedClientExtensions
     /// <summary>Supplies the test biometric liveness key (<c>CADENCE_BIOMETRIC_LIVENESS_KEY</c>) so kernel and econsent startup validation passes.</summary>
     public static IWebHostBuilder UseTestBiometricLivenessKey(this IWebHostBuilder builder) =>
         builder.UseSetting(BiometricLivenessOptions.ConfigurationKey, TestSecurityContext.BiometricLivenessKeyBase64);
+
+    /// <summary>Supplies an ephemeral test ECDSA P-256 private key PEM (<c>CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM</c>) so kernel and platform host startup validation passes outside Development.</summary>
+    public static IWebHostBuilder UseTestAuditCheckpointKey(this IWebHostBuilder builder) =>
+        builder.UseSetting(AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable, TestSecurityContext.AuditCheckpointPrivateKeyPem);
 
     /// <summary>Supplies the test Beacon comprehension attestation key (<c>BEACON_COMPREHENSION_TOKEN_KEY</c>) so Beacon startup validation passes.</summary>
     public static IWebHostBuilder UseTestBeaconComprehensionKey(this IWebHostBuilder builder) =>

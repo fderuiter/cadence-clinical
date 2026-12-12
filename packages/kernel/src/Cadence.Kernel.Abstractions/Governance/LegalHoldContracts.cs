@@ -189,9 +189,12 @@ public sealed class EligibleNonRegulatedCopyAttribute(string recordClass) : Attr
     /// <summary>Optional property name on the entity holding its owning participant/subject identifier (<c>Guid</c>, <c>ParticipantId</c>, or string).</summary>
     public string? ParticipantIdProperty { get; init; }
 
+    /// <summary>Optional property name on the entity holding its owning person identifier (<c>Guid</c>, <c>PersonId</c>, or string).</summary>
+    public string? PersonIdProperty { get; init; }
+
     /// <summary>
-    /// Explicit opt-in for copies that have no owning study or participant. When <c>false</c> (the default),
-    /// <c>GxPDeletionDispositionGuard</c> fails closed if neither <c>StudyId</c> nor <c>ParticipantId</c> can be resolved.
+    /// Explicit opt-in for copies that have no owning study, participant, or person. When <c>false</c> (the default),
+    /// <c>GxPDeletionDispositionGuard</c> fails closed if none of <c>StudyId</c>, <c>ParticipantId</c>, or <c>PersonId</c> can be resolved.
     /// </summary>
     public bool IsTenantScopedOnly { get; init; }
 }

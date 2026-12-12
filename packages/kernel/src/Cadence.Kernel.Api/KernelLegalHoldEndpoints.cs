@@ -37,18 +37,12 @@ public static class KernelLegalHoldEndpoints
         group.MapPost("/governance/legal-holds", PlaceLegalHoldAsync)
             .WithName("KernelPlaceLegalHold")
             .WithSummary("Places an audited legal hold over a tenant, study, subject, or record class.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesKernelCommand<PlaceLegalHold>();
 
         group.MapPost("/governance/legal-holds/{holdId:guid}/release", ReleaseLegalHoldAsync)
             .WithName("KernelReleaseLegalHold")
             .WithSummary("Releases an active legal hold by appending an immutable release event.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesKernelCommand<ReleaseLegalHold>();
 
         group.MapGet("/governance/disposition-decisions", ListDispositionDecisionsAsync)
             .WithName("KernelListDispositionDecisions")
@@ -120,7 +114,7 @@ public static class KernelLegalHoldEndpoints
         }
 
         TenantId tenant = KernelRequestTenant.Get(context);
-        Guid holdId = request.HoldId is { } given && given != Guid.Empty ? given : Guid.CreateVersion7();
+        Guid holdId = request.HoldId is { } given && given != Guid.Empty ? given : Guid.Empty;
 
         CommandResult<LegalHoldRecord> result = await sender.SendAsync(
             new PlaceLegalHold(tenant, holdId, parsedScope, request.ScopeKey.Trim(), idempotencyKey, reason),
