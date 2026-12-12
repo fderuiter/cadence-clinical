@@ -7,7 +7,7 @@
 
 Cadence is in active development with no deployment, live clinical records, or production users. The delivery goal is a fast, trustworthy path from approved protocol to database lock. Start with one synthetic medical-device study and carry it through study build, site execution, discrepancy resolution, and evidence handoff.
 
-Use [Goals and priorities](GOALS_AND_PRIORITIES.md) to select work. The [kernel specification](kernel/CLINICAL_KERNEL_SPECIFICATION.md) governs clinical semantics, the [architecture](../ARCHITECTURE.md) describes the runtime, and the [five-gates epic](https://github.com/fderuiter/cadence-clinical/issues/5310) tracks acceptance evidence. Linear (team `CAD`) owns the status of planned work and the [parity ledger](parity/README.md) owns requirement status; the GitHub issues linked here are historical evidence. See [issue management](ISSUE_MANAGEMENT.md).
+Use [Goals and priorities](GOALS_AND_PRIORITIES.md) to select work. The [kernel specification](kernel/CLINICAL_KERNEL_SPECIFICATION.md) governs clinical semantics, the [architecture](../ARCHITECTURE.md) describes the runtime, and the [original five-gates epic](https://github.com/fderuiter/cadence-clinical/issues/5310) documents the original acceptance criteria. Linear (team `CAD`) owns the status of planned work and the [parity ledger](parity/README.md) owns requirement status; the GitHub issues linked here are historical references, not live status or proof that a gate passed. See [issue management](ISSUE_MANAGEMENT.md).
 
 ## Architecture and scope
 

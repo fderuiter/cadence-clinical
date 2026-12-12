@@ -21,8 +21,11 @@ Never treat a Linear status as proof that a requirement is met.
 
 ### Public intake and rollout
 
-GitHub Issues remain open for public reports, but do not mirror the internal backlog. Only the bug report form applies GitHub labels (`type:bug`, `status:needs-triage`), and only for intake; they are not the Linear label groups and carry no planning status. For a report
-that warrants work, search CAD for an existing ticket. A maintainer can link the public report from
+GitHub Issues remain open for public reports, but do not mirror the internal backlog. Only the bug
+report form applies GitHub labels (`type:bug`, `status:needs-triage`); these are intake labels, not
+Linear planning status. Review the repository’s open GitHub reports separately from CAD Triage,
+including unlabeled feature and maintenance reports. For a report that warrants work, search CAD for
+an existing ticket. A maintainer can link the public report from
 that ticket or create one scoped ticket in Triage when capacity permits. Keep private details in
 approved systems and do not publish Linear issue descriptions, private links, trial data, credentials,
 or confidential logs. Do not expect a status change or comment to propagate between trackers.
