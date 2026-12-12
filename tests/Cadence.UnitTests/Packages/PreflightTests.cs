@@ -23,6 +23,7 @@ public class PreflightTests
         public Dictionary<string, int> GateExitCodes { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, string?> CsprojMap { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, IReadOnlyList<string>> MultiCsprojMap { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, IReadOnlyList<string>> ReverseDependentsMap { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ExistingFiles { get; } = new(StringComparer.Ordinal);
         public bool BackendOpenApiAffected { get; set; }
         public Func<string, bool> ApiClientsPredicate { get; set; } = static _ => false;
@@ -41,6 +42,22 @@ public class PreflightTests
 
                 string? single = CsprojMap.GetValueOrDefault(file);
                 return string.IsNullOrWhiteSpace(single) ? [] : [single];
+            },
+            FindReverseDependentProjects = seeds =>
+            {
+                var expanded = new SortedSet<string>(StringComparer.Ordinal);
+                foreach (string seed in seeds)
+                {
+                    if (ReverseDependentsMap.TryGetValue(seed, out var dependents))
+                    {
+                        foreach (string dependent in dependents)
+                        {
+                            expanded.Add(dependent);
+                        }
+                    }
+                }
+
+                return [.. expanded];
             },
             AffectsBackendOpenApi = _ => BackendOpenApiAffected,
             AffectsApiClients = file => ApiClientsPredicate(file),
@@ -706,6 +723,171 @@ public class PreflightTests
                 r.Name == "release-build" &&
                 r.Outcome == PreflightOutcome.Failed &&
                 r.Note.Contains("src/Shared/ProjectB.csproj", StringComparison.Ordinal));
+
+            int exitCode = PreflightCommand.Execute(options, list: false, environment: runEnv);
+            exitCode.Should().Be(1);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRepo))
+            {
+                Directory.Delete(tempRepo, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void BuildPlan_SharedLibraryChange_ExpandsReleaseBuildToReverseDependents()
+    {
+        var harness = new FakeEnvHarness();
+        harness.CsprojMap["packages/tooling_core/src/Services/Example.cs"] =
+            "packages/tooling_core/src/Cadence.ToolingCore.csproj";
+        harness.ReverseDependentsMap["packages/tooling_core/src/Cadence.ToolingCore.csproj"] =
+        [
+            "packages/cli/src/Cadence.Cli.csproj",
+            "tests/Cadence.UnitTests/Cadence.UnitTests.csproj",
+        ];
+
+        var env = harness.Build();
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["packages/tooling_core/src/Services/Example.cs"],
+            env);
+
+        plan.ReleaseBuildTargets.Should().Equal(
+            "packages/cli/src/Cadence.Cli.csproj",
+            "packages/tooling_core/src/Cadence.ToolingCore.csproj",
+            "tests/Cadence.UnitTests/Cadence.UnitTests.csproj");
+    }
+
+    [Fact]
+    public void BuildPlan_WideSharedLibraryChangeExceedingThreshold_PromotesReleaseBuildToCadenceSln()
+    {
+        var harness = new FakeEnvHarness();
+        harness.CsprojMap["platform/kernel/Cadence.Kernel.Abstractions/ITenant.cs"] =
+            "platform/kernel/Cadence.Kernel.Abstractions/Cadence.Kernel.Abstractions.csproj";
+        harness.ReverseDependentsMap["platform/kernel/Cadence.Kernel.Abstractions/Cadence.Kernel.Abstractions.csproj"] =
+            Enumerable.Range(1, PreflightPlanner.MaxScopedReleaseBuildProjects)
+                .Select(i => $"apps/svc{i}/src/Cadence.Svc{i}.csproj")
+                .ToList();
+
+        var env = harness.Build();
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["platform/kernel/Cadence.Kernel.Abstractions/ITenant.cs"],
+            env);
+
+        plan.ReleaseBuildTargets.Should().Equal(PreflightPlanner.SolutionFile);
+    }
+
+    [Fact]
+    public void Execute_SharedLibrarySignatureChange_BuildsReverseDependentAndFailsOnDownstreamCompileError()
+    {
+        string tempRepo = Path.Combine(Path.GetTempPath(), $"cadence-preflight-revdeps-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRepo);
+        try
+        {
+            RunGit(tempRepo, "init");
+            RunGit(tempRepo, "config", "user.email", "test@cadence.local");
+            RunGit(tempRepo, "config", "user.name", "Test");
+
+            string libDir = Path.Combine(tempRepo, "src", "Lib");
+            string midDir = Path.Combine(tempRepo, "src", "Mid");
+            string appDir = Path.Combine(tempRepo, "src", "App");
+            Directory.CreateDirectory(libDir);
+            Directory.CreateDirectory(midDir);
+            Directory.CreateDirectory(appDir);
+
+            File.WriteAllText(
+                Path.Combine(libDir, "Lib.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <Nullable>enable</Nullable>
+                  </PropertyGroup>
+                </Project>
+                """);
+            File.WriteAllText(
+                Path.Combine(libDir, "Greeter.cs"),
+                "namespace Lib;\npublic static class Greeter\n{\n    public static string Hello(string name) => $\"Hello, {name}\";\n}\n");
+
+            File.WriteAllText(
+                Path.Combine(midDir, "Mid.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <Nullable>enable</Nullable>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="../Lib/Lib.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(
+                Path.Combine(midDir, "Wrapper.cs"),
+                "namespace Mid;\npublic static class Wrapper\n{\n    public static string Greet(string name) => Lib.Greeter.Hello(name);\n}\n");
+
+            File.WriteAllText(
+                Path.Combine(appDir, "App.csproj"),
+                """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <Nullable>enable</Nullable>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="../Mid/Mid.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(
+                Path.Combine(appDir, "Consumer.cs"),
+                "namespace App;\npublic static class Consumer\n{\n    public static string Run() => Mid.Wrapper.Greet(\"world\");\n}\n");
+
+            RunGit(tempRepo, "add", ".");
+            RunGit(tempRepo, "commit", "-m", "initial");
+
+            // Break Greeter.Hello's signature in Lib only: Lib compiles clean on its own, while Mid/App fail.
+            File.WriteAllText(
+                Path.Combine(libDir, "Greeter.cs"),
+                "namespace Lib;\npublic static class Greeter\n{\n    public static string Hello(string name, int count) => $\"{count}:{name}\";\n}\n");
+
+            var realEnv = PreflightEnvironment.Create(tempRepo);
+            var diff = realEnv.ResolveChangedFiles("HEAD");
+
+            diff.Succeeded.Should().BeTrue();
+            diff.ChangedFiles.Should().Equal("src/Lib/Greeter.cs");
+
+            var options = new PreflightOptions("HEAD", FailFast: true);
+            var plan = PreflightPlanner.BuildPlan(options, diff.EffectiveBaseRef, diff.ChangedFiles, realEnv);
+
+            plan.ReleaseBuildTargets.Should().Equal("src/App/App.csproj", "src/Lib/Lib.csproj", "src/Mid/Mid.csproj");
+
+            var described = PreflightCommand.DescribePlan(plan);
+            described.Should().Contain(e =>
+                e.Name == "release-build" &&
+                e.WillRun &&
+                e.Detail == "src/App/App.csproj, src/Lib/Lib.csproj, src/Mid/Mid.csproj");
+
+            var runEnv = new PreflightEnvironment
+            {
+                RepoRoot = realEnv.RepoRoot,
+                ResolveChangedFiles = realEnv.ResolveChangedFiles,
+                FindNearestCsprojs = realEnv.FindNearestCsprojs,
+                FindReverseDependentProjects = realEnv.FindReverseDependentProjects,
+                AffectsBackendOpenApi = static _ => false,
+                AffectsApiClients = static _ => false,
+                FileExists = realEnv.FileExists,
+                RunProcess = (fileName, args) =>
+                    args.Count > 0 && string.Equals(args[0], "build", StringComparison.Ordinal)
+                        ? realEnv.RunProcess(fileName, args)
+                        : 0,
+                RunQualityGate = static (_, _, _) => 0,
+            };
 
             int exitCode = PreflightCommand.Execute(options, list: false, environment: runEnv);
             exitCode.Should().Be(1);

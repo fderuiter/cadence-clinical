@@ -78,6 +78,13 @@ public sealed class PreflightEnvironment
     /// <summary>Resolves the nearest owning <c>.csproj</c> relative path(s) for a changed file, or empty if unowned.</summary>
     public required Func<string, IReadOnlyList<string>> FindNearestCsprojs { get; init; }
 
+    /// <summary>
+    /// Resolves all projects that transitively reference any of the given <c>.csproj</c> paths via
+    /// <c>&lt;ProjectReference&gt;</c>.
+    /// </summary>
+    public Func<IReadOnlyCollection<string>, IReadOnlyList<string>> FindReverseDependentProjects { get; init; } =
+        static _ => [];
+
     /// <summary>Determines whether changed files affect backend OpenAPI contracts.</summary>
     public required Func<IReadOnlyList<string>, bool> AffectsBackendOpenApi { get; init; }
 
@@ -102,6 +109,7 @@ public sealed class PreflightEnvironment
         RepoRoot = repoRoot,
         ResolveChangedFiles = baseRef => ResolveGitDiff(repoRoot, baseRef),
         FindNearestCsprojs = file => PreCommitOpenApiService.FindNearestCsprojs(repoRoot, file),
+        FindReverseDependentProjects = seeds => PreCommitOpenApiService.FindReverseDependentProjects(repoRoot, seeds),
         AffectsBackendOpenApi = files => PreCommitOpenApiService.AnalyzeBackendContractChanges(files, repoRoot).ShouldExport,
         AffectsApiClients = file => ApiClientValidatorService.AffectsApiClients(repoRoot, file),
         FileExists = rel => File.Exists(Path.Combine(repoRoot, rel.Replace('/', Path.DirectorySeparatorChar))),

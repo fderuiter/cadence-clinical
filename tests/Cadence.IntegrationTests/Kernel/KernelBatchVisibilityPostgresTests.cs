@@ -658,8 +658,8 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
 
     /// <summary>
     /// Benchmarks <see cref="IAuthorityStore.InspectEvidenceNodesAsync"/> against a realistic &gt;460.7 KB protocol in
-    /// PostgreSQL 18: 5,000 observations classify in under 300 ms with under 5 MB of LOH allocation and zero Gen2
-    /// collections, and 200 validation findings classify in under 300 ms with under 5 MB of LOH allocation.
+    /// PostgreSQL 18: 5,000 observations and 200 validation findings each classify in under 300 ms with 1 protocol read,
+    /// bounded set-based SQL statements, under 5 MB of LOH allocation, and bounded total managed allocations.
     /// </summary>
     [Fact(DisplayName = "InspectEvidenceNodesAsync_FiveThousandObservationsAndTwoHundredFindingsOnLargeProtocol_MeetsLatencyAndLohBudgets")]
     [KernelRule("K-ID-2")]
@@ -680,6 +680,7 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
 
         harness.Recorder.Reset();
         long obsLohBytes;
+        long obsAllocatedBytes;
         int obsGen2Delta;
         double obsElapsedMs;
         int obsProtocolReads;
@@ -687,11 +688,13 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
         using (var loh = new LohAllocationRecorder())
         using (var readScope = ProtocolDesignDocument.MeasureReads())
         {
+            var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
             var gen2Before = GC.CollectionCount(2);
             var sw = Stopwatch.StartNew();
             obsClassified = await harness.AuthorityStore.InspectEvidenceNodesAsync(perf.Tenant, perf.ObservationNodes, ct);
             sw.Stop();
             obsGen2Delta = GC.CollectionCount(2) - gen2Before;
+            obsAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
             obsElapsedMs = sw.Elapsed.TotalMilliseconds;
             obsProtocolReads = readScope.Count;
             obsLohBytes = loh.AllocatedLohBytes;
@@ -699,9 +702,11 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
 
         var obsWire = harness.Recorder.Snapshot(obsElapsedMs);
         var obsLohMb = Math.Round(obsLohBytes / (1024.0 * 1024.0), 3);
+        var obsAllocatedMb = Math.Round(obsAllocatedBytes / (1024.0 * 1024.0), 3);
 
         harness.Recorder.Reset();
         long findingLohBytes;
+        long findingAllocatedBytes;
         int findingGen2Delta;
         double findingElapsedMs;
         int findingProtocolReads;
@@ -709,11 +714,13 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
         using (var loh = new LohAllocationRecorder())
         using (var readScope = ProtocolDesignDocument.MeasureReads())
         {
+            var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
             var gen2Before = GC.CollectionCount(2);
             var sw = Stopwatch.StartNew();
             findingsClassified = await harness.AuthorityStore.InspectEvidenceNodesAsync(perf.Tenant, perf.FindingNodes, ct);
             sw.Stop();
             findingGen2Delta = GC.CollectionCount(2) - gen2Before;
+            findingAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
             findingElapsedMs = sw.Elapsed.TotalMilliseconds;
             findingProtocolReads = readScope.Count;
             findingLohBytes = loh.AllocatedLohBytes;
@@ -721,6 +728,7 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
 
         var findingWire = harness.Recorder.Snapshot(findingElapsedMs);
         var findingLohMb = Math.Round(findingLohBytes / (1024.0 * 1024.0), 3);
+        var findingAllocatedMb = Math.Round(findingAllocatedBytes / (1024.0 * 1024.0), 3);
 
         var artifactDir = Path.GetDirectoryName(EvidenceBlindingArtifactPath)!;
         Directory.CreateDirectory(artifactDir);
@@ -734,6 +742,8 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
                 count = obsClassified.Count,
                 blindedCount = obsClassified.Values.Count(v => v.IsBlinded),
                 elapsedMs = Math.Round(obsElapsedMs, 2),
+                allocatedBytes = obsAllocatedBytes,
+                allocatedMegabytes = obsAllocatedMb,
                 lohBytes = obsLohBytes,
                 lohMegabytes = obsLohMb,
                 gen2Collections = obsGen2Delta,
@@ -745,6 +755,8 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
                 count = findingsClassified.Count,
                 blindedCount = findingsClassified.Values.Count(v => v.IsBlinded),
                 elapsedMs = Math.Round(findingElapsedMs, 2),
+                allocatedBytes = findingAllocatedBytes,
+                allocatedMegabytes = findingAllocatedMb,
                 lohBytes = findingLohBytes,
                 lohMegabytes = findingLohMb,
                 gen2Collections = findingGen2Delta,
@@ -756,13 +768,17 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
         await File.WriteAllTextAsync(EvidenceBlindingArtifactPath, json, ct);
         output.WriteLine(json);
 
+        // Process-wide GC.CollectionCount(2) deltas are retained in the diagnostic JSON report above rather than
+        // asserted, because prior test-host heap pressure or background GC activity on shared CI runners can trigger
+        // a Gen2 collection even when per-call LOH and total managed allocations are well within budget.
         obsClassified.Should().HaveCount(5_000);
         obsClassified.Values.Count(v => v.IsBlinded).Should().Be(perf.ExpectedBlindedObservations);
         obsProtocolReads.Should().Be(1, "the 460.7+ KB protocol is transferred and parsed once across 5,000 observations");
         obsWire.ConnectionsOpened.Should().Be(1);
         obsWire.SetConfigStatements.Should().Be(2);
-        obsGen2Delta.Should().Be(0, "5,000 observations must not trigger blocking Gen2 collections");
+        obsWire.SelectStatements.Should().BeLessThanOrEqualTo(2, "5,000 observations must classify in at most 2 set-based SELECT statements");
         obsLohMb.Should().BeLessThan(5.0, "5,000 observations must allocate under 5 MB on the LOH");
+        obsAllocatedMb.Should().BeLessThan(16.0, "5,000 observations (~8.0 MB baseline) must keep total managed allocations tightly bounded");
         obsElapsedMs.Should().BeLessThan(300.0, "5,000 observations must classify in under 300 ms");
 
         findingsClassified.Should().HaveCount(200);
@@ -770,7 +786,9 @@ public sealed class KernelBatchVisibilityPostgresTests(KernelPostgresFixture fix
         findingProtocolReads.Should().Be(1, "the 460.7+ KB protocol is transferred and parsed once across 200 findings");
         findingWire.ConnectionsOpened.Should().Be(1);
         findingWire.SetConfigStatements.Should().Be(2);
+        findingWire.SelectStatements.Should().BeLessThanOrEqualTo(4, "200 findings must classify in at most 4 set-based SELECT statements");
         findingLohMb.Should().BeLessThan(5.0, "200 findings must allocate under 5 MB on the LOH");
+        findingAllocatedMb.Should().BeLessThan(10.0, "200 findings (~4.0 MB baseline) must keep total managed allocations tightly bounded");
         findingElapsedMs.Should().BeLessThan(300.0, "200 findings must classify in under 300 ms");
     }
 
