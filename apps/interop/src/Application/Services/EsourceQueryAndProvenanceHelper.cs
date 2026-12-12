@@ -121,7 +121,7 @@ internal static class EsourceQueryAndProvenanceHelper
             Message: $"Clinical query #{query.Id} opened for record {item.TargetVariable}."));
     }
 
-    public static async Task<IResult> GetProvenanceAuditAsync(
+    internal static async Task<(EhrReconciliationCandidateRecord? Candidate, IResult? ErrorResult)> TryGetAuthorizedCandidateReadOnlyAsync(
         InteropDbContext db,
         IClock clock,
         string candidateId,
@@ -134,7 +134,7 @@ internal static class EsourceQueryAndProvenanceHelper
             SmartLaunchScopeEvaluator.ObservationResource,
             "read") is { } smartPreDenied)
         {
-            return smartPreDenied;
+            return (null, smartPreDenied);
         }
 
         var item = await db.EhrReconciliationCandidateRecords
@@ -151,9 +151,31 @@ internal static class EsourceQueryAndProvenanceHelper
                 item.SubjectId,
                 item.SubjectPseudonym) is not null)
         {
-            return SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
+            var denied = SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
                 ? SmartLaunchScopeEvaluator.NotFoundZeroDisclosure()
                 : Results.Problem($"Candidate record '{candidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+            return (null, denied);
+        }
+
+        return (item, null);
+    }
+
+    public static async Task<IResult> GetProvenanceAuditAsync(
+        InteropDbContext db,
+        IClock clock,
+        string candidateId,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        var (item, errorResult) = await TryGetAuthorizedCandidateReadOnlyAsync(
+            db,
+            clock,
+            candidateId,
+            httpContext,
+            ct).ConfigureAwait(false);
+        if (errorResult is not null || item is null)
+        {
+            return errorResult!;
         }
 
         string candidateMarker = $"candidate {item.Id}";

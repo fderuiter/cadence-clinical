@@ -124,32 +124,15 @@ public sealed class EsourceReconciliationService(
 
     public async Task<IResult> GetCandidateByIdAsync(string candidateId, HttpContext httpContext, CancellationToken ct)
     {
-        if (SmartLaunchScopeEvaluator.Enforce(
-            httpContext,
+        var (item, errorResult) = await EsourceQueryAndProvenanceHelper.TryGetAuthorizedCandidateReadOnlyAsync(
+            db,
             clock,
-            SmartLaunchScopeEvaluator.ObservationResource,
-            "read") is { } smartPreDenied)
+            candidateId,
+            httpContext,
+            ct).ConfigureAwait(false);
+        if (errorResult is not null || item is null)
         {
-            return smartPreDenied;
-        }
-
-        var item = await db.EhrReconciliationCandidateRecords
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == candidateId, ct)
-            .ConfigureAwait(false);
-        if (item == null
-            || ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, item.StudyId, item.SiteId) is not null
-            || SmartLaunchScopeEvaluator.Enforce(
-                httpContext,
-                clock,
-                SmartLaunchScopeEvaluator.ObservationResource,
-                "read",
-                item.SubjectId,
-                item.SubjectPseudonym) is not null)
-        {
-            return SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
-                ? SmartLaunchScopeEvaluator.NotFoundZeroDisclosure()
-                : Results.Problem($"Candidate record '{candidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+            return errorResult!;
         }
 
         return Results.Ok(ToDto(item));
