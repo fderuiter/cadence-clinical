@@ -12,12 +12,26 @@ Report vulnerabilities privately through [SECURITY.md](../SECURITY.md).
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Linear workspace `cadence-clinical`, team **CAD**               | Planned work: every Now and Next issue, review findings, and their projects.         |
 | [Parity ledger](parity/README.md) (`docs/parity/ledger/*.json`) | Requirement status and evidence. The ledger, not Linear, decides when a row is done. |
-| GitHub Issues (forms in `.github/ISSUE_TEMPLATE/`)              | Public bug reports and requests only. They sync one way into Linear Triage.          |
+| GitHub Issues (forms in `.github/ISSUE_TEMPLATE/`)              | Public reports and legacy issue history. Issue sync with Linear is off.              |
 | Discussions                                                     | Feedback, questions, and raw ideas that are not committed work.                      |
 
 Linear is a planning tool, not a validated GxP record. Qualification evidence stays in the
 repository: the ledger row, its tests, the merged PR and the generated RTM and IQ/OQ/PQ outputs.
 Never treat a Linear status as proof that a requirement is met.
+
+### Public intake and rollout
+
+GitHub Issues remain open for public reports, but do not mirror the internal backlog. For a report
+that warrants work, search CAD for an existing ticket. A maintainer can link the public report from
+that ticket or create one scoped ticket in Triage when capacity permits. Keep private details in
+approved systems and do not publish Linear issue descriptions, private links, trial data, credentials,
+or confidential logs. Do not expect a status change or comment to propagate between trackers.
+
+Pull-request linking is separate from GitHub Issue sync. There is no automatic issue creation for
+unlinked merges in this rollout. If the Free plan is at its 250 non-archived issue limit, preserve
+new work as a draft for later filing. CAD auto-archives eligible closed issues after one month of
+inactivity; do not delete history or open a GitHub issue as a substitute. Seed tickets and routine
+cutover wait for the maintainer to confirm capacity.
 
 ## Vision and boundaries
 
@@ -48,12 +62,12 @@ project also has a "Parity audit" milestone for rows that still read Unassessed.
 
 | State       | Meaning                                                                                        |
 | ----------- | ---------------------------------------------------------------------------------------------- |
-| Triage      | New intake, including GitHub Issues sync and review findings. Review weekly.                   |
+| Triage      | New review findings and public reports a maintainer promotes. Review weekly.                   |
 | Backlog     | Accepted, not yet admitted. Next-horizon work lives here with a priority.                      |
 | Todo        | Now-horizon work that meets the Definition of Ready.                                           |
-| In Progress | A branch or draft PR exists (the GitHub integration moves it).                                 |
-| In Review   | The PR is ready for review.                                                                    |
-| Done        | The PR merged.                                                                                 |
+| In Progress | Implementation has started; opening a linked draft PR moves the issue here.                    |
+| In Review   | Review has started; a linked PR's review request or review activity moves the issue here.      |
+| Done        | A linked PR closes the issue on merge, or a maintainer records completion evidence.            |
 | Verified    | GxP-critical only: the ledger row reads Implemented with test evidence at the merged revision. |
 
 ### Labels
@@ -85,7 +99,7 @@ Horizon is the workflow state, not a label:
 | Later   | A project milestone or initiative | Directional, vision-aligned outcomes only. Do not file their speculative subtasks.                        |
 
 There is no Icebox. Move uncommitted ideas to Discussions or cancel with a reason. Promotion requires
-capacity in the destination horizon.
+capacity in the destination horizon. The Now and Next counts are triage rules, not enforced view caps.
 
 ### Requirement issues
 
@@ -96,10 +110,17 @@ row's `parity_status`, `pr_ref` and `last_verified_sha` in the same PR or its fo
 
 ## Linking pull requests
 
-Put the Linear key in the PR title or description: `Fixes CAD-<number>` closes the issue on merge,
-`Refs CAD-<number>` links it without closing. Linear's branch names (`<user>/cad-<number>-<slug>`) link
-automatically. Every PR that implements planned work carries a key; PRs from bots, dependency
-updates and post-merge sync jobs do not need one.
+Put the actual Linear key in the PR title or description. Use `Fixes CAD-<number>` only when the
+merge completes the ticket. Use `Refs CAD-<number>` for partial or follow-up work: it links the PR
+and can advance review states, but does not mark the ticket Done on merge. A branch copied from the
+issue can also link the PR, but does not replace an explicit closing or contributing reference.
+GitHub issue closing references (for example, `Closes #123`) are separate and only close the public
+report when appropriate.
+
+This applies to planned human and agent work alike. If no ticket applies (for example, routine
+unplanned dependency maintenance), or filing is temporarily blocked, explain why in the PR and
+link any relevant public source. Never invent a key or repurpose an unrelated ticket. Before
+requiring the link in CI, verify one real ticket-to-PR handoff and its state transitions.
 
 ## Definition of Ready
 

@@ -68,7 +68,9 @@ To run the services locally, see [README: Running the services](README.md#runnin
    start in [Discussions](https://github.com/fderuiter/cadence-clinical/discussions).
 2. Branch from `main` using Linear's branch name (`<user>/cad-<number>-<slug>`) or
    `feature/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`, `chore/<slug>`, and put the Linear
-   key in the PR (`Fixes CAD-<number>` or `Refs CAD-<number>`).
+   key in the PR (`Fixes CAD-<number>` for work completed by this merge, or `Refs CAD-<number>`
+   for contributing work). If no CAD ticket applies or filing is blocked, say why. Public GitHub
+   reports are handled separately; there is no automatic GitHub Issue sync.
 3. Make the change, with tests and the documentation it affects (see section 5).
 4. Run the local checks (section 3). Commit with a
    [Conventional Commits](https://www.conventionalcommits.org/) message, for example

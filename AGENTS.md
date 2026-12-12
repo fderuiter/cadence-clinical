@@ -120,9 +120,11 @@ Use the [parity audit skill](.agents/skills/cadence-parity-audit/SKILL.md) for S
 
 - Planned work lives in Linear (team `CAD`); GitHub Issues are for public reports
   only. Put the Linear key in every PR title or description that implements
-  planned work: `Fixes CAD-<number>` closes it on merge, `Refs CAD-<number>` only links it.
-  See [issue management](docs/ISSUE_MANAGEMENT.md). The parity ledger, not a
-  Linear status, decides when a requirement is done.
+  planned work: `Fixes CAD-<number>` closes it on merge; `Refs CAD-<number>` links
+  contributing work without closing it. If no key applies or filing is blocked, explain why.
+  Issue mirroring is off; do not file a GitHub issue as a substitute. See
+  [issue management](docs/ISSUE_MANAGEMENT.md). The parity ledger, not a Linear
+  status, decides when a requirement is done.
 - Check current code, recent PRs and the applicable roadmap gate before proposing
   scope, ownership or closure. Use canonical labels, horizon caps and readiness
   criteria. Prefer existing owners, native dependencies and native sub-issues.
