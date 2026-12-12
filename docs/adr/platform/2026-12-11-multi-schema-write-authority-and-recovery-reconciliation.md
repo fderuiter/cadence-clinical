@@ -59,7 +59,7 @@ Monotonic recovery-epoch write-authority fencing (`CORE-FEAT-755`, `PLAT-NFR-703
   - `IRecoverySchemaParticipant`, `SchemaAuditWatermark`, `SignatureReceiptWatermark`, `SchemaReconciliationSummary`, `VerifiedSchemaAuditReference` in `Cadence.Kernel.Abstractions.Recovery`, signed into canonical `BackupManifest` HMAC-SHA256 payloads.
   - `PostgresGxPRecoverySchemaParticipant<TContext>`, `CoreSignatureRecoveryParticipant`, and Native AOT `CliMultiSchemaRecoveryRunner`.
 
-## 5. Consequences
+## 5. Consequences & Trade-offs
 
 - **Positive:** Stale writers are fenced at both application transaction enlistment and PostgreSQL trigger layers across all 11 governed Core/product tables; candidate restores fail closed on any missing schema, truncated audit chain, broken HMAC receipt, or missing consumed signature token.
 - **Trade-offs:** Operators restoring candidate databases with `core.*` or product schemas must bind `cadence.writer_epoch` matching `kernel.recovery_epochs` inside restore transactions, and non-blinded recovery operators receive withheld summaries for `allocate` until an authorized blinded operator reconciles blinded watermarks.
