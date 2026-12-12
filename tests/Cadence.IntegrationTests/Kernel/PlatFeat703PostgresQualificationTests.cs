@@ -696,7 +696,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             await using (var preDb = new KernelDbContext(preUpgradeOptions))
             {
                 IMigrator migrator = preDb.GetService<IMigrator>();
-                await migrator.MigrateAsync("20261211120000_AddMultiSchemaRecoveryFencingTriggers", ct);
+                await migrator.MigrateAsync("20261211120000_AddMultiSchemaRecoveryFencingTriggers", ct); // pragma: allowlist secret
 
                 // Seed a pre-migration withdrawn study with legal_hold_active = TRUE and an enrolled participant.
                 await preDb.Database.ExecuteSqlAsync(
