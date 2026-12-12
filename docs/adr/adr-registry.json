@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 643,
-    "active": 421,
+    "total": 644,
+    "active": 422,
     "byStatus": {
-      "Accepted": 163,
+      "Accepted": 164,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 291,
+    "activeWithConcreteEnforcement": 292,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.12
+    "enforcementCoveragePercent": 69.19
   },
   "adrs": [
     {
@@ -15561,6 +15561,41 @@
         "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
         "scripts/run-annex11-recovery-rehearsal.sh",
         "tests/architecture/Cadence.Architecture.Tests.csproj"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261212-unified-kernel-runtime-governance",
+      "title": "Unified Kernel Runtime Governance Ports and Composable Host Middleware",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-12-unified-kernel-runtime-governance.md",
+      "date": "2026-12-12",
+      "lastRevised": "2026-12-12",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2250",
+        "ADR-2447",
+        "ADR-2490",
+        "ADR-2535",
+        "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Runtime/VersionOverlapEnvelopeValidatorTests.cs",
+        "tests/Cadence.UnitTests/Packages/AlertPayloadRedactorTests.cs",
+        "tests/Cadence.IntegrationTests/Core/RuntimeGovernanceHostIntegrationTests.cs",
+        "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs",
+        "scripts/verify-release-envelope.mjs"
       ]
     },
     {

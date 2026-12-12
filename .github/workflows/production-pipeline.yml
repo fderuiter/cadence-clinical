@@ -424,6 +424,37 @@ jobs:
             release-staging/ghcr-digests/ghcr-digest-sce-r.txt \
             > tmp_etmf/GHCR_IMAGE_DIGESTS.txt
 
+          CONFIG_REV_ID="${CONFIG_REVISION_ID:-cfg-${TAG_NAME}}"
+          CONFIG_REV_SHA256="${CONFIG_REVISION_SHA256:-$(sha256sum .env.example | awk '{print $1}')}"
+          MIN_READER="${RELEASE_MIN_COMPATIBLE_READER_VERSION:-${TAG_NAME#v}}"
+          MAX_WRITER="${RELEASE_MAX_WRITER_VERSION:-${TAG_NAME#v}}"
+          ACCEPTED_FMT="${RELEASE_ACCEPTED_STATE_FORMAT:-kernel-v1}"
+          CONFIG_REV_ID="$CONFIG_REV_ID" \
+          CONFIG_REV_SHA256="$CONFIG_REV_SHA256" \
+          MIN_READER="$MIN_READER" \
+          MAX_WRITER="$MAX_WRITER" \
+          ACCEPTED_FMT="$ACCEPTED_FMT" \
+          node -e '
+            const fs = require("node:fs");
+            const digests = fs.readFileSync("tmp_etmf/GHCR_IMAGE_DIGESTS.txt", "utf8").trim().split(/\r?\n/).filter(Boolean);
+            const manifest = {
+              release_tag: process.env.TAG_NAME,
+              predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION || process.env.MIN_READER,
+              image_digests: digests,
+              config_revision_id: process.env.CONFIG_REV_ID,
+              config_revision_sha256: process.env.CONFIG_REV_SHA256,
+              target_environment: "production",
+              compatibility_envelope: {
+                min_compatible_reader_version: process.env.MIN_READER,
+                max_writer_version: process.env.MAX_WRITER,
+                accepted_state_format: process.env.ACCEPTED_FMT
+              }
+            };
+            fs.writeFileSync("tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
+          node scripts/verify-release-envelope.mjs --self-test
+          node scripts/verify-release-envelope.mjs --manifest tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json
+
           (
             cd tmp_etmf
             sha256sum \
@@ -431,6 +462,7 @@ jobs:
               IQ_OQ_PQ_Execution_Report.md \
               "$CLI_ARCHIVE" \
               GHCR_IMAGE_DIGESTS.txt \
+              RELEASE_ENVELOPE_MANIFEST.json \
               > SHA256SUMS
             sha256sum -c SHA256SUMS
           )

@@ -32,12 +32,15 @@ using Cadence.Kernel.Persistence.Notifications;
 using Cadence.Kernel.Persistence.Outbox;
 using Cadence.Kernel.Persistence.Protocol;
 using Cadence.Kernel.Persistence.Recovery;
+using Cadence.Kernel.Persistence.Runtime;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Persistence.Trust;
 using Cadence.Kernel.Persistence.WorkQueues;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Recovery;
+using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Tenancy;
+using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
 
 using Microsoft.EntityFrameworkCore;
@@ -129,6 +132,25 @@ public static class KernelPersistenceServiceCollectionExtensions
         services.TryAddSingleton<KernelLegalHoldGuard>();
         services.TryAddSingleton<ILegalHoldGuard>(sp => sp.GetRequiredService<KernelLegalHoldGuard>());
         services.TryAddSingleton<ILegalHoldRegistry>(sp => sp.GetRequiredService<KernelLegalHoldGuard>());
+        services.TryAddSingleton<ISecretBindingReachabilityChecker, ConfigurationSecretBindingReachabilityChecker>();
+        services.TryAddSingleton<IConfigurationActivationGuard, KernelConfigurationActivationGuard>();
+        services.TryAddSingleton<IDestructiveDispositionGuard, KernelDestructiveDispositionGuard>();
+        services.TryAddSingleton<IVersionOverlapEnvelopeValidator>(VersionOverlapEnvelopeValidator.Instance);
+        services.TryAddSingleton<IReleasePromotionLedger, KernelReleasePromotionLedger>();
+        services.TryAddSingleton<IOperationalIncidentLog, KernelOperationalIncidentLog>();
+        services.TryAddSingleton(sp =>
+            new KernelDatabaseReadinessDependency(
+                connectionString,
+                sp.GetService<IClock>() ?? SystemClock.Instance,
+                sp.GetService<IKernelWriteAuthorityGuard>()));
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IOperationFamilyReadinessDependency, KernelDatabaseReadinessDependency>(
+                sp => sp.GetRequiredService<KernelDatabaseReadinessDependency>()));
+        services.TryAddSingleton<IOperationFamilyReadinessEvaluator>(sp =>
+            new KernelOperationFamilyReadinessEvaluator(
+                sp.GetServices<IOperationFamilyReadinessDependency>(),
+                sp.GetService<IClock>() ?? SystemClock.Instance,
+                sp.GetService<RuntimeHostIdentity>()));
         services.TryAddSingleton<IConceptRegistry, KernelConceptRegistry>();
         services.TryAddSingleton<IWorkQueueDefinitions, KernelWorkQueueDefinitions>();
         services.TryAddSingleton<IWorkItemBlindingMask, KernelWorkItemBlindingMask>();

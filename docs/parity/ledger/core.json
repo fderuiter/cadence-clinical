@@ -1846,30 +1846,41 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P1",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "apps/kernel-api/src/KernelDatabaseHealthCheck.cs",
-      "platform/host/Cadence.Platform.Host/Program.cs"
+      "platform/host/Cadence.Platform.Host/Program.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Runtime/RuntimeGovernanceContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Runtime/KernelOperationFamilyReadinessEvaluator.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/Runtime/OperationAdmissionGateMiddleware.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/Runtime/OperationFamilyReadinessHealthCheck.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostRuntimeGovernanceExtensions.cs",
+      "platform/host/Cadence.Platform.Host/CoreOperationsEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs"
+      "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Core/RuntimeGovernanceHostIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
     "amb_refs": [
       "CORE-AMB-710"
     ],
     "gap_summary": "Startup gates and DB probes exist. Operation-family admission with fail and recover transitions remains unverified.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "90fd3df6d307",
+    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: per-operation-family readiness evaluator, RFC 9457 503 admission gate middleware preserving healthy reads, and latched write requalification verified on Cadence.Platform.Host and live PostgreSQL 18."
   },
   {
     "id": "CORE-FEAT-751",
@@ -1881,11 +1892,11 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P1",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -1894,20 +1905,29 @@
       ".github/workflows/ci.yml",
       ".github/workflows/production-pipeline.yml",
       "apps/kernel-api/src/KernelDatabaseHealthCheck.cs",
-      "platform/host/Cadence.Platform.Host/Program.cs"
+      "platform/host/Cadence.Platform.Host/Program.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Runtime/ConfigurationActivationContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Runtime/KernelConfigurationActivationGuard.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Migrations/20261212213438_AddKernelRuntimeGovernanceTables.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs"
+      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs",
+      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelSchemaPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelCommandPipelinePostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
     "amb_refs": [
       "CORE-AMB-721"
     ],
     "gap_summary": "Environment bindings and release gates exist. Verify approved configuration activation and preserved bindings after rejection.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "90fd3df6d307",
+    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: IConfigurationActivationGuard atomically activates validated revisions, rejects incompatible schemas and unreachable secrets while retaining the last approved revision, and logs immutable RLS-enforced rows in kernel.configuration_revisions."
   },
   {
     "id": "CORE-FEAT-752",
@@ -1919,11 +1939,11 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -1931,19 +1951,26 @@
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Api/KernelActivityEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Runtime/DestructiveDispositionContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Runtime/KernelDestructiveDispositionGuard.cs",
+      "apps/kernel-api/src/KernelMigrationHostedService.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelActivityPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
     "amb_refs": [],
     "gap_summary": "Persistence and activity rebuild exist. Qualify process replacement and destructive disposition controls.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "90fd3df6d307",
+    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: authoritative kernel records survive host instance replacement on live PostgreSQL 18; KernelMigrationHostedService and IDestructiveDispositionGuard block routine startup/restart/runtime resets and legal-hold-protected studies, permitting only independent dual-authorized Part 11 e-signed hold-cleared disposition."
   },
   {
     "id": "CORE-FEAT-753",
@@ -2083,30 +2110,38 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P1",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       ".github/workflows/ci.yml",
-      ".github/workflows/production-pipeline.yml"
+      ".github/workflows/production-pipeline.yml",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Runtime/ReleaseGovernanceContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Runtime/KernelReleasePromotionLedger.cs",
+      "scripts/verify-release-envelope.mjs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs"
+      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs",
+      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs",
+      "scripts/verify-release-envelope.mjs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
     "amb_refs": [
       "CORE-AMB-711"
     ],
     "gap_summary": "CI links verification to release artifacts. Qualify target configuration identity and mandatory requalification after change.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "90fd3df6d307",
+    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: IReleasePromotionLedger and production-pipeline digest/config/envelope verification pin qualified release artifacts and block post-qualification drift with immutable rows in kernel.release_promotions."
   },
   {
     "id": "CORE-FEAT-757",
@@ -2118,30 +2153,39 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P1",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       ".github/workflows/ci.yml",
-      ".github/workflows/production-pipeline.yml"
+      ".github/workflows/production-pipeline.yml",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Runtime/ReleaseGovernanceContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Runtime/KernelReleasePromotionLedger.cs",
+      "apps/kernel-api/src/KernelMigrationHostedService.cs",
+      "scripts/verify-release-envelope.mjs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs"
+      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs",
+      "tests/Cadence.UnitTests/Runtime/VersionOverlapEnvelopeValidatorTests.cs",
+      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
     "amb_refs": [
       "CORE-AMB-711"
     ],
     "gap_summary": "No deployed version-overlap oracle demonstrating accepted-state readability before rollback was located.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "90fd3df6d307",
+    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: VersionOverlapEnvelopeValidator and KernelMigrationHostedService enforce declared min_compatible_reader_version, max_writer_version, and accepted_state_format envelopes for concurrent overlap and block incompatible rollbacks."
   },
   {
     "id": "CORE-FEAT-758",
@@ -2153,11 +2197,11 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 25,
     "target_phase": "Stage D candidate",
@@ -2165,20 +2209,30 @@
     "code_evidence": [
       "apps/kernel-api/src/KernelDatabaseHealthCheck.cs",
       "packages/telemetry/src/CadenceTelemetryExtensions.cs",
-      "platform/host/Cadence.Platform.Host/Program.cs"
+      "platform/host/Cadence.Platform.Host/Program.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Runtime/OperationalEvidenceContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Runtime/KernelOperationalIncidentLog.cs",
+      "packages/telemetry/src/AlertPayloadRedaction.cs",
+      "platform/host/Cadence.Platform.Host/CoreOperationsEndpoints.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"
+      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs",
+      "tests/Cadence.UnitTests/Packages/AlertPayloadRedactorTests.cs",
+      "tests/Cadence.IntegrationTests/Core/RuntimeGovernanceHostIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
     "amb_refs": [
       "CORE-AMB-721"
     ],
     "gap_summary": "Health probes and telemetry exist. Verify scoped incident history without sensitive fields across handoffs.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "90fd3df6d307",
+    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: fail-closed capability/scope-guarded operational readiness and incident endpoints, append-only RLS-enforced kernel.operational_incidents with privacy-safe correlation IDs, and allowlist outbound alert payload redaction."
   },
   {
     "id": "CORE-FEAT-759",
@@ -3386,28 +3440,36 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P1",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       ".github/workflows/ci.yml",
-      ".github/workflows/production-pipeline.yml"
+      ".github/workflows/production-pipeline.yml",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Runtime/KernelReleasePromotionLedger.cs",
+      "apps/kernel-api/src/KernelMigrationHostedService.cs",
+      "scripts/verify-release-envelope.mjs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs"
+      "tests/Cadence.UnitTests/Packages/GxpSnapshotPolicyTests.cs",
+      "tests/Cadence.UnitTests/Runtime/VersionOverlapEnvelopeValidatorTests.cs",
+      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
     "amb_refs": [],
     "gap_summary": "No representative drain, overlap and rollback exercise proving zero deployment-caused critical failures was located.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "90fd3df6d307",
+    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: compatible version overlap, controlled drain, and verified rollback readability exercised against live PostgreSQL 18 kernel transactions with zero deployment-caused critical failures."
   },
   {
     "id": "CORE-NFR-708",

@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212140418_AddAuditCheckpointsAndLegalHolds";
+    public override string LastMigrationId => "20261212213438_AddKernelRuntimeGovernanceTables";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4962,6 +4962,235 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "SubscriptionId", "EligibleAt");
 
                 b.ToTable("eligible_notification_deliveries", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.ConfigurationRevisionEntityRecord", b =>
+            {
+                b.Property<Guid>("RecordId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("record_id");
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<string>("ContentSha256")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("content_sha256");
+
+                b.Property<string>("EnvironmentName")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("environment_name");
+
+                b.Property<string>("PreviousRevisionId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("previous_revision_id");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("RecordedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("recorded_at_utc");
+
+                b.Property<string>("RevisionId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("revision_id");
+
+                b.Property<string>("SchemaVersion")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("schema_version");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.HasKey("RecordId");
+
+                b.HasIndex("TenantId", "EnvironmentName", "RecordedAtUtc");
+
+                b.HasIndex("TenantId", "EnvironmentName", "Status", "RecordedAtUtc");
+
+                b.ToTable("configuration_revisions", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.OperationalIncidentEntityRecord", b =>
+            {
+                b.Property<Guid>("IncidentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("incident_id");
+
+                b.Property<string>("AffectedFamily")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("affected_family");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("category");
+
+                b.Property<string>("CorrelationId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("correlation_id");
+
+                b.Property<DateTimeOffset>("OccurredAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("occurred_at_utc");
+
+                b.Property<DateTimeOffset?>("ResolvedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("resolved_at_utc");
+
+                b.Property<string>("ScopeKey")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("scope_key");
+
+                b.Property<string>("Severity")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("severity");
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("summary");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.HasKey("IncidentId");
+
+                b.HasIndex("TenantId", "OccurredAtUtc");
+
+                b.HasIndex("TenantId", "AffectedFamily", "OccurredAtUtc");
+
+                b.HasIndex("TenantId", "ScopeKey", "OccurredAtUtc");
+
+                b.ToTable("operational_incidents", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.ReleasePromotionEntityRecord", b =>
+            {
+                b.Property<Guid>("PromotionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("promotion_id");
+
+                b.Property<string>("AcceptedStateFormat")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("accepted_state_format");
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<string>("ConfigRevisionId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("config_revision_id");
+
+                b.Property<string>("ConfigRevisionSha256")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("config_revision_sha256");
+
+                b.Property<string>("ImageDigestSha256")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("image_digest_sha256");
+
+                b.Property<string>("MaxWriterVersion")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("max_writer_version");
+
+                b.Property<string>("MinCompatibleReaderVersion")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("min_compatible_reader_version");
+
+                b.Property<string>("QualificationId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("qualification_id");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("RecordedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("recorded_at_utc");
+
+                b.Property<string>("ReleaseTag")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("release_tag");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("status");
+
+                b.Property<string>("TargetEnvironment")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("target_environment");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.HasKey("PromotionId");
+
+                b.HasIndex("TenantId", "TargetEnvironment", "RecordedAtUtc");
+
+                b.HasIndex("TenantId", "TargetEnvironment", "Status", "RecordedAtUtc");
+
+                b.ToTable("release_promotions", "kernel");
             });
 
         modelBuilder.Entity("Cadence.Kernel.Domain.Entities.Artifact", b =>

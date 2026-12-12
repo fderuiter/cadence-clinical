@@ -7,6 +7,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel.Api.Runtime;
 using Cadence.Kernel.Time;
 using Cadence.Platform.Host;
 using Cadence.Security.DependencyInjection;
@@ -65,6 +66,7 @@ builder.Services.AddMassTransit(bus =>
 });
 
 IHealthChecksBuilder healthChecks = builder.Services.AddHealthChecks();
+builder.Services.AddPlatformHostRuntimeGovernance(builder.Configuration, healthChecks);
 if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionString))
 {
     healthChecks.AddCheck<KernelRecoveryEpochHealthCheck>(
@@ -75,6 +77,7 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
 WebApplication app = builder.Build();
 app.UseCadenceWebDefaults();
 app.UseCadenceSecurity();
+app.UseCadenceOperationAdmissionGate();
 // Scope explicit ITenantScope binding strictly to mediated Beacon participant edge requests
 // authenticated under the dedicated BeaconInternalEdge HMAC scheme; all other Platform.Host
 // requests resolve tenant scope via CallerScope.TenantId(httpContext).

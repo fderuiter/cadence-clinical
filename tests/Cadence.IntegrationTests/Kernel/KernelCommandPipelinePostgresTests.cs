@@ -494,6 +494,42 @@ public sealed class KernelCommandPipelinePostgresTests(KernelPostgresFixture fix
                 ct);
         }
 
+        if (table == "configuration_revisions")
+        {
+            await ExecuteAsync(
+                $"""
+                INSERT INTO kernel.configuration_revisions
+                    (record_id, tenant_id, revision_id, environment_name, schema_version, content_sha256, status, actor_id, reason, recorded_at_utc)
+                SELECT gen_random_uuid(), '{tenant.TenantId.Value:D}'::uuid, 'cfg-seed-1', 'test', '1.0', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Activated', 'governance-test', 'insert-only guard test', NOW()
+                WHERE NOT EXISTS (SELECT 1 FROM kernel.configuration_revisions)
+                """,
+                ct);
+        }
+
+        if (table == "release_promotions")
+        {
+            await ExecuteAsync(
+                $"""
+                INSERT INTO kernel.release_promotions
+                    (promotion_id, tenant_id, release_tag, image_digest_sha256, config_revision_id, config_revision_sha256, target_environment, min_compatible_reader_version, max_writer_version, accepted_state_format, qualification_id, status, actor_id, reason, recorded_at_utc)
+                SELECT gen_random_uuid(), '{tenant.TenantId.Value:D}'::uuid, '1.0.0', 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'cfg-seed-1', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'test', '1.0.0', '1.0.0', 'kernel-v1', 'qual-1', 'Promoted', 'governance-test', 'insert-only guard test', NOW()
+                WHERE NOT EXISTS (SELECT 1 FROM kernel.release_promotions)
+                """,
+                ct);
+        }
+
+        if (table == "operational_incidents")
+        {
+            await ExecuteAsync(
+                $"""
+                INSERT INTO kernel.operational_incidents
+                    (incident_id, tenant_id, correlation_id, affected_family, severity, category, summary, occurred_at_utc)
+                SELECT gen_random_uuid(), '{tenant.TenantId.Value:D}'::uuid, 'corr-seed-1', 'ClinicalWrite', 'Warning', 'readiness.degraded', 'insert-only guard test', NOW()
+                WHERE NOT EXISTS (SELECT 1 FROM kernel.operational_incidents)
+                """,
+                ct);
+        }
+
         var dummyColumn = table == "recovery_epochs" ? "epoch_number" : "tenant_id";
         foreach (var statement in new[]
         {

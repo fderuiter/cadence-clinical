@@ -287,3 +287,15 @@ Vite inlines `VITE_*` values at build time. Put overrides in `apps/<app>/.env.lo
 - `CADENCE_AUDIT_CHECKPOINT_PUBLIC_KEY_PEM`: Public-key-only SubjectPublicKeyInfo PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) distributed to independent verifiers for DB-free offline audit stream verification.
 - `CADENCE_AUDIT_CHECKPOINT_KEY_ID`: Key identifier (`kid`) embedded in signed `AuditCheckpointEnvelope` records (`packages/security/src/Audit/AuditCheckpointCrypto.cs`).
 - `CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS`: Minimum audit-retention floor in days (`packages/database/src/Signatures/PostgresSigTokenUseStore.cs`) enforced before background pruning deletes expired `ConsumedSignatureToken` rows (`Audit retention >= subject record retention`).
+
+### Runtime Governance & Release Compatibility Envelope (`CORE-FEAT-750`–`CORE-FEAT-758`, `CORE-NFR-707`)
+
+- `CADENCE_DESTRUCTIVE_RESET`: Routine startup/restart destructive-reset guard flag (`apps/kernel-api/src/KernelMigrationHostedService.cs`). Must remain `false`; setting `true`/`1` fails startup closed (`K.Disposition.RoutineResetBlocked`).
+- `RELEASE_IMAGE_DIGEST`: Optional digest-pinned container image identity reported in scoped readiness snapshots (`Cadence.Platform.Host`, `Cadence.Kernel.Host`).
+- `CONFIG_REVISION_ID`: Active approved configuration revision identifier reported in readiness snapshots and bound in `.github/workflows/production-pipeline.yml`.
+- `CONFIG_REVISION_SHA256`: Canonical SHA-256 digest of the target configuration revision verified in `.github/workflows/production-pipeline.yml`.
+- `RELEASE_CURRENT_VERSION`: Semantic version of the candidate release validated against the compatibility envelope during migration startup.
+- `RELEASE_PREDECESSOR_VERSION`: Semantic version of the currently running predecessor release validated for overlap compatibility during migration startup and release packaging.
+- `RELEASE_MIN_COMPATIBLE_READER_VERSION`: Minimum semantic version capable of reading persisted state accepted during version overlap.
+- `RELEASE_MAX_WRITER_VERSION`: Maximum semantic version permitted to write during version overlap.
+- `RELEASE_ACCEPTED_STATE_FORMAT`: Canonical identifier of the persisted state format accepted during overlap (default `kernel-v1`).
