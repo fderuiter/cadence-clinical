@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Recovery;
 using Cadence.Kernel.References;
 
 namespace Cadence.Kernel.Evidence;
@@ -59,7 +60,7 @@ public sealed record AuditEvidenceEntry(
     string Changes,
     string PredecessorHash,
     string Hash,
-    string HashVersion);
+    string HashVersion) : IKernelAuditHashable;
 
 /// <summary>A page of readable audit evidence and the sequence cursor for the next page, if any.</summary>
 public sealed record AuditEvidencePage(

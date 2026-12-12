@@ -412,6 +412,92 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/evidence/audit/checkpoints/latest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Returns the latest asymmetrically signed audit checkpoint envelope for the caller's tenant. */
+    get: operations["KernelAuditCheckpointLatest"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/evidence/audit/checkpoints/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Verifies an exported audit stream offline against a signed checkpoint envelope using only an independently supplied public PEM key and expected cutoff. */
+    post: operations["KernelAuditCheckpointVerify"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/governance/legal-holds": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists active or historical legal holds for the caller's tenant. */
+    get: operations["KernelListLegalHolds"];
+    put?: never;
+    /** Places an audited legal hold over a tenant, study, subject, or record class. */
+    post: operations["KernelPlaceLegalHold"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/governance/legal-holds/{holdId}/release": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Releases an active legal hold by appending an immutable release event. */
+    post: operations["KernelReleaseLegalHold"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/governance/disposition-decisions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists retained disposition decisions evaluated against the legal-hold guard. */
+    get: operations["KernelListDispositionDecisions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/notifications/subscriptions": {
     parameters: {
       query?: never;
@@ -1942,6 +2028,34 @@ export interface components {
       asserted_at: string;
       asserted_by: string;
     };
+    Kernel_KernelAuditCheckpointResponse: {
+      /** Format: uuid */
+      checkpoint_id: string;
+      /** Format: uuid */
+      tenant_id: string;
+      chain_id: string;
+      /** Format: int64 */
+      entry_count: number | string;
+      final_digest: string;
+      /** Format: date-time */
+      cutoff_at_utc: string;
+      /** Format: date-time */
+      sealed_at_utc: string;
+      sealed_by: string;
+      key_id: string;
+      algorithm: string;
+      envelope_version: string;
+      signature_base64: string;
+    };
+    Kernel_KernelAuditCheckpointVerificationResponse: {
+      is_valid: boolean;
+      /** Format: int64 */
+      verified_entry_count: number | string;
+      /** Format: int64 */
+      failed_at_sequence: null | number | string;
+      failure_code: null | string;
+      failure_reason: null | string;
+    };
     Kernel_KernelAuditEvidenceEntryResponse: {
       /** Format: uuid */
       id: string;
@@ -1971,6 +2085,8 @@ export interface components {
       entries: components["schemas"]["Kernel_KernelAuditEvidenceEntryResponse"][];
       /** Format: int64 */
       next_sequence: null | number | string;
+      latest_checkpoint?:
+        null | components["schemas"]["Kernel_KernelAuditCheckpointResponse"];
     };
     Kernel_KernelAuthorizedSearchResponse: {
       items: components["schemas"]["Kernel_KernelSearchHitResponse"][];
@@ -2336,6 +2452,22 @@ export interface components {
       total: number | string;
       truncated: boolean;
     };
+    Kernel_KernelDispositionDecisionResponse: {
+      /** Format: uuid */
+      decision_id: string;
+      /** Format: uuid */
+      tenant_id: string;
+      scope: string;
+      scope_key: string;
+      record_class: string;
+      operation: string;
+      decision: string;
+      reason: string;
+      actor_id: string;
+      /** Format: date-time */
+      decided_at_utc: string;
+      hold_summary_json: null | string;
+    };
     Kernel_KernelEffectiveVersionResponse: {
       protocol_version_ref: string;
       /** Format: int32 */
@@ -2615,6 +2747,23 @@ export interface components {
       with_grant_option: boolean;
       grant_id?: null | string;
     };
+    Kernel_KernelLegalHoldResponse: {
+      /** Format: uuid */
+      hold_id: string;
+      /** Format: uuid */
+      tenant_id: string;
+      scope: string;
+      scope_key: string;
+      status: string;
+      reason: string;
+      placed_by: string;
+      /** Format: date-time */
+      placed_at_utc: string;
+      released_by: null | string;
+      /** Format: date-time */
+      released_at_utc: null | string;
+      release_reason: null | string;
+    };
     Kernel_KernelLineageEdgeResponse: {
       from: string;
       to: string;
@@ -2880,6 +3029,13 @@ export interface components {
       cohort: string;
       requires_reconsent: boolean;
       schedule_shifts: components["schemas"]["Kernel_KernelParticipantScheduleShiftResponse"][];
+    };
+    Kernel_KernelPlaceLegalHoldRequest: {
+      scope: string;
+      scope_key: string;
+      reason?: null | string;
+      /** Format: uuid */
+      hold_id?: null | string;
     };
     Kernel_KernelPlannedVisitResponse: {
       activity_id: string;
@@ -3168,6 +3324,9 @@ export interface components {
       artifact_id?: null | string;
       /** Format: uuid */
       artifact_version_id?: null | string;
+    };
+    Kernel_KernelReleaseLegalHoldRequest: {
+      reason?: null | string;
     };
     Kernel_KernelReleaseLockRequest: {
       study_ref?: null | string;
@@ -3698,6 +3857,13 @@ export interface components {
       classification: null | string;
       decision?:
         null | components["schemas"]["Kernel_KernelFindingDecisionResponse"];
+    };
+    Kernel_KernelVerifyAuditCheckpointRequest: {
+      checkpoint: components["schemas"]["Kernel_KernelAuditCheckpointResponse"];
+      entries: components["schemas"]["Kernel_KernelAuditEvidenceEntryResponse"][];
+      public_key_pem: string;
+      /** Format: date-time */
+      expected_cutoff_at_utc?: null | string;
     };
     Kernel_KernelVerifyObservationRequest: {
       enrollment_ref: string;
@@ -5042,6 +5208,272 @@ export interface operations {
       };
       /** @description Service Unavailable */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelAuditCheckpointLatest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAuditCheckpointResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelAuditCheckpointVerify: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelVerifyAuditCheckpointRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelAuditCheckpointVerificationResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListLegalHolds: {
+    parameters: {
+      query?: {
+        include_released?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelLegalHoldResponse"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelPlaceLegalHold: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelPlaceLegalHoldRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelLegalHoldResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelReleaseLegalHold: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        holdId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelReleaseLegalHoldRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelLegalHoldResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListDispositionDecisions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelDispositionDecisionResponse"][];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };

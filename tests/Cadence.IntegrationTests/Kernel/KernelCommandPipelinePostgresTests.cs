@@ -470,6 +470,30 @@ public sealed class KernelCommandPipelinePostgresTests(KernelPostgresFixture fix
             await fixture.WriteAuthorityGuard.SyncWithDatabaseAsync(ct);
         }
 
+        if (table == "legal_holds")
+        {
+            await ExecuteAsync(
+                $"""
+                INSERT INTO kernel.legal_holds
+                    (event_id, hold_id, tenant_id, scope, scope_key, status, reason, actor_id, recorded_at_utc)
+                SELECT gen_random_uuid(), gen_random_uuid(), '{tenant.TenantId.Value:D}'::uuid, 'Tenant', '{tenant.TenantId.Value:D}', 'Active', 'insert-only guard test', 'governance-test', NOW()
+                WHERE NOT EXISTS (SELECT 1 FROM kernel.legal_holds)
+                """,
+                ct);
+        }
+
+        if (table == "disposition_decisions")
+        {
+            await ExecuteAsync(
+                $"""
+                INSERT INTO kernel.disposition_decisions
+                    (decision_id, tenant_id, scope, scope_key, record_class, operation, decision, reason, actor_id, decided_at_utc)
+                SELECT gen_random_uuid(), '{tenant.TenantId.Value:D}'::uuid, 'Tenant', '{tenant.TenantId.Value:D}', 'TestRecord', 'Purge', 'Clear', 'insert-only guard test', 'governance-test', NOW()
+                WHERE NOT EXISTS (SELECT 1 FROM kernel.disposition_decisions)
+                """,
+                ct);
+        }
+
         var dummyColumn = table == "recovery_epochs" ? "epoch_number" : "tenant_id";
         foreach (var statement in new[]
         {

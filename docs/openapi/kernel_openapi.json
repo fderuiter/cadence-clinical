@@ -1681,6 +1681,344 @@
         }
       }
     },
+    "/api/v1/kernel/evidence/audit/checkpoints/latest": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Returns the latest asymmetrically signed audit checkpoint envelope for the caller\u0027s tenant.",
+        "operationId": "KernelAuditCheckpointLatest",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelAuditCheckpointResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/evidence/audit/checkpoints/verify": {
+      "post": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Verifies an exported audit stream offline against a signed checkpoint envelope using only an independently supplied public PEM key and expected cutoff.",
+        "operationId": "KernelAuditCheckpointVerify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelVerifyAuditCheckpointRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelAuditCheckpointVerificationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/governance/legal-holds": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Lists active or historical legal holds for the caller\u0027s tenant.",
+        "operationId": "KernelListLegalHolds",
+        "parameters": [
+          {
+            "name": "include_released",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Kernel_KernelLegalHoldResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Places an audited legal hold over a tenant, study, subject, or record class.",
+        "operationId": "KernelPlaceLegalHold",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelPlaceLegalHoldRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelLegalHoldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/governance/legal-holds/{holdId}/release": {
+      "post": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Releases an active legal hold by appending an immutable release event.",
+        "operationId": "KernelReleaseLegalHold",
+        "parameters": [
+          {
+            "name": "holdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelReleaseLegalHoldRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelLegalHoldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/governance/disposition-decisions": {
+      "get": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Lists retained disposition decisions evaluated against the legal-hold guard.",
+        "operationId": "KernelListDispositionDecisions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Kernel_KernelDispositionDecisionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kernel/notifications/subscriptions": {
       "post": {
         "tags": [
@@ -13677,6 +14015,114 @@
           }
         }
       },
+      "Kernel_KernelAuditCheckpointResponse": {
+        "required": [
+          "checkpoint_id",
+          "tenant_id",
+          "chain_id",
+          "entry_count",
+          "final_digest",
+          "cutoff_at_utc",
+          "sealed_at_utc",
+          "sealed_by",
+          "key_id",
+          "algorithm",
+          "envelope_version",
+          "signature_base64"
+        ],
+        "type": "object",
+        "properties": {
+          "checkpoint_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "chain_id": {
+            "type": "string"
+          },
+          "entry_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "final_digest": {
+            "type": "string"
+          },
+          "cutoff_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sealed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sealed_by": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "envelope_version": {
+            "type": "string"
+          },
+          "signature_base64": {
+            "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelAuditCheckpointVerificationResponse": {
+        "required": [
+          "is_valid",
+          "verified_entry_count",
+          "failed_at_sequence",
+          "failure_code",
+          "failure_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "is_valid": {
+            "type": "boolean"
+          },
+          "verified_entry_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "failed_at_sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "failure_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failure_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelAuditEvidenceEntryResponse": {
         "required": [
           "id",
@@ -13800,6 +14246,16 @@
               "string"
             ],
             "format": "int64"
+          },
+          "latest_checkpoint": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_KernelAuditCheckpointResponse"
+              }
+            ]
           }
         }
       },
@@ -15430,6 +15886,63 @@
           }
         }
       },
+      "Kernel_KernelDispositionDecisionResponse": {
+        "required": [
+          "decision_id",
+          "tenant_id",
+          "scope",
+          "scope_key",
+          "record_class",
+          "operation",
+          "decision",
+          "reason",
+          "actor_id",
+          "decided_at_utc",
+          "hold_summary_json"
+        ],
+        "type": "object",
+        "properties": {
+          "decision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_key": {
+            "type": "string"
+          },
+          "record_class": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "decided_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hold_summary_json": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelEffectiveVersionResponse": {
         "required": [
           "protocol_version_ref",
@@ -16676,6 +17189,70 @@
           }
         }
       },
+      "Kernel_KernelLegalHoldResponse": {
+        "required": [
+          "hold_id",
+          "tenant_id",
+          "scope",
+          "scope_key",
+          "status",
+          "reason",
+          "placed_by",
+          "placed_at_utc",
+          "released_by",
+          "released_at_utc",
+          "release_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "hold_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_key": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "placed_by": {
+            "type": "string"
+          },
+          "placed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "released_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "released_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "release_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelLineageEdgeResponse": {
         "required": [
           "from",
@@ -17797,6 +18374,34 @@
             "items": {
               "$ref": "#/components/schemas/Kernel_KernelParticipantScheduleShiftResponse"
             }
+          }
+        }
+      },
+      "Kernel_KernelPlaceLegalHoldRequest": {
+        "required": [
+          "scope",
+          "scope_key"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "scope_key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hold_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -19180,6 +19785,17 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "Kernel_KernelReleaseLegalHoldRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -21509,6 +22125,35 @@
                 "$ref": "#/components/schemas/Kernel_KernelFindingDecisionResponse"
               }
             ]
+          }
+        }
+      },
+      "Kernel_KernelVerifyAuditCheckpointRequest": {
+        "required": [
+          "checkpoint",
+          "entries",
+          "public_key_pem"
+        ],
+        "type": "object",
+        "properties": {
+          "checkpoint": {
+            "$ref": "#/components/schemas/Kernel_KernelAuditCheckpointResponse"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelAuditEvidenceEntryResponse"
+            }
+          },
+          "public_key_pem": {
+            "type": "string"
+          },
+          "expected_cutoff_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

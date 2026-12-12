@@ -79,23 +79,7 @@ public sealed class AuditCheckpointVerifier : IAuditCheckpointVerifier
                     verifiedEntryCount: verifiedCount);
             }
 
-            var hashInput = new KernelAuditHashInput(
-                checkpoint.TenantId,
-                entry.Sequence,
-                entry.RecordedAt,
-                entry.OccurredValid,
-                entry.ActorId,
-                entry.DelegatedClientId,
-                entry.Action,
-                entry.Outcome,
-                entry.AggregateType,
-                entry.AggregateId,
-                entry.AggregateVersion,
-                entry.ReasonForChange,
-                entry.ActivityId,
-                entry.Changes,
-                entry.PredecessorHash,
-                entry.HashVersion);
+            var hashInput = KernelAuditHashInput.From(checkpoint.TenantId, entry);
 
             string recomputedHash = KernelAuditCanonicalHash.Compute(in hashInput);
             if (!string.Equals(recomputedHash, entry.Hash, StringComparison.Ordinal))

@@ -82,7 +82,7 @@ public static class KernelLegalHoldEndpoints
             return KernelProblems.NotVisible("The requested governance scope is not visible under your current authority.");
         }
 
-        IReadOnlyList<LegalHoldRecord> holds = includeReleased == true
+        IReadOnlyList<LegalHoldRecord> holds = includeReleased is true
             ? await registry.ListHistoryAsync(tenant, cancellationToken: cancellationToken).ConfigureAwait(false)
             : await registry.ListActiveAsync(tenant, cancellationToken).ConfigureAwait(false);
 

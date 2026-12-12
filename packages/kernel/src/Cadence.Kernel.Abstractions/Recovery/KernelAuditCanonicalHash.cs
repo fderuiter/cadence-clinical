@@ -7,6 +7,28 @@ using System.Text.Json;
 namespace Cadence.Kernel.Recovery;
 
 /// <summary>
+/// Common contract for audit trail entries that can be hashed into the Kernel Merkle audit chain.
+/// </summary>
+public interface IKernelAuditHashable
+{
+    long Sequence { get; }
+    DateTimeOffset RecordedAt { get; }
+    DateTimeOffset? OccurredValid { get; }
+    string ActorId { get; }
+    string? DelegatedClientId { get; }
+    string Action { get; }
+    string Outcome { get; }
+    string? AggregateType { get; }
+    string? AggregateId { get; }
+    long? AggregateVersion { get; }
+    string ReasonForChange { get; }
+    Guid ActivityId { get; }
+    string Changes { get; }
+    string PredecessorHash { get; }
+    string HashVersion { get; }
+}
+
+/// <summary>
 /// Canonical input fields for Kernel Merkle audit chain hashing (<see cref="KernelAuditCanonicalHash"/>).
 /// </summary>
 public readonly record struct KernelAuditHashInput(
@@ -25,7 +47,31 @@ public readonly record struct KernelAuditHashInput(
     Guid ActivityId,
     string Changes,
     string PredecessorHash,
-    string HashVersion);
+    string HashVersion)
+{
+    /// <summary>Builds a canonical hash input from any <see cref="IKernelAuditHashable"/> audit entry.</summary>
+    public static KernelAuditHashInput From(TenantId tenantId, IKernelAuditHashable entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return new(
+            tenantId,
+            entry.Sequence,
+            entry.RecordedAt,
+            entry.OccurredValid,
+            entry.ActorId,
+            entry.DelegatedClientId,
+            entry.Action,
+            entry.Outcome,
+            entry.AggregateType,
+            entry.AggregateId,
+            entry.AggregateVersion,
+            entry.ReasonForChange,
+            entry.ActivityId,
+            entry.Changes,
+            entry.PredecessorHash,
+            entry.HashVersion);
+    }
+}
 
 /// <summary>
 /// Shared Native AOT-compatible SHA-256 canonical audit chain hash engine used by both

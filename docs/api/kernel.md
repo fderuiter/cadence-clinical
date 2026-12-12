@@ -20,6 +20,12 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `GET` | `/api/v1/kernel/entitlements/posture` | KernelGetEntitlementPosture | Minimal internal tenant commercial posture for the API gateway. |
 | `POST` | `/api/v1/kernel/entitlements/tier` | KernelUpgradeSubscriptionTier | Switches the tenant's commercial evaluation tier in place while preserving trial countdown and clinical records. |
 | `GET` | `/api/v1/kernel/evidence/audit` | KernelAuditEvidence | Reads hash-chained change evidence within an authorized scope and time window. |
+| `GET` | `/api/v1/kernel/evidence/audit/checkpoints/latest` | KernelAuditCheckpointLatest | Returns the latest asymmetrically signed audit checkpoint envelope for the caller's tenant. |
+| `POST` | `/api/v1/kernel/evidence/audit/checkpoints/verify` | KernelAuditCheckpointVerify | Verifies an exported audit stream offline against a signed checkpoint envelope using only an independently supplied public PEM key and expected cutoff. |
+| `GET` | `/api/v1/kernel/governance/disposition-decisions` | KernelListDispositionDecisions | Lists retained disposition decisions evaluated against the legal-hold guard. |
+| `GET` | `/api/v1/kernel/governance/legal-holds` | KernelListLegalHolds | Lists active or historical legal holds for the caller's tenant. |
+| `POST` | `/api/v1/kernel/governance/legal-holds` | KernelPlaceLegalHold | Places an audited legal hold over a tenant, study, subject, or record class. |
+| `POST` | `/api/v1/kernel/governance/legal-holds/{holdId}/release` | KernelReleaseLegalHold | Releases an active legal hold by appending an immutable release event. |
 | `GET` | `/api/v1/kernel/grants` | KernelListGrants | Queries canonical grants and delegations with bitemporal valid_at and known_at evaluation (K-TIME-1). |
 | `POST` | `/api/v1/kernel/grants` | KernelIssueGrant | Issues a canonical bitemporal grant to an actor within a scope (grant.issue). |
 | `POST` | `/api/v1/kernel/grants/{grantRef}/delegate` | KernelDelegateGrant | Delegates authority bounded by a parent grant carrying withGrantOption (grant.delegate). |
