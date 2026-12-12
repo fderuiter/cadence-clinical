@@ -25,6 +25,7 @@ public record Principal
     public string? SponsorId { get; init; }
     public string? ChangeReason { get; init; }
     public IReadOnlyList<string> RawRoles { get; init; } = Array.Empty<string>();
+    public SmartLaunchContext? SmartLaunch { get; init; }
 
     /// <summary>Returns true when the workspace holds an active entitlement for <paramref name="family"/>.</summary>
     public bool HasProductFamily(ProductFamily family)

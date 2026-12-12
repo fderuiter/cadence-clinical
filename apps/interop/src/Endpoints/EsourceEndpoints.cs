@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Interop.Application.Services;
+using Cadence.Kernel.Time;
 using Cadence.Security.DependencyInjection;
 using Cadence.Security.Rbac;
 
@@ -115,6 +116,17 @@ public static class EsourceEndpoints
         if (string.IsNullOrWhiteSpace(request.StudyId) || string.IsNullOrWhiteSpace(request.SubjectId))
         {
             return Results.Problem("StudyId and SubjectId are required for polling.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var clock = httpContext.RequestServices?.GetService<IClock>() ?? SystemClock.Instance;
+        if (SmartLaunchScopeEvaluator.Enforce(
+            httpContext,
+            clock,
+            SmartLaunchScopeEvaluator.ObservationResource,
+            "write",
+            request.SubjectId) is { } smartDenied)
+        {
+            return smartDenied;
         }
 
         if (ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, request.StudyId, request.SiteId, allowUnassignedSiteForScopedCaller: true) is not null)

@@ -38,17 +38,41 @@ internal static class EsourceQueryAndProvenanceHelper
             return Results.Problem("Discrepancy explanation is required to raise a clinical query.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        if (SmartLaunchScopeEvaluator.Enforce(
+            httpContext,
+            clock,
+            SmartLaunchScopeEvaluator.ObservationResource,
+            "write") is { } smartPreDenied)
+        {
+            return smartPreDenied;
+        }
+
         var item = await db.EhrReconciliationCandidateRecords
             .FirstOrDefaultAsync(c => c.Id == request.CandidateId, ct)
             .ConfigureAwait(false);
         if (item == null)
         {
-            return Results.Problem($"Candidate record '{request.CandidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+            return SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
+                ? SmartLaunchScopeEvaluator.NotFoundZeroDisclosure()
+                : Results.Problem($"Candidate record '{request.CandidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (SmartLaunchScopeEvaluator.Enforce(
+            httpContext,
+            clock,
+            SmartLaunchScopeEvaluator.ObservationResource,
+            "write",
+            item.SubjectId,
+            item.SubjectPseudonym) is { } smartDenied)
+        {
+            return smartDenied;
         }
 
         if (ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, item.StudyId, item.SiteId) is not null)
         {
-            return ClinicalScopeGuard.OutsideStudy();
+            return SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
+                ? SmartLaunchScopeEvaluator.NotFoundZeroDisclosure()
+                : ClinicalScopeGuard.OutsideStudy();
         }
 
         var callerUser = CallerScope.RequiredUserId(httpContext, "An admitted eSource request has no signed caller.");
@@ -97,19 +121,61 @@ internal static class EsourceQueryAndProvenanceHelper
             Message: $"Clinical query #{query.Id} opened for record {item.TargetVariable}."));
     }
 
-    public static async Task<IResult> GetProvenanceAuditAsync(
+    internal static async Task<(EhrReconciliationCandidateRecord? Candidate, IResult? ErrorResult)> TryGetAuthorizedCandidateReadOnlyAsync(
         InteropDbContext db,
+        IClock clock,
         string candidateId,
         HttpContext httpContext,
         CancellationToken ct)
     {
+        if (SmartLaunchScopeEvaluator.Enforce(
+            httpContext,
+            clock,
+            SmartLaunchScopeEvaluator.ObservationResource,
+            "read") is { } smartPreDenied)
+        {
+            return (null, smartPreDenied);
+        }
+
         var item = await db.EhrReconciliationCandidateRecords
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == candidateId, ct)
             .ConfigureAwait(false);
-        if (item == null || ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, item.StudyId, item.SiteId) is not null)
+        if (item == null
+            || ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, item.StudyId, item.SiteId) is not null
+            || SmartLaunchScopeEvaluator.Enforce(
+                httpContext,
+                clock,
+                SmartLaunchScopeEvaluator.ObservationResource,
+                "read",
+                item.SubjectId,
+                item.SubjectPseudonym) is not null)
         {
-            return Results.Problem($"Candidate record '{candidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+            var denied = SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
+                ? SmartLaunchScopeEvaluator.NotFoundZeroDisclosure()
+                : Results.Problem($"Candidate record '{candidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+            return (null, denied);
+        }
+
+        return (item, null);
+    }
+
+    public static async Task<IResult> GetProvenanceAuditAsync(
+        InteropDbContext db,
+        IClock clock,
+        string candidateId,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        var (item, errorResult) = await TryGetAuthorizedCandidateReadOnlyAsync(
+            db,
+            clock,
+            candidateId,
+            httpContext,
+            ct).ConfigureAwait(false);
+        if (errorResult is not null || item is null)
+        {
+            return errorResult!;
         }
 
         string candidateMarker = $"candidate {item.Id}";

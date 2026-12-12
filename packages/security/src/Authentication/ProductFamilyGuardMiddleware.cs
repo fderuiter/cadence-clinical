@@ -171,6 +171,12 @@ public sealed class ProductFamilyGuardMiddleware : IMiddleware
             return true;
         }
 
+        if (string.Equals(principal.UserId, TrustOperators.GatewayAuthorityProbe.Id, StringComparison.Ordinal)
+            && string.Equals(path, "/api/v1/kernel/authority/freshness", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         if ((string.Equals(principal.UserId, TrustOperators.KnowledgeTrainingOperator.Id, StringComparison.Ordinal)
                 || string.Equals(principal.UserId, TrustOperators.CtmsDelegationReader.Id, StringComparison.Ordinal))
             && (StartsWithSegment(path, "/api/v1/kernel/grants")

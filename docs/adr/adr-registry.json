@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 640,
-    "active": 418,
+    "total": 641,
+    "active": 419,
     "byStatus": {
-      "Accepted": 160,
+      "Accepted": 161,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 288,
+    "activeWithConcreteEnforcement": 289,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.9
+    "enforcementCoveragePercent": 68.97
   },
   "adrs": [
     {
@@ -15790,6 +15790,37 @@
         "tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs",
         "tests/Cadence.IntegrationTests/Database/AtomicSignatureConsumptionPostgresTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/KernelSignatureEnlistmentPostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261211-smart-launch-scope-intersection-and-authority-freshness",
+      "title": "HMAC-Signed SMART Launch Context, Cross-Host 1-Second Authority Freshness, Privileged Session Ceilings, and Zero-Disclosure Scope Intersection",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-11-smart-launch-scope-intersection-and-authority-freshness.md",
+      "date": "2026-12-11",
+      "lastRevised": "2026-12-11",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2455",
+        "ADR-2515",
+        "ADR-2516",
+        "ADR-SECURITY-20261130-bind-smart-signing-keys-to-tenant-and-ehr-endpoints-to-study-and-site-scope"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Gateway/GatewaySmartLaunchAndSessionPolicyTests.cs",
+        "tests/Cadence.UnitTests/Interop/SmartLaunchScopeIntersectionTests.cs",
+        "tests/Cadence.IntegrationTests/Interop/SmartLaunchAndAuthorityFreshnessPostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityFreshnessPostgresTests.cs"
       ]
     },
     {

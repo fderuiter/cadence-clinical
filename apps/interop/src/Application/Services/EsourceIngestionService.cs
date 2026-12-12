@@ -304,9 +304,22 @@ public sealed class EsourceIngestionService(
             ? subjectId
             : request.SubjectPseudonym.Trim();
 
+        if (SmartLaunchScopeEvaluator.Enforce(
+            httpContext,
+            clock,
+            SmartLaunchScopeEvaluator.ObservationResource,
+            "write",
+            subjectId,
+            subjectPseudonym) is { } smartDenied)
+        {
+            return smartDenied;
+        }
+
         if (ClinicalScopeGuard.RequireStudyAndSite(httpContext, studyId, siteId) is not null)
         {
-            return ClinicalScopeGuard.OutsideStudy();
+            return SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
+                ? SmartLaunchScopeEvaluator.NotFoundZeroDisclosure()
+                : ClinicalScopeGuard.OutsideStudy();
         }
 
         var conflictingSites = await db.EhrReconciliationCandidateRecords
