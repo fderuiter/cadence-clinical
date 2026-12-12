@@ -462,7 +462,7 @@ describe("Session CryptoKey, IndexedDB handle, and submission projection caching
     // Mock online batch sync endpoint acknowledging all 500 records
     globalThis.fetch = vi.fn(async (url) => {
       const urlStr = String(url);
-      if (urlStr.includes("epro/sync")) {
+      if (urlStr.includes("offline-submissions")) {
         return {
           ok: true,
           status: 200,

@@ -1,168 +1,204 @@
-import { test, expect } from "@playwright/test";
-import { EtmfPage } from "./pages/EtmfPage";
-import * as path from "path";
-import * as fs from "fs";
-import { fileURLToPath } from "url";
+import {
+  liveTest as test,
+  expect,
+  assertNoMswActive,
+} from "./helpers/liveTest";
 import AxeBuilder from "@axe-core/playwright";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const seededStudyCode = process.env.LIVE_E2E_STUDY_CODE || "";
+const liveStudyKey = process.env.LIVE_E2E_STUDY_KEY || "";
+const liveSiteKey = process.env.LIVE_E2E_SITE_KEY || "";
 
-test.describe("eTMF Document Management Workflow", () => {
+test.describe("eTMF & Regulatory Inspection Workflow", () => {
   test.use({ storageState: "playwright/.auth/user.json" });
 
-  test.beforeEach(async ({ page }) => {
-    // Intercept signature verification endpoint
-    await page.route("**/api/v1/auth/signature-verification", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ sig_token: "mock-sig-token-123" }),
-      });
-    });
-
-    // Intercept document signing endpoint
-    await page.route("**/api/v1/etmf/documents/**/sign-off", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: "doc_mock_signed",
-          filename: "sample_protocol.pdf",
-          zone: "01. Trial Management",
-          section: "01.01 Trial Steering Committee",
-          artifact_type: "Protocol",
-          status: "SIGNED",
-          version_index: 1.1,
-          signature_manifestation: {
-            signer_id: "admin@cadence.clinical",
-            timestamp: new Date().toISOString(),
-            signing_reason: "APPROVAL",
-            sha256_hash: "mock-sha256-hash-xyz-789",
-            signature: "mock-digital-signature-proof",
-          },
-        }),
-      });
-    });
-
-    // Intercept watermarked preview endpoint
-    await page.route("**/watermark**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "text/plain",
-        body: "Mock Audited PDF Content - Watermarked Preview is successfully active.",
-      });
-    });
+  test.afterEach(async ({ page }) => {
+    await assertNoMswActive(page);
   });
 
-  test("should successfully upload document and verify DIA TMF tag and preview", async ({
+  test("should render live Atlas site readiness and study closeout inspection workspace with zero WCAG violations", async ({
     page,
   }) => {
-    const etmf = new EtmfPage(page);
-    await etmf.goto();
+    test.skip(
+      !seededStudyCode,
+      "Run via LiveStackBrowserE2ETests with LIVE_E2E_STUDY_CODE."
+    );
 
-    // Create a temporary sample file to upload
-    const tempFilePath = path.join(__dirname, "sample_protocol.pdf");
-    fs.writeFileSync(tempFilePath, "Mock PDF Content");
-
-    try {
-      await etmf.uploadDocument(tempFilePath, {
-        zone: "01. Trial Management",
-        section: "01.01 Trial Steering Committee",
-      });
-
-      // Verify the document is added to the directory table
-      await etmf.verifyDocumentInBinder("sample_protocol.pdf");
-
-      // Verify audit log event is recorded in the ledger table
-      await etmf.assertAuditLogEventRecorded("INGEST", "sample_protocol.pdf");
-
-      // Test Scenario 1 PDF preview: Click preview button
-      await page.click("button.btn-preview-doc");
-      const previewPanel = page.locator(".secure-preview-panel");
-      await expect(previewPanel).toBeVisible();
-      await expect(previewPanel).toContainText("sample_protocol.pdf");
-
-      // Verify page layout complies with basic WCAG standards
-      const pageAudit = await new AxeBuilder({ page })
-        .include("#app")
-        .exclude(".watermark-overlay-container")
-        .analyze();
-      expect(pageAudit.violations).toEqual([]);
-
-      // Verify preview modal behaves accessibly under active state
-      const previewAudit = await new AxeBuilder({ page })
-        .include(".secure-preview-panel")
-        .exclude(".watermark-overlay-container")
-        .analyze();
-      expect(previewAudit.violations).toEqual([]);
-    } finally {
-      // Clean up temp file
-      if (fs.existsSync(tempFilePath)) {
-        fs.unlinkSync(tempFilePath);
+    const serverErrors: string[] = [];
+    page.on("response", (res) => {
+      if (res.status() >= 500 && res.url().includes("/api/v1/")) {
+        serverErrors.push(
+          `${res.request().method()} ${res.url()} -> ${res.status()}`
+        );
       }
-    }
+    });
+
+    await page.goto("/cadence-clinical/atlas/ctms");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("h1")).toContainText("Site readiness");
+
+    const atlasAudit = await new AxeBuilder({ page }).include("#app").analyze();
+    expect(atlasAudit.violations).toEqual([]);
+
+    await page.goto(
+      `/cadence-clinical/studies/${encodeURIComponent(seededStudyCode)}?stage=closeout&section=exports`
+    );
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("#study-canvas")).toBeVisible();
+    await expect(page.locator("#zoom-study")).toContainText(seededStudyCode);
+    expect(serverErrors).toEqual([]);
   });
 
-  test("should digitally sign document and verify version increment to v1.1", async ({
+  test("should upload, preview, sign off with 21 CFR Part 11 X-Sig-Token, and verify persisted eTMF signature evidence in PostgreSQL 18", async ({
     page,
   }) => {
-    const etmf = new EtmfPage(page);
-    await etmf.goto();
+    test.skip(
+      !liveStudyKey || !liveSiteKey,
+      "Run via LiveStackBrowserE2ETests with LIVE_E2E_STUDY_KEY and LIVE_E2E_SITE_KEY."
+    );
 
-    // Upload a document first so there is something to sign:
-    const tempFilePath = path.join(__dirname, "sample_protocol.pdf");
-    fs.writeFileSync(tempFilePath, "Mock PDF Content");
+    await page.goto(
+      seededStudyCode
+        ? `/cadence-clinical/studies/${encodeURIComponent(seededStudyCode)}`
+        : "/cadence-clinical/studies"
+    );
+    await page.waitForLoadState("networkidle");
 
-    try {
-      await etmf.uploadDocument(tempFilePath, {
-        zone: "01. Trial Management",
-        section: "01.01 Trial Steering Committee",
-      });
+    // 1. Invalid DIA TMF taxonomy code is rejected (400 Bad Request)
+    const invalidResp = await page.request.post("/api/v1/atlas/documents", {
+      data: {
+        study_key: liveStudyKey,
+        site_key: liveSiteKey,
+        tmf_zone_code: "99.99.99",
+        title: "Invalid TMF Artifact",
+        file_name: "invalid.pdf",
+        content_type: "application/pdf",
+        content_base64: Buffer.from("%PDF-1.7 invalid").toString("base64"),
+        reason_for_change: "Negative DIA TMF taxonomy check",
+      },
+    });
+    expect(invalidResp.status()).toBe(400);
 
-      // Find the Sign button for this document and click it
-      const signBtn = page.locator("button.btn-sign-doc").first();
-      await expect(signBtn).toBeVisible();
-      await signBtn.click();
+    // 2. Upload DRAFT essential document (DIA TMF 05.02.02 Financial Disclosure)
+    const draftPdfBase64 = Buffer.from(
+      "%PDF-1.7\n% Cadence eTMF Live E2E Draft Financial Disclosure\n"
+    ).toString("base64");
+    const uploadDraftResp = await page.request.post("/api/v1/atlas/documents", {
+      data: {
+        study_key: liveStudyKey,
+        site_key: liveSiteKey,
+        tmf_zone_code: "05.02.02",
+        title: "Financial Disclosure Draft",
+        file_name: "financial-disclosure-draft.pdf",
+        content_type: "application/pdf",
+        content_base64: draftPdfBase64,
+        reason_for_change: "Initial eTMF draft upload",
+        status: "DRAFT",
+      },
+    });
+    expect(uploadDraftResp.status()).toBe(201);
+    const draftDoc = await uploadDraftResp.json();
+    expect(draftDoc.document_id).toBeTruthy();
+    expect(draftDoc.tmf_zone).toBe(5);
+    expect(draftDoc.tmf_section).toBe("05.02");
+    expect(draftDoc.artifact_name).toBe("Financial Disclosure");
+    expect(draftDoc.sha256_digest).toMatch(/^[a-f0-9]{64}$/i);
 
-      // Complete SignatureCaptureModal inputs
-      const modal = page.locator("#signature-capture-modal");
-      await expect(modal).toBeVisible();
+    // 3. Retrieve/preview uploaded document descriptor and verify study binder listing
+    const previewResp = await page.request.get(
+      `/api/v1/atlas/documents/${encodeURIComponent(draftDoc.document_id)}`
+    );
+    expect(previewResp.status()).toBe(200);
+    const previewDoc = await previewResp.json();
+    expect(previewDoc.document_id).toBe(draftDoc.document_id);
+    expect(previewDoc.file_name).toBe("financial-disclosure-draft.pdf");
+    expect(previewDoc.sha256_digest).toBe(draftDoc.sha256_digest);
 
-      // Verify signature capture modal complies with basic WCAG standards in its active state
-      const modalAudit = await new AxeBuilder({ page })
-        .include("#signature-capture-modal")
-        .exclude(".watermark-overlay-container")
-        .analyze();
-      expect(modalAudit.violations).toEqual([]);
-
-      await modal.getByLabel("Meaning of Signing").selectOption("APPROVAL");
-      await modal.getByLabel("Password").fill("admin_password");
-
-      // Click sign button
-      await modal.getByRole("button", { name: "Verify & Sign" }).click();
-
-      // Verify version incremented to v1.1 and status is SIGNED
-      const etmfTable = page.getByRole("table", {
-        name: "eTMF Document Directory Registry",
-      });
-      const versionCell = etmfTable
-        .locator("tbody tr")
-        .first()
-        .locator("td")
-        .nth(5);
-      await expect(versionCell).toContainText("v1.1");
-
-      const statusCell = etmfTable
-        .locator("tbody tr")
-        .first()
-        .locator("td")
-        .nth(4);
-      await expect(statusCell).toContainText("SIGNED");
-    } finally {
-      if (fs.existsSync(tempFilePath)) {
-        fs.unlinkSync(tempFilePath);
+    // 4. Issue real 21 CFR Part 11 HS256 X-Sig-Token for regulatory sign-off via LiveStackSigningProxy
+    const sigResp = await page.request.post(
+      "/api/v1/auth/signature-verification",
+      {
+        data: {
+          action: "/api/v1/atlas/documents",
+          semantic_action: "kernel.artifact.approve",
+        },
       }
-    }
+    );
+    expect(sigResp.status()).toBe(200);
+    const sigBody = await sigResp.json();
+    expect(typeof sigBody.sig_token).toBe("string");
+    expect(sigBody.sig_token.split(".")).toHaveLength(3);
+    expect(sigBody.expires_in).toBe(60);
+
+    // 5. File signed APPROVED FDA Form 1572 (05.02.01) with Part 11 manifestation and verify persisted signed version
+    const signedAtUtc = new Date().toISOString();
+    const signedPdfBase64 = Buffer.from(
+      "%PDF-1.7\n% Cadence eTMF Live E2E Signed FDA Form 1572\n"
+    ).toString("base64");
+    const uploadSignedResp = await page.request.post(
+      "/api/v1/atlas/documents",
+      {
+        headers: {
+          "X-Sig-Token": sigBody.sig_token,
+        },
+        data: {
+          study_key: liveStudyKey,
+          site_key: liveSiteKey,
+          tmf_zone_code: "05.02.01",
+          title: "Signed FDA Form 1572",
+          file_name: "fda-1572-signed.pdf",
+          content_type: "application/pdf",
+          content_base64: signedPdfBase64,
+          reason_for_change: "eTMF 21 CFR Part 11 regulatory sign-off",
+          status: "APPROVED",
+          signer: "Dr. Elena Vance, MD",
+          signed_at_utc: signedAtUtc,
+          signature_receipt_id: `sig-rcpt-${Date.now()}`,
+          signature_manifestation:
+            "Signed by Dr. Elena Vance, MD for Site Activation Approval",
+        },
+      }
+    );
+    expect(uploadSignedResp.status()).toBe(201);
+    const signedDoc = await uploadSignedResp.json();
+    expect(signedDoc.document_id).toBeTruthy();
+    expect(signedDoc.status).toBe("APPROVED");
+    expect(signedDoc.signer).toBe("Dr. Elena Vance, MD");
+
+    // 6. Verify study binder contains both documents and DIA TMF completeness counts only APPROVED 05.02.01
+    const binderResp = await page.request.get(
+      `/api/v1/atlas/documents/studies/${encodeURIComponent(liveStudyKey)}?siteKey=${encodeURIComponent(liveSiteKey)}`
+    );
+    expect(binderResp.status()).toBe(200);
+    const binderDocs = await binderResp.json();
+    const binderIds = binderDocs.map(
+      (d: { document_id: string }) => d.document_id
+    );
+    expect(binderIds).toContain(draftDoc.document_id);
+    expect(binderIds).toContain(signedDoc.document_id);
+
+    const completenessResp = await page.request.get(
+      `/api/v1/atlas/documents/studies/${encodeURIComponent(liveStudyKey)}/completeness?siteKey=${encodeURIComponent(liveSiteKey)}&expectedArtifactCodes=05.02.01,05.02.02`
+    );
+    expect(completenessResp.status()).toBe(200);
+    const completeness = await completenessResp.json();
+    expect(completeness.expected_count).toBe(2);
+    expect(completeness.present_count).toBe(1);
+    expect(completeness.completeness_percentage).toBe(50);
+    expect(completeness.present_artifacts).toContain("FDA Form 1572");
+    expect(completeness.missing_artifacts).toContain("Financial Disclosure");
+
+    // 7. Verify immutable persisted 21 CFR Part 11 signature evidence in PostgreSQL 18
+    const evidenceResp = await page.request.get(
+      `/api/v1/atlas/documents/${encodeURIComponent(signedDoc.document_id)}/signature-evidence`
+    );
+    expect(evidenceResp.status()).toBe(200);
+    const evidence = await evidenceResp.json();
+    expect(evidence.document_id).toBe(signedDoc.document_id);
+    expect(evidence.tmf_zone_code).toBe("05.02.01");
+    expect(evidence.is_signed).toBe(true);
+    expect(evidence.signer).toBe("Dr. Elena Vance, MD");
+    expect(evidence.signature_manifestation).toContain("Dr. Elena Vance, MD");
+    expect(evidence.sha256_digest).toBe(signedDoc.sha256_digest);
   });
 });

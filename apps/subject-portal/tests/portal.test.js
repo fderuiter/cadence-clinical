@@ -560,10 +560,12 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       const requestBody = JSON.parse(lastCallArg[1].body);
       expect(requestBody.submissions).toHaveLength(2);
       expect(
-        requestBody.submissions[0].offline_sync_markers.sequence_number
+        JSON.parse(requestBody.submissions[0].offlineSyncMarkersJson)
+          .sequence_number
       ).toBe(1);
       expect(
-        requestBody.submissions[1].offline_sync_markers.sequence_number
+        JSON.parse(requestBody.submissions[1].offlineSyncMarkersJson)
+          .sequence_number
       ).toBe(2);
 
       // Verify status updates to Sent in UI

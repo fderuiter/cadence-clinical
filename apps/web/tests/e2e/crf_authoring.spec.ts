@@ -1,8 +1,16 @@
-import { test, expect } from "@playwright/test";
+import {
+  liveTest as test,
+  expect,
+  assertNoMswActive,
+} from "./helpers/liveTest";
 import { CrfCanvasPage } from "./pages/CrfCanvasPage";
 
 test.describe("CRF Authoring and Interactive Builder Workspace", () => {
   test.use({ storageState: "playwright/.auth/user.json" });
+
+  test.afterEach(async ({ page }) => {
+    await assertNoMswActive(page);
+  });
 
   test("should successfully configure epochs, encounters, and applicability timing", async ({
     page,

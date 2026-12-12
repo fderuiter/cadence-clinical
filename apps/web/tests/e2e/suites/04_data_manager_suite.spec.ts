@@ -1,4 +1,8 @@
-import { test, expect } from "@playwright/test";
+import {
+  liveTest as test,
+  expect,
+  assertNoMswActive,
+} from "../helpers/liveTest";
 import {
   attachTripleSentinel,
   assertTripleSentinelClean,
@@ -13,6 +17,7 @@ test.describe("Suite 4: Clinical Data Manager Golden Path", () => {
   });
 
   test.afterEach(async ({ page }) => {
+    await assertNoMswActive(page);
     assertTripleSentinelClean(page);
   });
 
@@ -22,6 +27,8 @@ test.describe("Suite 4: Clinical Data Manager Golden Path", () => {
    * @req:PRD-SYS-050
    */
   test("04_data_manager_rules_coding_and_lakehouse", async ({ page }) => {
+    const seededStudyCode = process.env.LIVE_E2E_STUDY_CODE || "";
+
     // Authenticate as Clinical Data Manager
     await setPersonaAndNavigate(
       page,
@@ -29,19 +36,17 @@ test.describe("Suite 4: Clinical Data Manager Golden Path", () => {
         username: "dm.lead",
         roles: ["Data Manager", "Sponsor Designer", "Sponsor Admin"],
       },
-      "/cadence-clinical/rules"
+      seededStudyCode
+        ? `/cadence-clinical/studies/${encodeURIComponent(seededStudyCode)}?stage=closeout&section=locks`
+        : "/cadence-clinical/data-lock"
     );
 
-    // Verify Interactive Rules Designer
-    await expect(page.locator("h1")).toContainText(
-      "Interactive Rules Designer"
-    );
-    await demoPause(page, 500);
-
-    // Navigate to Medical Coding
-    await page.goto("/cadence-clinical/coding");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
+    if (seededStudyCode) {
+      await expect(page.locator("#study-canvas")).toBeVisible();
+      await expect(page.locator("#zoom-study")).toContainText(seededStudyCode);
+    } else {
+      await expect(page.locator("body")).toBeVisible();
+    }
     await demoPause(page, 500);
 
     // Navigate to Data Lock View

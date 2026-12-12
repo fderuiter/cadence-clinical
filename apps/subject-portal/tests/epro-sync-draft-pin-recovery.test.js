@@ -212,7 +212,7 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
       if (String(url).includes("/notifications")) {
         return { ok: true, status: 200, json: async () => [] };
       }
-      if (String(url).includes("epro/sync")) {
+      if (String(url).includes("offline-submissions")) {
         return {
           ok: true,
           status: 200,
@@ -358,7 +358,7 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
     const calledEndpoints = [];
     globalThis.fetch = vi.fn().mockImplementation(async (url, opts) => {
       calledEndpoints.push(String(url));
-      if (String(url).includes("epro/sync")) {
+      if (String(url).includes("offline-submissions")) {
         return {
           ok: false,
           status: 422,
@@ -372,9 +372,12 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
           }),
         };
       }
-      if (String(url).includes("epro/submit")) {
+      if (String(url).includes("epro/submissions")) {
         const body = JSON.parse(opts.body);
-        if (body.answers.vssbp === 999) {
+        const parsedAnswers = body.answersJson
+          ? JSON.parse(body.answersJson)
+          : body.answers;
+        if (parsedAnswers.vssbp === 999) {
           return {
             ok: false,
             status: 422,
@@ -389,7 +392,7 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
           status: 200,
           json: async () => ({
             status: "CREATED",
-            answers: body.answers,
+            answers: parsedAnswers,
           }),
         };
       }
@@ -399,12 +402,12 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
     await syncOfflineQueue(false);
     await settle();
 
-    // Verified batch attempted once, then 3 individual epro/submit calls executed
-    expect(calledEndpoints.filter((u) => u.includes("epro/sync"))).toHaveLength(
-      1
-    );
+    // Verified batch attempted once, then 3 individual epro/submissions calls executed
     expect(
-      calledEndpoints.filter((u) => u.includes("epro/submit"))
+      calledEndpoints.filter((u) => u.includes("offline-submissions"))
+    ).toHaveLength(1);
+    expect(
+      calledEndpoints.filter((u) => u.includes("epro/submissions"))
     ).toHaveLength(3);
 
     const all = await getAllSubmissions();
@@ -474,7 +477,7 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
 
     let syncCallCount = 0;
     globalThis.fetch = vi.fn().mockImplementation(async (url) => {
-      if (String(url).includes("epro/sync")) {
+      if (String(url).includes("offline-submissions")) {
         syncCallCount += 1;
         if (syncCallCount < 3) {
           throw new Error("Transient 503 network outage");

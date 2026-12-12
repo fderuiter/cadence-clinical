@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -124,7 +125,7 @@ public sealed class BeaconEproIngestionService(
 
             if (existingByKey is not null)
             {
-                if (string.Equals(existingByKey.AnswersJson, answersJson, StringComparison.Ordinal)
+                if (JsonPayloadEquals(existingByKey.AnswersJson, answersJson)
                     && string.Equals(existingByKey.DiaryId, diaryId, StringComparison.Ordinal)
                     && existingByKey.DeviceTimestampUtc == request.DeviceTimestampUtc)
                 {
@@ -358,6 +359,23 @@ public sealed class BeaconEproIngestionService(
         }
 
         return errors;
+    }
+
+    private static bool JsonPayloadEquals(string left, string right)
+    {
+        if (string.Equals(left, right, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        try
+        {
+            return JsonNode.DeepEquals(JsonNode.Parse(left), JsonNode.Parse(right));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static BeaconEproIngestionResult Denied(

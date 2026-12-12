@@ -122,6 +122,21 @@ const liveNonDemoPreviewServer = {
   },
 };
 
+const liveSubjectPortalPreviewServer = {
+  command:
+    "pnpm --filter subject-portal exec vite build --outDir node_modules/.e2e-live && exec pnpm --filter subject-portal exec vite preview --outDir node_modules/.e2e-live --host 127.0.0.1 --port 5174 --strictPort",
+  url: "http://127.0.0.1:5174/subject-portal/",
+  reuseExistingServer: false,
+  timeout: 120000,
+  env: {
+    CADENCE_E2E_LIVE_PROXY: "1",
+    CADENCE_BEACON_PORTAL_URL:
+      process.env.CADENCE_BEACON_PORTAL_URL || "http://127.0.0.1:5002",
+    VITE_API_BASE_URL: "http://127.0.0.1:5174",
+    VITE_DEMO_MODE: "false",
+  },
+};
+
 const stagedDemoPreviewServer = {
   command:
     "./node_modules/.bin/vite build --mode demo --outDir node_modules/.e2e-staged-demo && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-staged-demo --host 127.0.0.1 --port 3002 --strictPort",
@@ -181,7 +196,8 @@ export default defineConfig({
       name: "chromium",
       ...(useLiveNonDemo
         ? {
-            testMatch: /live\/.*\.spec\.ts/,
+            testIgnore:
+              /(?:web-accessibility|drawer-reflow|staged-demo-subpath)\.spec\.ts/,
           }
         : {
             testIgnore:
@@ -205,7 +221,7 @@ export default defineConfig({
         ...(wantsStagedDemoServer ? [stagedDemoPreviewServer] : []),
       ]
     : useLiveNonDemo
-      ? [liveNonDemoPreviewServer]
+      ? [liveNonDemoPreviewServer, liveSubjectPortalPreviewServer]
       : [
           ...(useLiveKeycloak
             ? [

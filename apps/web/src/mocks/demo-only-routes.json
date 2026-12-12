@@ -44,6 +44,18 @@
       "category": "demo-only-screen"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/participant/studies/:studyKey/epro/submissions",
+      "screen": "subject-portal",
+      "category": "demo-only-screen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/participant/studies/:studyKey/offline-submissions",
+      "screen": "subject-portal",
+      "category": "demo-only-screen"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/core/health",
       "screen": "gateway-infra",

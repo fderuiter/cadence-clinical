@@ -185,7 +185,7 @@ export function createPortalDemoHandlers(store = portalDemoStore) {
           locale,
           protocol_version: MOCK_APPROVED_CONTENT.protocol_version || "1.0",
           document_digest_sha256:
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", // pragma: allowlist secret
           minimum_comprehension_score: 80,
           requires_reconsent: false,
           published_at_utc: demoNowIso(nextSeq()),
@@ -279,12 +279,54 @@ export function createPortalDemoHandlers(store = portalDemoStore) {
           succeeded: true,
           persisted: true,
           confirmation: {
-            consent_revision: body.consent_revision || "v1.0",
+            consent_revision:
+              body.consent_revision || body.consentRevision || "v1.0",
             locale: body.locale || "en",
             signed_at_utc: demoNowIso(nextSeq()),
             signature_receipt_id: `sig_receipt_${nextSeq()}`,
             audit_block_hash: `merkle_${nextSeq()}`,
           },
+        });
+      }
+    ),
+    http.post(
+      "*/api/v1/participant/studies/:studyKey/offline-submissions",
+      async ({ request }) => {
+        const body = await request.json().catch(() => ({}));
+        const items = Array.isArray(body.submissions) ? body.submissions : [];
+        return HttpResponse.json({
+          accepted: true,
+          wasDuplicateReplay: false,
+          receiptId: `demo_receipt_${nextSeq()}`,
+          idempotencyKey: body.idempotencyKey || `demo_idem_${nextSeq()}`,
+          consentRevision: body.consentRevision || "v1.0",
+          confirmedAtUtc: demoNowIso(nextSeq()),
+          statusCode: 201,
+          results: items.map((item) => ({
+            status: "CREATED",
+            answers: item.answers,
+            offline_sync_markers: item.offline_sync_markers,
+            syncVerificationToken: `demo_sync_tok_${nextSeq()}`,
+          })),
+        });
+      }
+    ),
+    http.post(
+      "*/api/v1/participant/studies/:studyKey/epro/submissions",
+      async ({ request }) => {
+        const body = await request.json().catch(() => ({}));
+        return HttpResponse.json({
+          accepted: true,
+          wasDuplicateReplay: false,
+          outcome: "CREATED",
+          status: "CREATED",
+          recordId: `demo_epro_${nextSeq()}`,
+          diaryId: body.diaryId || body.diary_id || "diary",
+          idempotencyKey: body.idempotencyKey || `demo_idem_${nextSeq()}`,
+          recordedAtUtc: demoNowIso(nextSeq()),
+          statusCode: 201,
+          answers: body.answers,
+          syncVerificationToken: `demo_sync_tok_${nextSeq()}`,
         });
       }
     ),

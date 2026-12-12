@@ -751,16 +751,6 @@ public static class CiPlan
                 NotRunLocally = "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
             },
             new(E2eLiveStackJob, "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
-            new(E2eLiveStackJob, "Run Web Application E2E Workflow Tests")
-            {
-                Environment = new Dictionary<string, string>
-                {
-                    ["CADENCE_TEST_BROWSER"] = "1",
-                    ["CADENCE_TEST_EVIDENCE_DIR"] = RtmGeneratorService.DefaultResultsDir,
-                    ["DEMO_MODE"] = "true",
-                },
-                Commands = [Pnpm("--filter", "web", "test:e2e:demo-workflows")],
-            },
             new(E2eLiveStackJob, "Run Browser-to-Database Correction Integration Test")
             {
                 NeedsPostgres = true,
@@ -786,12 +776,12 @@ public static class CiPlan
                 Commands =
                 [
                     Dotnet("test", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "--configuration", "Release",
-                        "--blame-hang-timeout", "3m",
+                        "--blame-hang-timeout", "5m",
                         "--filter", "FullyQualifiedName~LiveStackBrowserE2ETests",
                         "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_live_browser")
                         with
                         {
-                            CiText = "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
+                            CiText = "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
                         },
                 ],
             },
