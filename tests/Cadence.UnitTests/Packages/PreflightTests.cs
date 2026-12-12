@@ -339,6 +339,77 @@ public class PreflightTests
     }
 
     [Fact]
+    public void BuildPlan_AndRun_DeletedOpenApiDocumentWithEditedOtherClientInput_WidensApiClientsToFullScope()
+    {
+        var harness = new FakeEnvHarness
+        {
+            ApiClientsPredicate = f =>
+                f.StartsWith("docs/openapi/", StringComparison.Ordinal) ||
+                f.StartsWith("apps/subject-portal/", StringComparison.Ordinal),
+        };
+        harness.ExistingFiles.Add("apps/subject-portal/src/api/client.js");
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
+        var plan = PreflightPlanner.BuildPlan(
+            options,
+            "origin/main",
+            ["docs/openapi/platform.json", "apps/subject-portal/src/api/client.js"],
+            env);
+
+        plan.ChangedFiles.Should().Equal("apps/subject-portal/src/api/client.js", "docs/openapi/platform.json");
+        plan.ExistingChangedFiles.Should().Equal("apps/subject-portal/src/api/client.js");
+        plan.RunOpenApi.Should().BeTrue();
+        plan.OpenApiFullScope.Should().BeTrue();
+        plan.RunApiClients.Should().BeTrue();
+        plan.ApiClientsFullScope.Should().BeTrue();
+
+        var described = PreflightCommand.DescribePlan(plan);
+        described.Should().Contain(e => e.Name == "openapi" && e.WillRun && e.Detail == "all");
+        described.Should().Contain(e => e.Name == "api-clients" && e.WillRun && e.Detail == "all");
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle(r => r.Name == "openapi" && r.Outcome == PreflightOutcome.Passed);
+        results.Should().ContainSingle(r => r.Name == "api-clients" && r.Outcome == PreflightOutcome.Passed);
+        harness.Gates.Should().Contain("openapi");
+        harness.Gates.Should().Contain("api-clients");
+        harness.Gates.Should().NotContain(g => g.StartsWith("api-clients [", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildPlan_AndRun_DeletedClientInputWithEditedOtherClientInput_WidensApiClientsToFullScope()
+    {
+        var harness = new FakeEnvHarness
+        {
+            ApiClientsPredicate = f =>
+                f.StartsWith("apps/web/", StringComparison.Ordinal) ||
+                f.StartsWith("apps/subject-portal/", StringComparison.Ordinal),
+        };
+        harness.ExistingFiles.Add("apps/subject-portal/src/api/client.js");
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
+        var plan = PreflightPlanner.BuildPlan(
+            options,
+            "origin/main",
+            ["apps/web/src/api/removedClient.ts", "apps/subject-portal/src/api/client.js"],
+            env);
+
+        plan.RunApiClients.Should().BeTrue();
+        plan.ApiClientsFullScope.Should().BeTrue();
+
+        var described = PreflightCommand.DescribePlan(plan);
+        described.Should().Contain(e => e.Name == "api-clients" && e.WillRun && e.Detail == "all");
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle(r => r.Name == "api-clients" && r.Outcome == PreflightOutcome.Passed);
+        harness.Gates.Should().Contain("api-clients");
+        harness.Gates.Should().NotContain(g => g.StartsWith("api-clients [", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void BuildPlan_AndRun_DeletedTypeScriptFileOnly_WidensTypecheckAndSkipsPrettierEslint()
     {
         var harness = new FakeEnvHarness

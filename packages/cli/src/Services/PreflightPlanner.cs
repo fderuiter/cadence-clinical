@@ -114,7 +114,10 @@ public static class PreflightPlanner
 
         bool runApiClients = runOpenApi || allChanged.Any(environment.AffectsApiClients);
         bool apiClientsFullScope = runApiClients &&
-            (existingFiles.Count == 0 || !existingFiles.Any(environment.AffectsApiClients));
+            (existingFiles.Count == 0 ||
+             openApiFullScope ||
+             deletedFiles.Any(environment.AffectsApiClients) ||
+             !existingFiles.Any(environment.AffectsApiClients));
 
         return new PreflightPlan(
             EffectiveBaseRef: effectiveBaseRef,
