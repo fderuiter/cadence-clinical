@@ -3,7 +3,31 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Commands;
+
 namespace Cadence.Kernel.Evidence;
+
+/// <summary>Registered kernel errors raised by audit-checkpoint verification endpoints (<c>PLAT-FEAT-703</c> Req 5).</summary>
+public static class AuditCheckpointErrors
+{
+    /// <summary>The verification request is missing a checkpoint envelope or exported audit entries.</summary>
+    public static readonly KernelError VerificationRequestInvalid = new(
+        "K.AuditCheckpoint.VerificationRequestInvalid",
+        400,
+        "Both checkpoint and entries must be supplied.");
+
+    /// <summary>Audit checkpoint verification requires a named signed-in caller.</summary>
+    public static readonly KernelError VerifierAccountabilityRequired = new(
+        "K.AuditCheckpoint.VerifierAccountabilityRequired",
+        403,
+        "Audit checkpoint verification requires a named signed-in caller.");
+
+    /// <summary>The verification request exceeds the maximum synchronous entry count bound.</summary>
+    public static readonly KernelError VerificationPayloadTooLarge = new(
+        "K.AuditCheckpoint.VerificationPayloadTooLarge",
+        413,
+        "Audit checkpoint verification payload exceeds the maximum allowed entry count.");
+}
 
 /// <summary>
 /// Asymmetrically signed, externalizable checkpoint over a tenant's Kernel audit chain (<c>PLAT-FEAT-703</c> Req 5).

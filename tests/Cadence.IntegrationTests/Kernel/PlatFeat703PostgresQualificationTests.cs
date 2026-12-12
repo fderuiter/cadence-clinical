@@ -12,15 +12,19 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Kernel;
+using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Identity;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Execution;
 using Cadence.Kernel.Governance;
 using Cadence.Kernel.Identity;
+using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Audit;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Governance;
+using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Trust;
 using Cadence.Security.Audit;
@@ -30,8 +34,11 @@ using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -526,19 +533,18 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             .Should().BeFalse("signature must not verify against a different revision");
     }
 
-    [Fact(DisplayName = "PLAT-FEAT-703 Req 5: Real Kernel host service provider resolves IAuditCheckpointSigner and AuditCheckpointKeyStartupCheck")]
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 5: Real Kernel host starts in Production with ephemeral test signing key and fails closed when omitted")]
     public async Task KernelHostServiceProviderResolvesAuditCheckpointSignerAndStartupCheck()
     {
         fixture.SkipIfUnavailable();
 
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        string privatePem = ecdsa.ExportPkcs8PrivateKeyPem();
-
         await using var host = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseEnvironment(Environments.Production)
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
+            .UseTestAuditCheckpointKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .UseSetting(AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable, privatePem)
             .UseSetting(AuditCheckpointSignerOptions.KeyIdEnvironmentVariable, "kernel-host-di-test"));
 
         IServiceProvider services = host.Services;
@@ -551,6 +557,18 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
         signer.KeyId.Should().Be("kernel-host-di-test");
         verifier.Should().NotBeNull();
         hostedServices.Should().ContainSingle(s => s is AuditCheckpointKeyStartupCheck);
+
+        // Production host without checkpoint signing configuration MUST fail closed at startup.
+        await using var unconfiguredHost = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseEnvironment(Environments.Production)
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
+            .UseTestGatewaySecret()
+            .UseTestBiometricLivenessKey()
+            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString));
+
+        Action startWithoutKey = () => _ = unconfiguredHost.Services;
+        startWithoutKey.Should().Throw<InvalidOperationException>()
+            .WithMessage("*CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM*");
     }
 
     [Fact(DisplayName = "PLAT-FEAT-703 Req 8: Transitive Participant->Person->Study holds, linked Person Subject holds, null vault fail-closed, and PlaceLegalHold idempotency")]
@@ -634,6 +652,161 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
         // Release person hold -> participant1 erasure now succeeds.
         await _scenario.OkAsync(new ReleaseLegalHold(tenant, personHold.HoldId, Key(), "Release linked person hold"), ct);
         await _scenario.OkAsync(new EraseSiteLocalIdentity(tenant, participant1, Key(), "Erase participant 1 after all holds released"), ct);
+    }
+
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: Pre-migration withdrawn study under legal hold is backfilled on upgrade and stays protected across later hold lifecycle")]
+    public async Task PreMigrationWithdrawnStudyLegalHoldSurvivesUpgradeAndLaterHoldLifecycle()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        string upgradeDbName = $"cadence_upgrade_703_{Guid.NewGuid():N}";
+        var serverBuilder = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString) { Database = "postgres" };
+        var upgradeBuilder = new NpgsqlConnectionStringBuilder(fixture.AdminConnectionString) { Database = upgradeDbName };
+
+        await using (var serverConn = new NpgsqlConnection(serverBuilder.ConnectionString))
+        {
+            await serverConn.OpenAsync(ct);
+            await using var createCmd = new NpgsqlCommand($"CREATE DATABASE \"{upgradeDbName}\";", serverConn);
+            await createCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        try
+        {
+            var preUpgradeOptions = new DbContextOptionsBuilder<KernelDbContext>()
+                .UseNpgsql(upgradeBuilder.ConnectionString)
+                .Options;
+
+            var tenant = TenantId.New();
+            var orgId = OrganizationId.New();
+            var studyId = StudyId.New();
+            var siteId = SiteId.New();
+            var studySiteId = StudySiteId.New();
+            var participantId = ParticipantId.New();
+            var enrollmentId = EnrollmentId.New();
+            DateTimeOffset withdrawnAt = new(2026, 12, 10, 14, 30, 0, TimeSpan.Zero);
+            const string legacyWithdrawalReason = "Pre-upgrade regulatory inspection preservation";
+
+            // 1. Migrate ONLY up to the migration immediately preceding 20261212140418_AddAuditCheckpointsAndLegalHolds.
+            await using (var preDb = new KernelDbContext(preUpgradeOptions))
+            {
+                IMigrator migrator = preDb.GetService<IMigrator>();
+                await migrator.MigrateAsync("20261211120000_AddMultiSchemaRecoveryFencingTriggers", ct);
+
+                // Seed a pre-migration withdrawn study with legal_hold_active = TRUE and an enrolled participant.
+                await preDb.Database.ExecuteSqlAsync(
+                    $"SELECT set_config('cadence.tenant_id', {tenant.Value.ToString("D")}, false)", ct);
+
+                await preDb.Database.ExecuteSqlAsync($"""
+                    INSERT INTO kernel.tenants (id, code, name, is_active, created_at, created_by, reason_for_change, version_index)
+                    VALUES ({tenant.Value}, {$"upg-{tenant.Value:N}"[..20]}, 'Upgrade Tenant', TRUE, {withdrawnAt}, 'legacy-admin', 'Seed tenant', 1);
+                    INSERT INTO kernel.organizations (id, tenant_id, code, name, kind, is_active, created_at, created_by, reason_for_change, version_index)
+                    VALUES ({orgId.Value}, {tenant.Value}, 'ORG-UPG', 'Upgrade Sponsor', 'Sponsor', TRUE, {withdrawnAt}, 'legacy-admin', 'Seed org', 1);
+                    INSERT INTO kernel.studies (
+                        id, tenant_id, sponsor_id, study_code, title, phase, status, is_active,
+                        withdrawn_at, withdrawal_reason, legal_hold_active, retention_policy,
+                        created_at, created_by, reason_for_change, version_index)
+                    VALUES (
+                        {studyId.Value}, {tenant.Value}, {orgId.Value}, 'UPG-703', 'Pre-Upgrade Withdrawn Study', 'Phase III', 'Withdrawn', FALSE,
+                        {withdrawnAt}, {legacyWithdrawalReason}, TRUE, 'regulatory-hold-indefinite',
+                        {withdrawnAt}, 'legacy-pi@sponsor.test', 'Withdrawn before legal_holds table', 2);
+                    INSERT INTO kernel.sites (id, tenant_id, institution_id, site_code, name, country, is_active, created_at, created_by, reason_for_change, version_index)
+                    VALUES ({siteId.Value}, {tenant.Value}, {orgId.Value}, 'SITE-UPG', 'Upgrade Site', 'US', TRUE, {withdrawnAt}, 'legacy-admin', 'Seed site', 1);
+                    INSERT INTO kernel.study_sites (id, tenant_id, study_id, site_id, status, is_active, created_at, created_by, reason_for_change, version_index)
+                    VALUES ({studySiteId.Value}, {tenant.Value}, {studyId.Value}, {siteId.Value}, 'Active', TRUE, {withdrawnAt}, 'legacy-admin', 'Seed study site', 1);
+                    INSERT INTO kernel.participants (id, tenant_id, created_at, created_by, reason_for_change, version_index)
+                    VALUES ({participantId.Value}, {tenant.Value}, {withdrawnAt}, 'legacy-admin', 'Seed participant', 1);
+                    INSERT INTO kernel.enrollments (id, tenant_id, participant_id, study_site_id, study_id, subject_code, status, status_since, created_at, created_by, reason_for_change, version_index)
+                    VALUES ({enrollmentId.Value}, {tenant.Value}, {participantId.Value}, {studySiteId.Value}, {studyId.Value}, 'SUBJ-UPG-01', 'Screening', {withdrawnAt}, {withdrawnAt}, 'legacy-admin', 'Seed enrollment', 1);
+                    """, ct);
+            }
+
+            // 2. Apply the upgrade migration (20261212140418_AddAuditCheckpointsAndLegalHolds) and verify backfill.
+            await using (var postDb = new KernelDbContext(preUpgradeOptions))
+            {
+                await postDb.Database.MigrateAsync(ct);
+            }
+
+            // 3. Boot a real Kernel pipeline against the upgraded database.
+            var clock = new Cadence.Testing.Time.FakeClock(withdrawnAt.AddDays(1));
+            var currentActor = new TestCurrentActor { Actor = Actor.Person(KernelPostgresFixture.ActorId) };
+            var authorizer = new TestAuthorizer();
+            string vaultKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+            await using ServiceProvider sp = new ServiceCollection()
+                .AddLogging()
+                .AddSingleton<Cadence.Kernel.Time.IClock>(clock)
+                .AddSingleton<ICurrentActor>(currentActor)
+                .AddSingleton<IAuthorizer>(authorizer)
+                .AddKernelPersistence(upgradeBuilder.ConnectionString)
+                .AddKernelCommandPipeline()
+                .AddKernelIdentityVault()
+                .AddKernelIdentityVaultPersistence(vaultKey, KernelPostgresFixture.VaultRegion)
+                .BuildServiceProvider();
+
+            var registry = sp.GetRequiredService<ILegalHoldRegistry>();
+            var sender = sp.GetRequiredService<IKernelCommandSender>();
+            var vault = sp.GetRequiredService<IIdentityVault>();
+            var tenantContexts = sp.GetRequiredService<KernelTenantDbContextFactory>();
+
+            // Backfilled withdrawal hold must exist in kernel.legal_holds with provenance.
+            IReadOnlyList<LegalHoldRecord> activeHolds = await registry.ListActiveAsync(tenant, ct);
+            activeHolds.Should().ContainSingle(h =>
+                h.HoldId == studyId.Value
+                && h.Scope == LegalHoldScope.Study
+                && h.ScopeKey == $"study:{studyId.Value:D}"
+                && h.Status == LegalHoldStatus.Active
+                && h.Reason.Contains(legacyWithdrawalReason, StringComparison.Ordinal)
+                && h.PlacedBy == "legacy-pi@sponsor.test");
+
+            // Record a site-local identity for the enrolled participant and verify erasure is refused immediately after upgrade.
+            var recordResult = await sender.SendAsync(
+                new RecordSiteLocalIdentity(tenant, participantId, new IdentityDetails { SiteLocalNumber = "SCR-UPG-01" }, Key(), Reason),
+                cancellationToken: ct);
+            recordResult.IsSuccess.Should().BeTrue();
+
+            var eraseBeforeLifecycle = await sender.SendAsync(
+                new EraseSiteLocalIdentity(tenant, participantId, Key(), "Attempt erasure after upgrade"),
+                cancellationToken: ct);
+            eraseBeforeLifecycle.IsSuccess.Should().BeFalse();
+            eraseBeforeLifecycle.Error!.Code.Should().Be(LegalHoldErrors.DispositionBlocked.Code);
+
+            // 4. Place and then release a separate explicit study hold on the upgraded withdrawn study.
+            var explicitHold = await sender.SendAsync(
+                new PlaceLegalHold(tenant, Guid.Empty, LegalHoldScope.Study, studyId.Value.ToString("D"), Key(), "Additional litigation hold"),
+                cancellationToken: ct);
+            explicitHold.IsSuccess.Should().BeTrue();
+
+            var releaseExplicit = await sender.SendAsync(
+                new ReleaseLegalHold(tenant, explicitHold.Value!.HoldId, Key(), "Litigation hold lifted"),
+                cancellationToken: ct);
+            releaseExplicit.IsSuccess.Should().BeTrue();
+
+            // The pre-migration withdrawal hold MUST remain active on both kernel.studies and kernel.legal_holds.
+            await using (var verifyDb = tenantContexts.Create(tenant))
+            {
+                Study reloaded = await verifyDb.Studies.AsNoTracking().SingleAsync(s => s.Id == studyId, ct);
+                reloaded.LegalHoldActive.Should().BeTrue("releasing a later explicit hold must not clear a backfilled pre-migration withdrawal hold");
+            }
+
+            var eraseAfterLifecycle = await sender.SendAsync(
+                new EraseSiteLocalIdentity(tenant, participantId, Key(), "Attempt erasure after later hold release"),
+                cancellationToken: ct);
+            eraseAfterLifecycle.IsSuccess.Should().BeFalse();
+            eraseAfterLifecycle.Error!.Code.Should().Be(LegalHoldErrors.DispositionBlocked.Code);
+
+            var preserved = await vault.RevealAsync(new RevealSiteLocalIdentity(tenant, participantId, Key(), Reason), ct);
+            preserved.IsSuccess.Should().BeTrue();
+            preserved.Value!.SiteLocalNumber.Should().Be("SCR-UPG-01");
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var serverConn = new NpgsqlConnection(serverBuilder.ConnectionString);
+            await serverConn.OpenAsync(ct);
+            await using var dropCmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{upgradeDbName}\" WITH (FORCE);", serverConn);
+            await dropCmd.ExecuteNonQueryAsync(ct);
+        }
     }
 
     private static string Key() => KernelProtocolScenario.Key();

@@ -49,9 +49,10 @@ public static class KernelAuditCheckpointEndpoints
             .WithName("KernelAuditCheckpointVerify")
             .WithSummary("Verifies an exported audit stream against a signed checkpoint envelope using either the host's configured public key (default) or an explicitly supplied public PEM key (scoped as caller_supplied_key_only unless it matches the host key).")
             .WithMetadata(new CheckpointVerifyRequestSizeLimitMetadata(MaxVerifyRequestBodyBytes))
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
+            .ProducesKernelErrors(
+                AuditCheckpointErrors.VerificationRequestInvalid,
+                AuditCheckpointErrors.VerifierAccountabilityRequired,
+                AuditCheckpointErrors.VerificationPayloadTooLarge);
     }
 
     internal static async Task<Results<Ok<KernelAuditCheckpointResponse>, ProblemHttpResult>> GetLatestAsync(
@@ -100,25 +101,18 @@ public static class KernelAuditCheckpointEndpoints
     {
         if (currentActor.Actor is null)
         {
-            return TypedResults.Problem(
-                title: "No accountable verifier",
-                detail: "Audit checkpoint verification requires a named signed-in caller.",
-                statusCode: StatusCodes.Status403Forbidden);
+            return KernelErrorEndpoints.Problem(AuditCheckpointErrors.VerifierAccountabilityRequired);
         }
 
         if (request?.Checkpoint is null || request.Entries is null)
         {
-            return KernelProblems.BadRequest(
-                "Invalid verification request",
-                "Both checkpoint and entries must be supplied.");
+            return KernelErrorEndpoints.Problem(AuditCheckpointErrors.VerificationRequestInvalid);
         }
 
         if (request.Entries.Count > MaxVerifyEntries)
         {
-            return TypedResults.Problem(
-                title: "Verification payload too large",
-                detail: $"At most {MaxVerifyEntries} audit entries may be verified per request (received {request.Entries.Count}).",
-                statusCode: StatusCodes.Status413PayloadTooLarge);
+            return KernelErrorEndpoints.Problem(AuditCheckpointErrors.VerificationPayloadTooLarge.WithMessage(
+                $"At most {MaxVerifyEntries} audit entries may be verified per request (received {request.Entries.Count})."));
         }
 
         IAuditCheckpointVerifier verifier = context.RequestServices.GetService<IAuditCheckpointVerifier>()

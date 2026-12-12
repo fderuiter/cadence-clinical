@@ -5283,7 +5283,7 @@ export interface operations {
           "application/json": components["schemas"]["Kernel_KernelAuditCheckpointVerificationResponse"];
         };
       };
-      /** @description Bad Request */
+      /** @description Bad Request. Kernel errors: `K.AuditCheckpoint.VerificationRequestInvalid`. */
       400: {
         headers: {
           [name: string]: unknown;
@@ -5292,7 +5292,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Forbidden */
+      /** @description Forbidden. Kernel errors: `K.AuditCheckpoint.VerifierAccountabilityRequired`. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -5301,7 +5301,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Payload Too Large */
+      /** @description Payload Too Large. Kernel errors: `K.AuditCheckpoint.VerificationPayloadTooLarge`. */
       413: {
         headers: {
           [name: string]: unknown;

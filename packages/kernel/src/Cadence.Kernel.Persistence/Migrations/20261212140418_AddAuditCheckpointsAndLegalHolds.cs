@@ -137,6 +137,47 @@ public partial class AddAuditCheckpointsAndLegalHolds : Migration
 
         migrationBuilder.EnableTenantIsolation("kernel", "legal_holds", "disposition_decisions");
         migrationBuilder.CreateInsertOnlyGuards("kernel", "legal_holds", "disposition_decisions");
+
+        migrationBuilder.Sql("""
+            DO $$
+            DECLARE
+                v_tenant_id uuid;
+            BEGIN
+                FOR v_tenant_id IN SELECT kernel.tenant_ids() LOOP
+                    PERFORM pg_catalog.set_config('cadence.tenant_id', v_tenant_id::text, true);
+                    INSERT INTO kernel.legal_holds (
+                        event_id,
+                        hold_id,
+                        tenant_id,
+                        scope,
+                        scope_key,
+                        status,
+                        reason,
+                        actor_id,
+                        recorded_at_utc
+                    )
+                    SELECT
+                        s.id,
+                        s.id,
+                        s.tenant_id,
+                        'Study',
+                        'study:' || s.id::text,
+                        'Active',
+                        CASE
+                            WHEN s.withdrawal_reason IS NOT NULL AND length(btrim(s.withdrawal_reason)) > 0
+                                THEN 'Backfilled pre-upgrade study withdrawal legal hold: ' || s.withdrawal_reason
+                            ELSE 'Backfilled pre-upgrade study legal hold'
+                        END,
+                        COALESCE(NULLIF(btrim(s.created_by), ''), 'migration:20261212140418_AddAuditCheckpointsAndLegalHolds'),
+                        COALESCE(s.withdrawn_at, s.created_at, now())
+                    FROM kernel.studies s
+                    WHERE s.tenant_id = v_tenant_id
+                      AND s.legal_hold_active = TRUE
+                    ON CONFLICT (tenant_id, hold_id, status) DO NOTHING;
+                END LOOP;
+                PERFORM pg_catalog.set_config('cadence.tenant_id', '', true);
+            END $$;
+            """);
     }
 
     /// <inheritdoc />
