@@ -62,7 +62,7 @@ public sealed record RecordQualification(
 /// was filed in error. The earlier record stays, so decisions made while it was known remain explained by it.
 /// </summary>
 [KernelCapability("qualification.revoke", VerbClass.Approve, Resource = nameof(QualificationId))]
-[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound), nameof(KernelErrors.ConcurrencyConflict))]
 [RaisesKernelErrors(typeof(QualificationErrors), nameof(QualificationErrors.RevocationInvalid))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
@@ -71,7 +71,8 @@ public sealed record RevokeQualification(
     QualificationId QualificationId,
     DateTimeOffset EffectiveAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<QualificationState>;
+    string ReasonForChange,
+    long? ExpectedVersion = null) : ICommand<QualificationState>;
 
 /// <summary>
 /// Requires a current qualification of <c>QualificationCode</c> to exercise <c>Capability</c> within <c>Scope</c>
@@ -111,7 +112,7 @@ public sealed record DefineQualificationRequirement(
 
 /// <summary>Ends a qualification requirement at <c>EffectiveAt</c>; decisions made while it applied stay explained by it.</summary>
 [KernelCapability("qualification_requirement.retire", VerbClass.Approve, Resource = nameof(RequirementId))]
-[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound), nameof(KernelErrors.ConcurrencyConflict))]
 [RaisesKernelErrors(typeof(QualificationErrors), nameof(QualificationErrors.RevocationInvalid))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
@@ -120,7 +121,8 @@ public sealed record RetireQualificationRequirement(
     QualificationRequirementId RequirementId,
     DateTimeOffset EffectiveAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<QualificationRequirementState>;
+    string ReasonForChange,
+    long? ExpectedVersion = null) : ICommand<QualificationRequirementState>;
 
 /// <summary>A qualification after a command. <c>ValidTo</c> is null when it does not expire; <c>Revoked</c> when nothing remains valid.</summary>
 public sealed record QualificationState(

@@ -29,6 +29,7 @@ public sealed class CtmsDoaTaskEndorsementConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.IsActive).IsRequired();
         builder.Property(x => x.IsDeleted).HasDefaultValue(false).IsRequired();
         builder.Property(x => x.SignedOff).IsRequired();
+        builder.Property(x => x.SignOffAttempt).HasDefaultValue(0L).IsRequired();
         builder.Property(x => x.SignedOffAt);
         builder.Property(x => x.SignedOffBy).HasMaxLength(255);
         builder.Property(x => x.PiSignatureHash).HasMaxLength(255);
