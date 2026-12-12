@@ -51,7 +51,7 @@ namespace Cadence.E2ETests.Journeys;
 /// through <see cref="KernelHostCommandRelay"/> where the kernel command exists but its route does not yet.
 /// </para>
 /// </summary>
-public sealed class KernelHostJourneyFixture : IAsyncLifetime
+public sealed class KernelHostJourneyFixture : IAsyncLifetime, IJourneyArranger
 {
     /// <summary>The person who arranges each journey's study; never a journey caller.</summary>
     public const string SetupActor = "study-setup@journeys.test";

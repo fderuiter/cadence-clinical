@@ -1,4 +1,8 @@
-import { test, expect } from "@playwright/test";
+import {
+  liveTest as test,
+  expect,
+  assertNoMswActive,
+} from "../helpers/liveTest";
 import {
   attachTripleSentinel,
   assertTripleSentinelClean,
@@ -13,6 +17,7 @@ test.describe("Suite 5: Safety Physician & Medical Reviewer Golden Path", () => 
   });
 
   test.afterEach(async ({ page }) => {
+    await assertNoMswActive(page);
     assertTripleSentinelClean(page);
   });
 

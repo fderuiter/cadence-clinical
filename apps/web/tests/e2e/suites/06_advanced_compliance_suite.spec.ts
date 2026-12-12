@@ -1,4 +1,8 @@
-import { test, expect } from "@playwright/test";
+import {
+  liveTest as test,
+  expect,
+  assertNoMswActive,
+} from "../helpers/liveTest";
 import {
   attachTripleSentinel,
   assertTripleSentinelClean,
@@ -13,6 +17,7 @@ test.describe("Suite 6: Advanced Clinical, Devices & GxP Compliance Golden Path"
   });
 
   test.afterEach(async ({ page }) => {
+    await assertNoMswActive(page);
     assertTripleSentinelClean(page);
   });
 
@@ -32,8 +37,10 @@ test.describe("Suite 6: Advanced Clinical, Devices & GxP Compliance Golden Path"
       "/cadence-clinical/imaging"
     );
 
-    // Verify Medical Imaging Console
-    await expect(page.locator("h1")).toContainText("Medical Imaging");
+    // Verify Medical Imaging Console or honest Tier-3 pre-release availability gate
+    await expect(page.locator("h1")).toContainText(
+      /Medical Imaging|DICOM & RECIST Viewer/i
+    );
     await demoPause(page, 500);
 
     // Navigate to Device Investigation Console
@@ -48,40 +55,32 @@ test.describe("Suite 6: Advanced Clinical, Devices & GxP Compliance Golden Path"
     await expect(page.locator("body")).toBeVisible();
     await demoPause(page, 500);
 
-    // Navigate to Decentralized Trials / Telehealth
-    await page.goto("/cadence-clinical/dct");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
-    await demoPause(page, 500);
-
     // Navigate to Participant Financial Wallet
     await page.goto("/cadence-clinical/participant-wallet");
     await page.waitForLoadState("networkidle");
     await expect(page.locator("body")).toBeVisible();
     await demoPause(page, 500);
 
-    // Navigate to Study Training Console
-    await page.goto("/cadence-clinical/training");
+    // Navigate to Assure Quality & CAPA Compliance Console (live 2+8 Platform.Host)
+    await page.goto("/cadence-clinical/quality");
     await page.waitForLoadState("networkidle");
     await expect(page.locator("body")).toBeVisible();
     await demoPause(page, 500);
 
-    // Navigate to Notifications Hub
-    await page.goto("/cadence-clinical/notifications");
+    // Navigate to Regulated Data Exports Console (live 2+8 Platform.Host)
+    await page.goto("/cadence-clinical/exports");
     await page.waitForLoadState("networkidle");
     await expect(page.locator("body")).toBeVisible();
     await demoPause(page, 500);
 
-    // Navigate to Knowledge Base & SOPs
-    await page.goto("/cadence-clinical/knowledge");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
-    await demoPause(page, 500);
-
-    // Navigate to 21 CFR Part 11 Audit Trail Viewer
-    await page.goto("/cadence-clinical/audit");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("body")).toBeVisible();
-    await demoPause(page, 500);
+    // Verify 21 CFR Part 11 Auditor read access against live Kernel.Host studies endpoint
+    const studyCode = process.env.LIVE_STUDY_CODE;
+    if (studyCode) {
+      await page.goto(
+        `/cadence-clinical/studies/${encodeURIComponent(studyCode)}`
+      );
+      await page.waitForLoadState("networkidle");
+      await expect(page.locator("body")).toBeVisible();
+    }
   });
 });

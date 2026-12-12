@@ -3,6 +3,7 @@
 import { validateEproPayload } from "usdm-schemas/epro";
 
 import {
+  buildParticipantStudyEndpoint,
   dispatchApi,
   fetchAssignedInstruments,
   fetchInstrument,
@@ -20,6 +21,7 @@ import {
 import { isDemoModeActive } from "../utils/demoMode.js";
 import { logAuditRecord } from "./audit.js";
 import { renderCompliance } from "./compliance.js";
+import { resolveConsentStudyKey } from "./consent-edge.js";
 import { humanizeValidationError } from "./site-support.js";
 import {
   checkOnline,
@@ -34,6 +36,7 @@ const CONFIRMED_SYNC_STATUSES = new Set([
   "UPDATED_CLIENT_WINS",
   "MERGED",
   "SYNCED",
+  "DUPLICATE_REPLAY",
 ]);
 
 function isValidationFailure(err) {
@@ -47,19 +50,71 @@ function isValidationFailure(err) {
   );
 }
 
+function hasValidDeviceTimestamp(item) {
+  const ts =
+    typeof item?.device_timestamp === "string"
+      ? item.device_timestamp.trim()
+      : "";
+  return ts.length > 0 && !Number.isNaN(Date.parse(ts));
+}
+
+function resolveStableItemIdempotencyKey(item) {
+  const explicit =
+    typeof item?.idempotency_key === "string"
+      ? item.idempotency_key.trim()
+      : "";
+  if (explicit) return explicit;
+  return item?.sequence_number != null && String(item.sequence_number).trim()
+    ? `epro-${item.client_id || "portal"}-${item.sequence_number}`
+    : null;
+}
+
+async function computePayloadSha256Hex(serialized) {
+  const buf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(serialized)
+  );
+  return Array.from(new Uint8Array(buf), (b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
+}
+
 function buildSingleSubmissionPayload(item) {
+  const idempotencyKey = resolveStableItemIdempotencyKey(item);
+  if (!idempotencyKey || !hasValidDeviceTimestamp(item)) {
+    throw new Error("Invalid sync item");
+  }
   return {
-    subject_id: item.subject_id,
-    diary_id: item.diary_id,
-    version_index:
-      typeof item.version_index === "number" ? item.version_index : 1,
-    device_timestamp: item.device_timestamp,
-    answers: item.answers,
-    offline_sync_markers: {
+    participantKey: item.subject_id || state.session.userId,
+    diaryId: item.diary_id,
+    idempotencyKey,
+    consentRevision:
+      item.consent_revision || state.consentContent?.consent_revision || "v1.0",
+    deviceTimestampUtc: item.device_timestamp.trim(),
+    answersJson: JSON.stringify(item.answers ?? {}),
+    offlineSyncMarkersJson: JSON.stringify({
       sequence_number: item.sequence_number,
       client_id: item.client_id,
       conflict_strategy: "CLIENT_WINS",
-    },
+    }),
+  };
+}
+
+async function buildOfflineSubmissionEnvelope(validSubmissions) {
+  const submissions = validSubmissions.map(buildSingleSubmissionPayload);
+  const first = submissions[0];
+  const keys = submissions.map((s) => s.idempotencyKey);
+  return {
+    idempotencyKey:
+      keys.length === 1
+        ? `offline-${keys[0]}`
+        : `offline-${validSubmissions[0].client_id || "portal"}-${keys.join("+")}`,
+    consentRevision: first.consentRevision,
+    participantKey: first.participantKey,
+    capturedAtUtc: first.deviceTimestampUtc,
+    payloadHash: `sha256:${await computePayloadSha256Hex(JSON.stringify(submissions))}`,
+    locale: state.consentLanguage || "en",
+    submissions,
   };
 }
 
@@ -71,7 +126,7 @@ async function refreshActiveSurveyDefinitions(queued = []) {
     try {
       const assigned = await fetchAssignedInstruments(state.session.userId);
       if (Array.isArray(assigned) && assigned.length > 0) {
-        if (!state.instruments) state.instruments = {};
+        state.instruments ||= {};
         for (const inst of assigned) {
           if (inst && inst.id) {
             state.instruments[inst.id] = inst;
@@ -81,10 +136,7 @@ async function refreshActiveSurveyDefinitions(queued = []) {
         refreshed = updatedList.length > 0;
       }
     } catch (err) {
-      console.warn(
-        "Could not reload assigned instruments during manual sync:",
-        err
-      );
+      console.warn("Could not reload assigned instruments:", err);
     }
   }
 
@@ -111,7 +163,7 @@ async function refreshActiveSurveyDefinitions(queued = []) {
       try {
         const fetched = await fetchInstrument(instId);
         if (fetched && fetched.id) {
-          if (!state.instruments) state.instruments = {};
+          state.instruments ||= {};
           state.instruments[fetched.id] = fetched;
           updatedList.push(fetched);
           refreshed = true;
@@ -123,7 +175,7 @@ async function refreshActiveSurveyDefinitions(queued = []) {
   }
 
   if (!refreshed && isDemoModeActive()) {
-    if (!state.instruments) state.instruments = {};
+    state.instruments ||= {};
     for (const [id, mockInst] of Object.entries(MOCK_INSTRUMENTS)) {
       if (!state.instruments[id]) {
         state.instruments[id] = JSON.parse(JSON.stringify(mockInst));
@@ -136,10 +188,7 @@ async function refreshActiveSurveyDefinitions(queued = []) {
     try {
       await saveInstrumentsToDB(updatedList);
     } catch (dbErr) {
-      console.warn(
-        "Could not persist refreshed instruments to IndexedDB:",
-        dbErr
-      );
+      console.warn("Could not persist refreshed instruments:", dbErr);
     }
   }
 
@@ -150,23 +199,59 @@ async function refreshActiveSurveyDefinitions(queued = []) {
   return { refreshed };
 }
 
+function setSyncStatus(el, text) {
+  if (el) el.textContent = text;
+  state.syncStatusText = text;
+}
+
+function buildSyncUpdate(seq, status, token, answers, error = null) {
+  return {
+    sequence_number: seq,
+    status,
+    ...(token ? { syncVerificationToken: token } : {}),
+    additionalFields: {
+      ...(answers !== undefined ? { resolved_answers: answers } : {}),
+      resolved_at: new Date().toISOString(),
+      ...(token ? { sync_verification_token: token } : {}),
+      error,
+    },
+  };
+}
+
+const QUARANTINE_VERSION_MSG =
+  "Survey form version changed on the study server. Tap Sync Now to refresh active forms or contact your study coordinator.";
+
+function resolveParticipantEndpoint(suffix) {
+  return buildParticipantStudyEndpoint(resolveConsentStudyKey(), suffix);
+}
+
+const OUTCOME_STATUS_MAP = {
+  QUARANTINED: "QUARANTINED",
+  DUPLICATE_REPLAY: "DUPLICATE_REPLAY",
+  DEFEATED: "IGNORED_SERVER_WINS",
+};
+
 async function isolateSubmissionsIndividually(validSubmissions) {
   const updates = [];
   let hasQuarantined = false;
   let localQuarantinedCount = 0;
   let transientError = null;
+  const eproSubmitEndpoint = resolveParticipantEndpoint("epro/submissions");
 
   for (const item of validSubmissions) {
     const singlePayload = buildSingleSubmissionPayload(item);
     try {
-      const singleRes = await dispatchApi("epro/submit", {
+      const singleRes = await dispatchApi(eproSubmitEndpoint, {
         method: "POST",
         body: JSON.stringify(singlePayload),
         change_reason:
           item.change_reason || "Reconcile isolated offline submission",
       });
 
-      const rawStatus = singleRes?.status;
+      const rawStatus =
+        singleRes?.status ||
+        OUTCOME_STATUS_MAP[singleRes?.outcome] ||
+        (singleRes?.accepted ? "CREATED" : null);
       const isServerQuarantined = rawStatus === "QUARANTINED";
       if (isServerQuarantined) {
         hasQuarantined = true;
@@ -175,42 +260,43 @@ async function isolateSubmissionsIndividually(validSubmissions) {
       const resolvedStatus =
         rawStatus &&
         (CONFIRMED_SYNC_STATUSES.has(rawStatus) ||
-          rawStatus === "QUARANTINED" ||
+          isServerQuarantined ||
           rawStatus === "IGNORED_SERVER_WINS")
           ? rawStatus
-          : "CREATED";
+          : null;
+
+      if (!resolvedStatus) {
+        // Keep unconfirmed items pending in the queue rather than marking CREATED
+        continue;
+      }
 
       const syncVerificationToken =
         singleRes?.syncVerificationToken ??
         singleRes?.sync_verification_token ??
+        singleRes?.recordId ??
         null;
 
-      updates.push({
-        sequence_number: item.sequence_number,
-        status: resolvedStatus,
-        ...(syncVerificationToken ? { syncVerificationToken } : {}),
-        additionalFields: {
-          resolved_answers: singleRes?.answers ?? item.answers,
-          resolved_at: new Date().toISOString(),
-          ...(syncVerificationToken
-            ? { sync_verification_token: syncVerificationToken }
-            : {}),
-          error: isServerQuarantined
-            ? "Survey form version changed on the study server. Tap Sync Now to refresh active forms or contact your study coordinator."
-            : null,
-        },
-      });
+      updates.push(
+        buildSyncUpdate(
+          item.sequence_number,
+          resolvedStatus,
+          syncVerificationToken,
+          singleRes?.answers ?? item.answers,
+          isServerQuarantined ? QUARANTINE_VERSION_MSG : null
+        )
+      );
     } catch (itemErr) {
       if (isValidationFailure(itemErr)) {
         localQuarantinedCount += 1;
-        updates.push({
-          sequence_number: item.sequence_number,
-          status: "LOCAL_QUARANTINED",
-          additionalFields: {
-            resolved_at: new Date().toISOString(),
-            error: humanizeValidationError(itemErr.message),
-          },
-        });
+        updates.push(
+          buildSyncUpdate(
+            item.sequence_number,
+            "LOCAL_QUARANTINED",
+            null,
+            undefined,
+            humanizeValidationError(itemErr.message)
+          )
+        );
       } else {
         transientError = itemErr;
       }
@@ -263,11 +349,10 @@ function scheduleExponentialRetry({
     }
   } else {
     resetSyncRetryInfo();
-    const txtFailed = `Sync failed. ${queuedCount} submission(s) still queued.`;
-    if (statusTextEl) {
-      statusTextEl.textContent = txtFailed;
-    }
-    state.syncStatusText = txtFailed;
+    setSyncStatus(
+      statusTextEl,
+      `Sync failed. ${queuedCount} submission(s) still queued.`
+    );
   }
 }
 
@@ -277,22 +362,16 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
       ? document.getElementById("sync-queue-status-text")
       : null;
 
-  if (state.autoSyncSuspended && !isManual) {
-    console.log(
-      "[App] Auto-sync suspended due to version mismatch. Manual refresh required."
-    );
-    return;
-  }
+  if (state.autoSyncSuspended && !isManual) return;
 
   const queued = await getQueuedSubmissions();
   const online = checkOnline();
 
   if (!online) {
-    const txt = `Offline Mode. ${queued.length} submission(s) queued locally.`;
-    if (statusTextEl) {
-      statusTextEl.textContent = txt;
-    }
-    state.syncStatusText = txt;
+    setSyncStatus(
+      statusTextEl,
+      `Offline Mode. ${queued.length} submission(s) queued locally.`
+    );
     await refreshSyncViews(
       Array.isArray(options.initialSubmissions)
         ? options.initialSubmissions
@@ -314,11 +393,7 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
     if (isManual && manualRefreshResult.refreshed) {
       state.autoSyncSuspended = false;
     }
-    const txt = "Online. All submissions synchronized.";
-    if (statusTextEl) {
-      statusTextEl.textContent = txt;
-    }
-    state.syncStatusText = txt;
+    setSyncStatus(statusTextEl, "Online. All submissions synchronized.");
     emitSyncLifecycleEvent("sync:success", { syncedCount: 0, queuedCount: 0 });
     await refreshSyncViews(
       !isManual && Array.isArray(options.initialSubmissions)
@@ -353,16 +428,24 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
       item.version_index = activeInstrument.version_index;
     }
 
-    const validation = validateEproPayload(item.answers || {});
-    if (!validation.valid) {
+    let preCheckError = null;
+    if (!hasValidDeviceTimestamp(item)) {
+      preCheckError = "Missing original capture timestamp; quarantined.";
+    } else if (!resolveStableItemIdempotencyKey(item)) {
+      preCheckError = "Missing stable idempotency key; quarantined.";
+    } else {
+      const validation = validateEproPayload(item.answers || {});
+      if (!validation.valid) {
+        preCheckError = humanizeValidationError(validation.errors.join("; "));
+      }
+    }
+
+    if (preCheckError) {
       preCheckQuarantinedCount += 1;
-      const errMsg = humanizeValidationError(validation.errors.join("; "));
       const updatedQuarantined = await updateSubmissionStatus(
         item.sequence_number,
         "LOCAL_QUARANTINED",
-        {
-          error: errMsg,
-        }
+        { error: preCheckError }
       );
       if (updatedQuarantined) {
         quarantinedBySeq.set(item.sequence_number, updatedQuarantined);
@@ -387,14 +470,12 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
     }
     if (lockedCount > 0) {
       const lockedBase = `Locked — enter your security PIN to sync ${lockedCount} queued survey${lockedCount === 1 ? "" : "s"}.`;
-      const txtLocked =
+      setSyncStatus(
+        statusTextEl,
         preCheckQuarantinedCount > 0
           ? `${lockedBase} ${preCheckQuarantinedCount} survey(s) quarantined for coordinator review.`
-          : lockedBase;
-      if (statusTextEl) {
-        statusTextEl.textContent = txtLocked;
-      }
-      state.syncStatusText = txtLocked;
+          : lockedBase
+      );
       emitSyncLifecycleEvent("sync:locked", {
         syncedCount: 0,
         lockedCount,
@@ -403,14 +484,12 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
       await refreshSyncViews(candidateSnapshot);
       return;
     }
-    const txtComplete =
+    setSyncStatus(
+      statusTextEl,
       preCheckQuarantinedCount > 0
         ? `Action needed: ${preCheckQuarantinedCount} survey(s) quarantined for coordinator review.`
-        : "Online. Sync complete.";
-    if (statusTextEl) {
-      statusTextEl.textContent = txtComplete;
-    }
-    state.syncStatusText = txtComplete;
+        : "Online. Sync complete."
+    );
     emitSyncLifecycleEvent("sync:success", { syncedCount: 0, queuedCount: 0 });
     await refreshSyncViews(candidateSnapshot);
     return;
@@ -432,9 +511,10 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
 
   let snapshot = await refreshSyncViews(candidateSnapshot);
 
-  const payload = {
-    submissions: validSubmissions.map(buildSingleSubmissionPayload),
-  };
+  const offlineSubmissionsEndpoint = resolveParticipantEndpoint(
+    "offline-submissions"
+  );
+  const payload = await buildOfflineSubmissionEnvelope(validSubmissions);
 
   try {
     let updates = [];
@@ -443,7 +523,7 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
     let transientFallbackError = null;
 
     try {
-      const response = await dispatchApi("epro/sync", {
+      const response = await dispatchApi(offlineSubmissionsEndpoint, {
         method: "POST",
         body: JSON.stringify(payload),
         change_reason: "Reconcile offline submissions",
@@ -460,26 +540,16 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
 
         const recordBatchSubmissionResult = (item, res) => {
           const isQuar = res.status === "QUARANTINED";
-          if (isQuar) {
-            hasQuarantined = true;
-          }
-          const syncVerificationToken =
-            res.syncVerificationToken ?? res.sync_verification_token ?? null;
-          updates.push({
-            sequence_number: item.sequence_number,
-            status: res.status,
-            ...(syncVerificationToken ? { syncVerificationToken } : {}),
-            additionalFields: {
-              resolved_answers: res.answers,
-              resolved_at: new Date().toISOString(),
-              ...(syncVerificationToken
-                ? { sync_verification_token: syncVerificationToken }
-                : {}),
-              error: isQuar
-                ? "Survey form version changed on the study server. Tap Sync Now to refresh active forms or contact your study coordinator."
-                : null,
-            },
-          });
+          if (isQuar) hasQuarantined = true;
+          updates.push(
+            buildSyncUpdate(
+              item.sequence_number,
+              res.status,
+              res.syncVerificationToken ?? res.sync_verification_token ?? null,
+              res.answers,
+              isQuar ? QUARANTINE_VERSION_MSG : null
+            )
+          );
         };
 
         if (hasKeys) {
@@ -505,17 +575,28 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
             }
           }
         }
+      } else if (response && response.accepted) {
+        // Envelope receipt confirms offline replay eligibility only; persist and
+        // reconcile each queued diary item individually via epro/submissions so
+        // no item is marked CREATED without a server-confirmed per-item outcome.
+        ({
+          updates,
+          hasQuarantined,
+          localQuarantinedCount: isolatedQuarantinedCount,
+          transientError: transientFallbackError,
+        } = await isolateSubmissionsIndividually(validSubmissions));
       }
     } catch (batchErr) {
       if (!isValidationFailure(batchErr)) {
         throw batchErr;
       }
       // Batch validation failed: isolate surveys individually via POST epro/submit
-      const isolated = await isolateSubmissionsIndividually(validSubmissions);
-      updates = isolated.updates;
-      hasQuarantined = isolated.hasQuarantined;
-      isolatedQuarantinedCount = isolated.localQuarantinedCount;
-      transientFallbackError = isolated.transientError;
+      ({
+        updates,
+        hasQuarantined,
+        localQuarantinedCount: isolatedQuarantinedCount,
+        transientError: transientFallbackError,
+      } = await isolateSubmissionsIndividually(validSubmissions));
     }
 
     if (updates.length > 0) {
@@ -558,8 +639,7 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
             if (assign && assign.status !== "COMPLETED") {
               assign.status = "COMPLETED";
               assign.has_draft = false;
-              assign.submitted_at =
-                syncedSub.device_timestamp || new Date().toISOString();
+              assign.submitted_at = syncedSub.device_timestamp;
               assignmentsPromoted = true;
             }
           }
@@ -571,10 +651,7 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
       try {
         await saveAssignmentsToDB(state.assignments);
       } catch (dbErr) {
-        console.warn(
-          "Could not persist synced assignment status to IndexedDB:",
-          dbErr
-        );
+        console.warn("Could not persist synced assignment status:", dbErr);
       }
       renderTasks();
       renderCompliance();
@@ -668,12 +745,10 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
     } else if (hasQuarantined) {
       state.autoSyncSuspended = true;
       resetSyncRetryInfo();
-      const msg =
-        "Outdated form structure detected. Tap Manual Sync / Refresh to reload active survey definitions.";
-      state.syncStatusText = msg;
-      if (statusTextEl) {
-        statusTextEl.textContent = msg;
-      }
+      setSyncStatus(
+        statusTextEl,
+        "Outdated form structure detected. Tap Manual Sync / Refresh to reload active survey definitions."
+      );
     } else if (lockedCount > 0) {
       if (isManual) {
         state.autoSyncSuspended = false;
@@ -682,11 +757,10 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
         preCheckQuarantinedCount + isolatedQuarantinedCount;
       const quarantineSuffix =
         totalQuarantined > 0 ? ` ${totalQuarantined} quarantined.` : "";
-      const txtLockedRemaining = `Locked — ${confirmedSubs.length} synced; enter your security PIN to sync ${lockedCount} remaining queued survey${lockedCount === 1 ? "" : "s"}.${quarantineSuffix}`;
-      if (statusTextEl) {
-        statusTextEl.textContent = txtLockedRemaining;
-      }
-      state.syncStatusText = txtLockedRemaining;
+      setSyncStatus(
+        statusTextEl,
+        `Locked — ${confirmedSubs.length} synced; enter your security PIN to sync ${lockedCount} remaining queued survey${lockedCount === 1 ? "" : "s"}.${quarantineSuffix}`
+      );
       emitSyncLifecycleEvent("sync:locked", {
         syncedCount: confirmedSubs.length,
         lockedCount,
@@ -699,14 +773,12 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
       }
       const totalQuarantined =
         preCheckQuarantinedCount + isolatedQuarantinedCount;
-      const txtComplete =
+      setSyncStatus(
+        statusTextEl,
         totalQuarantined > 0
           ? `Online. ${confirmedSubs.length} synced; ${totalQuarantined} quarantined for coordinator review.`
-          : "Online. Sync complete.";
-      if (statusTextEl) {
-        statusTextEl.textContent = txtComplete;
-      }
-      state.syncStatusText = txtComplete;
+          : "Online. Sync complete."
+      );
 
       emitSyncLifecycleEvent("sync:success", {
         syncedCount: confirmedSubs.length,

@@ -64,6 +64,11 @@ export function isAuthenticatedSession() {
   return !!(state.session.token && !state.session.isOfflineMode);
 }
 
+export function buildParticipantStudyEndpoint(studyKey, subPath) {
+  const cleanSubPath = String(subPath || "").replace(/^\/+/, "");
+  return `api/v1/participant/studies/${encodeURIComponent(studyKey)}/${cleanSubPath}`;
+}
+
 // API Call helper
 export async function dispatchApi(endpoint, options = {}) {
   let cleanEndpoint = endpoint;
@@ -75,7 +80,10 @@ export async function dispatchApi(endpoint, options = {}) {
   let url;
   if (cleanEndpoint.startsWith("api/v1/")) {
     url = `${apiBaseUrl}/${cleanEndpoint}`;
-  } else if (cleanEndpoint.startsWith("payments/")) {
+  } else if (
+    cleanEndpoint.startsWith("payments/") ||
+    cleanEndpoint.startsWith("participant/")
+  ) {
     url = `${apiBaseUrl}/api/v1/${cleanEndpoint}`;
   } else {
     url = `${apiBaseUrl}/api/v1/interop/${cleanEndpoint}`;

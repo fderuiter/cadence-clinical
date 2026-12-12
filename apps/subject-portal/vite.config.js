@@ -28,6 +28,7 @@ const DEV_PORT = 5174;
 // docker compose names beacon-portal).
 const BEACON_PORTAL_URL =
   process.env.CADENCE_BEACON_PORTAL_URL || "http://localhost:8021";
+const IS_E2E_LIVE_PROXY = process.env.CADENCE_E2E_LIVE_PROXY === "1";
 
 export { injectHoistedPortalCspMeta, resolvePortalOidcOrigin };
 
@@ -102,7 +103,8 @@ export default defineConfig(({ mode }) => ({
           );
           isE2eProd =
             outDir === "node_modules/.e2e-prod" ||
-            outDir === "node_modules/.e2e-demo";
+            outDir === "node_modules/.e2e-demo" ||
+            outDir === "node_modules/.e2e-live";
         },
         transform(code, id) {
           if (!isE2eProd) return null;
@@ -181,6 +183,9 @@ export default defineConfig(({ mode }) => ({
   },
   preview: {
     host: "::",
+    ...(IS_E2E_LIVE_PROXY
+      ? { proxy: createViteGatewayProxy(BEACON_PORTAL_URL) }
+      : {}),
   },
   resolve: {
     alias: createUiWorkspaceAliases(__dirname),

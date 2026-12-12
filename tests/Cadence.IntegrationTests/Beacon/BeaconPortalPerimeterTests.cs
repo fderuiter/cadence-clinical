@@ -20,11 +20,13 @@ using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
+using Cadence.Database.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Security.Authentication;
+using Cadence.Security.Rbac;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
@@ -32,6 +34,7 @@ using Cadence.Testing.Security;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -957,6 +960,182 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         captureRequest.Headers.Add(GatewayHeaders.SigToken, sigToken);
         HttpResponseMessage captureResponse = await client.SendAsync(captureRequest, ct);
         captureResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public void PlatformHost_GatewayTenantDiffersFromRawTenantClaim_ResolvesGatewayTenantAndFailsClosed()
+    {
+        Guid gatewayTenantId = Guid.CreateVersion7();
+        Guid spoofedClaimTenantId = Guid.CreateVersion7();
+
+        var resolver = new StubTenantCodeResolver(new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["tenant-gateway"] = gatewayTenantId,
+            [spoofedClaimTenantId.ToString("D")] = spoofedClaimTenantId,
+        });
+
+        // Case 1: Gateway principal tenant differs from raw tenant_id claim -> gateway principal wins.
+        var httpContextWithValidGateway = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("sub", "staff-user-1"),
+                new Claim("tenant_id", spoofedClaimTenantId.ToString("D")),
+            ],
+            "TestAuth")),
+        };
+        httpContextWithValidGateway.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
+        {
+            UserId = "staff-user-1",
+            TenantId = "tenant-gateway",
+            Roles = ["crc"],
+            RawRoles = ["crc"],
+        };
+
+        var accessorWithValidGateway = new CurrentTenantAccessor(
+            resolver,
+            new HttpContextAccessor { HttpContext = httpContextWithValidGateway });
+        accessorWithValidGateway.GetCurrentTenantId().Should().Be(gatewayTenantId);
+
+        // Case 2: Gateway principal tenant is unknown while raw tenant_id claim is a valid GUID -> fails closed (null).
+        var httpContextWithUnknownGateway = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("sub", "staff-user-1"),
+                new Claim("tenant_id", spoofedClaimTenantId.ToString("D")),
+            ],
+            "TestAuth")),
+        };
+        httpContextWithUnknownGateway.Items[GatewayAuthenticationHandler.PrincipalItemKey] = new Principal
+        {
+            UserId = "staff-user-1",
+            TenantId = "tenant-unknown",
+            Roles = ["crc"],
+            RawRoles = ["crc"],
+        };
+
+        var accessorWithUnknownGateway = new CurrentTenantAccessor(
+            resolver,
+            new HttpContextAccessor { HttpContext = httpContextWithUnknownGateway });
+        accessorWithUnknownGateway.GetCurrentTenantId().Should().BeNull();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    public async Task ParticipantConsentCapture_SatisfiesPendingReconsentRequirement_AndRejectsPlaceholderDigestAndEmptyAttestations()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+
+        IBeaconConsentService consentService = _platformFactory.Services.GetRequiredService<IBeaconConsentService>();
+        GxPCallerContext staffCaller = new(
+            "pi-reconsent-1",
+            tenantKey,
+            new HashSet<string>(["pi"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            IsParticipant: false,
+            ParticipantSubject: null);
+
+        await consentService.PinTemplateAsync(
+            staffCaller,
+            tenantKey,
+            studyKey,
+            new ConsentTemplateSummary(
+                "ICF-MAIN", "v2.0", "en", "P-2.0", SampleDigest, 80, true, DateTimeOffset.UnixEpoch, DefaultAnswerKey),
+            ct);
+        await consentService.RequireReconsentAsync(
+            staffCaller,
+            tenantKey,
+            studyKey,
+            participantKey,
+            "ICF-MAIN",
+            "v2.0",
+            "Protocol amendment v2.0 requires re-consent",
+            ct);
+
+        RegisterCredential(tenantKey, participantKey, "ReconsentPass!99", "Alex Rivera");
+        using HttpClient client = CreateParticipantClient(tenantKey, participantKey, "Alex Rivera");
+
+        // Confirm pending re-consent requirement is open before signing.
+        HttpResponseMessage beforeEligibility = await client.GetAsync(
+            $"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        beforeEligibility.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeParticipantEligibilityStatus? beforeStatus =
+            await beforeEligibility.Content.ReadFromJsonAsync<EdgeParticipantEligibilityStatus>(ct);
+        beforeStatus.Should().NotBeNull();
+        beforeStatus!.PendingReconsentRevisions.Should().Contain("v2.0");
+
+        // 1. Server rejects 64-zero placeholder digest and empty attestation tokens.
+        string consentPath = $"/api/v1/participant/studies/{studyKey}/consent";
+        string badSigToken = await ObtainStepUpTokenAsync(
+            client, "ReconsentPass!99", consentPath, "beacon.consent.capture", ct);
+        using var placeholderRequest = new HttpRequestMessage(HttpMethod.Post, consentPath)
+        {
+            Content = JsonContent.Create(new EdgeConsentSubmissionRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value),
+                new EdgeParticipantId(participantKey.Value), "ICF-MAIN", "v2.0", "en",
+                string.Empty, string.Empty, "Re-consent acknowledgment", new string('0', 64))),
+        };
+        placeholderRequest.Headers.Add(GatewayHeaders.SigToken, badSigToken);
+        HttpResponseMessage placeholderResponse = await client.SendAsync(placeholderRequest, ct);
+        placeholderResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        string placeholderBody = await placeholderResponse.Content.ReadAsStringAsync(ct);
+        placeholderBody.Should().Contain("BEACON.DIGEST_MISMATCH");
+
+        // 2. Valid comprehension + liveness + real digest closes the pending re-consent requirement.
+        HttpResponseMessage compResponse = await client.PostAsJsonAsync(
+            $"/api/v1/participant/studies/{studyKey}/consent/comprehension",
+            new EdgeComprehensionAttemptRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeParticipantId(participantKey.Value),
+                "ICF-MAIN", "v2.0", "en", SampleDigest, DefaultAnswerKey),
+            ct);
+        compResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeComprehensionAttemptOutcome? compOutcome =
+            await compResponse.Content.ReadFromJsonAsync<EdgeComprehensionAttemptOutcome>(ct);
+        compOutcome!.Passed.Should().BeTrue();
+
+        string livenessToken = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey);
+        string validSigToken = await ObtainStepUpTokenAsync(
+            client, "ReconsentPass!99", consentPath, "beacon.consent.capture", ct);
+        using var validRequest = new HttpRequestMessage(HttpMethod.Post, consentPath)
+        {
+            Content = JsonContent.Create(new EdgeConsentSubmissionRequest(
+                new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value),
+                new EdgeParticipantId(participantKey.Value), "ICF-MAIN", "v2.0", "en",
+                compOutcome.AttestationToken!, livenessToken, "Re-consent acknowledgment", SampleDigest)),
+        };
+        validRequest.Headers.Add(GatewayHeaders.SigToken, validSigToken);
+        HttpResponseMessage validResponse = await client.SendAsync(validRequest, ct);
+        validResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 3. Eligibility now shows active consent and zero pending re-consent requirements.
+        HttpResponseMessage afterEligibility = await client.GetAsync(
+            $"/api/v1/participant/studies/{studyKey}/eligibility", ct);
+        afterEligibility.StatusCode.Should().Be(HttpStatusCode.OK);
+        EdgeParticipantEligibilityStatus? afterStatus =
+            await afterEligibility.Content.ReadFromJsonAsync<EdgeParticipantEligibilityStatus>(ct);
+        afterStatus.Should().NotBeNull();
+        afterStatus!.HasActiveConsent.Should().BeTrue();
+        afterStatus.ActiveConsentRevision.Should().Be("v2.0");
+        afterStatus.PendingReconsentRevisions.Should().BeEmpty();
+    }
+
+    private sealed class StubTenantCodeResolver(IReadOnlyDictionary<string, Guid> map) : ITenantCodeResolver
+    {
+        public Guid? ResolveTenantId(string tenantCode) =>
+            map.TryGetValue(tenantCode, out Guid id) ? id : null;
+
+        public ValueTask<Guid?> ResolveTenantIdAsync(string tenantCode, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(ResolveTenantId(tenantCode));
+
+        public Task<IReadOnlyList<Guid>> ListActiveTenantIdsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>(map.Values.Distinct().ToArray());
     }
 
     private static string IssueLivenessToken(

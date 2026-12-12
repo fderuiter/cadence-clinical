@@ -266,18 +266,24 @@ test.describe
     });
 
     let syncRequests = 0;
-    await page.route("**/interop/epro/sync", async (route) => {
-      syncRequests += 1;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          results: [
-            { status: "CREATED", answers: { vssbp: 120, vsdpb: 80, vshr: 70 } },
-          ],
-        }),
-      });
-    });
+    await page.route(
+      "**/api/v1/participant/studies/*/offline-submissions",
+      async (route) => {
+        syncRequests += 1;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            results: [
+              {
+                status: "CREATED",
+                answers: { vssbp: 120, vsdpb: 80, vshr: 70 },
+              },
+            ],
+          }),
+        });
+      }
+    );
 
     await page.goto(DEMO_PORTAL_URL);
     await completeInitialPinSetupIfOpen(page);
@@ -342,49 +348,60 @@ test.describe
   }) => {
     await setupAuthenticatedPortalRoutes(page);
 
-    await page.route("**/interop/epro/sync", async (route) => {
-      await route.fulfill({
-        status: 422,
-        contentType: "application/json",
-        body: JSON.stringify({
-          detail: [
-            {
-              loc: ["body", "submissions", 1, "answers", "vssbp"],
-              msg: "Systolic blood pressure exceeds protocol safety ceiling of 250 mmHg",
-            },
-          ],
-        }),
-      });
-    });
-
-    const isolatedSubmits = [];
-    await page.route("**/interop/epro/submit", async (route) => {
-      const body = route.request().postDataJSON();
-      isolatedSubmits.push(body);
-      if (body?.answers?.vssbp > 250) {
+    await page.route(
+      "**/api/v1/participant/studies/*/offline-submissions",
+      async (route) => {
         await route.fulfill({
           status: 422,
           contentType: "application/json",
           body: JSON.stringify({
             detail: [
               {
-                loc: ["body", "answers", "vssbp"],
+                loc: ["body", "submissions", 1, "answers", "vssbp"],
                 msg: "Systolic blood pressure exceeds protocol safety ceiling of 250 mmHg",
               },
             ],
           }),
         });
-        return;
       }
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          status: "CREATED",
-          answers: body.answers,
-        }),
-      });
-    });
+    );
+
+    const isolatedSubmits = [];
+    await page.route(
+      "**/api/v1/participant/studies/*/epro/submissions",
+      async (route) => {
+        const body = route.request().postDataJSON();
+        const parsedAnswers =
+          body?.answers ??
+          (typeof body?.answersJson === "string"
+            ? JSON.parse(body.answersJson)
+            : {});
+        isolatedSubmits.push({ ...body, answers: parsedAnswers });
+        if (parsedAnswers?.vssbp > 250) {
+          await route.fulfill({
+            status: 422,
+            contentType: "application/json",
+            body: JSON.stringify({
+              detail: [
+                {
+                  loc: ["body", "answers", "vssbp"],
+                  msg: "Systolic blood pressure exceeds protocol safety ceiling of 250 mmHg",
+                },
+              ],
+            }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            status: "CREATED",
+            answers: parsedAnswers,
+          }),
+        });
+      }
+    );
 
     await page.goto(DEMO_PORTAL_URL);
     await completeInitialPinSetupIfOpen(page);
@@ -462,26 +479,32 @@ test.describe
     await setupAuthenticatedPortalRoutes(page);
 
     let attempts = 0;
-    await page.route("**/interop/epro/sync", async (route) => {
-      attempts += 1;
-      if (attempts === 1) {
+    await page.route(
+      "**/api/v1/participant/studies/*/offline-submissions",
+      async (route) => {
+        attempts += 1;
+        if (attempts === 1) {
+          await route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Temporary gateway timeout" }),
+          });
+          return;
+        }
         await route.fulfill({
-          status: 503,
+          status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ error: "Temporary gateway timeout" }),
+          body: JSON.stringify({
+            results: [
+              {
+                status: "CREATED",
+                answers: { vssbp: 120, vsdpb: 78, vshr: 70 },
+              },
+            ],
+          }),
         });
-        return;
       }
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          results: [
-            { status: "CREATED", answers: { vssbp: 120, vsdpb: 78, vshr: 70 } },
-          ],
-        }),
-      });
-    });
+    );
 
     await page.goto(DEMO_PORTAL_URL);
     await completeInitialPinSetupIfOpen(page);

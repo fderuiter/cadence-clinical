@@ -1462,11 +1462,8 @@ public partial class LocalCiPlanTests
 
         var liveJob = CiPlan.Jobs.Single(j => j.Key == "e2e-live-stack");
         liveJob.Needs.Should().Equal("classify");
-
-        var workflowStep = liveJob.Steps.Single(s => s.Name == "Run Web Application E2E Workflow Tests");
-        workflowStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter web test:e2e:demo-workflows");
-        workflowStep.Environment.Should().Contain("CADENCE_TEST_BROWSER", "1")
-            .And.Contain("DEMO_MODE", "true");
+        liveJob.Steps.Should().NotContain(s => s.Name == "Run Web Application E2E Workflow Tests",
+            "e2e-live-stack gates solely on the multi-host PostgreSQL 18 live-stack E2E suite without DEMO_MODE=true MSW mocks");
 
         var liveStackStep = liveJob.Steps.Single(s => s.Name == "Run Live Postgres SigningProxy E2E Workflow Tests");
         liveStackStep.NeedsPostgres.Should().BeTrue();
@@ -1485,10 +1482,8 @@ public partial class LocalCiPlanTests
             .Should().Contain("name: gxp-browser-static-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}");
 
         var liveBlocks = ExtractJobStepBlocks(lines, "e2e-live-stack");
-        string workflowBlock = liveBlocks
-            .Single(b => b.Contains("name: Run Web Application E2E Workflow Tests", StringComparison.Ordinal));
-        workflowBlock.Should().Contain("DEMO_MODE: \"true\"")
-            .And.Contain("run: pnpm --filter web test:e2e:demo-workflows");
+        liveBlocks.Should().NotContain(b => b.Contains("test:e2e:demo-workflows", StringComparison.Ordinal),
+            "e2e-live-stack must not gate on DEMO_MODE=true MSW workflow tests");
         string liveStackBlock = liveBlocks
             .Single(b => b.Contains("name: Run Live Postgres SigningProxy E2E Workflow Tests", StringComparison.Ordinal));
         liveStackBlock.Should().Contain("FullyQualifiedName~LiveStackBrowserE2ETests");

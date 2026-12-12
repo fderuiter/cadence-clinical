@@ -415,7 +415,9 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
     const lastCall = globalThis.fetch.mock.calls[0];
     const body = JSON.parse(lastCall[1].body);
     expect(body.submissions).toHaveLength(1);
-    expect(body.submissions[0].offline_sync_markers.sequence_number).toBe(1);
+    expect(
+      JSON.parse(body.submissions[0].offlineSyncMarkersJson).sequence_number
+    ).toBe(1);
 
     // Status shifts to Sent in the queue list
     expect(syncList.innerHTML).toContain("Sent");

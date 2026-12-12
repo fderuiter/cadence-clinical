@@ -15,6 +15,12 @@ using Cadence.Kernel.Trust;
 
 namespace Cadence.E2ETests.Journeys;
 
+/// <summary>Common kernel command arrangement surface shared by single-host and multi-host E2E fixtures.</summary>
+internal interface IJourneyArranger
+{
+    Task<TResult> ArrangeAsync<TResult>(ICommand<TResult> command, CancellationToken ct);
+}
+
 /// <summary>
 /// The world a journey runs in, arranged as <see cref="KernelHostJourneyFixture.SetupActor"/>: a tenant with its own
 /// code, a sponsor, one study at one site, an approved protocol version effective study-wide whose design collects vital
@@ -56,7 +62,7 @@ internal sealed record JourneyStudy(
     private const string Reason = "Arranged for the journey";
 
     /// <summary>Arranges a new study in its own tenant.</summary>
-    public static async Task<JourneyStudy> ArrangeAsync(KernelHostJourneyFixture fixture, CancellationToken ct)
+    public static async Task<JourneyStudy> ArrangeAsync(IJourneyArranger fixture, CancellationToken ct)
     {
         var suffix = Guid.NewGuid().ToString("N")[..10];
         var code = $"T-J-{suffix}";
@@ -96,7 +102,7 @@ internal sealed record JourneyStudy(
 
     public static string Key() => $"journey-arrange-{Guid.NewGuid():N}";
 
-    private static Task<ConceptRef> DefineAsync(KernelHostJourneyFixture fixture, TenantId tenant, string label, ConceptKind kind, CancellationToken ct) =>
+    private static Task<ConceptRef> DefineAsync(IJourneyArranger fixture, TenantId tenant, string label, ConceptKind kind, CancellationToken ct) =>
         fixture.ArrangeAsync(new DefineConcept(tenant, ConceptId.New(), ConceptOrigin.Sponsor, null, kind, label, $"{label} (definition).", Key(), Reason), ct);
 
     /// <summary>
@@ -104,7 +110,7 @@ internal sealed record JourneyStudy(
     /// effective study-wide on an ethics approval, from two hours ago in valid time.
     /// </summary>
     private static async Task<ProtocolVersionId> EffectiveVersionAsync(
-        KernelHostJourneyFixture fixture, TenantId tenant, StudyId study, ConceptRef sbp, ConceptRef aeTerm, ConceptRef aeSerious, CancellationToken ct)
+        IJourneyArranger fixture, TenantId tenant, StudyId study, ConceptRef sbp, ConceptRef aeTerm, ConceptRef aeSerious, CancellationToken ct)
     {
         var design = new ProtocolDesign
         {
@@ -157,7 +163,7 @@ internal sealed record JourneyStudy(
     }
 
     private static async Task GrantAsync(
-        KernelHostJourneyFixture fixture, TenantId tenant, string person, AuthorityScope scope, DateTimeOffset from, CancellationToken ct, params string[] capabilities)
+        IJourneyArranger fixture, TenantId tenant, string person, AuthorityScope scope, DateTimeOffset from, CancellationToken ct, params string[] capabilities)
     {
         foreach (var capability in capabilities)
         {

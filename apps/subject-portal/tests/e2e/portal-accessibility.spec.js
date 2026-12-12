@@ -549,35 +549,41 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       });
     });
 
-    await page.route("**/interop/epro/sync", async (route) => {
-      await route.fulfill({
-        status: 422,
-        contentType: "application/json",
-        body: JSON.stringify({
-          detail: [
-            {
-              loc: ["body", "submissions", 0, "answers", "vssbp"],
-              msg: "Systolic blood pressure exceeds protocol safety ceiling of 250 mmHg",
-            },
-          ],
-        }),
-      });
-    });
+    await page.route(
+      "**/api/v1/participant/studies/*/offline-submissions",
+      async (route) => {
+        await route.fulfill({
+          status: 422,
+          contentType: "application/json",
+          body: JSON.stringify({
+            detail: [
+              {
+                loc: ["body", "submissions", 0, "answers", "vssbp"],
+                msg: "Systolic blood pressure exceeds protocol safety ceiling of 250 mmHg",
+              },
+            ],
+          }),
+        });
+      }
+    );
 
-    await page.route("**/interop/epro/submit", async (route) => {
-      await route.fulfill({
-        status: 422,
-        contentType: "application/json",
-        body: JSON.stringify({
-          detail: [
-            {
-              loc: ["body", "answers", "vssbp"],
-              msg: "Systolic blood pressure exceeds protocol safety ceiling of 250 mmHg",
-            },
-          ],
-        }),
-      });
-    });
+    await page.route(
+      "**/api/v1/participant/studies/*/epro/submissions",
+      async (route) => {
+        await route.fulfill({
+          status: 422,
+          contentType: "application/json",
+          body: JSON.stringify({
+            detail: [
+              {
+                loc: ["body", "answers", "vssbp"],
+                msg: "Systolic blood pressure exceeds protocol safety ceiling of 250 mmHg",
+              },
+            ],
+          }),
+        });
+      }
+    );
 
     await page.goto(DEMO_PORTAL_URL);
     await completeInitialPinSetupIfOpen(page);
@@ -1366,6 +1372,11 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
                   id: "req_amendment_scroll_v2",
                   study_id: "STUDY-01",
                   protocol_version: "2.0",
+                  consent_revision: "v2.0",
+                  document_digest_sha256: "a".repeat(64),
+                  comprehension_attestation_token:
+                    "e2e-comprehension-attestation",
+                  liveness_attestation_token: "e2e-liveness-attestation",
                   change_summary:
                     "Updated safety monitoring schedule and participant stipend disbursement options.",
                 },
@@ -1375,20 +1386,26 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       });
     });
 
-    await page.route("**/api/v1/auth/signature-verification", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ sig_token: "e2e_reconsent_sig_token" }),
-      });
-    });
-    await page.route("**/api/v1/beacon/amendments/reconsent", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ persisted: true }),
-      });
-    });
+    await page.route(
+      "**/api/v1/participant/auth/signature-verification",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ sig_token: "e2e_reconsent_sig_token" }),
+        });
+      }
+    );
+    await page.route(
+      "**/api/v1/participant/studies/*/consent",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ persisted: true }),
+        });
+      }
+    );
     await page.route(
       "**/api/v1/econsent/reconsent/complete/**",
       async (route) => {
