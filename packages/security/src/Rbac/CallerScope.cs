@@ -72,7 +72,38 @@ public static class CallerScope
                 context.User.FindFirst(CadenceClaimTypes.UnblindedAccess)?.Value,
                 "true",
                 StringComparison.OrdinalIgnoreCase),
+            SmartLaunch = ExtractSmartLaunch(context.User),
         };
+    }
+
+    internal static SmartLaunchContext? ExtractSmartLaunch(ClaimsPrincipal user)
+    {
+        string? issuer = GatewayIdentity.NullIfBlank(user.FindFirst(CadenceClaimTypes.Issuer)?.Value);
+        string? clientId = GatewayIdentity.NullIfBlank(user.FindFirst(CadenceClaimTypes.ClientId)?.Value);
+        string? rawScopes = GatewayIdentity.NullIfBlank(user.FindFirst(CadenceClaimTypes.SmartScopes)?.Value);
+        string? patient = GatewayIdentity.NullIfBlank(user.FindFirst(CadenceClaimTypes.SmartPatient)?.Value);
+        string? rawAuthTime = GatewayIdentity.NullIfBlank(user.FindFirst(CadenceClaimTypes.AuthTime)?.Value);
+        string? sessionId = GatewayIdentity.NullIfBlank(user.FindFirst(CadenceClaimTypes.SessionId)?.Value);
+        string? rawAuthorityCheckedAt = GatewayIdentity.NullIfBlank(user.FindFirst(CadenceClaimTypes.AuthorityCheckedAt)?.Value);
+        var amr = user.FindAll(CadenceClaimTypes.AuthAmr)
+            .SelectMany(static c => SmartLaunchContext.ParseAmr(c.Value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        SmartLaunchContext.TryParseTimestamp(rawAuthTime, out var authTime);
+        SmartLaunchContext.TryParseTimestamp(rawAuthorityCheckedAt, out var authorityCheckedAt);
+
+        var candidate = new SmartLaunchContext(
+            Issuer: issuer,
+            ClientId: clientId,
+            Scopes: SmartLaunchContext.ParseScopes(rawScopes),
+            PatientId: patient,
+            AuthenticatedAt: authTime,
+            Amr: amr,
+            SessionId: sessionId,
+            AuthorityCheckedAt: authorityCheckedAt);
+
+        return candidate.IsEmpty ? null : candidate;
     }
 
     /// <summary>The caller's user id from the signed identity, or null when the request carries none.</summary>

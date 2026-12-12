@@ -113,6 +113,7 @@ public static partial class ClinicalScopeGuard
                 httpContext.User.FindFirst(CadenceClaimTypes.UnblindedAccess)?.Value,
                 "true",
                 StringComparison.OrdinalIgnoreCase),
+            SmartLaunch = CallerScope.ExtractSmartLaunch(httpContext.User),
         };
     }
 

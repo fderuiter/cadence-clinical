@@ -151,6 +151,25 @@ builder.Services.AddHttpClient(GatewayTenantEntitlementCache.HttpClientName, cli
 });
 builder.Services.TryAddSingleton<ITenantEntitlementCache, GatewayTenantEntitlementCache>();
 
+builder.Services.AddOptions<GatewayAuthorityFreshnessOptions>()
+    .Configure(options =>
+    {
+        options.EnforceAllTenantRoutes = builder.Configuration.GetValue(
+            "GATEWAY_AUTHORITY_FRESHNESS_ENABLED",
+            false);
+        options.EnforceStrictPrivilegedSessions = builder.Configuration.GetValue(
+            "GATEWAY_PRIVILEGED_SESSION_ENFORCEMENT",
+            !builder.Environment.IsDevelopment());
+    });
+builder.Services.AddHttpClient(GatewayAuthorityFreshnessService.HttpClientName, client =>
+{
+    client.BaseAddress = new Uri(kernelServiceUrl, UriKind.Absolute);
+    client.Timeout = GatewayAuthorityFreshnessService.FreshnessBound;
+});
+builder.Services.TryAddSingleton<IAuthorityFreshnessService, GatewayAuthorityFreshnessService>();
+builder.Services.TryAddSingleton<ISessionActivityTracker, InMemorySessionActivityTracker>();
+builder.Services.TryAddSingleton<IRefreshTokenFamilyService, RefreshTokenFamilyService>();
+
 builder.Services.AddGatewayRateLimiting(builder.Configuration);
 
 builder.Services.AddSingleton<IProxyConfigProvider>(sp =>
@@ -166,6 +185,7 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.UseChangeReasonValidation();
+app.UseAuthorityFreshnessAndSessionPolicy();
 app.UseTenantEntitlementPosture();
 
 app.MapGet("/healthz", () => TypedResults.Ok(new { status = "healthy", service = "Cadence.Apps.Gateway", version = "10.0" }))
@@ -181,6 +201,7 @@ api.MapGet("/status", () => TypedResults.Ok(new { mode = "Active", gateway = "Ca
 
 app.MapGatewayDevelopmentOpenApi(GetServiceUrl);
 app.MapSignatureTokenEndpoints();
+app.MapRefreshTokenEndpoints();
 app.MapReverseProxy();
 
 await app.RunAsync();

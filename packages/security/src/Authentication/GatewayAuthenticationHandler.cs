@@ -145,6 +145,24 @@ public sealed class GatewayAuthenticationHandler(
         }
 
         string sigToken = headers[GatewayHeaders.SigToken].ToString();
+        string? authIssuer = GatewayIdentity.NullIfBlank(headers[GatewayHeaders.AuthIssuer].ToString());
+        string? clientId = GatewayIdentity.NullIfBlank(headers[GatewayHeaders.ClientId].ToString());
+        string? rawSmartScopes = GatewayIdentity.NullIfBlank(headers[GatewayHeaders.SmartScopes].ToString());
+        string? smartPatient = GatewayIdentity.NullIfBlank(headers[GatewayHeaders.SmartPatient].ToString());
+        string? rawAuthTime = GatewayIdentity.NullIfBlank(headers[GatewayHeaders.AuthTime].ToString());
+        string? rawAuthAmr = GatewayIdentity.NullIfBlank(headers[GatewayHeaders.AuthAmr].ToString());
+        string? sessionId = GatewayIdentity.NullIfBlank(headers[GatewayHeaders.SessionId].ToString());
+        string? rawAuthorityCheckedAt = GatewayIdentity.NullIfBlank(headers[GatewayHeaders.AuthorityCheckedAt].ToString());
+
+        if (!SmartLaunchContext.TryParseTimestamp(rawAuthTime, out var authTime))
+        {
+            return Task.FromResult(AuthenticateResult.Fail("X-Auth-Time is malformed."));
+        }
+
+        if (!SmartLaunchContext.TryParseTimestamp(rawAuthorityCheckedAt, out var authorityCheckedAt))
+        {
+            return Task.FromResult(AuthenticateResult.Fail("X-Authority-Checked-At is malformed."));
+        }
 
         bool verified = HmacSigner.VerifyGatewaySignature(
             userId: userId,
@@ -161,7 +179,15 @@ public sealed class GatewayAuthenticationHandler(
             sigToken: GatewayIdentity.NullIfBlank(sigToken),
             tenantReadOnly: tenantReadOnly,
             tenantProductFamilies: rawProductFamiliesHeader,
-            tenantScoping: rawTenantScopingHeader);
+            tenantScoping: rawTenantScopingHeader,
+            authIssuer: authIssuer,
+            clientId: clientId,
+            smartScopes: rawSmartScopes,
+            smartPatient: smartPatient,
+            authTime: rawAuthTime,
+            authAmr: rawAuthAmr,
+            sessionId: sessionId,
+            authorityCheckedAt: rawAuthorityCheckedAt);
 
         if (!verified)
         {
@@ -172,6 +198,18 @@ public sealed class GatewayAuthenticationHandler(
         var normalizedRoles = RoleNormalization.GetNormalizedRoles(rawRoles);
         var sites = GatewayIdentity.SplitList(siteHeader);
         var studies = GatewayIdentity.SplitList(studyHeader);
+        var parsedSmartScopes = SmartLaunchContext.ParseScopes(rawSmartScopes);
+        var parsedAuthAmr = SmartLaunchContext.ParseAmr(rawAuthAmr);
+        var smartLaunch = new SmartLaunchContext(
+            Issuer: authIssuer,
+            ClientId: clientId,
+            Scopes: parsedSmartScopes,
+            PatientId: smartPatient,
+            AuthenticatedAt: authTime,
+            Amr: parsedAuthAmr,
+            SessionId: sessionId,
+            AuthorityCheckedAt: authorityCheckedAt);
+        SmartLaunchContext? resolvedSmartLaunch = smartLaunch.IsEmpty ? null : smartLaunch;
 
         Context.Items[PrincipalItemKey] = new Principal
         {
@@ -187,6 +225,7 @@ public sealed class GatewayAuthenticationHandler(
             TenantScoping = tenantScoping,
             SponsorId = GatewayIdentity.NullIfBlank(sponsorId),
             ChangeReason = GatewayIdentity.NullIfBlank(changeReason),
+            SmartLaunch = resolvedSmartLaunch,
         };
 
         var claims = new List<Claim>
@@ -223,6 +262,43 @@ public sealed class GatewayAuthenticationHandler(
             claims.Add(new Claim(CadenceClaimTypes.TenantScoping, rawTenantScopingHeader));
         }
 
+        if (authIssuer is not null)
+        {
+            claims.Add(new Claim(CadenceClaimTypes.Issuer, authIssuer));
+        }
+
+        if (clientId is not null)
+        {
+            claims.Add(new Claim(CadenceClaimTypes.ClientId, clientId));
+        }
+
+        if (rawSmartScopes is not null)
+        {
+            claims.Add(new Claim(CadenceClaimTypes.SmartScopes, rawSmartScopes));
+        }
+
+        if (smartPatient is not null)
+        {
+            claims.Add(new Claim(CadenceClaimTypes.SmartPatient, smartPatient));
+        }
+
+        if (rawAuthTime is not null)
+        {
+            claims.Add(new Claim(CadenceClaimTypes.AuthTime, rawAuthTime));
+        }
+
+        claims.AddRange(parsedAuthAmr.Select(method => new Claim(CadenceClaimTypes.AuthAmr, method)));
+
+        if (sessionId is not null)
+        {
+            claims.Add(new Claim(CadenceClaimTypes.SessionId, sessionId));
+        }
+
+        if (rawAuthorityCheckedAt is not null)
+        {
+            claims.Add(new Claim(CadenceClaimTypes.AuthorityCheckedAt, rawAuthorityCheckedAt));
+        }
+
         var identity = new ClaimsIdentity(claims, SchemeName, CadenceClaimTypes.Subject, ClaimTypes.Role);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
         return Task.FromResult(AuthenticateResult.Success(ticket));
@@ -256,4 +332,12 @@ public static class CadenceClaimTypes
     public const string TenantReadOnly = "tenant_read_only";
     public const string ProductFamily = "product_family";
     public const string TenantScoping = "tenant_scoping";
+    public const string Issuer = "iss";
+    public const string ClientId = "client_id";
+    public const string SmartScopes = "smart_scopes";
+    public const string SmartPatient = "smart_patient";
+    public const string AuthTime = "auth_time";
+    public const string AuthAmr = "amr";
+    public const string SessionId = "sid";
+    public const string AuthorityCheckedAt = "authority_checked_at";
 }

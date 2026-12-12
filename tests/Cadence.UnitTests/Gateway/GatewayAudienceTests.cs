@@ -98,14 +98,22 @@ public sealed class GatewayAudienceTests
                     options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
                 })));
 
-    private static string Token(string? audience) =>
-        new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    private static string Token(string? audience)
+    {
+        var now = SystemClock.Instance.UtcNow;
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = GatewayAuthenticationTests.GatewayFixture.Issuer,
             Audience = audience,
             Subject = new ClaimsIdentity([new Claim("sub", "pi-01")]),
-            Claims = new Dictionary<string, object> { ["realm_access"] = new Dictionary<string, object> { ["roles"] = new[] { "PI" } } },
-            Expires = SystemClock.Instance.UtcNow.UtcDateTime.AddMinutes(5),
+            Claims = new Dictionary<string, object>
+            {
+                ["realm_access"] = new Dictionary<string, object> { ["roles"] = new[] { "PI" } },
+                ["auth_time"] = now.ToUnixTimeSeconds(),
+                ["amr"] = new[] { "pwd", "mfa" },
+            },
+            Expires = now.UtcDateTime.AddMinutes(5),
             SigningCredentials = new SigningCredentials(GatewayAuthenticationTests.GatewayFixture.SigningKey, SecurityAlgorithms.HmacSha256),
         });
+    }
 }

@@ -13149,30 +13149,47 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 25,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "apps/gateway/src/GatewayIdentityForwarding.cs",
+      "apps/gateway/src/RefreshTokenFamilyService.cs",
+      "apps/interop/src/Application/Services/EsourceIngestionService.cs",
+      "apps/interop/src/Application/Services/EsourceQueryAndProvenanceHelper.cs",
+      "apps/interop/src/Application/Services/EsourceReconciliationService.cs",
+      "apps/interop/src/Application/Services/SmartLaunchScopeEvaluator.cs",
       "apps/interop/src/Endpoints/EsourceEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs"
+      "packages/kernel/src/Cadence.Kernel.Api/KernelAuthorityFreshnessEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs",
+      "packages/security/src/Authentication/GatewayAuthenticationHandler.cs",
+      "packages/security/src/Authentication/GatewayIdentity.cs",
+      "packages/security/src/Authentication/HmacSigner.cs",
+      "packages/security/src/Authentication/SmartLaunchContext.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Interop/EsourceReconciliationPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Interop/SmartLaunchAndAuthorityFreshnessPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityFreshnessPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelGrantVisibilityPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelGrantVisibilityPostgresTests.cs",
+      "tests/Cadence.UnitTests/Gateway/GatewaySmartLaunchAndSessionPolicyTests.cs",
+      "tests/Cadence.UnitTests/Interop/SmartLaunchScopeIntersectionTests.cs"
     ],
-    "req_ids": [],
-    "adr_refs": [],
+    "req_ids": ["PRD-SYS-001", "PRD-ESR-002"],
+    "adr_refs": [
+      "ADR-SECURITY-20261211-smart-launch-scope-intersection-and-authority-freshness"
+    ],
     "amb_refs": [],
-    "gap_summary": "SMART client assertions and scoped grants exist independently. Patient launch scope intersection and revoked refresh remain unqualified.",
+    "gap_summary": null,
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "0fed255bcf78"
   },
   {
     "id": "CORE-FEAT-732",
@@ -20174,31 +20191,50 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 11,
     "assertions_total": 11,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "apps/gateway/src/GatewayAuthorityFreshnessService.cs",
       "apps/gateway/src/GatewayIdentityForwarding.cs",
+      "apps/gateway/src/GatewaySessionPolicyMiddleware.cs",
       "apps/gateway/src/Program.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Authorization/KernelAuthorityStore.cs"
+      "apps/gateway/src/RefreshTokenEndpoints.cs",
+      "apps/gateway/src/RefreshTokenFamilyService.cs",
+      "apps/interop/src/Application/Services/SmartLaunchScopeEvaluator.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelAuthorityFreshnessEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Authorization/KernelAuthorityStore.cs",
+      "packages/security/src/Authentication/GatewayAuthenticationHandler.cs",
+      "packages/security/src/Authentication/GatewayIdentity.cs",
+      "packages/security/src/Authentication/HmacSigner.cs",
+      "packages/security/src/Authentication/SmartLaunchContext.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Interop/SmartLaunchAndAuthorityFreshnessPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityFreshnessPostgresTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Gateway/GatewayAuthenticationTests.cs",
+      "tests/Cadence.UnitTests/Gateway/GatewaySmartLaunchAndSessionPolicyTests.cs",
+      "tests/Cadence.UnitTests/Interop/SmartLaunchScopeIntersectionTests.cs",
       "tests/Cadence.UnitTests/Kernel/AuthorityTests.cs"
     ],
-    "req_ids": [],
-    "adr_refs": ["ADR-2256", "ADR-2455"],
+    "req_ids": ["PRD-SYS-001"],
+    "adr_refs": [
+      "ADR-2256",
+      "ADR-2455",
+      "ADR-SECURITY-20261211-smart-launch-scope-intersection-and-authority-freshness"
+    ],
     "amb_refs": [],
-    "gap_summary": "Identity intersection and qualified issuer and SMART binding, freshness and one-second revocation, privileged MFA and exact session ceilings require cross-host proof.",
+    "gap_summary": null,
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "0fed255bcf78"
   },
   {
     "id": "PLAT-FEAT-702",

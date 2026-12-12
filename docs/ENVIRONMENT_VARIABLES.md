@@ -190,6 +190,13 @@ Per-caller rate limit, read by `apps/gateway/src/GatewayRateLimiting.cs` (ADR-24
 | ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GATEWAY_RATE_LIMIT_PER_MINUTE` | 600     | Requests each caller may send per one-minute window, counted by token subject, or by client address for unauthenticated requests. Over the limit the gateway answers 429 with `Retry-After`. Health probes are not limited. |
 
+Authority freshness and privileged session policy enforcement, read by `apps/gateway/src/Program.cs`.
+
+| Key                                      | Default                                  | Purpose                                                                                                                                                                                                                   |
+| ---------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GATEWAY_AUTHORITY_FRESHNESS_ENABLED`    | `false` (opt-in)                         | Enforces 1-second Kernel authority freshness checks across all tenant-scoped gateway routes (delegated SMART, eSource, and Kernel study export routes always enforce it).                                                 |
+| `GATEWAY_PRIVILEGED_SESSION_ENFORCEMENT` | `false` in Development, `true` elsewhere | Additionally requires an explicit IdP `sid` claim on privileged tokens (privileged roles always fail closed on missing `iat`/`exp`, MFA `amr`, or `auth_time`, and always enforce 5m/15m/8h ceilings regardless of flag). |
+
 ## Authentication and audit
 
 | Key                                 | Read by                                                                                                                                                                                                                                                                                     | Default                                                                                    | Required                                                                                                                                                                                                                                                                                                                                           |

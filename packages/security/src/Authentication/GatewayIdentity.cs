@@ -28,6 +28,14 @@ public static class GatewayHeaders
     public const string TenantScoping = "X-Tenant-Scoping";
     public const string ChangeReason = "X-Change-Reason";
     public const string SigToken = "X-Sig-Token";
+    public const string AuthIssuer = "X-Auth-Issuer";
+    public const string ClientId = "X-Client-Id";
+    public const string SmartScopes = "X-Smart-Scopes";
+    public const string SmartPatient = "X-Smart-Patient";
+    public const string AuthTime = "X-Auth-Time";
+    public const string AuthAmr = "X-Auth-Amr";
+    public const string SessionId = "X-Session-Id";
+    public const string AuthorityCheckedAt = "X-Authority-Checked-At";
     public const string Timestamp = "X-Timestamp";
     public const string Signature = "X-Gateway-Signature";
 
@@ -38,7 +46,8 @@ public static class GatewayHeaders
     public static IReadOnlyList<string> GatewayAsserted { get; } =
     [
         UserId, Roles, SiteId, StudyIds, SponsorId, UnblindedAccess, TenantId, TenantReadOnly,
-        TenantProductFamilies, TenantScoping, Timestamp, Signature,
+        TenantProductFamilies, TenantScoping, AuthIssuer, ClientId, SmartScopes, SmartPatient,
+        AuthTime, AuthAmr, SessionId, AuthorityCheckedAt, Timestamp, Signature,
         "X-User-Role", "X-User-Site", "X-Reason-For-Change",
     ];
 }
@@ -228,7 +237,8 @@ public sealed record GatewayIdentity(
     IReadOnlyList<string>? StudyIds = null,
     bool TenantReadOnly = false,
     IReadOnlyList<string>? ProductFamilies = null,
-    TenantScopingCaps? TenantScoping = null)
+    TenantScopingCaps? TenantScoping = null,
+    SmartLaunchContext? SmartLaunch = null)
 {
     /// <summary>Sentinel emitted on <see cref="GatewayHeaders.TenantProductFamilies"/> when a tenant holds zero product families.</summary>
     public const string NoProductFamiliesSentinel = "none";
@@ -261,6 +271,14 @@ public sealed record GatewayIdentity(
         string? sigToken = NullIfBlank(SigToken);
         string? tenantProductFamilies = CanonicalizeProductFamilies(ProductFamilies, emitNoneWhenEmpty: tenantId is not null);
         string? tenantScoping = TenantScoping?.ToHeaderValue();
+        string? authIssuer = NullIfBlank(SmartLaunch?.Issuer);
+        string? clientId = NullIfBlank(SmartLaunch?.ClientId);
+        string? smartScopes = SmartLaunchContext.FormatScopes(SmartLaunch?.Scopes);
+        string? smartPatient = NullIfBlank(SmartLaunch?.PatientId);
+        string? authTime = SmartLaunchContext.FormatTimestamp(SmartLaunch?.AuthenticatedAt);
+        string? authAmr = SmartLaunchContext.FormatAmr(SmartLaunch?.Amr);
+        string? sessionId = NullIfBlank(SmartLaunch?.SessionId);
+        string? authorityCheckedAt = SmartLaunchContext.FormatTimestamp(SmartLaunch?.AuthorityCheckedAt);
 
         string signature = HmacSigner.GenerateGatewaySignature(
             userId: UserId,
@@ -276,9 +294,17 @@ public sealed record GatewayIdentity(
             sigToken: sigToken,
             tenantReadOnly: TenantReadOnly,
             tenantProductFamilies: tenantProductFamilies,
-            tenantScoping: tenantScoping);
+            tenantScoping: tenantScoping,
+            authIssuer: authIssuer,
+            clientId: clientId,
+            smartScopes: smartScopes,
+            smartPatient: smartPatient,
+            authTime: authTime,
+            authAmr: authAmr,
+            sessionId: sessionId,
+            authorityCheckedAt: authorityCheckedAt);
 
-        var headers = new Dictionary<string, string>(capacity: 14, StringComparer.OrdinalIgnoreCase)
+        var headers = new Dictionary<string, string>(capacity: 22, StringComparer.OrdinalIgnoreCase)
         {
             [GatewayHeaders.UserId] = UserId,
             [GatewayHeaders.Roles] = rolesHeader,
@@ -294,6 +320,14 @@ public sealed record GatewayIdentity(
         AddIfPresent(headers, GatewayHeaders.SiteId, siteIdsHeader);
         AddIfPresent(headers, GatewayHeaders.StudyIds, studyIdsHeader);
         AddIfPresent(headers, GatewayHeaders.SponsorId, sponsorId);
+        AddIfPresent(headers, GatewayHeaders.AuthIssuer, authIssuer);
+        AddIfPresent(headers, GatewayHeaders.ClientId, clientId);
+        AddIfPresent(headers, GatewayHeaders.SmartScopes, smartScopes);
+        AddIfPresent(headers, GatewayHeaders.SmartPatient, smartPatient);
+        AddIfPresent(headers, GatewayHeaders.AuthTime, authTime);
+        AddIfPresent(headers, GatewayHeaders.AuthAmr, authAmr);
+        AddIfPresent(headers, GatewayHeaders.SessionId, sessionId);
+        AddIfPresent(headers, GatewayHeaders.AuthorityCheckedAt, authorityCheckedAt);
         // The signature covers the reason as typed; the header carries it in its ASCII wire form (ADR-2495).
         if (changeReason is not null)
         {

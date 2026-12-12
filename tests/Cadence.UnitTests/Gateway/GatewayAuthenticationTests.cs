@@ -251,7 +251,10 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
                 secret: GatewayIdentity.EncodeSecret(TestSecurityContext.GatewaySecret),
                 tenantId: headers1[GatewayHeaders.TenantId],
                 tenantReadOnly: true,
-                tenantProductFamilies: headers1[GatewayHeaders.TenantProductFamilies]).Should().BeTrue();
+                tenantProductFamilies: headers1[GatewayHeaders.TenantProductFamilies],
+                authIssuer: headers1[GatewayHeaders.AuthIssuer],
+                authTime: headers1[GatewayHeaders.AuthTime],
+                authAmr: headers1[GatewayHeaders.AuthAmr]).Should().BeTrue();
         }
 
         // 2. Within the 30-second TTL, flip upstream IsReadOnly -> false; gateway serves cached value without re-querying.
@@ -291,7 +294,10 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
                 secret: GatewayIdentity.EncodeSecret(TestSecurityContext.GatewaySecret),
                 tenantId: headersRefreshed[GatewayHeaders.TenantId],
                 tenantReadOnly: false,
-                tenantProductFamilies: headersRefreshed[GatewayHeaders.TenantProductFamilies]).Should().BeTrue();
+                tenantProductFamilies: headersRefreshed[GatewayHeaders.TenantProductFamilies],
+                authIssuer: headersRefreshed[GatewayHeaders.AuthIssuer],
+                authTime: headersRefreshed[GatewayHeaders.AuthTime],
+                authAmr: headersRefreshed[GatewayHeaders.AuthAmr]).Should().BeTrue();
             kernelHandler.EntitlementLookupCount.Should().Be(2);
         }
 
@@ -426,7 +432,16 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
 
         public static string CreateToken(string subject, IReadOnlyList<string> roles, SecurityKey? key = null, string? tenant = null)
         {
-            var claims = new Dictionary<string, object> { ["realm_access"] = new Dictionary<string, object> { ["roles"] = roles } };
+            var now = SystemClock.Instance.UtcNow;
+            var claims = new Dictionary<string, object>
+            {
+                ["realm_access"] = new Dictionary<string, object> { ["roles"] = roles },
+            };
+            if (Cadence.Apps.Gateway.GatewaySessionPolicyMiddleware.IsPrivilegedRoleSet(roles))
+            {
+                claims["auth_time"] = now.ToUnixTimeSeconds();
+                claims["amr"] = new[] { "pwd", "mfa" };
+            }
             if (tenant is not null)
             {
                 claims["tenant_id"] = tenant;
@@ -437,7 +452,7 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
                 Issuer = Issuer,
                 Subject = new ClaimsIdentity([new Claim("sub", subject)]),
                 Claims = claims,
-                Expires = SystemClock.Instance.UtcNow.UtcDateTime.AddMinutes(5),
+                Expires = now.UtcDateTime.AddMinutes(5),
                 SigningCredentials = new SigningCredentials(key ?? SigningKey, SecurityAlgorithms.HmacSha256),
             });
         }
