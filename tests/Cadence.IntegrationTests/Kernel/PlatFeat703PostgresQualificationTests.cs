@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
@@ -24,6 +25,7 @@ using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Audit;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Governance;
+using Cadence.Kernel.Persistence.Migrations;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Trust;
@@ -692,11 +694,15 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             const string withdrawalAttesterActor = "withdrawal-attester@sponsor.test";
             string targetHash = "sha256:" + new string('a', 64);
 
-            // 1. Migrate ONLY up to the migration immediately preceding 20261212140418_AddAuditCheckpointsAndLegalHolds.
+            // 1. Migrate ONLY up to AddMultiSchemaRecoveryFencingTriggers (immediately preceding AddAuditCheckpointsAndLegalHolds).
             await using (var preDb = new KernelDbContext(preUpgradeOptions))
             {
                 IMigrator migrator = preDb.GetService<IMigrator>();
-                await migrator.MigrateAsync("20261211120000_AddMultiSchemaRecoveryFencingTriggers", ct); // pragma: allowlist secret
+                string preUpgradeMigrationId = typeof(AddMultiSchemaRecoveryFencingTriggers)
+                    .GetCustomAttribute<MigrationAttribute>()?.Id
+                    ?? throw new InvalidOperationException(
+                        $"Missing {nameof(MigrationAttribute)} on {nameof(AddMultiSchemaRecoveryFencingTriggers)}.");
+                await migrator.MigrateAsync(preUpgradeMigrationId, ct);
 
                 // Seed a pre-migration withdrawn study with legal_hold_active = TRUE and an enrolled participant.
                 await preDb.Database.ExecuteSqlAsync(
