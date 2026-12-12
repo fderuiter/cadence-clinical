@@ -1,8 +1,5 @@
 name: Feature request
 description: Propose a scoped, vision-aligned feature. Discuss raw ideas in Discussions first.
-labels:
-  - type:feature
-  - status:needs-triage
 body:
   - type: markdown
     attributes:

@@ -1,8 +1,5 @@
 name: Maintenance, documentation, or evidence gap
 description: Report a maintenance, documentation, or evidence gap with a verifiable outcome.
-labels:
-  - type:chore
-  - status:needs-triage
 body:
   - type: markdown
     attributes:
