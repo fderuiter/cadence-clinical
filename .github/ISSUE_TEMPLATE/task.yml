@@ -1,14 +1,13 @@
-name: Maintenance, documentation, or evidence task
-description: Scope internal work with an explicit verification outcome.
-labels:
-  - type:chore
-  - status:needs-triage
+name: Maintenance, documentation, or evidence gap
+description: Report a maintenance, documentation, or evidence gap with a verifiable outcome.
 body:
   - type: markdown
     attributes:
       value:
-        Use synthetic data only. Never include credentials, PHI, or real participant data. Report vulnerabilities
-        privately through SECURITY.md.
+        This report is public. Use synthetic data only; do not include credentials, PHI, real participant data,
+        private ticket links, or confidential logs. [Report vulnerabilities privately](https://github.com/fderuiter/cadence-clinical/security/advisories/new).
+        GitHub reports do not sync to Linear. A maintainer may link or promote the report into Linear after
+        triage; filing it does not commit the project to the work.
   - type: dropdown
     id: area
     attributes:
@@ -25,35 +24,34 @@ body:
     id: problem
     attributes:
       label: Context and purpose
-      description: What current problem, debt, or evidence gap needs attention? Link its owner or source.
+      description: What is missing or outdated, and who is affected? Link a public source if available.
     validations:
       required: true
   - type: textarea
     id: scope
     attributes:
       label: Scope and non-goals
-      description: Define a bounded outcome and exclusions.
+      description: If known, suggest a small change and what should stay out of scope.
     validations:
-      required: true
+      required: false
   - type: textarea
     id: acceptance
     attributes:
-      label: Acceptance criteria
-      description: State binary completion conditions.
-      value: "- [ ] The scoped outcome is implemented or recorded and verified."
+      label: Expected outcome
+      description: What visible improvement would address the gap?
     validations:
       required: true
   - type: textarea
     id: verification
     attributes:
-      label: Verification plan
-      description: Which existing tests, commands, or document checks establish the outcome?
+      label: Possible verification
+      description: If known, share a public test, command, or document check a maintainer can use.
     validations:
-      required: true
+      required: false
   - type: textarea
     id: pointers
     attributes:
       label: Codebase pointers and dependencies
-      description: Add verified paths and prerequisite issues when known.
+      description: Add verified paths and related reports or PRs when known.
     validations:
       required: false

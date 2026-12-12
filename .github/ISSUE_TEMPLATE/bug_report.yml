@@ -7,8 +7,10 @@ body:
   - type: markdown
     attributes:
       value:
-        Use synthetic data only. Never include credentials, PHI, or real participant data. Report vulnerabilities
-        privately through SECURITY.md.
+        This report is public. Use synthetic data only; do not include credentials, PHI, real participant data,
+        private ticket links, or confidential logs. [Report vulnerabilities privately](https://github.com/fderuiter/cadence-clinical/security/advisories/new).
+        GitHub reports do not sync to Linear. A maintainer may link or promote the report into Linear after
+        triage; filing it does not commit the project to the work.
   - type: dropdown
     id: area
     attributes:
