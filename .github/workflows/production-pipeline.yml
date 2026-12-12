@@ -380,6 +380,31 @@ jobs:
           path: release-staging/ghcr-digests-raw
           merge-multiple: false
 
+      - name: Fetch and Verify Qualified Release Envelope
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          QUALIFICATION_TAG="qualification-${TAG_NAME}"
+          QUALIFIED_DIR="release-staging/qualified-envelope"
+          QUALIFIED_FILE="${QUALIFIED_DIR}/RELEASE_ENVELOPE_MANIFEST.json"
+          mkdir -p "$QUALIFIED_DIR"
+          if ! gh release download "$QUALIFICATION_TAG" \
+            --repo "$REPO" \
+            --pattern "RELEASE_ENVELOPE_MANIFEST.json" \
+            --dir "$QUALIFIED_DIR" \
+            --clobber; then
+            echo "::error::Missing independently retained qualification release '${QUALIFICATION_TAG}' or asset 'RELEASE_ENVELOPE_MANIFEST.json'."
+            exit 1
+          fi
+          if [ ! -s "$QUALIFIED_FILE" ]; then
+            echo "::error::Downloaded qualification envelope '${QUALIFIED_FILE}' is missing or empty."
+            exit 1
+          fi
+          gh attestation verify "$QUALIFIED_FILE" --repo "$REPO"
+
       - name: Assemble Release Bundle and Checksum Manifest
         id: bundle
         env:
@@ -453,7 +478,9 @@ jobs:
             fs.writeFileSync("tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json", JSON.stringify(manifest, null, 2) + "\n");
           '
           node scripts/verify-release-envelope.mjs --self-test
-          node scripts/verify-release-envelope.mjs --manifest tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json
+          node scripts/verify-release-envelope.mjs \
+            --manifest tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json \
+            --qualified release-staging/qualified-envelope/RELEASE_ENVELOPE_MANIFEST.json
 
           (
             cd tmp_etmf
@@ -519,19 +546,29 @@ jobs:
             echo "gh attestation verify ${CLI_ARCHIVE} --repo ${REPO}"
             echo "gh attestation verify Requirements_Traceability_Matrix.md --repo ${REPO}"
             echo "gh attestation verify IQ_OQ_PQ_Execution_Report.md --repo ${REPO}"
+            echo "gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO}"
             while IFS= read -r image_ref; do
               echo "gh attestation verify oci://${image_ref} --repo ${REPO}"
             done < tmp_etmf/GHCR_IMAGE_DIGESTS.txt
             echo '```'
           } > "$PROVENANCE_DOC"
 
+          RELEASE_ASSETS=(
+            tmp_etmf/Requirements_Traceability_Matrix.md
+            tmp_etmf/IQ_OQ_PQ_Execution_Report.md
+            "tmp_etmf/${CLI_ARCHIVE}"
+            tmp_etmf/GHCR_IMAGE_DIGESTS.txt
+            tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json
+            tmp_etmf/SHA256SUMS
+            "$PROVENANCE_DOC"
+          )
+
+          node scripts/verify-release-envelope.mjs \
+            --verify-release-assets tmp_etmf/SHA256SUMS \
+            "${RELEASE_ASSETS[@]}"
+
           gh release create "$TAG_NAME" \
-            tmp_etmf/Requirements_Traceability_Matrix.md \
-            tmp_etmf/IQ_OQ_PQ_Execution_Report.md \
-            "tmp_etmf/${CLI_ARCHIVE}" \
-            tmp_etmf/GHCR_IMAGE_DIGESTS.txt \
-            tmp_etmf/SHA256SUMS \
-            "$PROVENANCE_DOC" \
+            "${RELEASE_ASSETS[@]}" \
             --repo "$REPO" \
             --verify-tag \
             --title "Cadence Clinical ${TAG_NAME}" \
