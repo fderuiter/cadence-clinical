@@ -17,7 +17,9 @@ using Cadence.Database.Signatures;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Governance;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Governance;
 using Cadence.Kernel.Modules;
@@ -881,6 +883,157 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
 
             throw new NotSupportedException($"Unexpected command {command.GetType().Name}");
         }
+    }
+
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: ReleaseLegalHoldHandler preserves withdrawn study hold when withdrawal provenance is missing")]
+    public async Task ReleaseLegalHoldHandlerPreservesWithdrawnStudyHoldWhenProvenanceIsMissing()
+    {
+        var tenantId = TenantId.New();
+        var sponsorId = OrganizationId.New();
+        var studyId = StudyId.New();
+        var study = new Study(studyId, tenantId, sponsorId, "WD-LEGACY-01", "Legacy Withdrawn Study", "Phase III", "pi@sponsor.test", "Register study");
+        study.Withdraw(AttestationId.New(), BaseUtc, "Regulatory inspection preservation", legalHoldActive: true).Should().BeNull();
+        study.LegalHoldActive.Should().BeTrue();
+
+        // Simulate missing withdrawal-hold provenance in kernel.legal_holds: only an unrelated secondary hold exists.
+        Guid secondaryHoldId = Guid.CreateVersion7();
+        var secondaryHold = new LegalHoldRecord(
+            secondaryHoldId,
+            tenantId,
+            LegalHoldScope.Study,
+            $"study:{studyId.Value:D}",
+            LegalHoldStatus.Active,
+            "Secondary litigation hold",
+            "counsel@sponsor.test",
+            BaseUtc.AddHours(1));
+
+        var registry = new StubLegalHoldRegistry([secondaryHold]);
+        var work = new StubLegalHoldUnitOfWork(study);
+        var context = new StubCommandContext(tenantId, Actor.Person("counsel@sponsor.test"), BaseUtc.AddHours(2), work);
+        var handler = new ReleaseLegalHoldHandler(registry);
+
+        var releaseSecondary = await handler.HandleAsync(
+            new ReleaseLegalHold(tenantId, secondaryHoldId, "rel-sec-1", "Litigation hold lifted"),
+            context,
+            CancellationToken.None);
+
+        releaseSecondary.IsSuccess.Should().BeTrue();
+        study.LegalHoldActive.Should().BeTrue("releasing an unrelated secondary hold must not clear a withdrawn study's hold when withdrawal provenance is missing");
+
+        // Explicitly releasing a backfilled/withdrawal-originated hold DOES clear kernel.studies.legal_hold_active.
+        var backfilledHold = new LegalHoldRecord(
+            studyId.Value,
+            tenantId,
+            LegalHoldScope.Study,
+            $"study:{studyId.Value:D}",
+            LegalHoldStatus.Active,
+            "Backfilled pre-upgrade study withdrawal legal hold: Regulatory inspection preservation",
+            "pi@sponsor.test",
+            BaseUtc);
+        var registryWithBackfill = new StubLegalHoldRegistry([backfilledHold]);
+        var handlerWithBackfill = new ReleaseLegalHoldHandler(registryWithBackfill);
+
+        var releaseWithdrawal = await handlerWithBackfill.HandleAsync(
+            new ReleaseLegalHold(tenantId, studyId.Value, "rel-wd-1", "Retention period expired"),
+            context,
+            CancellationToken.None);
+
+        releaseWithdrawal.IsSuccess.Should().BeTrue();
+        study.LegalHoldActive.Should().BeFalse("explicitly releasing the withdrawal-originated hold should clear LegalHoldActive when no other holds remain");
+    }
+
+    private sealed class StubLegalHoldRegistry(IReadOnlyList<LegalHoldRecord> history) : ILegalHoldRegistry
+    {
+        public Task<IReadOnlyList<LegalHoldRecord>> ListActiveAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LegalHoldRecord>>(history.Where(h => h.Status == LegalHoldStatus.Active).ToList());
+
+        public Task<IReadOnlyList<LegalHoldRecord>> ListHistoryAsync(
+            TenantId tenant,
+            LegalHoldScope? scope = null,
+            string? scopeKey = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(history);
+
+        public Task<IReadOnlyList<DispositionDecisionRecord>> ListDispositionDecisionsAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<DispositionDecisionRecord>>([]);
+
+        public Task<LegalHoldRecord> RecordPlacedAsync(LegalHoldRecord record, CancellationToken cancellationToken = default) =>
+            Task.FromResult(record);
+
+        public Task<LegalHoldRecord?> RecordReleasedAsync(
+            TenantId tenant,
+            Guid holdId,
+            string releasedBy,
+            DateTimeOffset releasedAtUtc,
+            string releaseReason,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<LegalHoldRecord?>(null);
+
+        public Task<bool> HasOtherActiveStudyHoldAsync(
+            TenantId tenant,
+            StudyId studyId,
+            Guid excludingHoldId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(history.Any(h =>
+                h.HoldId != excludingHoldId
+                && h.Status == LegalHoldStatus.Active
+                && h.Scope == LegalHoldScope.Study
+                && string.Equals(h.ScopeKey, $"study:{studyId.Value:D}", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private sealed class StubCommandContext(
+        TenantId tenantId,
+        Actor actor,
+        DateTimeOffset recordedAt,
+        IKernelUnitOfWork work) : ICommandContext
+    {
+        public Actor Actor => actor;
+        public TenantId TenantId => tenantId;
+        public DateTimeOffset RecordedAt => recordedAt;
+        public IKernelUnitOfWork Work => work;
+    }
+
+    private sealed class StubLegalHoldUnitOfWork(Study study) : IKernelUnitOfWork, ILegalHoldStaging
+    {
+        public List<StageLegalHoldEvent> StagedWrites { get; } = [];
+
+        public void StageLegalHoldWrite(ILegalHoldWrite write)
+        {
+            if (write is StageLegalHoldEvent e)
+            {
+                StagedWrites.Add(e);
+            }
+        }
+
+        public Task<TAggregate?> FindAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult(study is TAggregate typed && Equals(id, study.Id) ? typed : null);
+
+        public Task<bool> ExistsAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult(typeof(TAggregate) == typeof(Study) && Equals(id, study.Id));
+
+        public Task<TAggregate?> ReadAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            FindAsync<TAggregate>(id, cancellationToken);
+
+        public Task<IReadOnlyList<TAggregate>> ReadAllAsync<TAggregate>(
+            System.Linq.Expressions.Expression<Func<TAggregate, bool>> filter,
+            CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase =>
+            Task.FromResult<IReadOnlyList<TAggregate>>([]);
+
+        public Task LockAsync<TAggregate>(object id, CancellationToken cancellationToken)
+            where TAggregate : AggregateRootBase => Task.CompletedTask;
+
+        public Task LockCollectionAsync(CollectionInstanceId instance, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task ShareScopesAsync(IReadOnlyList<Cadence.Kernel.References.NodeRef> scopes, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task LockScopeAsync(Cadence.Kernel.References.NodeRef scope, CancellationToken cancellationToken) => Task.CompletedTask;
+        public void Add(AggregateRootBase aggregate) { }
+        public void Raise(object domainEvent, DateTimeOffset? occurredValid = null) { }
+        public void LinkInput(Cadence.Kernel.References.NodeRef input, Cadence.Kernel.Lineage.LineageEdgeKind kind, DateTimeOffset? validFrom = null, Cadence.Kernel.References.NodeRef? target = null) { }
+        public void IncludePart(Cadence.Kernel.References.NodeRef part, bool newVersion) { }
+        public void LinkPart(Cadence.Kernel.References.NodeRef from, Cadence.Kernel.References.NodeRef to, Cadence.Kernel.Lineage.LineageEdgeKind kind) { }
     }
 
     private sealed class RegulatedClinicalRecord : AggregateRootBase

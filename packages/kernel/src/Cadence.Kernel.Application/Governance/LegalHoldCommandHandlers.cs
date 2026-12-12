@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -144,7 +145,9 @@ internal sealed class ReleaseLegalHoldHandler(ILegalHoldRegistry registry) : ICo
                 studyId,
                 released.HoldId,
                 cancellationToken).ConfigureAwait(false);
-            if (!stillHeld && await context.Work.FindAsync<Study>(studyId, cancellationToken).ConfigureAwait(false) is { } study)
+            if (!stillHeld
+                && await context.Work.FindAsync<Study>(studyId, cancellationToken).ConfigureAwait(false) is { } study
+                && !ShouldPreserveWithdrawnStudyHold(study, released, history))
             {
                 await context.Work.LockAsync<Study>(studyId, cancellationToken).ConfigureAwait(false);
                 study.SetLegalHold(false);
@@ -164,6 +167,49 @@ internal sealed class ReleaseLegalHoldHandler(ILegalHoldRegistry registry) : ICo
 
         return CommandResult<LegalHoldRecord>.Success(released);
     }
+
+    /// <summary>
+    /// Defense-in-depth guard: if a study is already <see cref="StudyStatus.Withdrawn"/> with
+    /// <see cref="Study.LegalHoldActive"/> set, releasing an unrelated secondary study hold must never clear the
+    /// withdrawal hold when withdrawal-hold provenance is missing from <c>kernel.legal_holds</c>. Only an explicit
+    /// release of a withdrawal-originated hold (or a study whose withdrawal hold was already explicitly released) may
+    /// clear <c>kernel.studies.legal_hold_active</c>.
+    /// </summary>
+    private static bool ShouldPreserveWithdrawnStudyHold(
+        Study study,
+        LegalHoldRecord released,
+        IReadOnlyList<LegalHoldRecord> history)
+    {
+        if (study.Status != StudyStatus.Withdrawn || !study.LegalHoldActive)
+        {
+            return false;
+        }
+
+        if (IsWithdrawalOriginatedHold(released, study.Id))
+        {
+            return false;
+        }
+
+        foreach (LegalHoldRecord item in history)
+        {
+            if (item.HoldId != released.HoldId
+                && item.Status == LegalHoldStatus.Released
+                && IsWithdrawalOriginatedHold(item, study.Id))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsWithdrawalOriginatedHold(LegalHoldRecord record, StudyId studyId) =>
+        record.Scope == LegalHoldScope.Study
+        && PlaceLegalHoldHandler.TryParseStudyId(record.ScopeKey, out StudyId recordStudyId)
+        && recordStudyId == studyId
+        && (record.HoldId == studyId.Value
+            || record.Reason.StartsWith("Study withdrawal legal hold:", StringComparison.OrdinalIgnoreCase)
+            || record.Reason.StartsWith("Backfilled pre-upgrade study", StringComparison.OrdinalIgnoreCase));
 }
 
 internal static class GovernanceCommandRegistration

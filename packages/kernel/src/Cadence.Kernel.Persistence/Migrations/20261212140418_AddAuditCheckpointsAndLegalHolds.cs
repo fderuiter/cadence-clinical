@@ -161,16 +161,19 @@ public partial class AddAuditCheckpointsAndLegalHolds : Migration
                         s.id,
                         s.tenant_id,
                         'Study',
-                        'study:' || s.id::text,
+                        'study:' || lower(s.id::text),
                         'Active',
                         CASE
                             WHEN s.withdrawal_reason IS NOT NULL AND length(btrim(s.withdrawal_reason)) > 0
-                                THEN 'Backfilled pre-upgrade study withdrawal legal hold: ' || s.withdrawal_reason
+                                THEN left('Backfilled pre-upgrade study withdrawal legal hold: ' || s.withdrawal_reason, 2000)
                             ELSE 'Backfilled pre-upgrade study legal hold'
                         END,
-                        COALESCE(NULLIF(btrim(s.created_by), ''), 'migration:20261212140418_AddAuditCheckpointsAndLegalHolds'),
+                        COALESCE(NULLIF(btrim(a.actor_id), ''), 'system:migration:AddAuditCheckpointsAndLegalHolds'),
                         COALESCE(s.withdrawn_at, s.created_at, now())
                     FROM kernel.studies s
+                    LEFT JOIN kernel.attestations a
+                        ON a.tenant_id = s.tenant_id
+                       AND a.id = s.withdrawal_attestation_id
                     WHERE s.tenant_id = v_tenant_id
                       AND s.legal_hold_active = TRUE
                     ON CONFLICT (tenant_id, hold_id, status) DO NOTHING;
