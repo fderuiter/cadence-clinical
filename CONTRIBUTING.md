@@ -62,11 +62,15 @@ To run the services locally, see [README: Running the services](README.md#runnin
 
 ## 2. Workflow
 
-1. Pick agreed work using the [issue workflow](docs/ISSUE_MANAGEMENT.md). It defines the vision,
-   canonical labels, horizon caps, native relationships, and Definition of Ready. Promote a bounded
+1. Pick agreed work from Linear (team `CAD`) using the [issue workflow](docs/ISSUE_MANAGEMENT.md). It
+   defines the vision, label groups, horizon caps, native relationships, and Definition of Ready. Promote a bounded
    outcome from an existing owner before creating another ticket. Feedback and uncommitted ideas
    start in [Discussions](https://github.com/fderuiter/cadence-clinical/discussions).
-2. Branch from `main` (`feature/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`, `chore/<slug>`).
+2. Branch from `main` using Linear's branch name (`<user>/cad-<number>-<slug>`) or
+   `feature/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`, `chore/<slug>`, and put the Linear
+   key in the PR (`Fixes CAD-<number>` for work completed by this merge, or `Refs CAD-<number>`
+   for contributing work). If no CAD ticket applies or filing is blocked, say why. Public GitHub
+   reports are handled separately; there is no automatic GitHub Issue sync.
 3. Make the change, with tests and the documentation it affects (see section 5).
 4. Run the local checks (section 3). Commit with a
    [Conventional Commits](https://www.conventionalcommits.org/) message, for example

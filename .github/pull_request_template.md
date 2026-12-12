@@ -2,13 +2,17 @@
 
 ## Description
 
-What changes, why, and how. Link the issue this closes (for example `Closes #123`).
+What changes, why, and how.
+
+Linear issue: <!-- Use Fixes CAD-<number> if this merge completes the ticket, or Refs CAD-<number> if it contributes. If no CAD ticket applies or filing is blocked, explain why. -->
+
+Public GitHub report (optional): <!-- Link the report, or use Closes #<number> only if this merge resolves it. -->
 
 ## Checklist
 
 ### Requirements & Architecture
 
-- [ ] **Issue linked:** the body closes or references its issue (`Closes #123`).
+- [ ] **Issue linked:** the title or body carries its Linear key (`Fixes CAD-<number>` or `Refs CAD-<number>`), or says why none applies or filing is blocked.
 - [ ] **Kernel alignment:** new domain concepts follow `docs/kernel/CLINICAL_KERNEL_SPECIFICATION.md`, or the PR says why they don't.
 - [ ] **ADR:** architectural decisions have an ADR (`pnpm cadence scaffold adr --domain <domain> "<title>"`), indexed in `docs/adr/<domain>/index.md`.
 - [ ] **Traceability:** tests for regulatory requirements carry `[GxPRequirement("PRD-SYS-xxx")]` and `@req:` tags, `pnpm cadence gxp sync` passes when they change, and this PR does not change the generated RTM, IQ/OQ/PQ report or `docs/SDLC/runs/` (ADR-2532).
