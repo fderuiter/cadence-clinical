@@ -323,6 +323,30 @@ public sealed partial class ParityLedgerGovernanceTests
         }
     }
 
+    [Fact]
+    public void ShardLoader_RejectsUnsortedRowsInShard()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            string unsortedRows = """
+                [
+                  { "id": "CORE-FEAT-702", "product": "core" },
+                  { "id": "CORE-FEAT-701", "product": "core" }
+                ]
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "core.json"), unsortedRows);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir));
+            Assert.Contains("core.json", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("not strictly sorted", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static string CreateTempShardFixture()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-parity-shards-{Guid.NewGuid():N}");

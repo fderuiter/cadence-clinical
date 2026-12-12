@@ -610,7 +610,8 @@ function loadParityLedgerShards(repoRoot = root) {
     const product = file.slice(0, -".json".length);
     const scope = scopeByProduct.get(product);
     const shardPath = `${ledgerDir}/${file}`;
-    const shardRows = jsonFrom(repoRoot, shardPath);
+    const rawText = readFrom(repoRoot, shardPath);
+    const shardRows = JSON.parse(rawText);
     if (!Array.isArray(shardRows)) {
       throw new Error(`Expected JSON array in ${shardPath}`);
     }
@@ -655,6 +656,12 @@ function loadParityLedgerShards(repoRoot = root) {
       }
       all.push(row);
     }
+    const canonicalText = `${JSON.stringify([...shardRows].sort(byId), null, 2)}\n`;
+    if (rawText !== canonicalText) {
+      throw new Error(
+        `Non-canonical formatting or row order in ${shardPath}; serialize rows sorted by id with JSON.stringify(rows, null, 2) + "\\n".`
+      );
+    }
   }
   return all.sort(byId);
 }
@@ -674,7 +681,7 @@ function render(repoRoot = root) {
   return {
     "README.md": view(
       "Cadence parity scorecard",
-      "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.\n\n**Source of truth:** Per-domain shards under `docs/parity/ledger/<product>.json`, `docs/parity/protection-ledger.json`, and `docs/parity/amb-disposition-register.json`. In feature PRs, edit only the relevant product shard(s) and validate with `node scripts/generate-parity-views.mjs --dry-run`; derived markdown views are regenerated post-merge on `main` by `.github/workflows/repo-sync.yml`.",
+      "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.\n\n**Source of truth:** Per-domain shards under `docs/parity/ledger/<product>.json`, `docs/parity/protection-ledger.json`, and `docs/parity/amb-disposition-register.json`. In feature PRs, edit only the relevant product shard(s) and validate with `node scripts/generate-parity-views.mjs --dry-run`; derived markdown views are regenerated post-merge on `main` by `.github/workflows/repo-sync.yml`.\n\n**History lineage:** Prior to sharding in PR #6523, all 814 requirements were tracked in the monolithic `docs/parity/parity-ledger.json` through commit `b641144e121117ba06e1e04c7165eb9171b10a02` (PR #6521). For pre-sharding RTM audit history, inspect `git log b641144e121117ba06e1e04c7165eb9171b10a02 -- docs/parity/parity-ledger.json`.",
       scorecard(all, protectedRows),
       section("Top P0 and P1 candidates", queue(all, 10)),
       section("Next-Up Build Queue by Stitch Track", loopQueueSection(all)),

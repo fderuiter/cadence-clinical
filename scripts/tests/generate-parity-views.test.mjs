@@ -181,6 +181,38 @@ describe("sharded parity ledger loader and generator", () => {
     }
   });
 
+  it("rejects shards with non-canonical formatting or unsorted row order", () => {
+    const coreScope = scopes.find((s) => s.product === "core");
+
+    const badIndentRepo = createTempParityRepo();
+    try {
+      fs.writeFileSync(
+        path.join(badIndentRepo.dir, "docs", "parity", "ledger", "core.json"),
+        `${JSON.stringify([makeRequirement(coreScope, "FEAT-701")], null, 4)}\n`,
+        "utf8"
+      );
+      expect(() => loadParityLedgerShards(badIndentRepo.rootUrl)).toThrow(
+        /Non-canonical formatting or row order in docs\/parity\/ledger\/core\.json/
+      );
+    } finally {
+      badIndentRepo.cleanup();
+    }
+
+    const unsortedRepo = createTempParityRepo({
+      "core.json": [
+        makeRequirement(coreScope, "FEAT-702"),
+        makeRequirement(coreScope, "FEAT-701"),
+      ],
+    });
+    try {
+      expect(() => loadParityLedgerShards(unsortedRepo.rootUrl)).toThrow(
+        /Non-canonical formatting or row order in docs\/parity\/ledger\/core\.json/
+      );
+    } finally {
+      unsortedRepo.cleanup();
+    }
+  });
+
   it("renders derived markdown views deterministically from shards", () => {
     const repo = createTempParityRepo();
     try {
@@ -195,6 +227,9 @@ describe("sharded parity ledger loader and generator", () => {
         "protection-ledger.md",
       ]);
       expect(first["README.md"]).toContain("docs/parity/ledger/<product>.json");
+      expect(first["README.md"]).toContain(
+        "b641144e121117ba06e1e04c7165eb9171b10a02"
+      );
     } finally {
       repo.cleanup();
     }
