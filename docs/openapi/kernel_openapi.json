@@ -1727,7 +1727,7 @@
         "tags": [
           "Kernel"
         ],
-        "summary": "Verifies an exported audit stream offline against a signed checkpoint envelope using only an independently supplied public PEM key and expected cutoff.",
+        "summary": "Verifies an exported audit stream against a signed checkpoint envelope using either the host\u0027s configured public key (default) or an explicitly supplied public PEM key (scoped as caller_supplied_key_only unless it matches the host key).",
         "operationId": "KernelAuditCheckpointVerify",
         "requestBody": {
           "content": {
@@ -1768,6 +1768,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -14120,6 +14130,14 @@
               "null",
               "string"
             ]
+          },
+          "verified_against_host_key": {
+            "type": "boolean",
+            "default": false
+          },
+          "verification_scope": {
+            "type": "string",
+            "default": "caller_supplied_key_only"
           }
         }
       },
@@ -22131,8 +22149,7 @@
       "Kernel_KernelVerifyAuditCheckpointRequest": {
         "required": [
           "checkpoint",
-          "entries",
-          "public_key_pem"
+          "entries"
         ],
         "type": "object",
         "properties": {
@@ -22146,7 +22163,10 @@
             }
           },
           "public_key_pem": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "expected_cutoff_at_utc": {
             "type": [

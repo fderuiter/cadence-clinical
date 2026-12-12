@@ -168,6 +168,13 @@ public interface ILegalHoldRegistry
 /// only after an approved, hold-cleared <see cref="ILegalHoldGuard"/> evaluation with a retained
 /// <see cref="DispositionDecisionRecord"/> (<c>PLAT-FEAT-703</c> Req 8).
 /// </summary>
+/// <remarks>
+/// By default, <c>GxPDeletionDispositionGuard</c> resolves the owning <c>StudyId</c> and/or <c>ParticipantId</c> from
+/// the entity (using <see cref="StudyIdProperty"/>/<see cref="ParticipantIdProperty"/> or conventional <c>StudyId</c>,
+/// <c>ParticipantId</c>, <c>SubjectId</c> properties) and fails closed if neither can be resolved, ensuring study-level
+/// holds (<c>kernel.studies.legal_hold_active</c>) and subject holds are always enforced. Set
+/// <see cref="IsTenantScopedOnly"/> to <c>true</c> only for non-study/non-subject tenant-wide operational copies.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
 public sealed class EligibleNonRegulatedCopyAttribute(string recordClass) : Attribute
 {
@@ -175,4 +182,16 @@ public sealed class EligibleNonRegulatedCopyAttribute(string recordClass) : Attr
     public string RecordClass { get; } = string.IsNullOrWhiteSpace(recordClass)
         ? throw new ArgumentException("Record class is required.", nameof(recordClass))
         : recordClass.Trim();
+
+    /// <summary>Optional property name on the entity holding its owning study identifier (<c>Guid</c>, <c>StudyId</c>, or string).</summary>
+    public string? StudyIdProperty { get; init; }
+
+    /// <summary>Optional property name on the entity holding its owning participant/subject identifier (<c>Guid</c>, <c>ParticipantId</c>, or string).</summary>
+    public string? ParticipantIdProperty { get; init; }
+
+    /// <summary>
+    /// Explicit opt-in for copies that have no owning study or participant. When <c>false</c> (the default),
+    /// <c>GxPDeletionDispositionGuard</c> fails closed if neither <c>StudyId</c> nor <c>ParticipantId</c> can be resolved.
+    /// </summary>
+    public bool IsTenantScopedOnly { get; init; }
 }

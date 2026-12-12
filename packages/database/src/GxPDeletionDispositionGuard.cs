@@ -63,12 +63,24 @@ internal static class GxPDeletionDispositionGuard
             }
 
             TenantId tenant = TenantId.FromGuid(effectiveTenantId);
+            StudyId? studyId = ResolveStudyId(entry, eligibleCopy, entityType, entityId);
+            ParticipantId? participantId = ResolveParticipantId(entry, eligibleCopy, entityType, entityId);
+            if (studyId is null && participantId is null && !eligibleCopy.IsTenantScopedOnly)
+            {
+                throw new InvalidOperationException(
+                    $"Physical deletion of eligible copy '{entityType.Name}' ({entityId}) is blocked fail-closed " +
+                    "because neither owning StudyId nor ParticipantId could be resolved to evaluate study/subject legal holds " +
+                    "(PLAT-FEAT-703 Req 8). Populate StudyId/ParticipantId or explicitly mark IsTenantScopedOnly = true.");
+            }
+
             var checkRequest = new LegalHoldCheckRequest(
                 tenant,
                 LegalHoldScope.RecordClass,
                 entityId,
                 "PhysicalDelete",
-                RecordClass: eligibleCopy.RecordClass);
+                RecordClass: eligibleCopy.RecordClass,
+                StudyId: studyId,
+                ParticipantId: participantId);
 
             LegalHoldEvaluation evaluation = await legalHoldGuard
                 .EvaluateAsync(checkRequest, cancellationToken)
@@ -79,6 +91,8 @@ internal static class GxPDeletionDispositionGuard
                 blockingHoldIds = evaluation.BlockingHoldIds,
                 blockingStudyIds = evaluation.BlockingStudyIds.Select(s => s.Value),
                 holdStateConfirmed = evaluation.HoldStateConfirmed,
+                evaluatedStudyId = studyId?.Value,
+                evaluatedParticipantId = participantId?.Value,
             });
 
             var decisionRecord = new DispositionDecisionRecord(
@@ -105,6 +119,107 @@ internal static class GxPDeletionDispositionGuard
                     $"({evaluation.Decision}): {evaluation.Reason}");
             }
         }
+    }
+
+    private static StudyId? ResolveStudyId(
+        EntityEntry<IGxPAuditable> entry,
+        EligibleNonRegulatedCopyAttribute eligibleCopy,
+        Type entityType,
+        string entityId)
+    {
+        if (!string.IsNullOrWhiteSpace(eligibleCopy.StudyIdProperty))
+        {
+            if (TryReadGuidProperty(entry, eligibleCopy.StudyIdProperty.Trim(), "study:", out Guid explicitGuid))
+            {
+                return StudyId.FromGuid(explicitGuid);
+            }
+
+            throw new InvalidOperationException(
+                $"Physical deletion of eligible copy '{entityType.Name}' ({entityId}) is blocked fail-closed " +
+                $"because declared StudyIdProperty '{eligibleCopy.StudyIdProperty}' could not be resolved to a non-empty study ID.");
+        }
+
+        return TryReadGuidProperty(entry, "StudyId", "study:", out Guid studyGuid)
+            ? StudyId.FromGuid(studyGuid)
+            : null;
+    }
+
+    private static ParticipantId? ResolveParticipantId(
+        EntityEntry<IGxPAuditable> entry,
+        EligibleNonRegulatedCopyAttribute eligibleCopy,
+        Type entityType,
+        string entityId)
+    {
+        if (!string.IsNullOrWhiteSpace(eligibleCopy.ParticipantIdProperty))
+        {
+            if (TryReadGuidProperty(entry, eligibleCopy.ParticipantIdProperty.Trim(), "participant:", out Guid explicitGuid))
+            {
+                return ParticipantId.FromGuid(explicitGuid);
+            }
+
+            throw new InvalidOperationException(
+                $"Physical deletion of eligible copy '{entityType.Name}' ({entityId}) is blocked fail-closed " +
+                $"because declared ParticipantIdProperty '{eligibleCopy.ParticipantIdProperty}' could not be resolved to a non-empty participant ID.");
+        }
+
+        if (TryReadGuidProperty(entry, "ParticipantId", "participant:", out Guid participantGuid))
+        {
+            return ParticipantId.FromGuid(participantGuid);
+        }
+
+        return TryReadGuidProperty(entry, "SubjectId", "participant:", out Guid subjectGuid)
+            ? ParticipantId.FromGuid(subjectGuid)
+            : null;
+    }
+
+    private static bool TryReadGuidProperty(
+        EntityEntry<IGxPAuditable> entry,
+        string propertyName,
+        string optionalPrefix,
+        out Guid result)
+    {
+        result = Guid.Empty;
+        object? value = null;
+        if (entry.Metadata.FindProperty(propertyName) is not null)
+        {
+            PropertyEntry prop = entry.Property(propertyName);
+            value = prop.CurrentValue ?? prop.OriginalValue;
+        }
+        else if (entry.Metadata.ClrType.GetProperty(propertyName) is { } clrProp)
+        {
+            value = clrProp.GetValue(entry.Entity);
+        }
+
+        if (value is Guid g && g != Guid.Empty)
+        {
+            result = g;
+            return true;
+        }
+
+        if (value is StudyId sid && !sid.IsEmpty)
+        {
+            result = sid.Value;
+            return true;
+        }
+
+        if (value is ParticipantId pid && !pid.IsEmpty)
+        {
+            result = pid.Value;
+            return true;
+        }
+
+        return value is string s && TryParsePrefixedGuid(s, optionalPrefix, out result);
+    }
+
+    private static bool TryParsePrefixedGuid(string raw, string optionalPrefix, out Guid result)
+    {
+        string trimmed = raw.Trim();
+        if (trimmed.StartsWith(optionalPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed[optionalPrefix.Length..];
+        }
+
+        return Guid.TryParse(trimmed, out result) && result != Guid.Empty;
     }
 
     private static Guid ResolveEffectiveTenantId(EntityEntry<IGxPAuditable> entry, Guid targetTenantId)

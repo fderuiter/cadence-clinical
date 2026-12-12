@@ -192,6 +192,7 @@ public class KernelPostgresFixture : IAsyncLifetime
             .AddKernelIdentityVault()
             .AddKernelIdentityVaultPersistence(VaultMasterKey, VaultRegion);
         Cadence.Security.DependencyInjection.CadenceSecurityServiceCollectionExtensions.AddKernelLockCertificateSigner(services);
+        Cadence.Security.DependencyInjection.CadenceSecurityServiceCollectionExtensions.AddAuditCheckpointSigning(services);
         ConfigureServices(services);
         services.TryAddSingleton<IHostEnvironment>(new FixtureHostEnvironment());
         if (services.All(d => d.ServiceType != typeof(ITaskConfigurationCatalog)))

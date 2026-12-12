@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -31,6 +32,8 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Npgsql;
@@ -68,6 +71,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
         {
             fixture.CurrentActor.Actor = Actor.Person(KernelPostgresFixture.ActorId);
             fixture.Authorizer.Policy = null;
+            fixture.UnitOfWork.FaultInjector = null;
         }
     }
 
@@ -94,30 +98,53 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
                 ct);
         }
 
+        // Advance clock after appending entries so sealedAt > last entry RecordedAt, proving cutoffAt pins to the last verified entry.
+        fixture.Clock.Advance(TimeSpan.FromMinutes(15));
+
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         string privatePem = ecdsa.ExportPkcs8PrivateKeyPem();
         string publicPem = ecdsa.ExportSubjectPublicKeyInfoPem();
         var signer = new AsymmetricAuditCheckpointSigner(privatePem, "pg-audit-k1");
-        var custodySink = new CapturingCustodySink();
+        var flakySink = new FlakyOnceCustodySink();
 
         var chainVerifier = new KernelAuditChainVerifier(fixture.TenantContexts);
+
+        // Verify sealer refuses to seal unsigned outside Development when signer is missing.
+        var unsignedProdSealer = new KernelAuditChainSealer(
+            fixture.TenantContexts,
+            chainVerifier,
+            fixture.Clock,
+            NullLogger<KernelAuditChainSealer>.Instance,
+            checkpointSigner: null,
+            custodySink: null,
+            hostEnvironment: new StubHostEnv(Environments.Production));
+        Func<Task> unsignedSeal = () => unsignedProdSealer.SealAsync(tenant, ct);
+        await unsignedSeal.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*IAuditCheckpointSigner is required*");
+
         var sealer = new KernelAuditChainSealer(
             fixture.TenantContexts,
             chainVerifier,
             fixture.Clock,
             NullLogger<KernelAuditChainSealer>.Instance,
             signer,
-            custodySink);
+            flakySink);
+
+        // First attempt throws in custodySink: no seal row is written so next pass retries and succeeds.
+        Func<Task> firstSeal = () => sealer.SealAsync(tenant, ct);
+        await firstSeal.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Transient custody*");
+        var checkpointReader = new KernelAuditCheckpointReader(fixture.TenantContexts);
+        (await checkpointReader.GetLatestAsync(tenant, ct)).Should().BeNull(
+            "failed custody publish must not mark the sequence sealed");
 
         SealResult sealResult = await sealer.SealAsync(tenant, ct);
 
         sealResult.Outcome.Should().Be(SealOutcome.Sealed);
         sealResult.Checkpoint.Should().NotBeNull();
         sealResult.Verification.EntriesChecked.Should().BeGreaterThanOrEqualTo(12);
-        custodySink.Published.Should().ContainSingle().Which.Should().Be(sealResult.Checkpoint);
+        flakySink.Published.Should().ContainSingle().Which.Should().Be(sealResult.Checkpoint);
 
         // Confirm persisted checkpoint reads back identically from kernel.audit_chain_seals.
-        var checkpointReader = new KernelAuditCheckpointReader(fixture.TenantContexts);
         AuditCheckpointEnvelope? persisted = await checkpointReader.GetLatestAsync(tenant, ct);
         persisted.Should().NotBeNull();
         persisted!.CheckpointId.Should().Be(sealResult.Checkpoint!.CheckpointId);
@@ -154,6 +181,8 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
         }
 
         exported.Count.Should().Be((int)persisted.EntryCount);
+        persisted.CutoffAtUtc.Should().Be(exported[^1].RecordedAt,
+            "checkpoint CutoffAtUtc must match the RecordedAt of the last verified entry, not a later wall-clock seal time");
 
         AuditCheckpointVerificationResult intact = AuditCheckpointVerifier.Instance.Verify(
             persisted,
@@ -262,6 +291,21 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
         var revealedPerson = await fixture.IdentityVault.RevealAsync(new RevealPersonIdentity(tenant, personId, Key(), Reason), ct);
         revealedPerson.Value!.GivenName.Should().Be("Ada");
 
+        // Placing and then releasing an additional explicit study hold must NOT clear the withdrawal-time legal hold.
+        var extraHoldId = Guid.CreateVersion7();
+        await _scenario.OkAsync(
+            new PlaceLegalHold(tenant, extraHoldId, LegalHoldScope.Study, study.Value.ToString("D"), Key(), "Secondary audit hold"),
+            ct);
+        await _scenario.OkAsync(
+            new ReleaseLegalHold(tenant, extraHoldId, Key(), "Release secondary audit hold"),
+            ct);
+
+        await using (var dbCheck = fixture.CreateContext(tenant))
+        {
+            (await dbCheck.Studies.AsNoTracking().SingleAsync(s => s.Id == study, ct)).LegalHoldActive.Should().BeTrue(
+                "releasing a secondary study hold must not clear the study withdrawal legal hold");
+        }
+
         // Immutable Refused audit entries were persisted for both blocked erasure commands.
         await using var db = fixture.CreateContext(tenant);
         List<AuditEntryRecord> refusals = await db.AuditEntries.AsNoTracking()
@@ -282,6 +326,35 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
         var (tenantA, studyA) = await _scenario.NewStudyAsync(ct);
         var (tenantB, _) = await _scenario.NewStudyAsync(ct);
         var holdId = Guid.CreateVersion7();
+
+        // 0. Fault injected mid-commit rolls back BOTH kernel.legal_holds and kernel.studies.legal_hold_active atomically.
+        var abortedHoldId = Guid.CreateVersion7();
+        fixture.UnitOfWork.FaultInjector = stage =>
+        {
+            if (stage == CommitStage.Saved)
+            {
+                throw new IOException("Simulated failure after SaveChanges before commit");
+            }
+        };
+        try
+        {
+            Func<Task> abortedPlace = () => fixture.Sender.SendAsync(
+                new PlaceLegalHold(tenantA, abortedHoldId, LegalHoldScope.Study, studyA.Value.ToString("D"), Key(), "Aborted hold"),
+                cancellationToken: ct);
+            await abortedPlace.Should().ThrowAsync<IOException>();
+        }
+        finally
+        {
+            fixture.UnitOfWork.FaultInjector = null;
+        }
+
+        await using (var dbRollback = fixture.CreateContext(tenantA))
+        {
+            (await dbRollback.LegalHolds.AsNoTracking().AnyAsync(h => h.HoldId == abortedHoldId, ct)).Should().BeFalse(
+                "rolled-back PlaceLegalHold must not leave an orphan row in kernel.legal_holds");
+            (await dbRollback.Studies.AsNoTracking().SingleAsync(s => s.Id == studyA, ct)).LegalHoldActive.Should().BeFalse(
+                "rolled-back PlaceLegalHold must not leave study.legal_hold_active = true");
+        }
 
         // 1. PlaceLegalHold on studyA sets kernel.studies.legal_hold_active = true.
         LegalHoldRecord placed = await _scenario.OkAsync(
@@ -453,15 +526,30 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
 
     private static string Key() => KernelProtocolScenario.Key();
 
-    private sealed class CapturingCustodySink : IAuditCheckpointCustodySink
+    private sealed class FlakyOnceCustodySink : IAuditCheckpointCustodySink
     {
+        private int _attempts;
+
         public List<AuditCheckpointEnvelope> Published { get; } = [];
 
         public Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
         {
+            if (Interlocked.Increment(ref _attempts) == 1)
+            {
+                throw new InvalidOperationException("Transient custody publish failure");
+            }
+
             Published.Add(checkpoint);
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class StubHostEnv(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "Cadence.IntegrationTests";
+        public string ContentRootPath { get; set; } = "/tmp";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private sealed class FixedGxPClock(DateTimeOffset now) : IGxPClock

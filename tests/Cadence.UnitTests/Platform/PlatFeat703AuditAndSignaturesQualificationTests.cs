@@ -15,15 +15,22 @@ using Cadence.Core.GxP.Time;
 using Cadence.Database;
 using Cadence.Database.Signatures;
 using Cadence.Kernel;
+using Cadence.Kernel.Api;
+using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Commands;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Governance;
 using Cadence.Kernel.Recovery;
+using Cadence.Kernel.Time;
 using Cadence.Security.Audit;
+using Cadence.Security.DependencyInjection;
 using Cadence.Testing.Time;
 
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -196,6 +203,93 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
         var configuredSigner = new AsymmetricAuditCheckpointSigner(privatePem, "prod-k1");
         var prodConfiguredCheck = new AuditCheckpointKeyStartupCheck(configuredSigner, prodEnv);
         await prodConfiguredCheck.StartAsync(ct);
+
+        // AddAuditCheckpointSigning registers signer, verifier, and fail-closed startup check from configuration.
+        IConfiguration cfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable] = privatePem,
+                [AuditCheckpointSignerOptions.KeyIdEnvironmentVariable] = "di-prod-k1",
+            })
+            .Build();
+        using ServiceProvider sp = new ServiceCollection()
+            .AddSingleton<IHostEnvironment>(prodEnv)
+            .AddAuditCheckpointSigning(cfg)
+            .BuildServiceProvider();
+        sp.GetRequiredService<IAuditCheckpointSigner>().KeyId.Should().Be("di-prod-k1");
+        sp.GetRequiredService<IAuditCheckpointVerifier>().Should().NotBeNull();
+        sp.GetServices<IHostedService>().Should().ContainSingle(s => s is AuditCheckpointKeyStartupCheck);
+    }
+
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 5: KernelAuditCheckpointEndpoints.VerifyAsync verifies against host key by default, rejects unknown kid, labels caller-supplied keys, and enforces 10k entry cap")]
+    public void KernelAuditCheckpointVerifyEndpointEnforcesHostKeyAndBounds()
+    {
+        (string hostPrivatePem, _) = GenerateEcdsaKeyPair();
+        (string otherPrivatePem, string otherPublicPem) = GenerateEcdsaKeyPair();
+        var hostSigner = new AsymmetricAuditCheckpointSigner(hostPrivatePem, "host-k1");
+        var otherSigner = new AsymmetricAuditCheckpointSigner(otherPrivatePem, "other-k1");
+
+        var tenantId = TenantId.New();
+        IReadOnlyList<AuditEvidenceEntry> entries = BuildChain(tenantId, 4);
+        DateTimeOffset cutoff = entries[^1].RecordedAt;
+
+        AuditCheckpointEnvelope hostCheckpoint = hostSigner.Sign(
+            Guid.CreateVersion7(), tenantId, $"kernel.audit.{tenantId.Value:D}", entries.Count, entries[^1].Hash, cutoff, cutoff, "svc:sealer");
+        AuditCheckpointEnvelope otherCheckpoint = otherSigner.Sign(
+            Guid.CreateVersion7(), tenantId, $"kernel.audit.{tenantId.Value:D}", entries.Count, entries[^1].Hash, cutoff, cutoff, "svc:sealer");
+
+        List<KernelAuditEvidenceEntryResponse> dtoEntries = entries
+            .Select(e => new KernelAuditEvidenceEntryResponse(
+                e.Id, e.Sequence, e.RecordedAt, e.OccurredValid, e.ActorId, e.DelegatedClientId,
+                e.Action, e.Outcome, e.AggregateType, e.AggregateId, e.AggregateVersion,
+                e.ReasonForChange, e.ActivityId, e.Changes, e.PredecessorHash, e.Hash, e.HashVersion))
+            .ToList();
+
+        using ServiceProvider sp = new ServiceCollection()
+            .AddSingleton<IAuditCheckpointSigner>(hostSigner)
+            .AddSingleton<IAuditCheckpointVerifier>(AuditCheckpointVerifier.Instance)
+            .BuildServiceProvider();
+        var httpContext = new DefaultHttpContext { RequestServices = sp };
+        var actor = new StubCurrentActor(Actor.Person("qa-verifier@cadence.test"));
+
+        // 1. Default (omitted PublicKeyPem) verifies against host key.
+        var hostOk = KernelAuditCheckpointEndpoints.VerifyAsync(
+            new KernelVerifyAuditCheckpointRequest(KernelAuditCheckpointResponse.From(hostCheckpoint), dtoEntries),
+            httpContext,
+            actor);
+        var hostOkBody = hostOk.Result.Should().BeOfType<Ok<KernelAuditCheckpointVerificationResponse>>().Subject.Value!;
+        hostOkBody.IsValid.Should().BeTrue();
+        hostOkBody.VerifiedAgainstHostKey.Should().BeTrue();
+        hostOkBody.VerificationScope.Should().Be(KernelAuditCheckpointEndpoints.HostConfiguredKeyScope);
+
+        // 2. Omitted PublicKeyPem with foreign kid is rejected as unknown_key_id.
+        var unknownKid = KernelAuditCheckpointEndpoints.VerifyAsync(
+            new KernelVerifyAuditCheckpointRequest(KernelAuditCheckpointResponse.From(otherCheckpoint), dtoEntries),
+            httpContext,
+            actor);
+        var unknownKidBody = unknownKid.Result.Should().BeOfType<Ok<KernelAuditCheckpointVerificationResponse>>().Subject.Value!;
+        unknownKidBody.IsValid.Should().BeFalse();
+        unknownKidBody.FailureCode.Should().Be("unknown_key_id");
+        unknownKidBody.VerifiedAgainstHostKey.Should().BeFalse();
+
+        // 3. Caller-supplied foreign public key is explicitly scoped as caller_supplied_key_only (VerifiedAgainstHostKey = false).
+        var callerKeyResult = KernelAuditCheckpointEndpoints.VerifyAsync(
+            new KernelVerifyAuditCheckpointRequest(KernelAuditCheckpointResponse.From(otherCheckpoint), dtoEntries, PublicKeyPem: otherPublicPem),
+            httpContext,
+            actor);
+        var callerKeyBody = callerKeyResult.Result.Should().BeOfType<Ok<KernelAuditCheckpointVerificationResponse>>().Subject.Value!;
+        callerKeyBody.IsValid.Should().BeTrue();
+        callerKeyBody.VerifiedAgainstHostKey.Should().BeFalse();
+        callerKeyBody.VerificationScope.Should().Be(KernelAuditCheckpointEndpoints.CallerSuppliedKeyOnlyScope);
+
+        // 4. Exceeding MaxVerifyEntries returns 413 Payload Too Large.
+        List<KernelAuditEvidenceEntryResponse> oversized = Enumerable.Repeat(dtoEntries[0], KernelAuditCheckpointEndpoints.MaxVerifyEntries + 1).ToList();
+        var tooLarge = KernelAuditCheckpointEndpoints.VerifyAsync(
+            new KernelVerifyAuditCheckpointRequest(KernelAuditCheckpointResponse.From(hostCheckpoint), oversized),
+            httpContext,
+            actor);
+        var tooLargeProblem = tooLarge.Result.Should().BeOfType<ProblemHttpResult>().Subject;
+        tooLargeProblem.StatusCode.Should().Be(StatusCodes.Status413PayloadTooLarge);
     }
 
     [Fact(DisplayName = "PLAT-FEAT-703 Req 8 / Scenario 6: GxPAuditInterceptor rejects physical deletion of regulated IGxPAuditable records")]
@@ -242,7 +336,7 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
 
         await using (var db = new DispositionTestDbContext(blockedOptions))
         {
-            var copy = new EphemeralExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, Label = "Temp copy" };
+            var copy = new EphemeralExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, StudyId = Guid.CreateVersion7(), Label = "Temp copy" };
             db.EphemeralCopies.Add(copy);
             await db.SaveChangesAsync(ct);
 
@@ -250,6 +344,8 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
             Func<Task> act = () => db.SaveChangesAsync(ct);
             await act.Should().ThrowAsync<InvalidOperationException>()
                 .WithMessage("*blocked by legal-hold guard*BlockedActive*");
+            activeHoldGuard.LastRequest.Should().NotBeNull();
+            activeHoldGuard.LastRequest!.StudyId.Should().Be(StudyId.FromGuid(copy.StudyId));
         }
 
         activeHoldGuard.Decisions.Should().ContainSingle(d =>
@@ -266,7 +362,7 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
 
         await using (var db = new DispositionTestDbContext(unconfirmedOptions))
         {
-            var copy = new EphemeralExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, Label = "Temp copy" };
+            var copy = new EphemeralExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, StudyId = Guid.CreateVersion7(), Label = "Temp copy" };
             db.EphemeralCopies.Add(copy);
             await db.SaveChangesAsync(ct);
 
@@ -276,7 +372,27 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
                 .WithMessage("*BlockedUnconfirmed*");
         }
 
-        // 3. Confirmed clear allows physical deletion and records Clear disposition decision.
+        // 3. Eligible copy with empty StudyId and no ParticipantId fails closed (cannot confirm study/subject holds).
+        var unscopedGuard = new StubLegalHoldGuard(LegalHoldEvaluation.Clear());
+        var unscopedInterceptor = new GxPAuditInterceptor(() => "qa-user@cadence.test", clock, () => "Purge copy", unscopedGuard);
+        var unscopedOptions = new DbContextOptionsBuilder<DispositionTestDbContext>()
+            .UseInMemoryDatabase($"copy-unscoped-{Guid.NewGuid():N}")
+            .AddInterceptors(unscopedInterceptor)
+            .Options;
+
+        await using (var db = new DispositionTestDbContext(unscopedOptions))
+        {
+            var unscopedCopy = new EphemeralExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, StudyId = Guid.Empty, Label = "Missing study" };
+            db.EphemeralCopies.Add(unscopedCopy);
+            await db.SaveChangesAsync(ct);
+
+            db.EphemeralCopies.Remove(unscopedCopy);
+            Func<Task> act = () => db.SaveChangesAsync(ct);
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*neither owning StudyId nor ParticipantId could be resolved*");
+        }
+
+        // 4. Confirmed clear with valid StudyId allows physical deletion and records Clear disposition decision.
         var clearGuard = new StubLegalHoldGuard(LegalHoldEvaluation.Clear());
         var clearInterceptor = new GxPAuditInterceptor(() => "qa-user@cadence.test", clock, () => "Purge copy", clearGuard);
         var clearOptions = new DbContextOptionsBuilder<DispositionTestDbContext>()
@@ -286,7 +402,7 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
 
         await using (var db = new DispositionTestDbContext(clearOptions))
         {
-            var copy = new EphemeralExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, Label = "Temp copy" };
+            var copy = new EphemeralExportCopy { Id = Guid.CreateVersion7(), TenantId = tenantId, StudyId = Guid.CreateVersion7(), Label = "Temp copy" };
             db.EphemeralCopies.Add(copy);
             await db.SaveChangesAsync(ct);
 
@@ -294,6 +410,7 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
             await db.SaveChangesAsync(ct);
 
             (await db.EphemeralCopies.CountAsync(ct)).Should().Be(0);
+            clearGuard.LastRequest!.StudyId.Should().Be(StudyId.FromGuid(copy.StudyId));
         }
 
         clearGuard.Decisions.Should().ContainSingle(d =>
@@ -301,69 +418,93 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
             && d.RecordClass == "ephemeral_export_copy");
     }
 
-    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: PostgresSigTokenUseStore honors legal holds and audit-retention floor during pruning")]
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: PostgresSigTokenUseStore binds retention floor from configuration, avoids hot-path hold queries, and checks all tenants before pruning")]
     public async Task PostgresSigTokenUseStoreHonorsLegalHoldAndRetentionFloor()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var clock = new FakeClock(BaseUtc);
+        var tenantClear = TenantId.FromGuid(Guid.CreateVersion7());
+        var tenantHeld = TenantId.FromGuid(Guid.CreateVersion7());
 
-        var tenantId = Guid.CreateVersion7();
-        var httpAccessor = new HttpContextAccessor
-        {
-            HttpContext = new DefaultHttpContext(),
-        };
-        httpAccessor.HttpContext.Request.Headers["X-Tenant-Id"] = tenantId.ToString("D");
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [SigTokenRetentionOptions.AuditRetentionFloorDaysEnvironmentVariable] = "30",
+            })
+            .Build();
 
-        // 1. Active legal hold blocks pruning of expired tokens.
-        string heldDbName = $"sig-hold-{Guid.NewGuid():N}";
+        // 1. DI registration binds AuditRetentionFloor from configuration and checks ALL tenants before pruning.
+        var holdClock = new FakeClock(BaseUtc);
+        await using var holdConn = new SqliteConnection("DataSource=:memory:");
+        await holdConn.OpenAsync(ct);
+        var perTenantGuard = new PerTenantLegalHoldGuard(heldTenants: [tenantHeld]);
+        var directory = new StubTenantDirectory([tenantClear, tenantHeld]);
         using (ServiceProvider sp = new ServiceCollection()
-            .AddDbContext<SigTokenTestDbContext>(o => o.UseInMemoryDatabase(heldDbName))
+            .AddSingleton<IConfiguration>(config)
+            .AddSingleton<IClock>(holdClock)
+            .AddSingleton<ILegalHoldGuard>(perTenantGuard)
+            .AddSingleton<Cadence.Kernel.Tenancy.ITenantDirectory>(directory)
+            .AddDbContext<SigTokenTestDbContext>(o => o.UseSqlite(holdConn))
+            .AddCadenceDurableSigTokenStore<SigTokenTestDbContext>()
             .BuildServiceProvider())
         {
-            var blockedGuard = new StubLegalHoldGuard(
-                LegalHoldEvaluation.BlockedActive("Hold active on tenant", [Guid.CreateVersion7()], []));
-            var store = new PostgresSigTokenUseStore<SigTokenTestDbContext>(
-                sp.GetRequiredService<IServiceScopeFactory>(),
-                clock,
-                httpContextAccessor: httpAccessor,
-                legalHoldGuard: blockedGuard,
-                auditRetentionFloor: TimeSpan.FromDays(30));
+            using (IServiceScope initScope = sp.CreateScope())
+            {
+                await initScope.ServiceProvider.GetRequiredService<SigTokenTestDbContext>().Database.EnsureCreatedAsync(ct);
+            }
+
+            var store = (PostgresSigTokenUseStore<SigTokenTestDbContext>)sp.GetRequiredService<Cadence.Security.Authentication.ISigTokenUseStore>();
+            store.AuditRetentionFloor.Should().Be(TimeSpan.FromDays(30),
+                "AddCadenceDurableSigTokenStore must bind CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS from configuration");
 
             (await store.TryRecordFirstUseAsync("jti-expired-held", BaseUtc.AddMinutes(-5), ct)).Should().BeTrue();
-            clock.Advance(TimeSpan.FromDays(60));
-            (await store.TryRecordFirstUseAsync("jti-new-held", clock.UtcNow.AddMinutes(5), ct)).Should().BeTrue();
+            holdClock.Advance(TimeSpan.FromDays(60));
+            (await store.TryRecordFirstUseAsync("jti-new-held", holdClock.UtcNow.AddMinutes(5), ct)).Should().BeTrue();
+            perTenantGuard.EvaluatedTenants.Should().BeEmpty(
+                "signing hot path must not execute legal-hold queries or global pruning");
+
+            int pruned = await store.PruneExpiredTokensAsync(ct);
+            pruned.Should().Be(0);
+            perTenantGuard.EvaluatedTenants.Should().Contain([tenantClear, tenantHeld]);
 
             using IServiceScope verifyScope = sp.CreateScope();
             SigTokenTestDbContext db = verifyScope.ServiceProvider.GetRequiredService<SigTokenTestDbContext>();
             List<string> tokens = await db.ConsumedTokens.Select(t => t.TokenId).ToListAsync(ct);
-            tokens.Should().Contain("jti-expired-held", "active legal hold must block pruning of expired signature tokens");
+            tokens.Should().Contain("jti-expired-held", "an active legal hold on ANY tenant must block global table pruning");
         }
 
-        // 2. Clear hold + 30-day retention floor retains tokens consumed within 30 days and prunes older expired tokens.
+        // 2. Clear holds across all tenants + 30-day retention floor retains recent expired tokens and prunes older ones.
         var floorClock = new FakeClock(BaseUtc);
-        string floorDbName = $"sig-floor-{Guid.NewGuid():N}";
+        await using var floorConn = new SqliteConnection("DataSource=:memory:");
+        await floorConn.OpenAsync(ct);
+        var clearGuard = new PerTenantLegalHoldGuard(heldTenants: []);
+        var clearDirectory = new StubTenantDirectory([tenantClear]);
         using (ServiceProvider sp = new ServiceCollection()
-            .AddDbContext<SigTokenTestDbContext>(o => o.UseInMemoryDatabase(floorDbName))
+            .AddSingleton<IConfiguration>(config)
+            .AddSingleton<IClock>(floorClock)
+            .AddSingleton<ILegalHoldGuard>(clearGuard)
+            .AddSingleton<Cadence.Kernel.Tenancy.ITenantDirectory>(clearDirectory)
+            .AddDbContext<SigTokenTestDbContext>(o => o.UseSqlite(floorConn))
+            .AddCadenceDurableSigTokenStore<SigTokenTestDbContext>()
             .BuildServiceProvider())
         {
-            var clearGuard = new StubLegalHoldGuard(LegalHoldEvaluation.Clear());
-            var store = new PostgresSigTokenUseStore<SigTokenTestDbContext>(
-                sp.GetRequiredService<IServiceScopeFactory>(),
-                floorClock,
-                httpContextAccessor: httpAccessor,
-                legalHoldGuard: clearGuard,
-                auditRetentionFloor: TimeSpan.FromDays(30));
+            using (IServiceScope initScope = sp.CreateScope())
+            {
+                await initScope.ServiceProvider.GetRequiredService<SigTokenTestDbContext>().Database.EnsureCreatedAsync(ct);
+            }
 
+            var store = (PostgresSigTokenUseStore<SigTokenTestDbContext>)sp.GetRequiredService<Cadence.Security.Authentication.ISigTokenUseStore>();
             (await store.TryRecordFirstUseAsync("jti-old", BaseUtc.AddMinutes(1), ct)).Should().BeTrue();
             floorClock.Advance(TimeSpan.FromDays(35));
             (await store.TryRecordFirstUseAsync("jti-recent", floorClock.UtcNow.AddMinutes(1), ct)).Should().BeTrue();
             floorClock.Advance(TimeSpan.FromDays(5)); // now = +40d: jti-old is 40d old (>30d), jti-recent is 5d old (<30d)
-            (await store.TryRecordFirstUseAsync("jti-trigger", floorClock.UtcNow.AddMinutes(5), ct)).Should().BeTrue();
+
+            int pruned = await store.PruneExpiredTokensAsync(ct);
+            pruned.Should().Be(1);
 
             using IServiceScope verifyScope = sp.CreateScope();
             SigTokenTestDbContext db = verifyScope.ServiceProvider.GetRequiredService<SigTokenTestDbContext>();
             List<string> remaining = await db.ConsumedTokens.Select(t => t.TokenId).ToListAsync(ct);
-            remaining.Should().NotContain("jti-old", "token past both replay window and 30-day retention floor may be pruned when holds are clear");
+            remaining.Should().NotContain("jti-old", "token past both replay window and 30-day retention floor may be pruned when all tenants are clear");
             remaining.Should().Contain("jti-recent", "token within 30-day audit-retention floor must be retained");
         }
     }
@@ -501,6 +642,11 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
         public DateTimeOffset UtcNow => now;
     }
 
+    private sealed class StubCurrentActor(Actor actor) : ICurrentActor
+    {
+        public Actor? Actor => actor;
+    }
+
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = environmentName;
@@ -512,9 +658,13 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
     private sealed class StubLegalHoldGuard(LegalHoldEvaluation evaluation) : ILegalHoldGuard
     {
         public List<DispositionDecisionRecord> Decisions { get; } = [];
+        public LegalHoldCheckRequest? LastRequest { get; private set; }
 
-        public Task<LegalHoldEvaluation> EvaluateAsync(LegalHoldCheckRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult(evaluation);
+        public Task<LegalHoldEvaluation> EvaluateAsync(LegalHoldCheckRequest request, CancellationToken cancellationToken = default)
+        {
+            LastRequest = request;
+            return Task.FromResult(evaluation);
+        }
 
         public Task<DispositionDecisionRecord> RecordDispositionDecisionAsync(
             DispositionDecisionRecord record,
@@ -523,6 +673,34 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
             Decisions.Add(record);
             return Task.FromResult(record);
         }
+    }
+
+    private sealed class PerTenantLegalHoldGuard(IReadOnlyCollection<TenantId> heldTenants) : ILegalHoldGuard
+    {
+        private readonly HashSet<TenantId> _held = [.. heldTenants];
+        public List<TenantId> EvaluatedTenants { get; } = [];
+
+        public Task<LegalHoldEvaluation> EvaluateAsync(LegalHoldCheckRequest request, CancellationToken cancellationToken = default)
+        {
+            EvaluatedTenants.Add(request.TenantId);
+            return Task.FromResult(_held.Contains(request.TenantId)
+                ? LegalHoldEvaluation.BlockedActive("Hold active on tenant", [Guid.CreateVersion7()], [])
+                : LegalHoldEvaluation.Clear());
+        }
+
+        public Task<DispositionDecisionRecord> RecordDispositionDecisionAsync(
+            DispositionDecisionRecord record,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(record);
+    }
+
+    private sealed class StubTenantDirectory(IReadOnlyList<TenantId> tenants) : Cadence.Kernel.Tenancy.ITenantDirectory
+    {
+        public Task<TenantId?> FindActiveByCodeAsync(string code, CancellationToken cancellationToken) =>
+            Task.FromResult<TenantId?>(null);
+
+        public Task<IReadOnlyList<TenantId>> ListActiveAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(tenants);
     }
 
     private sealed class RegulatedClinicalRecord : AggregateRootBase
@@ -537,6 +715,7 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
     {
         public Guid Id { get; set; }
         public Guid TenantId { get; set; }
+        public Guid StudyId { get; set; }
         public string Label { get; set; } = string.Empty;
     }
 
@@ -558,6 +737,11 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfiguration(new ConsumedSignatureTokenConfiguration());
+            modelBuilder.Entity<ConsumedSignatureToken>(b =>
+            {
+                b.Property(t => t.RetainUntil).HasConversion(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.DateTimeOffsetToBinaryConverter());
+                b.Property(t => t.ConsumedAt).HasConversion(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.DateTimeOffsetToBinaryConverter());
+            });
         }
     }
 }

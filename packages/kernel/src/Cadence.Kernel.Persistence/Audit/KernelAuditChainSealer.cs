@@ -11,6 +11,7 @@ using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Time;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Cadence.Kernel.Persistence.Audit;
@@ -47,7 +48,8 @@ internal sealed partial class KernelAuditChainSealer(
     IClock clock,
     ILogger<KernelAuditChainSealer> logger,
     IAuditCheckpointSigner? checkpointSigner = null,
-    IAuditCheckpointCustodySink? custodySink = null)
+    IAuditCheckpointCustodySink? custodySink = null,
+    IHostEnvironment? hostEnvironment = null)
 {
     /// <summary>The service account recorded on every seal.</summary>
     public static readonly string SealerActorId = Actor.ServiceAccount("audit-sealer").Id;
@@ -57,6 +59,13 @@ internal sealed partial class KernelAuditChainSealer(
 
     public async Task<SealResult> SealAsync(TenantId tenant, CancellationToken cancellationToken)
     {
+        if (checkpointSigner is null && hostEnvironment is not null && !hostEnvironment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                "IAuditCheckpointSigner is required to seal audit checkpoints outside Development (PLAT-FEAT-703 Req 5). " +
+                "Register AddAuditCheckpointSigning(...) in host composition.");
+        }
+
         var verification = await verifier.VerifyAsync(tenant, cancellationToken).ConfigureAwait(false);
         if (!verification.IsIntact)
         {
@@ -69,9 +78,18 @@ internal sealed partial class KernelAuditChainSealer(
             return new SealResult(tenant, SealOutcome.UpToDate, verification);
         }
 
+        await using var db = contextFactory.Create(tenant);
+        bool alreadySealed = await db.AuditChainSeals.AsNoTracking()
+            .AnyAsync(s => s.TenantId == tenant && s.Sequence == verification.EntriesChecked, cancellationToken)
+            .ConfigureAwait(false);
+        if (alreadySealed)
+        {
+            return new SealResult(tenant, SealOutcome.UpToDate, verification);
+        }
+
         var checkpointId = Guid.CreateVersion7();
         var sealedAt = KernelTimestamps.ToStoredPrecision(clock.UtcNow);
-        var cutoffAt = sealedAt;
+        var cutoffAt = KernelTimestamps.ToStoredPrecision(verification.LastRecordedAt ?? sealedAt);
         var chainId = ChainIdFor(tenant);
 
         AuditCheckpointEnvelope? envelope = checkpointSigner?.Sign(
@@ -84,7 +102,13 @@ internal sealed partial class KernelAuditChainSealer(
             sealedAt,
             SealerActorId);
 
-        await using var db = contextFactory.Create(tenant);
+        // Publish to independent custody BEFORE inserting the insert-only seal row: if custody delivery fails,
+        // no seal row is written for this sequence, so the next pass automatically retries sealing and publishing.
+        if (envelope is not null && custodySink is not null)
+        {
+            await custodySink.PublishAsync(envelope, cancellationToken).ConfigureAwait(false);
+        }
+
         var inserted = await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO kernel.audit_chain_seals (
@@ -96,11 +120,6 @@ internal sealed partial class KernelAuditChainSealer(
             ON CONFLICT (tenant_id, sequence) DO NOTHING
             """,
             cancellationToken).ConfigureAwait(false);
-
-        if (inserted == 1 && envelope is not null && custodySink is not null)
-        {
-            await custodySink.PublishAsync(envelope, cancellationToken).ConfigureAwait(false);
-        }
 
         return new SealResult(
             tenant,

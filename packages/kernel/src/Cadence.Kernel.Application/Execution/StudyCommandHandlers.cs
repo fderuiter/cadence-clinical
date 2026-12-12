@@ -3,9 +3,11 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Evidence;
+using Cadence.Kernel.Application.Governance;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Events;
+using Cadence.Kernel.Governance;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.References;
@@ -277,6 +279,20 @@ internal sealed class WithdrawStudyHandler(IAttestationVerifier verifier) : ICom
                 command.RetentionUntil) is { } error)
         {
             return error;
+        }
+
+        if (study.LegalHoldActive)
+        {
+            context.Work.TryStageLegalHoldWrite(new StageLegalHoldEvent(
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                study.TenantId,
+                LegalHoldScope.Study,
+                $"study:{study.Id.Value:D}",
+                LegalHoldStatus.Active,
+                $"Study withdrawal legal hold: {study.WithdrawalReason}",
+                context.Actor.Id,
+                withdrawnAt));
         }
 
         context.Work.Raise(new StudyWithdrawn(

@@ -438,7 +438,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Verifies an exported audit stream offline against a signed checkpoint envelope using only an independently supplied public PEM key and expected cutoff. */
+    /** Verifies an exported audit stream against a signed checkpoint envelope using either the host's configured public key (default) or an explicitly supplied public PEM key (scoped as caller_supplied_key_only unless it matches the host key). */
     post: operations["KernelAuditCheckpointVerify"];
     delete?: never;
     options?: never;
@@ -2055,6 +2055,10 @@ export interface components {
       failed_at_sequence: null | number | string;
       failure_code: null | string;
       failure_reason: null | string;
+      /** @default false */
+      verified_against_host_key: boolean;
+      /** @default caller_supplied_key_only */
+      verification_scope: string;
     };
     Kernel_KernelAuditEvidenceEntryResponse: {
       /** Format: uuid */
@@ -3861,7 +3865,7 @@ export interface components {
     Kernel_KernelVerifyAuditCheckpointRequest: {
       checkpoint: components["schemas"]["Kernel_KernelAuditCheckpointResponse"];
       entries: components["schemas"]["Kernel_KernelAuditEvidenceEntryResponse"][];
-      public_key_pem: string;
+      public_key_pem?: null | string;
       /** Format: date-time */
       expected_cutoff_at_utc?: null | string;
     };
@@ -5290,6 +5294,15 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Payload Too Large */
+      413: {
         headers: {
           [name: string]: unknown;
         };

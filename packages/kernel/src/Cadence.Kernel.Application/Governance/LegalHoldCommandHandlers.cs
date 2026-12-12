@@ -18,7 +18,7 @@ namespace Cadence.Kernel.Application.Governance;
 /// <c>kernel.studies.legal_hold_active</c> directly through <see cref="Study.SetLegalHold"/> so study hold state is
 /// never duplicated.
 /// </summary>
-internal sealed class PlaceLegalHoldHandler(ILegalHoldRegistry registry) : ICommandHandler<PlaceLegalHold, LegalHoldRecord>
+internal sealed class PlaceLegalHoldHandler : ICommandHandler<PlaceLegalHold, LegalHoldRecord>
 {
     public async Task<CommandResult<LegalHoldRecord>> HandleAsync(
         PlaceLegalHold command,
@@ -50,18 +50,29 @@ internal sealed class PlaceLegalHoldHandler(ILegalHoldRegistry registry) : IComm
         }
 
         Guid holdId = command.HoldId == Guid.Empty ? Guid.CreateVersion7() : command.HoldId;
+        string trimmedReason = command.ReasonForChange.Trim();
         var record = new LegalHoldRecord(
             holdId,
             context.TenantId,
             command.Scope,
             scopeKey,
             LegalHoldStatus.Active,
-            command.ReasonForChange.Trim(),
+            trimmedReason,
             context.Actor.Id,
             context.RecordedAt);
 
-        LegalHoldRecord persisted = await registry.RecordPlacedAsync(record, cancellationToken).ConfigureAwait(false);
-        return CommandResult<LegalHoldRecord>.Success(persisted);
+        context.Work.StageLegalHoldWrite(new StageLegalHoldEvent(
+            Guid.CreateVersion7(),
+            holdId,
+            context.TenantId,
+            command.Scope,
+            scopeKey,
+            LegalHoldStatus.Active,
+            trimmedReason,
+            context.Actor.Id,
+            context.RecordedAt));
+
+        return CommandResult<LegalHoldRecord>.Success(record);
     }
 
     internal static bool TryParseStudyId(string scopeKey, out StudyId studyId)
@@ -84,9 +95,9 @@ internal sealed class PlaceLegalHoldHandler(ILegalHoldRegistry registry) : IComm
 }
 
 /// <summary>
-/// Handles <see cref="ReleaseLegalHold"/> (<c>PLAT-FEAT-703</c> Req 8): appends an immutable release event in
-/// <c>kernel.legal_holds</c> and clears <c>kernel.studies.legal_hold_active</c> when no other active hold targets
-/// that study.
+/// Handles <see cref="ReleaseLegalHold"/> (<c>PLAT-FEAT-703</c> Req 8): stages an immutable release event in
+/// <c>kernel.legal_holds</c> within the command transaction and clears <c>kernel.studies.legal_hold_active</c> only
+/// when no other active hold (including any withdrawal-time hold) targets that study.
 /// </summary>
 internal sealed class ReleaseLegalHoldHandler(ILegalHoldRegistry registry) : ICommandHandler<ReleaseLegalHold, LegalHoldRecord>
 {
@@ -116,17 +127,14 @@ internal sealed class ReleaseLegalHoldHandler(ILegalHoldRegistry registry) : ICo
             return LegalHoldErrors.HoldAlreadyReleased;
         }
 
-        LegalHoldRecord? released = await registry.RecordReleasedAsync(
-            context.TenantId,
-            command.HoldId,
-            context.Actor.Id,
-            context.RecordedAt,
-            command.ReasonForChange,
-            cancellationToken).ConfigureAwait(false);
-        if (released is null)
+        string trimmedReason = command.ReasonForChange.Trim();
+        var released = existing with
         {
-            return LegalHoldErrors.HoldNotFound;
-        }
+            Status = LegalHoldStatus.Released,
+            ReleasedBy = context.Actor.Id,
+            ReleasedAtUtc = context.RecordedAt,
+            ReleaseReason = trimmedReason,
+        };
 
         if (released.Scope == LegalHoldScope.Study
             && PlaceLegalHoldHandler.TryParseStudyId(released.ScopeKey, out StudyId studyId))
@@ -142,6 +150,17 @@ internal sealed class ReleaseLegalHoldHandler(ILegalHoldRegistry registry) : ICo
                 study.SetLegalHold(false);
             }
         }
+
+        context.Work.StageLegalHoldWrite(new StageLegalHoldEvent(
+            Guid.CreateVersion7(),
+            released.HoldId,
+            context.TenantId,
+            released.Scope,
+            released.ScopeKey,
+            LegalHoldStatus.Released,
+            trimmedReason,
+            context.Actor.Id,
+            context.RecordedAt));
 
         return CommandResult<LegalHoldRecord>.Success(released);
     }

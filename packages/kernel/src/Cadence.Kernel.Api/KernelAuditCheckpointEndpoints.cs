@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,6 +12,7 @@ using Cadence.Security.Audit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,6 +25,18 @@ namespace Cadence.Kernel.Api;
 /// </summary>
 public static class KernelAuditCheckpointEndpoints
 {
+    /// <summary>Maximum number of audit entries accepted in a single synchronous verification request.</summary>
+    public const int MaxVerifyEntries = 10_000;
+
+    /// <summary>Maximum HTTP request body size (10 MiB) accepted by the checkpoint verification endpoint.</summary>
+    public const long MaxVerifyRequestBodyBytes = 10L * 1024L * 1024L;
+
+    /// <summary>Verification scope when checked against the host's configured checkpoint public key and <c>kid</c>.</summary>
+    public const string HostConfiguredKeyScope = "host_configured_key";
+
+    /// <summary>Verification scope when checked only against an arbitrary caller-supplied public key.</summary>
+    public const string CallerSuppliedKeyOnlyScope = "caller_supplied_key_only";
+
     internal static void Map(RouteGroupBuilder reads)
     {
         reads.MapGet("/evidence/audit/checkpoints/latest", GetLatestAsync)
@@ -35,9 +47,11 @@ public static class KernelAuditCheckpointEndpoints
 
         reads.MapPost("/evidence/audit/checkpoints/verify", VerifyAsync)
             .WithName("KernelAuditCheckpointVerify")
-            .WithSummary("Verifies an exported audit stream offline against a signed checkpoint envelope using only an independently supplied public PEM key and expected cutoff.")
+            .WithSummary("Verifies an exported audit stream against a signed checkpoint envelope using either the host's configured public key (default) or an explicitly supplied public PEM key (scoped as caller_supplied_key_only unless it matches the host key).")
+            .WithMetadata(new CheckpointVerifyRequestSizeLimitMetadata(MaxVerifyRequestBodyBytes))
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
     }
 
     internal static async Task<Results<Ok<KernelAuditCheckpointResponse>, ProblemHttpResult>> GetLatestAsync(
@@ -99,12 +113,67 @@ public static class KernelAuditCheckpointEndpoints
                 "Both checkpoint and entries must be supplied.");
         }
 
+        if (request.Entries.Count > MaxVerifyEntries)
+        {
+            return TypedResults.Problem(
+                title: "Verification payload too large",
+                detail: $"At most {MaxVerifyEntries} audit entries may be verified per request (received {request.Entries.Count}).",
+                statusCode: StatusCodes.Status413PayloadTooLarge);
+        }
+
         IAuditCheckpointVerifier verifier = context.RequestServices.GetService<IAuditCheckpointVerifier>()
             ?? AuditCheckpointVerifier.Instance;
+        IAuditCheckpointSigner? hostSigner = context.RequestServices.GetService<IAuditCheckpointSigner>();
 
         var envelope = request.Checkpoint.ToEnvelope();
-        var entries = request.Entries
-            .Select(e => new AuditEvidenceEntry(
+        bool callerSuppliedKey = !string.IsNullOrWhiteSpace(request.PublicKeyPem);
+        string effectivePublicKeyPem;
+        bool verifiedAgainstHostKey;
+        string verificationScope;
+
+        if (!callerSuppliedKey)
+        {
+            if (hostSigner is null)
+            {
+                return TypedResults.Ok(new KernelAuditCheckpointVerificationResponse(
+                    false,
+                    0,
+                    null,
+                    "host_key_unavailable",
+                    "No public key was supplied and this host has no configured audit checkpoint key.",
+                    false,
+                    HostConfiguredKeyScope));
+            }
+
+            if (!string.Equals(envelope.KeyId, hostSigner.KeyId, StringComparison.Ordinal))
+            {
+                return TypedResults.Ok(new KernelAuditCheckpointVerificationResponse(
+                    false,
+                    0,
+                    null,
+                    "unknown_key_id",
+                    $"Checkpoint key id '{envelope.KeyId}' does not match this host's configured key id '{hostSigner.KeyId}'.",
+                    false,
+                    HostConfiguredKeyScope));
+            }
+
+            effectivePublicKeyPem = hostSigner.PublicKeyPem;
+            verifiedAgainstHostKey = true;
+            verificationScope = HostConfiguredKeyScope;
+        }
+        else
+        {
+            effectivePublicKeyPem = request.PublicKeyPem!.Trim();
+            verifiedAgainstHostKey = hostSigner is not null
+                && string.Equals(envelope.KeyId, hostSigner.KeyId, StringComparison.Ordinal)
+                && string.Equals(NormalizePem(effectivePublicKeyPem), NormalizePem(hostSigner.PublicKeyPem), StringComparison.Ordinal);
+            verificationScope = verifiedAgainstHostKey ? HostConfiguredKeyScope : CallerSuppliedKeyOnlyScope;
+        }
+
+        var entries = new List<AuditEvidenceEntry>(request.Entries.Count);
+        foreach (KernelAuditEvidenceEntryResponse e in request.Entries)
+        {
+            entries.Add(new AuditEvidenceEntry(
                 e.Id,
                 e.Sequence,
                 e.RecordedAt,
@@ -121,13 +190,13 @@ public static class KernelAuditCheckpointEndpoints
                 e.Changes,
                 e.PredecessorHash,
                 e.Hash,
-                e.HashVersion))
-            .ToList();
+                e.HashVersion));
+        }
 
         AuditCheckpointVerificationResult result = verifier.Verify(
             envelope,
             entries,
-            request.PublicKeyPem ?? string.Empty,
+            effectivePublicKeyPem,
             request.ExpectedCutoffAtUtc);
 
         return TypedResults.Ok(new KernelAuditCheckpointVerificationResponse(
@@ -135,7 +204,17 @@ public static class KernelAuditCheckpointEndpoints
             result.VerifiedEntryCount,
             result.FailedAtSequence,
             result.FailureCode,
-            result.FailureReason));
+            result.FailureReason,
+            verifiedAgainstHostKey && result.IsValid,
+            verificationScope));
+    }
+
+    private static string NormalizePem(string pem) =>
+        pem.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+
+    private sealed class CheckpointVerifyRequestSizeLimitMetadata(long maxRequestBodySize) : IRequestSizeLimitMetadata
+    {
+        public long? MaxRequestBodySize => maxRequestBodySize;
     }
 }
 
@@ -187,17 +266,23 @@ public sealed record KernelAuditCheckpointResponse(
             SignatureBase64);
 }
 
-/// <summary>Request payload for DB-free audit checkpoint verification.</summary>
+/// <summary>Request payload for audit checkpoint verification. Omit <see cref="PublicKeyPem"/> to verify against the host's configured checkpoint key.</summary>
 public sealed record KernelVerifyAuditCheckpointRequest(
     KernelAuditCheckpointResponse Checkpoint,
     IReadOnlyList<KernelAuditEvidenceEntryResponse> Entries,
-    string PublicKeyPem,
+    string? PublicKeyPem = null,
     DateTimeOffset? ExpectedCutoffAtUtc = null);
 
-/// <summary>Result payload returned by DB-free audit checkpoint verification.</summary>
+/// <summary>
+/// Result payload returned by audit checkpoint verification. When <see cref="VerificationScope"/> is
+/// <c>caller_supplied_key_only</c>, <see cref="IsValid"/> indicates mathematical consistency with the caller-supplied
+/// public key only and is not a platform key attestation (<see cref="VerifiedAgainstHostKey"/> is <c>false</c>).
+/// </summary>
 public sealed record KernelAuditCheckpointVerificationResponse(
     bool IsValid,
     long VerifiedEntryCount,
     long? FailedAtSequence,
     string? FailureCode,
-    string? FailureReason);
+    string? FailureReason,
+    bool VerifiedAgainstHostKey = false,
+    string VerificationScope = KernelAuditCheckpointEndpoints.CallerSuppliedKeyOnlyScope);
