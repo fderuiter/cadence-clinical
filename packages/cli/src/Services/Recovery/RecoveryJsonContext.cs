@@ -136,6 +136,9 @@ public sealed class ParticipantIdJsonConverter : JsonConverter<ParticipantId>
         typeof(ParticipantIdJsonConverter),
     ])]
 [JsonSerializable(typeof(BackupManifest))]
+[JsonSerializable(typeof(SchemaAuditWatermark))]
+[JsonSerializable(typeof(SignatureReceiptWatermark))]
+[JsonSerializable(typeof(SchemaReconciliationSummary))]
 [JsonSerializable(typeof(ReconciliationReport))]
 [JsonSerializable(typeof(ReconciliationCertificate))]
 [JsonSerializable(typeof(RecoveryActivationOutcome))]

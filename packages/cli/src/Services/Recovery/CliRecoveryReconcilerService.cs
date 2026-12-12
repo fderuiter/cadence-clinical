@@ -28,9 +28,13 @@ public sealed class CliRecoveryReconcilerService(
     string candidateConnectionString,
     IRecoveryScopeAuthorizer scopeAuthorizer,
     CliRecoverySigner signer,
-    IClock? clock = null) : IKernelRecoveryReconciler
+    IClock? clock = null,
+    IReadOnlyList<string>? governedSchemas = null,
+    IReadOnlyDictionary<string, byte[]>? signatureVerificationKeys = null) : IKernelRecoveryReconciler
 {
     private readonly IClock _clock = clock ?? SystemClock.Instance;
+    private readonly IReadOnlyList<string> _governedSchemas = governedSchemas ?? [];
+    private readonly IReadOnlyDictionary<string, byte[]>? _signatureVerificationKeys = signatureVerificationKeys;
 
     public async Task<CommandResult<ReconciliationReport>> ReconcileAsync(
         RecoveryCallerContext caller,
@@ -68,9 +72,12 @@ public sealed class CliRecoveryReconcilerService(
         }
 
         var watermarksByTenant = manifest.TenantWatermarks.ToDictionary(w => w.TenantId);
+        var schemaWatermarksByKey = (manifest.SchemaWatermarks ?? []).ToDictionary(w => (w.TenantId, w.SchemaName));
+        var signatureWatermarksByTenant = (manifest.SignatureWatermarks ?? []).ToDictionary(w => w.TenantId);
         var tenantSummaries = new List<TenantReconciliationSummary>();
         var receiptOutcomes = new List<ReceiptReconciliationEntry>();
         var versionOutcomes = new List<VersionReconciliationEntry>();
+        var schemaSummaries = new List<SchemaReconciliationSummary>();
         long totalAuditEntries = 0;
 
         await using var connection = new NpgsqlConnection(candidateConnectionString);
@@ -151,6 +158,32 @@ public sealed class CliRecoveryReconcilerService(
                 }
             }
 
+            if (_governedSchemas.Count > 0 || schemaWatermarksByKey.Count > 0 || signatureWatermarksByTenant.Count > 0)
+            {
+                var verifiedAuditRefs = auditsByActivity.Values
+                    .SelectMany(static list => list)
+                    .Where(static a => !string.IsNullOrWhiteSpace(a.AggregateType) && !string.IsNullOrWhiteSpace(a.AggregateId))
+                    .Select(static a => new VerifiedSchemaAuditReference(
+                        "kernel", a.AggregateType!, a.AggregateId!, a.AggregateVersion ?? 0, a.Outcome, a.Hash))
+                    .ToList();
+
+                signatureWatermarksByTenant.TryGetValue(tenantId, out var expectedSigWm);
+                var (tenantSchemaSummaries, extraAuditEntries) = await CliMultiSchemaRecoveryRunner.ReconcileTenantAsync(
+                    connection,
+                    tx,
+                    caller,
+                    tenantId,
+                    _governedSchemas,
+                    schemaWatermarksByKey,
+                    expectedSigWm,
+                    verifiedAuditRefs,
+                    blockingReasons,
+                    _signatureVerificationKeys,
+                    cancellationToken).ConfigureAwait(false);
+                schemaSummaries.AddRange(tenantSchemaSummaries);
+                totalAuditEntries += extraAuditEntries;
+            }
+
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             tenantSummaries.Add(new TenantReconciliationSummary(
@@ -168,7 +201,7 @@ public sealed class CliRecoveryReconcilerService(
         return RecoverySharedLogic.BuildReconciliationResult(
             reportId, manifest, candidateDigest, reconciledAt, caller.Actor.Id, manifestSealValid,
             tenantSummaries, receiptOutcomes, versionOutcomes, blockingReasons, totalAuditEntries,
-            signer.ComputeCertificateSignature);
+            signer.ComputeCertificateSignature, schemaSummaries);
     }
 
     /// <summary>Verifies every artifact listed in <paramref name="manifest"/> against its on-disk SHA-256 digest.</summary>

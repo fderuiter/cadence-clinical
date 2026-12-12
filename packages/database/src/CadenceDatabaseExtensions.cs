@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using Cadence.Database.Audit;
 using Cadence.Database.Concurrency;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 using Cadence.Security.Rbac;
@@ -130,6 +131,8 @@ public static partial class CadenceDatabaseExtensions
         services.TryAddScoped<StandaloneDbContextLeaseManager>();
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IExceptionHandler, StandaloneConcurrencyExceptionHandler>());
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());
 
         services.AddCadenceDbContext<TDbContext>((sp, options) =>
         {
@@ -147,6 +150,7 @@ public static partial class CadenceDatabaseExtensions
                 sp.GetService<ICurrentTenantAccessor>(),
                 isRelational: true,
                 leaseManagerResolver: () => sp.GetService<StandaloneDbContextLeaseManager>());
+            options.UseCadenceWriteAuthorityGuard(sp.GetService<IKernelWriteAuthorityGuard>());
             configureOptions?.Invoke(sp, options);
             options.AddInterceptors(
                 StandaloneTenantConnectionInterceptor.Instance,

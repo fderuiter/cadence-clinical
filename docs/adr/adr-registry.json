@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 641,
-    "active": 419,
+    "total": 642,
+    "active": 420,
     "byStatus": {
-      "Accepted": 161,
+      "Accepted": 162,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 289,
+    "activeWithConcreteEnforcement": 290,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 68.97
+    "enforcementCoveragePercent": 69.05
   },
   "adrs": [
     {
@@ -15529,6 +15529,37 @@
       "enforcedBy": [
         "tests/Cadence.IntegrationTests/PlatformHost/PerSchemaMerkleAuditPostgresTests.cs",
         "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs",
+        "tests/architecture/Cadence.Architecture.Tests.csproj"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation",
+      "title": "Unified Write-Authority Transaction Port and Self-Registered Multi-Schema Recovery Reconciliation",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-11-multi-schema-write-authority-and-recovery-reconciliation.md",
+      "date": "2026-12-11",
+      "lastRevised": "2026-12-11",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2490",
+        "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction",
+        "ADR-PLATFORM-20261210-per-schema-typed-merkle-audit-and-multi-schema-verifier"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
+        "scripts/run-annex11-recovery-rehearsal.sh",
         "tests/architecture/Cadence.Architecture.Tests.csproj"
       ]
     },

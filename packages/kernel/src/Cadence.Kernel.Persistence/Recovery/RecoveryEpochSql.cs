@@ -1,4 +1,14 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.Common;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
 using Microsoft.EntityFrameworkCore.Migrations;
+
+using Npgsql;
 
 namespace Cadence.Kernel.Persistence.Recovery;
 
@@ -99,7 +109,10 @@ internal static class RecoveryEpochSql
         var s = SqlIdentifier.Quote(schema);
         return $$"""
             CREATE OR REPLACE FUNCTION {{s}}.{{FencingFunctionName}}() RETURNS trigger
-            LANGUAGE plpgsql AS $fn$
+            LANGUAGE plpgsql
+            SECURITY DEFINER
+            SET search_path = pg_catalog
+            AS $fn$
             DECLARE
                 active_epoch bigint;
                 writer_epoch_text text;
@@ -121,6 +134,7 @@ internal static class RecoveryEpochSql
                 RETURN NEW;
             END;
             $fn$;
+            GRANT EXECUTE ON FUNCTION {{s}}.{{FencingFunctionName}}() TO PUBLIC;
             """;
     }
 
@@ -146,6 +160,143 @@ internal static class RecoveryEpochSql
         var t = SqlIdentifier.Quote(table);
         var triggerName = SqlIdentifier.Quote($"tr_{table}_write_authority_epoch");
         return $"DROP TRIGGER IF EXISTS {triggerName} ON {s}.{t};";
+    }
+
+    /// <summary>
+    /// Returns idempotent PostgreSQL DDL attaching a <c>BEFORE INSERT</c> write-authority epoch fencing trigger
+    /// on <c>targetSchema.table</c> invoking <c>controlSchema.enforce_write_authority_epoch()</c>. Safe to re-run
+    /// regardless of whether the target table has been migrated yet.
+    /// </summary>
+    public static string CreateSchemaFencingTrigger(string targetSchema, string table, string controlSchema = "kernel")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetSchema);
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        ArgumentException.ThrowIfNullOrWhiteSpace(controlSchema);
+
+        var ts = SqlIdentifier.Quote(targetSchema.Trim());
+        var tt = SqlIdentifier.Quote(table.Trim());
+        var cs = SqlIdentifier.Quote(controlSchema.Trim());
+        var triggerName = SqlIdentifier.Quote($"tr_{table.Trim()}_write_authority_epoch");
+        var qualifiedTable = $"{ts}.{tt}";
+        var escapedTable = qualifiedTable.Replace("'", "''", StringComparison.Ordinal);
+        var qualifiedFunc = $"{cs}.{FencingFunctionName}()";
+        var escapedFunc = qualifiedFunc.Replace("'", "''", StringComparison.Ordinal);
+
+        return $$"""
+            DO $fencing$
+            BEGIN
+                IF to_regclass('{{escapedTable}}') IS NOT NULL
+                   AND to_regprocedure('{{escapedFunc}}') IS NOT NULL THEN
+                    DROP TRIGGER IF EXISTS {{triggerName}} ON {{qualifiedTable}};
+                    CREATE TRIGGER {{triggerName}}
+                        BEFORE INSERT ON {{qualifiedTable}}
+                        FOR EACH ROW
+                        EXECUTE FUNCTION {{qualifiedFunc}};
+                END IF;
+            END
+            $fencing$;
+            """;
+    }
+
+    /// <summary>Returns idempotent PostgreSQL DDL dropping the write-authority fencing trigger from <c>targetSchema.table</c>.</summary>
+    public static string DropSchemaFencingTrigger(string targetSchema, string table)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetSchema);
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+
+        var ts = SqlIdentifier.Quote(targetSchema.Trim());
+        var tt = SqlIdentifier.Quote(table.Trim());
+        var triggerName = SqlIdentifier.Quote($"tr_{table.Trim()}_write_authority_epoch");
+        var qualifiedTable = $"{ts}.{tt}";
+        var escapedTable = qualifiedTable.Replace("'", "''", StringComparison.Ordinal);
+
+        return $$"""
+            DO $fencing$
+            BEGIN
+                IF to_regclass('{{escapedTable}}') IS NOT NULL THEN
+                    DROP TRIGGER IF EXISTS {{triggerName}} ON {{qualifiedTable}};
+                END IF;
+            END
+            $fencing$;
+            """;
+    }
+}
+
+/// <summary>
+/// Public idempotent multi-schema <c>KF001</c> database trigger installer for <c>core.*</c> and all governed GxP
+/// product schemas (<c>CORE-NFR-704</c>).
+/// </summary>
+public static class MultiSchemaRecoveryFencingSql
+{
+    /// <summary>All governed Core and product tables protected by the <c>KF001</c> write-authority epoch trigger.</summary>
+    public static readonly IReadOnlyList<(string Schema, string Table)> GovernedTables =
+    [
+        ("core", "audit_log_entries"),
+        ("core", "consumed_signature_tokens"),
+        ("core", "electronic_signature_receipts"),
+        ("allocate", "audit_log_entries"),
+        ("assure", "audit_log_entries"),
+        ("atlas", "audit_log_entries"),
+        ("beacon", "audit_log_entries"),
+        ("blueprint", "audit_log_entries"),
+        ("folio", "audit_log_entries"),
+        ("lens", "audit_log_entries"),
+        ("vigil", "audit_log_entries"),
+    ];
+
+    /// <summary>Returns idempotent SQL updating <c>kernel.enforce_write_authority_epoch()</c> and attaching triggers to all present governed tables.</summary>
+    public static string BuildInstallAllTriggersSql(string controlSchema = "kernel")
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(RecoveryEpochSql.CreateFencingFunction(controlSchema));
+        foreach (var (schema, table) in GovernedTables)
+        {
+            sb.AppendLine(RecoveryEpochSql.CreateSchemaFencingTrigger(schema, table, controlSchema));
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>Returns idempotent SQL dropping multi-schema triggers from all present governed tables.</summary>
+    public static string BuildDropAllTriggersSql()
+    {
+        var sb = new StringBuilder();
+        for (int i = GovernedTables.Count - 1; i >= 0; i--)
+        {
+            var (schema, table) = GovernedTables[i];
+            sb.AppendLine(RecoveryEpochSql.DropSchemaFencingTrigger(schema, table));
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>Executes idempotent multi-schema <c>KF001</c> trigger installation against an admin/owner PostgreSQL connection.</summary>
+    public static async Task EnsureInstalledAsync(
+        string adminConnectionString,
+        string controlSchema = "kernel",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(adminConnectionString);
+        await using var connection = new NpgsqlConnection(adminConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureInstalledAsync(connection, controlSchema, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Executes idempotent multi-schema <c>KF001</c> trigger installation on an open connection.</summary>
+    public static async Task EnsureInstalledAsync(
+        DbConnection connection,
+        string controlSchema = "kernel",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = BuildInstallAllTriggersSql(controlSchema);
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 }
 

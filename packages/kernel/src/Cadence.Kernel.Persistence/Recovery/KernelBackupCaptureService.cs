@@ -30,8 +30,15 @@ internal sealed class KernelBackupCaptureService(
     KernelConnectionString connectionString,
     IRecoveryScopeAuthorizer scopeAuthorizer,
     RecoveryManifestSigner signer,
-    IClock clock) : IKernelBackupCaptureService
+    IClock clock,
+    IEnumerable<IRecoverySchemaParticipant>? schemaParticipants = null) : IKernelBackupCaptureService
 {
+    private readonly IRecoverySchemaParticipant[] _schemaParticipants = (schemaParticipants ?? [])
+        .GroupBy(static p => p.SchemaName, StringComparer.Ordinal)
+        .Select(static g => g.First())
+        .OrderBy(static p => p.SchemaName, StringComparer.Ordinal)
+        .ToArray();
+
     /// <inheritdoc />
     public async Task<CommandResult<BackupManifest>> CaptureAsync(
         RecoveryCallerContext caller,
@@ -64,6 +71,9 @@ internal sealed class KernelBackupCaptureService(
             .ConfigureAwait(false);
 
         var watermarks = new List<TenantAuditWatermark>(orderedTenants.Count);
+        var schemaWatermarks = new List<SchemaAuditWatermark>();
+        var signatureWatermarks = new List<SignatureReceiptWatermark>();
+
         foreach (var tenantId in orderedTenants)
         {
             var watermark = await RecoverySharedLogic.ReadTenantWatermarkAsync(
@@ -74,6 +84,23 @@ internal sealed class KernelBackupCaptureService(
                 (conn, tx, val, ct) => SetLocalTenantAsync((NpgsqlConnection)conn, (NpgsqlTransaction)tx, val, ct),
                 cancellationToken).ConfigureAwait(false);
             watermarks.Add(watermark);
+
+            foreach (var participant in _schemaParticipants)
+            {
+                var sigWatermark = await participant
+                    .CaptureSignatureWatermarkAsync(connection, transaction, caller, tenantId, cancellationToken)
+                    .ConfigureAwait(false);
+                if (sigWatermark is not null)
+                {
+                    signatureWatermarks.Add(sigWatermark);
+                    continue;
+                }
+
+                var schemaWatermark = await participant
+                    .CaptureWatermarkAsync(connection, transaction, caller, tenantId, cancellationToken)
+                    .ConfigureAwait(false);
+                schemaWatermarks.Add(schemaWatermark);
+            }
         }
 
         var artifacts = artifactExporter is not null
@@ -93,7 +120,9 @@ internal sealed class KernelBackupCaptureService(
             activeEpoch,
             watermarks,
             artifacts,
-            signer.ComputeManifestSeal);
+            signer.ComputeManifestSeal,
+            schemaWatermarks,
+            signatureWatermarks);
     }
 
     private static async Task SetLocalTenantAsync(

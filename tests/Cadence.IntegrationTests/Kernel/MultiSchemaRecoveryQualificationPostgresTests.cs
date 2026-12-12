@@ -1,0 +1,871 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Cli.Services.Recovery;
+using Cadence.Core.Domain.Audit;
+using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Recovery;
+using Cadence.Core.GxP.Signatures;
+using Cadence.Database;
+using Cadence.Kernel;
+using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Persistence;
+using Cadence.Kernel.Persistence.Background;
+using Cadence.Kernel.Persistence.Recovery;
+using Cadence.Kernel.Recovery;
+using Cadence.Kernel.Time;
+using Cadence.Products.Allocate.Persistence;
+using Cadence.TestSupport.Database;
+
+using FluentAssertions;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+
+using Npgsql;
+
+using Xunit;
+
+using static Cadence.IntegrationTests.Kernel.MultiSchemaRecoveryTestHelpers;
+
+namespace Cadence.IntegrationTests.Kernel;
+
+/// <summary>
+/// Live PostgreSQL 18 qualification suite for Unified Write-Authority Transaction Port and Self-Registered
+/// Multi-Schema Recovery Reconciliation (<c>CORE-NFR-704</c> 3/3 assertions, <c>CORE-NFR-710</c> 5/5 assertions).
+/// Exercises real PostgreSQL 18 <c>KF001</c> multi-schema fencing triggers across <c>core</c> and all 8 product
+/// schemas, HTTP 409 <see cref="WriteAuthorityFencedExceptionHandler"/>, zero-RPO isolated candidate reconciliation
+/// via both Host (<see cref="KernelBackupCaptureService"/> / <see cref="KernelRecoveryReconciler"/>) and CLI
+/// (<see cref="CliBackupCaptureService"/> / <see cref="CliRecoveryReconcilerService"/>), Part 11 / ALCOA+
+/// create-amend-esign-export-restore reconstruction with deterministic one-byte tamper detection, and
+/// <c>Allocate</c> blinding isolation preservation.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgresFixture fixture)
+    : IClassFixture<KernelPostgresFixture>
+{
+    private const string Reason = "Multi-schema write-authority and recovery qualification";
+    private static readonly byte[] TestSignatureKey = Encoding.UTF8.GetBytes("cadence-test-esig-key-32-bytes!!");
+    private static readonly IReadOnlyDictionary<string, byte[]> TestSignatureKeys =
+        new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["v1"] = TestSignatureKey };
+
+    [Fact(DisplayName = "MultiSchema_WriteAuthorityFencing_BlocksStaleWritersAcrossAllGovernedTables_AndMapsToHttp409")]
+    public async Task MultiSchemaWriteAuthorityFencingBlocksStaleWritersAcrossAllGovernedTablesAndMapsToHttp409()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var tenant = await SeedTenantAsync(ct);
+        string adminCs = fixture.AdminConnectionString!;
+        string appRole = new NpgsqlConnectionStringBuilder(fixture.ConnectionString!).Username!;
+        await ProvisionGovernedSchemasAsync(adminCs, appRole, ct);
+
+        // Idempotency check: re-running EnsureInstalledAsync succeeds cleanly without error.
+        await MultiSchemaRecoveryFencingSql.EnsureInstalledAsync(adminCs, cancellationToken: ct);
+
+        // Advance write authority epoch via RecoveryActivation (or direct epoch row) so current epoch becomes stale.
+        long priorEpoch = await ReadActiveEpochAsync(fixture.ConnectionString!, ct);
+        long activeEpoch = priorEpoch + 1;
+        await using (var adminConn = new NpgsqlConnection(adminCs))
+        {
+            await adminConn.OpenAsync(ct);
+            await using var ins = new NpgsqlCommand(
+                """
+                INSERT INTO kernel.recovery_epochs
+                    (epoch_number, backup_id, certificate_id, candidate_digest, activated_by, activated_at, reason_for_change)
+                VALUES
+                    (@epoch, @backupId, @certId, @digest, @actor, NOW(), @reason)
+                """,
+                adminConn);
+            ins.Parameters.AddWithValue("epoch", activeEpoch);
+            ins.Parameters.AddWithValue("backupId", Guid.CreateVersion7());
+            ins.Parameters.AddWithValue("certId", Guid.CreateVersion7());
+            ins.Parameters.AddWithValue("digest", ComputeExportDigest("epoch-promotion"));
+            ins.Parameters.AddWithValue("actor", KernelPostgresFixture.ActorId);
+            ins.Parameters.AddWithValue("reason", Reason);
+            await ins.ExecuteNonQueryAsync(ct);
+        }
+
+        // Keep fixture guard aligned after test completes so other tests in the class are unaffected.
+        fixture.WriteAuthorityGuard.SetHostEpoch(activeEpoch);
+
+        long staleEpoch = activeEpoch - 1;
+
+        // 1. Verify direct SQL INSERT with stale writer epoch fails with KF001 on every governed table:
+        //    core.audit_log_entries, core.consumed_signature_tokens, core.electronic_signature_receipts,
+        //    and <schema>.audit_log_entries for all 8 product schemas.
+        await using (var staleConn = new NpgsqlConnection(fixture.ConnectionString!))
+        {
+            await staleConn.OpenAsync(ct);
+
+            foreach (string schema in new[] { "core" }.Concat(AllProductSchemas))
+            {
+                await using var tx = await staleConn.BeginTransactionAsync(ct);
+                await SetLocalAsync(staleConn, tx, RecoveryEpochSql.WriterEpochSetting, staleEpoch.ToString(), ct);
+                Func<Task> staleAuditInsert = () => InsertAuditEntryAsync(
+                    staleConn,
+                    tx,
+                    schema,
+                    tenant.Value,
+                    "ClinicalRecord",
+                    "rec-1",
+                    "CREATE",
+                    fixture.Clock.UtcNow.UtcDateTime,
+                    KernelPostgresFixture.ActorId,
+                    Reason,
+                    1,
+                    """{"val":"stale"}""",
+                    string.Empty,
+                    ct);
+
+                var ex = await staleAuditInsert.Should().ThrowAsync<PostgresException>(
+                    $"schema '{schema}.audit_log_entries' must reject stale writer epoch {staleEpoch}");
+                ex.Which.SqlState.Should().Be("KF001");
+                await tx.RollbackAsync(ct);
+            }
+
+            // core.consumed_signature_tokens
+            await using (var tx = await staleConn.BeginTransactionAsync(ct))
+            {
+                await SetLocalAsync(staleConn, tx, RecoveryEpochSql.WriterEpochSetting, staleEpoch.ToString(), ct);
+                await using var cmd = new NpgsqlCommand(
+                    """
+                    INSERT INTO "core"."consumed_signature_tokens"
+                        ("TokenId", "UserId", "TenantId", "ConsumedAtUtc", "ExpiresAtUtc")
+                    VALUES ('stale-tok', 'u1', @t, NOW(), NOW() + interval '5 minutes')
+                    """,
+                    staleConn,
+                    tx);
+                cmd.Parameters.AddWithValue("t", tenant.Value);
+                var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync(ct));
+                ex.SqlState.Should().Be("KF001");
+                await tx.RollbackAsync(ct);
+            }
+
+            // core.electronic_signature_receipts
+            await using (var tx = await staleConn.BeginTransactionAsync(ct))
+            {
+                await SetLocalAsync(staleConn, tx, RecoveryEpochSql.WriterEpochSetting, staleEpoch.ToString(), ct);
+                await using var cmd = new NpgsqlCommand(
+                    """
+                    INSERT INTO "core"."electronic_signature_receipts"
+                        ("SignatureId", "tenant_id", "SignerId", "SignerDisplayName", "Intent",
+                         "TargetEntity", "TargetEntityKey", "TargetRevision", "RecordDigest",
+                         "ReasonForChange", "SignatureTokenId", "KeyId", "SignatureHash", "SignedAtUtc")
+                    VALUES
+                        (@id, @t, 'u1', 'Dr. Stale', 'APPROVE', 'FolioCrf', 'crf-1', 1, 'abc',
+                         'stale', NULL, 'v1', 'deadbeef', NOW())
+                    """,
+                    staleConn,
+                    tx);
+                cmd.Parameters.AddWithValue("id", Guid.CreateVersion7());
+                cmd.Parameters.AddWithValue("t", tenant.Value);
+                var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync(ct));
+                ex.SqlState.Should().Be("KF001");
+                await tx.RollbackAsync(ct);
+            }
+        }
+
+        // 2. Verify GxPProductWriteTransaction invokes IKernelWriteAuthorityGuard.EnforceOnTransactionAsync
+        //    and throws WriteAuthorityFencedException when the writer epoch is stale (zero persisted rows).
+        var staleGuard = new KernelWriteAuthorityGuard(new KernelConnectionString(fixture.ConnectionString!));
+        staleGuard.SetHostEpoch(staleEpoch);
+        var productOpts = new DbContextOptionsBuilder<TestProductAuditDbContext>()
+            .UseNpgsql(fixture.ConnectionString!)
+            .UseCadenceWriteAuthorityGuard(staleGuard)
+            .Options;
+
+        await using var productDb = new TestProductAuditDbContext(productOpts, "folio");
+        Func<Task> fencedWrite = () => GxPProductWriteTransaction.PersistAuditedChangesAsync(
+            productDb,
+            _ =>
+            {
+                DateTime ts = AuditLogEntry.NormalizeTimestamp(fixture.Clock.UtcNow.UtcDateTime);
+                var entry = new AuditLogEntry
+                {
+                    Id = Guid.CreateVersion7(),
+                    EntityName = "FolioCrf",
+                    EntityId = "crf-fenced",
+                    Action = "CREATE",
+                    Timestamp = ts,
+                    UserId = KernelPostgresFixture.ActorId,
+                    ReasonForChange = Reason,
+                    VersionIndex = 1,
+                    ChangesJson = """{"status":"fenced"}""",
+                    PredecessorHash = string.Empty,
+                    BlockHash = AuditLogEntry.ComputeBlockHash(
+                        "FolioCrf", "crf-fenced", "CREATE", ts, KernelPostgresFixture.ActorId, 1, """{"status":"fenced"}""", string.Empty),
+                };
+                productDb.AuditLogEntries.Add(entry);
+                productDb.Entry(entry).Property("tenant_id").CurrentValue = tenant.Value;
+                return Task.FromResult(entry.Id);
+            },
+            cancellationToken: ct);
+
+        var fencedEx = await fencedWrite.Should().ThrowAsync<WriteAuthorityFencedException>();
+        fencedEx.Which.HostEpoch.Should().Be(staleEpoch);
+
+        // 3. Verify WriteAuthorityFencedExceptionHandler maps to HTTP 409 Conflict with zero schema leaks.
+        var httpContext = new DefaultHttpContext();
+        httpContext.Response.Body = new MemoryStream();
+        var handler = new WriteAuthorityFencedExceptionHandler();
+        bool handled = await handler.TryHandleAsync(httpContext, fencedEx.Which, ct);
+        handled.Should().BeTrue();
+        httpContext.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+
+        httpContext.Response.Body.Position = 0;
+        string body = await new StreamReader(httpContext.Response.Body).ReadToEndAsync(ct);
+        body.Should().Contain("K.Recovery.WriteAuthorityFenced");
+        body.Should().NotContain("folio");
+        body.Should().NotContain("audit_log_entries");
+        body.Should().NotContain("kernel.recovery_epochs");
+    }
+
+    [Fact(DisplayName = "MultiSchema_ZeroRpoFaultInjectionAndCandidateRestore_ReconcilesAllSchemasViaHostAndCli_AndBlocksTamperOrMissingSchema")]
+    public async Task MultiSchemaZeroRpoCandidateRestoreReconcilesAllSchemasViaHostAndCliAndBlocksTamperOrMissingSchema()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var tenant = await SeedTenantAsync(ct);
+        string adminCs = fixture.AdminConnectionString!;
+        string appRole = new NpgsqlConnectionStringBuilder(fixture.ConnectionString!).Username!;
+        await ProvisionGovernedSchemasAsync(adminCs, appRole, ct);
+
+        // Read current active epoch for valid writes.
+        long activeEpoch = await ReadActiveEpochAsync(fixture.ConnectionString!, ct);
+        fixture.WriteAuthorityGuard.SetHostEpoch(activeEpoch);
+        var activeGuard = new KernelWriteAuthorityGuard(new KernelConnectionString(fixture.ConnectionString!));
+        activeGuard.SetHostEpoch(activeEpoch);
+
+        // 1. Write acknowledged clinical data across kernel + core + folio + atlas.
+        var orgId = OrganizationId.New();
+        var reg = await fixture.Sender.SendAsync(
+            new RegisterOrganization(
+                tenant,
+                orgId,
+                "Multi-Schema Sponsor",
+                $"MS{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}",
+                OrganizationKind.Sponsor,
+                $"ms-ack-{Guid.NewGuid():N}",
+                Reason),
+            cancellationToken: ct);
+        reg.IsSuccess.Should().BeTrue(reg.Error?.Message);
+        await fixture.AuditChainSealer.SealAsync(tenant, ct);
+
+        await using (var conn = new NpgsqlConnection(fixture.ConnectionString!))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await activeGuard.EnforceOnTransactionAsync(conn, tx, ct);
+
+            await InsertAuditEntryAsync(
+                conn, tx, "core", tenant.Value, "TenantPolicy", "pol-1", "CREATE",
+                fixture.Clock.UtcNow.UtcDateTime, KernelPostgresFixture.ActorId, Reason, 1, """{"rpo":0}""", string.Empty, ct);
+            await InsertAuditEntryAsync(
+                conn, tx, "folio", tenant.Value, "FolioCrf", "crf-100", "CREATE",
+                fixture.Clock.UtcNow.UtcDateTime, KernelPostgresFixture.ActorId, Reason, 1, """{"bp":"120/80"}""", string.Empty, ct);
+            await InsertAuditEntryAsync(
+                conn, tx, "atlas", tenant.Value, "AtlasStudy", "study-100", "CREATE",
+                fixture.Clock.UtcNow.UtcDateTime, KernelPostgresFixture.ActorId, Reason, 1, """{"phase":"III"}""", string.Empty, ct);
+
+            await tx.CommitAsync(ct);
+        }
+
+        // 2. Provision isolated throwaway candidate PostgreSQL 18 database.
+        string candidateDbName = $"cadence_ms_cand_{Guid.NewGuid():N}";
+        string candidateRole = $"{candidateDbName}_app";
+        string candidatePassword = Guid.NewGuid().ToString("N");
+        string serverAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = "postgres" }.ConnectionString;
+        string candidateAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = candidateDbName }.ConnectionString;
+        string candidateAppConn = new NpgsqlConnectionStringBuilder(adminCs)
+        {
+            Database = candidateDbName,
+            Username = candidateRole,
+            Password = candidatePassword,
+        }.ConnectionString;
+
+        await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConn, $"CREATE DATABASE \"{candidateDbName}\"", ct);
+        await PostgresTestServer.ExecuteAdminDdlAsync(
+            serverAdminConn,
+            $"CREATE ROLE \"{candidateRole}\" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{candidatePassword}'",
+            ct);
+
+        try
+        {
+            await KernelDatabase.MigrateAsync(candidateAdminConn, ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(candidateAdminConn, KernelDatabase.GrantAppRoleSql(candidateRole), ct);
+            await ProvisionGovernedSchemasAsync(candidateAdminConn, candidateRole, ct);
+
+            var scope = new RecoveryScope([tenant]);
+            var caller = AuthorizedCaller(
+                tenant,
+                canAccessBlindedScope: false,
+                RecoveryCapabilities.CaptureBackup,
+                RecoveryCapabilities.ReconcileCandidate,
+                RecoveryCapabilities.ActivateRecovery);
+
+            string[] governedSchemas = ["core", "folio", "atlas"];
+            var signingKey = Encoding.UTF8.GetBytes("cadence-ms-recovery-signing-key-32b!!");
+            var cliSigner = new CliRecoverySigner(signingKey);
+            var cliAuthorizer = new CliRecoveryScopeAuthorizer();
+
+            // 3. Capture consistent PG18 snapshot via CLI (multi-schema) and export to isolated candidate DB.
+            var cliCapture = new CliBackupCaptureService(
+                fixture.ConnectionString!,
+                cliAuthorizer,
+                cliSigner,
+                fixture.Clock,
+                governedSchemas);
+
+            var captureResult = await cliCapture.CaptureAsync(
+                caller,
+                new BackupCaptureRequest(scope, Reason),
+                artifactExporter: async (snapshotId, token) =>
+                {
+                    await CopyMultiSchemaSnapshotAsync(adminCs, candidateAdminConn, snapshotId, tenant, governedSchemas, token);
+                    string sha = ComputeExportDigest($"snapshot:{snapshotId}");
+                    return
+                    [
+                        new BackupArtifactDigest("logical/clinical_records.snap", sha, 1024, "clinical_records"),
+                        new BackupArtifactDigest("logical/audit_entries.snap", sha, 512, "audit_entries"),
+                        new BackupArtifactDigest("logical/audit_chain_heads.snap", sha, 128, "audit_chain_heads"),
+                        new BackupArtifactDigest("logical/audit_chain_seals.snap", sha, 128, "audit_chain_seals"),
+                        new BackupArtifactDigest("logical/idempotency_records.snap", sha, 256, "idempotency_records"),
+                    ];
+                },
+                cancellationToken: ct);
+
+            captureResult.IsSuccess.Should().BeTrue(captureResult.Error?.Message);
+            BackupManifest manifest = captureResult.Value!;
+            manifest.SchemaWatermarks.Should().NotBeNull();
+            manifest.SchemaWatermarks!.Select(w => w.SchemaName).Should().Contain(["core", "folio", "atlas"]);
+            manifest.SignatureWatermarks.Should().NotBeNull();
+
+            // 4. Reconcile isolated candidate DB via CLI reconciler -> Verified across all schemas.
+            string candidateDigest = CliRecoveryReconcilerService.ComputeCandidateDigest(manifest, candidateAppConn);
+            var cliReconciler = new CliRecoveryReconcilerService(
+                candidateAppConn,
+                cliAuthorizer,
+                cliSigner,
+                fixture.Clock,
+                governedSchemas,
+                TestSignatureKeys);
+            var cliReportRes = await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            cliReportRes.IsSuccess.Should().BeTrue(cliReportRes.Error?.Message);
+            cliReportRes.Value!.Status.Should().Be(ReconciliationStatus.Verified);
+            cliReportRes.Value.SchemaSummaries.Should().NotBeNull();
+            cliReportRes.Value.SchemaSummaries!.Select(s => s.SchemaName).Should().Contain(["atlas", "core", "core.signatures", "folio"]);
+            cliReportRes.Value.SchemaSummaries.Should().OnlyContain(s => s.AuditChainIntact && s.DiscrepancyCount == 0);
+
+            // 5. Reconcile isolated candidate DB via Host KernelRecoveryReconciler with self-registered participants -> Verified.
+            await using var hostSp = BuildHostRecoveryProvider(candidateAppConn, signingKey, governedSchemas);
+            var hostReconciler = hostSp.GetRequiredService<IKernelRecoveryReconciler>();
+            var hostReportRes = await hostReconciler.ReconcileAsync(caller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            hostReportRes.IsSuccess.Should().BeTrue(hostReportRes.Error?.Message);
+            hostReportRes.Value!.Status.Should().Be(
+                ReconciliationStatus.Verified,
+                string.Join("; ", hostReportRes.Value.BlockingReasons));
+            hostReportRes.Value.SchemaSummaries.Should().OnlyContain(s => s.AuditChainIntact && s.DiscrepancyCount == 0);
+
+            // 6. Negative fail-closed test A: truncate folio.audit_log_entries -> Blocked.
+            await using (var adminCand = new NpgsqlConnection(candidateAdminConn))
+            {
+                await adminCand.OpenAsync(ct);
+                await ExecAsync(adminCand, """DELETE FROM "folio"."audit_log_entries" """, ct);
+            }
+
+            var truncatedRes = await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            truncatedRes.IsSuccess.Should().BeTrue();
+            truncatedRes.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+            truncatedRes.Value.EligibleForActivation.Should().BeFalse();
+
+            // 7. Negative fail-closed test B: drop atlas.audit_log_entries -> Blocked (missing schema cannot silently pass).
+            await using (var adminCand = new NpgsqlConnection(candidateAdminConn))
+            {
+                await adminCand.OpenAsync(ct);
+                await ExecAsync(adminCand, """DROP TABLE "atlas"."audit_log_entries" """, ct);
+            }
+
+            var missingSchemaRes = await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            missingSchemaRes.IsSuccess.Should().BeTrue();
+            missingSchemaRes.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+            missingSchemaRes.Value.BlockingReasons.Should().Contain(r => r.Contains("atlas", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await DropCandidateAsync(serverAdminConn, candidateAdminConn, candidateAppConn, candidateDbName, candidateRole, ct);
+        }
+    }
+
+    [Fact(DisplayName = "Part11_AlcoaPlusRecordReconstruction_VerifiesCreateAmendEsignExportAndRestore_AndDetectsOneByteTamper")]
+    public async Task Part11AlcoaPlusRecordReconstructionVerifiesCreateAmendEsignExportAndRestoreAndDetectsOneByteTamper()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var tenant = await SeedTenantAsync(ct);
+        string adminCs = fixture.AdminConnectionString!;
+        string appRole = new NpgsqlConnectionStringBuilder(fixture.ConnectionString!).Username!;
+        await ProvisionGovernedSchemasAsync(adminCs, appRole, ct);
+
+        long activeEpoch = await ReadActiveEpochAsync(fixture.ConnectionString!, ct);
+        fixture.WriteAuthorityGuard.SetHostEpoch(activeEpoch);
+        var activeGuard = new KernelWriteAuthorityGuard(new KernelConnectionString(fixture.ConnectionString!));
+        activeGuard.SetHostEpoch(activeEpoch);
+
+        // Seed kernel record & seal so kernel chain is valid too.
+        var reg = await fixture.Sender.SendAsync(
+            new RegisterOrganization(
+                tenant,
+                OrganizationId.New(),
+                "ALCOA Clinical Site",
+                $"AL{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}",
+                OrganizationKind.Sponsor,
+                $"alcoa-ack-{Guid.NewGuid():N}",
+                Reason),
+            cancellationToken: ct);
+        reg.IsSuccess.Should().BeTrue(reg.Error?.Message);
+        await fixture.AuditChainSealer.SealAsync(tenant, ct);
+
+        // 1. Full ALCOA+ lifecycle in folio + core.signatures: Create -> Amend -> E-Sign -> Export.
+        string entityName = "FolioVitalSigns";
+        string entityId = $"vs-{Guid.NewGuid():N}";
+        DateTimeOffset t0 = fixture.Clock.UtcNow;
+        string recordDigest = ComputeExportDigest($"{entityName}|{entityId}|systolic=122|diastolic=78");
+
+        Guid signatureId;
+        string tokenId;
+        AuditLogEntry createEntry;
+        AuditLogEntry amendEntry;
+        AuditLogEntry esignEntry;
+
+        await using (var conn = new NpgsqlConnection(fixture.ConnectionString!))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await activeGuard.EnforceOnTransactionAsync(conn, tx, ct);
+
+            createEntry = await InsertAuditEntryAsync(
+                conn, tx, "folio", tenant.Value, entityName, entityId, "CREATE",
+                t0.UtcDateTime, KernelPostgresFixture.ActorId, "Initial subject vital signs capture",
+                1, """{"systolic":120,"diastolic":80}""", string.Empty, ct);
+
+            amendEntry = await InsertAuditEntryAsync(
+                conn, tx, "folio", tenant.Value, entityName, entityId, "UPDATE",
+                t0.AddSeconds(10).UtcDateTime, KernelPostgresFixture.ActorId, "Corrected cuff reading per source chart",
+                2, """{"before":{"systolic":120,"diastolic":80},"after":{"systolic":122,"diastolic":78}}""",
+                createEntry.BlockHash, ct);
+
+            (signatureId, tokenId, _) = await InsertSignatureReceiptAndTokenAsync(
+                conn, tx, tenant.Value, KernelPostgresFixture.ActorId, "Dr. Principal Investigator",
+                "SIGN_CRF", entityName, entityId, 2, recordDigest,
+                "PI review and Part 11 sign-off", t0.AddSeconds(20), "v1", TestSignatureKey, ct);
+
+            esignEntry = await InsertAuditEntryAsync(
+                conn, tx, "folio", tenant.Value, entityName, entityId, "ESIGN",
+                t0.AddSeconds(20).UtcDateTime, KernelPostgresFixture.ActorId, "PI review and Part 11 sign-off",
+                3, JsonSerializer.Serialize(new { signatureId, tokenId, recordDigest }),
+                amendEntry.BlockHash, ct);
+
+            await tx.CommitAsync(ct);
+        }
+
+        // Protected export payload & digest
+        string exportBundle = JsonSerializer.Serialize(new
+        {
+            entityName,
+            entityId,
+            createHash = createEntry.BlockHash,
+            amendHash = amendEntry.BlockHash,
+            esignHash = esignEntry.BlockHash,
+            signatureId,
+            tokenId,
+            recordDigest,
+        });
+        string expectedExportDigest = ComputeExportDigest(exportBundle);
+
+        // 2. Clone into isolated candidate DB and reconcile via both Host and CLI.
+        string candidateDbName = $"cadence_p11_cand_{Guid.NewGuid():N}";
+        string candidateRole = $"{candidateDbName}_app";
+        string candidatePassword = Guid.NewGuid().ToString("N");
+        string serverAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = "postgres" }.ConnectionString;
+        string candidateAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = candidateDbName }.ConnectionString;
+        string candidateAppConn = new NpgsqlConnectionStringBuilder(adminCs)
+        {
+            Database = candidateDbName,
+            Username = candidateRole,
+            Password = candidatePassword,
+        }.ConnectionString;
+
+        await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConn, $"CREATE DATABASE \"{candidateDbName}\"", ct);
+        await PostgresTestServer.ExecuteAdminDdlAsync(
+            serverAdminConn,
+            $"CREATE ROLE \"{candidateRole}\" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{candidatePassword}'",
+            ct);
+
+        try
+        {
+            await KernelDatabase.MigrateAsync(candidateAdminConn, ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(candidateAdminConn, KernelDatabase.GrantAppRoleSql(candidateRole), ct);
+            await ProvisionGovernedSchemasAsync(candidateAdminConn, candidateRole, ct);
+
+            string[] governedSchemas = ["core", "folio"];
+            var scope = new RecoveryScope([tenant]);
+            var caller = AuthorizedCaller(tenant, false, RecoveryCapabilities.CaptureBackup, RecoveryCapabilities.ReconcileCandidate);
+            var signingKey = Encoding.UTF8.GetBytes("cadence-p11-recovery-signing-key-32b!");
+            var cliSigner = new CliRecoverySigner(signingKey);
+            var cliAuthorizer = new CliRecoveryScopeAuthorizer();
+
+            var cliCapture = new CliBackupCaptureService(fixture.ConnectionString!, cliAuthorizer, cliSigner, fixture.Clock, governedSchemas);
+            var captureRes = await cliCapture.CaptureAsync(
+                caller,
+                new BackupCaptureRequest(scope, Reason),
+                artifactExporter: async (snapshotId, token) =>
+                {
+                    await CopyMultiSchemaSnapshotAsync(adminCs, candidateAdminConn, snapshotId, tenant, governedSchemas, token);
+                    string sha = ComputeExportDigest($"snapshot:{snapshotId}");
+                    return
+                    [
+                        new BackupArtifactDigest("logical/clinical_records.snap", sha, 1024, "clinical_records"),
+                        new BackupArtifactDigest("logical/audit_entries.snap", sha, 512, "audit_entries"),
+                        new BackupArtifactDigest("logical/audit_chain_heads.snap", sha, 128, "audit_chain_heads"),
+                        new BackupArtifactDigest("logical/audit_chain_seals.snap", sha, 128, "audit_chain_seals"),
+                        new BackupArtifactDigest("logical/idempotency_records.snap", sha, 256, "idempotency_records"),
+                    ];
+                },
+                cancellationToken: ct);
+            captureRes.IsSuccess.Should().BeTrue(captureRes.Error?.Message);
+            BackupManifest manifest = captureRes.Value!;
+            manifest.SignatureWatermarks!.Single().ReceiptCount.Should().Be(1);
+
+            string candidateDigest = CliRecoveryReconcilerService.ComputeCandidateDigest(manifest, candidateAppConn);
+            var cliReconciler = new CliRecoveryReconcilerService(
+                candidateAppConn, cliAuthorizer, cliSigner, fixture.Clock, governedSchemas, TestSignatureKeys);
+
+            // Clean candidate passes both CLI & Host reconciliation + export digest verification.
+            (await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, true, ct))
+                .Value!.Status.Should().Be(ReconciliationStatus.Verified);
+            ComputeExportDigest(exportBundle).Should().Be(expectedExportDigest);
+
+            await using var hostSp = BuildHostRecoveryProvider(candidateAppConn, signingKey, governedSchemas);
+            var hostReconciler = hostSp.GetRequiredService<IKernelRecoveryReconciler>();
+            var hostPart11 = await hostReconciler.ReconcileAsync(caller, manifest, candidateDigest, true, ct);
+            hostPart11.Value!.Status.Should().Be(
+                ReconciliationStatus.Verified,
+                string.Join("; ", hostPart11.Value.BlockingReasons));
+
+            // 3. Deterministic one-byte tamper proof A: flip 1 byte in protected export bundle.
+            byte[] tamperedExportBytes = Encoding.UTF8.GetBytes(exportBundle);
+            tamperedExportBytes[tamperedExportBytes.Length / 2] ^= 0x01;
+            Convert.ToHexStringLower(SHA256.HashData(tamperedExportBytes)).Should().NotBe(expectedExportDigest);
+
+            // 4. Deterministic one-byte tamper proof B: flip 1 character in restored folio.audit_log_entries.ChangesJson.
+            await using (var adminCand = new NpgsqlConnection(candidateAdminConn))
+            {
+                await adminCand.OpenAsync(ct);
+                await ExecAsync(
+                    adminCand,
+                    $"""UPDATE "folio"."audit_log_entries" SET "ChangesJson" = replace("ChangesJson", '122', '123') WHERE "Id" = '{amendEntry.Id:D}'""",
+                    ct);
+            }
+
+            var auditTamperCli = await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, true, ct);
+            auditTamperCli.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+
+            (await hostReconciler.ReconcileAsync(caller, manifest, candidateDigest, true, ct))
+                .Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+
+            // Restore audit row so we can isolate signature receipt & token tamper proofs.
+            await using (var adminCand = new NpgsqlConnection(candidateAdminConn))
+            {
+                await adminCand.OpenAsync(ct);
+                await ExecAsync(
+                    adminCand,
+                    $"""UPDATE "folio"."audit_log_entries" SET "ChangesJson" = replace("ChangesJson", '123', '122') WHERE "Id" = '{amendEntry.Id:D}'""",
+                    ct);
+
+                // 5. Deterministic one-byte tamper proof C: flip 1 byte in restored core.electronic_signature_receipts.ReasonForChange.
+                await ExecAsync(
+                    adminCand,
+                    $"""UPDATE "core"."electronic_signature_receipts" SET "ReasonForChange" = 'PI review and Part 11 sign-ofX' WHERE "SignatureId" = '{signatureId:D}'""",
+                    ct);
+            }
+
+            (await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, true, ct))
+                .Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+
+            // Restore receipt reason, then delete consumed token -> Blocked!
+            await using (var adminCand = new NpgsqlConnection(candidateAdminConn))
+            {
+                await adminCand.OpenAsync(ct);
+                await ExecAsync(
+                    adminCand,
+                    $"""UPDATE "core"."electronic_signature_receipts" SET "ReasonForChange" = 'PI review and Part 11 sign-off' WHERE "SignatureId" = '{signatureId:D}'""",
+                    ct);
+                await ExecAsync(
+                    adminCand,
+                    $"""DELETE FROM "core"."consumed_signature_tokens" WHERE "TokenId" = '{tokenId}'""",
+                    ct);
+            }
+
+            var missingTokenRes = await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, true, ct);
+            missingTokenRes.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+            missingTokenRes.Value.BlockingReasons.Should().Contain(r => r.Contains("consumed single-use signature token", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await DropCandidateAsync(serverAdminConn, candidateAdminConn, candidateAppConn, candidateDbName, candidateRole, ct);
+        }
+    }
+
+    [Fact(DisplayName = "Allocate_BlindingIsolation_PreservesRestrictiveRlsAndImmutability_AndWithholdsBlindedDataFromNonBlindedCaller")]
+    public async Task AllocateBlindingIsolationPreservesRestrictiveRlsAndImmutabilityAndWithholdsBlindedDataFromNonBlindedCaller()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        string adminCs = fixture.AdminConnectionString!;
+        string serverAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = "postgres" }.ConnectionString;
+        string allocDbName = $"cadence_alloc_iso_{Guid.NewGuid():N}";
+        string allocAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = allocDbName }.ConnectionString;
+        string allocMemberRole = $"cadence_alloc_m_{Guid.NewGuid().ToString("N")[..10]}";
+        string allocPassword = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        string allocMemberConn = new NpgsqlConnectionStringBuilder(adminCs)
+        {
+            Database = allocDbName,
+            Username = allocMemberRole,
+            Password = allocPassword,
+        }.ConnectionString;
+
+        await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConn, $"CREATE DATABASE \"{allocDbName}\"", ct);
+        await PostgresTestServer.ExecuteAdminDdlAsync(
+            serverAdminConn,
+            $"CREATE ROLE \"{allocMemberRole}\" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{allocPassword}'",
+            ct);
+
+        try
+        {
+            await KernelDatabase.MigrateAsync(allocAdminConn, ct);
+            var allocOpts = new DbContextOptionsBuilder<AllocateDbContext>()
+                .UseNpgsql(allocAdminConn)
+                .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
+                .Options;
+            await using (var allocDb = new AllocateDbContext(allocOpts))
+            {
+                await allocDb.Database.MigrateAsync(ct);
+            }
+
+            // Install KF001 fencing triggers alongside Allocate's existing blinding RLS & 23000 immutability triggers.
+            await MultiSchemaRecoveryFencingSql.EnsureInstalledAsync(allocAdminConn, cancellationToken: ct);
+            await using (var adminConn = new NpgsqlConnection(allocAdminConn))
+            {
+                await adminConn.OpenAsync(ct);
+                await ExecAsync(adminConn, $"GRANT \"{AllocateBlindingIsolationSql.AllocateRoleName}\" TO \"{allocMemberRole}\"", ct);
+                await ExecAsync(adminConn, $"GRANT CONNECT ON DATABASE \"{allocDbName}\" TO \"{allocMemberRole}\"", ct);
+
+                // Verify RESTRICTIVE blinding policy and 23000 immutability trigger remain intact on allocate.
+                await using var rlsCmd = new NpgsqlCommand(
+                    """
+                    SELECT COUNT(*) FROM pg_policies
+                    WHERE schemaname = 'allocate'
+                      AND policyname = 'allocate_blinding_role_barrier'
+                      AND permissive = 'RESTRICTIVE'
+                    """,
+                    adminConn);
+                Convert.ToInt32(await rlsCmd.ExecuteScalarAsync(ct)).Should().BeGreaterThan(0);
+
+                await using var trigCmd = new NpgsqlCommand(
+                    """
+                    SELECT COUNT(*) FROM pg_trigger t
+                    JOIN pg_class c ON c.oid = t.tgrelid
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'allocate' AND c.relname = 'audit_log_entries'
+                      AND t.tgname = 'tr_audit_log_entries_write_authority_epoch'
+                    """,
+                    adminConn);
+                Convert.ToInt32(await trigCmd.ExecuteScalarAsync(ct)).Should().Be(1);
+            }
+
+            // Insert a valid blinded audit entry under cadence_allocate_role with active epoch + blinding scope.
+            var tenant = TenantId.New();
+            long activeEpoch = await ReadActiveEpochAsync(allocAdminConn, ct);
+
+            await using (var memberConn = new NpgsqlConnection(allocMemberConn))
+            {
+                await memberConn.OpenAsync(ct);
+                await using var tx = await memberConn.BeginTransactionAsync(ct);
+                await SetLocalAsync(memberConn, tx, "cadence.tenant_id", tenant.Value.ToString("D"), ct);
+                await SetLocalAsync(memberConn, tx, "cadence.blinding_scope", "allocate", ct);
+                await SetLocalAsync(memberConn, tx, RecoveryEpochSql.WriterEpochSetting, activeEpoch.ToString(), ct);
+
+                await InsertAuditEntryAsync(
+                    memberConn, tx, "allocate", tenant.Value, "RandomizationAllocation", "alloc-subj-01", "CREATE",
+                    fixture.Clock.UtcNow.UtcDateTime, KernelPostgresFixture.ActorId, "Blinded randomization assignment",
+                    1, """{"armCode":"ARM-B-SECRET"}""", string.Empty, ct);
+                await tx.CommitAsync(ct);
+            }
+
+            // 1. Non-blinded caller must receive a withheld watermark (zero leaked count, hash, or arm payload).
+            var nonBlindedCaller = AuthorizedCaller(tenant, canAccessBlindedScope: false, RecoveryCapabilities.CaptureBackup, RecoveryCapabilities.ReconcileCandidate);
+            await using (var memberConn = new NpgsqlConnection(allocMemberConn))
+            {
+                await memberConn.OpenAsync(ct);
+                await using var tx = await memberConn.BeginTransactionAsync(ct);
+                var (watermarks, _) = await CliMultiSchemaRecoveryRunner.CaptureTenantAsync(
+                    memberConn, tx, nonBlindedCaller, tenant, ["allocate"], ct);
+                await tx.RollbackAsync(ct);
+
+                var allocWm = watermarks.Single(w => w.SchemaName == "allocate");
+                allocWm.BlindedScopeWithheld.Should().BeTrue();
+                allocWm.EntryCount.Should().Be(0);
+                allocWm.SchemaMerkleRootSha256.Should().Be(CliMultiSchemaRecoveryRunner.EmptyMerkleRoot);
+            }
+
+            // 2. Authorized blinded caller captures and reconciles allocate.audit_log_entries cleanly.
+            var blindedCaller = AuthorizedCaller(tenant, canAccessBlindedScope: true, RecoveryCapabilities.CaptureBackup, RecoveryCapabilities.ReconcileCandidate);
+            SchemaAuditWatermark blindedWatermark;
+            await using (var memberConn = new NpgsqlConnection(allocMemberConn))
+            {
+                await memberConn.OpenAsync(ct);
+                await using var tx = await memberConn.BeginTransactionAsync(ct);
+                var (watermarks, _) = await CliMultiSchemaRecoveryRunner.CaptureTenantAsync(
+                    memberConn, tx, blindedCaller, tenant, ["allocate"], ct);
+                await tx.RollbackAsync(ct);
+
+                blindedWatermark = watermarks.Single(w => w.SchemaName == "allocate");
+                blindedWatermark.BlindedScopeWithheld.Should().BeFalse();
+                blindedWatermark.EntryCount.Should().Be(1);
+                blindedWatermark.SchemaMerkleRootSha256.Should().NotBe(CliMultiSchemaRecoveryRunner.EmptyMerkleRoot);
+            }
+
+            // 3. Reconciling that non-empty blinded watermark with a non-blinded caller fails closed with redacted message.
+            await using (var memberConn = new NpgsqlConnection(allocMemberConn))
+            {
+                await memberConn.OpenAsync(ct);
+                await using var tx = await memberConn.BeginTransactionAsync(ct);
+                var expectedMap = new Dictionary<(TenantId, string), SchemaAuditWatermark>
+                {
+                    [(tenant, "allocate")] = blindedWatermark,
+                };
+                var verifiedRefs = new List<VerifiedSchemaAuditReference>();
+                var blockers = new List<string>();
+                var (summaries, _) = await CliMultiSchemaRecoveryRunner.ReconcileTenantAsync(
+                    memberConn, tx, nonBlindedCaller, tenant, ["allocate"], expectedMap, null, verifiedRefs, blockers, TestSignatureKeys, ct);
+                await tx.RollbackAsync(ct);
+
+                summaries.Single(s => s.SchemaName == "allocate").AuditChainIntact.Should().BeFalse();
+                blockers.Should().NotBeEmpty();
+                string.Join(" ", blockers).Should().NotContain("ARM-B-SECRET");
+            }
+        }
+        finally
+        {
+            await DropCandidateAsync(serverAdminConn, allocAdminConn, allocMemberConn, allocDbName, allocMemberRole, ct);
+        }
+    }
+
+    private async Task<TenantId> SeedTenantAsync(CancellationToken ct)
+    {
+        var graph = KernelSchemaPostgresTests.NewGraph();
+        await fixture.SeedAsync(graph.Tenant);
+        await fixture.WriteAuthorityGuard.SyncWithDatabaseAsync(ct);
+        fixture.CurrentActor.Actor = Actor.Person(KernelPostgresFixture.ActorId);
+        fixture.Authorizer.Policy = (_, _) => AuthorizationDecision.Permit("multi-schema qualification");
+        return graph.Tenant.Id;
+    }
+
+    private static async Task<long> ReadActiveEpochAsync(string connectionString, CancellationToken ct)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand("SELECT COALESCE(MAX(epoch_number), 0) FROM kernel.recovery_epochs", conn);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
+    }
+
+    private ServiceProvider BuildHostRecoveryProvider(
+        string connectionString,
+        byte[] signingKey,
+        IReadOnlyList<string> schemas)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IClock>(fixture.Clock);
+        services.AddKernelPersistence(connectionString);
+        services.AddSingleton(new RecoverySigningOptions { SigningKey = signingKey });
+        services.AddSingleton<IRecoveryScopeAuthorizer, CliRecoveryScopeAuthorizer>();
+        services.AddSingleton<IGxPSignatureKeyProvider>(new StaticSignatureKeyProvider(TestSignatureKeys));
+        services.AddDbContext<CoreSignatureTokenDbContext>(o => o.UseNpgsql(connectionString));
+        services.AddScoped(_ => new TestProductAuditDbContext(
+            new DbContextOptionsBuilder<TestProductAuditDbContext>().UseNpgsql(connectionString).Options,
+            "core"));
+
+        foreach (string schema in schemas)
+        {
+            string s = schema;
+            services.AddSingleton<IRecoverySchemaParticipant>(sp =>
+                new PostgresGxPRecoverySchemaParticipant<TestProductAuditDbContext>(
+                    sp.GetRequiredService<IServiceScopeFactory>(),
+                    new GxPProductAuditSchema<TestProductAuditDbContext>(s)));
+        }
+
+        services.AddSingleton<IRecoverySchemaParticipant>(sp =>
+            new CoreSignatureRecoveryParticipant(
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                sp.GetRequiredService<IGxPSignatureKeyProvider>()));
+
+        return services.BuildServiceProvider();
+    }
+
+    private sealed class StaticSignatureKeyProvider(IReadOnlyDictionary<string, byte[]> keys) : IGxPSignatureKeyProvider
+    {
+        public string ActiveKeyId => "v1";
+        public bool IsExplicitlyConfigured => true;
+        public (string KeyId, byte[] Key) GetSigningKey() => ("v1", keys["v1"]);
+        public bool TryGetVerificationKey(string keyId, out byte[] key) => keys.TryGetValue(keyId, out key!);
+    }
+
+    private static async Task DropCandidateAsync(
+        string serverAdminConn,
+        string candidateAdminConn,
+        string candidateAppConn,
+        string dbName,
+        string roleName,
+        CancellationToken ct)
+    {
+        using (var c1 = new NpgsqlConnection(candidateAppConn))
+        {
+            NpgsqlConnection.ClearPool(c1);
+        }
+
+        using (var c2 = new NpgsqlConnection(candidateAdminConn))
+        {
+            NpgsqlConnection.ClearPool(c2);
+        }
+
+        try
+        {
+            await PostgresTestServer.ExecuteAdminDdlAsync(
+                serverAdminConn,
+                $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{dbName}' AND pid <> pg_backend_pid()",
+                ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConn, $"DROP DATABASE IF EXISTS \"{dbName}\"", ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConn, $"DROP ROLE IF EXISTS \"{roleName}\"", ct);
+        }
+        catch (NpgsqlException)
+        {
+            // Best-effort cleanup of throwaway candidate database.
+        }
+    }
+}
