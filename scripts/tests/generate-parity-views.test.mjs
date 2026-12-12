@@ -228,7 +228,7 @@ describe("sharded parity ledger loader and generator", () => {
       ]);
       expect(first["README.md"]).toContain("docs/parity/ledger/<product>.json");
       expect(first["README.md"]).toContain(
-        "b641144e121117ba06e1e04c7165eb9171b10a02"
+        "b641144e121117ba06e1e04c7165eb9171b10a02" // pragma: allowlist secret
       );
     } finally {
       repo.cleanup();
