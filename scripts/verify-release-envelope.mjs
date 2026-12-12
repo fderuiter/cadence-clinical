@@ -24,7 +24,12 @@ export function parseSemVer(raw) {
   if (parts.length !== 3) return null;
   const nums = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : NaN));
   if (nums.some((n) => Number.isNaN(n))) return null;
-  return { major: nums[0], minor: nums[1], patch: nums[2], raw: `${nums[0]}.${nums[1]}.${nums[2]}` };
+  return {
+    major: nums[0],
+    minor: nums[1],
+    patch: nums[2],
+    raw: `${nums[0]}.${nums[1]}.${nums[2]}`,
+  };
 }
 
 export function compareSemVer(a, b) {
@@ -33,12 +38,20 @@ export function compareSemVer(a, b) {
   return a.patch - b.patch;
 }
 
-export function verifyReleaseEnvelope(manifest, qualified = null, rollbackTarget = null, options = {}) {
+export function verifyReleaseEnvelope(
+  manifest,
+  qualified = null,
+  rollbackTarget = null,
+  options = {}
+) {
   const errors = [];
   const requireQualified = options.requireQualified ?? true;
 
   if (!manifest || typeof manifest !== "object") {
-    return { ok: false, errors: ["Release manifest must be a valid JSON object."] };
+    return {
+      ok: false,
+      errors: ["Release manifest must be a valid JSON object."],
+    };
   }
 
   const {
@@ -51,14 +64,21 @@ export function verifyReleaseEnvelope(manifest, qualified = null, rollbackTarget
   } = manifest;
 
   if (!releaseTag || !parseSemVer(releaseTag)) {
-    errors.push(`Invalid or missing release_tag SemVer: '${releaseTag ?? ""}'.`);
+    errors.push(
+      `Invalid or missing release_tag SemVer: '${releaseTag ?? ""}'.`
+    );
   }
 
   if (!Array.isArray(imageDigests) || imageDigests.length === 0) {
-    errors.push("image_digests must contain at least one digest-pinned GHCR reference.");
+    errors.push(
+      "image_digests must contain at least one digest-pinned GHCR reference."
+    );
   } else {
     for (const ref of imageDigests) {
-      if (typeof ref !== "string" || !/^ghcr\.io\/[^@]+@sha256:[0-9a-f]{64}$/i.test(ref.trim())) {
+      if (
+        typeof ref !== "string" ||
+        !/^ghcr\.io\/[^@]+@sha256:[0-9a-f]{64}$/i.test(ref.trim())
+      ) {
         errors.push(`Unpinned or invalid container image reference: '${ref}'.`);
       }
     }
@@ -69,7 +89,9 @@ export function verifyReleaseEnvelope(manifest, qualified = null, rollbackTarget
   }
 
   if (!configRevisionSha256 || !SHA256_HEX.test(configRevisionSha256)) {
-    errors.push(`config_revision_sha256 must be a valid SHA-256 hex digest (got '${configRevisionSha256 ?? ""}').`);
+    errors.push(
+      `config_revision_sha256 must be a valid SHA-256 hex digest (got '${configRevisionSha256 ?? ""}').`
+    );
   }
 
   if (!targetEnvironment || typeof targetEnvironment !== "string") {
@@ -91,7 +113,11 @@ export function verifyReleaseEnvelope(manifest, qualified = null, rollbackTarget
         `Inverted compatibility envelope: min_compatible_reader_version (${minReader.raw}) > max_writer_version (${maxWriter.raw}).`
       );
     }
-    if (candidate && (compareSemVer(candidate, minReader) < 0 || compareSemVer(candidate, maxWriter) > 0)) {
+    if (
+      candidate &&
+      (compareSemVer(candidate, minReader) < 0 ||
+        compareSemVer(candidate, maxWriter) > 0)
+    ) {
       errors.push(
         `Release version ${candidate.raw} falls outside compatibility envelope [${minReader.raw}, ${maxWriter.raw}].`
       );
@@ -101,7 +127,9 @@ export function verifyReleaseEnvelope(manifest, qualified = null, rollbackTarget
   if (manifest.predecessor_version && minReader) {
     const predecessor = parseSemVer(manifest.predecessor_version);
     if (!predecessor) {
-      errors.push(`Invalid predecessor_version: '${manifest.predecessor_version}'.`);
+      errors.push(
+        `Invalid predecessor_version: '${manifest.predecessor_version}'.`
+      );
     } else if (compareSemVer(predecessor, minReader) < 0) {
       errors.push(
         `Overlap blocked: predecessor ${predecessor.raw} is below min_compatible_reader_version ${minReader.raw}.`
@@ -110,7 +138,9 @@ export function verifyReleaseEnvelope(manifest, qualified = null, rollbackTarget
   }
 
   if (requireQualified && (!qualified || typeof qualified !== "object")) {
-    errors.push("Independently retained qualification evidence envelope (--qualified) is required and must be a valid JSON object.");
+    errors.push(
+      "Independently retained qualification evidence envelope (--qualified) is required and must be a valid JSON object."
+    );
   }
 
   if (qualified && typeof qualified === "object") {
@@ -119,26 +149,47 @@ export function verifyReleaseEnvelope(manifest, qualified = null, rollbackTarget
         `Post-qualification drift detected: release_tag '${releaseTag ?? ""}' does not match qualified release_tag '${qualified.release_tag ?? ""}'.`
       );
     }
-    if (!Array.isArray(qualified.image_digests) || qualified.image_digests.length === 0) {
-      errors.push("Qualification evidence envelope must contain at least one digest-pinned image reference.");
+    if (
+      !Array.isArray(qualified.image_digests) ||
+      qualified.image_digests.length === 0
+    ) {
+      errors.push(
+        "Qualification evidence envelope must contain at least one digest-pinned image reference."
+      );
     }
     const sortedActual = [...(imageDigests ?? [])].sort().join("\n");
-    const sortedQualified = [...(qualified.image_digests ?? [])].sort().join("\n");
+    const sortedQualified = [...(qualified.image_digests ?? [])]
+      .sort()
+      .join("\n");
     if (sortedActual !== sortedQualified) {
-      errors.push("Post-qualification drift detected: container image digests changed after qualification.");
-    }
-    if (configRevisionId !== qualified.config_revision_id || configRevisionSha256 !== qualified.config_revision_sha256) {
-      errors.push("Post-qualification drift detected: configuration revision or digest changed after qualification.");
-    }
-    if (targetEnvironment !== qualified.target_environment) {
-      errors.push("Post-qualification drift detected: target_environment does not match qualification.");
+      errors.push(
+        "Post-qualification drift detected: container image digests changed after qualification."
+      );
     }
     if (
-      envelope?.min_compatible_reader_version !== qualified.compatibility_envelope?.min_compatible_reader_version ||
-      envelope?.max_writer_version !== qualified.compatibility_envelope?.max_writer_version ||
-      envelope?.accepted_state_format !== qualified.compatibility_envelope?.accepted_state_format
+      configRevisionId !== qualified.config_revision_id ||
+      configRevisionSha256 !== qualified.config_revision_sha256
     ) {
-      errors.push("Post-qualification drift detected: compatibility_envelope changed after qualification.");
+      errors.push(
+        "Post-qualification drift detected: configuration revision or digest changed after qualification."
+      );
+    }
+    if (targetEnvironment !== qualified.target_environment) {
+      errors.push(
+        "Post-qualification drift detected: target_environment does not match qualification."
+      );
+    }
+    if (
+      envelope?.min_compatible_reader_version !==
+        qualified.compatibility_envelope?.min_compatible_reader_version ||
+      envelope?.max_writer_version !==
+        qualified.compatibility_envelope?.max_writer_version ||
+      envelope?.accepted_state_format !==
+        qualified.compatibility_envelope?.accepted_state_format
+    ) {
+      errors.push(
+        "Post-qualification drift detected: compatibility_envelope changed after qualification."
+      );
     }
   }
 
@@ -156,11 +207,18 @@ export function verifyReleaseEnvelope(manifest, qualified = null, rollbackTarget
   return { ok: errors.length === 0, errors };
 }
 
-export function verifyReleaseAssets(sha256SumsContent, assetPaths, options = {}) {
+export function verifyReleaseAssets(
+  sha256SumsContent,
+  assetPaths,
+  options = {}
+) {
   const errors = [];
   const checkExists = options.checkExists ?? true;
 
-  if (typeof sha256SumsContent !== "string" || sha256SumsContent.trim().length === 0) {
+  if (
+    typeof sha256SumsContent !== "string" ||
+    sha256SumsContent.trim().length === 0
+  ) {
     return { ok: false, errors: ["SHA256SUMS manifest is empty."] };
   }
 
@@ -193,11 +251,15 @@ export function verifyReleaseAssets(sha256SumsContent, assetPaths, options = {})
   for (const fileName of checksummedFiles) {
     const matchedPath = assetByName.get(fileName);
     if (!matchedPath) {
-      errors.push(`Checksummed file '${fileName}' in SHA256SUMS is missing from published release assets.`);
+      errors.push(
+        `Checksummed file '${fileName}' in SHA256SUMS is missing from published release assets.`
+      );
       continue;
     }
     if (checkExists && !fs.existsSync(path.resolve(matchedPath))) {
-      errors.push(`Published release asset '${matchedPath}' for '${fileName}' does not exist on disk.`);
+      errors.push(
+        `Published release asset '${matchedPath}' for '${fileName}' does not exist on disk.`
+      );
     }
   }
 
@@ -223,32 +285,52 @@ function runSelfTest() {
   };
 
   const pass = verifyReleaseEnvelope(base, base, "2.3.0");
-  if (!pass.ok) throw new Error(`Expected pass, got: ${pass.errors.join("; ")}`);
+  if (!pass.ok)
+    throw new Error(`Expected pass, got: ${pass.errors.join("; ")}`);
 
   const missingQualified = verifyReleaseEnvelope(base, null);
-  if (missingQualified.ok) throw new Error("Expected missing qualification envelope to fail closed.");
+  if (missingQualified.ok)
+    throw new Error("Expected missing qualification envelope to fail closed.");
 
   const drifted = { ...base, config_revision_sha256: "d".repeat(64) };
   const driftResult = verifyReleaseEnvelope(drifted, base);
-  if (driftResult.ok) throw new Error("Expected post-qualification drift to fail.");
+  if (driftResult.ok)
+    throw new Error("Expected post-qualification drift to fail.");
 
   const wrongTag = { ...base, release_tag: "v2.4.1" };
   const tagResult = verifyReleaseEnvelope(wrongTag, base);
-  if (tagResult.ok) throw new Error("Expected mismatched release_tag against qualification envelope to fail.");
+  if (tagResult.ok)
+    throw new Error(
+      "Expected mismatched release_tag against qualification envelope to fail."
+    );
 
   const badRollback = verifyReleaseEnvelope(base, base, "2.2.0");
-  if (badRollback.ok) throw new Error("Expected incompatible rollback target 2.2.0 to fail.");
+  if (badRollback.ok)
+    throw new Error("Expected incompatible rollback target 2.2.0 to fail.");
 
   const sampleSums = `${"e".repeat(64)}  RELEASE_ENVELOPE_MANIFEST.json\n${"f".repeat(64)}  GHCR_IMAGE_DIGESTS.txt\n`;
-  const missingAsset = verifyReleaseAssets(sampleSums, ["tmp_etmf/GHCR_IMAGE_DIGESTS.txt"], { checkExists: false });
-  if (missingAsset.ok) throw new Error("Expected omitted RELEASE_ENVELOPE_MANIFEST.json from release assets to fail.");
+  const missingAsset = verifyReleaseAssets(
+    sampleSums,
+    ["tmp_etmf/GHCR_IMAGE_DIGESTS.txt"],
+    { checkExists: false }
+  );
+  if (missingAsset.ok)
+    throw new Error(
+      "Expected omitted RELEASE_ENVELOPE_MANIFEST.json from release assets to fail."
+    );
 
   const completeAssets = verifyReleaseAssets(
     sampleSums,
-    ["tmp_etmf/GHCR_IMAGE_DIGESTS.txt", "tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json"],
+    [
+      "tmp_etmf/GHCR_IMAGE_DIGESTS.txt",
+      "tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json",
+    ],
     { checkExists: false }
   );
-  if (!completeAssets.ok) throw new Error(`Expected complete release assets to pass, got: ${completeAssets.errors.join("; ")}`);
+  if (!completeAssets.ok)
+    throw new Error(
+      `Expected complete release assets to pass, got: ${completeAssets.errors.join("; ")}`
+    );
 
   console.log("verify-release-envelope self-test PASSED (7/7 scenarios).");
 }
@@ -262,7 +344,9 @@ function readJsonFile(filePath, label) {
   try {
     return JSON.parse(fs.readFileSync(resolved, "utf8"));
   } catch (err) {
-    console.error(`::error::Invalid JSON in ${label} file '${filePath}': ${err instanceof Error ? err.message : String(err)}`);
+    console.error(
+      `::error::Invalid JSON in ${label} file '${filePath}': ${err instanceof Error ? err.message : String(err)}`
+    );
     process.exit(1);
   }
 }
@@ -279,7 +363,9 @@ function main() {
     const sha256SumsPath = args[verifyAssetsIdx + 1];
     const assetPaths = args.slice(verifyAssetsIdx + 2);
     if (!sha256SumsPath || assetPaths.length === 0) {
-      console.error("Usage: node scripts/verify-release-envelope.mjs --verify-release-assets <sha256sums-path> <asset-path...>");
+      console.error(
+        "Usage: node scripts/verify-release-envelope.mjs --verify-release-assets <sha256sums-path> <asset-path...>"
+      );
       process.exit(2);
     }
     const resolvedSums = path.resolve(sha256SumsPath);
@@ -288,14 +374,18 @@ function main() {
       process.exit(1);
     }
     const sumsContent = fs.readFileSync(resolvedSums, "utf8");
-    const assetResult = verifyReleaseAssets(sumsContent, assetPaths, { checkExists: true });
+    const assetResult = verifyReleaseAssets(sumsContent, assetPaths, {
+      checkExists: true,
+    });
     if (!assetResult.ok) {
       for (const err of assetResult.errors) {
         console.error(`::error::${err}`);
       }
       process.exit(1);
     }
-    console.log(`Verified all ${assetResult.checksummedFiles.length} checksummed files in ${sha256SumsPath} are included in release assets.`);
+    console.log(
+      `Verified all ${assetResult.checksummedFiles.length} checksummed files in ${sha256SumsPath} are included in release assets.`
+    );
     return;
   }
 
@@ -317,10 +407,15 @@ function main() {
   }
 
   const manifest = readJsonFile(manifestPath, "release manifest");
-  const qualified = readJsonFile(qualifiedPath, "qualification evidence envelope");
+  const qualified = readJsonFile(
+    qualifiedPath,
+    "qualification evidence envelope"
+  );
   const rollbackTarget = getArg("--rollback-target");
 
-  const result = verifyReleaseEnvelope(manifest, qualified, rollbackTarget, { requireQualified: true });
+  const result = verifyReleaseEnvelope(manifest, qualified, rollbackTarget, {
+    requireQualified: true,
+  });
   if (!result.ok) {
     for (const err of result.errors) {
       console.error(`::error::${err}`);
