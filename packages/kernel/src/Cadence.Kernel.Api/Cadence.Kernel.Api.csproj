@@ -18,6 +18,7 @@
     <ProjectReference Include="..\Cadence.Kernel.Persistence\Cadence.Kernel.Persistence.csproj" />
     <ProjectReference Include="..\Cadence.Standards\Cadence.Standards.csproj" />
     <ProjectReference Include="..\..\..\security\src\Cadence.Security.csproj" />
+    <ProjectReference Include="..\..\..\telemetry\src\Cadence.Telemetry.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -92,10 +92,21 @@ public sealed class RuntimeGovernanceHostIntegrationTests
             ct);
         latchedWrite.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
 
-        // 4. Execute explicit requalification check: family returns to Ready and overallReady becomes true.
+        // 4. Non-platform-admin caller with core.operations.manage is still refused host-wide requalify (403).
+        var tenantMonitor = TestSecurityContext.Identity("tenant-ops-01", "monitor") with { TenantId = tenantId.ToString() };
+        authorityStore.Grant(tenantId, tenantMonitor.UserId, "core.operations.manage");
+        using HttpClient monitorClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(tenantMonitor));
+        HttpResponseMessage forbiddenRequalify = await monitorClient.PostAsJsonAsync(
+            "/api/v1/core/operations/requalify",
+            new { family = "ClinicalWrite", reason = "Unauthorized attempt" },
+            ct);
+        forbiddenRequalify.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 5. Execute explicit requalification check as sysadmin: family returns to Ready, overallReady becomes true,
+        //    and an audited runtime.requalification incident is recorded.
         HttpResponseMessage requalifyResponse = await adminClient.PostAsJsonAsync(
             "/api/v1/core/operations/requalify",
-            new { family = "ClinicalWrite" },
+            new { family = "ClinicalWrite", reason = "Validation dependency verified healthy." },
             ct);
         requalifyResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         JsonElement requalified = await requalifyResponse.Content.ReadFromJsonAsync<JsonElement>(ct);
@@ -160,6 +171,12 @@ public sealed class RuntimeGovernanceHostIntegrationTests
             ct);
         forbiddenSite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
+        // Unknown scopeKey prefixes MUST fail closed with 403.
+        HttpResponseMessage forbiddenUnknownPrefix = await scopedClient.GetAsync(
+            "/api/v1/core/operations/incidents?scopeKey=custom:STUDY-RESTRICTED",
+            ct);
+        forbiddenUnknownPrefix.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         // In-scope incidents query succeeds with 200 OK and privacy-safe correlation ID.
         HttpResponseMessage allowedIncidents = await scopedClient.GetAsync(
             "/api/v1/core/operations/incidents?scopeKey=study:STUDY-ALLOWED",
@@ -168,6 +185,12 @@ public sealed class RuntimeGovernanceHostIntegrationTests
         JsonElement incidents = await allowedIncidents.Content.ReadFromJsonAsync<JsonElement>(ct);
         incidents.GetProperty("correlation_id").GetString().Should().NotBeNullOrWhiteSpace();
         incidents.GetProperty("incidents").GetArrayLength().Should().Be(0);
+
+        // Omitting scopeKey succeeds and never leaks incidents outside the caller's authorized studies/sites.
+        HttpResponseMessage unfilteredIncidents = await scopedClient.GetAsync(
+            "/api/v1/core/operations/incidents",
+            ct);
+        unfilteredIncidents.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory(

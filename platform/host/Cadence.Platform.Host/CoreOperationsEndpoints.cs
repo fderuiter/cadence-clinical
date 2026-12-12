@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Security;
 using Cadence.Kernel;
 using Cadence.Kernel.Runtime;
+using Cadence.Kernel.Time;
+using Cadence.Telemetry;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -89,8 +91,13 @@ internal static class CoreOperationsEndpoints
                     .ListAsync(query, cancellationToken)
                     .ConfigureAwait(false);
 
+                // Even when scopeKey is omitted, strip any study:/site: scoped incidents outside the caller's authority.
+                IReadOnlyList<OperationalIncidentRecord> visibleRecords = string.IsNullOrWhiteSpace(scopeKey)
+                    ? records.Where(r => IsScopeKeyPermittedForCaller(scopeGuard, caller, r.ScopeKey)).ToList()
+                    : records;
+
                 string correlationId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
-                IReadOnlyList<OperationalIncidentDto> items = records.Select(r => new OperationalIncidentDto(
+                IReadOnlyList<OperationalIncidentDto> items = visibleRecords.Select(r => new OperationalIncidentDto(
                     r.IncidentId,
                     r.CorrelationId,
                     r.AffectedFamily.ToString(),
@@ -113,10 +120,21 @@ internal static class CoreOperationsEndpoints
                 HttpContext httpContext,
                 IGxPScopeGuard scopeGuard,
                 IOperationFamilyReadinessEvaluator evaluator,
+                IOperationalIncidentLog incidentLog,
+                IAlertPayloadRedactor alertRedactor,
+                IClock? clock,
                 RequalifyOperationFamilyRequest request,
                 CancellationToken cancellationToken) =>
             {
-                _ = scopeGuard.ResolveCaller(httpContext);
+                GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+                if (!HasPlatformOperatorRole(caller))
+                {
+                    return Results.Problem(
+                        title: "Forbidden",
+                        detail: "Clearing a host-wide requalification latch requires a platform administrator role (sysadmin or platform_admin).",
+                        statusCode: StatusCodes.Status403Forbidden);
+                }
+
                 if (request is null || !Enum.TryParse<OperationFamily>(request.Family, ignoreCase: true, out OperationFamily family))
                 {
                     return Results.BadRequest(new { error = "A valid operation family is required." });
@@ -126,6 +144,35 @@ internal static class CoreOperationsEndpoints
                     .RequalifyAsync(family, cancellationToken)
                     .ConfigureAwait(false);
                 string correlationId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
+                string reasonText = string.IsNullOrWhiteSpace(request.Reason)
+                    ? "Operator-initiated requalification."
+                    : request.Reason.Trim();
+                DateTimeOffset now = (clock ?? SystemClock.Instance).UtcNow;
+                Guid incidentId = Guid.NewGuid();
+
+                RedactedAlertPayload safeAlert = alertRedactor.Redact(new AlertPayloadInput(
+                    AlertId: incidentId.ToString("D"),
+                    CorrelationId: correlationId,
+                    ServiceName: "Cadence.Platform.Host",
+                    OperationFamily: family.ToString(),
+                    Severity: result.IsAdmissible ? "Info" : "Warning",
+                    Category: "runtime.requalification",
+                    Summary: $"Actor '{caller.ActorId}' requalified {family}: {result.Status} ({reasonText})",
+                    OccurredAtUtc: now));
+
+                await incidentLog.RecordAsync(
+                    new OperationalIncidentRecord(
+                        IncidentId: incidentId,
+                        TenantId: new TenantId(caller.TenantId.Value),
+                        CorrelationId: safeAlert.CorrelationId,
+                        AffectedFamily: family,
+                        Severity: result.IsAdmissible ? OperationalIncidentSeverity.Info : OperationalIncidentSeverity.Warning,
+                        Category: safeAlert.Category,
+                        Summary: safeAlert.SafeSummary,
+                        ScopeKey: $"tenant:{caller.TenantId.Value:D}",
+                        OccurredAtUtc: now,
+                        ResolvedAtUtc: result.IsAdmissible ? now : null),
+                    cancellationToken).ConfigureAwait(false);
 
                 var response = new RequalifyOperationFamilyResponse(
                     CorrelationId: correlationId,
@@ -147,6 +194,9 @@ internal static class CoreOperationsEndpoints
         return endpoints;
     }
 
+    private static bool HasPlatformOperatorRole(GxPCallerContext caller) =>
+        caller.Roles.Contains("sysadmin") || caller.Roles.Contains("platform_admin");
+
     private static bool IsScopeKeyPermittedForCaller(IGxPScopeGuard scopeGuard, GxPCallerContext caller, string? scopeKey)
     {
         if (string.IsNullOrWhiteSpace(scopeKey))
@@ -158,16 +208,22 @@ internal static class CoreOperationsEndpoints
         if (trimmed.StartsWith("study:", StringComparison.OrdinalIgnoreCase))
         {
             string studyCode = trimmed["study:".Length..];
-            return scopeGuard.CanAccessStudy(caller, studyCode);
+            return !string.IsNullOrWhiteSpace(studyCode) && scopeGuard.CanAccessStudy(caller, studyCode);
         }
 
         if (trimmed.StartsWith("site:", StringComparison.OrdinalIgnoreCase))
         {
             string siteCode = trimmed["site:".Length..];
-            return scopeGuard.CanAccessSite(caller, siteCode);
+            return !string.IsNullOrWhiteSpace(siteCode) && scopeGuard.CanAccessSite(caller, siteCode);
         }
 
-        return true;
+        if (trimmed.StartsWith("tenant:", StringComparison.OrdinalIgnoreCase))
+        {
+            string tenantCode = trimmed["tenant:".Length..];
+            return string.Equals(tenantCode, caller.TenantId.Value.ToString("D"), StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
     }
 
     private sealed record ScopedOperationalReadinessResponse(
@@ -195,7 +251,7 @@ internal static class CoreOperationsEndpoints
         string CorrelationId,
         IReadOnlyList<OperationalIncidentDto> Incidents);
 
-    private sealed record RequalifyOperationFamilyRequest(string Family);
+    private sealed record RequalifyOperationFamilyRequest(string Family, string? Reason = null);
 
     private sealed record RequalifyOperationFamilyResponse(
         string CorrelationId,

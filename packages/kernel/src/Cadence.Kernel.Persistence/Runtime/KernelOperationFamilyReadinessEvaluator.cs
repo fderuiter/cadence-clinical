@@ -95,6 +95,14 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
     {
         var now = clock.UtcNow;
         var relevant = _dependencies.Where(d => d.AffectedFamilies.Contains(family)).ToList();
+        foreach (IOperationFamilyReadinessDependency probe in relevant)
+        {
+            if (probe is ICachedReadinessDependency cached)
+            {
+                cached.InvalidateCache();
+            }
+        }
+
         var probeResults = await ExecuteProbesAsync(relevant, cancellationToken).ConfigureAwait(false);
         return EvaluateFamilyFromProbes(family, probeResults, now, requalifyOnPass: true);
     }
@@ -190,14 +198,27 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
     }
 }
 
+/// <summary>Optional interface for readiness dependencies that cache probe results and support cache invalidation on requalification.</summary>
+public interface ICachedReadinessDependency
+{
+    /// <summary>Invalidates any cached probe result so the next evaluation executes a fresh probe.</summary>
+    void InvalidateCache();
+}
+
 /// <summary>
-/// Fresh PostgreSQL connectivity, applied migration verification, and write-authority epoch alignment probe.
+/// PostgreSQL connectivity, applied migration verification, and write-authority epoch alignment probe with
+/// short-interval single-flight TTL caching to avoid per-request database round trips while preserving immediate
+/// requalification latching and fresh requalification checks (<c>CORE-FEAT-750</c>).
 /// </summary>
 public sealed class KernelDatabaseReadinessDependency(
     string connectionString,
     IClock clock,
-    IKernelWriteAuthorityGuard? writeAuthorityGuard = null) : IOperationFamilyReadinessDependency
+    IKernelWriteAuthorityGuard? writeAuthorityGuard = null,
+    TimeSpan? cacheTtl = null) : IOperationFamilyReadinessDependency, ICachedReadinessDependency
 {
+    /// <summary>Default probe cache duration.</summary>
+    public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromSeconds(5);
+
     private static readonly IReadOnlySet<OperationFamily> Families = new HashSet<OperationFamily>
     {
         OperationFamily.ClinicalRead,
@@ -206,6 +227,11 @@ public sealed class KernelDatabaseReadinessDependency(
         OperationFamily.ReleaseAndMigration,
     };
 
+    private readonly TimeSpan _cacheTtl = cacheTtl ?? DefaultCacheTtl;
+    private readonly SemaphoreSlim _probeLock = new(1, 1);
+    private DependencyProbeResult? _cachedResult;
+    private DateTimeOffset _cachedUntilUtc = DateTimeOffset.MinValue;
+
     /// <inheritdoc />
     public string Name => "kernel-postgres-connectivity-and-schema";
 
@@ -213,9 +239,49 @@ public sealed class KernelDatabaseReadinessDependency(
     public IReadOnlySet<OperationFamily> AffectedFamilies => Families;
 
     /// <inheritdoc />
+    public void InvalidateCache()
+    {
+        _cachedResult = null;
+        _cachedUntilUtc = DateTimeOffset.MinValue;
+    }
+
+    /// <inheritdoc />
     public async Task<DependencyProbeResult> ProbeAsync(CancellationToken cancellationToken = default)
     {
-        DateTimeOffset checkedAt = clock.UtcNow;
+        DateTimeOffset now = clock.UtcNow;
+        DependencyProbeResult? cached = _cachedResult;
+        if (_cacheTtl > TimeSpan.Zero && cached is not null && now < _cachedUntilUtc)
+        {
+            return cached;
+        }
+
+        await _probeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            now = clock.UtcNow;
+            cached = _cachedResult;
+            if (_cacheTtl > TimeSpan.Zero && cached is not null && now < _cachedUntilUtc)
+            {
+                return cached;
+            }
+
+            DependencyProbeResult fresh = await ExecuteFreshProbeAsync(now, cancellationToken).ConfigureAwait(false);
+            if (_cacheTtl > TimeSpan.Zero)
+            {
+                _cachedResult = fresh;
+                _cachedUntilUtc = clock.UtcNow + _cacheTtl;
+            }
+
+            return fresh;
+        }
+        finally
+        {
+            _probeLock.Release();
+        }
+    }
+
+    private async Task<DependencyProbeResult> ExecuteFreshProbeAsync(DateTimeOffset checkedAt, CancellationToken cancellationToken)
+    {
         try
         {
             await using var connection = new NpgsqlConnection(connectionString);

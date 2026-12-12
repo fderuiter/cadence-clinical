@@ -98,7 +98,18 @@ internal sealed partial class KernelConfigurationActivationGuard(
         string revisionId = candidate.RevisionId?.Trim() ?? string.Empty;
         string actorId = string.IsNullOrWhiteSpace(candidate.SubmittedBy) ? "unknown" : candidate.SubmittedBy.Trim();
 
+        (ConfigurationActivationStatus status, string reason, List<string> failedBindings) =
+            await ValidateCandidateAsync(candidate, cancellationToken).ConfigureAwait(false);
+
         await using KernelDbContext db = contextFactory.Create(tenantId);
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        string lockKey = $"kernel.config_activation:{tenantId.Value:D}:{env}";
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
+            cancellationToken).ConfigureAwait(false);
+
         string? priorActiveRevisionId = await db.ConfigurationRevisions.AsNoTracking()
             .Where(r => r.TenantId == tenantId
                 && r.EnvironmentName == env
@@ -107,9 +118,6 @@ internal sealed partial class KernelConfigurationActivationGuard(
             .Select(r => r.RevisionId)
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-
-        (ConfigurationActivationStatus status, string reason, List<string> failedBindings) =
-            await ValidateCandidateAsync(candidate, cancellationToken).ConfigureAwait(false);
 
         var auditRecordId = Guid.NewGuid();
         var recordedAtUtc = clock.UtcNow;
@@ -138,6 +146,8 @@ internal sealed partial class KernelConfigurationActivationGuard(
                 {entity.ContentSha256}, {entity.Status}, {entity.PreviousRevisionId}, {entity.ActorId}, {entity.Reason}, {entity.RecordedAtUtc})
             """,
             cancellationToken).ConfigureAwait(false);
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         bool succeeded = status == ConfigurationActivationStatus.Activated;
         string? effectiveRevisionId = succeeded ? entity.RevisionId : priorActiveRevisionId;

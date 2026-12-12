@@ -1,15 +1,21 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.IntegrationTests.Kernel;
 using Cadence.Kernel;
+using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Governance;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Runtime;
 using Cadence.Kernel.Runtime;
+using Cadence.Kernel.Trust;
 using Cadence.Testing;
+using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
@@ -161,6 +167,52 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
     [Fact]
     [KernelRule("K-SCOPE-1")]
     [KernelRule("K-PROV-1")]
+    public async Task CoreFeat751_ConfigurationActivationGuard_SerializesConcurrentActivations_WithoutForkingPreviousRevisionId()
+    {
+        db.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+
+        TenantId tenantId = TenantId.New();
+        IConfigurationActivationGuard guard = new KernelConfigurationActivationGuard(
+            db.TenantContexts,
+            new ConfigurationSecretBindingReachabilityChecker(new ConfigurationBuilder().Build()),
+            db.Clock);
+
+        const int concurrency = 6;
+        Task<ConfigurationActivationResult>[] tasks = Enumerable.Range(1, concurrency)
+            .Select(i => guard.ActivateAsync(
+                tenantId,
+                new ConfigurationRevisionCandidate(
+                    RevisionId: $"cfg-concurrent-{i:D2}",
+                    EnvironmentName: "production",
+                    SchemaVersion: "1.0",
+                    ContentSha256: new string((char)('a' + (i % 6)), 64),
+                    SecretBindings: [],
+                    SubmittedBy: $"operator-{i}@cadence.test",
+                    ChangeReason: $"Concurrent activation #{i}"),
+                ct))
+            .ToArray();
+
+        ConfigurationActivationResult[] results = await Task.WhenAll(tasks);
+        results.Should().OnlyContain(r => r.Succeeded && r.Status == ConfigurationActivationStatus.Activated);
+
+        IReadOnlyList<ConfigurationRevisionRecord> history = await guard.ListHistoryAsync(tenantId, "production", ct);
+        history.Should().HaveCount(concurrency);
+
+        // Under pg_advisory_xact_lock serialization, previous_revision_id forms a single linear chain with zero forks:
+        // exactly one root (PreviousRevisionId == null), and every non-null PreviousRevisionId is referenced at most once.
+        history.Count(r => r.PreviousRevisionId is null).Should().Be(1);
+        string[] nonNullPredecessors = history
+            .Where(r => r.PreviousRevisionId is not null)
+            .Select(r => r.PreviousRevisionId!)
+            .ToArray();
+        nonNullPredecessors.Should().HaveCount(concurrency - 1);
+        nonNullPredecessors.Distinct(StringComparer.Ordinal).Should().HaveCount(concurrency - 1);
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    [KernelRule("K-PROV-1")]
     public async Task CoreFeat752_DurableStateSurvivesInstanceReplacement_AndDestructiveGuardBlocksRoutineAndHoldProtectedResets()
     {
         db.SkipIfUnavailable();
@@ -168,6 +220,15 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
 
         TenantId tenantId = TenantId.New();
         StudyId studyId = StudyId.New();
+        var scenario = new KernelProtocolScenario(db);
+        await scenario.OkAsync(
+            new ProvisionTenant(
+                tenantId,
+                $"T-752-{Guid.NewGuid():N}"[..16],
+                "CoreFeat752 Tenant",
+                KernelProtocolScenario.Key(),
+                KernelProtocolScenario.Reason),
+            ct);
 
         // 1. Commit authoritative release promotion record via host instance #1.
         IReleasePromotionLedger releaseLedger1 = db.ReleasePromotionLedger;
@@ -239,17 +300,78 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
                 PlacedAtUtc: db.Clock.UtcNow),
             ct);
 
-        var validAuth = new DestructiveDispositionAuthorization(
-            AuthorizationId: Guid.NewGuid(),
+        Guid authId = Guid.NewGuid();
+        const string manifestHash = "sha256:9999999999999999999999999999999999999999999999999999999999999999";
+        const string primaryApprover = "qa-director@cadence.test";
+        const string secondaryApprover = "clinical-ops-vp@cadence.test";
+
+        // 4a. Well-formed but unrecorded/unsigned SignatureTokenId MUST be refused (K.Disposition.SignatureUnverified).
+        var unsignedAuth = new DestructiveDispositionAuthorization(
+            AuthorizationId: authId,
             TenantId: tenantId,
             TargetScope: $"study:{studyId.Value:D}",
             EntitySet: "kernel.release_promotions",
-            PrimaryApproverId: "qa-director@cadence.test",
-            SecondaryApproverId: "clinical-ops-vp@cadence.test",
-            SignatureTokenId: "sig-tok-752-001",
-            SignatureManifestHash: "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+            PrimaryApproverId: primaryApprover,
+            SecondaryApproverId: secondaryApprover,
+            SignatureTokenId: Guid.NewGuid().ToString("D"),
+            SignatureManifestHash: manifestHash,
             ApprovedAtUtc: db.Clock.UtcNow,
-            Reason: "Approved post-retention archival disposition.");
+            Reason: "Attempted disposition with unrecorded signature token.");
+
+        DestructiveDispositionDecision unsignedBlocked = await dispositionGuard.EvaluateAsync(
+            new DestructiveDispositionRequest(
+                TenantId: tenantId,
+                Context: DestructiveResetContext.IndependentDispositionWorkflow,
+                TargetScope: $"study:{studyId.Value:D}",
+                EntitySet: "kernel.release_promotions",
+                RequestedBy: primaryApprover,
+                Authorization: unsignedAuth,
+                StudyId: studyId),
+            ct);
+        unsignedBlocked.Permitted.Should().BeFalse();
+        unsignedBlocked.Code.Should().Be("K.Disposition.SignatureUnverified");
+
+        // 4b. Persist a real Part 11 attestation for the disposition, but without active approver grants -> refused.
+        AttestationId attestationId = AttestationId.New();
+        var signedAttestation = Attestation.Sign(
+            attestationId,
+            tenantId,
+            Actor.Person(primaryApprover),
+            AttestationMeaning.Approved,
+            new AttestationTarget("DestructiveDisposition", authId, manifestHash),
+            db.Clock.UtcNow,
+            "mfa.totp",
+            db.Clock.UtcNow,
+            "Approved post-retention archival disposition.");
+        signedAttestation.IsSuccess.Should().BeTrue();
+        await db.SeedAsync(signedAttestation.Value!);
+
+        DestructiveDispositionAuthorization validAuth = unsignedAuth with
+        {
+            SignatureTokenId = attestationId.Value.ToString("D"),
+            Reason = "Approved post-retention archival disposition.",
+        };
+
+        DestructiveDispositionDecision ungrantedBlocked = await dispositionGuard.EvaluateAsync(
+            new DestructiveDispositionRequest(
+                TenantId: tenantId,
+                Context: DestructiveResetContext.IndependentDispositionWorkflow,
+                TargetScope: $"study:{studyId.Value:D}",
+                EntitySet: "kernel.release_promotions",
+                RequestedBy: primaryApprover,
+                Authorization: validAuth,
+                StudyId: studyId),
+            ct);
+        ungrantedBlocked.Permitted.Should().BeFalse();
+        ungrantedBlocked.Code.Should().Be("K.Disposition.ApproverUnauthorized");
+
+        // 4c. Issue active grants in IAuthorityStore for both approvers: legal hold now blocks disposition.
+        await scenario.OkAsync(
+            new IssueGrant(tenantId, GrantId.New(), Actor.Person(primaryApprover), "disposition.approve", null, AuthorityScope.Tenant(), db.Clock.UtcNow.AddMinutes(-5), null, false, KernelProtocolScenario.Key(), "Primary approver grant"),
+            ct);
+        await scenario.OkAsync(
+            new IssueGrant(tenantId, GrantId.New(), Actor.Person(secondaryApprover), "disposition.approve", null, AuthorityScope.Tenant(), db.Clock.UtcNow.AddMinutes(-5), null, false, KernelProtocolScenario.Key(), "Secondary approver grant"),
+            ct);
 
         DestructiveDispositionDecision holdBlocked = await dispositionGuard.EvaluateAsync(
             new DestructiveDispositionRequest(
@@ -257,7 +379,7 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
                 Context: DestructiveResetContext.IndependentDispositionWorkflow,
                 TargetScope: $"study:{studyId.Value:D}",
                 EntitySet: "kernel.release_promotions",
-                RequestedBy: "qa-director@cadence.test",
+                RequestedBy: primaryApprover,
                 Authorization: validAuth,
                 StudyId: studyId),
             ct);
@@ -272,7 +394,7 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
                 Context: DestructiveResetContext.IndependentDispositionWorkflow,
                 TargetScope: $"study:{studyId.Value:D}",
                 EntitySet: "kernel.release_promotions",
-                RequestedBy: "qa-director@cadence.test",
+                RequestedBy: primaryApprover,
                 Authorization: validAuth,
                 StudyId: studyId),
             ct);

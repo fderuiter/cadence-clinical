@@ -43,7 +43,12 @@ internal static class PlatformHostRuntimeGovernanceExtensions
 
         services.TryAddSingleton(sp =>
             new KernelValidationReadinessDependency(
-                static _ => Task.FromResult(true),
+                _ =>
+                {
+                    bool scopeGuardReady = sp.GetService<Cadence.Core.GxP.Security.IGxPScopeGuard>() is not null;
+                    bool authorityStoreReady = sp.GetService<Cadence.Core.GxP.Security.IGxPAuthorityStore>() is not null;
+                    return Task.FromResult(scopeGuardReady && authorityStoreReady);
+                },
                 sp.GetService<IClock>() ?? SystemClock.Instance));
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IOperationFamilyReadinessDependency, KernelValidationReadinessDependency>(

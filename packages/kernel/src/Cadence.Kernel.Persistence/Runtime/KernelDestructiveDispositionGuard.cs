@@ -1,22 +1,35 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Application.Authorization;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Governance;
+using Cadence.Kernel.Modules;
 using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Time;
+using Cadence.Kernel.Trust;
 
 namespace Cadence.Kernel.Persistence.Runtime;
 
 /// <summary>
 /// Blocks destructive resets during routine startup, restart, or regular runtime operations and requires an
-/// independent, dual-authorized, 21 CFR Part 11 e-signed disposition workflow cleared by <see cref="ILegalHoldGuard"/>
+/// independent, dual-authorized, 21 CFR Part 11 e-signed disposition workflow verified through
+/// <see cref="IAttestationVerifier"/>, <see cref="IAuthorityStore"/>, and <see cref="ILegalHoldGuard"/>
 /// (<c>CORE-FEAT-752</c>).
 /// </summary>
 internal sealed class KernelDestructiveDispositionGuard(
     ILegalHoldGuard legalHoldGuard,
+    IAttestationVerifier attestationVerifier,
+    IAuthorityStore authorityStore,
     IClock clock) : IDestructiveDispositionGuard
 {
+    /// <summary>Attestation target kind bound to independent destructive disposition approvals.</summary>
+    public const string DispositionAttestationTargetKind = "DestructiveDisposition";
+
     public async Task<DestructiveDispositionDecision> EvaluateAsync(
         DestructiveDispositionRequest request,
         CancellationToken cancellationToken = default)
@@ -72,6 +85,79 @@ internal sealed class KernelDestructiveDispositionGuard(
                 Permitted: false,
                 Code: "K.Disposition.AuthorizationIncomplete",
                 Reason: missingAuthReason,
+                DispositionDecisionId: recorded.DecisionId);
+        }
+
+        if (!Guid.TryParse(auth.SignatureTokenId.Trim(), out Guid attestationGuid) || attestationGuid == Guid.Empty)
+        {
+            const string invalidTokenReason =
+                "Independent disposition rejected: signature token ID must reference a persisted Part 11 attestation record.";
+            DispositionDecisionRecord recorded = await RecordDecisionAsync(
+                request,
+                LegalHoldDecision.BlockedUnconfirmed,
+                invalidTokenReason,
+                cancellationToken).ConfigureAwait(false);
+
+            return new DestructiveDispositionDecision(
+                Permitted: false,
+                Code: "K.Disposition.SignatureUnverified",
+                Reason: invalidTokenReason,
+                DispositionDecisionId: recorded.DecisionId);
+        }
+
+        string primaryApproverId = auth.PrimaryApproverId.Trim();
+        string secondaryApproverId = auth.SecondaryApproverId.Trim();
+        var primaryActor = Actor.Person(primaryApproverId);
+        var secondaryActor = Actor.Person(secondaryApproverId);
+
+        AttestationVerification attestationVerification = await attestationVerifier.VerifyAsync(
+            new AttestationRequirement(
+                Tenant: request.TenantId,
+                AttestationId: new AttestationId(attestationGuid),
+                Meaning: AttestationMeaning.Approved,
+                Target: new AttestationTarget(
+                    DispositionAttestationTargetKind,
+                    auth.AuthorizationId,
+                    auth.SignatureManifestHash.Trim()),
+                Signer: primaryActor),
+            cancellationToken).ConfigureAwait(false);
+
+        if (!attestationVerification.Satisfied)
+        {
+            string unverifiedReason =
+                $"Independent disposition rejected: Part 11 attestation verification failed ({attestationVerification.Reason ?? "unverified signature"}).";
+            DispositionDecisionRecord recorded = await RecordDecisionAsync(
+                request,
+                LegalHoldDecision.BlockedUnconfirmed,
+                unverifiedReason,
+                cancellationToken).ConfigureAwait(false);
+
+            return new DestructiveDispositionDecision(
+                Permitted: false,
+                Code: "K.Disposition.SignatureUnverified",
+                Reason: unverifiedReason,
+                DispositionDecisionId: recorded.DecisionId);
+        }
+
+        DateTimeOffset now = clock.UtcNow;
+        bool primaryAuthorized = await HasActiveDispositionAuthorityAsync(request.TenantId, primaryActor, now, cancellationToken)
+            .ConfigureAwait(false);
+        bool secondaryAuthorized = await HasActiveDispositionAuthorityAsync(request.TenantId, secondaryActor, now, cancellationToken)
+            .ConfigureAwait(false);
+        if (!primaryAuthorized || !secondaryAuthorized)
+        {
+            string unauthorizedReason =
+                "Independent disposition rejected: both primary and secondary approvers must hold active, in-effect grants in the tenant authority store.";
+            DispositionDecisionRecord recorded = await RecordDecisionAsync(
+                request,
+                LegalHoldDecision.BlockedUnconfirmed,
+                unauthorizedReason,
+                cancellationToken).ConfigureAwait(false);
+
+            return new DestructiveDispositionDecision(
+                Permitted: false,
+                Code: "K.Disposition.ApproverUnauthorized",
+                Reason: unauthorizedReason,
                 DispositionDecisionId: recorded.DecisionId);
         }
 
@@ -144,5 +230,17 @@ internal sealed class KernelDestructiveDispositionGuard(
                 ActorId: actor,
                 DecidedAtUtc: clock.UtcNow),
             cancellationToken);
+    }
+
+    private async Task<bool> HasActiveDispositionAuthorityAsync(
+        TenantId tenantId,
+        Actor actor,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Grant> grants = await authorityStore
+            .GrantsHeldAsync(tenantId, actor, cancellationToken)
+            .ConfigureAwait(false);
+        return grants.Any(g => g.IsInEffect(now, now));
     }
 }

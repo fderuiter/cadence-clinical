@@ -262,4 +262,42 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             }
         }
     }
+
+    [Fact]
+    public void ProductionPipeline_ReleaseEnvelopeInputs_FailClosedWithoutSilentFallbacks()
+    {
+        string repoRoot = FindRepoRoot();
+        string workflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        int assembleIndex = workflow.IndexOf("- name: Assemble Release Bundle and Checksum Manifest", StringComparison.Ordinal);
+        int publishIndex = workflow.IndexOf("- name: Publish Immutable GitHub Release", StringComparison.Ordinal);
+        assembleIndex.Should().BeGreaterThan(0);
+        publishIndex.Should().BeGreaterThan(assembleIndex);
+
+        string assembleBlock = workflow[assembleIndex..publishIndex];
+
+        // Must NOT silently invent defaults from .env.example or TAG_NAME when release envelope vars are unset.
+        assembleBlock.Should().NotContain(".env.example", "production release config digest must never fall back to .env.example");
+        assembleBlock.Should().NotContain("cfg-${TAG_NAME}", "config revision ID must not silently default to cfg-$TAG_NAME");
+        assembleBlock.Should().NotContain("${TAG_NAME#v}", "compatibility versions must not silently default to TAG_NAME");
+        assembleBlock.Should().NotContain("kernel-v1", "accepted_state_format must not silently default to kernel-v1");
+
+        string[] requiredVars =
+        [
+            "CONFIG_REVISION_ID",
+            "CONFIG_REVISION_SHA256",
+            "RELEASE_PREDECESSOR_VERSION",
+            "RELEASE_MIN_COMPATIBLE_READER_VERSION",
+            "RELEASE_MAX_WRITER_VERSION",
+            "RELEASE_ACCEPTED_STATE_FORMAT",
+        ];
+
+        foreach (string requiredVar in requiredVars)
+        {
+            assembleBlock.Should().Contain(requiredVar, $"workflow must explicitly require {requiredVar}");
+        }
+
+        assembleBlock.Should().Contain("Missing required release envelope input");
+        assembleBlock.Should().Contain("exit 1");
+    }
 }

@@ -173,6 +173,17 @@ builder.Services.AddSingleton(new RuntimeHostIdentity(
     ActiveReleaseDigest: builder.Configuration["RELEASE_IMAGE_DIGEST"],
     ActiveConfigRevisionId: builder.Configuration["CONFIG_REVISION_ID"]));
 builder.Services.AddSingleton(sp =>
+    new KernelValidationReadinessDependency(
+        _ =>
+        {
+            bool hasConcepts = sp.GetService<Cadence.Kernel.Knowledge.IConceptRegistry>() is not null;
+            bool hasStandards = sp.GetService<Cadence.Kernel.Standards.IStandardsRegistry>() is not null;
+            return Task.FromResult(hasConcepts && hasStandards);
+        },
+        sp.GetRequiredService<IClock>()));
+builder.Services.AddSingleton<Cadence.Kernel.Runtime.IOperationFamilyReadinessDependency>(
+    sp => sp.GetRequiredService<KernelValidationReadinessDependency>());
+builder.Services.AddSingleton(sp =>
     new KernelDatabaseHealthCheck(
         connectionString,
         sp.GetRequiredService<Cadence.Kernel.Recovery.IKernelWriteAuthorityGuard>()));
@@ -189,6 +200,7 @@ app.MapCadenceHealthAndStatusEndpoints(
     "kernel",
     "Clinical Kernel API health probe.",
     "Returns the Clinical Kernel API's operational status.");
+app.MapKernelRuntimeOperations();
 app.MapKernelApi()
     .MapKernelReads()
     .MapKernelTrust()

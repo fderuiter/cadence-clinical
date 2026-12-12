@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Runtime;
+using Cadence.Kernel.Time;
+using Cadence.Telemetry;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -53,6 +56,8 @@ public sealed class OperationAdmissionGateMiddleware(RequestDelegate next)
         }
 
         string correlationId = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier;
+        await TryRecordAdmissionRejectionIncidentAsync(context, family, readiness, correlationId).ConfigureAwait(false);
+
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         context.Response.ContentType = "application/problem+json";
         context.Response.Headers.RetryAfter = "5";
@@ -95,6 +100,61 @@ public sealed class OperationAdmissionGateMiddleware(RequestDelegate next)
         }
 
         return OperationFamily.ClinicalWrite;
+    }
+
+    private static async Task TryRecordAdmissionRejectionIncidentAsync(
+        HttpContext context,
+        OperationFamily family,
+        OperationFamilyReadiness readiness,
+        string correlationId)
+    {
+        IOperationalIncidentLog? incidentLog = context.RequestServices.GetService<IOperationalIncidentLog>();
+        if (incidentLog is null)
+        {
+            return;
+        }
+
+        string? tenantClaim = context.User.FindFirst("tenant_id")?.Value
+            ?? context.User.FindFirst("tid")?.Value;
+        if (!Guid.TryParse(tenantClaim, out Guid tenantGuid) || tenantGuid == Guid.Empty)
+        {
+            return;
+        }
+
+        IAlertPayloadRedactor redactor = context.RequestServices.GetService<IAlertPayloadRedactor>()
+            ?? AllowlistAlertPayloadRedactor.Instance;
+        IClock clock = context.RequestServices.GetService<IClock>() ?? SystemClock.Instance;
+        DateTimeOffset now = clock.UtcNow;
+        Guid incidentId = Guid.NewGuid();
+        RedactedAlertPayload safeAlert = redactor.Redact(new AlertPayloadInput(
+            AlertId: incidentId.ToString("D"),
+            CorrelationId: correlationId,
+            ServiceName: "Cadence.Host",
+            OperationFamily: family.ToString(),
+            Severity: "Warning",
+            Category: "runtime.admission_rejected",
+            Summary: $"Admission rejected for {family} ({readiness.Status}): {readiness.Reason}",
+            OccurredAtUtc: now));
+
+        try
+        {
+            await incidentLog.RecordAsync(
+                new OperationalIncidentRecord(
+                    IncidentId: incidentId,
+                    TenantId: new TenantId(tenantGuid),
+                    CorrelationId: safeAlert.CorrelationId,
+                    AffectedFamily: family,
+                    Severity: OperationalIncidentSeverity.Warning,
+                    Category: safeAlert.Category,
+                    Summary: safeAlert.SafeSummary,
+                    ScopeKey: $"tenant:{tenantGuid:D}",
+                    OccurredAtUtc: now),
+                context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            // When the database itself is the unready dependency, never mask the structured 503 response.
+        }
     }
 
     private sealed record OperationAdmissionRejectedProblem(
