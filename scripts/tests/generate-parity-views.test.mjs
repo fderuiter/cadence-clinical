@@ -7,8 +7,10 @@ import { pathToFileURL } from "node:url";
 import {
   expectedShardFiles,
   loadParityLedgerShards,
+  main,
   render,
   scopes,
+  seedLedgers,
 } from "../generate-parity-views.mjs";
 
 function makeRequirement(scope, idSuffix = "FEAT-701", overrides = {}) {
@@ -239,5 +241,104 @@ describe("sharded parity ledger loader and generator", () => {
     expect(expectedShardFiles).toHaveLength(11);
     const rows = loadParityLedgerShards();
     expect(rows).toHaveLength(814);
+  });
+
+  it("rejects --seed when ledger directory contains an unexpected file without partial writes, and succeeds after removal", () => {
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "cadence-parity-seed-unexpected-")
+    );
+    const rootUrl = pathToFileURL(`${tmpDir}${path.sep}`);
+    const parityDir = path.join(tmpDir, "docs", "parity");
+    const ledgerDir = path.join(parityDir, "ledger");
+    const extraPath = path.join(ledgerDir, "extra.json");
+    fs.mkdirSync(ledgerDir, { recursive: true });
+    fs.writeFileSync(extraPath, '{"unexpected":true}\n', "utf8");
+
+    try {
+      expect(() => main(["--seed"], rootUrl)).toThrow(
+        /Seeding requires an empty ledger directory\./
+      );
+      expect(fs.readdirSync(ledgerDir)).toEqual(["extra.json"]);
+      expect(fs.readFileSync(extraPath, "utf8")).toBe('{"unexpected":true}\n');
+      expect(
+        fs.existsSync(path.join(parityDir, "protection-ledger.json"))
+      ).toBe(false);
+      expect(
+        fs.existsSync(path.join(parityDir, "amb-disposition-register.json"))
+      ).toBe(false);
+
+      fs.unlinkSync(extraPath);
+      expect(() => main(["--seed"], rootUrl)).not.toThrow();
+      expect(fs.readdirSync(ledgerDir).sort()).toEqual(expectedShardFiles);
+      expect(
+        fs.existsSync(path.join(parityDir, "protection-ledger.json"))
+      ).toBe(true);
+      expect(
+        fs.existsSync(path.join(parityDir, "amb-disposition-register.json"))
+      ).toBe(true);
+      expect(loadParityLedgerShards(rootUrl)).toHaveLength(814);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes no files when ambiguitySeeds fails during seedLedgers", () => {
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "cadence-parity-seed-amb-fail-")
+    );
+    const rootUrl = pathToFileURL(`${tmpDir}${path.sep}`);
+    const parityDir = path.join(tmpDir, "docs", "parity");
+    const ledgerDir = path.join(parityDir, "ledger");
+
+    try {
+      expect(() =>
+        seedLedgers(rootUrl, {
+          computeRequirements: () =>
+            scopes.map((scope) => makeRequirement(scope)),
+          computeAmbiguities: () => {
+            throw new Error("Simulated ambiguity seed failure");
+          },
+        })
+      ).toThrow(/Simulated ambiguity seed failure/);
+      expect(fs.existsSync(ledgerDir)).toBe(false);
+      expect(fs.existsSync(parityDir)).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("cleans up only files created by the failing seedLedgers invocation on write failure", () => {
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "cadence-parity-seed-write-fail-")
+    );
+    const rootUrl = pathToFileURL(`${tmpDir}${path.sep}`);
+    const parityDir = path.join(tmpDir, "docs", "parity");
+    const ledgerDir = path.join(parityDir, "ledger");
+    const unrelatedFile = path.join(parityDir, "README.md");
+    fs.mkdirSync(parityDir, { recursive: true });
+    fs.writeFileSync(unrelatedFile, "# Existing\n", "utf8");
+
+    let writeCount = 0;
+    try {
+      expect(() =>
+        seedLedgers(rootUrl, {
+          computeRequirements: () =>
+            scopes.map((scope) => makeRequirement(scope)),
+          computeAmbiguities: () => [],
+          writeFile: (fileUrl, content, options) => {
+            writeCount += 1;
+            if (writeCount === 4) {
+              throw new Error("Simulated disk write failure");
+            }
+            fs.writeFileSync(fileUrl, content, options);
+          },
+        })
+      ).toThrow(/Simulated disk write failure/);
+      expect(fs.existsSync(ledgerDir)).toBe(false);
+      expect(fs.readdirSync(parityDir)).toEqual(["README.md"]);
+      expect(fs.readFileSync(unrelatedFile, "utf8")).toBe("# Existing\n");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

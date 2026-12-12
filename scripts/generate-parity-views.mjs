@@ -3,6 +3,9 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -271,43 +274,93 @@ function assertCount(entries, count, label) {
   }
 }
 
-function seedLedgers(repoRoot = root) {
+function seedLedgers(
+  repoRoot = root,
+  {
+    computeRequirements = requirementSeeds,
+    computeAmbiguities = ambiguitySeeds,
+    writeFile = writeFileSync,
+  } = {}
+) {
+  const parityDirUrl = new URL(`${parity}/`, repoRoot);
+  const shardDirUrl = new URL(`${ledgerDir}/`, repoRoot);
   const existingAux = auxiliaryLedgerNames.some((file) =>
     existsSync(new URL(`${parity}/${file}`, repoRoot))
   );
-  const existingShards = expectedShardFiles.some((file) =>
-    existsSync(new URL(`${ledgerDir}/${file}`, repoRoot))
+  const existingLegacy = existsSync(
+    new URL(`${parity}/parity-ledger.json`, repoRoot)
   );
-  if (
-    existingAux ||
-    existingShards ||
-    existsSync(new URL(`${parity}/parity-ledger.json`, repoRoot))
-  ) {
+  let existingShardDirEntries = false;
+  if (existsSync(shardDirUrl)) {
+    const shardDirStat = statSync(shardDirUrl);
+    existingShardDirEntries =
+      !shardDirStat.isDirectory() || readdirSync(shardDirUrl).length > 0;
+  }
+  if (existingAux || existingLegacy || existingShardDirEntries) {
     throw new Error("Seeding requires an empty ledger directory.");
   }
-  const allRequirements = requirementSeeds();
+
+  const allRequirements = computeRequirements();
+  const ambiguities = computeAmbiguities();
+
   const byProduct = new Map(scopes.map((scope) => [scope.product, []]));
   for (const row of allRequirements) {
     byProduct.get(row.product).push(row);
   }
-  mkdirSync(new URL(ledgerDir, repoRoot), { recursive: true });
-  for (const scope of scopes) {
-    const shardRows = byProduct.get(scope.product).sort(byId);
-    writeTo(
-      repoRoot,
-      `${ledgerDir}/${scope.product}.json`,
-      `${JSON.stringify(shardRows, null, 2)}\n`,
-      { flag: "wx" }
-    );
-  }
-  const auxEntries = [[], ambiguitySeeds()];
-  for (const [index, file] of auxiliaryLedgerNames.entries()) {
-    writeTo(
-      repoRoot,
-      `${parity}/${file}`,
-      `${JSON.stringify(auxEntries[index], null, 2)}\n`,
-      { flag: "wx" }
-    );
+
+  const filesToWrite = [
+    ...scopes.map((scope) => ({
+      file: `${ledgerDir}/${scope.product}.json`,
+      content: `${JSON.stringify(byProduct.get(scope.product).sort(byId), null, 2)}\n`,
+    })),
+    ...auxiliaryLedgerNames.map((file, index) => ({
+      file: `${parity}/${file}`,
+      content: `${JSON.stringify(index === 0 ? [] : ambiguities, null, 2)}\n`,
+    })),
+  ];
+
+  const createdParityDir = !existsSync(parityDirUrl);
+  const createdShardDir = !existsSync(shardDirUrl);
+  const createdFiles = [];
+  try {
+    if (createdShardDir) {
+      mkdirSync(shardDirUrl, { recursive: true });
+    }
+    for (const { file, content } of filesToWrite) {
+      const fileUrl = new URL(file, repoRoot);
+      try {
+        writeFile(fileUrl, content, { flag: "wx" });
+        createdFiles.push(fileUrl);
+      } catch (writeError) {
+        if (writeError?.code !== "EEXIST" && existsSync(fileUrl)) {
+          createdFiles.push(fileUrl);
+        }
+        throw writeError;
+      }
+    }
+  } catch (error) {
+    for (const fileUrl of createdFiles.reverse()) {
+      try {
+        unlinkSync(fileUrl);
+      } catch {
+        // Ignore cleanup errors so the original write failure is preserved.
+      }
+    }
+    if (createdShardDir) {
+      try {
+        rmdirSync(shardDirUrl);
+      } catch {
+        // Ignore if non-empty or already removed.
+      }
+    }
+    if (createdParityDir) {
+      try {
+        rmdirSync(parityDirUrl);
+      } catch {
+        // Ignore if non-empty or already removed.
+      }
+    }
+    throw error;
   }
 }
 
