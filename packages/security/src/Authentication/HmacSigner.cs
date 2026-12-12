@@ -27,10 +27,18 @@ public static partial class HmacSigner
     };
 
     // Pre-encoded canonical gateway payload keys in strict StringComparer.Ordinal order.
+    private static readonly JsonEncodedText AuthAmrProperty = JsonEncodedText.Encode("auth_amr", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    private static readonly JsonEncodedText AuthIssuerProperty = JsonEncodedText.Encode("auth_issuer", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    private static readonly JsonEncodedText AuthTimeProperty = JsonEncodedText.Encode("auth_time", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    private static readonly JsonEncodedText AuthorityCheckedAtProperty = JsonEncodedText.Encode("authority_checked_at", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
     private static readonly JsonEncodedText ChangeReasonProperty = JsonEncodedText.Encode("change_reason", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    private static readonly JsonEncodedText ClientIdProperty = JsonEncodedText.Encode("client_id", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
     private static readonly JsonEncodedText RolesProperty = JsonEncodedText.Encode("roles", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    private static readonly JsonEncodedText SessionIdProperty = JsonEncodedText.Encode("session_id", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
     private static readonly JsonEncodedText SigTokenProperty = JsonEncodedText.Encode("sig_token", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
     private static readonly JsonEncodedText SiteIdProperty = JsonEncodedText.Encode("site_id", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    private static readonly JsonEncodedText SmartPatientProperty = JsonEncodedText.Encode("smart_patient", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    private static readonly JsonEncodedText SmartScopesProperty = JsonEncodedText.Encode("smart_scopes", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
     private static readonly JsonEncodedText SponsorIdProperty = JsonEncodedText.Encode("sponsor_id", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
     private static readonly JsonEncodedText StudyIdsProperty = JsonEncodedText.Encode("study_ids", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
     private static readonly JsonEncodedText TenantIdProperty = JsonEncodedText.Encode("tenant_id", JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
@@ -93,13 +101,22 @@ public static partial class HmacSigner
         string? sigToken = null,
         bool tenantReadOnly = false,
         string? tenantProductFamilies = null,
-        string? tenantScoping = null)
+        string? tenantScoping = null,
+        string? authIssuer = null,
+        string? clientId = null,
+        string? smartScopes = null,
+        string? smartPatient = null,
+        string? authTime = null,
+        string? authAmr = null,
+        string? sessionId = null,
+        string? authorityCheckedAt = null)
     {
         ArgumentNullException.ThrowIfNull(secret);
 
         Span<byte> hash = stackalloc byte[HMACSHA256.HashSizeInBytes];
         ComputeGatewaySignatureDigest(
-            userId, roles, timestamp, secret, changeReason, siteId, studyIds, sponsorId, unblindedAccess, tenantId, sigToken, tenantReadOnly, tenantProductFamilies, tenantScoping, hash);
+            userId, roles, timestamp, secret, changeReason, siteId, studyIds, sponsorId, unblindedAccess, tenantId, sigToken, tenantReadOnly, tenantProductFamilies, tenantScoping,
+            authIssuer, clientId, smartScopes, smartPatient, authTime, authAmr, sessionId, authorityCheckedAt, hash);
         return Convert.ToHexStringLower(hash);
     }
 
@@ -107,7 +124,7 @@ public static partial class HmacSigner
     /// Verifies a gateway identity signature against the one canonical payload
     /// <see cref="GenerateGatewaySignature"/> produces. There are deliberately no fallback payload shapes: every
     /// signed field must match exactly, so a caller cannot drop a scope field (site, study, sponsor, tenant, unblinded
-    /// access, tenant read-only state, product families, or scoping caps) and still pass verification.
+    /// access, tenant read-only state, product families, scoping caps, or SMART launch/session posture) and still pass verification.
     /// </summary>
     public static bool VerifyGatewaySignature(
         string userId,
@@ -124,7 +141,15 @@ public static partial class HmacSigner
         string? sigToken = null,
         bool tenantReadOnly = false,
         string? tenantProductFamilies = null,
-        string? tenantScoping = null)
+        string? tenantScoping = null,
+        string? authIssuer = null,
+        string? clientId = null,
+        string? smartScopes = null,
+        string? smartPatient = null,
+        string? authTime = null,
+        string? authAmr = null,
+        string? sessionId = null,
+        string? authorityCheckedAt = null)
     {
         if (string.IsNullOrWhiteSpace(signature) || secret is null || secret.Length == 0)
         {
@@ -133,7 +158,8 @@ public static partial class HmacSigner
 
         Span<byte> expectedHash = stackalloc byte[HMACSHA256.HashSizeInBytes];
         ComputeGatewaySignatureDigest(
-            userId, roles, timestamp, secret, changeReason, siteId, studyIds, sponsorId, unblindedAccess, tenantId, sigToken, tenantReadOnly, tenantProductFamilies, tenantScoping, expectedHash);
+            userId, roles, timestamp, secret, changeReason, siteId, studyIds, sponsorId, unblindedAccess, tenantId, sigToken, tenantReadOnly, tenantProductFamilies, tenantScoping,
+            authIssuer, clientId, smartScopes, smartPatient, authTime, authAmr, sessionId, authorityCheckedAt, expectedHash);
 
         return FixedTimeEqualsHex(expectedHash, signature);
     }
@@ -196,20 +222,68 @@ public static partial class HmacSigner
         bool tenantReadOnly,
         string? tenantProductFamilies,
         string? tenantScoping,
+        string? authIssuer,
+        string? clientId,
+        string? smartScopes,
+        string? smartPatient,
+        string? authTime,
+        string? authAmr,
+        string? sessionId,
+        string? authorityCheckedAt,
         Span<byte> destination)
     {
         using var pooled = PooledUtf8JsonWriter.Rent();
         var writer = pooled.Writer;
 
         writer.WriteStartObject();
+        if (authAmr is not null)
+        {
+            writer.WriteString(AuthAmrProperty, authAmr);
+        }
+
+        if (authIssuer is not null)
+        {
+            writer.WriteString(AuthIssuerProperty, authIssuer);
+        }
+
+        if (authTime is not null)
+        {
+            writer.WriteString(AuthTimeProperty, authTime);
+        }
+
+        if (authorityCheckedAt is not null)
+        {
+            writer.WriteString(AuthorityCheckedAtProperty, authorityCheckedAt);
+        }
+
         writer.WriteString(ChangeReasonProperty, changeReason ?? string.Empty);
+        if (clientId is not null)
+        {
+            writer.WriteString(ClientIdProperty, clientId);
+        }
+
         writer.WriteString(RolesProperty, roles ?? string.Empty);
+        if (sessionId is not null)
+        {
+            writer.WriteString(SessionIdProperty, sessionId);
+        }
+
         if (sigToken is not null)
         {
             writer.WriteString(SigTokenProperty, sigToken);
         }
 
         writer.WriteString(SiteIdProperty, siteId ?? string.Empty);
+        if (smartPatient is not null)
+        {
+            writer.WriteString(SmartPatientProperty, smartPatient);
+        }
+
+        if (smartScopes is not null)
+        {
+            writer.WriteString(SmartScopesProperty, smartScopes);
+        }
+
         writer.WriteString(SponsorIdProperty, sponsorId ?? string.Empty);
         writer.WriteString(StudyIdsProperty, studyIds ?? string.Empty);
         writer.WriteString(TenantIdProperty, tenantId ?? string.Empty);

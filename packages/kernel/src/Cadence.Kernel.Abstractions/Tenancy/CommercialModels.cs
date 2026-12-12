@@ -196,6 +196,9 @@ public static class TrustOperators
 
     /// <summary>Dedicated CTMS service account permitted to read canonical site grants for RBAC-scoped Delegation of Authority logs.</summary>
     public static readonly Actor CtmsDelegationReader = Actor.ServiceAccount("ctms-delegation-reader");
+
+    /// <summary>Dedicated Gateway service account permitted to query real-time Kernel authority freshness within the 1-second revocation bound.</summary>
+    public static readonly Actor GatewayAuthorityProbe = Actor.ServiceAccount("gateway-authority");
 }
 
 /// <summary>Signing configuration for cryptographic commercial quote tokens.</summary>
