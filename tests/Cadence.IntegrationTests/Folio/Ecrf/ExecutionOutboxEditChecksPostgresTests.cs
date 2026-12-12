@@ -1006,7 +1006,8 @@ public sealed class ExecutionOutboxEditChecksPostgresTests(ExecutionFormModulePo
                 .Should().NotContain(cmd => cmd.Contains("spec_json", StringComparison.OrdinalIgnoreCase),
                     "warm pinned rule pack lookups must read scalar ContentHash only, never SpecJson strings");
             sql.SelectCount.Should().BeLessThanOrEqualTo(10 * maxSelectsPerPause);
-            burstAllocatedBytes.Should().BeLessThan(20 * 1024 * 1024);
+            burstAllocatedBytes.Should().BeLessThan(16 * 1024 * 1024,
+                "warm 10-pause typing burst (~12.6 MB baseline) must stay tightly bounded without per-keystroke protocol or rule-pack projections");
         }
 
         // 4. Mutable Draft protocol version (ContentHash is null) caches unchanged reads via SHA-256 digest and invalidates on edit.

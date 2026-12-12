@@ -16,6 +16,7 @@ public static class PreflightPlanner
     public const string SolutionFile = "Cadence.sln";
     public const string ArchitectureTestsProject = "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj";
     public const string FileSizeSentinelFilter = "FullyQualifiedName~PackageFileSizeSentinelTests";
+    public const int MaxScopedReleaseBuildProjects = 10;
 
     private static readonly HashSet<string> JsTsExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -187,6 +188,23 @@ public static class PreflightPlanner
             {
                 projects.Add(project);
             }
+        }
+
+        if (projects.Count == 0)
+        {
+            return [];
+        }
+
+        foreach (string dependent in environment.FindReverseDependentProjects(projects)
+            .Where(static p => !string.IsNullOrWhiteSpace(p))
+            .Select(NormalizePath))
+        {
+            projects.Add(dependent);
+        }
+
+        if (projects.Count > MaxScopedReleaseBuildProjects)
+        {
+            return [SolutionFile];
         }
 
         return [.. projects];

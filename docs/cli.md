@@ -256,7 +256,7 @@ pnpm cadence preflight --list                 # print the planned checks without
 Checks run in order:
 
 1. `dotnet-format`: `dotnet format whitespace Cadence.sln --no-restore --verify-no-changes` (scoped with `--include` to changed C# files unless `--all` or global MSBuild/editorconfig files changed).
-2. `release-build`: `dotnet build <target> -c Release -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true` on touched `.csproj` files (or `Cadence.sln` with `--all` or global MSBuild changes).
+2. `release-build`: `dotnet build <target> -c Release -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true` on touched `.csproj` files expanded with their transitive reverse `<ProjectReference>` dependents from the project graph (automatically promoting to `Cadence.sln` when `--all` is passed, global MSBuild files change, project ownership is unresolvable, or more than 10 projects are affected).
 3. `file-size-sentinel`: `PackageFileSizeSentinelTests` (`<= 500` non-empty lines under `apps/*/src`, `packages/*/src`, `platform/**`, `products/**`).
 4. `security` and `deid`: `cadence check security --base <ref>` and `cadence check deid --base <ref>`.
 5. `prettier`, `eslint`, and `typecheck`: run when JS/TS/Vue files are touched (or `--all`).
