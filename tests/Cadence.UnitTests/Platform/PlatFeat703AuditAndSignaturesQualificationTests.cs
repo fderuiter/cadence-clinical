@@ -512,6 +512,72 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
         }
     }
 
+    [Fact(DisplayName = "PLAT-FEAT-703 Req 8: PostgresSigTokenUseStore fails closed, deletes nothing, and logs once when ILegalHoldGuard is missing")]
+    public async Task PostgresSigTokenUseStoreFailsClosedWhenLegalHoldGuardIsMissing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenant = TenantId.FromGuid(Guid.CreateVersion7());
+        var clock = new FakeClock(BaseUtc);
+        var logger = new CapturingLogger<PostgresSigTokenUseStore<SigTokenTestDbContext>>();
+        var directory = new StubTenantDirectory([tenant]);
+
+        await using var conn = new SqliteConnection("DataSource=:memory:");
+        await conn.OpenAsync(ct);
+
+        using ServiceProvider sp = new ServiceCollection()
+            .AddSingleton<IClock>(clock)
+            .AddSingleton<Cadence.Kernel.Tenancy.ITenantDirectory>(directory)
+            .AddSingleton<Microsoft.Extensions.Logging.ILogger<PostgresSigTokenUseStore<SigTokenTestDbContext>>>(logger)
+            .AddDbContext<SigTokenTestDbContext>(o => o.UseSqlite(conn))
+            .AddCadenceDurableSigTokenStore<SigTokenTestDbContext>()
+            .BuildServiceProvider();
+
+        using (IServiceScope initScope = sp.CreateScope())
+        {
+            await initScope.ServiceProvider.GetRequiredService<SigTokenTestDbContext>().Database.EnsureCreatedAsync(ct);
+        }
+
+        var store = (PostgresSigTokenUseStore<SigTokenTestDbContext>)sp.GetRequiredService<Cadence.Security.Authentication.ISigTokenUseStore>();
+        store.HasLegalHoldGuard.Should().BeFalse();
+        store.IsBackgroundPruningEnabled.Should().BeFalse();
+
+        (await store.TryRecordFirstUseAsync("jti-expired-no-guard", BaseUtc.AddMinutes(-5), ct)).Should().BeTrue();
+        clock.Advance(TimeSpan.FromDays(90));
+
+        // Both directory-based and explicit-tenant pruning must fail closed and delete nothing when no guard is registered.
+        (await store.PruneExpiredTokensAsync(ct)).Should().Be(0);
+        (await store.PruneExpiredTokensAsync(ct, [tenant])).Should().Be(0);
+
+        logger.Entries.Should().ContainSingle(e =>
+            e.Level == Microsoft.Extensions.Logging.LogLevel.Warning
+            && e.Message.Contains("ILegalHoldGuard", StringComparison.Ordinal),
+            "missing legal-hold guard skip must be logged exactly once");
+
+        using IServiceScope verifyScope = sp.CreateScope();
+        SigTokenTestDbContext db = verifyScope.ServiceProvider.GetRequiredService<SigTokenTestDbContext>();
+        List<string> remaining = await db.ConsumedTokens.Select(t => t.TokenId).ToListAsync(ct);
+        remaining.Should().Contain("jti-expired-no-guard",
+            "expired consumed signature tokens must never be physically deleted without an ILegalHoldGuard");
+    }
+
+    private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
+    }
+
     [Fact(DisplayName = "PLAT-FEAT-703 Req 1-4, 7 / Scenarios 1-4: Persisted signature binding, step-up rejection, and export/restoration round-trip")]
     public void SignatureBindingAndExportRestorationRoundTripPreserveAttributionAndValidity()
     {

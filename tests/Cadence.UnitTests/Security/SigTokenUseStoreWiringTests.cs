@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Database.Signatures;
+using Cadence.Kernel.Governance;
+using Cadence.Kernel.Tenancy;
 using Cadence.Products.Assure.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
@@ -59,6 +61,47 @@ public sealed class SigTokenUseStoreWiringTests
         host.Services.GetRequiredService<ISigTokenUseStore>().Should().BeAssignableTo<IDurableSigTokenUseStore>();
     }
 
+    /// <summary>
+    /// Every host calling <c>AddCadenceDurableSigTokenStore</c> either resolves an <see cref="ILegalHoldGuard"/> or
+    /// keeps background pruning disabled fail-closed so expired replay-token evidence is never physically deleted
+    /// without a legal-hold check (<c>PLAT-FEAT-703</c> Req 8).
+    /// </summary>
+    [Theory]
+    [InlineData("ctms")]
+    [InlineData("econsent")]
+    [InlineData("etmf")]
+    [InlineData("imaging")]
+    [InlineData("interop")]
+    [InlineData("knowledge")]
+    [InlineData("payments")]
+    [InlineData("safety")]
+    [InlineData("tickets")]
+    [InlineData("platform-host")]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task EveryDurableSigTokenHost_EitherResolvesLegalHoldGuardOrDisablesPruningFailClosed(string service)
+    {
+        await using var host = ServiceHosts.All[service](null);
+        ISigTokenUseStore store = host.Services.GetRequiredService<ISigTokenUseStore>();
+        store.Should().BeAssignableTo<IDurableSigTokenUseStore>();
+        ISigTokenPruneStatus pruneStatus = store.Should().BeAssignableTo<ISigTokenPruneStatus>().Subject;
+
+        ILegalHoldGuard? guard = host.Services.GetService<ILegalHoldGuard>();
+        ITenantDirectory? directory = host.Services.GetService<ITenantDirectory>();
+
+        if (guard is null)
+        {
+            pruneStatus.HasLegalHoldGuard.Should().BeFalse(
+                "{0} does not register ILegalHoldGuard so pruning must fail closed", service);
+            pruneStatus.IsBackgroundPruningEnabled.Should().BeFalse(
+                "{0} must keep background signature-token pruning disabled without ILegalHoldGuard", service);
+        }
+        else
+        {
+            pruneStatus.HasLegalHoldGuard.Should().BeTrue();
+            pruneStatus.IsBackgroundPruningEnabled.Should().Be(directory is not null);
+        }
+    }
+
     /// <summary>Platform Host's real composition root registers the durable store across composed product modules.</summary>
     [Fact]
     public void PlatformHostCompositionRoot_RegistersTheDurableTokenUseStore()
@@ -74,6 +117,14 @@ public sealed class SigTokenUseStoreWiringTests
         store.Should().BeAssignableTo<IDurableSigTokenUseStore>();
         store.Should().BeOfType<PostgresSigTokenUseStore<CoreSignatureTokenDbContext>>(
             "Platform Host must centralize single-use signature token persistence on CoreSignatureTokenDbContext regardless of product module registration order");
+
+        host.Services.GetService<ILegalHoldGuard>().Should().NotBeNull(
+            "Platform Host registers AddKernelPersistence and therefore resolves ILegalHoldGuard");
+        host.Services.GetService<ITenantDirectory>().Should().NotBeNull(
+            "Platform Host registers AddKernelPersistence and therefore resolves ITenantDirectory");
+        ISigTokenPruneStatus pruneStatus = store.Should().BeAssignableTo<ISigTokenPruneStatus>().Subject;
+        pruneStatus.HasLegalHoldGuard.Should().BeTrue();
+        pruneStatus.IsBackgroundPruningEnabled.Should().BeTrue();
     }
 
     /// <summary>Product module opt-in registration never overwrites Core's already-registered durable store.</summary>

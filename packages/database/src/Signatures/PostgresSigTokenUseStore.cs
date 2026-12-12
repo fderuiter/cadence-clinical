@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,39 +15,13 @@ using Cadence.Security.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Npgsql;
 
 namespace Cadence.Database.Signatures;
-
-/// <summary>
-/// Configuration options for <see cref="PostgresSigTokenUseStore{TContext}"/> retention and background pruning
-/// (<c>PLAT-FEAT-703</c> Req 8).
-/// </summary>
-public sealed class SigTokenRetentionOptions
-{
-    /// <summary>Configuration section name.</summary>
-    public const string SectionName = "Cadence:SignatureTokens";
-
-    /// <summary>Environment variable configuring the minimum audit-retention floor in days for consumed signature tokens.</summary>
-    public const string AuditRetentionFloorDaysEnvironmentVariable = "CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS";
-
-    /// <summary>
-    /// Minimum retention floor for consumed signature token rows (<c>Audit retention &gt;= subject record retention</c>).
-    /// When set, rows consumed more recently than <c>now - AuditRetentionFloor</c> are never pruned even after their
-    /// short replay window (<c>RetainUntil</c>) expires.
-    /// </summary>
-    public TimeSpan? AuditRetentionFloor { get; set; }
-
-    /// <summary>Interval between background prune passes (defaults to 1 hour).</summary>
-    public TimeSpan PruneInterval { get; set; } = TimeSpan.FromHours(1);
-}
 
 /// <summary>
 /// The durable <see cref="ISigTokenUseStore"/>: each use is an insert into <typeparamref name="TContext"/>'s
@@ -60,19 +33,30 @@ public sealed class SigTokenRetentionOptions
 /// @req:SRS-SYS-005
 /// </summary>
 /// <typeparam name="TContext">The host's own context, whose schema holds the table.</typeparam>
-public sealed class PostgresSigTokenUseStore<TContext>(
+public sealed partial class PostgresSigTokenUseStore<TContext>(
     IServiceScopeFactory scopes,
     IClock clock,
     IHttpContextAccessor? httpContextAccessor = null,
     ILegalHoldGuard? legalHoldGuard = null,
     IOptions<SigTokenRetentionOptions>? retentionOptions = null,
-    ITenantDirectory? tenantDirectory = null) : IDurableSigTokenUseStore
+    ITenantDirectory? tenantDirectory = null,
+    ILogger<PostgresSigTokenUseStore<TContext>>? logger = null) : IDurableSigTokenUseStore, ISigTokenPruneStatus
     where TContext : DbContext
 {
     private volatile string? _cachedQuotedTableName;
+    private int _loggedMissingLegalHoldGuard;
 
     /// <summary>Effective audit-retention floor bound from <see cref="SigTokenRetentionOptions"/>.</summary>
     public TimeSpan? AuditRetentionFloor => retentionOptions?.Value.AuditRetentionFloor;
+
+    /// <inheritdoc />
+    public bool HasLegalHoldGuard => legalHoldGuard is not null;
+
+    /// <inheritdoc />
+    public bool HasTenantDirectory => tenantDirectory is not null;
+
+    /// <inheritdoc />
+    public bool IsBackgroundPruningEnabled => legalHoldGuard is not null && tenantDirectory is not null;
 
     /// <inheritdoc />
     public async Task<bool> IsConsumedAsync(string tokenId, CancellationToken cancellationToken)
@@ -372,7 +356,14 @@ public sealed class PostgresSigTokenUseStore<TContext>(
     {
         if (legalHoldGuard is null)
         {
-            return true;
+            if (logger is not null && Interlocked.Exchange(ref _loggedMissingLegalHoldGuard, 1) == 0)
+            {
+                LogPruneSkippedMissingLegalHoldGuard(logger, typeof(TContext).Name);
+            }
+
+            // Fail-closed (PLAT-FEAT-703 Req 8): never physically delete consumed_signature_tokens without an
+            // ILegalHoldGuard that can confirm no active hold covers ConsumedSignatureToken.
+            return false;
         }
 
         IReadOnlyCollection<TenantId> tenants;
@@ -428,87 +419,9 @@ public sealed class PostgresSigTokenUseStore<TContext>(
             db.Entry(entity).State = EntityState.Detached;
         }
     }
-}
 
-/// <summary>
-/// Periodic background pruner for <see cref="PostgresSigTokenUseStore{TContext}"/>, keeping cross-tenant legal-hold
-/// evaluation and retention-floor pruning off the hot electronic-signature consumption path.
-/// </summary>
-internal sealed partial class SigTokenPruneBackgroundService<TContext>(
-    ISigTokenUseStore store,
-    IOptions<SigTokenRetentionOptions> options,
-    ILogger<SigTokenPruneBackgroundService<TContext>> logger) : BackgroundService
-    where TContext : DbContext
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (store is not PostgresSigTokenUseStore<TContext> durableStore)
-        {
-            return;
-        }
-
-        TimeSpan interval = options.Value.PruneInterval > TimeSpan.Zero
-            ? options.Value.PruneInterval
-            : TimeSpan.FromHours(1);
-
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                await Task.Delay(interval, stoppingToken).ConfigureAwait(false);
-                await durableStore.PruneExpiredTokensAsync(stoppingToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                LogPruneFailed(logger, typeof(TContext).Name, ex);
-            }
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Background prune of consumed signature tokens for {ContextName} failed; will retry on next interval.")]
-    private static partial void LogPruneFailed(ILogger logger, string contextName, Exception exception);
-}
-
-/// <summary>Registration of the durable e-signature single-use store.</summary>
-public static class SigTokenUseStoreServiceCollectionExtensions
-{
-    /// <summary>
-    /// Replaces the process-local <see cref="ReplayCache"/> that <c>AddCadenceSecurity</c> registers with
-    /// <see cref="PostgresSigTokenUseStore{TContext}"/>, binds <see cref="SigTokenRetentionOptions"/> from
-    /// configuration, and registers background hold-checked pruning so a signature token is single use across every
-    /// instance and restart of this host (ADR-2515, #5434, <c>PLAT-FEAT-703</c> Req 8).
-    /// </summary>
-    public static IServiceCollection AddCadenceDurableSigTokenStore<TContext>(this IServiceCollection services)
-        where TContext : DbContext
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton<IClock>(SystemClock.Instance);
-        services.AddOptions<SigTokenRetentionOptions>()
-            .Configure<IServiceProvider>((opts, sp) =>
-            {
-                IConfiguration? cfg = sp.GetService<IConfiguration>();
-                if (cfg is null)
-                {
-                    return;
-                }
-
-                cfg.GetSection(SigTokenRetentionOptions.SectionName).Bind(opts);
-                string? floorDaysRaw = cfg[SigTokenRetentionOptions.AuditRetentionFloorDaysEnvironmentVariable];
-                if (opts.AuditRetentionFloor is null
-                    && !string.IsNullOrWhiteSpace(floorDaysRaw)
-                    && double.TryParse(floorDaysRaw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double floorDays)
-                    && floorDays > 0)
-                {
-                    opts.AuditRetentionFloor = TimeSpan.FromDays(floorDays);
-                }
-            });
-        services.RemoveAll<ISigTokenUseStore>();
-        services.AddSingleton<ISigTokenUseStore, PostgresSigTokenUseStore<TContext>>();
-        services.AddHostedService<SigTokenPruneBackgroundService<TContext>>();
-        return services;
-    }
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Skipping prune of consumed signature tokens for {ContextName} (fail-closed): no ILegalHoldGuard is registered in this host.")]
+    private static partial void LogPruneSkippedMissingLegalHoldGuard(ILogger logger, string contextName);
 }
