@@ -363,6 +363,56 @@ public static partial class PreCommitOpenApiService
         };
     }
 
+    public static IReadOnlyList<string> FindReverseDependentProjects(
+        string repoRoot,
+        IEnumerable<string> seedProjects)
+    {
+        string fullRepoRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(repoRoot));
+        HashSet<string> allProjects = DiscoverAllProjects(fullRepoRoot, indexReader: null);
+        if (allProjects.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<string, List<string>> reverseGraph = BuildReverseProjectReferenceGraph(
+            fullRepoRoot,
+            allProjects,
+            indexReader: null);
+        StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var visited = new HashSet<string>(comparer);
+        var queue = new Queue<string>();
+
+        foreach (string seed in seedProjects)
+        {
+            string normalized = seed.Trim().Replace('\\', '/');
+            if (!string.IsNullOrEmpty(normalized) && visited.Add(normalized))
+            {
+                queue.Enqueue(normalized);
+            }
+        }
+
+        var dependents = new SortedSet<string>(StringComparer.Ordinal);
+        while (queue.Count > 0)
+        {
+            string current = queue.Dequeue();
+            if (!reverseGraph.TryGetValue(current, out List<string>? directDependents))
+            {
+                continue;
+            }
+
+            foreach (string dependent in directDependents)
+            {
+                if (visited.Add(dependent))
+                {
+                    dependents.Add(dependent);
+                    queue.Enqueue(dependent);
+                }
+            }
+        }
+
+        return [.. dependents];
+    }
+
     public static string? FindNearestCsproj(string repoRoot, string relativeFile)
     {
         IReadOnlyList<string> projects = FindNearestCsprojs(repoRoot, relativeFile);
