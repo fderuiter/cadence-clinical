@@ -122,8 +122,13 @@ public static class KernelExportEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        using var authReadScope = AuthorityReadScope.Begin(tenant);
         var generatedAt = clock.UtcNow;
+        if (KernelAuthorityFreshnessEndpoints.RequireFreshAuthorityIfPresent(context, generatedAt) is { } staleAuthority)
+        {
+            return staleAuthority;
+        }
+
+        using var authReadScope = AuthorityReadScope.Begin(tenant);
         var effectiveValidAt = validAt ?? asOf ?? generatedAt;
         var effectiveKnownAt = knownAt ?? asOf ?? generatedAt;
         var studyId = StudyId.FromGuid(studyNode.Id);

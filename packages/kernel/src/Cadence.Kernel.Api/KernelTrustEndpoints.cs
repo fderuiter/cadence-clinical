@@ -116,6 +116,7 @@ public static class KernelTrustEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<RetireQualificationRequirement>();
 
+        kernel.MapKernelAuthorityFreshness();
         return kernel;
     }
 

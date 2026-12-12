@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
 using System.Text.Json;
@@ -140,6 +141,8 @@ public static class GatewayIdentityForwarding
             }
         }
 
+        SmartLaunchContext? smartLaunch = ExtractSmartLaunchContext(user, httpContext);
+
         return new GatewayIdentity(
             UserId: subject,
             Roles: roles,
@@ -149,7 +152,140 @@ public static class GatewayIdentityForwarding
             TenantId: tenant,
             ChangeReason: changeReason,
             SigToken: httpContext.Request.Headers[GatewayHeaders.SigToken].ToString(),
-            StudyIds: studies);
+            StudyIds: studies,
+            SmartLaunch: smartLaunch);
+    }
+
+    private static SmartLaunchContext? ExtractSmartLaunchContext(ClaimsPrincipal user, HttpContext httpContext)
+    {
+        string? clientId = FirstNonBlank(user, "client_id", "azp");
+        var scopes = ExtractScopes(user);
+        string? patientId = FirstNonBlank(user, "patient", "launch_patient", "fhir_patient");
+        DateTimeOffset? authTime = TryReadAuthTime(user);
+        var amr = ExtractAmr(user);
+        string? sessionId = FirstNonBlank(user, "sid", "jti");
+        DateTimeOffset? authorityCheckedAt =
+            httpContext.Items[GatewaySessionPolicyMiddleware.ResolvedAuthorityCheckedAtItemKey] is DateTimeOffset checkedAt
+                ? checkedAt
+                : null;
+
+        bool hasDelegatedOrSessionPosture =
+            clientId is not null
+            || scopes.Count > 0
+            || patientId is not null
+            || authTime.HasValue
+            || amr.Count > 0
+            || sessionId is not null
+            || authorityCheckedAt.HasValue;
+
+        if (!hasDelegatedOrSessionPosture)
+        {
+            return null;
+        }
+
+        string? issuer = FirstNonBlank(user, "iss");
+        return new SmartLaunchContext(
+            Issuer: issuer,
+            ClientId: clientId,
+            Scopes: scopes,
+            PatientId: patientId,
+            AuthenticatedAt: authTime,
+            Amr: amr,
+            SessionId: sessionId,
+            AuthorityCheckedAt: authorityCheckedAt);
+    }
+
+    private static string? FirstNonBlank(ClaimsPrincipal user, params string[] claimTypes)
+    {
+        foreach (string type in claimTypes)
+        {
+            string? value = user.FindFirst(type)?.Value;
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                return value.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static IReadOnlyList<string> ExtractScopes(ClaimsPrincipal user)
+    {
+        var scopes = new List<string>();
+        foreach (var claim in user.Claims)
+        {
+            if (!string.Equals(claim.Type, "scope", StringComparison.Ordinal)
+                && !string.Equals(claim.Type, "scp", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(claim.Value))
+            {
+                continue;
+            }
+
+            scopes.AddRange(SmartLaunchContext.ParseScopes(claim.Value));
+        }
+
+        return scopes.Distinct(StringComparer.Ordinal).OrderBy(static s => s, StringComparer.Ordinal).ToArray();
+    }
+
+    private static IReadOnlyList<string> ExtractAmr(ClaimsPrincipal user)
+    {
+        var methods = new List<string>();
+        foreach (var claim in user.FindAll("amr"))
+        {
+            string raw = claim.Value?.Trim() ?? string.Empty;
+            if (raw.Length == 0)
+            {
+                continue;
+            }
+
+            if (raw.StartsWith('['))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(raw);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var el in doc.RootElement.EnumerateArray())
+                        {
+                            if (el.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(el.GetString()))
+                            {
+                                methods.Add(el.GetString()!.Trim().ToLowerInvariant());
+                            }
+                        }
+
+                        continue;
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Fall through to plain token parsing.
+                }
+            }
+
+            methods.AddRange(SmartLaunchContext.ParseAmr(raw).Select(static m => m.ToLowerInvariant()));
+        }
+
+        return methods.Distinct(StringComparer.Ordinal).OrderBy(static m => m, StringComparer.Ordinal).ToArray();
+    }
+
+    private static DateTimeOffset? TryReadAuthTime(ClaimsPrincipal user)
+    {
+        string? raw = user.FindFirst("auth_time")?.Value;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        if (long.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long unixSeconds))
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
+        }
+
+        return SmartLaunchContext.TryParseTimestamp(raw.Trim(), out var parsed) ? parsed : null;
     }
 
     /// <summary>

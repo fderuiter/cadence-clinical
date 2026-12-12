@@ -54,14 +54,30 @@ public sealed class EsourceReconciliationService(
         HttpContext httpContext,
         CancellationToken ct)
     {
+        if (SmartLaunchScopeEvaluator.Enforce(
+            httpContext,
+            clock,
+            SmartLaunchScopeEvaluator.ObservationResource,
+            "read",
+            subjectId) is { } smartDenied)
+        {
+            return smartDenied;
+        }
+
         HashSet<string>? siteFilter = null;
         if (ClinicalScopeGuard.ResolvePrincipal(httpContext) is not null
             && !ClinicalScopeGuard.ResolveStudyAndSiteFilters(httpContext, studyId, siteId, out _, out siteFilter, out var scopeDenied))
         {
-            return scopeDenied!;
+            return SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
+                ? SmartLaunchScopeEvaluator.NotFoundZeroDisclosure()
+                : scopeDenied!;
         }
 
         var query = ClinicalScopeGuard.NarrowToStudyScope(db.EhrReconciliationCandidateRecords.AsNoTracking(), httpContext, c => c.StudyId);
+        if (SmartLaunchScopeEvaluator.GetBoundPatientId(httpContext) is { } boundPatient)
+        {
+            query = query.Where(c => c.SubjectId == boundPatient || c.SubjectPseudonym == boundPatient);
+        }
         if (siteFilter is not null)
         {
             var allowedSites = siteFilter.ToList();
@@ -108,13 +124,32 @@ public sealed class EsourceReconciliationService(
 
     public async Task<IResult> GetCandidateByIdAsync(string candidateId, HttpContext httpContext, CancellationToken ct)
     {
+        if (SmartLaunchScopeEvaluator.Enforce(
+            httpContext,
+            clock,
+            SmartLaunchScopeEvaluator.ObservationResource,
+            "read") is { } smartPreDenied)
+        {
+            return smartPreDenied;
+        }
+
         var item = await db.EhrReconciliationCandidateRecords
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == candidateId, ct)
             .ConfigureAwait(false);
-        if (item == null || ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, item.StudyId, item.SiteId) is not null)
+        if (item == null
+            || ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, item.StudyId, item.SiteId) is not null
+            || SmartLaunchScopeEvaluator.Enforce(
+                httpContext,
+                clock,
+                SmartLaunchScopeEvaluator.ObservationResource,
+                "read",
+                item.SubjectId,
+                item.SubjectPseudonym) is not null)
         {
-            return Results.Problem($"Candidate record '{candidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+            return SmartLaunchScopeEvaluator.IsDelegatedSmartCaller(httpContext)
+                ? SmartLaunchScopeEvaluator.NotFoundZeroDisclosure()
+                : Results.Problem($"Candidate record '{candidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
         }
 
         return Results.Ok(ToDto(item));
@@ -125,6 +160,11 @@ public sealed class EsourceReconciliationService(
         HttpContext httpContext,
         CancellationToken ct)
     {
+        if (SmartLaunchScopeEvaluator.Enforce(httpContext, clock, SmartLaunchScopeEvaluator.ObservationResource, "write") is { } smartPreDenied)
+        {
+            return smartPreDenied;
+        }
+
         if (string.IsNullOrWhiteSpace(request.CandidateId))
         {
             return Results.Problem("CandidateId is required.", statusCode: StatusCodes.Status400BadRequest);
@@ -133,14 +173,14 @@ public sealed class EsourceReconciliationService(
         var item = await db.EhrReconciliationCandidateRecords
             .FirstOrDefaultAsync(c => c.Id == request.CandidateId, ct)
             .ConfigureAwait(false);
-        if (item == null)
+        if (SmartLaunchScopeEvaluator.EnforceCandidateWriteAccess(httpContext, clock, item, request.CandidateId) is { } denied)
         {
-            return Results.Problem($"Candidate record '{request.CandidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+            return denied;
         }
 
-        if (ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, item.StudyId, item.SiteId) is not null)
+        if (item is null)
         {
-            return ClinicalScopeGuard.OutsideStudy();
+            return SmartLaunchScopeEvaluator.NotFoundZeroDisclosure();
         }
 
         var callerUser = CallerScope.RequiredUserId(httpContext, "An admitted eSource request has no signed caller.");
@@ -193,6 +233,11 @@ public sealed class EsourceReconciliationService(
         HttpContext httpContext,
         CancellationToken ct)
     {
+        if (SmartLaunchScopeEvaluator.Enforce(httpContext, clock, SmartLaunchScopeEvaluator.ObservationResource, "write") is { } smartPreDenied)
+        {
+            return smartPreDenied;
+        }
+
         if (string.IsNullOrWhiteSpace(request.CandidateId))
         {
             return Results.Problem("CandidateId is required.", statusCode: StatusCodes.Status400BadRequest);
@@ -208,14 +253,14 @@ public sealed class EsourceReconciliationService(
         var item = await db.EhrReconciliationCandidateRecords
             .FirstOrDefaultAsync(c => c.Id == request.CandidateId, ct)
             .ConfigureAwait(false);
-        if (item == null)
+        if (SmartLaunchScopeEvaluator.EnforceCandidateWriteAccess(httpContext, clock, item, request.CandidateId) is { } denied)
         {
-            return Results.Problem($"Candidate record '{request.CandidateId}' not found.", statusCode: StatusCodes.Status404NotFound);
+            return denied;
         }
 
-        if (ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, item.StudyId, item.SiteId) is not null)
+        if (item is null)
         {
-            return ClinicalScopeGuard.OutsideStudy();
+            return SmartLaunchScopeEvaluator.NotFoundZeroDisclosure();
         }
 
         var callerUser = CallerScope.RequiredUserId(httpContext, "An admitted eSource request has no signed caller.");
@@ -263,6 +308,11 @@ public sealed class EsourceReconciliationService(
         HttpContext httpContext,
         CancellationToken ct)
     {
+        if (SmartLaunchScopeEvaluator.Enforce(httpContext, clock, SmartLaunchScopeEvaluator.ObservationResource, "write") is { } smartPreDenied)
+        {
+            return smartPreDenied;
+        }
+
         if (request.CandidateIds == null || request.CandidateIds.Count == 0)
         {
             return Results.Problem("CandidateIds array cannot be empty for batch accept.", statusCode: StatusCodes.Status400BadRequest);
@@ -280,17 +330,9 @@ public sealed class EsourceReconciliationService(
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        if (items.Count != distinctIds.Count)
+        if (SmartLaunchScopeEvaluator.EnforceBatchWriteAccess(httpContext, clock, items, distinctIds) is { } batchDenied)
         {
-            var missingIds = distinctIds.Except(items.Select(i => i.Id)).ToList();
-            return Results.Problem(
-                $"Batch operation aborted. Candidate record(s) not found: {string.Join(", ", missingIds)}",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        if (items.Exists(i => ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, i.StudyId, i.SiteId) is not null))
-        {
-            return ClinicalScopeGuard.OutsideStudy();
+            return batchDenied;
         }
 
         var callerUser = CallerScope.RequiredUserId(httpContext, "An admitted eSource request has no signed caller.");
@@ -348,6 +390,11 @@ public sealed class EsourceReconciliationService(
         HttpContext httpContext,
         CancellationToken ct)
     {
+        if (SmartLaunchScopeEvaluator.Enforce(httpContext, clock, SmartLaunchScopeEvaluator.ObservationResource, "write") is { } smartPreDenied)
+        {
+            return smartPreDenied;
+        }
+
         if (request.CandidateIds == null || request.CandidateIds.Count == 0)
         {
             return Results.Problem("CandidateIds array cannot be empty for batch reject.", statusCode: StatusCodes.Status400BadRequest);
@@ -372,17 +419,9 @@ public sealed class EsourceReconciliationService(
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        if (items.Count != distinctIds.Count)
+        if (SmartLaunchScopeEvaluator.EnforceBatchWriteAccess(httpContext, clock, items, distinctIds) is { } batchDenied)
         {
-            var missingIds = distinctIds.Except(items.Select(i => i.Id)).ToList();
-            return Results.Problem(
-                $"Batch operation aborted. Candidate record(s) not found: {string.Join(", ", missingIds)}",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        if (items.Exists(i => ClinicalScopeGuard.RequireStudyAndOptionalSite(httpContext, i.StudyId, i.SiteId) is not null))
-        {
-            return ClinicalScopeGuard.OutsideStudy();
+            return batchDenied;
         }
 
         var callerUser = CallerScope.RequiredUserId(httpContext, "An admitted eSource request has no signed caller.");
@@ -439,7 +478,7 @@ public sealed class EsourceReconciliationService(
         string candidateId,
         HttpContext httpContext,
         CancellationToken ct) =>
-        EsourceQueryAndProvenanceHelper.GetProvenanceAuditAsync(db, candidateId, httpContext, ct);
+        EsourceQueryAndProvenanceHelper.GetProvenanceAuditAsync(db, clock, candidateId, httpContext, ct);
 
     internal static EhrCandidateItemDto ToDto(EhrReconciliationCandidateRecord item) =>
         EsourceQueryAndProvenanceHelper.ToDto(item);
