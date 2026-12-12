@@ -2,6 +2,7 @@ using System;
 
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Recovery;
 
 namespace Cadence.Kernel.Persistence.Commands;
 
@@ -65,7 +66,7 @@ internal sealed class DomainEventRecord
 /// One link of a tenant's audit hash chain (spec §5.3). <see cref="Hash"/> covers every other field plus
 /// <see cref="PredecessorHash"/>; <see cref="Sequence"/> is gap-free per tenant. Insert-only.
 /// </summary>
-internal sealed class AuditEntryRecord
+internal sealed class AuditEntryRecord : IKernelAuditHashable
 {
     public Guid Id { get; init; }
     public TenantId TenantId { get; init; }
@@ -190,6 +191,12 @@ internal sealed class AuditChainSeal
     public string Hash { get; init; } = string.Empty;
     public DateTimeOffset SealedAt { get; init; }
     public string SealedBy { get; init; } = string.Empty;
+    public string? ChainId { get; init; }
+    public DateTimeOffset? CutoffAtUtc { get; init; }
+    public string? KeyId { get; init; }
+    public string? Algorithm { get; init; }
+    public string? EnvelopeVersion { get; init; }
+    public string? SignatureBase64 { get; init; }
 }
 
 /// <summary>

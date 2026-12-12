@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.Domain;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Governance;
 using Cadence.Kernel.Application.Identity;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
@@ -27,6 +28,7 @@ using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Recovery;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
 
 using Microsoft.EntityFrameworkCore;
@@ -87,7 +89,7 @@ internal sealed class KernelCommandTransaction(
     CommandExecution execution,
     Action<CommitStage>? faultInjector,
     IReadOnlyList<IModuleCommandStore>? moduleStores = null,
-    KernelWriteAuthorityGuard? writeAuthorityGuard = null) : IKernelCommandTransaction, IKernelUnitOfWork, IIdentityVaultStaging
+    KernelWriteAuthorityGuard? writeAuthorityGuard = null) : IKernelCommandTransaction, IKernelUnitOfWork, IIdentityVaultStaging, ILegalHoldStaging
 {
     private const string DecisionDeniedEvent = "DecisionDenied";
 
@@ -96,6 +98,7 @@ internal sealed class KernelCommandTransaction(
     private readonly Dictionary<NodeRef, bool> _parts = [];
     private readonly List<(NodeRef From, NodeRef To, LineageEdgeKind Kind)> _partEdges = [];
     private readonly List<IIdentityVaultWrite> _vaultWrites = [];
+    private readonly List<ILegalHoldWrite> _legalHoldWrites = [];
     private readonly List<(IModuleCommandStore Store, ModuleDbContext Context)> _modules = [];
     private readonly HashSet<(Type Type, string Key)> _claimed = [];
     private CollectionInstanceId? _collection;
@@ -330,6 +333,12 @@ internal sealed class KernelCommandTransaction(
         _vaultWrites.Add(write);
     }
 
+    public void StageLegalHoldWrite(ILegalHoldWrite write)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        _legalHoldWrites.Add(write);
+    }
+
     public void RecordPermit(AuthorizationDecision permit)
     {
         ArgumentNullException.ThrowIfNull(permit);
@@ -503,6 +512,28 @@ internal sealed class KernelCommandTransaction(
                 await IdentityVaultSql.ApplyAsync(db, write, execution.RecordedAt, cancellationToken).ConfigureAwait(false);
             }
 
+            foreach (var holdWrite in _legalHoldWrites)
+            {
+                if (holdWrite is StageLegalHoldEvent ev)
+                {
+                    DateTimeOffset storedAt = KernelTimestamps.ToStoredPrecision(ev.RecordedAtUtc);
+                    string scopeText = ev.Scope.ToString();
+                    string scopeKey = ev.ScopeKey.Trim();
+                    string statusText = ev.Status.ToString();
+                    string reason = ev.Reason.Trim();
+                    string actorId = ev.ActorId.Trim();
+                    await db.Database.ExecuteSqlAsync(
+                        $"""
+                        INSERT INTO kernel.legal_holds (
+                            event_id, hold_id, tenant_id, scope, scope_key, status, reason, actor_id, recorded_at_utc)
+                        VALUES (
+                            {ev.EventId}, {ev.HoldId}, {ev.TenantId.Value}, {scopeText}, {scopeKey},
+                            {statusText}, {reason}, {actorId}, {storedAt})
+                        """,
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             Fault(CommitStage.VaultWritten);
 
             Cadence.Kernel.Security.ISigTokenTransactionParticipant? sigToken =
@@ -642,6 +673,7 @@ internal sealed class KernelCommandTransaction(
         _parts.Clear();
         _partEdges.Clear();
         _vaultWrites.Clear();
+        _legalHoldWrites.Clear();
 
         using var writes = db.PermitPipelineWrites();
 #pragma warning disable RS0030 // Kernel contexts register no retrying execution strategy (KernelDatabase.UseKernelNpgsql; KernelExecutionStrategyTests), so EF permits this transaction and the commit pipeline keeps its own conflict handling.

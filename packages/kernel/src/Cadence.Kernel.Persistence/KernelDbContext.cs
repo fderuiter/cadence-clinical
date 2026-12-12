@@ -9,6 +9,7 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Domain.Knowledge;
 using Cadence.Kernel.Persistence.Bitemporal;
 using Cadence.Kernel.Persistence.Commands;
+using Cadence.Kernel.Persistence.Governance;
 using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Notifications;
 using Cadence.Kernel.Persistence.Tenancy;
@@ -134,6 +135,10 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
     public DbSet<ClinicalNotificationSubscription> ClinicalNotificationSubscriptions => Set<ClinicalNotificationSubscription>();
 
     internal DbSet<EligibleNotificationDeliveryRecord> EligibleNotificationDeliveries => Set<EligibleNotificationDeliveryRecord>();
+
+    internal DbSet<LegalHoldEventRecord> LegalHolds => Set<LegalHoldEventRecord>();
+
+    internal DbSet<DispositionDecisionEntityRecord> DispositionDecisions => Set<DispositionDecisionEntityRecord>();
 
     private int _permittedWriters;
     private bool _leaseEnabled;

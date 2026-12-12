@@ -1078,6 +1078,7 @@ public sealed class KernelTrialOnboardingPostgresTests(ExecutionFormModulePostgr
             .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
+            .UseTestAuditCheckpointKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
             .ConfigureServices(services =>
             {

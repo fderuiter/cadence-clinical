@@ -280,3 +280,10 @@ Vite inlines `VITE_*` values at build time. Put overrides in `apps/<app>/.env.lo
 - `CADENCE_KERNEL_LOCK_CERT_PRIVATE_KEY_PEM`: Asymmetric ECDSA/RSA private key PEM used by `apps/kernel-api` to sign study-level `DatabaseLockCertificate` payloads.
 - `CADENCE_KERNEL_LOCK_CERT_PUBLIC_KEY_PEM`: Public-key-only PEM used by `apps/interop` (SCE) to verify `DatabaseLockCertificate` signatures offline (private keys are rejected).
 - `CADENCE_KERNEL_LOCK_CERT_KEY_ID`: Key identifier recorded on signed `DatabaseLockCertificate` records.
+
+### Audit Checkpoints (`PLAT-FEAT-703`)
+
+- `CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM`: Asymmetric PKCS#8 ECDSA P-256 private key PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) used to sign externalizable `AuditCheckpointEnvelope` records. Required outside `Development` (fail-closed via `AuditCheckpointKeyStartupCheck`).
+- `CADENCE_AUDIT_CHECKPOINT_PUBLIC_KEY_PEM`: Public-key-only SubjectPublicKeyInfo PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) distributed to independent verifiers for DB-free offline audit stream verification.
+- `CADENCE_AUDIT_CHECKPOINT_KEY_ID`: Key identifier (`kid`) embedded in signed `AuditCheckpointEnvelope` records (`packages/security/src/Audit/AuditCheckpointCrypto.cs`).
+- `CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS`: Minimum audit-retention floor in days (`packages/database/src/Signatures/PostgresSigTokenUseStore.cs`) enforced before background pruning deletes expired `ConsumedSignatureToken` rows (`Audit retention >= subject record retention`).

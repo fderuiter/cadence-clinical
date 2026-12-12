@@ -2,6 +2,7 @@ using System;
 using System.Text.Json.Serialization;
 
 using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Governance;
 using Cadence.Kernel.Identity;
 
 namespace Cadence.Kernel.Commands;
@@ -86,6 +87,15 @@ public sealed record RevealSiteLocalIdentity(
 /// the pseudonymous kernel records remain (spec §9.2). An erased record cannot be recorded again.
 /// </summary>
 [KernelCapability("identity.erase.person", VerbClass.Approve, Resource = nameof(PersonId))]
+[RaisesKernelErrors(
+    typeof(IdentityVaultErrors),
+    nameof(IdentityVaultErrors.SubjectUnknown),
+    nameof(IdentityVaultErrors.NotRecorded),
+    nameof(IdentityVaultErrors.Erased))]
+[RaisesKernelErrors(
+    typeof(LegalHoldErrors),
+    nameof(LegalHoldErrors.DispositionBlocked),
+    nameof(LegalHoldErrors.HoldStateUnconfirmed))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
 public sealed record ErasePersonIdentity(
@@ -96,6 +106,15 @@ public sealed record ErasePersonIdentity(
 
 /// <summary>Erases a participant's site-local identifier by crypto-shredding, as <see cref="ErasePersonIdentity"/>.</summary>
 [KernelCapability("identity.erase.site_local", VerbClass.Approve, Resource = nameof(ParticipantId))]
+[RaisesKernelErrors(
+    typeof(IdentityVaultErrors),
+    nameof(IdentityVaultErrors.SubjectUnknown),
+    nameof(IdentityVaultErrors.NotRecorded),
+    nameof(IdentityVaultErrors.Erased))]
+[RaisesKernelErrors(
+    typeof(LegalHoldErrors),
+    nameof(LegalHoldErrors.DispositionBlocked),
+    nameof(LegalHoldErrors.HoldStateUnconfirmed))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
 public sealed record EraseSiteLocalIdentity(

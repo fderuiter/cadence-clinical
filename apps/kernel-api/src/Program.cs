@@ -88,6 +88,7 @@ builder.Services.AddOptions<CommercialQuoteOptions>()
         $"CommercialQuote:SigningSecret must be set to a secret of at least {SubscriptionQuoteToken.MinSecretLength} characters (or unset when Security:GatewaySecret or GATEWAY_SECRET supplies one).")
     .ValidateOnStart();
 builder.Services.AddKernelLockCertificateSigner(builder.Configuration);
+builder.Services.AddAuditCheckpointSigning(builder.Configuration);
 builder.Services.AddSingleton<InMemoryScopeLockEventSink>();
 builder.Services.AddSingleton<IScopeLockEventSink>(sp => sp.GetRequiredService<InMemoryScopeLockEventSink>());
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);

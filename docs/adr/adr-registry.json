@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 642,
-    "active": 420,
+    "total": 643,
+    "active": 421,
     "byStatus": {
-      "Accepted": 162,
+      "Accepted": 163,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 290,
+    "activeWithConcreteEnforcement": 291,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.05
+    "enforcementCoveragePercent": 69.12
   },
   "adrs": [
     {
@@ -15852,6 +15852,36 @@
         "tests/Cadence.UnitTests/Interop/SmartLaunchScopeIntersectionTests.cs",
         "tests/Cadence.IntegrationTests/Interop/SmartLaunchAndAuthorityFreshnessPostgresTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityFreshnessPostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261212-asymmetric-audit-checkpoints-and-unified-legal-hold-guard",
+      "title": "Asymmetric Signed Audit Checkpoints and Unified Fail-Closed Kernel Legal-Hold Guard",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-12-asymmetric-audit-checkpoints-and-unified-legal-hold-guard.md",
+      "date": "2026-12-12",
+      "lastRevised": "2026-12-12",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity",
+        "Blinding/RLS"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2449",
+        "ADR-2515",
+        "ADR-2668",
+        "ADR-SECURITY-20261209-deferred-sig-token-enlistment-and-keyed-hmac-receipts"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/PlatFeat703PostgresQualificationTests.cs"
       ]
     },
     {

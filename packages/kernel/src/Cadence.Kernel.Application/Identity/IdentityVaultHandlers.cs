@@ -7,8 +7,11 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Events;
+using Cadence.Kernel.Explanations;
+using Cadence.Kernel.Governance;
 using Cadence.Kernel.Identity;
 using Cadence.Kernel.Modules;
+using Cadence.Kernel.References;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -133,11 +136,16 @@ internal sealed class RevealIdentityHandler<TCommand>(IdentitySealer sealer, IId
     }
 }
 
-/// <summary>Crypto-shreds a subject's record in a layer.</summary>
+/// <summary>Crypto-shreds a subject's record in a layer after confirming no active or unconfirmed legal holds.</summary>
 internal static class EraseIdentity
 {
     public static async Task<KernelError?> HandleAsync(
-        ICommandContext context, IIdentityVaultStore store, IdentityLayer layer, Guid subjectId, CancellationToken ct)
+        ICommandContext context,
+        IIdentityVaultStore store,
+        ILegalHoldGuard? legalHoldGuard,
+        IdentityLayer layer,
+        Guid subjectId,
+        CancellationToken ct)
     {
         if (!await VaultChecks.ExistsAsync(context, layer, subjectId, ct).ConfigureAwait(false))
         {
@@ -152,26 +160,86 @@ internal static class EraseIdentity
                 return IdentityVaultErrors.Erased;
         }
 
+        // Fail-closed legal-hold guard (PLAT-FEAT-703 Req 8): active or unconfirmed hold blocks crypto-shredding
+        // and returns an explained KernelError so the pipeline records an immutable Refused audit entry without staging the shred.
+        NodeRef subjectRef = layer == IdentityLayer.Person
+            ? NodeRef.For(PersonId.FromGuid(subjectId))
+            : NodeRef.For(ParticipantId.FromGuid(subjectId));
+
+        if (legalHoldGuard is null)
+        {
+            return WithLegalHoldExplanation(
+                LegalHoldErrors.HoldStateUnconfirmed,
+                "Legal-hold guard is not configured; identity erasure is blocked fail-closed.",
+                subjectRef);
+        }
+
+        LegalHoldCheckRequest holdCheck = layer == IdentityLayer.Person
+            ? new LegalHoldCheckRequest(
+                context.TenantId,
+                LegalHoldScope.Subject,
+                $"person:{subjectId:D}",
+                "ErasePersonIdentity",
+                RecordClass: "PersonIdentity",
+                PersonId: PersonId.FromGuid(subjectId))
+            : new LegalHoldCheckRequest(
+                context.TenantId,
+                LegalHoldScope.Subject,
+                $"participant:{subjectId:D}",
+                "EraseSiteLocalIdentity",
+                RecordClass: "SiteLocalIdentity",
+                ParticipantId: ParticipantId.FromGuid(subjectId));
+
+        LegalHoldEvaluation evaluation = await legalHoldGuard.EvaluateAsync(holdCheck, ct).ConfigureAwait(false);
+        if (evaluation.Decision == LegalHoldDecision.BlockedActive)
+        {
+            return WithLegalHoldExplanation(LegalHoldErrors.DispositionBlocked, evaluation.Reason, subjectRef);
+        }
+
+        if (evaluation.Decision != LegalHoldDecision.Clear || !evaluation.HoldStateConfirmed)
+        {
+            return WithLegalHoldExplanation(LegalHoldErrors.HoldStateUnconfirmed, evaluation.Reason, subjectRef);
+        }
+
         context.Work.StageVaultWrite(new ShredIdentityRecord(layer, subjectId));
         context.Work.Raise(new IdentityErased(context.TenantId, layer, subjectId));
         return null;
     }
+
+    private static KernelError WithLegalHoldExplanation(KernelError error, string reason, NodeRef subjectRef)
+    {
+        var condition = new EvaluatedCondition("legal_hold.clear", reason, Met: false, [subjectRef]);
+        return error.WithMessage(reason) with
+        {
+            Explanation = new Explanation(
+                subjectRef,
+                reason,
+                "kernel.legal_hold",
+                [new ExplanationStep(reason, [subjectRef])],
+                [condition],
+                [new NextAction("Release active legal holds or verify legal-hold registry availability before retrying erasure.", "legal_hold.release", subjectRef)]),
+        };
+    }
 }
 
 /// <summary>Handles <see cref="ErasePersonIdentity"/>. Erasure needs no residency match: it only destroys.</summary>
-internal sealed class ErasePersonIdentityHandler(IIdentityVaultStore store) : ICommandHandler<ErasePersonIdentity, PersonId>
+internal sealed class ErasePersonIdentityHandler(
+    IIdentityVaultStore store,
+    ILegalHoldGuard? legalHoldGuard = null) : ICommandHandler<ErasePersonIdentity, PersonId>
 {
     public async Task<CommandResult<PersonId>> HandleAsync(ErasePersonIdentity command, ICommandContext context, CancellationToken cancellationToken) =>
-        await EraseIdentity.HandleAsync(context, store, IdentityLayer.Person, command.PersonId.Value, cancellationToken).ConfigureAwait(false) is { } error
+        await EraseIdentity.HandleAsync(context, store, legalHoldGuard, IdentityLayer.Person, command.PersonId.Value, cancellationToken).ConfigureAwait(false) is { } error
             ? error
             : CommandResult<PersonId>.Success(command.PersonId);
 }
 
 /// <summary>Handles <see cref="EraseSiteLocalIdentity"/>.</summary>
-internal sealed class EraseSiteLocalIdentityHandler(IIdentityVaultStore store) : ICommandHandler<EraseSiteLocalIdentity, ParticipantId>
+internal sealed class EraseSiteLocalIdentityHandler(
+    IIdentityVaultStore store,
+    ILegalHoldGuard? legalHoldGuard = null) : ICommandHandler<EraseSiteLocalIdentity, ParticipantId>
 {
     public async Task<CommandResult<ParticipantId>> HandleAsync(EraseSiteLocalIdentity command, ICommandContext context, CancellationToken cancellationToken) =>
-        await EraseIdentity.HandleAsync(context, store, IdentityLayer.SiteLocal, command.ParticipantId.Value, cancellationToken).ConfigureAwait(false) is { } error
+        await EraseIdentity.HandleAsync(context, store, legalHoldGuard, IdentityLayer.SiteLocal, command.ParticipantId.Value, cancellationToken).ConfigureAwait(false) is { } error
             ? error
             : CommandResult<ParticipantId>.Success(command.ParticipantId);
 }

@@ -295,6 +295,29 @@ public static class CadenceSecurityServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Registers the asymmetric <see cref="IAuditCheckpointSigner"/> (<c>ECDSA-P256-SHA256</c>), DB-free
+    /// <see cref="IAuditCheckpointVerifier"/>, and fail-closed <see cref="AuditCheckpointKeyStartupCheck"/>
+    /// (<c>PLAT-FEAT-703</c> Req 5).
+    /// </summary>
+    public static IServiceCollection AddAuditCheckpointSigning(
+        this IServiceCollection services,
+        IConfiguration? configuration = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<AsymmetricAuditCheckpointSigner>(sp =>
+        {
+            var cfg = configuration ?? sp.GetService<IConfiguration>();
+            string? privateKeyPem = cfg?[AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable];
+            string? keyId = cfg?[AuditCheckpointSignerOptions.KeyIdEnvironmentVariable];
+            return new AsymmetricAuditCheckpointSigner(privateKeyPem, keyId);
+        });
+        services.TryAddSingleton<IAuditCheckpointSigner>(sp => sp.GetRequiredService<AsymmetricAuditCheckpointSigner>());
+        services.TryAddSingleton<IAuditCheckpointVerifier>(AuditCheckpointVerifier.Instance);
+        services.AddHostedService<AuditCheckpointKeyStartupCheck>();
+        return services;
+    }
+
+    /// <summary>
     /// Marks a commercial onboarding or subscription activation route as writable even when the caller's tenant
     /// carries a signed <c>X-Tenant-Read-Only: true</c> assertion.
     /// </summary>

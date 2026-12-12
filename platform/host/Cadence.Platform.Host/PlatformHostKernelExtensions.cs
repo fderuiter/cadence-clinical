@@ -21,6 +21,7 @@ using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Import;
 using Cadence.Kernel.Simulation;
 using Cadence.Security.Authentication;
+using Cadence.Security.DependencyInjection;
 
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
@@ -50,6 +51,7 @@ internal static class PlatformHostKernelExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddHttpContextAccessor();
+        services.AddAuditCheckpointSigning();
         services
             .AddKernelPersistence(connectionString)
             .AddKernelScopeGraph()

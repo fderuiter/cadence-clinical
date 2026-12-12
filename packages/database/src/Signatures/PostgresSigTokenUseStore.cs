@@ -6,6 +6,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel;
+using Cadence.Kernel.Governance;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 
@@ -13,7 +16,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using Npgsql;
 
@@ -29,13 +33,30 @@ namespace Cadence.Database.Signatures;
 /// @req:SRS-SYS-005
 /// </summary>
 /// <typeparam name="TContext">The host's own context, whose schema holds the table.</typeparam>
-public sealed class PostgresSigTokenUseStore<TContext>(
+public sealed partial class PostgresSigTokenUseStore<TContext>(
     IServiceScopeFactory scopes,
     IClock clock,
-    IHttpContextAccessor? httpContextAccessor = null) : IDurableSigTokenUseStore
+    IHttpContextAccessor? httpContextAccessor = null,
+    ILegalHoldGuard? legalHoldGuard = null,
+    IOptions<SigTokenRetentionOptions>? retentionOptions = null,
+    ITenantDirectory? tenantDirectory = null,
+    ILogger<PostgresSigTokenUseStore<TContext>>? logger = null) : IDurableSigTokenUseStore, ISigTokenPruneStatus
     where TContext : DbContext
 {
     private volatile string? _cachedQuotedTableName;
+    private int _loggedMissingLegalHoldGuard;
+
+    /// <summary>Effective audit-retention floor bound from <see cref="SigTokenRetentionOptions"/>.</summary>
+    public TimeSpan? AuditRetentionFloor => retentionOptions?.Value.AuditRetentionFloor;
+
+    /// <inheritdoc />
+    public bool HasLegalHoldGuard => legalHoldGuard is not null;
+
+    /// <inheritdoc />
+    public bool HasTenantDirectory => tenantDirectory is not null;
+
+    /// <inheritdoc />
+    public bool IsBackgroundPruningEnabled => legalHoldGuard is not null && tenantDirectory is not null;
 
     /// <inheritdoc />
     public async Task<bool> IsConsumedAsync(string tokenId, CancellationToken cancellationToken)
@@ -220,27 +241,11 @@ public sealed class PostgresSigTokenUseStore<TContext>(
             var now = clock.UtcNow;
 
             bool isNpgsql = requestDb.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) is true;
-            if (isNpgsql)
+            if (!isNpgsql)
             {
-                // Rows past their window can never match an acceptable token again.
-                await tokens.Where(t => t.RetainUntil < now).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                var allTokens = await tokens.ToListAsync(cancellationToken).ConfigureAwait(false);
-                var expired = allTokens.Where(t => t.RetainUntil < now).ToList();
-                if (expired.Count > 0)
-                {
-                    tokens.RemoveRange(expired);
-                }
-
+                var allTokens = await tokens.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
                 if (allTokens.Any(t => t.RetainUntil >= now && seen.Contains(t.TokenId)))
                 {
-                    if (detachAfterSave)
-                    {
-                        DetachEntities(requestDb, allTokens);
-                    }
-
                     return false;
                 }
             }
@@ -285,6 +290,44 @@ public sealed class PostgresSigTokenUseStore<TContext>(
         }
     }
 
+    /// <summary>
+    /// Prunes expired <see cref="ConsumedSignatureToken"/> rows past both their replay window (<c>RetainUntil</c>) and
+    /// the configured <see cref="AuditRetentionFloor"/>. Because <c>consumed_signature_tokens</c> is shared across
+    /// tenants, pruning is executed off the signing hot path and checks <see cref="ILegalHoldGuard"/> across every
+    /// active tenant (failing closed if tenant scope cannot be confirmed or any tenant holds the record class).
+    /// </summary>
+    /// <returns>Number of pruned rows, or <c>0</c> when blocked by legal holds or retention floor.</returns>
+    public async Task<int> PruneExpiredTokensAsync(
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<TenantId>? tenantsToVerify = null)
+    {
+        if (!await CanPruneAcrossAllTenantsAsync(tenantsToVerify, cancellationToken).ConfigureAwait(false))
+        {
+            return 0;
+        }
+
+        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TContext>();
+        var tokens = db.Set<ConsumedSignatureToken>();
+        DateTimeOffset now = clock.UtcNow;
+        DateTimeOffset? consumedCutoff = AuditRetentionFloor is { } floor && floor > TimeSpan.Zero
+            ? now - floor
+            : null;
+
+        if (!db.Database.IsRelational())
+        {
+            return 0;
+        }
+
+        IQueryable<ConsumedSignatureToken> expiredQuery = tokens.Where(t => t.RetainUntil < now);
+        if (consumedCutoff is { } cutoff)
+        {
+            expiredQuery = expiredQuery.Where(t => t.ConsumedAt <= cutoff);
+        }
+
+        return await expiredQuery.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private TContext? TryResolveCleanRequestDbContext()
     {
         IServiceProvider? requestServices = httpContextAccessor?.HttpContext?.RequestServices;
@@ -307,6 +350,68 @@ public sealed class PostgresSigTokenUseStore<TContext>(
         return candidate;
     }
 
+    private async Task<bool> CanPruneAcrossAllTenantsAsync(
+        IReadOnlyCollection<TenantId>? explicitTenants,
+        CancellationToken cancellationToken)
+    {
+        if (legalHoldGuard is null)
+        {
+            if (logger is not null && Interlocked.Exchange(ref _loggedMissingLegalHoldGuard, 1) == 0)
+            {
+                LogPruneSkippedMissingLegalHoldGuard(logger, typeof(TContext).Name);
+            }
+
+            // Fail-closed (PLAT-FEAT-703 Req 8): never physically delete consumed_signature_tokens without an
+            // ILegalHoldGuard that can confirm no active hold covers ConsumedSignatureToken.
+            return false;
+        }
+
+        IReadOnlyCollection<TenantId> tenants;
+        if (explicitTenants is not null)
+        {
+            tenants = explicitTenants;
+        }
+        else if (tenantDirectory is not null)
+        {
+            tenants = await tenantDirectory.ListActiveAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            // Fail-closed: cannot confirm holds across all tenants sharing consumed_signature_tokens without a tenant directory.
+            return false;
+        }
+
+        if (tenants.Count == 0)
+        {
+            // Fail-closed: require at least one confirmed tenant scope before executing a global table prune.
+            return false;
+        }
+
+        foreach (TenantId tenant in tenants)
+        {
+            if (tenant.IsEmpty)
+            {
+                return false;
+            }
+
+            LegalHoldEvaluation evaluation = await legalHoldGuard.EvaluateAsync(
+                new LegalHoldCheckRequest(
+                    tenant,
+                    LegalHoldScope.RecordClass,
+                    nameof(ConsumedSignatureToken),
+                    "PruneConsumedSignatureTokens",
+                    RecordClass: nameof(ConsumedSignatureToken)),
+                cancellationToken).ConfigureAwait(false);
+
+            if (evaluation.IsBlocked || !evaluation.HoldStateConfirmed)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static void DetachEntities(TContext db, IEnumerable<ConsumedSignatureToken> entities)
     {
         foreach (var entity in entities)
@@ -314,23 +419,9 @@ public sealed class PostgresSigTokenUseStore<TContext>(
             db.Entry(entity).State = EntityState.Detached;
         }
     }
-}
 
-/// <summary>Registration of the durable e-signature single-use store.</summary>
-public static class SigTokenUseStoreServiceCollectionExtensions
-{
-    /// <summary>
-    /// Replaces the process-local <see cref="ReplayCache"/> that <c>AddCadenceSecurity</c> registers with
-    /// <see cref="PostgresSigTokenUseStore{TContext}"/>, so a signature token is single use across every instance and
-    /// restart of this host (ADR-2515, #5434). Every host that maps a <c>RequireElectronicSignature</c> route calls it.
-    /// </summary>
-    public static IServiceCollection AddCadenceDurableSigTokenStore<TContext>(this IServiceCollection services)
-        where TContext : DbContext
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton<IClock>(SystemClock.Instance);
-        services.RemoveAll<ISigTokenUseStore>();
-        services.AddSingleton<ISigTokenUseStore, PostgresSigTokenUseStore<TContext>>();
-        return services;
-    }
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Skipping prune of consumed signature tokens for {ContextName} (fail-closed): no ILegalHoldGuard is registered in this host.")]
+    private static partial void LogPruneSkippedMissingLegalHoldGuard(ILogger logger, string contextName);
 }
