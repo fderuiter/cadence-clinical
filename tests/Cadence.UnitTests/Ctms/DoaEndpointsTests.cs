@@ -166,7 +166,7 @@ public sealed class DoaEndpointsTests : IAsyncDisposable
     }
 
     private DoaMutationService CreateMutationService() =>
-        new(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, _kernelTrust);
+        new(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<DoaMutationService>.Instance, _kernelTrust);
 
     private DoaQueryAndExportService CreateQueryService() =>
         new(_db, new CtmsUnitOfWork(_db), new CtmsSiteScopeService(_db), _clock, _kernelTrust);

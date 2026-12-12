@@ -137,7 +137,7 @@ public sealed class KernelTrustEndpointsTests
         await using var app = await harness.BuildAsync(ct);
         using var client = app.GetTestClient();
 
-        // Versioned grant ref @1 -> 201 Created on /delegate.
+        // Versioned grant ref @1 -> 201 Created on /delegate; ExpectedVersion=1 forwarded without scanning ListGrantsAsync.
         var versionedGrantRef = Uri.EscapeDataString(NodeRef.For(ActiveGrantId, 1).ToString());
         using (var res = await client.SendAsync(PostJson($"/api/v1/kernel/grants/{versionedGrantRef}/delegate", "idem-del-1", new
         {
@@ -149,14 +149,21 @@ public sealed class KernelTrustEndpointsTests
             res.StatusCode.Should().Be(HttpStatusCode.Created);
         }
 
-        // Unversioned grant ref -> 200 OK on /revoke.
+        harness.LastCommand.Should().BeOfType<DelegateGrant>()
+            .Which.ExpectedVersion.Should().Be(1);
+
+        // Unversioned grant ref -> 200 OK on /revoke with ExpectedVersion=null.
         var unversionedGrantRef = Uri.EscapeDataString(NodeRef.For(ActiveGrantId).ToString());
         using (var res = await client.SendAsync(PostJson($"/api/v1/kernel/grants/{unversionedGrantRef}/revoke", "idem-rev-1", new { }), ct))
         {
             res.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
-        // Stale grant version @99 -> 409 ConcurrencyConflict (not 400 Bad Request).
+        harness.LastCommand.Should().BeOfType<RevokeGrant>()
+            .Which.ExpectedVersion.Should().BeNull();
+
+        // Stale grant version @99 -> 409 ConcurrencyConflict (not 400 Bad Request) with zero List*Async scan.
+        int listCallsBeforeStale = harness.ListCallCount;
         var staleGrantRef = Uri.EscapeDataString(NodeRef.For(ActiveGrantId, 99).ToString());
         using (var res = await client.SendAsync(PostJson($"/api/v1/kernel/grants/{staleGrantRef}/delegate", "idem-del-stale", new
         {
@@ -169,6 +176,9 @@ public sealed class KernelTrustEndpointsTests
             (await res.Content.ReadAsStringAsync(ct)).Should().Contain(KernelErrors.ConcurrencyConflict.Code);
         }
 
+        harness.LastCommand.Should().BeOfType<DelegateGrant>()
+            .Which.ExpectedVersion.Should().Be(99);
+
         // Versioned qualification ref @2 -> 200 OK; stale @9 -> 409.
         var qualRef = Uri.EscapeDataString(NodeRef.For(ActiveQualId, 2).ToString());
         using (var res = await client.SendAsync(PostJson($"/api/v1/kernel/qualifications/{qualRef}/revoke", "idem-q-1", new { }), ct))
@@ -176,11 +186,17 @@ public sealed class KernelTrustEndpointsTests
             res.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
+        harness.LastCommand.Should().BeOfType<RevokeQualification>()
+            .Which.ExpectedVersion.Should().Be(2);
+
         var staleQualRef = Uri.EscapeDataString(NodeRef.For(ActiveQualId, 9).ToString());
         using (var res = await client.SendAsync(PostJson($"/api/v1/kernel/qualifications/{staleQualRef}/revoke", "idem-q-stale", new { }), ct))
         {
             res.StatusCode.Should().Be(HttpStatusCode.Conflict);
         }
+
+        harness.LastCommand.Should().BeOfType<RevokeQualification>()
+            .Which.ExpectedVersion.Should().Be(9);
 
         // Versioned requirement ref @3 -> 200 OK; stale @7 -> 409.
         var reqRef = Uri.EscapeDataString(NodeRef.For(ActiveReqId, 3).ToString());
@@ -189,11 +205,20 @@ public sealed class KernelTrustEndpointsTests
             res.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
+        harness.LastCommand.Should().BeOfType<RetireQualificationRequirement>()
+            .Which.ExpectedVersion.Should().Be(3);
+
         var staleReqRef = Uri.EscapeDataString(NodeRef.For(ActiveReqId, 7).ToString());
         using (var res = await client.SendAsync(PostJson($"/api/v1/kernel/qualification-requirements/{staleReqRef}/retire", "idem-r-stale", new { }), ct))
         {
             res.StatusCode.Should().Be(HttpStatusCode.Conflict);
         }
+
+        harness.LastCommand.Should().BeOfType<RetireQualificationRequirement>()
+            .Which.ExpectedVersion.Should().Be(7);
+
+        // Version validation happens atomically in the command handler, never via full-tenant List*Async scans.
+        harness.ListCallCount.Should().Be(listCallsBeforeStale);
     }
 
     [Fact(DisplayName = "TrustMutations_UnauthorizedOrUnknownGrantWithVersion_FailsClosedWith403ZeroDisclosure")]
@@ -245,6 +270,12 @@ public sealed class KernelTrustEndpointsTests
     private sealed class TrustEndpointHarness(Actor actor, bool allowOperations = true)
     {
         private readonly FakeClock _clock = new(new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero));
+        private StubTrustReader? _reader;
+        private StubSender? _sender;
+
+        public int ListCallCount => _reader?.ListCallCount ?? 0;
+
+        public object? LastCommand => _sender?.LastCommand;
 
         public async Task<WebApplication> BuildAsync(CancellationToken ct)
         {
@@ -261,8 +292,10 @@ public sealed class KernelTrustEndpointsTests
             builder.Services.AddSingleton<INodeVisibility>(new StubVisibility(allowOperations));
             builder.Services.AddSingleton<IAuthorizationProbe>(new StubProbe(allowOperations));
             builder.Services.AddSingleton<IKernelExplanationMasker>(new StubExplanationMasker(allowOperations));
-            builder.Services.AddSingleton<IKernelTrustReader>(new StubTrustReader(_clock.UtcNow));
-            builder.Services.AddSingleton<IKernelCommandSender>(new StubSender(_clock.UtcNow, allowOperations));
+            _reader = new StubTrustReader(_clock.UtcNow);
+            _sender = new StubSender(_clock.UtcNow, allowOperations);
+            builder.Services.AddSingleton<IKernelTrustReader>(_reader);
+            builder.Services.AddSingleton<IKernelCommandSender>(_sender);
 
             var app = builder.Build();
             app.MapGroup("/api/v1/kernel").MapKernelTrust();
@@ -349,6 +382,8 @@ public sealed class KernelTrustEndpointsTests
 
     private sealed class StubTrustReader(DateTimeOffset now) : IKernelTrustReader
     {
+        public int ListCallCount { get; private set; }
+
         public Task<IReadOnlyList<KernelRoleReadModel>> ListRolesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<KernelRoleReadModel>>([]);
 
@@ -360,6 +395,7 @@ public sealed class KernelTrustEndpointsTests
             KernelGrantQuery query,
             CancellationToken cancellationToken = default)
         {
+            ListCallCount++;
             List<KernelGrantReadModel> all =
             [
                 new(ActiveGrantId, 1, null, ActorKind.Person, Pi.Id, "collection.record", null, null, null, ["collection.record"], ScopeLevel.Tenant, null, null, null, null, null, null, null, true, "platform", true, now.AddDays(-1), null, false, []),
@@ -374,6 +410,7 @@ public sealed class KernelTrustEndpointsTests
             KernelQualificationQuery query,
             CancellationToken cancellationToken = default)
         {
+            ListCallCount++;
             List<KernelQualificationReadModel> all =
             [
                 new(ActiveQualId, 2, ActorKind.Person, Pi.Id, QualificationKind.Training, "gcp", null, null, null, null, null, EvidenceId, "admin", true, now.AddDays(-1), null, false, []),
@@ -388,6 +425,7 @@ public sealed class KernelTrustEndpointsTests
             KernelQualificationRequirementQuery query,
             CancellationToken cancellationToken = default)
         {
+            ListCallCount++;
             List<KernelQualificationRequirementReadModel> all =
             [
                 new(ActiveReqId, 3, "collection.record", "gcp", null, null, ScopeLevel.Tenant, null, null, null, null, "admin", true, now.AddDays(-1), null, false, []),
@@ -400,11 +438,14 @@ public sealed class KernelTrustEndpointsTests
 
     private sealed class StubSender(DateTimeOffset now, bool allow) : IKernelCommandSender
     {
+        public object? LastCommand { get; private set; }
+
         public Task<CommandResult<TResult>> SendAsync<TResult>(
             ICommand<TResult> command,
             CommandMetadata? metadata = null,
             CancellationToken cancellationToken = default)
         {
+            LastCommand = command;
             if (!allow)
             {
                 var subject = command switch
@@ -423,6 +464,19 @@ public sealed class KernelTrustEndpointsTests
                     [EvaluatedCondition.Unsatisfied("grant", $"Missing authority on {subject}", subject)],
                     []);
                 return Task.FromResult<CommandResult<TResult>>(KernelErrors.AuthorizationDenied with { Explanation = explanation });
+            }
+
+            bool versionMismatch = command switch
+            {
+                DelegateGrant d when d.ParentGrantId == ActiveGrantId && d.ExpectedVersion is { } v => v != 1,
+                RevokeGrant r when r.GrantId == ActiveGrantId && r.ExpectedVersion is { } v => v != 1,
+                RevokeQualification q when q.QualificationId == ActiveQualId && q.ExpectedVersion is { } v => v != 2,
+                RetireQualificationRequirement req when req.RequirementId == ActiveReqId && req.ExpectedVersion is { } v => v != 3,
+                _ => false,
+            };
+            if (versionMismatch)
+            {
+                return Task.FromResult<CommandResult<TResult>>(KernelErrors.ConcurrencyConflict);
             }
 
             object result = command switch

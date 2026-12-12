@@ -232,6 +232,7 @@ Entity: `CtmsDoaTaskEndorsement`
 | `ReasonForChange` | `character varying(1000)` | no |  |  |
 | `RevokedAt` | `timestamp with time zone` | yes |  |  |
 | `RevokedBy` | `character varying(255)` | yes |  |  |
+| `SignOffAttempt` | `bigint` | no | `0` |  |
 | `SignedOff` | `boolean` | no |  |  |
 | `SignedOffAt` | `timestamp with time zone` | yes |  |  |
 | `SignedOffBy` | `character varying(255)` | yes |  |  |
