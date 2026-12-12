@@ -48,6 +48,7 @@ public static class Program
 
         AddCommand(root, "doctor", "Validates system dependencies and local datastores", DoctorCommand.Configure);
         AddCommand(root, "check", "Runs architecture sentinels and quality gates", CheckCommand.Configure);
+        AddCommand(root, "preflight", "Runs the fast local pre-PR gate (formatting, Release analyzers, file-size sentinel, security/deid, JS/TS, OpenAPI) scoped to --base or --all", PreflightCommand.Configure);
         AddCommand(root, "test", "Runs fast unit tests or testcontainer integration suites", TestCommand.Configure);
         AddCommand(root, "ci", "Runs the pull-request jobs of .github/workflows/ci.yml locally for pre-push CI parity", LocalCiCommand.Configure);
         AddCommand(root, "rulesets", "Validates CI Gate coverage and .github/rulesets/*.json (when present) and syncs rulesets via gh api", RulesetsCommand.Configure);
