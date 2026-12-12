@@ -7,7 +7,7 @@
 
 Cadence is in active development with no deployment, live clinical records, or production users. The delivery goal is a fast, trustworthy path from approved protocol to database lock. Start with one synthetic medical-device study and carry it through study build, site execution, discrepancy resolution, and evidence handoff.
 
-Use [Goals and priorities](GOALS_AND_PRIORITIES.md) to select work. The [kernel specification](kernel/CLINICAL_KERNEL_SPECIFICATION.md) governs clinical semantics, the [architecture](../ARCHITECTURE.md) describes the runtime, and the [five-gates epic](https://github.com/fderuiter/cadence-clinical/issues/5310) tracks acceptance evidence. GitHub issues own item status.
+Use [Goals and priorities](GOALS_AND_PRIORITIES.md) to select work. The [kernel specification](kernel/CLINICAL_KERNEL_SPECIFICATION.md) governs clinical semantics, the [architecture](../ARCHITECTURE.md) describes the runtime, and the [five-gates epic](https://github.com/fderuiter/cadence-clinical/issues/5310) tracks acceptance evidence. Linear (team `CAD`) owns the status of planned work and the [parity ledger](parity/README.md) owns requirement status; the GitHub issues linked here are historical evidence. See [issue management](ISSUE_MANAGEMENT.md).
 
 ## Architecture and scope
 
@@ -59,6 +59,6 @@ Work can run in parallel when the contract is already stable or the slices have 
 
 ## Working from the backlog
 
-Start with the linked issue and verify its status and assumptions on `main`. Declare the module owner, scope, and test that proves the change. Use synthetic data and record the exact checks executed. When a mandatory check cannot run, record the evidence gap and leave the requirement unqualified. Follow the [contributing workflow](../CONTRIBUTING.md) and the [local CI guide](CI.md). Reuse the existing priorities, requirements, and issue links when updating the plan.
+Start with the Linear ticket (or the linked historical issue) and verify its status and assumptions on `main`. Declare the module owner, scope, and test that proves the change. Use synthetic data and record the exact checks executed. When a mandatory check cannot run, record the evidence gap and leave the requirement unqualified. Follow the [contributing workflow](../CONTRIBUTING.md) and the [local CI guide](CI.md). Reuse the existing priorities, requirements, and issue links when updating the plan.
 
 The [former repository migration documents](architecture/repository-migration/MIGRATION_PLAN.md) are historical references for ownership and earlier analysis. The open verification and boundary issues remain useful where they apply to the single-repository plan.

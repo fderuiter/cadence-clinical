@@ -1,5 +1,5 @@
-name: Scoped feature request
-description: For agreed, vision-aligned work. Discuss raw ideas first.
+name: Feature request
+description: Propose a scoped, vision-aligned feature. Discuss raw ideas in Discussions first.
 labels:
   - type:feature
   - status:needs-triage
@@ -8,7 +8,8 @@ body:
     attributes:
       value:
         Use synthetic data only. Never include credentials, PHI, or real participant data. Report vulnerabilities
-        privately through SECURITY.md.
+        privately through SECURITY.md. Planned work is tracked internally in Linear; this form is a public
+        report, and a maintainer links or promotes it during triage. It is not a commitment to build it.
   - type: dropdown
     id: area
     attributes:
@@ -25,7 +26,7 @@ body:
     id: problem
     attributes:
       label: Problem and vision alignment
-      description: What user problem does this solve? Link the discussion and current project-plan milestone.
+      description: What user problem does this solve? Link the discussion and the product it affects.
     validations:
       required: true
   - type: checkboxes
