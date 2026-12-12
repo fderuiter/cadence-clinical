@@ -777,6 +777,175 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
         }
     }
 
+    [Fact(DisplayName = "MultiSchema_LongerRecoveryHistory_VerifiesSignedAuditCheckpointPrefix_InHostAndCliPaths")]
+    public async Task MultiSchemaLongerRecoveryHistoryVerifiesSignedAuditCheckpointPrefixInHostAndCliPaths()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        var tenant = await SeedTenantAsync(ct);
+        string adminCs = fixture.AdminConnectionString!;
+        string appCs = fixture.ConnectionString!;
+        string appRole = new NpgsqlConnectionStringBuilder(appCs).Username!;
+        await ProvisionGovernedSchemasAsync(adminCs, appRole, ct);
+
+        long activeEpoch = await ReadActiveEpochAsync(appCs, ct);
+        var caller = AuthorizedCaller(tenant, canAccessBlindedScope: false, RecoveryCapabilities.CaptureBackup, RecoveryCapabilities.ReconcileCandidate);
+
+        // 1. Seed a valid 2-entry audit chain [E1, E2] in folio.audit_log_entries.
+        DateTime baseUtc = fixture.Clock.UtcNow.UtcDateTime;
+        AuditLogEntry e2;
+        await using (var conn = new NpgsqlConnection(appCs))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await SetLocalAsync(conn, tx, RecoveryEpochSql.WriterEpochSetting, activeEpoch.ToString(), ct);
+            var e1 = await InsertAuditEntryAsync(
+                conn, tx, "folio", tenant.Value, "FolioCrf", "crf-prefix-1", "CREATE",
+                baseUtc, KernelPostgresFixture.ActorId, Reason, 1, """{"step":1}""", string.Empty, ct);
+            e2 = await InsertAuditEntryAsync(
+                conn, tx, "folio", tenant.Value, "FolioCrf", "crf-prefix-1", "UPDATE",
+                baseUtc.AddSeconds(1), KernelPostgresFixture.ActorId, Reason, 2, """{"step":2}""", e1.BlockHash, ct);
+            await tx.CommitAsync(ct);
+        }
+
+        // Capture signed watermark at length 2 from both Host participant and CLI runner and assert parity.
+        using var hostProvider = BuildHostRecoveryProvider(appCs, TestSignatureKey, ["folio"]);
+        var hostParticipant = hostProvider.GetServices<IRecoverySchemaParticipant>()
+            .Single(p => p.SchemaName == "folio");
+
+        SchemaAuditWatermark signedWatermark;
+        await using (var conn = new NpgsqlConnection(appCs))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            signedWatermark = await hostParticipant.CaptureWatermarkAsync(conn, tx, caller, tenant, ct);
+            var (cliWatermarks, _) = await CliMultiSchemaRecoveryRunner.CaptureTenantAsync(conn, tx, caller, tenant, ["folio"], ct);
+            await tx.RollbackAsync(ct);
+
+            var cliWatermark = cliWatermarks.Single(w => w.SchemaName == "folio");
+            signedWatermark.EntryCount.Should().Be(2);
+            signedWatermark.LatestBlockHash.Should().Be(e2.BlockHash);
+            cliWatermark.Should().Be(signedWatermark);
+        }
+
+        async Task<(RecoverySchemaReconciliationResult Host, SchemaReconciliationSummary CliSummary, List<string> CliBlockers)>
+            ReconcileBothAsync(SchemaAuditWatermark expectedWatermark)
+        {
+            var hostResult = await hostParticipant.ReconcileSchemaAsync(
+                caller, tenant, expectedWatermark, null, [], ct);
+
+            await using var conn = new NpgsqlConnection(appCs);
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            var expectedMap = new Dictionary<(TenantId, string), SchemaAuditWatermark>
+            {
+                [(tenant, "folio")] = expectedWatermark,
+            };
+            var cliRefs = new List<VerifiedSchemaAuditReference>();
+            var cliBlockers = new List<string>();
+            var (cliSummaries, _) = await CliMultiSchemaRecoveryRunner.ReconcileTenantAsync(
+                conn, tx, caller, tenant, ["folio"], expectedMap, null, cliRefs, cliBlockers, TestSignatureKeys, ct);
+            await tx.RollbackAsync(ct);
+
+            return (hostResult, cliSummaries.Single(s => s.SchemaName == "folio"), cliBlockers);
+        }
+
+        // 2. Legitimate continuation: append valid E3 linking to E2.BlockHash -> both Host & CLI accept.
+        AuditLogEntry e3;
+        await using (var conn = new NpgsqlConnection(appCs))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await SetLocalAsync(conn, tx, RecoveryEpochSql.WriterEpochSetting, activeEpoch.ToString(), ct);
+            e3 = await InsertAuditEntryAsync(
+                conn, tx, "folio", tenant.Value, "FolioCrf", "crf-prefix-1", "UPDATE",
+                baseUtc.AddSeconds(2), KernelPostgresFixture.ActorId, Reason, 3, """{"step":3}""", e2.BlockHash, ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var (contHost, contCli, contCliBlockers) = await ReconcileBothAsync(signedWatermark);
+        contHost.Summary.AuditChainIntact.Should().BeTrue();
+        contHost.Summary.DiscrepancyCount.Should().Be(0);
+        contHost.Summary.AuditEntriesChecked.Should().Be(3);
+        contHost.BlockingReasons.Should().BeEmpty();
+        contCli.AuditChainIntact.Should().BeTrue();
+        contCli.DiscrepancyCount.Should().Be(0);
+        contCli.AuditEntriesChecked.Should().Be(3);
+        contCliBlockers.Should().BeEmpty();
+
+        // 3. Checkpoint mismatch on longer continuation when only LatestBlockHash or only SchemaMerkleRootSha256 differs.
+        var badLatestHashWatermark = signedWatermark with { LatestBlockHash = new string('0', 64) };
+        var (badHashHost, badHashCli, badHashCliBlockers) = await ReconcileBothAsync(badLatestHashWatermark);
+        badHashHost.Summary.AuditChainIntact.Should().BeFalse();
+        badHashHost.BlockingReasons.Should().Contain(r => r.Contains("prefix (first 2 of 3 entries)", StringComparison.Ordinal));
+        badHashCli.AuditChainIntact.Should().BeFalse();
+        badHashCliBlockers.Should().Contain(r => r.Contains("prefix (first 2 of 3 entries)", StringComparison.Ordinal));
+
+        var badMerkleWatermark = signedWatermark with { SchemaMerkleRootSha256 = new string('f', 64) };
+        var (badMerkleHost, badMerkleCli, badMerkleCliBlockers) = await ReconcileBothAsync(badMerkleWatermark);
+        badMerkleHost.Summary.AuditChainIntact.Should().BeFalse();
+        badMerkleHost.BlockingReasons.Should().Contain(r => r.Contains("prefix (first 2 of 3 entries)", StringComparison.Ordinal));
+        badMerkleCli.AuditChainIntact.Should().BeFalse();
+        badMerkleCliBlockers.Should().Contain(r => r.Contains("prefix (first 2 of 3 entries)", StringComparison.Ordinal));
+
+        // 4. Full-chain validation still runs on continuation: corrupting E3 while prefix [E1, E2] matches must fail closed.
+        await using (var adminConn = new NpgsqlConnection(adminCs))
+        {
+            await adminConn.OpenAsync(ct);
+            await using var tx = await adminConn.BeginTransactionAsync(ct);
+            await SetLocalAsync(adminConn, tx, RecoveryEpochSql.WriterEpochSetting, activeEpoch.ToString(), ct);
+            await using var upd = new NpgsqlCommand(
+                """UPDATE "folio"."audit_log_entries" SET "ChangesJson" = '{"step":999}' WHERE "Id" = @id""",
+                adminConn,
+                tx);
+            upd.Parameters.AddWithValue("id", e3.Id);
+            await upd.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var (corruptTailHost, corruptTailCli, corruptTailCliBlockers) = await ReconcileBothAsync(signedWatermark);
+        corruptTailHost.Summary.AuditChainIntact.Should().BeFalse();
+        corruptTailHost.BlockingReasons.Should().NotBeEmpty();
+        corruptTailCli.AuditChainIntact.Should().BeFalse();
+        corruptTailCliBlockers.Should().NotBeEmpty();
+
+        // 5. Alternate internally valid 3-entry chain [F1, F2, F3] that does NOT contain the signed backup prefix -> rejected.
+        await using (var adminConn = new NpgsqlConnection(adminCs))
+        {
+            await adminConn.OpenAsync(ct);
+            await using var tx = await adminConn.BeginTransactionAsync(ct);
+            await SetLocalAsync(adminConn, tx, RecoveryEpochSql.WriterEpochSetting, activeEpoch.ToString(), ct);
+            await using (var del = new NpgsqlCommand(
+                """DELETE FROM "folio"."audit_log_entries" WHERE "tenant_id" = @t""",
+                adminConn,
+                tx))
+            {
+                del.Parameters.AddWithValue("t", tenant.Value);
+                await del.ExecuteNonQueryAsync(ct);
+            }
+
+            var f1 = await InsertAuditEntryAsync(
+                adminConn, tx, "folio", tenant.Value, "FolioCrf", "crf-forged-1", "CREATE",
+                baseUtc, KernelPostgresFixture.ActorId, Reason, 1, """{"forged":1}""", string.Empty, ct);
+            var f2 = await InsertAuditEntryAsync(
+                adminConn, tx, "folio", tenant.Value, "FolioCrf", "crf-forged-1", "UPDATE",
+                baseUtc.AddSeconds(1), KernelPostgresFixture.ActorId, Reason, 2, """{"forged":2}""", f1.BlockHash, ct);
+            await InsertAuditEntryAsync(
+                adminConn, tx, "folio", tenant.Value, "FolioCrf", "crf-forged-1", "UPDATE",
+                baseUtc.AddSeconds(2), KernelPostgresFixture.ActorId, Reason, 3, """{"forged":3}""", f2.BlockHash, ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var (forgedHost, forgedCli, forgedCliBlockers) = await ReconcileBothAsync(signedWatermark);
+        forgedHost.Summary.AuditChainIntact.Should().BeFalse();
+        forgedHost.Summary.DiscrepancyCount.Should().Be(1);
+        forgedHost.BlockingReasons.Should().ContainSingle(r => r.Contains("prefix (first 2 of 3 entries)", StringComparison.Ordinal));
+        forgedCli.AuditChainIntact.Should().BeFalse();
+        forgedCli.DiscrepancyCount.Should().Be(1);
+        forgedCliBlockers.Should().ContainSingle(r => r.Contains("prefix (first 2 of 3 entries)", StringComparison.Ordinal));
+    }
+
     private async Task<TenantId> SeedTenantAsync(CancellationToken ct)
     {
         var graph = KernelSchemaPostgresTests.NewGraph();

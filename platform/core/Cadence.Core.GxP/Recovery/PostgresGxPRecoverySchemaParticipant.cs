@@ -214,7 +214,6 @@ public sealed class PostgresGxPRecoverySchemaParticipant<TContext>(
 
         GxPAuditChainVerificationOutcome outcome = GxPAuditChainVerifier.VerifyRows(rows);
         string merkleRoot = Rfc6962MerkleTree.ComputeRoot(outcome.OrderedBlockHashes);
-        string? latestHash = outcome.OrderedBlockHashes.Count > 0 ? outcome.OrderedBlockHashes[^1] : null;
         int discrepancies = 0;
         string? problem = null;
 
@@ -238,14 +237,15 @@ public sealed class PostgresGxPRecoverySchemaParticipant<TContext>(
                 problem ??= msg;
                 blockingReasons.Add(msg);
             }
-            else if (rows.Count == expectedWatermark.EntryCount
-                && (!string.Equals(merkleRoot, expectedWatermark.SchemaMerkleRootSha256, StringComparison.Ordinal)
-                    || !string.Equals(latestHash, expectedWatermark.LatestBlockHash, StringComparison.Ordinal)))
+            else if (expectedWatermark.EntryCount < 0
+                || expectedWatermark.EntryCount > outcome.OrderedBlockHashes.Count
+                || !MatchesSignedCheckpointPrefix(outcome.OrderedBlockHashes, (int)expectedWatermark.EntryCount, expectedWatermark))
             {
                 discrepancies++;
-                string msg = RequiresBlindingAuthority
-                    ? RedactedBlindingFailure
-                    : $"Schema '{SchemaName}' candidate audit Merkle root does not match backup manifest watermark.";
+                string unredactedMsg = rows.Count == expectedWatermark.EntryCount
+                    ? $"Schema '{SchemaName}' candidate audit Merkle root or latest block hash does not match backup manifest watermark."
+                    : $"Schema '{SchemaName}' candidate audit prefix (first {expectedWatermark.EntryCount} of {rows.Count} entries) does not match backup manifest watermark.";
+                string msg = RequiresBlindingAuthority ? RedactedBlindingFailure : unredactedMsg;
                 problem ??= msg;
                 blockingReasons.Add(msg);
             }
@@ -278,6 +278,27 @@ public sealed class PostgresGxPRecoverySchemaParticipant<TContext>(
             Problem: problem);
 
         return new RecoverySchemaReconciliationResult(summary, blockingReasons, auditRefs);
+    }
+
+    internal static bool MatchesSignedCheckpointPrefix(
+        IReadOnlyList<string> orderedBlockHashes,
+        int expectedEntryCount,
+        SchemaAuditWatermark expectedWatermark)
+    {
+        if (expectedEntryCount == 0)
+        {
+            return string.Equals(Rfc6962MerkleTree.EmptyRootHash, expectedWatermark.SchemaMerkleRootSha256, StringComparison.Ordinal)
+                && string.Equals(null, expectedWatermark.LatestBlockHash, StringComparison.Ordinal);
+        }
+
+        IReadOnlyList<string> prefix = expectedEntryCount == orderedBlockHashes.Count
+            ? orderedBlockHashes
+            : orderedBlockHashes.Take(expectedEntryCount).ToList();
+        string prefixMerkleRoot = Rfc6962MerkleTree.ComputeRoot(prefix);
+        string prefixLatestHash = prefix[expectedEntryCount - 1];
+
+        return string.Equals(prefixMerkleRoot, expectedWatermark.SchemaMerkleRootSha256, StringComparison.Ordinal)
+            && string.Equals(prefixLatestHash, expectedWatermark.LatestBlockHash, StringComparison.Ordinal);
     }
 
     private async Task<List<AuditLogEntry>?> ReadFromDbContextAsync(

@@ -190,7 +190,6 @@ public static partial class CliMultiSchemaRecoveryRunner
 
                 var (isValid, orderedHashes, failureReason) = VerifyAuditRows(rows);
                 var merkleRoot = ComputeMerkleRoot(orderedHashes);
-                var latestHash = orderedHashes.Count > 0 ? orderedHashes[^1] : null;
                 var discrepancies = 0;
                 string? problem = null;
 
@@ -212,14 +211,15 @@ public static partial class CliMultiSchemaRecoveryRunner
                         problem ??= msg;
                         blockingReasons.Add(msg);
                     }
-                    else if (rows.Count == expected.EntryCount
-                        && (!string.Equals(merkleRoot, expected.SchemaMerkleRootSha256, StringComparison.Ordinal)
-                            || !string.Equals(latestHash, expected.LatestBlockHash, StringComparison.Ordinal)))
+                    else if (expected.EntryCount < 0
+                        || expected.EntryCount > orderedHashes.Count
+                        || !MatchesSignedCheckpointPrefix(orderedHashes, (int)expected.EntryCount, expected))
                     {
                         discrepancies++;
-                        var msg = isBlinded
-                            ? RedactedBlindingFailure
-                            : $"Schema '{schema}' candidate audit Merkle root does not match backup manifest watermark.";
+                        var unredactedMsg = rows.Count == expected.EntryCount
+                            ? $"Schema '{schema}' candidate audit Merkle root or latest block hash does not match backup manifest watermark."
+                            : $"Schema '{schema}' candidate audit prefix (first {expected.EntryCount} of {rows.Count} entries) does not match backup manifest watermark.";
+                        var msg = isBlinded ? RedactedBlindingFailure : unredactedMsg;
                         problem ??= msg;
                         blockingReasons.Add(msg);
                     }

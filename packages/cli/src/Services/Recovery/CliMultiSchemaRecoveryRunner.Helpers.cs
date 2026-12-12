@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Recovery;
 
 using Npgsql;
 
@@ -15,6 +16,27 @@ namespace Cadence.Cli.Services.Recovery;
 
 public static partial class CliMultiSchemaRecoveryRunner
 {
+    internal static bool MatchesSignedCheckpointPrefix(
+        IReadOnlyList<string> orderedHashes,
+        int expectedEntryCount,
+        SchemaAuditWatermark expected)
+    {
+        if (expectedEntryCount == 0)
+        {
+            return string.Equals(EmptyMerkleRoot, expected.SchemaMerkleRootSha256, StringComparison.Ordinal)
+                && string.Equals(null, expected.LatestBlockHash, StringComparison.Ordinal);
+        }
+
+        IReadOnlyList<string> prefix = expectedEntryCount == orderedHashes.Count
+            ? orderedHashes
+            : orderedHashes.Take(expectedEntryCount).ToList();
+        var prefixMerkleRoot = ComputeMerkleRoot(prefix);
+        var prefixLatestHash = prefix[expectedEntryCount - 1];
+
+        return string.Equals(prefixMerkleRoot, expected.SchemaMerkleRootSha256, StringComparison.Ordinal)
+            && string.Equals(prefixLatestHash, expected.LatestBlockHash, StringComparison.Ordinal);
+    }
+
     private static (bool IsValid, List<string> OrderedHashes, string? FailureReason) VerifyAuditRows(List<AuditRow> rows)
     {
         var orderedHashes = new List<string>(rows.Count);
