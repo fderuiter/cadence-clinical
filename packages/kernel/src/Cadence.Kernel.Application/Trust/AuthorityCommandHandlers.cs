@@ -87,6 +87,7 @@ internal sealed class DelegateGrantHandler(KernelCommandCatalog? catalog = null)
 
     public async Task<CommandResult<GrantState>> HandleAsync(DelegateGrant command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<Grant>(command.ParentGrantId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.ExistsAsync<Grant>(command.GrantId, cancellationToken).ConfigureAwait(false))
         {
             return KernelErrors.AlreadyExists;
@@ -95,6 +96,11 @@ internal sealed class DelegateGrantHandler(KernelCommandCatalog? catalog = null)
         if (await context.Work.ReadAsync<Grant>(command.ParentGrantId, cancellationToken).ConfigureAwait(false) is not { } parent)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedVersion is { } expectedVersion && parent.VersionIndex != expectedVersion)
+        {
+            return KernelErrors.ConcurrencyConflict;
         }
 
         if (parent.Grantee != context.Actor || !parent.IsInEffect(context.RecordedAt, context.RecordedAt))
@@ -145,9 +151,15 @@ internal sealed class RevokeGrantHandler : ICommandHandler<RevokeGrant, GrantSta
 {
     public async Task<CommandResult<GrantState>> HandleAsync(RevokeGrant command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<Grant>(command.GrantId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<Grant>(command.GrantId, cancellationToken).ConfigureAwait(false) is not { } grant)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedVersion is { } expectedVersion && grant.VersionIndex != expectedVersion)
+        {
+            return KernelErrors.ConcurrencyConflict;
         }
 
         if (grant.Revoke(command.EffectiveAt, context.RecordedAt) is { } error)

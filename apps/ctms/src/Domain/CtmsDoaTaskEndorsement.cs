@@ -23,6 +23,7 @@ public sealed class CtmsDoaTaskEndorsement : AggregateRoot<string>
     public bool IsActive { get; set; } = true;
     public bool IsDeleted { get; set; }
     public bool SignedOff { get; set; }
+    public long SignOffAttempt { get; set; }
     public DateTimeOffset? SignedOffAt { get; set; }
     public string? SignedOffBy { get; set; }
     public string? PiSignatureHash { get; set; }

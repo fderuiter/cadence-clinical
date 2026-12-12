@@ -61,9 +61,15 @@ internal sealed class RevokeQualificationHandler : ICommandHandler<RevokeQualifi
 {
     public async Task<CommandResult<QualificationState>> HandleAsync(RevokeQualification command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<Qualification>(command.QualificationId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<Qualification>(command.QualificationId, cancellationToken).ConfigureAwait(false) is not { } qualification)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedVersion is { } expectedVersion && qualification.VersionIndex != expectedVersion)
+        {
+            return KernelErrors.ConcurrencyConflict;
         }
 
         if (qualification.Revoke(command.EffectiveAt, context.RecordedAt) is { } error)
@@ -124,9 +130,15 @@ internal sealed class RetireQualificationRequirementHandler : ICommandHandler<Re
     public async Task<CommandResult<QualificationRequirementState>> HandleAsync(
         RetireQualificationRequirement command, ICommandContext context, CancellationToken cancellationToken)
     {
+        await context.Work.LockAsync<QualificationRequirement>(command.RequirementId, cancellationToken).ConfigureAwait(false);
         if (await context.Work.FindAsync<QualificationRequirement>(command.RequirementId, cancellationToken).ConfigureAwait(false) is not { } requirement)
         {
             return KernelErrors.NotFound;
+        }
+
+        if (command.ExpectedVersion is { } expectedVersion && requirement.VersionIndex != expectedVersion)
+        {
+            return KernelErrors.ConcurrencyConflict;
         }
 
         if (requirement.Retire(command.EffectiveAt, context.RecordedAt) is { } error)

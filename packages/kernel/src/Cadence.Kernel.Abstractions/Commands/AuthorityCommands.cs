@@ -75,7 +75,7 @@ public sealed record IssueGrant(
 /// within the parent's, and it stops authorizing as soon as the parent does.
 /// </summary>
 [KernelCapability("grant.delegate", VerbClass.Execute, Resource = nameof(ParentGrantId))]
-[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound))]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound), nameof(KernelErrors.ConcurrencyConflict))]
 [RaisesKernelErrors(
     typeof(AuthorityErrors),
     nameof(AuthorityErrors.ParentInactive),
@@ -103,7 +103,8 @@ public sealed record DelegateGrant(
     DateTimeOffset? ValidTo,
     bool WithGrantOption,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<GrantState>;
+    string ReasonForChange,
+    long? ExpectedVersion = null) : ICommand<GrantState>;
 
 /// <summary>
 /// Ends a grant's validity at <c>EffectiveAt</c>. The earlier record stays: decisions made while it was known remain
@@ -111,7 +112,7 @@ public sealed record DelegateGrant(
 /// delegation it signed.
 /// </summary>
 [KernelCapability("grant.revoke", VerbClass.Approve, Resource = nameof(GrantId))]
-[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
+[RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound), nameof(KernelErrors.ConcurrencyConflict))]
 [RaisesKernelErrors(typeof(AuthorityErrors), nameof(AuthorityErrors.RevocationInvalid))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
@@ -120,7 +121,8 @@ public sealed record RevokeGrant(
     GrantId GrantId,
     DateTimeOffset EffectiveAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<GrantState>;
+    string ReasonForChange,
+    long? ExpectedVersion = null) : ICommand<GrantState>;
 
 /// <summary>A role after a command.</summary>
 public sealed record RoleState(RoleId RoleId, string Code, string Name, IReadOnlyList<string> Capabilities);

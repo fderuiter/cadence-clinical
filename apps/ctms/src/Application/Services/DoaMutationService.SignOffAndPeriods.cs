@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -45,6 +44,26 @@ public sealed partial class DoaMutationService
             return lookupError!;
         }
 
+        var (user, role) = CallerScope.ResolveActor(httpContext, "investigator");
+        var (tenantId, tenantCode, actorRoles) = await ResolveCallerContextAsync(httpContext, role, ct);
+        string endorsementId = endorsement.Id;
+
+        await using var signOffLock = await AcquireEndorsementSignOffLockAsync(tenantId, endorsementId, ct);
+
+        // Reload and re-validate endorsement state under the endorsement lock before requesting any Kernel grant
+        // so lock contention, cancellation while waiting, or concurrent state transitions cannot orphan a grant.
+        db.ChangeTracker.Clear();
+        endorsement = await db.CtmsDoaTaskEndorsements.FirstOrDefaultAsync(
+            d => !d.IsDeleted && d.Id == endorsementId,
+            ct);
+        if (endorsement is null)
+        {
+            return TypedResults.Problem(
+                title: "Delegation record not found",
+                detail: $"Delegation record '{request.RecordId}' does not exist.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
         if (!endorsement.IsActive)
         {
             return TypedResults.Problem(
@@ -67,64 +86,137 @@ public sealed partial class DoaMutationService
             request.ExpectedVersionIndex,
             httpContext);
 
-        var (user, role) = CallerScope.ResolveActor(httpContext, "investigator");
-        var (tenantId, tenantCode, actorRoles) = await ResolveCallerContextAsync(httpContext, role, ct);
         var now = clock.UtcNow;
         long baselineVersion = db.Entry(endorsement).Property(x => x.VersionIndex).OriginalValue;
+        long baselineAttempt = db.Entry(endorsement).Property(x => x.SignOffAttempt).OriginalValue;
 
         var taskCodes = ParseTaskCodes(endorsement.TaskCodes);
         DateTimeOffset validFrom = ParseDelegationStartDate(endorsement.StartDate, now);
         CtmsKernelGrantRecord kernelGrant;
+        const int maxRevokedAttemptRecoveries = 2;
+        int recoveredAttempts = 0;
+        while (true)
+        {
+            try
+            {
+                kernelGrant = await _kernelTrust.IssueOrDelegateSiteGrantAsync(
+                    tenantId,
+                    tenantCode,
+                    endorsement.StudyId.Raw,
+                    endorsement.SiteId.Raw,
+                    endorsement.StaffUserId,
+                    taskCodes,
+                    validFrom,
+                    user,
+                    actorRoles,
+                    reason,
+                    $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}:{baselineAttempt}",
+                    ct);
+            }
+            catch (CtmsKernelTrustException ex)
+            {
+                if (recoveredAttempts < maxRevokedAttemptRecoveries
+                    && await CanRecoverFromRevokedIdempotencyConflictAsync(
+                        ex,
+                        tenantId,
+                        tenantCode,
+                        endorsement,
+                        validFrom,
+                        now,
+                        ct))
+                {
+                    await AdvanceSignOffAttemptForRecoveryAsync(endorsement, baselineAttempt, ct);
+                    baselineAttempt++;
+                    recoveredAttempts++;
+                    continue;
+                }
+
+                return MapKernelTrustFailure(ex);
+            }
+            catch (HttpRequestException ex)
+            {
+                return MapKernelTrustHttpFailure(ex);
+            }
+
+            if (!kernelGrant.Revoked || recoveredAttempts >= maxRevokedAttemptRecoveries)
+            {
+                break;
+            }
+
+            // A prior attempt confirmed revocation in Kernel but failed before persisting the incremented
+            // SignOffAttempt fence. Finish advancing SignOffAttempt under the lock and re-issue a fresh grant.
+            await AdvanceSignOffAttemptForRecoveryAsync(endorsement, baselineAttempt, ct);
+            baselineAttempt++;
+            recoveredAttempts++;
+        }
+
+        bool grantEffective = !kernelGrant.Revoked && (kernelGrant.InEffect || validFrom > now);
+        if (!grantEffective)
+        {
+            return TypedResults.Problem(
+                title: "Delegation grant no longer in effect",
+                detail: $"Kernel grant '{kernelGrant.GrantId:D}' for delegation '{endorsement.Id}' is no longer in effect (revoked or expired). Reload the delegation record before retrying.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
         try
         {
-            kernelGrant = await _kernelTrust.IssueOrDelegateSiteGrantAsync(
+            var latestState = await db.CtmsDoaTaskEndorsements.AsNoTracking()
+                .Where(d => !d.IsDeleted && d.Id == endorsement.Id)
+                .Select(d => new { d.SignedOff, d.VersionIndex, d.SignOffAttempt })
+                .SingleOrDefaultAsync(ct);
+            if (latestState is null
+                || latestState.SignedOff
+                || latestState.VersionIndex != baselineVersion
+                || latestState.SignOffAttempt != baselineAttempt)
+            {
+                throw new DbUpdateConcurrencyException(
+                    $"Delegation '{endorsement.Id}' changed concurrently during sign-off (expected version {baselineVersion}, attempt {baselineAttempt}).");
+            }
+
+            endorsement.KernelGrantId = kernelGrant.GrantId;
+            endorsement.SignedOff = true;
+            endorsement.SignedOffAt = now;
+            endorsement.SignedOffBy = user;
+            endorsement.ReasonForChange = reason;
+            endorsement.VersionIndex = baselineVersion + 1;
+            await RecordEndorsementPeriodTransitionAsync(endorsement, now, now, user, reason, ct);
+
+            var auditEntry = new CtmsAuditLog
+            {
+                Timestamp = now,
+                UserId = user,
+                UserRole = role,
+                Action = "DOA_PI_SIGN_OFF",
+                Details = $"Principal Investigator sign-off endorsed for delegation {endorsement.Id} (staff {endorsement.StaffUserId}, kernel grant {kernelGrant.GrantId:D}) at site {endorsement.SiteId.Raw} in study {endorsement.StudyId.Raw}.",
+                StudyId = endorsement.StudyId.Raw,
+                SiteId = endorsement.SiteId.Raw,
+                ReasonForChange = reason,
+                CreatedAt = now.UtcDateTime,
+                CreatedBy = user,
+                VersionIndex = 1,
+            };
+            db.CtmsAuditLogs.Add(auditEntry);
+
+            await unitOfWork.PersistAuditedChangesAsync(ct);
+        }
+        catch
+        {
+            await ReconcileAndCompensateSignOffFailureAsync(
                 tenantId,
                 tenantCode,
+                kernelGrant.GrantId,
                 endorsement.StudyId.Raw,
                 endorsement.SiteId.Raw,
-                endorsement.StaffUserId,
-                taskCodes,
+                endorsement.Id,
+                baselineAttempt,
                 validFrom,
+                now,
                 user,
-                actorRoles,
-                reason,
-                $"ctms-doa-signoff:{endorsement.Id}",
-                ct);
+                role,
+                actorRoles);
+            throw;
         }
-        catch (CtmsKernelTrustException ex)
-        {
-            return MapKernelTrustFailure(ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            return MapKernelTrustHttpFailure(ex);
-        }
-
-        endorsement.KernelGrantId = kernelGrant.GrantId;
-        endorsement.SignedOff = true;
-        endorsement.SignedOffAt = now;
-        endorsement.SignedOffBy = user;
-        endorsement.ReasonForChange = reason;
-        endorsement.VersionIndex = baselineVersion + 1;
-        await RecordEndorsementPeriodTransitionAsync(endorsement, now, now, user, reason, ct);
-
-        var auditEntry = new CtmsAuditLog
-        {
-            Timestamp = now,
-            UserId = user,
-            UserRole = role,
-            Action = "DOA_PI_SIGN_OFF",
-            Details = $"Principal Investigator sign-off endorsed for delegation {endorsement.Id} (staff {endorsement.StaffUserId}, kernel grant {kernelGrant.GrantId:D}) at site {endorsement.SiteId.Raw} in study {endorsement.StudyId.Raw}.",
-            StudyId = endorsement.StudyId.Raw,
-            SiteId = endorsement.SiteId.Raw,
-            ReasonForChange = reason,
-            CreatedAt = now.UtcDateTime,
-            CreatedBy = user,
-            VersionIndex = 1,
-        };
-        db.CtmsAuditLogs.Add(auditEntry);
-
-        await unitOfWork.PersistAuditedChangesAsync(ct);
 
         return TypedResults.Ok(ToResponseDto(endorsement));
     }
@@ -394,68 +486,5 @@ public sealed partial class DoaMutationService
         }
 
         return (endorsement, reason, null);
-    }
-
-    internal static IResult MapKernelTrustFailure(CtmsKernelTrustException ex)
-    {
-        int statusCode = ex.StatusCode switch
-        {
-            HttpStatusCode.BadRequest => StatusCodes.Status400BadRequest,
-            HttpStatusCode.Forbidden => StatusCodes.Status403Forbidden,
-            HttpStatusCode.NotFound => StatusCodes.Status404NotFound,
-            HttpStatusCode.Conflict => StatusCodes.Status409Conflict,
-            HttpStatusCode.UnprocessableEntity => StatusCodes.Status422UnprocessableEntity,
-            _ => StatusCodes.Status502BadGateway,
-        };
-
-        string title = statusCode == StatusCodes.Status502BadGateway
-            ? "Kernel trust service unavailable"
-            : ex.Title;
-        string detail = statusCode == StatusCodes.Status502BadGateway
-            ? "Unable to complete delegation authority check with Kernel trust service."
-            : ex.Detail;
-
-        Dictionary<string, object?>? extensions = !string.IsNullOrWhiteSpace(ex.ErrorCode)
-            && statusCode != StatusCodes.Status502BadGateway
-            ? new Dictionary<string, object?> { ["code"] = ex.ErrorCode }
-            : null;
-
-        return TypedResults.Problem(
-            title: title,
-            detail: detail,
-            statusCode: statusCode,
-            extensions: extensions);
-    }
-
-    internal static IResult MapKernelTrustHttpFailure(HttpRequestException ex)
-    {
-        int statusCode = ex.StatusCode switch
-        {
-            HttpStatusCode.BadRequest => StatusCodes.Status400BadRequest,
-            HttpStatusCode.Forbidden => StatusCodes.Status403Forbidden,
-            HttpStatusCode.NotFound => StatusCodes.Status404NotFound,
-            HttpStatusCode.Conflict => StatusCodes.Status409Conflict,
-            HttpStatusCode.UnprocessableEntity => StatusCodes.Status422UnprocessableEntity,
-            _ => StatusCodes.Status503ServiceUnavailable,
-        };
-
-        string title = statusCode switch
-        {
-            StatusCodes.Status400BadRequest => "Invalid Kernel delegation request",
-            StatusCodes.Status403Forbidden => "Delegation authority denied",
-            StatusCodes.Status404NotFound => "Delegation target not found",
-            StatusCodes.Status409Conflict => "Delegation authority conflict",
-            StatusCodes.Status422UnprocessableEntity => "Delegation authority rejected",
-            _ => "Kernel trust service unavailable",
-        };
-
-        string detail = statusCode == StatusCodes.Status503ServiceUnavailable
-            ? "Unable to reach Kernel trust service to authorize delegation sign-off."
-            : "Kernel trust service rejected the delegation authority request.";
-
-        return TypedResults.Problem(
-            title: title,
-            detail: detail,
-            statusCode: statusCode);
     }
 }

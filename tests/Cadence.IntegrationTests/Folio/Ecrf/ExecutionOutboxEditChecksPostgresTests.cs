@@ -942,7 +942,8 @@ public sealed class ExecutionOutboxEditChecksPostgresTests(ExecutionFormModulePo
 
         // 3. Warm 10-pause typing burst for both unblinded and blinded callers:
         //    zero ProtocolDesignDocument.Read, zero RulePackJson.Read, zero FindAsync, zero validation_findings SQL,
-        //    zero RulePack recompilations, zero LOH protocol/rule-pack string projections, and zero Gen2 GC collections.
+        //    zero RulePack recompilations, zero LOH protocol/rule-pack string projections, and bounded burst allocations
+        //    (process-wide Gen2 GC counts are not asserted because concurrent runner activity can trigger them).
         var evaluator = (Cadence.Rules.Evaluation.DotNetRuleEvaluator)_host.Services.GetRequiredService<Cadence.Rules.Evaluation.IRuleEvaluator>();
         var hostProtocolReader = _host.Services.GetRequiredService<Cadence.Kernel.Protocol.IProtocolVersionReader>();
         using var sql = ExecutionFormProjectionPerfPostgresTests.EfSqlCounter.Start();
@@ -964,7 +965,6 @@ public sealed class ExecutionOutboxEditChecksPostgresTests(ExecutionFormModulePo
             await SendAsync<FormPreviewResponse>(client, HttpMethod.Post, previewUrl, null, OverlayBody(221m), HttpStatusCode.OK, ct);
 
             var beforeBurstBytes = GC.GetTotalAllocatedBytes(precise: true);
-            var gen2Before = GC.CollectionCount(2);
             var compiledBefore = evaluator.CompiledPackCount;
             _recordsSpy!.Reset();
             sql.Reset();
@@ -989,7 +989,6 @@ public sealed class ExecutionOutboxEditChecksPostgresTests(ExecutionFormModulePo
                 rulePackReads.Count.Should().Be(0, "warm preview must execute zero RulePackJson.Read calls");
             }
 
-            var gen2Delta = GC.CollectionCount(2) - gen2Before;
             var burstAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - beforeBurstBytes;
             var compiledDelta = evaluator.CompiledPackCount - compiledBefore;
 
@@ -1007,7 +1006,6 @@ public sealed class ExecutionOutboxEditChecksPostgresTests(ExecutionFormModulePo
                 .Should().NotContain(cmd => cmd.Contains("spec_json", StringComparison.OrdinalIgnoreCase),
                     "warm pinned rule pack lookups must read scalar ContentHash only, never SpecJson strings");
             sql.SelectCount.Should().BeLessThanOrEqualTo(10 * maxSelectsPerPause);
-            gen2Delta.Should().Be(0, "10-pause typing burst must trigger zero Gen2 GC collections");
             burstAllocatedBytes.Should().BeLessThan(20 * 1024 * 1024);
         }
 

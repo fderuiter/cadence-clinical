@@ -340,18 +340,6 @@ public static class KernelTrustEndpoints
 
         var tenant = KernelRequestTenant.Get(context);
         var now = clock.UtcNow;
-        if (expectedVersion is { } version
-            && await ValidateGrantVersionAsync(
-                tenant,
-                parentGrantId,
-                version,
-                new Capability("grant.delegate", VerbClass.Execute),
-                context,
-                now,
-                cancellationToken).ConfigureAwait(false) is { } versionProblem)
-        {
-            return versionProblem;
-        }
 
         if (!TryParseActor(request.GranteeId, request.GranteeKind, out var grantee))
         {
@@ -396,7 +384,8 @@ public static class KernelTrustEndpoints
                 request.ValidTo,
                 request.WithGrantOption,
                 idempotencyKey,
-                reason),
+                reason,
+                expectedVersion),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -428,23 +417,9 @@ public static class KernelTrustEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        var now = clock.UtcNow;
-        if (expectedVersion is { } version
-            && await ValidateGrantVersionAsync(
-                tenant,
-                grantId,
-                version,
-                new Capability("grant.revoke", VerbClass.Approve),
-                context,
-                now,
-                cancellationToken).ConfigureAwait(false) is { } versionProblem)
-        {
-            return versionProblem;
-        }
-
-        var effectiveAt = request?.EffectiveAt ?? now;
+        var effectiveAt = request?.EffectiveAt ?? clock.UtcNow;
         var result = await sender.SendAsync(
-            new RevokeGrant(tenant, grantId, effectiveAt, idempotencyKey, reason),
+            new RevokeGrant(tenant, grantId, effectiveAt, idempotencyKey, reason, expectedVersion),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -631,22 +606,9 @@ public static class KernelTrustEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        var now = clock.UtcNow;
-        if (expectedVersion is { } version
-            && await ValidateQualificationVersionAsync(
-                tenant,
-                qualificationId,
-                version,
-                context,
-                now,
-                cancellationToken).ConfigureAwait(false) is { } versionProblem)
-        {
-            return versionProblem;
-        }
-
-        var effectiveAt = request?.EffectiveAt ?? now;
+        var effectiveAt = request?.EffectiveAt ?? clock.UtcNow;
         var result = await sender.SendAsync(
-            new RevokeQualification(tenant, qualificationId, effectiveAt, idempotencyKey, reason),
+            new RevokeQualification(tenant, qualificationId, effectiveAt, idempotencyKey, reason, expectedVersion),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -820,22 +782,9 @@ public static class KernelTrustEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        var now = clock.UtcNow;
-        if (expectedVersion is { } version
-            && await ValidateRequirementVersionAsync(
-                tenant,
-                requirementId,
-                version,
-                context,
-                now,
-                cancellationToken).ConfigureAwait(false) is { } versionProblem)
-        {
-            return versionProblem;
-        }
-
-        var effectiveAt = request?.EffectiveAt ?? now;
+        var effectiveAt = request?.EffectiveAt ?? clock.UtcNow;
         var result = await sender.SendAsync(
-            new RetireQualificationRequirement(tenant, requirementId, effectiveAt, idempotencyKey, reason),
+            new RetireQualificationRequirement(tenant, requirementId, effectiveAt, idempotencyKey, reason, expectedVersion),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -1260,129 +1209,6 @@ public static class KernelTrustEndpoints
             resolvedScope.StudySiteId,
             context.RequestServices.GetService<ICurrentActor>()?.Actor?.ToString(),
             now);
-    }
-
-    private static async Task<ProblemHttpResult?> ValidateGrantVersionAsync(
-        TenantId tenant,
-        GrantId grantId,
-        long expectedVersion,
-        Capability capability,
-        HttpContext context,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        if (!await CanInspectTargetVersionAsync(tenant, NodeRef.For(grantId), capability, context, cancellationToken).ConfigureAwait(false))
-        {
-            return null;
-        }
-
-        var reader = context.RequestServices.GetService<IKernelTrustReader>();
-        if (reader is null)
-        {
-            return null;
-        }
-
-        var rows = await reader.ListGrantsAsync(
-            tenant,
-            new KernelGrantQuery(now, now, IncludeInactive: true),
-            cancellationToken).ConfigureAwait(false);
-        var current = rows.FirstOrDefault(r => r.GrantId == grantId);
-        return current is not null && current.VersionIndex != expectedVersion
-            ? KernelErrorEndpoints.Problem(KernelErrors.ConcurrencyConflict)
-            : null;
-    }
-
-    private static async Task<ProblemHttpResult?> ValidateQualificationVersionAsync(
-        TenantId tenant,
-        QualificationId qualificationId,
-        long expectedVersion,
-        HttpContext context,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        if (!await CanInspectTargetVersionAsync(
-            tenant,
-            NodeRef.For(qualificationId),
-            new Capability("qualification.revoke", VerbClass.Approve),
-            context,
-            cancellationToken).ConfigureAwait(false))
-        {
-            return null;
-        }
-
-        var reader = context.RequestServices.GetService<IKernelTrustReader>();
-        if (reader is null)
-        {
-            return null;
-        }
-
-        var rows = await reader.ListQualificationsAsync(
-            tenant,
-            new KernelQualificationQuery(now, now, IncludeInactive: true),
-            cancellationToken).ConfigureAwait(false);
-        var current = rows.FirstOrDefault(r => r.QualificationId == qualificationId);
-        return current is not null && current.VersionIndex != expectedVersion
-            ? KernelErrorEndpoints.Problem(KernelErrors.ConcurrencyConflict)
-            : null;
-    }
-
-    private static async Task<ProblemHttpResult?> ValidateRequirementVersionAsync(
-        TenantId tenant,
-        QualificationRequirementId requirementId,
-        long expectedVersion,
-        HttpContext context,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        if (!await CanInspectTargetVersionAsync(
-            tenant,
-            NodeRef.For(requirementId),
-            new Capability("qualification_requirement.retire", VerbClass.Approve),
-            context,
-            cancellationToken).ConfigureAwait(false))
-        {
-            return null;
-        }
-
-        var reader = context.RequestServices.GetService<IKernelTrustReader>();
-        if (reader is null)
-        {
-            return null;
-        }
-
-        var rows = await reader.ListQualificationRequirementsAsync(
-            tenant,
-            new KernelQualificationRequirementQuery(now, now, IncludeInactive: true),
-            cancellationToken).ConfigureAwait(false);
-        var current = rows.FirstOrDefault(r => r.RequirementId == requirementId);
-        return current is not null && current.VersionIndex != expectedVersion
-            ? KernelErrorEndpoints.Problem(KernelErrors.ConcurrencyConflict)
-            : null;
-    }
-
-    private static async Task<bool> CanInspectTargetVersionAsync(
-        TenantId tenant,
-        NodeRef resourceRef,
-        Capability capability,
-        HttpContext context,
-        CancellationToken cancellationToken)
-    {
-        var probe = context.RequestServices.GetService<IAuthorizationProbe>();
-        if (probe is not null)
-        {
-            var decision = await probe.CanIAsync(tenant, capability, resourceRef, cancellationToken).ConfigureAwait(false);
-            return decision.Permitted;
-        }
-
-        var visibility = context.RequestServices.GetService<INodeVisibility>();
-        var actor = context.RequestServices.GetService<ICurrentActor>();
-        if (visibility is not null && actor is not null && !IsTrustedTrustReader(actor.Actor))
-        {
-            var masks = await KernelReadMasking.MaskAsync(visibility, actor, tenant, [resourceRef], cancellationToken).ConfigureAwait(false);
-            return masks.For(resourceRef) is null;
-        }
-
-        return true;
     }
 
     internal static bool TryParseGrantId(string raw, out GrantId grantId, out long? expectedVersion)
