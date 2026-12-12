@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Tenancy;
 using Cadence.Kernel.Time;
@@ -28,21 +29,31 @@ internal enum SealOutcome
 }
 
 /// <summary>The result of sealing one tenant's chain.</summary>
-internal sealed record SealResult(TenantId TenantId, SealOutcome Outcome, AuditChainVerification Verification);
+internal sealed record SealResult(
+    TenantId TenantId,
+    SealOutcome Outcome,
+    AuditChainVerification Verification,
+    AuditCheckpointEnvelope? Checkpoint = null);
 
 /// <summary>
-/// Periodic root sealing of the per-tenant audit chains (spec §5.3): verifies a chain end to end and, when it is
-/// intact and has grown, records a seal of its head. A seal is never written over a broken chain, and a broken chain
-/// is logged as critical. Runs as the named service account <see cref="SealerActorId"/> (K-TX-5).
+/// Periodic root sealing of the per-tenant audit chains (spec §5.3, <c>PLAT-FEAT-703</c> Req 5): verifies a chain end
+/// to end and, when it is intact and has grown, records an asymmetrically signed checkpoint of its head and dispatches
+/// it to <see cref="IAuditCheckpointCustodySink"/>. A seal is never written over a broken chain, and a broken chain is
+/// logged as critical. Runs as the named service account <see cref="SealerActorId"/> (K-TX-5).
 /// </summary>
 internal sealed partial class KernelAuditChainSealer(
     KernelTenantDbContextFactory contextFactory,
     KernelAuditChainVerifier verifier,
     IClock clock,
-    ILogger<KernelAuditChainSealer> logger)
+    ILogger<KernelAuditChainSealer> logger,
+    IAuditCheckpointSigner? checkpointSigner = null,
+    IAuditCheckpointCustodySink? custodySink = null)
 {
     /// <summary>The service account recorded on every seal.</summary>
     public static readonly string SealerActorId = Actor.ServiceAccount("audit-sealer").Id;
+
+    /// <summary>Builds the canonical chain identifier for a tenant's Kernel audit chain.</summary>
+    public static string ChainIdFor(TenantId tenant) => $"kernel.audit.{tenant.Value:D}";
 
     public async Task<SealResult> SealAsync(TenantId tenant, CancellationToken cancellationToken)
     {
@@ -58,17 +69,44 @@ internal sealed partial class KernelAuditChainSealer(
             return new SealResult(tenant, SealOutcome.UpToDate, verification);
         }
 
+        var checkpointId = Guid.CreateVersion7();
         var sealedAt = KernelTimestamps.ToStoredPrecision(clock.UtcNow);
+        var cutoffAt = sealedAt;
+        var chainId = ChainIdFor(tenant);
+
+        AuditCheckpointEnvelope? envelope = checkpointSigner?.Sign(
+            checkpointId,
+            tenant,
+            chainId,
+            verification.EntriesChecked,
+            verification.LastHash,
+            cutoffAt,
+            sealedAt,
+            SealerActorId);
+
         await using var db = contextFactory.Create(tenant);
         var inserted = await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO kernel.audit_chain_seals (id, tenant_id, sequence, hash, sealed_at, sealed_by)
-            VALUES ({Guid.CreateVersion7()}, {tenant.Value}, {verification.EntriesChecked}, {verification.LastHash}, {sealedAt}, {SealerActorId})
+            INSERT INTO kernel.audit_chain_seals (
+                id, tenant_id, sequence, hash, sealed_at, sealed_by,
+                chain_id, cutoff_at_utc, key_id, algorithm, envelope_version, signature_base64)
+            VALUES (
+                {checkpointId}, {tenant.Value}, {verification.EntriesChecked}, {verification.LastHash}, {sealedAt}, {SealerActorId},
+                {envelope?.ChainId ?? chainId}, {envelope?.CutoffAtUtc ?? cutoffAt}, {envelope?.KeyId}, {envelope?.Algorithm}, {envelope?.EnvelopeVersion}, {envelope?.SignatureBase64})
             ON CONFLICT (tenant_id, sequence) DO NOTHING
             """,
             cancellationToken).ConfigureAwait(false);
 
-        return new SealResult(tenant, inserted == 1 ? SealOutcome.Sealed : SealOutcome.UpToDate, verification);
+        if (inserted == 1 && envelope is not null && custodySink is not null)
+        {
+            await custodySink.PublishAsync(envelope, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new SealResult(
+            tenant,
+            inserted == 1 ? SealOutcome.Sealed : SealOutcome.UpToDate,
+            verification,
+            inserted == 1 ? envelope : null);
     }
 
     /// <summary>

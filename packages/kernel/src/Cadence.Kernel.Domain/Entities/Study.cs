@@ -105,4 +105,13 @@ public class Study : AggregateRoot<StudyId>
         RetentionUntil = storedRetentionUntil;
         return null;
     }
+
+    /// <summary>
+    /// Updates the study's authoritative <see cref="LegalHoldActive"/> flag (<c>CORE-FEAT-706</c>, <c>PLAT-FEAT-703</c>
+    /// Req 8) without duplicating study hold state across tables.
+    /// </summary>
+    public void SetLegalHold(bool active)
+    {
+        LegalHoldActive = active;
+    }
 }

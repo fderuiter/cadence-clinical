@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Kernel.Api;
 
@@ -35,6 +36,9 @@ internal static class KernelEvidenceAuditEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        KernelAuditCheckpointEndpoints.Map(reads);
+        KernelLegalHoldEndpoints.Map(reads);
     }
 
     internal static async Task<Results<Ok<KernelAuditEvidencePageResponse>, ProblemHttpResult>> ReadAsync(
@@ -103,7 +107,19 @@ internal static class KernelEvidenceAuditEndpoints
             new AuditEvidenceQuery(scopeRef, actor, delegatedClient, outcome, from, to, afterSequence, pageSize),
             cancellationToken).ConfigureAwait(false);
 
-        return TypedResults.Ok(KernelAuditEvidencePageResponse.From(page));
+        KernelAuditCheckpointResponse? latestCheckpoint = null;
+        if (context.RequestServices.GetService<IAuditCheckpointReader>() is { } checkpointReader)
+        {
+            AuditCheckpointEnvelope? envelope = await checkpointReader
+                .GetLatestAsync(tenant, cancellationToken)
+                .ConfigureAwait(false);
+            if (envelope is not null)
+            {
+                latestCheckpoint = KernelAuditCheckpointResponse.From(envelope);
+            }
+        }
+
+        return TypedResults.Ok(KernelAuditEvidencePageResponse.From(page, latestCheckpoint));
     }
 
     private static async Task<(NodeRef? ScopeRef, NodeRef Gate, ProblemHttpResult? Problem)> ResolveEvidenceGateAsync(
@@ -127,13 +143,16 @@ internal static class KernelEvidenceAuditEndpoints
     }
 }
 
-/// <summary>Page of readable hash-chained audit evidence.</summary>
+/// <summary>Page of readable hash-chained audit evidence with optional latest signed checkpoint summary.</summary>
 public sealed record KernelAuditEvidencePageResponse(
     IReadOnlyList<KernelAuditEvidenceEntryResponse> Entries,
-    long? NextSequence)
+    long? NextSequence,
+    KernelAuditCheckpointResponse? LatestCheckpoint = null)
 {
-    internal static KernelAuditEvidencePageResponse From(AuditEvidencePage page) =>
-        new([.. page.Entries.Select(KernelAuditEvidenceEntryResponse.From)], page.NextSequence);
+    internal static KernelAuditEvidencePageResponse From(
+        AuditEvidencePage page,
+        KernelAuditCheckpointResponse? latestCheckpoint = null) =>
+        new([.. page.Entries.Select(KernelAuditEvidenceEntryResponse.From)], page.NextSequence, latestCheckpoint);
 }
 
 /// <summary>One readable hash-chained audit evidence entry.</summary>

@@ -6,6 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel;
+using Cadence.Kernel.Governance;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 
@@ -32,7 +34,9 @@ namespace Cadence.Database.Signatures;
 public sealed class PostgresSigTokenUseStore<TContext>(
     IServiceScopeFactory scopes,
     IClock clock,
-    IHttpContextAccessor? httpContextAccessor = null) : IDurableSigTokenUseStore
+    IHttpContextAccessor? httpContextAccessor = null,
+    ILegalHoldGuard? legalHoldGuard = null,
+    TimeSpan? auditRetentionFloor = null) : IDurableSigTokenUseStore
     where TContext : DbContext
 {
     private volatile string? _cachedQuotedTableName;
@@ -220,18 +224,38 @@ public sealed class PostgresSigTokenUseStore<TContext>(
             var now = clock.UtcNow;
 
             bool isNpgsql = requestDb.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) is true;
+            bool allowPruning = await CanPruneExpiredTokensAsync(cancellationToken).ConfigureAwait(false);
+            DateTimeOffset? consumedCutoff = auditRetentionFloor is { } floor && floor > TimeSpan.Zero
+                ? now - floor
+                : null;
+
             if (isNpgsql)
             {
-                // Rows past their window can never match an acceptable token again.
-                await tokens.Where(t => t.RetainUntil < now).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                if (allowPruning)
+                {
+                    // Rows past both their replay window and any configured audit-retention floor can be pruned
+                    // once legal holds are confirmed clear (PLAT-FEAT-703 Req 8).
+                    IQueryable<ConsumedSignatureToken> expiredQuery = tokens.Where(t => t.RetainUntil < now);
+                    if (consumedCutoff is { } cutoff)
+                    {
+                        expiredQuery = expiredQuery.Where(t => t.ConsumedAt <= cutoff);
+                    }
+
+                    await expiredQuery.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
             else
             {
                 var allTokens = await tokens.ToListAsync(cancellationToken).ConfigureAwait(false);
-                var expired = allTokens.Where(t => t.RetainUntil < now).ToList();
-                if (expired.Count > 0)
+                if (allowPruning)
                 {
-                    tokens.RemoveRange(expired);
+                    var expired = allTokens
+                        .Where(t => t.RetainUntil < now && (consumedCutoff is not { } cutoff || t.ConsumedAt <= cutoff))
+                        .ToList();
+                    if (expired.Count > 0)
+                    {
+                        tokens.RemoveRange(expired);
+                    }
                 }
 
                 if (allTokens.Any(t => t.RetainUntil >= now && seen.Contains(t.TokenId)))
@@ -305,6 +329,33 @@ public sealed class PostgresSigTokenUseStore<TContext>(
         }
 
         return candidate;
+    }
+
+    private async Task<bool> CanPruneExpiredTokensAsync(CancellationToken cancellationToken)
+    {
+        if (legalHoldGuard is null)
+        {
+            return true;
+        }
+
+        string? rawTenant = httpContextAccessor?.HttpContext?.Request.Headers["X-Tenant-Id"].FirstOrDefault();
+        if (!Guid.TryParse(rawTenant, out Guid parsedTenant) || parsedTenant == Guid.Empty)
+        {
+            // Fail-closed: when a legal-hold guard is configured but tenant scope cannot be positively confirmed,
+            // retain consumed token rows rather than executing destructive cleanup.
+            return false;
+        }
+
+        LegalHoldEvaluation evaluation = await legalHoldGuard.EvaluateAsync(
+            new LegalHoldCheckRequest(
+                TenantId.FromGuid(parsedTenant),
+                LegalHoldScope.RecordClass,
+                nameof(ConsumedSignatureToken),
+                "PruneConsumedSignatureTokens",
+                RecordClass: nameof(ConsumedSignatureToken)),
+            cancellationToken).ConfigureAwait(false);
+
+        return !evaluation.IsBlocked && evaluation.HoldStateConfirmed;
     }
 
     private static void DetachEntities(TContext db, IEnumerable<ConsumedSignatureToken> entities)

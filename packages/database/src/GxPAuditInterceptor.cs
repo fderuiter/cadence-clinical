@@ -6,6 +6,7 @@ using System.Threading;
 using Cadence.Core.Domain;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database.Audit;
+using Cadence.Kernel.Governance;
 using Cadence.Kernel.Time;
 
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,8 @@ namespace Cadence.Database;
 public class GxPAuditInterceptor(
     Func<string> currentUserProvider,
     IClock clock,
-    Func<string?>? currentReasonProvider = null) : SaveChangesInterceptor
+    Func<string?>? currentReasonProvider = null,
+    ILegalHoldGuard? legalHoldGuard = null) : SaveChangesInterceptor
 {
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
@@ -96,6 +98,15 @@ public class GxPAuditInterceptor(
         var auditableEntries = context.ChangeTracker.Entries<IGxPAuditable>()
             .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToList();
+
+        await GxPDeletionDispositionGuard.EnforceAsync(
+            auditableEntries,
+            targetTenantId,
+            currentUser,
+            clock.UtcNow,
+            legalHoldGuard,
+            BuildEntityId,
+            cancellationToken).ConfigureAwait(false);
 
         string? scopedReason = AmbientAuditActorScope.Current?.ChangeReason;
 
