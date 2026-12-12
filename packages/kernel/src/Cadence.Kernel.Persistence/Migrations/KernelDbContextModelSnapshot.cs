@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210220913_AddStudyWithdrawalAndLegalHoldRetention";
+    public override string LastMigrationId => "20261212140418_AddAuditCheckpointsAndLegalHolds";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3857,11 +3857,35 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<string>("Algorithm")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("algorithm");
+
+                b.Property<string>("ChainId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("chain_id");
+
+                b.Property<DateTimeOffset?>("CutoffAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cutoff_at_utc");
+
+                b.Property<string>("EnvelopeVersion")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("envelope_version");
+
                 b.Property<string>("Hash")
                     .IsRequired()
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
                     .HasColumnName("hash");
+
+                b.Property<string>("KeyId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("key_id");
 
                 b.Property<DateTimeOffset>("SealedAt")
                     .HasColumnType("timestamp with time zone")
@@ -3876,6 +3900,11 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Sequence")
                     .HasColumnType("bigint")
                     .HasColumnName("sequence");
+
+                b.Property<string>("SignatureBase64")
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("signature_base64");
 
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uuid")
@@ -4632,6 +4661,135 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("recovery_epochs", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Governance.DispositionDecisionEntityRecord", b =>
+            {
+                b.Property<Guid>("DecisionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("decision_id");
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<DateTimeOffset>("DecidedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("decided_at_utc");
+
+                b.Property<string>("Decision")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("decision");
+
+                b.Property<string>("HoldSummaryJson")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("hold_summary_json");
+
+                b.Property<string>("Operation")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("operation");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("reason");
+
+                b.Property<string>("RecordClass")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("record_class");
+
+                b.Property<string>("Scope")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("scope");
+
+                b.Property<string>("ScopeKey")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("scope_key");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.HasKey("DecisionId");
+
+                b.HasIndex("TenantId", "DecidedAtUtc");
+
+                b.HasIndex("TenantId", "RecordClass", "ScopeKey");
+
+                b.ToTable("disposition_decisions", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Governance.LegalHoldEventRecord", b =>
+            {
+                b.Property<Guid>("EventId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("event_id");
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<Guid>("HoldId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("hold_id");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("RecordedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("recorded_at_utc");
+
+                b.Property<string>("Scope")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("scope");
+
+                b.Property<string>("ScopeKey")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("scope_key");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.HasKey("EventId");
+
+                b.HasIndex("TenantId", "RecordedAtUtc");
+
+                b.HasIndex("TenantId", "HoldId", "Status")
+                    .IsUnique();
+
+                b.HasIndex("TenantId", "Scope", "ScopeKey");
+
+                b.ToTable("legal_holds", "kernel");
             });
 
         modelBuilder.Entity("Cadence.Kernel.Persistence.Lineage.LineageEdgeRecord", b =>

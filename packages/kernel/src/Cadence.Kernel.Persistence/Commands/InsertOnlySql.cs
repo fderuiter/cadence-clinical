@@ -58,6 +58,9 @@ internal static class InsertOnlySql
 
         // Monotonic recovery-epoch control plane (CORE-FEAT-755): epochs advance monotonically and are never modified or removed.
         "recovery_epochs",
+
+        // Legal holds and disposition decisions (PLAT-FEAT-703 Req 8): insert-only immutable governance history.
+        "legal_holds", "disposition_decisions",
     ];
 
     public static string CreateFunction(string schema) => Cadence.Kernel.Modules.ModuleInsertOnlySql.CreateFunction(schema);

@@ -46,21 +46,5 @@ internal static class KernelAuditHash
     internal static string FormatTime(DateTimeOffset value) => KernelAuditCanonicalHash.FormatTime(value);
 
     private static KernelAuditHashInput ToInput(AuditEntryRecord entry) =>
-        new(
-            entry.TenantId,
-            entry.Sequence,
-            entry.RecordedAt,
-            entry.OccurredValid,
-            entry.ActorId,
-            entry.DelegatedClientId,
-            entry.Action,
-            entry.Outcome,
-            entry.AggregateType,
-            entry.AggregateId,
-            entry.AggregateVersion,
-            entry.ReasonForChange,
-            entry.ActivityId,
-            entry.Changes,
-            entry.PredecessorHash,
-            entry.HashVersion);
+        KernelAuditHashInput.From(entry.TenantId, entry);
 }

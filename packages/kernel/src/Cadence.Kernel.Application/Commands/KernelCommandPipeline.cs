@@ -12,6 +12,7 @@ using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Events;
 using Cadence.Kernel.Application.Evidence;
 using Cadence.Kernel.Application.Execution;
+using Cadence.Kernel.Application.Governance;
 using Cadence.Kernel.Application.Intelligence;
 using Cadence.Kernel.Application.Knowledge;
 using Cadence.Kernel.Application.Protocol;
@@ -748,6 +749,7 @@ public static class KernelApplicationServiceCollectionExtensions
         services.AddKernelWorkQueueHandlers();
         services.AddKernelEffectivityHandlers();
         services.AddKernelProposalHandlers();
+        services.AddKernelGovernanceHandlers();
         return services;
     }
 }

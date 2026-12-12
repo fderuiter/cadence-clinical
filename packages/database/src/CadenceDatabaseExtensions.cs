@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using Cadence.Database.Audit;
 using Cadence.Database.Concurrency;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel.Governance;
 using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
@@ -189,7 +190,8 @@ public static partial class CadenceDatabaseExtensions
             options.AddInterceptors(new GxPAuditInterceptor(
                 () => ResolveAuditActor(serviceProvider),
                 serviceProvider.GetService<IClock>() ?? SystemClock.Instance,
-                () => ResolveAuditChangeReason(serviceProvider)));
+                () => ResolveAuditChangeReason(serviceProvider),
+                serviceProvider.GetService<ILegalHoldGuard>()));
         }
 
         return options;

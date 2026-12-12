@@ -191,10 +191,16 @@ Entity: `AuditChainSeal`
 | Column | Type | Null | Default | Key |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | no |  | PK |
+| `algorithm` | `character varying(64)` | yes |  |  |
+| `chain_id` | `character varying(128)` | yes |  |  |
+| `cutoff_at_utc` | `timestamp with time zone` | yes |  |  |
+| `envelope_version` | `character varying(64)` | yes |  |  |
 | `hash` | `character varying(64)` | no |  |  |
+| `key_id` | `character varying(128)` | yes |  |  |
 | `sealed_at` | `timestamp with time zone` | no |  |  |
 | `sealed_by` | `character varying(256)` | no |  |  |
 | `sequence` | `bigint` | no |  |  |
+| `signature_base64` | `character varying(2048)` | yes |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 
 Indexes:
@@ -518,6 +524,29 @@ Indexes:
 - `AK_concepts_tenant_id_id`: unique constraint (`tenant_id`, `id`)
 - `IX_concepts_tenant_id_external_code`: unique (`tenant_id`, `external_code`) where `external_code IS NOT NULL`
 
+## kernel.disposition_decisions
+
+Entity: `DispositionDecisionEntityRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `decision_id` | `uuid` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `decided_at_utc` | `timestamp with time zone` | no |  |  |
+| `decision` | `character varying(32)` | no |  |  |
+| `hold_summary_json` | `jsonb` | yes |  |  |
+| `operation` | `character varying(128)` | no |  |  |
+| `reason` | `character varying(2000)` | no |  |  |
+| `record_class` | `character varying(128)` | no |  |  |
+| `scope` | `character varying(32)` | no |  |  |
+| `scope_key` | `character varying(256)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_disposition_decisions_tenant_id_decided_at_utc`: (`tenant_id`, `decided_at_utc`)
+- `IX_disposition_decisions_tenant_id_record_class_scope_key`: (`tenant_id`, `record_class`, `scope_key`)
+
 ## kernel.domain_events
 
 Entity: `DomainEventRecord`
@@ -807,6 +836,28 @@ Entity: `IdempotencyRecord`
 | `recorded_at` | `timestamp with time zone` | no |  |  |
 | `request_hash` | `character varying(64)` | no |  |  |
 | `result_json` | `text` | no |  |  |
+
+## kernel.legal_holds
+
+Entity: `LegalHoldEventRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `event_id` | `uuid` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `hold_id` | `uuid` | no |  |  |
+| `reason` | `character varying(2000)` | no |  |  |
+| `recorded_at_utc` | `timestamp with time zone` | no |  |  |
+| `scope` | `character varying(32)` | no |  |  |
+| `scope_key` | `character varying(256)` | no |  |  |
+| `status` | `character varying(32)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_legal_holds_tenant_id_hold_id_status`: unique (`tenant_id`, `hold_id`, `status`)
+- `IX_legal_holds_tenant_id_recorded_at_utc`: (`tenant_id`, `recorded_at_utc`)
+- `IX_legal_holds_tenant_id_scope_scope_key`: (`tenant_id`, `scope`, `scope_key`)
 
 ## kernel.library_items
 
