@@ -44,6 +44,26 @@ public sealed partial class DoaMutationService
             return lookupError!;
         }
 
+        var (user, role) = CallerScope.ResolveActor(httpContext, "investigator");
+        var (tenantId, tenantCode, actorRoles) = await ResolveCallerContextAsync(httpContext, role, ct);
+        string endorsementId = endorsement.Id;
+
+        await using var signOffLock = await AcquireEndorsementSignOffLockAsync(tenantId, endorsementId, ct);
+
+        // Reload and re-validate endorsement state under the endorsement lock before requesting any Kernel grant
+        // so lock contention, cancellation while waiting, or concurrent state transitions cannot orphan a grant.
+        db.ChangeTracker.Clear();
+        endorsement = await db.CtmsDoaTaskEndorsements.FirstOrDefaultAsync(
+            d => !d.IsDeleted && d.Id == endorsementId,
+            ct);
+        if (endorsement is null)
+        {
+            return TypedResults.Problem(
+                title: "Delegation record not found",
+                detail: $"Delegation record '{request.RecordId}' does not exist.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
         if (!endorsement.IsActive)
         {
             return TypedResults.Problem(
@@ -66,8 +86,6 @@ public sealed partial class DoaMutationService
             request.ExpectedVersionIndex,
             httpContext);
 
-        var (user, role) = CallerScope.ResolveActor(httpContext, "investigator");
-        var (tenantId, tenantCode, actorRoles) = await ResolveCallerContextAsync(httpContext, role, ct);
         var now = clock.UtcNow;
         long baselineVersion = db.Entry(endorsement).Property(x => x.VersionIndex).OriginalValue;
         long baselineAttempt = db.Entry(endorsement).Property(x => x.SignOffAttempt).OriginalValue;
@@ -75,29 +93,61 @@ public sealed partial class DoaMutationService
         var taskCodes = ParseTaskCodes(endorsement.TaskCodes);
         DateTimeOffset validFrom = ParseDelegationStartDate(endorsement.StartDate, now);
         CtmsKernelGrantRecord kernelGrant;
-        try
+        const int maxRevokedAttemptRecoveries = 2;
+        int recoveredAttempts = 0;
+        while (true)
         {
-            kernelGrant = await _kernelTrust.IssueOrDelegateSiteGrantAsync(
-                tenantId,
-                tenantCode,
-                endorsement.StudyId.Raw,
-                endorsement.SiteId.Raw,
-                endorsement.StaffUserId,
-                taskCodes,
-                validFrom,
-                user,
-                actorRoles,
-                reason,
-                $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}:{baselineAttempt}",
-                ct);
-        }
-        catch (CtmsKernelTrustException ex)
-        {
-            return MapKernelTrustFailure(ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            return MapKernelTrustHttpFailure(ex);
+            try
+            {
+                kernelGrant = await _kernelTrust.IssueOrDelegateSiteGrantAsync(
+                    tenantId,
+                    tenantCode,
+                    endorsement.StudyId.Raw,
+                    endorsement.SiteId.Raw,
+                    endorsement.StaffUserId,
+                    taskCodes,
+                    validFrom,
+                    user,
+                    actorRoles,
+                    reason,
+                    $"ctms-doa-signoff:{endorsement.Id}:{baselineVersion + 1}:{baselineAttempt}",
+                    ct);
+            }
+            catch (CtmsKernelTrustException ex)
+            {
+                if (recoveredAttempts < maxRevokedAttemptRecoveries
+                    && await CanRecoverFromRevokedIdempotencyConflictAsync(
+                        ex,
+                        tenantId,
+                        tenantCode,
+                        endorsement,
+                        validFrom,
+                        now,
+                        ct))
+                {
+                    await AdvanceSignOffAttemptForRecoveryAsync(endorsement, baselineAttempt, ct);
+                    baselineAttempt++;
+                    recoveredAttempts++;
+                    continue;
+                }
+
+                return MapKernelTrustFailure(ex);
+            }
+            catch (HttpRequestException ex)
+            {
+                return MapKernelTrustHttpFailure(ex);
+            }
+
+            if (!kernelGrant.Revoked || recoveredAttempts >= maxRevokedAttemptRecoveries)
+            {
+                break;
+            }
+
+            // A prior attempt confirmed revocation in Kernel but failed before persisting the incremented
+            // SignOffAttempt fence. Finish advancing SignOffAttempt under the lock and re-issue a fresh grant.
+            await AdvanceSignOffAttemptForRecoveryAsync(endorsement, baselineAttempt, ct);
+            baselineAttempt++;
+            recoveredAttempts++;
         }
 
         bool grantEffective = !kernelGrant.Revoked && (kernelGrant.InEffect || validFrom > now);
@@ -109,11 +159,10 @@ public sealed partial class DoaMutationService
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        await using var signOffLock = await AcquireEndorsementSignOffLockAsync(tenantId, endorsement.Id, ct);
         try
         {
             var latestState = await db.CtmsDoaTaskEndorsements.AsNoTracking()
-                .Where(d => d.Id == endorsement.Id)
+                .Where(d => !d.IsDeleted && d.Id == endorsement.Id)
                 .Select(d => new { d.SignedOff, d.VersionIndex, d.SignOffAttempt })
                 .SingleOrDefaultAsync(ct);
             if (latestState is null

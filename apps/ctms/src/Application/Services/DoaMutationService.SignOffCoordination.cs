@@ -3,10 +3,12 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Apps.Ctms.Domain;
+using Cadence.Apps.Ctms.Infrastructure.Kernel;
 using Cadence.Database;
 using Cadence.Kernel;
 
@@ -19,6 +21,9 @@ namespace Cadence.Apps.Ctms.Application.Services;
 
 public sealed partial class DoaMutationService
 {
+    private const int MaxAuditDetailsLength = 1000;
+    private const int MaxErrorCodeClassificationLength = 64;
+
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> InMemorySignOffLocks = new(StringComparer.Ordinal);
 
     private async Task<IAsyncDisposable> AcquireEndorsementSignOffLockAsync(
@@ -95,6 +100,20 @@ public sealed partial class DoaMutationService
 
         if (persisted is null)
         {
+            // Reconciliation query succeeded and confirmed the endorsement was hard- or soft-deleted
+            // between grant issuance and persistence; compensate so no unadopted active grant remains.
+            await TryCompensateKernelGrantAsync(
+                tenantId,
+                tenantCode,
+                kernelGrantId,
+                studyId,
+                siteId,
+                endorsementId,
+                effectiveAt,
+                recordedAt,
+                actorSubject,
+                actorRole,
+                actorRoles);
             return;
         }
 
@@ -178,6 +197,80 @@ public sealed partial class DoaMutationService
         }
     }
 
+    private async Task<bool> CanRecoverFromRevokedIdempotencyConflictAsync(
+        CtmsKernelTrustException ex,
+        TenantId tenantId,
+        string? tenantCode,
+        CtmsDoaTaskEndorsement endorsement,
+        DateTimeOffset validFrom,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        if (ex.StatusCode != System.Net.HttpStatusCode.Conflict
+            || !string.Equals(ex.ErrorCode, "K.Command.IdempotencyConflict", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            var siteGrants = await _kernelTrust.ListSiteGrantsAsync(
+                tenantId,
+                tenantCode,
+                endorsement.StudyId.Raw,
+                endorsement.SiteId.Raw,
+                validAt: null,
+                knownAt: null,
+                includeInactive: true,
+                ct);
+
+            var staffGrants = siteGrants
+                .Where(g => string.Equals(g.GranteeId, endorsement.StaffUserId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            bool hasActiveGrant = staffGrants.Any(g => !g.Revoked && (g.InEffect || g.ValidFrom > now || validFrom > now && !g.Revoked));
+            bool hasRevokedGrant = staffGrants.Any(g => g.Revoked);
+            return !hasActiveGrant && hasRevokedGrant;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task AdvanceSignOffAttemptForRecoveryAsync(
+        CtmsDoaTaskEndorsement endorsement,
+        long baselineAttempt,
+        CancellationToken ct)
+    {
+        if (db.Database.IsRelational())
+        {
+            int updated = await db.CtmsDoaTaskEndorsements
+                .Where(d => d.Id == endorsement.Id
+                    && !d.IsDeleted
+                    && !d.SignedOff
+                    && d.SignOffAttempt == baselineAttempt)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(d => d.SignOffAttempt, baselineAttempt + 1),
+                    ct);
+            if (updated != 1)
+            {
+                throw new DbUpdateConcurrencyException(
+                    $"Delegation '{endorsement.Id}' changed concurrently while advancing sign-off attempt {baselineAttempt}.");
+            }
+        }
+        else
+        {
+            endorsement.SignOffAttempt = baselineAttempt + 1;
+            await db.PersistAuditedChangesAsync(_ => Task.FromResult(0), ct);
+        }
+
+        endorsement.SignOffAttempt = baselineAttempt + 1;
+        var attemptEntry = db.Entry(endorsement).Property(x => x.SignOffAttempt);
+        attemptEntry.OriginalValue = baselineAttempt + 1;
+        attemptEntry.IsModified = false;
+    }
+
     private async Task TryAdvanceSignOffAttemptAsync(
         string endorsementId,
         long baselineAttempt,
@@ -206,7 +299,7 @@ public sealed partial class DoaMutationService
                 if (fresh is not null && !fresh.SignedOff && fresh.SignOffAttempt == baselineAttempt)
                 {
                     fresh.SignOffAttempt = baselineAttempt + 1;
-                    await db.SaveChangesAsync(CancellationToken.None);
+                    await db.PersistAuditedChangesAsync(_ => Task.FromResult(0), CancellationToken.None);
                 }
             }
         }
@@ -230,13 +323,20 @@ public sealed partial class DoaMutationService
         {
             // Discard uncommitted failed sign-off mutations so only the compensation-failure audit row is persisted.
             db.ChangeTracker.Clear();
+            string classification = FormatBoundedErrorClassification(compensationError);
+            string details = BuildBoundedCompensationAuditDetails(
+                kernelGrantId,
+                endorsementId,
+                studyId,
+                siteId,
+                classification);
             db.CtmsAuditLogs.Add(new CtmsAuditLog
             {
                 Timestamp = recordedAt,
                 UserId = actorSubject,
                 UserRole = actorRole,
                 Action = "DOA_SIGN_OFF_COMPENSATION_FAILED",
-                Details = $"Compensating Kernel grant revocation failed after CTMS DoA sign-off persistence failure for endorsement {endorsementId} (orphaned kernel grant {kernelGrantId:D}) at site {siteId} in study {studyId}. Manual revocation is required. Error: {compensationError.GetType().Name}: {compensationError.Message}",
+                Details = details,
                 StudyId = studyId,
                 SiteId = siteId,
                 ReasonForChange = $"Compensating revoke failed for endorsement {endorsementId} (grant {kernelGrantId:D}); manual revocation required.",
@@ -250,6 +350,46 @@ public sealed partial class DoaMutationService
         {
             LogCompensatingRevokeAuditFailed(_logger, auditEx, kernelGrantId, endorsementId, studyId, siteId);
         }
+    }
+
+    private static string FormatBoundedErrorClassification(Exception error)
+    {
+        string typeName = error.GetType().Name;
+        if (error is CtmsKernelTrustException trustEx)
+        {
+            string statusPart = $"HTTP {(int)trustEx.StatusCode} ({trustEx.StatusCode})";
+            if (!string.IsNullOrWhiteSpace(trustEx.ErrorCode))
+            {
+                string safeCode = trustEx.ErrorCode.Trim().Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal);
+                if (safeCode.Length > MaxErrorCodeClassificationLength)
+                {
+                    safeCode = safeCode[..MaxErrorCodeClassificationLength];
+                }
+
+                return $"{typeName} [{statusPart}, code={safeCode}]";
+            }
+
+            return $"{typeName} [{statusPart}]";
+        }
+
+        if (error is HttpRequestException httpEx && httpEx.StatusCode.HasValue)
+        {
+            return $"{typeName} [HTTP {(int)httpEx.StatusCode.Value} ({httpEx.StatusCode.Value})]";
+        }
+
+        return typeName;
+    }
+
+    private static string BuildBoundedCompensationAuditDetails(
+        Guid kernelGrantId,
+        string endorsementId,
+        string studyId,
+        string siteId,
+        string errorClassification)
+    {
+        string core = $"Compensating Kernel grant revocation failed for endorsement {endorsementId} (orphaned kernel grant {kernelGrantId:D}). Manual revocation is required. Error: {errorClassification}.";
+        string full = $"{core} Scope: study {studyId}, site {siteId}.";
+        return full.Length <= MaxAuditDetailsLength ? full : full[..MaxAuditDetailsLength];
     }
 
     [LoggerMessage(
