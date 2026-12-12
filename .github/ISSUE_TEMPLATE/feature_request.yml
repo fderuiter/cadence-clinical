@@ -1,14 +1,13 @@
-name: Scoped feature request
-description: For agreed, vision-aligned work. Discuss raw ideas first.
-labels:
-  - type:feature
-  - status:needs-triage
+name: Feature request
+description: Propose a scoped, vision-aligned feature. Discuss raw ideas in Discussions first.
 body:
   - type: markdown
     attributes:
       value:
-        Use synthetic data only. Never include credentials, PHI, or real participant data. Report vulnerabilities
-        privately through SECURITY.md.
+        This report is public. Use synthetic data only; do not include credentials, PHI, real participant data,
+        private ticket links, or confidential logs. [Report vulnerabilities privately](https://github.com/fderuiter/cadence-clinical/security/advisories/new).
+        GitHub reports do not sync to Linear. A maintainer may link or promote the report into Linear after
+        triage; filing it does not commit the project to the work.
   - type: dropdown
     id: area
     attributes:
@@ -25,16 +24,9 @@ body:
     id: problem
     attributes:
       label: Problem and vision alignment
-      description: What user problem does this solve? Link the discussion and current project-plan milestone.
+      description: Who is affected, and what workflow is difficult today? Link a public discussion if one exists.
     validations:
       required: true
-  - type: checkboxes
-    id: vision
-    attributes:
-      label: Vision alignment
-      options:
-        - label: This supports the current synthetic-study pilot and the single-repository project plan.
-          required: true
   - type: textarea
     id: outcome
     attributes:
@@ -46,17 +38,16 @@ body:
     id: scope
     attributes:
       label: Scope and non-goals
-      description: Describe the smallest useful increment and explicit exclusions.
+      description: If known, suggest the smallest useful change and what it should leave alone.
     validations:
-      required: true
+      required: false
   - type: textarea
     id: acceptance
     attributes:
-      label: Acceptance criteria
-      description: List binary, testable outcomes.
-      value: "- [ ] The scoped user outcome can be demonstrated with synthetic data."
+      label: Example of success
+      description: If you have one, describe a synthetic example that would show the problem is solved.
     validations:
-      required: true
+      required: false
   - type: textarea
     id: questions
     attributes:
