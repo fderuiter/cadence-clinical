@@ -365,16 +365,25 @@ public static partial class PreCommitOpenApiService
 
     public static string? FindNearestCsproj(string repoRoot, string relativeFile)
     {
-        string fullRepoRoot = Path.GetFullPath(repoRoot);
+        IReadOnlyList<string> projects = FindNearestCsprojs(repoRoot, relativeFile);
+        return projects.Count == 1 ? projects[0] : null;
+    }
+
+    public static IReadOnlyList<string> FindNearestCsprojs(string repoRoot, string relativeFile)
+    {
+        string fullRepoRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(repoRoot));
         string? dir = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(fullRepoRoot, relativeFile)));
         while (!string.IsNullOrEmpty(dir) && dir.StartsWith(fullRepoRoot, StringComparison.Ordinal))
         {
             if (Directory.Exists(dir))
             {
                 string[] projects = Directory.GetFiles(dir, "*.csproj");
-                if (projects.Length == 1)
+                if (projects.Length > 0)
                 {
-                    return Path.GetRelativePath(fullRepoRoot, projects[0]).Replace('\\', '/');
+                    return projects
+                        .Select(p => Path.GetRelativePath(fullRepoRoot, p).Replace('\\', '/'))
+                        .Order(StringComparer.Ordinal)
+                        .ToList();
                 }
             }
 
@@ -386,6 +395,6 @@ public static partial class PreCommitOpenApiService
             dir = Directory.GetParent(dir)?.FullName;
         }
 
-        return null;
+        return [];
     }
 }

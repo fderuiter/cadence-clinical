@@ -116,6 +116,8 @@ public static class PreflightPlanner
         bool apiClientsFullScope = runApiClients &&
             (existingFiles.Count == 0 ||
              openApiFullScope ||
+             hasBackendOpenApiChange ||
+             allChanged.Any(f => IsOpenApiArtifactPath(f) && !environment.AffectsApiClients(f)) ||
              deletedFiles.Any(environment.AffectsApiClients) ||
              !existingFiles.Any(environment.AffectsApiClients));
 
@@ -172,10 +174,18 @@ public static class PreflightPlanner
                 continue;
             }
 
-            string? nearest = environment.FindNearestCsproj(file);
-            if (!string.IsNullOrWhiteSpace(nearest))
+            var resolved = environment.FindNearestCsprojs(file)
+                .Where(static p => !string.IsNullOrWhiteSpace(p))
+                .Select(NormalizePath)
+                .ToList();
+            if (resolved.Count == 0)
             {
-                projects.Add(NormalizePath(nearest));
+                return [SolutionFile];
+            }
+
+            foreach (string project in resolved)
+            {
+                projects.Add(project);
             }
         }
 

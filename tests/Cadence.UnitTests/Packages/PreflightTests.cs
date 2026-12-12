@@ -22,6 +22,7 @@ public class PreflightTests
         public Dictionary<string, int> ProcessExitCodes { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, int> GateExitCodes { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, string?> CsprojMap { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, IReadOnlyList<string>> MultiCsprojMap { get; } = new(StringComparer.Ordinal);
         public HashSet<string> ExistingFiles { get; } = new(StringComparer.Ordinal);
         public bool BackendOpenApiAffected { get; set; }
         public Func<string, bool> ApiClientsPredicate { get; set; } = static _ => false;
@@ -31,7 +32,16 @@ public class PreflightTests
         {
             RepoRoot = "/repo",
             ResolveChangedFiles = _ => DiffResult,
-            FindNearestCsproj = file => CsprojMap.GetValueOrDefault(file),
+            FindNearestCsprojs = file =>
+            {
+                if (MultiCsprojMap.TryGetValue(file, out var multiple))
+                {
+                    return multiple;
+                }
+
+                string? single = CsprojMap.GetValueOrDefault(file);
+                return string.IsNullOrWhiteSpace(single) ? [] : [single];
+            },
             AffectsBackendOpenApi = _ => BackendOpenApiAffected,
             AffectsApiClients = file => ApiClientsPredicate(file),
             FileExists = rel => ExistingFiles.Count == 0 || ExistingFiles.Contains(rel),
@@ -171,17 +181,106 @@ public class PreflightTests
         {
             BackendOpenApiAffected = true,
         };
+        harness.CsprojMap["products/folio/Cadence.Products.Folio/Endpoints/FolioEndpoints.cs"] =
+            "products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj";
         var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
 
         var plan = PreflightPlanner.BuildPlan(
-            new PreflightOptions("origin/main"),
+            options,
             "origin/main",
             ["products/folio/Cadence.Products.Folio/Endpoints/FolioEndpoints.cs"],
             env);
 
         plan.RunOpenApi.Should().BeTrue();
         plan.RunApiClients.Should().BeTrue();
+        plan.ApiClientsFullScope.Should().BeTrue();
         plan.RunFrontendChecks.Should().BeFalse();
+
+        var described = PreflightCommand.DescribePlan(plan);
+        described.Should().Contain(e => e.Name == "api-clients" && e.WillRun && e.Detail == "all");
+
+        var results = PreflightRunner.Run(plan, options, env);
+        results.Should().ContainSingle(r => r.Name == "api-clients" && r.Outcome == PreflightOutcome.Passed);
+        harness.Gates.Should().Contain("api-clients");
+        harness.Gates.Should().NotContain(g => g.StartsWith("api-clients [", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildPlan_AndRun_BackendOpenApiContractChangeWithOtherClientInput_PreservesFullApiClientsScope()
+    {
+        var harness = new FakeEnvHarness
+        {
+            BackendOpenApiAffected = true,
+            ApiClientsPredicate = f => f.StartsWith("apps/subject-portal/", StringComparison.Ordinal),
+        };
+        harness.ExistingFiles.Add("products/folio/Cadence.Products.Folio/Endpoints/FolioEndpoints.cs");
+        harness.ExistingFiles.Add("apps/subject-portal/src/api/client.js");
+        harness.CsprojMap["products/folio/Cadence.Products.Folio/Endpoints/FolioEndpoints.cs"] =
+            "products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj";
+
+        var env = harness.Build();
+        var options = new PreflightOptions("origin/main");
+
+        var plan = PreflightPlanner.BuildPlan(
+            options,
+            "origin/main",
+            [
+                "products/folio/Cadence.Products.Folio/Endpoints/FolioEndpoints.cs",
+                "apps/subject-portal/src/api/client.js",
+            ],
+            env);
+
+        plan.RunOpenApi.Should().BeTrue();
+        plan.RunApiClients.Should().BeTrue();
+        plan.ApiClientsFullScope.Should().BeTrue();
+
+        var described = PreflightCommand.DescribePlan(plan);
+        described.Should().Contain(e => e.Name == "api-clients" && e.WillRun && e.Detail == "all");
+
+        var results = PreflightRunner.Run(plan, options, env);
+
+        results.Should().ContainSingle(r => r.Name == "openapi" && r.Outcome == PreflightOutcome.Passed);
+        results.Should().ContainSingle(r => r.Name == "api-clients" && r.Outcome == PreflightOutcome.Passed);
+        harness.Gates.Should().Contain("api-clients");
+        harness.Gates.Should().NotContain(g => g.StartsWith("api-clients [", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildPlan_AmbiguousSiblingProjects_SelectsAllSiblingProjectsAndPreservesOtherTargets()
+    {
+        var harness = new FakeEnvHarness();
+        harness.MultiCsprojMap["src/Shared/SharedModel.cs"] =
+            ["src/Shared/ProjectA.csproj", "src/Shared/ProjectB.csproj"];
+        harness.CsprojMap["src/Other/OtherService.cs"] = "src/Other/Other.csproj";
+
+        var env = harness.Build();
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["src/Shared/SharedModel.cs", "src/Other/OtherService.cs"],
+            env);
+
+        plan.ReleaseBuildTargets.Should().Equal(
+            "src/Other/Other.csproj",
+            "src/Shared/ProjectA.csproj",
+            "src/Shared/ProjectB.csproj");
+    }
+
+    [Fact]
+    public void BuildPlan_UnownedCSharpFile_FallsBackToSolutionReleaseBuild()
+    {
+        var harness = new FakeEnvHarness();
+        harness.CsprojMap["src/Other/OtherService.cs"] = "src/Other/Other.csproj";
+
+        var env = harness.Build();
+        var plan = PreflightPlanner.BuildPlan(
+            new PreflightOptions("origin/main"),
+            "origin/main",
+            ["shared/LinkedHelper.cs", "src/Other/OtherService.cs"],
+            env);
+
+        plan.ReleaseBuildTargets.Should().Equal(PreflightPlanner.SolutionFile);
     }
 
     [Fact]
@@ -502,6 +601,114 @@ public class PreflightTests
             plan.OpenApiFullScope.Should().BeTrue();
             plan.RunApiClients.Should().BeTrue();
             plan.ApiClientsFullScope.Should().BeTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(tempRepo))
+            {
+                Directory.Delete(tempRepo, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Execute_TwoSiblingProjectsInSameDirectory_SchedulesBothInListAndFailsOnCompileError()
+    {
+        string tempRepo = Path.Combine(Path.GetTempPath(), $"cadence-preflight-sibling-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRepo);
+        try
+        {
+            RunGit(tempRepo, "init", "-b", "main");
+            RunGit(tempRepo, "config", "user.email", "test@cadence.invalid");
+            RunGit(tempRepo, "config", "user.name", "Cadence Test");
+
+            string sharedDir = Path.Combine(tempRepo, "src", "Shared");
+            Directory.CreateDirectory(sharedDir);
+
+            const string projectA = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <ImplicitUsings>disable</ImplicitUsings>
+                    <Nullable>enable</Nullable>
+                    <BaseIntermediateOutputPath>obj/ProjectA/</BaseIntermediateOutputPath>
+                    <OutputPath>bin/ProjectA/</OutputPath>
+                  </PropertyGroup>
+                </Project>
+                """;
+            const string projectB = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <ImplicitUsings>disable</ImplicitUsings>
+                    <Nullable>enable</Nullable>
+                    <DefineConstants>PROJECT_B</DefineConstants>
+                    <BaseIntermediateOutputPath>obj/ProjectB/</BaseIntermediateOutputPath>
+                    <OutputPath>bin/ProjectB/</OutputPath>
+                  </PropertyGroup>
+                </Project>
+                """;
+            const string sln = """
+                Microsoft Visual Studio Solution File, Format Version 12.00
+                Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectA", "src\Shared\ProjectA.csproj", "{11111111-1111-1111-1111-111111111111}"
+                EndProject
+                Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB", "src\Shared\ProjectB.csproj", "{22222222-2222-2222-2222-222222222222}"
+                EndProject
+                """;
+
+            File.WriteAllText(Path.Combine(tempRepo, "Cadence.sln"), sln + "\n");
+            File.WriteAllText(Path.Combine(sharedDir, "ProjectA.csproj"), projectA + "\n");
+            File.WriteAllText(Path.Combine(sharedDir, "ProjectB.csproj"), projectB + "\n");
+            File.WriteAllText(Path.Combine(sharedDir, "SharedModel.cs"), "namespace Shared;\npublic sealed class SharedModel { }\n");
+
+            RunGit(tempRepo, "add", ".");
+            RunGit(tempRepo, "commit", "-m", "initial");
+
+            // Introduce a compilation error that only triggers in ProjectB.
+            File.WriteAllText(
+                Path.Combine(sharedDir, "SharedModel.cs"),
+                "namespace Shared;\npublic sealed class SharedModel\n{\n#if PROJECT_B\n    public UnknownType Broken { get; set; }\n#endif\n}\n");
+
+            var realEnv = PreflightEnvironment.Create(tempRepo);
+            var diff = realEnv.ResolveChangedFiles("HEAD");
+
+            diff.Succeeded.Should().BeTrue();
+            diff.ChangedFiles.Should().Equal("src/Shared/SharedModel.cs");
+
+            var options = new PreflightOptions("HEAD", FailFast: true);
+            var plan = PreflightPlanner.BuildPlan(options, diff.EffectiveBaseRef, diff.ChangedFiles, realEnv);
+
+            plan.ReleaseBuildTargets.Should().Equal("src/Shared/ProjectA.csproj", "src/Shared/ProjectB.csproj");
+
+            var described = PreflightCommand.DescribePlan(plan);
+            described.Should().Contain(e =>
+                e.Name == "release-build" &&
+                e.WillRun &&
+                e.Detail == "src/Shared/ProjectA.csproj, src/Shared/ProjectB.csproj");
+
+            var runEnv = new PreflightEnvironment
+            {
+                RepoRoot = realEnv.RepoRoot,
+                ResolveChangedFiles = realEnv.ResolveChangedFiles,
+                FindNearestCsprojs = realEnv.FindNearestCsprojs,
+                AffectsBackendOpenApi = static _ => false,
+                AffectsApiClients = static _ => false,
+                FileExists = realEnv.FileExists,
+                RunProcess = (fileName, args) =>
+                    args.Count > 0 && string.Equals(args[0], "build", StringComparison.Ordinal)
+                        ? realEnv.RunProcess(fileName, args)
+                        : 0,
+                RunQualityGate = static (_, _, _) => 0,
+            };
+
+            var results = PreflightRunner.Run(plan, options, runEnv);
+            results.Should().ContainSingle(r =>
+                r.Name == "release-build" &&
+                r.Outcome == PreflightOutcome.Failed &&
+                r.Note.Contains("src/Shared/ProjectB.csproj", StringComparison.Ordinal));
+
+            int exitCode = PreflightCommand.Execute(options, list: false, environment: runEnv);
+            exitCode.Should().Be(1);
         }
         finally
         {
