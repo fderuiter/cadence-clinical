@@ -3275,52 +3275,31 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Implemented",
-    "assertions_passed": 3,
+    "parity_status": "Partial",
+    "assertions_passed": 0,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Verified-Complete",
+    "disposition": "Unassessed",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/cli/src/Services/Recovery/CliBackupCaptureService.cs",
-      "packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.cs",
-      "packages/cli/src/Services/Recovery/CliRecoveryReconcilerService.cs",
-      "packages/database/src/GxPProductWriteTransaction.cs",
-      "packages/database/src/WriteAuthorityGuardOptionsExtension.cs",
-      "packages/kernel/src/Cadence.Kernel.Abstractions/Recovery/RecoveryCanonicalSigner.cs",
-      "packages/kernel/src/Cadence.Kernel.Abstractions/Recovery/RecoveryContracts.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Migrations/20261211120000_AddMultiSchemaRecoveryFencingTriggers.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelBackupCaptureService.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryReconciler.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelWriteAuthorityGuard.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/RecoveryEpochSql.cs",
-      "platform/core/Cadence.Core.GxP/Modules/GxPProductPostgres.cs",
-      "platform/core/Cadence.Core.GxP/Recovery/PostgresGxPRecoverySchemaParticipant.cs",
-      "scripts/run-annex11-recovery-rehearsal.sh"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
-      "tests/Cadence.UnitTests/Kernel/Recovery/KernelRecoveryControlPlaneTests.cs",
-      "tests/Cadence.UnitTests/Kernel/Recovery/SchemaAuditCheckpointPrefixTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-2490",
-      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
-    ],
+    "adr_refs": [],
     "amb_refs": [
       "CORE-AMB-710"
     ],
-    "gap_summary": "Closed: Unified transaction-enlisted write-authority epoch fencing (KF001 triggers + HTTP 409) across kernel, core, and all 8 GxP product schemas, plus signed multi-schema backup capture and zero-loss candidate restore reconciliation verified on live PostgreSQL 18 (PR #6524, 3/3).",
+    "gap_summary": "Atomic store and pre-commit failures have tests. Zero loss after each design-basis fault needs receipt reconciliation.",
     "pr_ref": null,
-    "last_verified_sha": "58bf552ed356"
+    "last_verified_sha": "90fd3df6d307"
   },
   {
     "id": "CORE-NFR-705",
@@ -3506,32 +3485,22 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Implemented",
-    "assertions_passed": 5,
+    "parity_status": "Partial",
+    "assertions_passed": 0,
     "assertions_total": 5,
     "critical_failure": false,
-    "disposition": "Verified-Complete",
+    "disposition": "Unassessed",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.cs",
-      "packages/cli/src/Services/Recovery/CliRecoveryReconcilerService.cs",
-      "packages/kernel/src/Cadence.Kernel.Abstractions/Recovery/RecoveryCanonicalSigner.cs",
-      "packages/kernel/src/Cadence.Kernel.Abstractions/Recovery/RecoveryContracts.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelBackupCaptureService.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryReconciler.cs",
-      "platform/core/Cadence.Core.GxP/Recovery/CoreSignatureRecoveryParticipant.cs",
-      "platform/core/Cadence.Core.GxP/Recovery/PostgresGxPRecoverySchemaParticipant.cs",
-      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.cs",
-      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs",
-      "scripts/run-annex11-recovery-rehearsal.sh"
+      "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelLockAndExportHostPostgresTests.cs",
@@ -3539,18 +3508,14 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
-      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
-      "tests/Cadence.UnitTests/Kernel/Recovery/SchemaAuditCheckpointPrefixTests.cs"
+      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [
-      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
-    ],
+    "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Closed: Self-registered per-schema audit watermark verification, gxp-esig-v2 HMAC-SHA256 signature receipt and consumed-token reconstruction, one-byte tamper rejection, and blinded Allocate reconciliation verified across live PostgreSQL 18 candidate restores and Annex 11 rehearsal (PR #6524, 5/5).",
+    "gap_summary": "Hash chaining, exact signatures and exports have tests. Prove complete history and one-byte detection across retention and restore.",
     "pr_ref": null,
-    "last_verified_sha": "58bf552ed356"
+    "last_verified_sha": "90fd3df6d307"
   },
   {
     "id": "CORE-NFR-711",
