@@ -71,12 +71,13 @@ its automated regression guard. Cite a valid existing ADR for each divergence
 and ambiguity disposition that claims an existing decision. Link an ADR only
 when its decision addresses the outstanding question.
 
-In feature PRs, edit only the JSON ledgers (`docs/parity/parity-ledger.json`,
-`docs/parity/protection-ledger.json`, and `docs/parity/amb-disposition-register.json`)
-and validate rendering with `node scripts/generate-parity-views.mjs --dry-run`.
+In feature PRs, edit only the relevant JSON ledger files
+(`docs/parity/ledger/<product>.json` for your product's domain shard, plus
+`docs/parity/protection-ledger.json` and `docs/parity/amb-disposition-register.json`
+when applicable) and validate rendering with `node scripts/generate-parity-views.mjs --dry-run`.
 Derived markdown views (`docs/parity/README.md`, `docs/parity/protection-ledger.md`,
 and `docs/parity/01..03-*-parity-rtm.md`) are regenerated automatically post-merge
-when `.github/workflows/sync-parity-views.yml` opens or updates the rolling sync PR
+when `.github/workflows/repo-sync.yml` opens or updates the rolling sync PR
 targeting `main`. To regenerate or verify
 on-disk markdown views manually, run `node scripts/generate-parity-views.mjs` or
 `node scripts/generate-parity-views.mjs --check`.

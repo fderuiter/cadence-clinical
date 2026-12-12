@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import {
+  expectedShardFiles,
+  loadParityLedgerShards,
+  render,
+  scopes,
+} from "../generate-parity-views.mjs";
+
+function makeRequirement(scope, idSuffix = "FEAT-701", overrides = {}) {
+  return {
+    id: `${scope.prefix}-${idSuffix}`,
+    kind: idSuffix.startsWith("NFR") ? "NFR" : "FEAT",
+    product: scope.product,
+    tier: scope.tier,
+    title: `Sample requirement ${scope.prefix}-${idSuffix}`,
+    spec_path: `docs/clean-room-baseline/02-cadence-specs/${scope.directory}/05-nfr-and-compliance.md`,
+    csa_risk: "High",
+    surface: "backend",
+    ui_allowed: scope.tier !== "tier-3",
+    parity_status: "Unassessed",
+    assertions_passed: 0,
+    assertions_total: 0,
+    critical_failure: false,
+    disposition: "Unassessed",
+    priority: null,
+    priority_score: null,
+    target_phase:
+      scope.tier === "foundation"
+        ? "Stage C-1"
+        : scope.tier === "tier-3"
+          ? "Stage C-3"
+          : "Stage C-2",
+    scorecard_link: null,
+    code_evidence: [],
+    test_evidence: [],
+    req_ids: [],
+    adr_refs: [],
+    amb_refs: [],
+    gap_summary: null,
+    pr_ref: null,
+    last_verified_sha: null,
+    ...overrides,
+  };
+}
+
+function createTempParityRepo(shardOverrides = {}) {
+  const tmpDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "cadence-parity-shards-")
+  );
+  const ledgerDir = path.join(tmpDir, "docs", "parity", "ledger");
+  fs.mkdirSync(ledgerDir, { recursive: true });
+
+  for (const scope of scopes) {
+    const fileName = `${scope.product}.json`;
+    const rows =
+      fileName in shardOverrides
+        ? shardOverrides[fileName]
+        : [makeRequirement(scope)];
+    fs.writeFileSync(
+      path.join(ledgerDir, fileName),
+      `${JSON.stringify(rows, null, 2)}\n`,
+      "utf8"
+    );
+  }
+
+  fs.writeFileSync(
+    path.join(tmpDir, "docs", "parity", "protection-ledger.json"),
+    "[]\n",
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(tmpDir, "docs", "parity", "amb-disposition-register.json"),
+    "[]\n",
+    "utf8"
+  );
+
+  return {
+    dir: tmpDir,
+    rootUrl: pathToFileURL(`${tmpDir}${path.sep}`),
+    cleanup: () => fs.rmSync(tmpDir, { recursive: true, force: true }),
+  };
+}
+
+describe("sharded parity ledger loader and generator", () => {
+  it("loads all canonical domain shards in deterministic ID order", () => {
+    const repo = createTempParityRepo();
+    try {
+      const rows = loadParityLedgerShards(repo.rootUrl);
+      expect(rows).toHaveLength(scopes.length);
+      const ids = rows.map((row) => row.id);
+      const sortedIds = [...ids].sort((a, b) => (a < b ? -1 : Number(a > b)));
+      expect(ids).toEqual(sortedIds);
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("rejects monolithic docs/parity/parity-ledger.json if reintroduced", () => {
+    const repo = createTempParityRepo();
+    try {
+      fs.writeFileSync(
+        path.join(repo.dir, "docs", "parity", "parity-ledger.json"),
+        "[]\n",
+        "utf8"
+      );
+      expect(() => loadParityLedgerShards(repo.rootUrl)).toThrow(
+        /Monolithic docs\/parity\/parity-ledger\.json has been retired/
+      );
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("rejects duplicate requirement IDs", () => {
+    const coreScope = scopes.find((s) => s.product === "core");
+    const repo = createTempParityRepo({
+      "core.json": [
+        makeRequirement(coreScope, "FEAT-701"),
+        makeRequirement(coreScope, "FEAT-701"),
+      ],
+    });
+    try {
+      expect(() => loadParityLedgerShards(repo.rootUrl)).toThrow(
+        /Duplicate requirement ID "CORE-FEAT-701"/
+      );
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("rejects rows placed in the wrong domain shard by product or prefix", () => {
+    const coreScope = scopes.find((s) => s.product === "core");
+    const folioScope = scopes.find((s) => s.product === "folio");
+
+    const wrongProductRepo = createTempParityRepo({
+      "folio.json": [makeRequirement(coreScope, "FEAT-701")],
+    });
+    try {
+      expect(() => loadParityLedgerShards(wrongProductRepo.rootUrl)).toThrow(
+        /Wrong shard placement for CORE-FEAT-701 in docs\/parity\/ledger\/folio\.json: expected product "folio", found "core"/
+      );
+    } finally {
+      wrongProductRepo.cleanup();
+    }
+
+    const wrongPrefixRepo = createTempParityRepo({
+      "folio.json": [
+        makeRequirement(folioScope, "FEAT-701", { id: "CORE-FEAT-701" }),
+      ],
+    });
+    try {
+      expect(() => loadParityLedgerShards(wrongPrefixRepo.rootUrl)).toThrow(
+        /Wrong shard placement for CORE-FEAT-701 in docs\/parity\/ledger\/folio\.json: expected ID prefix "FOLI", found "CORE"/
+      );
+    } finally {
+      wrongPrefixRepo.cleanup();
+    }
+  });
+
+  it("rejects missing or unexpected shard files", () => {
+    const repo = createTempParityRepo();
+    try {
+      fs.unlinkSync(
+        path.join(repo.dir, "docs", "parity", "ledger", "lens.json")
+      );
+      fs.writeFileSync(
+        path.join(repo.dir, "docs", "parity", "ledger", "extra.json"),
+        "[]\n",
+        "utf8"
+      );
+      expect(() => loadParityLedgerShards(repo.rootUrl)).toThrow(
+        /missing=\[lens\.json\]; unexpected=\[extra\.json\]/
+      );
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("renders derived markdown views deterministically from shards", () => {
+    const repo = createTempParityRepo();
+    try {
+      const first = render(repo.rootUrl);
+      const second = render(repo.rootUrl);
+      expect(first).toEqual(second);
+      expect(Object.keys(first).sort()).toEqual([
+        "01-foundation-parity-rtm.md",
+        "02-tier1-tier2-parity-rtm.md",
+        "03-tier3-backend-parity-rtm.md",
+        "README.md",
+        "protection-ledger.md",
+      ]);
+      expect(first["README.md"]).toContain("docs/parity/ledger/<product>.json");
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("loads all 11 repository shards and matches canonical count", () => {
+    expect(expectedShardFiles).toHaveLength(11);
+    const rows = loadParityLedgerShards();
+    expect(rows).toHaveLength(814);
+  });
+});

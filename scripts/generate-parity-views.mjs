@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
@@ -6,10 +13,14 @@ const baseline = "docs/clean-room-baseline";
 const specRoot = `${baseline}/02-cadence-specs`;
 const master = `${baseline}/03-master-spec`;
 const parity = "docs/parity";
-const read = (file) => readFileSync(new URL(file, root), "utf8");
-const json = (file) => JSON.parse(read(file));
-const write = (file, content, options) =>
-  writeFileSync(new URL(file, root), content, options);
+const ledgerDir = `${parity}/ledger`;
+const readFrom = (repoRoot, file) =>
+  readFileSync(new URL(file, repoRoot), "utf8");
+const read = (file) => readFrom(root, file);
+const jsonFrom = (repoRoot, file) => JSON.parse(readFrom(repoRoot, file));
+const json = (file) => jsonFrom(root, file);
+const writeTo = (repoRoot, file, content, options) =>
+  writeFileSync(new URL(file, repoRoot), content, options);
 const scopes = [
   ["PLAT", "Platform", "foundation", "00-platform-contracts"],
   ["CORE", "Core", "foundation"],
@@ -70,8 +81,11 @@ const stitchTracks = [
     products: ["platform", "core", "allocate", "vigil", "lens"],
   },
 ];
-const ledgerNames = [
-  "parity-ledger.json",
+const scopeByProduct = new Map(scopes.map((scope) => [scope.product, scope]));
+const expectedShardFiles = scopes
+  .map((scope) => `${scope.product}.json`)
+  .sort();
+const auxiliaryLedgerNames = [
   "protection-ledger.json",
   "amb-disposition-register.json",
 ];
@@ -257,18 +271,43 @@ function assertCount(entries, count, label) {
   }
 }
 
-function seedLedgers() {
+function seedLedgers(repoRoot = root) {
+  const existingAux = auxiliaryLedgerNames.some((file) =>
+    existsSync(new URL(`${parity}/${file}`, repoRoot))
+  );
+  const existingShards = expectedShardFiles.some((file) =>
+    existsSync(new URL(`${ledgerDir}/${file}`, repoRoot))
+  );
   if (
-    ledgerNames.some((file) => existsSync(new URL(`${parity}/${file}`, root)))
+    existingAux ||
+    existingShards ||
+    existsSync(new URL(`${parity}/parity-ledger.json`, repoRoot))
   ) {
     throw new Error("Seeding requires an empty ledger directory.");
   }
-  const entries = [requirementSeeds(), [], ambiguitySeeds()];
-  mkdirSync(new URL(parity, root), { recursive: true });
-  for (const [index, file] of ledgerNames.entries()) {
-    write(`${parity}/${file}`, `${JSON.stringify(entries[index], null, 2)}\n`, {
-      flag: "wx",
-    });
+  const allRequirements = requirementSeeds();
+  const byProduct = new Map(scopes.map((scope) => [scope.product, []]));
+  for (const row of allRequirements) {
+    byProduct.get(row.product).push(row);
+  }
+  mkdirSync(new URL(ledgerDir, repoRoot), { recursive: true });
+  for (const scope of scopes) {
+    const shardRows = byProduct.get(scope.product).sort(byId);
+    writeTo(
+      repoRoot,
+      `${ledgerDir}/${scope.product}.json`,
+      `${JSON.stringify(shardRows, null, 2)}\n`,
+      { flag: "wx" }
+    );
+  }
+  const auxEntries = [[], ambiguitySeeds()];
+  for (const [index, file] of auxiliaryLedgerNames.entries()) {
+    writeTo(
+      repoRoot,
+      `${parity}/${file}`,
+      `${JSON.stringify(auxEntries[index], null, 2)}\n`,
+      { flag: "wx" }
+    );
   }
 }
 
@@ -525,22 +564,106 @@ const validDispositions = new Set([
   "Closed-RTM",
 ]);
 
-function render() {
-  const [all, protectedRows, ambiguities] = ledgerNames.map((file) =>
-    json(`${parity}/${file}`).sort(byId)
+function loadParityLedgerShards(repoRoot = root) {
+  const legacyPath = `${parity}/parity-ledger.json`;
+  if (existsSync(new URL(legacyPath, repoRoot))) {
+    throw new Error(
+      `Monolithic ${legacyPath} has been retired; edit per-domain shards under ${ledgerDir}/<product>.json instead.`
+    );
+  }
+  const shardDirUrl = new URL(`${ledgerDir}/`, repoRoot);
+  if (!existsSync(shardDirUrl)) {
+    throw new Error(`Missing sharded parity ledger directory: ${ledgerDir}`);
+  }
+  const dirEntries = readdirSync(shardDirUrl, { withFileTypes: true });
+  const nonShardEntries = dirEntries
+    .filter((entry) => !entry.isFile() || !entry.name.endsWith(".json"))
+    .map((entry) => entry.name)
+    .sort();
+  if (nonShardEntries.length > 0) {
+    throw new Error(
+      `Unexpected non-JSON entries in ${ledgerDir}: ${nonShardEntries.join(", ")}`
+    );
+  }
+  const actualFiles = dirEntries.map((entry) => entry.name).sort();
+  const missing = expectedShardFiles.filter(
+    (file) => !actualFiles.includes(file)
   );
-  for (const row of all) {
-    if (!validClassifications.has(row.parity_status)) {
-      throw new Error(
-        `Invalid parity_status "${row.parity_status}" on ${row.id} in ${parity}/parity-ledger.json`
-      );
+  const unexpected = actualFiles.filter(
+    (file) => !expectedShardFiles.includes(file)
+  );
+  if (missing.length > 0 || unexpected.length > 0) {
+    const details = [
+      missing.length > 0 ? `missing=[${missing.join(", ")}]` : null,
+      unexpected.length > 0 ? `unexpected=[${unexpected.join(", ")}]` : null,
+    ]
+      .filter(Boolean)
+      .join("; ");
+    throw new Error(
+      `Invalid parity ledger shard set in ${ledgerDir}: ${details}`
+    );
+  }
+
+  const all = [];
+  const seenIds = new Map();
+  for (const file of expectedShardFiles) {
+    const product = file.slice(0, -".json".length);
+    const scope = scopeByProduct.get(product);
+    const shardPath = `${ledgerDir}/${file}`;
+    const shardRows = jsonFrom(repoRoot, shardPath);
+    if (!Array.isArray(shardRows)) {
+      throw new Error(`Expected JSON array in ${shardPath}`);
     }
-    if (!validDispositions.has(row.disposition)) {
-      throw new Error(
-        `Invalid disposition "${row.disposition}" on ${row.id} in ${parity}/parity-ledger.json`
-      );
+    for (const row of shardRows) {
+      if (
+        !row ||
+        typeof row !== "object" ||
+        typeof row.id !== "string" ||
+        !row.id
+      ) {
+        throw new Error(
+          `Invalid requirement row without string id in ${shardPath}`
+        );
+      }
+      if (row.product !== product) {
+        throw new Error(
+          `Wrong shard placement for ${row.id} in ${shardPath}: expected product "${product}", found "${row.product}".`
+        );
+      }
+      const prefix = row.id.split("-")[0];
+      if (prefix !== scope.prefix) {
+        throw new Error(
+          `Wrong shard placement for ${row.id} in ${shardPath}: expected ID prefix "${scope.prefix}", found "${prefix}".`
+        );
+      }
+      const previousShard = seenIds.get(row.id);
+      if (previousShard) {
+        throw new Error(
+          `Duplicate requirement ID "${row.id}" found in ${previousShard} and ${shardPath}.`
+        );
+      }
+      seenIds.set(row.id, shardPath);
+      if (!validClassifications.has(row.parity_status)) {
+        throw new Error(
+          `Invalid parity_status "${row.parity_status}" on ${row.id} in ${shardPath}`
+        );
+      }
+      if (!validDispositions.has(row.disposition)) {
+        throw new Error(
+          `Invalid disposition "${row.disposition}" on ${row.id} in ${shardPath}`
+        );
+      }
+      all.push(row);
     }
   }
+  return all.sort(byId);
+}
+
+function render(repoRoot = root) {
+  const all = loadParityLedgerShards(repoRoot);
+  const [protectedRows, ambiguities] = auxiliaryLedgerNames.map((file) =>
+    jsonFrom(repoRoot, `${parity}/${file}`).sort(byId)
+  );
   const foundationScopes = scopes.filter(
     (scope) => scope.tier === "foundation"
   );
@@ -551,7 +674,7 @@ function render() {
   return {
     "README.md": view(
       "Cadence parity scorecard",
-      "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.",
+      "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.\n\n**Source of truth:** Per-domain shards under `docs/parity/ledger/<product>.json`, `docs/parity/protection-ledger.json`, and `docs/parity/amb-disposition-register.json`. In feature PRs, edit only the relevant product shard(s) and validate with `node scripts/generate-parity-views.mjs --dry-run`; derived markdown views are regenerated post-merge on `main` by `.github/workflows/repo-sync.yml`.",
       scorecard(all, protectedRows),
       section("Top P0 and P1 candidates", queue(all, 10)),
       section("Next-Up Build Queue by Stitch Track", loopQueueSection(all)),
@@ -616,33 +739,54 @@ function render() {
   };
 }
 
-const args = process.argv.slice(2);
-if (
-  args.length > 1 ||
-  (args.length && !["--seed", "--check", "--dry-run"].includes(args[0]))
-) {
-  throw new Error(
-    "Usage: node scripts/generate-parity-views.mjs [--seed|--check|--dry-run]"
-  );
-}
-if (args[0] === "--seed") seedLedgers();
-const rendered = render();
-if (args[0] === "--dry-run") {
-  for (const [name, content] of Object.entries(rendered)) {
-    if (typeof content !== "string" || content.trim().length === 0) {
-      throw new Error(`Empty rendered parity view: ${parity}/${name}`);
-    }
+function main(args = process.argv.slice(2), repoRoot = root) {
+  if (
+    args.length > 1 ||
+    (args.length && !["--seed", "--check", "--dry-run"].includes(args[0]))
+  ) {
+    throw new Error(
+      "Usage: node scripts/generate-parity-views.mjs [--seed|--check|--dry-run]"
+    );
   }
-} else {
-  for (const [name, content] of Object.entries(rendered)) {
-    const file = `${parity}/${name}`;
-    if (args[0] === "--check") {
-      if (!existsSync(new URL(file, root)) || read(file) !== content) {
-        console.error(`Stale parity view: ${file}`);
-        process.exitCode = 1;
+  if (args[0] === "--seed") seedLedgers(repoRoot);
+  const rendered = render(repoRoot);
+  if (args[0] === "--dry-run") {
+    for (const [name, content] of Object.entries(rendered)) {
+      if (typeof content !== "string" || content.trim().length === 0) {
+        throw new Error(`Empty rendered parity view: ${parity}/${name}`);
       }
-    } else {
-      write(file, content);
+    }
+  } else {
+    for (const [name, content] of Object.entries(rendered)) {
+      const file = `${parity}/${name}`;
+      if (args[0] === "--check") {
+        if (
+          !existsSync(new URL(file, repoRoot)) ||
+          readFrom(repoRoot, file) !== content
+        ) {
+          console.error(`Stale parity view: ${file}`);
+          process.exitCode = 1;
+        }
+      } else {
+        writeTo(repoRoot, file, content);
+      }
     }
   }
+}
+
+export {
+  byId,
+  expectedShardFiles,
+  loadParityLedgerShards,
+  main,
+  render,
+  scopes,
+  seedLedgers,
+};
+
+const isMain =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main();
 }
