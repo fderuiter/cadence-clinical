@@ -9,6 +9,8 @@ using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Cadence.Apps.Gateway;
 
@@ -53,6 +55,9 @@ public interface IRefreshTokenFamilyService
 
     bool RevokeFamily(string familyId, string reason);
 
+    /// <summary>Revokes <paramref name="familyId"/> only if it belongs to <paramref name="tenantId"/> and <paramref name="actorId"/>.</summary>
+    bool RevokeFamilyForCaller(string familyId, string tenantId, string actorId, string reason);
+
     int RevokeActor(string tenantId, string actorId, string reason);
 
     bool IsFamilyRevoked(string familyId);
@@ -61,11 +66,13 @@ public interface IRefreshTokenFamilyService
 public sealed class RefreshTokenFamilyService(
     IAuthorityFreshnessService authorityFreshness,
     ISessionActivityTracker activityTracker,
-    IClock clock) : IRefreshTokenFamilyService
+    IClock clock,
+    ILogger<RefreshTokenFamilyService>? logger = null) : IRefreshTokenFamilyService
 {
     /// <summary>Maximum lifetime of a refresh token family (24 hours per PLAT-FEAT-701).</summary>
     public static readonly TimeSpan MaxRefreshTokenLifetime = TimeSpan.FromHours(24);
 
+    private readonly ILogger<RefreshTokenFamilyService> _logger = logger ?? NullLogger<RefreshTokenFamilyService>.Instance;
     private readonly ConcurrentDictionary<string, RefreshFamilyState> _families = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, RefreshTokenRecord> _tokensByHash = new(StringComparer.Ordinal);
 
@@ -180,7 +187,8 @@ public sealed class RefreshTokenFamilyService(
             family.TenantCode,
             family.ActorId,
             family.SessionId,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            authenticatedAt: family.AuthenticatedAt).ConfigureAwait(false);
 
         if (!freshness.IsCurrent || freshness.IsRevoked || !freshness.HasActiveGrant)
         {
@@ -236,6 +244,29 @@ public sealed class RefreshTokenFamilyService(
         }
     }
 
+    public bool RevokeFamilyForCaller(string familyId, string tenantId, string actorId, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(familyId)
+            || string.IsNullOrWhiteSpace(tenantId)
+            || string.IsNullOrWhiteSpace(actorId)
+            || !_families.TryGetValue(familyId.Trim(), out var family))
+        {
+            return false;
+        }
+
+        if (!string.Equals(family.TenantCode, tenantId.Trim(), StringComparison.Ordinal)
+            || !string.Equals(family.ActorId, actorId.Trim(), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        lock (family.SyncRoot)
+        {
+            RevokeFamilyLocked(family, clock.UtcNow, reason);
+            return true;
+        }
+    }
+
     public int RevokeActor(string tenantId, string actorId, string reason)
     {
         if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(actorId))
@@ -278,6 +309,15 @@ public sealed class RefreshTokenFamilyService(
             family.RevokedAt = now;
             family.RevocationReason = reason;
         }
+
+        _logger.LogWarning(
+            "SecurityEvent=RefreshFamilyRevoked FamilyId={FamilyId} TenantId={TenantId} ActorId={ActorId} SessionId={SessionId} RevokedAt={RevokedAt:O} Reason={Reason}",
+            family.FamilyId,
+            family.TenantCode,
+            family.ActorId,
+            family.SessionId,
+            now.ToUniversalTime(),
+            reason);
 
         authorityFreshness.RecordRevocation(family.TenantCode, family.ActorId, family.SessionId, now, reason);
     }

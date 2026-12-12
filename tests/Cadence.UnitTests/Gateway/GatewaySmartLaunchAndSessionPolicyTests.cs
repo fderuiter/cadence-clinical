@@ -459,6 +459,281 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         expired.ErrorCode.Should().Be("REFRESH_TOKEN_EXPIRED");
     }
 
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    public async Task Revocation_IsSessionScopedForFamilyRevoke_AndAuthTimeBoundedForActorRevoke()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var start = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FakeClock(start);
+        var freshnessHandler = new StubKernelFreshnessHandler(clock) { ActiveGrantCount = 1 };
+
+        await using var harness = await GatewayTestHarness.StartAsync(clock, freshnessHandler, ct);
+        var refreshService = harness.Gateway.Services.GetRequiredService<IRefreshTokenFamilyService>();
+        var freshnessService = harness.Gateway.Services.GetRequiredService<IAuthorityFreshnessService>();
+
+        var fam1 = refreshService.IssueFamily(new RefreshTokenFamilyIssueRequest(
+            ActorId: "crc-multi",
+            TenantCode: "tenant-a",
+            ClientId: "ehr-app",
+            SessionId: "sess-1",
+            IsPrivileged: false,
+            HasMfa: true,
+            AuthenticatedAt: start));
+
+        var fam2 = refreshService.IssueFamily(new RefreshTokenFamilyIssueRequest(
+            ActorId: "crc-multi",
+            TenantCode: "tenant-a",
+            ClientId: "ehr-app",
+            SessionId: "sess-2",
+            IsPrivileged: false,
+            HasMfa: true,
+            AuthenticatedAt: start));
+
+        // Revoking fam1 revokes sess-1 ONLY; sess-2 and fresh logins for crc-multi remain active.
+        refreshService.RevokeFamily(fam1.FamilyId, "USER_LOGOUT").Should().BeTrue();
+        freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-1", clock.UtcNow, start).Should().BeTrue();
+        freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-2", clock.UtcNow, start).Should().BeFalse();
+
+        var fam2Rotated = await refreshService.RotateAsync(fam2.RefreshToken, ct);
+        fam2Rotated.Succeeded.Should().BeTrue(fam2Rotated.ErrorDetail);
+
+        // RevokeActor revokes sessions authenticated at/before RevokedAt, while allowing a fresh login after RevokedAt.
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var revokedAt = clock.UtcNow;
+        refreshService.RevokeActor("tenant-a", "crc-multi", "ADMIN_REVOKE");
+
+        freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-2", clock.UtcNow, start).Should().BeTrue();
+        freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-fresh-no-authtime", clock.UtcNow, null).Should().BeTrue();
+
+        clock.Advance(TimeSpan.FromSeconds(2));
+        var freshLoginAt = clock.UtcNow;
+        freshLoginAt.Should().BeAfter(revokedAt);
+        freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-fresh-after", clock.UtcNow, freshLoginAt).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    public async Task RevokeEndpoint_EnforcesCallerOwnership_AndRefreshEndpointReturns501NotYetLive()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FakeClock(now);
+        var freshnessHandler = new StubKernelFreshnessHandler(clock) { ActiveGrantCount = 1 };
+
+        await using var harness = await GatewayTestHarness.StartAsync(clock, freshnessHandler, ct);
+        using var client = harness.CreateClient();
+        var refreshService = harness.Gateway.Services.GetRequiredService<IRefreshTokenFamilyService>();
+
+        // 1. POST /api/v1/auth/refresh is explicitly marked not yet live (501).
+        using (var refreshResp = await client.PostAsJsonAsync(RefreshTokenEndpoints.RefreshPath, new { refresh_token = "any" }, ct))
+        {
+            string body = await refreshResp.Content.ReadAsStringAsync(ct);
+            refreshResp.StatusCode.Should().Be(HttpStatusCode.NotImplemented, body);
+            body.Should().Contain("REFRESH_ENDPOINT_NOT_LIVE");
+        }
+
+        // 2. Issue a family owned by user-a in tenant-a.
+        var userAFamily = refreshService.IssueFamily(new RefreshTokenFamilyIssueRequest(
+            ActorId: "user-a",
+            TenantCode: "tenant-a",
+            ClientId: "ehr-app",
+            SessionId: "sess-user-a",
+            IsPrivileged: false,
+            HasMfa: true,
+            AuthenticatedAt: now));
+
+        // 3. user-b cannot revoke user-a's family_id (returns 404, family remains active).
+        string userBToken = CreateSmartToken("user-b", ["CRA"], "tenant-a", now, TimeSpan.FromMinutes(5), authTime: now, amr: ["pwd", "mfa"], sid: "sess-user-b");
+        using (var crossUserReq = new HttpRequestMessage(HttpMethod.Post, RefreshTokenEndpoints.RevokePath)
+        {
+            Content = JsonContent.Create(new { family_id = userAFamily.FamilyId, reason = "cross-user attempt" }),
+        })
+        {
+            crossUserReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", userBToken);
+            using var crossUserResp = await client.SendAsync(crossUserReq, ct);
+            crossUserResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+
+        refreshService.IsFamilyRevoked(userAFamily.FamilyId).Should().BeFalse();
+
+        // 4. user-a revoking their own family_id succeeds with 204.
+        string userAToken = CreateSmartToken("user-a", ["CRA"], "tenant-a", now, TimeSpan.FromMinutes(5), authTime: now, amr: ["pwd", "mfa"], sid: "sess-user-a");
+        using (var ownReq = new HttpRequestMessage(HttpMethod.Post, RefreshTokenEndpoints.RevokePath)
+        {
+            Content = JsonContent.Create(new { family_id = userAFamily.FamilyId, reason = "logout" }),
+        })
+        {
+            ownReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", userAToken);
+            using var ownResp = await client.SendAsync(ownReq, ct);
+            ownResp.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+
+        refreshService.IsFamilyRevoked(userAFamily.FamilyId).Should().BeTrue();
+    }
+
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    public async Task PrivilegedSession_WithoutSid_TracksActivityByAuthTimeAcrossRotatingJti_AndFailsClosedWithoutMfaOrAuthTime()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var start = new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
+        var clock = new FakeClock(start);
+        var freshnessHandler = new StubKernelFreshnessHandler(clock) { ActiveGrantCount = 1 };
+
+        // Even with strictPrivilegedSessions = false, privileged roles MUST fail closed on missing MFA or auth_time.
+        await using var harness = await GatewayTestHarness.StartAsync(clock, freshnessHandler, ct, strictPrivilegedSessions: false);
+        using var client = harness.CreateClient();
+
+        // 1. Privileged role without amr/auth_time/sid -> 403 PRIVILEGED_MFA_REQUIRED (never fails open).
+        string barePrivToken = CreateSmartToken("admin-bare", ["platform_admin"], "tenant-a", start, TimeSpan.FromMinutes(5));
+        using (var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/beacon/subjects/s-1"))
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", barePrivToken);
+            using var resp = await client.SendAsync(req, ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await resp.Content.ReadAsStringAsync(ct)).Should().Contain("PRIVILEGED_MFA_REQUIRED");
+        }
+
+        // 2. Privileged role with MFA but missing auth_time -> 401 PRIVILEGED_AUTH_TIME_REQUIRED.
+        string noAuthTimeToken = CreateSmartToken("admin-no-auth", ["platform_admin"], "tenant-a", start, TimeSpan.FromMinutes(5), amr: ["pwd", "mfa"]);
+        using (var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/beacon/subjects/s-1"))
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", noAuthTimeToken);
+            using var resp = await client.SendAsync(req, ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            (await resp.Content.ReadAsStringAsync(ct)).Should().Contain("PRIVILEGED_AUTH_TIME_REQUIRED");
+        }
+
+        // 2b. Privileged role missing 'iat' claim -> 401 ACCESS_TOKEN_CLAIMS_REQUIRED (cannot bypass 5m lifetime check).
+        var noDefaultTimesHandler = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false };
+        string noIatToken = noDefaultTimesHandler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = Issuer,
+            Subject = new ClaimsIdentity([new Claim("sub", "admin-no-iat")]),
+            Claims = new Dictionary<string, object>
+            {
+                ["realm_access"] = new Dictionary<string, object> { ["roles"] = new[] { "platform_admin" } },
+                ["tenant_id"] = "tenant-a",
+                ["auth_time"] = start.ToUnixTimeSeconds(),
+                ["amr"] = new[] { "pwd", "mfa" },
+            },
+            Expires = start.AddMinutes(5).UtcDateTime,
+            SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.HmacSha256),
+        });
+        using (var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/beacon/subjects/s-1"))
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", noIatToken);
+            using var resp = await client.SendAsync(req, ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            (await resp.Content.ReadAsStringAsync(ct)).Should().Contain("ACCESS_TOKEN_CLAIMS_REQUIRED");
+        }
+
+        // 3. Privileged user WITHOUT sid (rotating jti every 5 minutes, same auth_time) stays active during continuous use past 15m.
+        for (int minute = 0; minute <= 16; minute += 4)
+        {
+            clock.Set(start.AddMinutes(minute));
+            string rotatingToken = CreateSmartToken(
+                "admin-no-sid",
+                ["platform_admin"],
+                "tenant-a",
+                clock.UtcNow,
+                TimeSpan.FromMinutes(5),
+                authTime: start,
+                amr: ["pwd", "mfa"],
+                sid: null,
+                jti: $"jti-{minute}");
+            using var writeReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/beacon/subjects/s-1");
+            writeReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", rotatingToken);
+            using var resp = await client.SendAsync(writeReq, ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.OK, $"continuous activity at t+{minute}m must not be rejected");
+        }
+
+        // 4. Going idle for 15 minutes with a new jti still triggers SESSION_INACTIVITY_TIMEOUT on a read.
+        clock.Advance(TimeSpan.FromMinutes(15));
+        string idleToken = CreateSmartToken(
+            "admin-no-sid",
+            ["platform_admin"],
+            "tenant-a",
+            clock.UtcNow,
+            TimeSpan.FromMinutes(5),
+            authTime: start,
+            amr: ["pwd", "mfa"],
+            sid: null,
+            jti: "jti-after-idle");
+        using (var readReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/beacon/subjects/s-1"))
+        {
+            readReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", idleToken);
+            using var resp = await client.SendAsync(readReq, ct);
+            string body = await resp.Content.ReadAsStringAsync(ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized, body);
+            body.Should().Contain("SESSION_INACTIVITY_TIMEOUT");
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    public async Task AuthorityFreshness_Uses500msCacheTtl_ToleratesMinorClockSkew_AndForwardsStudyId()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var start = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FakeClock(start);
+        var freshnessHandler = new StubKernelFreshnessHandler(clock) { ActiveGrantCount = 1 };
+
+        // 1. SmartLaunchContext.IsAuthorityFresh tolerates minor negative clock skew (<= 250ms) and rejects > 250ms future or > 1s stale.
+        var ctx = new SmartLaunchContext(AuthorityCheckedAt: start);
+        ctx.IsAuthorityFresh(start.AddMilliseconds(-100), TimeSpan.FromSeconds(1)).Should().BeTrue();
+        ctx.IsAuthorityFresh(start.AddMilliseconds(-300), TimeSpan.FromSeconds(1)).Should().BeFalse();
+        ctx.IsAuthorityFresh(start.AddMilliseconds(900), TimeSpan.FromSeconds(1)).Should().BeTrue();
+        ctx.IsAuthorityFresh(start.AddMilliseconds(1001), TimeSpan.FromSeconds(1)).Should().BeFalse();
+
+        // 2. Gateway freshness cache expires at 500ms and forwards study_id to Kernel probe.
+        await using var harness = await GatewayTestHarness.StartAsync(clock, freshnessHandler, ct);
+        using var client = harness.CreateClient();
+
+        string token = CreateSmartToken(
+            "investigator-01",
+            ["PI"],
+            "tenant-a",
+            start,
+            TimeSpan.FromMinutes(5),
+            authTime: start,
+            amr: ["pwd", "mfa"],
+            sid: "sess-cache-study");
+
+        using (var req1 = new HttpRequestMessage(HttpMethod.Get, "/api/v1/kernel/studies/STU-ALPHA/exports"))
+        {
+            req1.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var resp1 = await client.SendAsync(req1, ct);
+            resp1.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        freshnessHandler.FreshnessProbeCount.Should().Be(1);
+        freshnessHandler.LastRequestedStudyId.Should().Be("STU-ALPHA");
+
+        // At +400ms (< 500ms TTL): served from cache.
+        clock.Advance(TimeSpan.FromMilliseconds(400));
+        using (var req2 = new HttpRequestMessage(HttpMethod.Get, "/api/v1/kernel/studies/STU-ALPHA/exports"))
+        {
+            req2.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var resp2 = await client.SendAsync(req2, ct);
+            resp2.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        freshnessHandler.FreshnessProbeCount.Should().Be(1);
+
+        // At +500ms (>= 500ms TTL): re-probes Kernel.
+        clock.Advance(TimeSpan.FromMilliseconds(150));
+        using (var req3 = new HttpRequestMessage(HttpMethod.Get, "/api/v1/kernel/studies/STU-ALPHA/exports"))
+        {
+            req3.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var resp3 = await client.SendAsync(req3, ct);
+            resp3.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        freshnessHandler.FreshnessProbeCount.Should().Be(2);
+    }
+
     private static string CreateSmartToken(
         string subject,
         IReadOnlyList<string> roles,
@@ -470,7 +745,8 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         string? patient = null,
         DateTimeOffset? authTime = null,
         IReadOnlyList<string>? amr = null,
-        string? sid = null)
+        string? sid = null,
+        string? jti = null)
     {
         var claims = new Dictionary<string, object>
         {
@@ -501,6 +777,10 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         {
             claims["sid"] = sid;
         }
+        if (jti is not null)
+        {
+            claims["jti"] = jti;
+        }
 
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
@@ -522,6 +802,10 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
 
         public HttpStatusCode? OverrideStatus { get; set; }
 
+        public int FreshnessProbeCount { get; private set; }
+
+        public string? LastRequestedStudyId { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.RequestUri?.AbsolutePath.Contains("entitlements/posture", StringComparison.OrdinalIgnoreCase) == true)
@@ -533,6 +817,13 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
                         Encoding.UTF8,
                         "application/json"),
                 });
+            }
+
+            FreshnessProbeCount++;
+            if (request.RequestUri is not null)
+            {
+                var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(request.RequestUri.Query);
+                LastRequestedStudyId = query.TryGetValue("study_id", out var sid) ? sid.ToString() : null;
             }
 
             if (OverrideStatus.HasValue)

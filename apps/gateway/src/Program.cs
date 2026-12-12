@@ -156,7 +156,7 @@ builder.Services.AddOptions<GatewayAuthorityFreshnessOptions>()
     {
         options.EnforceAllTenantRoutes = builder.Configuration.GetValue(
             "GATEWAY_AUTHORITY_FRESHNESS_ENABLED",
-            !builder.Environment.IsDevelopment());
+            false);
         options.EnforceStrictPrivilegedSessions = builder.Configuration.GetValue(
             "GATEWAY_PRIVILEGED_SESSION_ENFORCEMENT",
             !builder.Environment.IsDevelopment());

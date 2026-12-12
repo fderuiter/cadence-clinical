@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
@@ -64,13 +65,12 @@ public static class KernelAuthorityFreshnessEndpoints
     internal static IResult? RequireFreshAuthorityIfPresent(HttpContext context, DateTimeOffset now)
     {
         var principal = CallerScope.Principal(context);
-        if (principal?.SmartLaunch?.AuthorityCheckedAt is not { } checkedAt)
+        if (principal?.SmartLaunch is not { AuthorityCheckedAt: not null } smart)
         {
             return null;
         }
 
-        var age = now - checkedAt;
-        if (age < TimeSpan.Zero || age > MaxFreshnessAge)
+        if (!smart.IsAuthorityFresh(now, MaxFreshnessAge))
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status503ServiceUnavailable,
@@ -87,6 +87,7 @@ public static class KernelAuthorityFreshnessEndpoints
 
     internal static async Task<Results<Ok<KernelAuthorityFreshnessResponse>, ProblemHttpResult>> GetFreshnessAsync(
         [FromQuery(Name = "actor_id")] string? actorId,
+        [FromQuery(Name = "study_id")] string? studyId,
         HttpContext context,
         IClock clock,
         CancellationToken cancellationToken)
@@ -126,8 +127,13 @@ public static class KernelAuthorityFreshnessEndpoints
                 IncludeInactive: true),
             cancellationToken).ConfigureAwait(false);
 
-        var activeGrants = grants.Where(static g => g.InEffect && !g.Revoked).ToList();
-        DateTimeOffset? latestRevokedAt = grants
+        string? normalizedStudyId = string.IsNullOrWhiteSpace(studyId) ? null : studyId.Trim();
+        var scopedGrants = normalizedStudyId is null
+            ? grants
+            : grants.Where(g => CoversStudy(g, normalizedStudyId)).ToList();
+
+        var activeGrants = scopedGrants.Where(static g => g.InEffect && !g.Revoked).ToList();
+        DateTimeOffset? latestRevokedAt = scopedGrants
             .Where(static g => g.Revoked && g.ValidTo.HasValue)
             .Select(static g => g.ValidTo)
             .Max();
@@ -144,6 +150,22 @@ public static class KernelAuthorityFreshnessEndpoints
             ActiveGrantRefs: activeGrantRefs,
             LatestRevokedAt: latestRevokedAt,
             EvaluatedAt: now));
+    }
+
+    private static bool CoversStudy(KernelGrantReadModel grant, string studyKey)
+    {
+        if (grant.ScopeLevel == ScopeLevel.Tenant)
+        {
+            return true;
+        }
+
+        if (Guid.TryParse(studyKey, out var studyGuid) && grant.StudyId == StudyId.FromGuid(studyGuid))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(grant.StudyCode)
+            && string.Equals(grant.StudyCode, studyKey, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsVerifiedGatewayAuthorityProbe(HttpContext context)

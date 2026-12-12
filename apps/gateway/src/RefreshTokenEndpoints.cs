@@ -38,49 +38,39 @@ public static class RefreshTokenEndpoints
     {
         app.MapPost(RefreshPath, RotateRefreshTokenAsync)
             .WithName("RotateRefreshToken")
-            .WithSummary("Rotates a refresh token, enforcing privileged session ceilings, 1-second grant freshness, and reuse-triggered family revocation.")
+            .WithSummary("Not yet live: refresh-token rotation endpoint pending gateway OIDC login issuance and access-token minting.")
             .AllowAnonymous()
-            .Produces<RefreshTokenResponse>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .ProducesProblem(StatusCodes.Status501NotImplemented)
+            .ExcludeFromDescription();
 
         app.MapPost(RevokePath, RevokeSessionAsync)
             .WithName("RevokeSession")
-            .WithSummary("Immediately revokes the caller's refresh family and active session.")
+            .WithSummary("Immediately revokes the caller's own refresh family or active session.")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesProblem(StatusCodes.Status400BadRequest);
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ExcludeFromDescription();
 
         return app;
     }
 
-    internal static async Task<IResult> RotateRefreshTokenAsync(
+    internal static Task<IResult> RotateRefreshTokenAsync(
         RefreshTokenRequest? request,
         IRefreshTokenFamilyService refreshService,
         CancellationToken cancellationToken)
     {
-        var result = await refreshService
-            .RotateAsync(request?.RefreshToken ?? string.Empty, cancellationToken)
-            .ConfigureAwait(false);
+        _ = request;
+        _ = refreshService;
+        _ = cancellationToken;
 
-        if (!result.Succeeded || result.Pair is null)
-        {
-            return TypedResults.Problem(
-                statusCode: result.StatusCode,
-                title: "Refresh denied",
-                detail: result.ErrorDetail ?? "Refresh credential could not be rotated.",
-                extensions: new Dictionary<string, object?>
-                {
-                    ["code"] = result.ErrorCode ?? "REFRESH_DENIED",
-                });
-        }
-
-        return TypedResults.Ok(new RefreshTokenResponse(
-            result.Pair.RefreshToken,
-            result.Pair.FamilyId,
-            result.Pair.Generation,
-            result.Pair.AccessTokenExpiresAt,
-            result.Pair.RefreshTokenExpiresAt));
+        return Task.FromResult<IResult>(TypedResults.Problem(
+            statusCode: StatusCodes.Status501NotImplemented,
+            title: "Refresh endpoint not yet live",
+            detail: "Gateway refresh-token issuance and access-token minting are not yet wired to the OIDC login flow.",
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = "REFRESH_ENDPOINT_NOT_LIVE",
+            }));
     }
 
     internal static IResult RevokeSessionAsync(
@@ -88,13 +78,6 @@ public static class RefreshTokenEndpoints
         HttpContext httpContext,
         IRefreshTokenFamilyService refreshService)
     {
-        string reason = string.IsNullOrWhiteSpace(request?.Reason) ? "USER_REVOKED" : request.Reason.Trim();
-        if (!string.IsNullOrWhiteSpace(request?.FamilyId))
-        {
-            refreshService.RevokeFamily(request.FamilyId, reason);
-            return TypedResults.NoContent();
-        }
-
         string? tenantId = httpContext.User.FindFirst(CadenceClaimTypes.TenantId)?.Value;
         string? subject = httpContext.User.FindFirst(CadenceClaimTypes.Subject)?.Value;
         if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(subject))
@@ -102,7 +85,21 @@ public static class RefreshTokenEndpoints
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Missing revocation target",
-                detail: "Provide a family_id or an authenticated tenant-scoped token.");
+                detail: "An authenticated tenant-scoped token is required to revoke a session or refresh family.");
+        }
+
+        string reason = string.IsNullOrWhiteSpace(request?.Reason) ? "USER_REVOKED" : request.Reason.Trim();
+        if (!string.IsNullOrWhiteSpace(request?.FamilyId))
+        {
+            if (!refreshService.RevokeFamilyForCaller(request.FamilyId, tenantId, subject, reason))
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status404NotFound,
+                    title: "Refresh family not found",
+                    detail: "The requested refresh family was not found for the authenticated caller.");
+            }
+
+            return TypedResults.NoContent();
         }
 
         refreshService.RevokeActor(tenantId, subject, reason);

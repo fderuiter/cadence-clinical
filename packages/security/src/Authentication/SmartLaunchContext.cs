@@ -187,6 +187,12 @@ public sealed record SmartLaunchContext(
         return Amr.Any(static method => MfaMethods.Contains(method.Trim()));
     }
 
+    /// <summary>
+    /// Maximum tolerated negative age (when a downstream host clock trails the Kernel clock slightly due to NTP skew)
+    /// while still enforcing the strict upper freshness ceiling.
+    /// </summary>
+    public static readonly TimeSpan MaxFutureClockSkew = TimeSpan.FromMilliseconds(250);
+
     /// <summary>True when <see cref="AuthorityCheckedAt"/> is present and within <paramref name="maxAge"/> of <paramref name="now"/>.</summary>
     public bool IsAuthorityFresh(DateTimeOffset now, TimeSpan maxAge)
     {
@@ -196,7 +202,7 @@ public sealed record SmartLaunchContext(
         }
 
         var age = now - checkedAt;
-        return age >= TimeSpan.Zero && age <= maxAge;
+        return age >= -MaxFutureClockSkew && age <= maxAge;
     }
 
     /// <summary>Returns the canonical space-delimited SMART scope header value, or <c>null</c> when empty.</summary>

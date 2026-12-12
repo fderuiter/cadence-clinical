@@ -331,12 +331,18 @@ public sealed class SignatureTokenEndpointTests(SignatureTokenEndpointTests.Fixt
         {
             Credentials.Subjects[username] = subject;
             var client = Gateway.CreateClient();
+            var now = SystemClock.Instance.UtcNow;
             string token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
             {
                 Issuer = Issuer,
                 Subject = new ClaimsIdentity([new Claim("sub", subject), new Claim("preferred_username", username)]),
-                Claims = new Dictionary<string, object> { ["realm_access"] = new Dictionary<string, object> { ["roles"] = roles } },
-                Expires = SystemClock.Instance.UtcNow.UtcDateTime.AddMinutes(5),
+                Claims = new Dictionary<string, object>
+                {
+                    ["realm_access"] = new Dictionary<string, object> { ["roles"] = roles },
+                    ["auth_time"] = now.ToUnixTimeSeconds(),
+                    ["amr"] = new[] { "pwd", "mfa" },
+                },
+                Expires = now.UtcDateTime.AddMinutes(5),
                 SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.HmacSha256),
             });
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

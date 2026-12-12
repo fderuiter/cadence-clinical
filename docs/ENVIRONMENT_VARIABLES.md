@@ -192,10 +192,10 @@ Per-caller rate limit, read by `apps/gateway/src/GatewayRateLimiting.cs` (ADR-24
 
 Authority freshness and privileged session policy enforcement, read by `apps/gateway/src/Program.cs`.
 
-| Key                                      | Default                                  | Purpose                                                                                                                                                                                                 |
-| ---------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GATEWAY_AUTHORITY_FRESHNESS_ENABLED`    | `false` in Development, `true` elsewhere | Enforces 1-second Kernel authority freshness checks across all tenant-scoped gateway routes (delegated SMART, eSource, export, and refresh routes always enforce it).                                   |
-| `GATEWAY_PRIVILEGED_SESSION_ENFORCEMENT` | `false` in Development, `true` elsewhere | Enforces strict privileged session ceilings (5-minute access token lifetime, 15-minute inactivity cut-off, 8-hour absolute ceiling, and MFA) for privileged roles when claims are absent or non-strict. |
+| Key                                      | Default                                  | Purpose                                                                                                                                                                                                                   |
+| ---------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GATEWAY_AUTHORITY_FRESHNESS_ENABLED`    | `false` (opt-in)                         | Enforces 1-second Kernel authority freshness checks across all tenant-scoped gateway routes (delegated SMART, eSource, and Kernel study export routes always enforce it).                                                 |
+| `GATEWAY_PRIVILEGED_SESSION_ENFORCEMENT` | `false` in Development, `true` elsewhere | Additionally requires an explicit IdP `sid` claim on privileged tokens (privileged roles always fail closed on missing `iat`/`exp`, MFA `amr`, or `auth_time`, and always enforce 5m/15m/8h ceilings regardless of flag). |
 
 ## Authentication and audit
 

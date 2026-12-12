@@ -104,10 +104,24 @@ public static class GatewaySessionPolicyMiddleware
     }
 
     /// <summary>Computes the canonical activity-tracking key for a session.</summary>
-    public static string BuildSessionKey(string? tenantId, string subject, string? sessionId) =>
-        !string.IsNullOrWhiteSpace(sessionId)
-            ? $"sid:{sessionId.Trim()}"
-            : $"sub:{tenantId?.Trim() ?? string.Empty}:{subject.Trim()}";
+    public static string BuildSessionKey(
+        string? tenantId,
+        string subject,
+        string? sessionId,
+        DateTimeOffset? authenticatedAt = null)
+    {
+        if (!string.IsNullOrWhiteSpace(sessionId))
+        {
+            return $"sid:{sessionId.Trim()}";
+        }
+
+        if (authenticatedAt.HasValue)
+        {
+            return $"auth:{tenantId?.Trim() ?? string.Empty}:{subject.Trim()}:{authenticatedAt.Value.ToUniversalTime().ToUnixTimeSeconds()}";
+        }
+
+        return $"sub:{tenantId?.Trim() ?? string.Empty}:{subject.Trim()}";
+    }
 
     public static IApplicationBuilder UseAuthorityFreshnessAndSessionPolicy(this IApplicationBuilder app) =>
         app.Use(async (context, next) =>
@@ -122,18 +136,20 @@ public static class GatewaySessionPolicyMiddleware
             var clock = context.RequestServices.GetService<IClock>() ?? SystemClock.Instance;
             var now = clock.UtcNow;
 
-            // 1. Enforce 5-minute access token lifetime ceiling (exp - iat <= 5m) and expiry via IClock.
-            if (ValidateAccessTokenLifetime(context.User, now) is { } tokenFailure)
-            {
-                await WriteProblemAsync(context, tokenFailure.StatusCode, tokenFailure.Code, tokenFailure.Title, tokenFailure.Detail)
-                    .ConfigureAwait(false);
-                return;
-            }
-
             var identity = GatewayIdentityForwarding.CreateIdentity(context);
             if (identity is null)
             {
                 await next(context).ConfigureAwait(false);
+                return;
+            }
+
+            bool isPrivileged = IsPrivilegedRoleSet(identity.Roles);
+
+            // 1. Enforce 5-minute access token lifetime ceiling (exp - iat <= 5m) and expiry via IClock.
+            if (ValidateAccessTokenLifetime(context.User, isPrivileged, now) is { } tokenFailure)
+            {
+                await WriteProblemAsync(context, tokenFailure.StatusCode, tokenFailure.Code, tokenFailure.Title, tokenFailure.Detail)
+                    .ConfigureAwait(false);
                 return;
             }
 
@@ -142,9 +158,17 @@ public static class GatewaySessionPolicyMiddleware
                 ?? new GatewayAuthorityFreshnessOptions();
             var activityTracker = context.RequestServices.GetService<ISessionActivityTracker>();
 
+            DateTimeOffset? effectiveAuthTime = identity.SmartLaunch?.AuthenticatedAt
+                ?? (TryReadUnixSecondsClaim(context.User, "iat", out var tokenIat) ? tokenIat : null);
+
             // 2. Immediate enforcement of any already-known revocation (session or actor).
             if (freshnessService is not null
-                && freshnessService.IsKnownRevoked(identity.TenantId, identity.UserId, identity.SmartLaunch?.SessionId, now))
+                && freshnessService.IsKnownRevoked(
+                    identity.TenantId,
+                    identity.UserId,
+                    identity.SmartLaunch?.SessionId,
+                    now,
+                    effectiveAuthTime))
             {
                 await WriteProblemAsync(
                     context,
@@ -157,7 +181,6 @@ public static class GatewaySessionPolicyMiddleware
             }
 
             // 3. Privileged session ceilings (MFA, 8-hour absolute ceiling, 15-minute inactivity cut-off).
-            bool isPrivileged = IsPrivilegedRoleSet(identity.Roles);
             if (isPrivileged && EvaluatePrivilegedSession(context, identity, activityTracker, options, now) is { } sessionFailure)
             {
                 await WriteProblemAsync(context, sessionFailure.StatusCode, sessionFailure.Code, sessionFailure.Title, sessionFailure.Detail)
@@ -181,11 +204,14 @@ public static class GatewaySessionPolicyMiddleware
                     return;
                 }
 
+                string? studyId = TryExtractStudyId(context.Request);
                 var decision = await freshnessService.VerifyAsync(
                     identity.TenantId,
                     identity.UserId,
                     identity.SmartLaunch?.SessionId,
-                    context.RequestAborted).ConfigureAwait(false);
+                    context.RequestAborted,
+                    studyId,
+                    effectiveAuthTime).ConfigureAwait(false);
 
                 if (!decision.IsCurrent || decision.IsRevoked || !decision.HasActiveGrant)
                 {
@@ -202,19 +228,32 @@ public static class GatewaySessionPolicyMiddleware
                 context.Items[ResolvedAuthorityCheckedAtItemKey] = decision.EvaluatedAt;
             }
 
-            if (isPrivileged && activityTracker is not null && ShouldTrackActivity(identity, options))
+            if (isPrivileged && activityTracker is not null)
             {
-                string sessionKey = BuildSessionKey(identity.TenantId, identity.UserId, identity.SmartLaunch?.SessionId);
+                string sessionKey = BuildSessionKey(
+                    identity.TenantId,
+                    identity.UserId,
+                    identity.SmartLaunch?.SessionId,
+                    identity.SmartLaunch?.AuthenticatedAt);
                 activityTracker.RecordActivity(sessionKey, now);
             }
 
             await next(context).ConfigureAwait(false);
         });
 
-    private static PolicyFailure? ValidateAccessTokenLifetime(ClaimsPrincipal user, DateTimeOffset now)
+    private static PolicyFailure? ValidateAccessTokenLifetime(ClaimsPrincipal user, bool isPrivileged, DateTimeOffset now)
     {
         bool hasIat = TryReadUnixSecondsClaim(user, "iat", out var issuedAt);
         bool hasExp = TryReadUnixSecondsClaim(user, "exp", out var expiresAt);
+
+        if (isPrivileged && (!hasIat || !hasExp))
+        {
+            return new PolicyFailure(
+                StatusCodes.Status401Unauthorized,
+                "ACCESS_TOKEN_CLAIMS_REQUIRED",
+                "Access credential timestamps required",
+                "Privileged access credentials must include valid 'iat' and 'exp' claims.");
+        }
 
         if (hasExp && now >= expiresAt)
         {
@@ -225,7 +264,8 @@ public static class GatewaySessionPolicyMiddleware
                 "Access credential has expired; a new authentication or valid refresh is required.");
         }
 
-        if (hasIat && hasExp && (expiresAt - issuedAt) > MaxAccessTokenLifetime)
+        if (hasExp && ((hasIat && (expiresAt - issuedAt) > MaxAccessTokenLifetime)
+            || (!hasIat && (expiresAt - now) > MaxAccessTokenLifetime)))
         {
             return new PolicyFailure(
                 StatusCodes.Status401Unauthorized,
@@ -245,19 +285,9 @@ public static class GatewaySessionPolicyMiddleware
         DateTimeOffset now)
     {
         var smart = identity.SmartLaunch;
-        bool hasSessionClaims = smart is not null
-            && (smart.AuthenticatedAt.HasValue
-                || (smart.Amr is { Count: > 0 })
-                || !string.IsNullOrWhiteSpace(smart.SessionId));
 
-        if (!hasSessionClaims && !options.EnforceStrictPrivilegedSessions)
-        {
-            return null;
-        }
-
-        // MFA required for privileged humans.
-        if ((options.EnforceStrictPrivilegedSessions || (smart?.Amr is { Count: > 0 }))
-            && (smart is null || !smart.HasMfa()))
+        // Privileged roles always fail closed when MFA is missing or unverified, regardless of strict flag.
+        if (smart is null || !smart.HasMfa())
         {
             return new PolicyFailure(
                 StatusCodes.Status403Forbidden,
@@ -266,8 +296,27 @@ public static class GatewaySessionPolicyMiddleware
                 "Privileged operations require a verified multi-factor authentication posture.");
         }
 
+        // Privileged roles always require auth_time to enforce the 8-hour absolute session ceiling.
+        if (smart.AuthenticatedAt is not { } authTime)
+        {
+            return new PolicyFailure(
+                StatusCodes.Status401Unauthorized,
+                "PRIVILEGED_AUTH_TIME_REQUIRED",
+                "Privileged authentication timestamp required",
+                "Privileged sessions must carry an 'auth_time' claim to enforce the 8-hour session ceiling.");
+        }
+
+        if (options.EnforceStrictPrivilegedSessions && string.IsNullOrWhiteSpace(smart.SessionId))
+        {
+            return new PolicyFailure(
+                StatusCodes.Status401Unauthorized,
+                "PRIVILEGED_SESSION_ID_REQUIRED",
+                "Privileged session identifier required",
+                "Privileged sessions must carry an IdP 'sid' claim when strict session enforcement is enabled.");
+        }
+
         // 8-hour absolute privileged session ceiling from auth_time.
-        if (smart?.AuthenticatedAt is { } authTime && (now - authTime) >= MaxPrivilegedSessionDuration)
+        if ((now - authTime) >= MaxPrivilegedSessionDuration)
         {
             return new PolicyFailure(
                 StatusCodes.Status401Unauthorized,
@@ -276,8 +325,8 @@ public static class GatewaySessionPolicyMiddleware
                 "Privileged sessions cannot extend past 8 hours from authentication; new authentication is required.");
         }
 
-        // 15-minute inactivity cut-off for privileged sessions.
-        string sessionKey = BuildSessionKey(identity.TenantId, identity.UserId, smart?.SessionId);
+        // 15-minute inactivity cut-off for privileged sessions (keyed by sid, or tenant+subject+auth_time).
+        string sessionKey = BuildSessionKey(identity.TenantId, identity.UserId, smart.SessionId, authTime);
         if (tracker is not null && tracker.TryGetLastActivity(sessionKey, out var lastActivity))
         {
             if ((now - lastActivity) >= MaxPrivilegedInactivity)
@@ -289,8 +338,7 @@ public static class GatewaySessionPolicyMiddleware
                     "Privileged session exceeded the 15-minute inactivity cut-off; new authentication is required.");
             }
         }
-        else if (smart?.AuthenticatedAt is { } initialAuth
-            && (now - initialAuth) >= MaxPrivilegedInactivity
+        else if ((now - authTime) >= MaxPrivilegedInactivity
             && IsMutatingMethod(context.Request.Method))
         {
             // If no prior activity was recorded and auth_time itself is >= 15 minutes old on a privileged change,
@@ -305,10 +353,34 @@ public static class GatewaySessionPolicyMiddleware
         return null;
     }
 
-    private static bool ShouldTrackActivity(GatewayIdentity identity, GatewayAuthorityFreshnessOptions options) =>
-        options.EnforceStrictPrivilegedSessions
-        || !string.IsNullOrWhiteSpace(identity.SmartLaunch?.SessionId)
-        || identity.SmartLaunch?.AuthenticatedAt is not null;
+    private static string? TryExtractStudyId(HttpRequest request)
+    {
+        if (request.Query.TryGetValue("study_id", out var queryStudy) && !string.IsNullOrWhiteSpace(queryStudy.ToString()))
+        {
+            return queryStudy.ToString().Trim();
+        }
+
+        if (request.Query.TryGetValue("studyId", out var camelStudy) && !string.IsNullOrWhiteSpace(camelStudy.ToString()))
+        {
+            return camelStudy.ToString().Trim();
+        }
+
+        string path = request.Path.Value ?? string.Empty;
+        const string segment = "/studies/";
+        int idx = path.IndexOf(segment, StringComparison.OrdinalIgnoreCase);
+        if (idx >= 0)
+        {
+            int start = idx + segment.Length;
+            int end = path.IndexOf('/', start);
+            string candidate = end >= 0 ? path[start..end] : path[start..];
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                return Uri.UnescapeDataString(candidate).Trim();
+            }
+        }
+
+        return null;
+    }
 
     private static bool RequiresPolicyEvaluation(HttpRequest request) =>
         request.Path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase)

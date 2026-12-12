@@ -163,7 +163,7 @@ public static class GatewayIdentityForwarding
         string? patientId = FirstNonBlank(user, "patient", "launch_patient", "fhir_patient");
         DateTimeOffset? authTime = TryReadAuthTime(user);
         var amr = ExtractAmr(user);
-        string? sessionId = FirstNonBlank(user, "sid", "jti");
+        string? sessionId = FirstNonBlank(user, "sid");
         DateTimeOffset? authorityCheckedAt =
             httpContext.Items[GatewaySessionPolicyMiddleware.ResolvedAuthorityCheckedAtItemKey] is DateTimeOffset checkedAt
                 ? checkedAt
