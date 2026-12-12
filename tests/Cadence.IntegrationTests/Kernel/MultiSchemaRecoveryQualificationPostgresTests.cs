@@ -946,6 +946,169 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
         forgedCliBlockers.Should().ContainSingle(r => r.Contains("prefix (first 2 of 3 entries)", StringComparison.Ordinal));
     }
 
+    [Fact(DisplayName = "MultiSchema_ReviewHardening_BlocksBrokenSourceCapture_FencesUpdateDelete_AndDetectsMissingTriggers")]
+    public async Task MultiSchemaReviewHardeningBlocksBrokenSourceCaptureFencesUpdateDeleteAndDetectsMissingTriggers()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenant = await SeedTenantAsync(ct);
+        string adminCs = fixture.AdminConnectionString!;
+        string appCs = fixture.ConnectionString!;
+        string appRole = new NpgsqlConnectionStringBuilder(appCs).Username!;
+        await ProvisionGovernedSchemasAsync(adminCs, appRole, ct);
+        await MultiSchemaRecoveryFencingSql.EnsureInstalledAsync(adminCs, cancellationToken: ct);
+        var activeEpoch = await ReadActiveEpochAsync(appCs, ct);
+        if (activeEpoch == 0)
+        {
+            activeEpoch = 1;
+            await using var adminConn = new NpgsqlConnection(adminCs);
+            await adminConn.OpenAsync(ct);
+            await using var insEpoch = new NpgsqlCommand(
+                """
+                INSERT INTO kernel.recovery_epochs
+                    (epoch_number, backup_id, certificate_id, candidate_digest, activated_by, activated_at, reason_for_change)
+                VALUES
+                    (@epoch, @backupId, @certId, @digest, @actor, NOW(), @reason)
+                """,
+                adminConn);
+            insEpoch.Parameters.AddWithValue("epoch", activeEpoch);
+            insEpoch.Parameters.AddWithValue("backupId", Guid.CreateVersion7());
+            insEpoch.Parameters.AddWithValue("certId", Guid.CreateVersion7());
+            insEpoch.Parameters.AddWithValue("digest", ComputeExportDigest("review-hardening-epoch"));
+            insEpoch.Parameters.AddWithValue("actor", KernelPostgresFixture.ActorId);
+            insEpoch.Parameters.AddWithValue("reason", Reason);
+            await insEpoch.ExecuteNonQueryAsync(ct);
+            fixture.WriteAuthorityGuard.SetHostEpoch(activeEpoch);
+        }
+
+        var staleEpoch = activeEpoch - 1;
+
+        // 1. Readiness check helper reports zero missing triggers after EnsureInstalledAsync,
+        //    detects a dropped trigger, and recovers once EnsureInstalledAsync re-applies it.
+        var initialMissing = await MultiSchemaRecoveryFencingSql.FindUnfencedGovernedTablesAsync(appCs, ct);
+        initialMissing.Should().BeEmpty();
+
+        await using (var adminConn = new NpgsqlConnection(adminCs))
+        {
+            await adminConn.OpenAsync(ct);
+            await using var dropCmd = new NpgsqlCommand(
+                RecoveryEpochSql.DropSchemaFencingTrigger("core", "consumed_signature_tokens"),
+                adminConn);
+            await dropCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        var missingAfterDrop = await MultiSchemaRecoveryFencingSql.FindUnfencedGovernedTablesAsync(appCs, ct);
+        missingAfterDrop.Should().Contain("core.consumed_signature_tokens");
+
+        await MultiSchemaRecoveryFencingSql.EnsureInstalledAsync(adminCs, cancellationToken: ct);
+        (await MultiSchemaRecoveryFencingSql.FindUnfencedGovernedTablesAsync(appCs, ct)).Should().BeEmpty();
+
+        // 2. BEFORE INSERT OR UPDATE OR DELETE fences stale-epoch UPDATE and DELETE on core.consumed_signature_tokens.
+        var tokenId = $"sig-tok-fence-{Guid.NewGuid():N}";
+        await using (var conn = new NpgsqlConnection(appCs))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await SetLocalAsync(conn, tx, RecoveryEpochSql.WriterEpochSetting, activeEpoch.ToString(), ct);
+            await using var ins = new NpgsqlCommand(
+                """
+                INSERT INTO "core"."consumed_signature_tokens"
+                    ("TokenId", "UserId", "TenantId", "ConsumedAtUtc", "ExpiresAtUtc")
+                VALUES (@id, @signer, @tenant, @now, @expires)
+                """,
+                conn,
+                tx);
+            ins.Parameters.AddWithValue("id", tokenId);
+            ins.Parameters.AddWithValue("signer", KernelPostgresFixture.ActorId);
+            ins.Parameters.AddWithValue("tenant", tenant.Value);
+            ins.Parameters.AddWithValue("now", fixture.Clock.UtcNow);
+            ins.Parameters.AddWithValue("expires", fixture.Clock.UtcNow.AddMinutes(5));
+            await ins.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        await using (var conn = new NpgsqlConnection(adminCs))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await SetLocalAsync(conn, tx, RecoveryEpochSql.WriterEpochSetting, staleEpoch.ToString(), ct);
+            await using var upd = new NpgsqlCommand(
+                """UPDATE "core"."consumed_signature_tokens" SET "UserId" = 'stale-writer' WHERE "TokenId" = @id""",
+                conn,
+                tx);
+            upd.Parameters.AddWithValue("id", tokenId);
+            Func<Task> actUpd = () => upd.ExecuteNonQueryAsync(ct);
+            var pgUpd = await actUpd.Should().ThrowAsync<PostgresException>();
+            pgUpd.Which.SqlState.Should().Be(RecoveryEpochSql.FencedSqlState);
+            await tx.RollbackAsync(ct);
+        }
+
+        await using (var conn = new NpgsqlConnection(adminCs))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await SetLocalAsync(conn, tx, RecoveryEpochSql.WriterEpochSetting, staleEpoch.ToString(), ct);
+            await using var del = new NpgsqlCommand(
+                """DELETE FROM "core"."consumed_signature_tokens" WHERE "TokenId" = @id""",
+                conn,
+                tx);
+            del.Parameters.AddWithValue("id", tokenId);
+            Func<Task> actDel = () => del.ExecuteNonQueryAsync(ct);
+            var pgDel = await actDel.Should().ThrowAsync<PostgresException>();
+            pgDel.Which.SqlState.Should().Be(RecoveryEpochSql.FencedSqlState);
+            await tx.RollbackAsync(ct);
+        }
+
+        // 3. Broken source audit chain blocks backup capture in both Host and CLI paths.
+        var caller = new RecoveryCallerContext(
+            Actor.Person(KernelPostgresFixture.ActorId),
+            new HashSet<string>(StringComparer.Ordinal) { RecoveryCapabilities.CaptureBackup },
+            new HashSet<TenantId> { tenant },
+            CanAccessBlindedScope: true);
+
+        await using (var conn = new NpgsqlConnection(appCs))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await SetLocalAsync(conn, tx, RecoveryEpochSql.WriterEpochSetting, activeEpoch.ToString(), ct);
+            var entry = await InsertAuditEntryAsync(
+                conn, tx, "folio", tenant.Value, "FolioCrf", "crf-broken-capture", "CREATE",
+                new DateTime(2026, 12, 11, 13, 0, 0, DateTimeKind.Utc), KernelPostgresFixture.ActorId,
+                Reason, 1, """{"ok":true}""", string.Empty, ct);
+            await tx.CommitAsync(ct);
+
+            await using var adminConn = new NpgsqlConnection(adminCs);
+            await adminConn.OpenAsync(ct);
+            await using var adminTx = await adminConn.BeginTransactionAsync(ct);
+            await SetLocalAsync(adminConn, adminTx, RecoveryEpochSql.WriterEpochSetting, activeEpoch.ToString(), ct);
+            await using var tamper = new NpgsqlCommand(
+                """UPDATE "folio"."audit_log_entries" SET "ChangesJson" = '{"tampered":true}' WHERE "Id" = @id""",
+                adminConn,
+                adminTx);
+            tamper.Parameters.AddWithValue("id", entry.Id);
+            await tamper.ExecuteNonQueryAsync(ct);
+            await adminTx.CommitAsync(ct);
+        }
+
+        using var hostProvider = BuildHostRecoveryProvider(appCs, TestSignatureKey, ["folio"]);
+        var hostParticipant = hostProvider.GetServices<IRecoverySchemaParticipant>()
+            .Single(p => p.SchemaName == "folio");
+
+        await using (var conn = new NpgsqlConnection(appCs))
+        {
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            Func<Task> hostCapture = () => hostParticipant.CaptureWatermarkAsync(conn, tx, caller, tenant, ct);
+            await hostCapture.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*Backup capture blocked*");
+
+            Func<Task> cliCapture = () => CliMultiSchemaRecoveryRunner.CaptureTenantAsync(conn, tx, caller, tenant, ["folio"], ct);
+            await cliCapture.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*Backup capture blocked*");
+            await tx.RollbackAsync(ct);
+        }
+    }
+
     private async Task<TenantId> SeedTenantAsync(CancellationToken ct)
     {
         var graph = KernelSchemaPostgresTests.NewGraph();

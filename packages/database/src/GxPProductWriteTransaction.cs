@@ -1,5 +1,7 @@
 using System;
 using System.Data.Common;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,9 +24,12 @@ namespace Cadence.Database;
 /// <see cref="CadenceTransactions.ExecuteInTransactionAsync{TResult}(DbContext, Func{CancellationToken, Task{TResult}}, System.Data.IsolationLevel, CancellationToken)"/>.
 /// <c>DirectStateWriteSentinelTests</c> exempts exactly this type; any other new <c>SaveChanges*</c> site still fails the ratchet.
 /// </summary>
-public static class GxPProductWriteTransaction
+public static partial class GxPProductWriteTransaction
 {
     private const string WriteAuthorityFencedSqlState = "KF001";
+
+    [GeneratedRegex(@"active recovery epoch (?:is )?(?<epoch>\d+)\.", RegexOptions.CultureInvariant)]
+    private static partial Regex ActiveEpochMessageRegex();
 
     /// <summary>Stages an audited change, enforces write-authority fencing, saves it, enlists pending signature writes, and commits through the execution strategy.</summary>
     /// <typeparam name="TResult">Result produced by the staging delegate.</typeparam>
@@ -97,12 +102,40 @@ public static class GxPProductWriteTransaction
         }
         catch (PostgresException ex) when (string.Equals(ex.SqlState, WriteAuthorityFencedSqlState, StringComparison.Ordinal))
         {
-            throw new WriteAuthorityFencedException(writeAuthorityGuard?.HostEpoch ?? 0, -1);
+            throw new WriteAuthorityFencedException(
+                writeAuthorityGuard?.HostEpoch ?? 0,
+                ParseActiveDatabaseEpoch(ex),
+                ex);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pgEx
             && string.Equals(pgEx.SqlState, WriteAuthorityFencedSqlState, StringComparison.Ordinal))
         {
-            throw new WriteAuthorityFencedException(writeAuthorityGuard?.HostEpoch ?? 0, -1);
+            throw new WriteAuthorityFencedException(
+                writeAuthorityGuard?.HostEpoch ?? 0,
+                ParseActiveDatabaseEpoch(pgEx),
+                pgEx);
         }
+    }
+
+    internal static long ParseActiveDatabaseEpoch(PostgresException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return ParseActiveDatabaseEpoch(exception.MessageText);
+    }
+
+    internal static long ParseActiveDatabaseEpoch(string? messageText)
+    {
+        if (string.IsNullOrWhiteSpace(messageText))
+        {
+            return -1;
+        }
+
+        Match match = ActiveEpochMessageRegex().Match(messageText);
+        if (match.Success && long.TryParse(match.Groups["epoch"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long activeEpoch))
+        {
+            return activeEpoch;
+        }
+
+        return -1;
     }
 }

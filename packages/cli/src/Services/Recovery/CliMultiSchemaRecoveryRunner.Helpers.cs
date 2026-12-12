@@ -197,39 +197,71 @@ public static partial class CliMultiSchemaRecoveryRunner
         return SHA256.HashData(buf);
     }
 
-    private static Dictionary<string, byte[]> ResolveDefaultSignatureKeys()
+    private const int MinimumSignatureSecretLength = 32;
+
+    internal static Dictionary<string, byte[]> ResolveDefaultSignatureKeys(Func<string, string?>? getEnvironmentVariable = null)
     {
+        Func<string, string?> readEnv = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
         var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        var activeKid = Environment.GetEnvironmentVariable("GXP_ESIGN_HMAC_KEY_ID")?.Trim();
+        var activeKid = readEnv("GXP_ESIGN_HMAC_KEY_ID")?.Trim();
         if (string.IsNullOrWhiteSpace(activeKid))
         {
             activeKid = "v1";
         }
 
-        var rotated = Environment.GetEnvironmentVariable("GXP_ESIGN_HMAC_KEYS"); // pragma: allowlist secret
+        var rotated = readEnv("GXP_ESIGN_HMAC_KEYS"); // pragma: allowlist secret
         if (!string.IsNullOrWhiteSpace(rotated))
         {
             foreach (var entry in rotated.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                var idx = entry.IndexOf('=');
-                if (idx > 0 && idx < entry.Length - 1)
+                var idx = entry.IndexOf('=', StringComparison.Ordinal);
+                if (idx <= 0 || idx >= entry.Length - 1)
                 {
-                    keys[entry[..idx].Trim()] = Encoding.UTF8.GetBytes(entry[(idx + 1)..].Trim());
+                    throw new InvalidOperationException(
+                        "GXP_ESIGN_HMAC_KEYS entries must use 'kid=secret' format separated by ';'.");
                 }
+
+                var kid = entry[..idx].Trim();
+                var secret = entry[(idx + 1)..].Trim();
+                if (string.IsNullOrWhiteSpace(kid) || secret.Length < MinimumSignatureSecretLength)
+                {
+                    throw new InvalidOperationException(
+                        $"Rotated key '{kid}' in GXP_ESIGN_HMAC_KEYS must be at least {MinimumSignatureSecretLength} characters.");
+                }
+
+                keys[kid] = Encoding.UTF8.GetBytes(secret);
             }
         }
 
-        var primary = Environment.GetEnvironmentVariable("GXP_ESIGN_HMAC_KEY")?.Trim(); // pragma: allowlist secret
+        var primary = readEnv("GXP_ESIGN_HMAC_KEY")?.Trim(); // pragma: allowlist secret
         if (!string.IsNullOrWhiteSpace(primary))
         {
+            if (primary.Length < MinimumSignatureSecretLength)
+            {
+                throw new InvalidOperationException(
+                    $"GXP_ESIGN_HMAC_KEY must be at least {MinimumSignatureSecretLength} characters.");
+            }
+
             keys[activeKid] = Encoding.UTF8.GetBytes(primary);
-        }
-        else if (!keys.ContainsKey(activeKid))
-        {
-            keys[activeKid] = SHA256.HashData(Encoding.UTF8.GetBytes("cadence-core-gxp-esig-dev-only-key-do-not-use-in-production"));
+            return keys;
         }
 
-        return keys;
+        if (keys.ContainsKey(activeKid))
+        {
+            return keys;
+        }
+
+        var envName = readEnv("CADENCE_ENV") ?? readEnv("ASPNETCORE_ENVIRONMENT");
+        if (string.Equals(envName, "Development", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(envName, "Testing", StringComparison.OrdinalIgnoreCase))
+        {
+            keys[activeKid] = SHA256.HashData(Encoding.UTF8.GetBytes("cadence-core-gxp-esig-dev-only-key-do-not-use-in-production"));
+            return keys;
+        }
+
+        throw new InvalidOperationException(
+            $"Core GxP e-signature HMAC key is not explicitly configured outside Development/Testing. " +
+            $"Configure GXP_ESIGN_HMAC_KEY with at least {MinimumSignatureSecretLength} characters.");
     }
 
     private static async Task<List<AuditRow>?> ReadAuditRowsOrNullAsync(

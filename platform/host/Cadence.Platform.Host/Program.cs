@@ -50,12 +50,24 @@ bool enableKernelPersistence = builder.Configuration.GetValue("PlatformHost:Enab
 string? configuredConnectionString = builder.Configuration.GetConnectionString("cadence")
     ?? builder.Configuration["POSTGRES_CONNECTION_STRING"];
 
+string? resolvedPostgresConnectionString = null;
 if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionString))
 {
     builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment);
-    string connectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
-    builder.Services.AddPlatformHostKernelRuntime(connectionString);
+    resolvedPostgresConnectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
+    builder.Services.AddPlatformHostKernelRuntime(resolvedPostgresConnectionString);
     builder.Services.Replace(ServiceDescriptor.Singleton<IGxPDurableAuditVerifier, PlatformDurableAuditVerifier>());
+
+    CadenceMigrationOptions migrationOptions = builder.Configuration
+        .GetSection(CadenceMigrationOptions.SectionName)
+        .Get<CadenceMigrationOptions>() ?? new CadenceMigrationOptions();
+    if (migrationOptions.MigrateOnStartup || migrationOptions.MigrateOnly)
+    {
+        string fencingConnectionString = resolvedPostgresConnectionString;
+        builder.Services.AddHostedService(sp => new MultiSchemaFencingStartupService(
+            fencingConnectionString,
+            sp.GetRequiredService<ILogger<MultiSchemaFencingStartupService>>()));
+    }
 }
 
 builder.Services.AddMassTransit(bus =>
@@ -65,11 +77,17 @@ builder.Services.AddMassTransit(bus =>
 });
 
 IHealthChecksBuilder healthChecks = builder.Services.AddHealthChecks();
-if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionString))
+if (resolvedPostgresConnectionString is not null)
 {
     healthChecks.AddCheck<KernelRecoveryEpochHealthCheck>(
         "kernel-recovery-epoch",
         tags: [CadenceTelemetryExtensions.ReadinessTag]);
+    string readinessConnectionString = resolvedPostgresConnectionString;
+    healthChecks.AddTypeActivatedCheck<MultiSchemaFencingHealthCheck>(
+        "multi-schema-fencing-triggers",
+        failureStatus: null,
+        tags: [CadenceTelemetryExtensions.ReadinessTag],
+        args: [readinessConnectionString]);
 }
 
 WebApplication app = builder.Build();

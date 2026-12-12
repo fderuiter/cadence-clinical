@@ -266,15 +266,29 @@ public sealed record WriteAuthorityStatus(
 /// <summary>
 /// Exception thrown inside persistence transactions when a host's active epoch has been fenced by a newer recovery epoch.
 /// </summary>
-public sealed class WriteAuthorityFencedException(long hostEpoch, long activeDatabaseEpoch)
-    : InvalidOperationException(
-        $"Write authority fenced: host epoch {hostEpoch} does not match authoritative recovery epoch {activeDatabaseEpoch}.")
+public sealed class WriteAuthorityFencedException : InvalidOperationException
 {
+    /// <summary>Initializes a new <see cref="WriteAuthorityFencedException"/>.</summary>
+    public WriteAuthorityFencedException(long hostEpoch, long activeDatabaseEpoch)
+        : this(hostEpoch, activeDatabaseEpoch, innerException: null)
+    {
+    }
+
+    /// <summary>Initializes a new <see cref="WriteAuthorityFencedException"/> preserving the underlying database exception for diagnostics.</summary>
+    public WriteAuthorityFencedException(long hostEpoch, long activeDatabaseEpoch, Exception? innerException)
+        : base(
+            $"Write authority fenced: host epoch {hostEpoch} does not match authoritative recovery epoch {activeDatabaseEpoch}.",
+            innerException)
+    {
+        HostEpoch = hostEpoch;
+        ActiveDatabaseEpoch = activeDatabaseEpoch;
+    }
+
     /// <summary>The stale epoch held by the host attempting the write.</summary>
-    public long HostEpoch { get; } = hostEpoch;
+    public long HostEpoch { get; }
 
     /// <summary>The current authoritative recovery epoch recorded in <c>kernel.recovery_epochs</c>.</summary>
-    public long ActiveDatabaseEpoch { get; } = activeDatabaseEpoch;
+    public long ActiveDatabaseEpoch { get; }
 }
 
 /// <summary>Authorizes caller scope and capability fail-closed for recovery operations.</summary>

@@ -96,6 +96,14 @@ public sealed class PostgresGxPRecoverySchemaParticipant<TContext>(
             }
 
             GxPAuditChainVerificationOutcome outcome = GxPAuditChainVerifier.VerifyRows(rows);
+            if (!outcome.IsEmpty && !outcome.Result.IsValid)
+            {
+                string reason = RequiresBlindingAuthority
+                    ? RedactedBlindingFailure
+                    : outcome.Result.FailureReason ?? $"Audit chain verification failed in schema '{SchemaName}'.";
+                throw new InvalidOperationException($"Backup capture blocked: {reason}");
+            }
+
             string merkleRoot = Rfc6962MerkleTree.ComputeRoot(outcome.OrderedBlockHashes);
             string? latestHash = outcome.OrderedBlockHashes.Count > 0
                 ? outcome.OrderedBlockHashes[^1]

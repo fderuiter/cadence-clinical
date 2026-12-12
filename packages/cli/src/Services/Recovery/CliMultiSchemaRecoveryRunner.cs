@@ -93,7 +93,15 @@ public static partial class CliMultiSchemaRecoveryRunner
                 }
                 else
                 {
-                    var (_, orderedHashes, _) = VerifyAuditRows(rows);
+                    var (isValid, orderedHashes, failureReason) = VerifyAuditRows(rows);
+                    if (!isValid)
+                    {
+                        var reason = isBlinded
+                            ? RedactedBlindingFailure
+                            : failureReason ?? $"Audit chain verification failed in schema '{schema}'.";
+                        throw new InvalidOperationException($"Backup capture blocked: {reason}");
+                    }
+
                     var root = ComputeMerkleRoot(orderedHashes);
                     var latestHash = orderedHashes.Count > 0 ? orderedHashes[^1] : null;
                     schemaWatermarks.Add(new SchemaAuditWatermark(
@@ -341,13 +349,15 @@ public static partial class CliMultiSchemaRecoveryRunner
             var verifiedTargets = new HashSet<(string EntityName, string EntityId)>(
                 verifiedAuditRefs.Select(static r => (r.EntityName, r.EntityId)));
 
-            var keys = signatureVerificationKeys ?? ResolveDefaultSignatureKeys();
+            var keys = receipts.Count > 0
+                ? signatureVerificationKeys ?? ResolveDefaultSignatureKeys()
+                : null;
             var discrepancies = 0;
             long matchedTokens = 0;
 
             foreach (var r in receipts)
             {
-                if (!keys.TryGetValue(r.KeyId, out var key))
+                if (keys is null || !keys.TryGetValue(r.KeyId, out var key))
                 {
                     discrepancies++;
                     blockingReasons.Add($"Electronic signature receipt '{r.SignatureId:D}' references unknown HMAC key '{r.KeyId}'.");

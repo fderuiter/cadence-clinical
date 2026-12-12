@@ -149,6 +149,12 @@ public static partial class Program
                     .ConfigureAwait(false);
             }
 
+            await Cadence.Kernel.Persistence.Recovery.MultiSchemaRecoveryFencingSql
+                .EnsureInstalledAsync(normalizedConnectionString, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            await Console.Out.WriteLineAsync("  Ensured multi-schema write-authority fencing triggers across governed tables.")
+                .ConfigureAwait(false);
+
             await Console.Out.WriteLineAsync($"Completed migrations across {migrationPlan.Count} DbContext assemblies.")
                 .ConfigureAwait(false);
         }

@@ -131,6 +131,9 @@ internal static class RecoveryEpochSql
                             USING ERRCODE = '{{FencedSqlState}}';
                     END IF;
                 END IF;
+                IF TG_OP = 'DELETE' THEN
+                    RETURN OLD;
+                END IF;
                 RETURN NEW;
             END;
             $fn$;
@@ -163,9 +166,9 @@ internal static class RecoveryEpochSql
     }
 
     /// <summary>
-    /// Returns idempotent PostgreSQL DDL attaching a <c>BEFORE INSERT</c> write-authority epoch fencing trigger
-    /// on <c>targetSchema.table</c> invoking <c>controlSchema.enforce_write_authority_epoch()</c>. Safe to re-run
-    /// regardless of whether the target table has been migrated yet.
+    /// Returns idempotent PostgreSQL DDL attaching a <c>BEFORE INSERT OR UPDATE OR DELETE</c> write-authority epoch
+    /// fencing trigger on <c>targetSchema.table</c> invoking <c>controlSchema.enforce_write_authority_epoch()</c>.
+    /// Safe to re-run regardless of whether the target table has been migrated yet.
     /// </summary>
     public static string CreateSchemaFencingTrigger(string targetSchema, string table, string controlSchema = "kernel")
     {
@@ -189,7 +192,7 @@ internal static class RecoveryEpochSql
                    AND to_regprocedure('{{escapedFunc}}') IS NOT NULL THEN
                     DROP TRIGGER IF EXISTS {{triggerName}} ON {{qualifiedTable}};
                     CREATE TRIGGER {{triggerName}}
-                        BEFORE INSERT ON {{qualifiedTable}}
+                        BEFORE INSERT OR UPDATE OR DELETE ON {{qualifiedTable}}
                         FOR EACH ROW
                         EXECUTE FUNCTION {{qualifiedFunc}};
                 END IF;
@@ -297,6 +300,84 @@ public static class MultiSchemaRecoveryFencingSql
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = BuildInstallAllTriggersSql(controlSchema);
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that every governed Core and product table currently present in PostgreSQL has its enabled
+    /// <c>KF001</c> write-authority epoch fencing trigger installed. Returns any missing <c>schema.table</c>
+    /// entries in ordinal order (empty when all present governed tables are fenced).
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> FindUnfencedGovernedTablesAsync(
+        string connectionString,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        return await FindUnfencedGovernedTablesAsync(connection, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that every governed Core and product table currently present in PostgreSQL has its enabled
+    /// <c>KF001</c> write-authority epoch fencing trigger installed on an open connection.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> FindUnfencedGovernedTablesAsync(
+        DbConnection connection,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        const string sql = """
+            SELECT t.schema_name || '.' || t.table_name
+            FROM unnest(@schemas::text[], @tables::text[]) AS t(schema_name, table_name)
+            JOIN pg_catalog.pg_namespace n ON n.nspname = t.schema_name
+            JOIN pg_catalog.pg_class c
+                ON c.relnamespace = n.oid
+               AND c.relname = t.table_name
+               AND c.relkind IN ('r', 'p')
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM pg_catalog.pg_trigger tr
+                WHERE tr.tgrelid = c.oid
+                  AND tr.tgname = 'tr_' || t.table_name || '_write_authority_epoch'
+                  AND NOT tr.tgisinternal
+                  AND tr.tgenabled <> 'D'
+            )
+            ORDER BY t.schema_name, t.table_name;
+            """;
+
+        var schemas = new string[GovernedTables.Count];
+        var tables = new string[GovernedTables.Count];
+        for (int i = 0; i < GovernedTables.Count; i++)
+        {
+            schemas[i] = GovernedTables[i].Schema;
+            tables[i] = GovernedTables[i].Table;
+        }
+
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = sql;
+        var schemasParam = cmd.CreateParameter();
+        schemasParam.ParameterName = "schemas";
+        schemasParam.Value = schemas;
+        cmd.Parameters.Add(schemasParam);
+
+        var tablesParam = cmd.CreateParameter();
+        tablesParam.ParameterName = "tables";
+        tablesParam.Value = tables;
+        cmd.Parameters.Add(tablesParam);
+
+        var missing = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            missing.Add(await reader.GetFieldValueAsync<string>(0, cancellationToken).ConfigureAwait(false));
+        }
+
+        return missing;
     }
 }
 
