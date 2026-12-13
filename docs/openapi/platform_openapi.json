@@ -5373,6 +5373,76 @@
         }
       }
     },
+    "/api/v1/beacon/subjects/{subjectId}/demographics/reveal": {
+      "post": {
+        "tags": [
+          "Beacon Staff"
+        ],
+        "operationId": "BeaconRevealDemographics",
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SubjectDemographicsRevealResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/beacon/amendments/reconsent": {
       "post": {
         "tags": [
@@ -16731,6 +16801,49 @@
       },
       "Platform_SubjectConsentResponse": {},
       "Platform_SubjectCreateRequest": {},
+      "Platform_SubjectDemographicsRevealResponse": {
+        "required": [
+          "subject_id",
+          "subject_key",
+          "study_key",
+          "site_key",
+          "demographics",
+          "disclosed_fields",
+          "revealed_at"
+        ],
+        "type": "object",
+        "properties": {
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_key": {
+            "type": "string"
+          },
+          "study_key": {
+            "type": "string"
+          },
+          "site_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "demographics": {
+            "type": "object"
+          },
+          "disclosed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revealed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Platform_SubjectDemographicsUpdateRequest": {
         "required": [
           "demographics",

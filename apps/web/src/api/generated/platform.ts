@@ -2070,6 +2070,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/beacon/subjects/{subjectId}/demographics/reveal": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["BeaconRevealDemographics"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/beacon/amendments/reconsent": {
     parameters: {
       query?: never;
@@ -4937,6 +4953,17 @@ export interface components {
     };
     Platform_SubjectConsentResponse: unknown;
     Platform_SubjectCreateRequest: unknown;
+    Platform_SubjectDemographicsRevealResponse: {
+      /** Format: uuid */
+      subject_id: string;
+      subject_key: string;
+      study_key: string;
+      site_key: null | string;
+      demographics: Record<string, never>;
+      disclosed_fields: string[];
+      /** Format: date-time */
+      revealed_at: string;
+    };
     Platform_SubjectDemographicsUpdateRequest: {
       demographics:
         null | components["schemas"]["Platform_DemographicsPayload"];
@@ -8508,6 +8535,64 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  BeaconRevealDemographics: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subjectId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_SubjectDemographicsRevealResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
       };
     };
   };
