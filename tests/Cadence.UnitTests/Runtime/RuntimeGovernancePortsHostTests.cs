@@ -404,10 +404,19 @@ public sealed class RuntimeGovernancePortsHostTests
         // Both approvers signed the same manifest for this disposition: approved.
         (await EvaluateAsync(secondarySignature.Value.ToString("D"))).Should().Be((HttpStatusCode.OK, "K.Disposition.Approved"));
 
-        // Every evaluation, refused or approved, left a disposition decision record.
-        legalHolds.Decisions.Should().HaveCount(6);
-        legalHolds.Decisions.Select(d => d.Decision).Should().EndWith(LegalHoldDecision.Clear);
-        legalHolds.Decisions.Take(5).Should().OnlyContain(d => d.Decision == LegalHoldDecision.BlockedUnconfirmed);
+        // The same signed authorization cannot approve a second disposition.
+        (await EvaluateAsync(secondarySignature.Value.ToString("D"))).Should().Be((HttpStatusCode.Forbidden, "K.Disposition.AuthorizationAlreadyUsed"));
+
+        // Every evaluation, refused or approved, left a disposition decision record, and only one was approved.
+        legalHolds.Decisions.Should().HaveCount(7);
+        legalHolds.Decisions.Select(d => d.Decision).Should().Equal(
+            LegalHoldDecision.BlockedUnconfirmed,
+            LegalHoldDecision.BlockedUnconfirmed,
+            LegalHoldDecision.BlockedUnconfirmed,
+            LegalHoldDecision.BlockedUnconfirmed,
+            LegalHoldDecision.BlockedUnconfirmed,
+            LegalHoldDecision.Clear,
+            LegalHoldDecision.BlockedUnconfirmed);
     }
 
     private static Grant CreateGrant(TenantId tenantId, Actor holder, string capability)
@@ -634,8 +643,17 @@ public sealed class RuntimeGovernancePortsHostTests
 
         public Task<DispositionDecisionRecord> RecordDispositionDecisionAsync(DispositionDecisionRecord record, CancellationToken cancellationToken = default)
         {
-            _decisions.Enqueue(record);
-            return Task.FromResult(record);
+            // Mirrors the primary key on kernel.disposition_decisions, which refuses a repeated decision ID.
+            lock (_decisions)
+            {
+                if (_decisions.Any(d => d.DecisionId == record.DecisionId))
+                {
+                    throw new DispositionDecisionAlreadyRecordedException(record.DecisionId);
+                }
+
+                _decisions.Enqueue(record);
+                return Task.FromResult(record);
+            }
         }
     }
 

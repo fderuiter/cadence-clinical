@@ -617,6 +617,67 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
         approved.Permitted.Should().BeTrue();
         approved.Code.Should().Be("K.Disposition.Approved");
         approved.DispositionDecisionId.Should().NotBeNull();
+
+        // 6. The same signed authorization approves one disposition only, whichever approver replays it.
+        foreach (string replayedBy in new[] { primaryApprover, secondaryApprover })
+        {
+            DestructiveDispositionDecision replayed = await dispositionGuard.EvaluateAsync(
+                new DestructiveDispositionRequest(
+                    TenantId: tenantId,
+                    Context: DestructiveResetContext.IndependentDispositionWorkflow,
+                    TargetScope: $"study:{studyId.Value:D}",
+                    EntitySet: "kernel.release_promotions",
+                    RequestedBy: replayedBy,
+                    Authorization: validAuth,
+                    StudyId: studyId),
+                ct);
+            replayed.Permitted.Should().BeFalse();
+            replayed.Code.Should().Be("K.Disposition.AuthorizationAlreadyUsed");
+            replayed.DispositionDecisionId.Should().NotBe(approved.DispositionDecisionId);
+        }
+
+        // 7. Two concurrent uses of a fresh, fully signed authorization: the primary key on
+        //    kernel.disposition_decisions lets exactly one of them be approved.
+        Guid concurrentAuthId = Guid.NewGuid();
+        AttestationId concurrentPrimaryId = AttestationId.New();
+        AttestationId concurrentSecondaryId = AttestationId.New();
+        foreach ((AttestationId id, string signer) in new[] { (concurrentPrimaryId, primaryApprover), (concurrentSecondaryId, secondaryApprover) })
+        {
+            var signed = Attestation.Sign(
+                id,
+                tenantId,
+                Actor.Person(signer),
+                AttestationMeaning.Approved,
+                new AttestationTarget("DestructiveDisposition", concurrentAuthId, manifestHash),
+                db.Clock.UtcNow,
+                "mfa.totp",
+                db.Clock.UtcNow,
+                "Approved post-retention archival disposition.");
+            signed.IsSuccess.Should().BeTrue();
+            await db.SeedAsync(signed.Value!);
+        }
+
+        DestructiveDispositionAuthorization concurrentAuth = validAuth with
+        {
+            AuthorizationId = concurrentAuthId,
+            SignatureTokenId = concurrentPrimaryId.Value.ToString("D"),
+            SecondarySignatureTokenId = concurrentSecondaryId.Value.ToString("D"),
+        };
+        var concurrentRequest = new DestructiveDispositionRequest(
+            TenantId: tenantId,
+            Context: DestructiveResetContext.IndependentDispositionWorkflow,
+            TargetScope: $"study:{studyId.Value:D}",
+            EntitySet: "kernel.release_promotions",
+            RequestedBy: primaryApprover,
+            Authorization: concurrentAuth,
+            StudyId: studyId);
+        DestructiveDispositionDecision[] concurrent = await Task.WhenAll(
+            Enumerable.Range(0, 4).Select(_ => Task.Run(() => dispositionGuard.EvaluateAsync(concurrentRequest, ct), ct)));
+        concurrent.Count(d => d.Permitted).Should().Be(1);
+        concurrent.Where(d => !d.Permitted).Select(d => d.Code).Should().OnlyContain(c => c == "K.Disposition.AuthorizationAlreadyUsed");
+
+        IReadOnlyList<DispositionDecisionRecord> retained = await legalHoldRegistry.ListDispositionDecisionsAsync(tenantId, ct);
+        retained.Count(d => d.Decision == LegalHoldDecision.Clear).Should().Be(2);
     }
 
     [Fact]

@@ -280,6 +280,104 @@ public sealed class KernelDestructiveDispositionGuardTests
         decision.Code.Should().Be("K.Disposition.AuthorizationIncomplete");
     }
 
+    [Fact]
+    public async Task EvaluateAsync_ApprovesAnAuthorizationOnlyOnce()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, secondaryId, guard, legalHolds) = ArrangeFullySigned();
+        DestructiveDispositionRequest asPrimary = BuildRequest(
+            tenantId, studyId, authId, primaryId.Value.ToString("D"), secondaryId.Value.ToString("D"), ManifestHash, PrimaryApprover);
+
+        DestructiveDispositionDecision first = await guard.EvaluateAsync(asPrimary, ct);
+        DestructiveDispositionDecision replayed = await guard.EvaluateAsync(asPrimary, ct);
+        DestructiveDispositionDecision replayedBySecondary = await guard.EvaluateAsync(
+            asPrimary with { RequestedBy = SecondaryApprover },
+            ct);
+
+        first.Permitted.Should().BeTrue();
+        first.Code.Should().Be("K.Disposition.Approved");
+        first.DispositionDecisionId.Should().Be(KernelDestructiveDispositionGuard.ApprovalDecisionId(tenantId, authId));
+        replayed.Permitted.Should().BeFalse();
+        replayed.Code.Should().Be("K.Disposition.AuthorizationAlreadyUsed");
+        replayed.DispositionDecisionId.Should().NotBe(first.DispositionDecisionId);
+        replayedBySecondary.Permitted.Should().BeFalse();
+        replayedBySecondary.Code.Should().Be("K.Disposition.AuthorizationAlreadyUsed");
+
+        legalHolds.Decisions.Select(d => d.Decision).Should().Equal(
+            LegalHoldDecision.Clear,
+            LegalHoldDecision.BlockedUnconfirmed,
+            LegalHoldDecision.BlockedUnconfirmed);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_ApprovesOnlyOneOfTwoConcurrentUsesOfAnAuthorization()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, secondaryId, guard, _) = ArrangeFullySigned();
+        DestructiveDispositionRequest request = BuildRequest(
+            tenantId, studyId, authId, primaryId.Value.ToString("D"), secondaryId.Value.ToString("D"), ManifestHash, PrimaryApprover);
+
+        DestructiveDispositionDecision[] decisions = await Task.WhenAll(
+            Enumerable.Range(0, 8).Select(_ => Task.Run(() => guard.EvaluateAsync(request, ct), ct)));
+
+        decisions.Count(d => d.Permitted).Should().Be(1);
+        decisions.Where(d => !d.Permitted).Select(d => d.Code).Should().OnlyContain(c => c == "K.Disposition.AuthorizationAlreadyUsed");
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_RefusedEvaluationDoesNotUseUpTheAuthorization()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, secondaryId, guard, _) = ArrangeFullySigned();
+
+        DestructiveDispositionDecision refused = await guard.EvaluateAsync(
+            BuildRequest(tenantId, studyId, authId, primaryId.Value.ToString("D"), Guid.NewGuid().ToString("D"), ManifestHash, PrimaryApprover),
+            ct);
+        DestructiveDispositionDecision approved = await guard.EvaluateAsync(
+            BuildRequest(tenantId, studyId, authId, primaryId.Value.ToString("D"), secondaryId.Value.ToString("D"), ManifestHash, PrimaryApprover),
+            ct);
+
+        refused.Code.Should().Be("K.Disposition.SignatureUnverified");
+        approved.Permitted.Should().BeTrue();
+        approved.Code.Should().Be("K.Disposition.Approved");
+    }
+
+    [Fact]
+    public void ApprovalDecisionId_IsStablePerAuthorizationAndDistinctAcrossTenants()
+    {
+        TenantId tenantA = TenantId.New();
+        TenantId tenantB = TenantId.New();
+        Guid authId = Guid.NewGuid();
+
+        KernelDestructiveDispositionGuard.ApprovalDecisionId(tenantA, authId)
+            .Should().Be(KernelDestructiveDispositionGuard.ApprovalDecisionId(tenantA, authId));
+        KernelDestructiveDispositionGuard.ApprovalDecisionId(tenantA, authId)
+            .Should().NotBe(KernelDestructiveDispositionGuard.ApprovalDecisionId(tenantB, authId));
+        KernelDestructiveDispositionGuard.ApprovalDecisionId(tenantA, authId)
+            .Should().NotBe(KernelDestructiveDispositionGuard.ApprovalDecisionId(tenantA, Guid.NewGuid()));
+    }
+
+    private static (TenantId TenantId, StudyId StudyId, Guid AuthId, AttestationId PrimaryId, AttestationId SecondaryId, KernelDestructiveDispositionGuard Guard, ClearLegalHoldGuard LegalHolds)
+        ArrangeFullySigned()
+    {
+        TenantId tenantId = TenantId.New();
+        StudyId studyId = StudyId.New();
+        Guid authId = Guid.NewGuid();
+        AttestationId primaryId = AttestationId.New();
+        AttestationId secondaryId = AttestationId.New();
+
+        var attestations = new InMemoryAttestationVerifier();
+        attestations.Add(SignAttestation(primaryId, tenantId, Actor.Person(PrimaryApprover), authId, ManifestHash));
+        attestations.Add(SignAttestation(secondaryId, tenantId, Actor.Person(SecondaryApprover), authId, ManifestHash));
+        var authority = new InMemoryAuthorityStore();
+        authority.AddGrant(IssueGrant(tenantId, Actor.Person(PrimaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
+        authority.AddGrant(IssueGrant(tenantId, Actor.Person(SecondaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
+
+        var legalHolds = new ClearLegalHoldGuard();
+        var guard = new KernelDestructiveDispositionGuard(legalHolds, attestations, authority, new FixedClock(FixedNow));
+        return (tenantId, studyId, authId, primaryId, secondaryId, guard, legalHolds);
+    }
+
     private static (TenantId TenantId, StudyId StudyId, Guid AuthId, AttestationId PrimaryId, KernelDestructiveDispositionGuard Guard, InMemoryAttestationVerifier Attestations)
         ArrangeSignedPrimary()
     {
@@ -371,13 +469,39 @@ public sealed class KernelDestructiveDispositionGuardTests
         public DateTimeOffset UtcNow => now;
     }
 
+    /// <summary>Clear legal-hold guard whose decision log refuses a repeated decision ID, like the table's primary key.</summary>
     private sealed class ClearLegalHoldGuard : ILegalHoldGuard
     {
+        private readonly Lock _gate = new();
+        private readonly List<DispositionDecisionRecord> _decisions = [];
+
+        public IReadOnlyList<DispositionDecisionRecord> Decisions
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _decisions];
+                }
+            }
+        }
+
         public Task<LegalHoldEvaluation> EvaluateAsync(LegalHoldCheckRequest request, CancellationToken cancellationToken = default) =>
             Task.FromResult(LegalHoldEvaluation.Clear("No active legal holds."));
 
-        public Task<DispositionDecisionRecord> RecordDispositionDecisionAsync(DispositionDecisionRecord record, CancellationToken cancellationToken = default) =>
-            Task.FromResult(record);
+        public Task<DispositionDecisionRecord> RecordDispositionDecisionAsync(DispositionDecisionRecord record, CancellationToken cancellationToken = default)
+        {
+            lock (_gate)
+            {
+                if (_decisions.Any(d => d.DecisionId == record.DecisionId))
+                {
+                    throw new DispositionDecisionAlreadyRecordedException(record.DecisionId);
+                }
+
+                _decisions.Add(record);
+                return Task.FromResult(record);
+            }
+        }
     }
 
     private sealed class InMemoryAttestationVerifier : IAttestationVerifier
