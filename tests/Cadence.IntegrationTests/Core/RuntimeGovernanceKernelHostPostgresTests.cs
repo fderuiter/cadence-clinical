@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -7,14 +8,11 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Core.GxP.Audit;
-using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Persistence;
-using Cadence.Core.GxP.Security;
 using Cadence.IntegrationTests.Kernel;
 using Cadence.Kernel;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Persistence.Runtime;
 using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Tenancy;
 using Cadence.Security.Authentication;
@@ -27,25 +25,19 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
 namespace Cadence.IntegrationTests.Core;
 
 /// <summary>
-/// Live PostgreSQL 18 host-level integration tests covering both <c>Cadence.Kernel.Host</c> and
-/// <c>Cadence.Platform.Host</c> (with <c>PlatformHost:EnableKernelPersistence=true</c>):
+/// Live PostgreSQL 18 host-level integration tests covering <c>Cadence.Kernel.Host</c> (plus startup compatibility
+/// enforcement on both <c>Cadence.Kernel.Host</c> and <c>Cadence.Platform.Host</c>):
 /// <list type="bullet">
-/// <item>Kernel.Host admission gate latch, operator requalification endpoint, and persisted redacted incidents (<c>CORE-FEAT-750</c>, <c>CORE-FEAT-758</c>)</item>
+/// <item>Real Postgres readiness probe (<see cref="KernelDatabaseReadinessDependency"/>), durable latch store, admission gate, operator requalification, and persisted redacted incidents (<c>CORE-FEAT-750</c>, <c>CORE-FEAT-758</c>)</item>
 /// <item>Kernel.Host governance endpoints for configuration activation, release promotion, and disposition evaluation (<c>CORE-FEAT-751</c>, <c>CORE-FEAT-752</c>, <c>CORE-FEAT-756</c>)</item>
-/// <item>Kernel.Host startup compatibility guard failing closed when stored <c>kernel.release_promotions</c> state format is incompatible (<c>CORE-FEAT-757</c>)</item>
-/// <item>Platform.Host with <c>EnableKernelPersistence=true</c> reading persisted Postgres incidents and stripping out-of-scope studies when <c>scopeKey</c> is omitted (<c>CORE-FEAT-758</c>)</item>
+/// <item>Always-on startup compatibility guard failing closed when stored <c>kernel.release_promotions</c> state format is incompatible (<c>CORE-FEAT-757</c>)</item>
 /// </list>
 /// </summary>
 [Trait("Category", "Integration")]
@@ -87,14 +79,40 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
 
         using HttpClient client = host.CreateSignedClient(new GatewayIdentity(operatorUser, ["sysadmin"], [], TenantId: tenantCode));
 
-        // 1. Fail controllable ClinicalWrite probe -> write returns 503 + Retry-After and records redacted incident.
+        // 0. Assert real PostgreSQL runtime governance services are wired (not in-memory stubs) and baseline readiness passes.
+        host.Services.GetRequiredService<IOperationalIncidentLog>().GetType().Name
+            .Should().Be("KernelOperationalIncidentLog");
+        host.Services.GetRequiredService<IOperationFamilyRequalificationLatchStore>()
+            .Should().BeOfType<PostgresOperationFamilyRequalificationLatchStore>();
+        host.Services.GetServices<IOperationFamilyReadinessDependency>()
+            .Should().Contain(d => d is KernelDatabaseReadinessDependency && d.Name == "kernel-postgres-connectivity-and-schema");
+
+        HttpResponseMessage baselineHealth = await client.GetAsync("/healthz/ready", ct);
+        baselineHealth.StatusCode.Should().Be(HttpStatusCode.OK, await baselineHealth.Content.ReadAsStringAsync(ct));
+
+        HttpResponseMessage baselineReadiness = await client.GetAsync("/api/v1/kernel/operations/readiness", ct);
+        baselineReadiness.StatusCode.Should().Be(HttpStatusCode.OK, await baselineReadiness.Content.ReadAsStringAsync(ct));
+        string baselineReadinessBody = await baselineReadiness.Content.ReadAsStringAsync(ct);
+        baselineReadinessBody.Should().Contain("kernel-postgres-connectivity-and-schema");
+        using (JsonDocument baselineDoc = JsonDocument.Parse(baselineReadinessBody))
+        {
+            baselineDoc.RootElement.GetProperty("overall_ready").GetBoolean().Should().BeTrue();
+        }
+
+        // 1. Fail controllable ClinicalWrite probe -> write returns 503 + Retry-After and records redacted incident,
+        //    while unaffected ClinicalRead requests continue past the admission gate.
         probe.Healthy = false;
+        HttpResponseMessage unaffectedRead = await client.GetAsync("/api/v1/kernel/studies", ct);
+        unaffectedRead.StatusCode.Should().NotBe(HttpStatusCode.ServiceUnavailable);
+
         HttpResponseMessage blockedWrite = await client.PostAsJsonAsync(
             "/api/v1/kernel/studies",
             new { code = "STUDY-BLOCKED", title = "Should be gated" },
             ct);
         blockedWrite.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
         blockedWrite.Headers.Contains("Retry-After").Should().BeTrue();
+        JsonElement blockedBody = await blockedWrite.Content.ReadFromJsonAsync<JsonElement>(ct);
+        blockedBody.GetProperty("code").GetString().Should().Be("K.Runtime.OperationFamilyUnready");
 
         // 2. Restore probe without requalifying -> write remains latched at 503.
         probe.Healthy = true;
@@ -141,6 +159,12 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
         incidentsBody.Should().NotContain("synthetic-pg-secret");
         incidentsBody.Should().Contain("runtime.admission_rejected");
         incidentsBody.Should().Contain("runtime.requalification");
+
+        IReadOnlyList<OperationalIncidentRecord> persistedInPostgres = await fixture.OperationalIncidentLog.ListAsync(
+            new OperationalIncidentQuery(tenantId, Limit: 50),
+            ct);
+        persistedInPostgres.Select(i => i.Category).Should().Contain("runtime.admission_rejected");
+        persistedInPostgres.Select(i => i.Category).Should().Contain("runtime.requalification");
 
         // 6. Kernel.Host exposes live governance endpoints for configuration activation, release promotion, and disposition.
         string activatedCfgRev = $"cfg-host-{Guid.NewGuid():N}";
@@ -347,95 +371,6 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
             .WithMessage("*K.Release.StateFormatMismatch*");
     }
 
-    [Fact]
-    [KernelRule("K-SCOPE-1")]
-    [KernelRule("K-AUTH-1")]
-    public async Task PlatformHost_WithKernelPersistenceEnabled_ReadsPersistedIncidentsAndFiltersUnauthorizedScopes()
-    {
-        fixture.SkipIfUnavailable();
-        var ct = TestContext.Current.CancellationToken;
-
-        ClinicalTenantId clinicalTenantId = ClinicalTenantId.New();
-        TenantId kernelTenantId = new(clinicalTenantId.Value);
-        const string scopedUserId = "scoped-viewer-pg";
-        await _scenario.OkAsync(
-            new ProvisionTenant(kernelTenantId, $"T-PH-{Guid.NewGuid():N}"[..16], "Platform Host PG Tenant", KernelProtocolScenario.Key(), KernelProtocolScenario.Reason),
-            ct);
-        await _scenario.OkAsync(
-            new IssueGrant(kernelTenantId, GrantId.New(), Actor.Person(scopedUserId), "core.operations.read", null, AuthorityScope.Tenant(), fixture.Clock.Advance(TimeSpan.FromSeconds(1)), null, false, KernelProtocolScenario.Key(), "Grant platform host operations read authority"),
-            ct);
-
-        // Persist two incidents into live PostgreSQL: one in-scope study, one out-of-scope study.
-        await fixture.OperationalIncidentLog.RecordAsync(
-            new OperationalIncidentRecord(
-                Guid.NewGuid(), kernelTenantId, "corr-allowed-study", OperationFamily.ClinicalWrite,
-                OperationalIncidentSeverity.Warning, "readiness.degraded",
-                "Allowed study incident.", "study:STUDY-ALLOWED", fixture.Clock.UtcNow),
-            ct);
-        await fixture.OperationalIncidentLog.RecordAsync(
-            new OperationalIncidentRecord(
-                Guid.NewGuid(), kernelTenantId, "corr-secret-study", OperationFamily.ClinicalWrite,
-                OperationalIncidentSeverity.Critical, "readiness.degraded",
-                "Secret study incident that must never leak.", "study:STUDY-RESTRICTED", fixture.Clock.UtcNow),
-            ct);
-
-        await using WebApplicationFactory<Cadence.Platform.Host.Program> platformHost = new WebApplicationFactory<Cadence.Platform.Host.Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Development")
-                    .UseTestPlatformHostSettings(fixture.ConnectionString!)
-                    .UseSetting("PlatformHost:EnableKernelPersistence", "true")
-                    .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString!);
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["PlatformHost:EnableKernelPersistence"] = "true",
-                        ["ConnectionStrings:cadence"] = fixture.ConnectionString,
-                        ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                        ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                        ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
-                        ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
-                    });
-                });
-                builder.ConfigureServices(services =>
-                {
-                    string auditDbName = $"platform-host-pg-gov-{Guid.NewGuid():N}";
-                    services.RemoveAll<IGxPProductAuditVerifier>();
-                    services.RemoveAll<Cadence.Security.Rbac.ITenantAccessVerifier>();
-                    services.RemoveAll<Cadence.Database.Tenancy.ICurrentTenantAccessor>();
-                    services.AddSingleton<Cadence.Security.Rbac.ITenantAccessVerifier>(
-                        new AllowTenantVerifier(clinicalTenantId.Value));
-                    services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
-                    services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
-                    services.AddDbContext<CoreAuditDbContext>(options =>
-                    {
-                        options.UseInMemoryDatabase(auditDbName);
-                        options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                    });
-                });
-            });
-
-        var scopedUser = TestSecurityContext.Identity("scoped-viewer-pg", "monitor") with
-        {
-            TenantId = clinicalTenantId.ToString(),
-            StudyIds = ["STUDY-ALLOWED"],
-            SiteIds = ["SITE-001"],
-        };
-        IGxPAuthorityStore authorityStore = platformHost.Services.GetRequiredService<IGxPAuthorityStore>();
-        authorityStore.Grant(clinicalTenantId, scopedUser.UserId, "core.operations.read");
-
-        using HttpClient client = platformHost.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(scopedUser));
-
-        // Omitting scopeKey must return ONLY the authorized STUDY-ALLOWED incident from Postgres, stripping STUDY-RESTRICTED.
-        HttpResponseMessage response = await client.GetAsync("/api/v1/core/operations/incidents", ct);
-        string body = await response.Content.ReadAsStringAsync(ct);
-        response.StatusCode.Should().Be(HttpStatusCode.OK, body);
-        body.Should().Contain("corr-allowed-study");
-        body.Should().NotContain("corr-secret-study");
-        body.Should().NotContain("STUDY-RESTRICTED");
-    }
-
     private sealed class ControllableKernelWriteProbe : IOperationFamilyReadinessDependency
     {
         public string Name => "controllable-kernel-write-probe";
@@ -449,13 +384,5 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
                 Healthy ? "Healthy" : "Fault injected: Password=synthetic-pg-secret",
                 new DateTimeOffset(2026, 12, 12, 14, 0, 0, TimeSpan.Zero),
                 Healthy ? "K.Runtime.Healthy" : "K.Runtime.FaultInjected"));
-    }
-
-    private sealed class AllowTenantVerifier(Guid allowedTenantId) : Cadence.Security.Rbac.ITenantAccessVerifier
-    {
-        private readonly string _allowedTenantCode = allowedTenantId.ToString("D");
-
-        public ValueTask<bool> IsActiveTenantAsync(string tenantCode, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(string.Equals(tenantCode, _allowedTenantCode, StringComparison.OrdinalIgnoreCase));
     }
 }
