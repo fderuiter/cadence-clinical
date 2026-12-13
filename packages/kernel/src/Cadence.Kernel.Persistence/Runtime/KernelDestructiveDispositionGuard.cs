@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,7 +24,9 @@ namespace Cadence.Kernel.Persistence.Runtime;
 /// independent, dual-authorized, 21 CFR Part 11 e-signed disposition workflow verified through
 /// <see cref="IAttestationVerifier"/>, <see cref="IAuthorityStore"/>, and <see cref="ILegalHoldGuard"/>
 /// (<c>CORE-FEAT-752</c>). Dual control means two signatures: the primary and the secondary approver must each have a
-/// distinct recorded attestation that signs the same disposition manifest for the same authorization.
+/// distinct recorded attestation that signs the same disposition manifest for the same authorization. An authorization
+/// approves one disposition only: a second evaluation of an authorization that already produced an approved decision is
+/// refused with <c>K.Disposition.AuthorizationAlreadyUsed</c>.
 /// </summary>
 internal sealed class KernelDestructiveDispositionGuard(
     ILegalHoldGuard legalHoldGuard,
@@ -237,11 +241,32 @@ internal sealed class KernelDestructiveDispositionGuard(
 
         string approvedReason =
             $"Independent dual-authorized Part 11 disposition approved (auth={auth.AuthorizationId:D}, primary={primaryApproverId} token={attestationGuid:D}, secondary={secondaryApproverId} token={secondaryAttestationGuid:D}).";
-        DispositionDecisionRecord approvedRecord = await RecordDecisionAsync(
-            request,
-            LegalHoldDecision.Clear,
-            approvedReason,
-            cancellationToken).ConfigureAwait(false);
+        DispositionDecisionRecord approvedRecord;
+        try
+        {
+            approvedRecord = await RecordDecisionAsync(
+                request,
+                LegalHoldDecision.Clear,
+                approvedReason,
+                ApprovalDecisionId(request.TenantId, auth.AuthorizationId),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (DispositionDecisionAlreadyRecordedException)
+        {
+            string alreadyUsedReason =
+                $"Independent disposition rejected: authorization {auth.AuthorizationId:D} has already been used for an approved disposition. Each authorization, and the two signatures bound to it, approves one disposition only.";
+            DispositionDecisionRecord recorded = await RecordDecisionAsync(
+                request,
+                LegalHoldDecision.BlockedUnconfirmed,
+                alreadyUsedReason,
+                cancellationToken).ConfigureAwait(false);
+
+            return new DestructiveDispositionDecision(
+                Permitted: false,
+                Code: "K.Disposition.AuthorizationAlreadyUsed",
+                Reason: alreadyUsedReason,
+                DispositionDecisionId: recorded.DecisionId);
+        }
 
         return new DestructiveDispositionDecision(
             Permitted: true,
@@ -268,10 +293,34 @@ internal sealed class KernelDestructiveDispositionGuard(
                 Signer: signer),
             cancellationToken);
 
+    /// <summary>
+    /// Derives the identifier of the one approved decision an authorization may produce. The approved decision is
+    /// stored under this identifier, so the primary key of <c>kernel.disposition_decisions</c> refuses a second
+    /// approval for the same tenant and authorization, including two concurrent ones.
+    /// </summary>
+    internal static Guid ApprovalDecisionId(TenantId tenantId, Guid authorizationId)
+    {
+        byte[] hash = SHA256.HashData(
+            Encoding.UTF8.GetBytes($"cadence:disposition-approval:{tenantId.Value:D}:{authorizationId:D}"));
+        Span<byte> guidBytes = stackalloc byte[16];
+        hash.AsSpan(0, 16).CopyTo(guidBytes);
+        guidBytes[6] = (byte)((guidBytes[6] & 0x0F) | 0x50);
+        guidBytes[8] = (byte)((guidBytes[8] & 0x3F) | 0x80);
+        return new Guid(guidBytes);
+    }
+
     private Task<DispositionDecisionRecord> RecordDecisionAsync(
         DestructiveDispositionRequest request,
         LegalHoldDecision decision,
         string reason,
+        CancellationToken cancellationToken) =>
+        RecordDecisionAsync(request, decision, reason, Guid.NewGuid(), cancellationToken);
+
+    private Task<DispositionDecisionRecord> RecordDecisionAsync(
+        DestructiveDispositionRequest request,
+        LegalHoldDecision decision,
+        string reason,
+        Guid decisionId,
         CancellationToken cancellationToken)
     {
         LegalHoldScope scope = request.StudyId.HasValue ? LegalHoldScope.Study : LegalHoldScope.Tenant;
@@ -283,7 +332,7 @@ internal sealed class KernelDestructiveDispositionGuard(
 
         return legalHoldGuard.RecordDispositionDecisionAsync(
             new DispositionDecisionRecord(
-                DecisionId: Guid.NewGuid(),
+                DecisionId: decisionId,
                 TenantId: request.TenantId,
                 Scope: scope,
                 ScopeKey: scopeKey,
