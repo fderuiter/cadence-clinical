@@ -122,90 +122,6 @@ public sealed partial class BeaconSubjectService
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task<Result<SubjectResponse>> UpdateDemographicsAsync(
-        GxPCallerContext caller,
-        string subjectIdOrCode,
-        SubjectDemographicsUpdateRequest request,
-        string changeReason,
-        CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(caller);
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentException.ThrowIfNullOrWhiteSpace(changeReason);
-
-        return await db.ExecuteGxPProductWriteAsync<Result<SubjectResponse>>(async token =>
-        {
-            ClinicalSubject? subject = await SubjectLookup.ResolveAsync(db, caller.TenantId, subjectIdOrCode, token).ConfigureAwait(false);
-            if (subject is null)
-            {
-                return SubjectErrors.NotFound(subjectIdOrCode);
-            }
-
-            if (writeLock is not null
-                && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
-            {
-                return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
-            }
-
-            string? encrypted = EncryptDemographicsPayload(request.Demographics);
-            Result<bool> updateResult = subject.UpdateDemographics(encrypted, request.StratFactors);
-            if (updateResult.IsFailure)
-            {
-                return updateResult.Error!;
-            }
-
-            string reason = changeReason.Trim();
-            subject.ReasonForChange = reason;
-            await RecordAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_UPDATED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
-            {
-                demographics_updated = encrypted is not null,
-                strat_factors_updated = request.StratFactors is not null,
-            }, clock.UtcNow, token).ConfigureAwait(false);
-
-            return Result<SubjectResponse>.Success(MapSubjectResponse(subject));
-        }, ct).ConfigureAwait(false);
-    }
-
-    public async Task<Result<SubjectResponse>> DeleteDemographicsAsync(
-        GxPCallerContext caller,
-        string subjectIdOrCode,
-        string changeReason,
-        CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(caller);
-        ArgumentException.ThrowIfNullOrWhiteSpace(changeReason);
-
-        return await db.ExecuteGxPProductWriteAsync<Result<SubjectResponse>>(async token =>
-        {
-            ClinicalSubject? subject = await SubjectLookup.ResolveAsync(db, caller.TenantId, subjectIdOrCode, token).ConfigureAwait(false);
-            if (subject is null)
-            {
-                return SubjectErrors.NotFound(subjectIdOrCode);
-            }
-
-            if (writeLock is not null
-                && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
-            {
-                return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
-            }
-
-            Result<bool> clearResult = subject.ClearDemographics();
-            if (clearResult.IsFailure)
-            {
-                return clearResult.Error!;
-            }
-
-            string reason = changeReason.Trim();
-            subject.ReasonForChange = reason;
-            await RecordAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_DELETED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
-            {
-                demographics_cleared = true,
-            }, clock.UtcNow, token).ConfigureAwait(false);
-
-            return Result<SubjectResponse>.Success(MapSubjectResponse(subject));
-        }, ct).ConfigureAwait(false);
-    }
-
     public async Task<Result<SubjectDetailResponse>> GetDetailAsync(
         GxPCallerContext caller,
         string subjectIdOrCode,
@@ -232,9 +148,9 @@ public sealed partial class BeaconSubjectService
         List<SubjectConsent> consents = await db.SubjectConsents
             .AsNoTracking()
             .Where(c => c.TenantId == caller.TenantId && c.SubjectCode == subject.SubjectCode)
-            .OrderBy(c => c.ProtocolVersion.VersionIndex)
             .ToListAsync(ct)
             .ConfigureAwait(false);
+        consents.Sort(static (a, b) => a.ProtocolVersion.VersionIndex.CompareTo(b.ProtocolVersion.VersionIndex));
 
         SubjectResponse summary = MapSubjectResponse(subject);
         return Result<SubjectDetailResponse>.Success(new SubjectDetailResponse(
@@ -394,38 +310,18 @@ public sealed partial class BeaconSubjectService
         }
     }
 
-    private string? EncryptDemographicsPayload(DemographicsPayload? payload)
-    {
-        if (payload is null)
-        {
-            return null;
-        }
-
-        var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
-        if (payload.Name is not null) dict["name"] = payload.Name;
-        if (payload.Birthdate is not null) dict["birthdate"] = payload.Birthdate;
-        if (payload.Gender is not null) dict["gender"] = payload.Gender;
-        if (payload.Race is not null) dict["race"] = payload.Race;
-        return dict.Count == 0 ? null : encryption.Encrypt(dict);
-    }
-
-    private SubjectResponse MapSubjectResponse(ClinicalSubject subject)
-    {
-        IReadOnlyDictionary<string, object?>? demographics = string.IsNullOrEmpty(subject.EncryptedDemographics)
-            ? null
-            : encryption.Decrypt(subject.EncryptedDemographics);
-        return new SubjectResponse(
+    private static SubjectResponse MapSubjectResponse(ClinicalSubject subject) =>
+        new(
             subject.Id.Value,
             subject.SubjectCode.Value,
             subject.StudyCode.Value,
             subject.SiteCode?.Value,
             subject.EnrollmentIndex,
             SubjectStateCodec.ToCode(subject.Status),
-            demographics,
+            Demographics: null,
             subject.StratFactors,
             subject.VersionIndex,
             subject.KernelEnrollmentId);
-    }
 
     private static SubjectConsentResponse MapConsentResponse(SubjectConsent consent) =>
         new(

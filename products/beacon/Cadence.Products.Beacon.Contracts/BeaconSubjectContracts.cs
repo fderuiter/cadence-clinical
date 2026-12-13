@@ -201,6 +201,23 @@ public sealed record EConsentCompletedEvent(
     int VersionIndex,
     DateTimeOffset? SignedAt = null);
 
+/// <summary>Audited plaintext demographics response returned by <c>POST /api/v1/beacon/subjects/{subjectId}/demographics/reveal</c>.</summary>
+/// <param name="SubjectId">Subject record UUID.</param>
+/// <param name="SubjectKey">Subject code.</param>
+/// <param name="StudyKey">Study code.</param>
+/// <param name="SiteKey">Optional assigned site code.</param>
+/// <param name="Demographics">Decrypted participant demographics dictionary.</param>
+/// <param name="DisclosedFields">Sorted list of disclosed demographic field names.</param>
+/// <param name="RevealedAt">UTC timestamp when the disclosure was audited.</param>
+public sealed record SubjectDemographicsRevealResponse(
+    Guid SubjectId,
+    string SubjectKey,
+    string StudyKey,
+    string? SiteKey,
+    IReadOnlyDictionary<string, object?> Demographics,
+    IReadOnlyList<string> DisclosedFields,
+    DateTimeOffset RevealedAt);
+
 /// <summary>Application service contract for Beacon participant lifecycle, consent, demographics, and re-consent.</summary>
 public interface IBeaconSubjectService
 {
@@ -228,6 +245,9 @@ public interface IBeaconSubjectService
 
     /// <summary>Clears demographics fields (forbidden post-randomization).</summary>
     Task<Result<SubjectResponse>> DeleteDemographicsAsync(GxPCallerContext caller, string subjectIdOrCode, string changeReason, CancellationToken ct);
+
+    /// <summary>Records an immutable 21 CFR Part 11 disclosure audit entry and returns decrypted participant demographics.</summary>
+    Task<Result<SubjectDemographicsRevealResponse>> RevealDemographicsAsync(GxPCallerContext caller, string subjectIdOrCode, string changeReason, CancellationToken ct);
 
     /// <summary>Returns detailed subject state and consent history.</summary>
     Task<Result<SubjectDetailResponse>> GetDetailAsync(GxPCallerContext caller, string subjectIdOrCode, CancellationToken ct);

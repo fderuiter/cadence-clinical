@@ -200,6 +200,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
                          "atlas.webhooks.etmf",
                          "beacon.subjects.read",
                          "beacon.subjects.write",
+                         "beacon.subjects.pii.reveal",
                          "beacon.consent.write",
                      })
             {
