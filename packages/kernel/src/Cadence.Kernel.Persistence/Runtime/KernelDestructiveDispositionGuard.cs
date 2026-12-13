@@ -5,10 +5,12 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Authorization;
+using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Governance;
 using Cadence.Kernel.Modules;
+using Cadence.Kernel.References;
 using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Trust;
@@ -29,6 +31,9 @@ internal sealed class KernelDestructiveDispositionGuard(
 {
     /// <summary>Attestation target kind bound to independent destructive disposition approvals.</summary>
     public const string DispositionAttestationTargetKind = "DestructiveDisposition";
+
+    /// <summary>Kernel capability required on both primary and secondary approvers for destructive disposition.</summary>
+    public const string RequiredDispositionCapability = "disposition.approve";
 
     public async Task<DestructiveDispositionDecision> EvaluateAsync(
         DestructiveDispositionRequest request,
@@ -107,6 +112,26 @@ internal sealed class KernelDestructiveDispositionGuard(
 
         string primaryApproverId = auth.PrimaryApproverId.Trim();
         string secondaryApproverId = auth.SecondaryApproverId.Trim();
+        string requestedBy = request.RequestedBy?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(requestedBy)
+            || (!string.Equals(requestedBy, primaryApproverId, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(requestedBy, secondaryApproverId, StringComparison.OrdinalIgnoreCase)))
+        {
+            const string callerMismatchReason =
+                "Independent disposition rejected: the authenticated caller must be one of the two authorized approvers.";
+            DispositionDecisionRecord recorded = await RecordDecisionAsync(
+                request,
+                LegalHoldDecision.BlockedUnconfirmed,
+                callerMismatchReason,
+                cancellationToken).ConfigureAwait(false);
+
+            return new DestructiveDispositionDecision(
+                Permitted: false,
+                Code: "K.Disposition.CallerUnauthorized",
+                Reason: callerMismatchReason,
+                DispositionDecisionId: recorded.DecisionId);
+        }
+
         var primaryActor = Actor.Person(primaryApproverId);
         var secondaryActor = Actor.Person(secondaryApproverId);
 
@@ -140,14 +165,16 @@ internal sealed class KernelDestructiveDispositionGuard(
         }
 
         DateTimeOffset now = clock.UtcNow;
-        bool primaryAuthorized = await HasActiveDispositionAuthorityAsync(request.TenantId, primaryActor, now, cancellationToken)
+        ScopePath targetPath = await ResolveTargetScopePathAsync(request.TenantId, request.StudyId, cancellationToken)
             .ConfigureAwait(false);
-        bool secondaryAuthorized = await HasActiveDispositionAuthorityAsync(request.TenantId, secondaryActor, now, cancellationToken)
+        bool primaryAuthorized = await HasActiveDispositionAuthorityAsync(request.TenantId, primaryActor, targetPath, now, cancellationToken)
+            .ConfigureAwait(false);
+        bool secondaryAuthorized = await HasActiveDispositionAuthorityAsync(request.TenantId, secondaryActor, targetPath, now, cancellationToken)
             .ConfigureAwait(false);
         if (!primaryAuthorized || !secondaryAuthorized)
         {
             string unauthorizedReason =
-                "Independent disposition rejected: both primary and secondary approvers must hold active, in-effect grants in the tenant authority store.";
+                $"Independent disposition rejected: both primary and secondary approvers must hold an active, in-effect '{RequiredDispositionCapability}' grant covering the target scope.";
             DispositionDecisionRecord recorded = await RecordDecisionAsync(
                 request,
                 LegalHoldDecision.BlockedUnconfirmed,
@@ -232,15 +259,65 @@ internal sealed class KernelDestructiveDispositionGuard(
             cancellationToken);
     }
 
+    private async Task<ScopePath> ResolveTargetScopePathAsync(
+        TenantId tenantId,
+        StudyId? studyId,
+        CancellationToken cancellationToken)
+    {
+        if (!studyId.HasValue)
+        {
+            return ScopePath.TenantWide;
+        }
+
+        ScopePath path = await authorityStore
+            .PathOfAsync(tenantId, NodeRef.For(studyId.Value), cancellationToken)
+            .ConfigureAwait(false);
+        return path.Study is not null ? path : new ScopePath(Study: studyId.Value);
+    }
+
     private async Task<bool> HasActiveDispositionAuthorityAsync(
         TenantId tenantId,
         Actor actor,
+        ScopePath targetPath,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<Grant> grants = await authorityStore
+        IReadOnlyList<Grant> held = await authorityStore
             .GrantsHeldAsync(tenantId, actor, cancellationToken)
             .ConfigureAwait(false);
-        return grants.Any(g => g.IsInEffect(now, now));
+        List<Grant> active = held.Where(g => g.IsInEffect(now, now)).ToList();
+        if (active.Count == 0)
+        {
+            return false;
+        }
+
+        List<RoleId> roleIds = active
+            .Where(g => g.RoleId is not null)
+            .Select(g => g.RoleId!.Value)
+            .Distinct()
+            .ToList();
+        IReadOnlyDictionary<RoleId, Role> rolesById = roleIds.Count == 0
+            ? new Dictionary<RoleId, Role>()
+            : (await authorityStore.RolesAsync(tenantId, roleIds, cancellationToken).ConfigureAwait(false))
+                .ToDictionary(r => r.Id);
+
+        List<Grant> carrying = active
+            .Where(g => CarriesCapability(g, RequiredDispositionCapability, rolesById) && g.Scope.Covers(targetPath))
+            .ToList();
+        if (carrying.Count == 0)
+        {
+            return false;
+        }
+
+        IReadOnlySet<GrantId> inEffectIds = await GrantChain
+            .FilterInEffectAsync(authorityStore, tenantId, carrying, now, now, cancellationToken)
+            .ConfigureAwait(false);
+        return inEffectIds.Count > 0;
     }
+
+    private static bool CarriesCapability(Grant grant, string token, IReadOnlyDictionary<RoleId, Role> roles) =>
+        string.Equals(grant.Capability, token, StringComparison.Ordinal)
+        || (grant.RoleId is { } roleId
+            && roles.TryGetValue(roleId, out Role? role)
+            && role.Capabilities.Contains(token, StringComparer.Ordinal));
 }

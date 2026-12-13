@@ -157,6 +157,35 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
             },
             ct);
         dispositionBlocked.StatusCode.Should().Be(HttpStatusCode.Forbidden, await dispositionBlocked.Content.ReadAsStringAsync(ct));
+
+        // 7. Well-formed but unsigned Part 11 disposition token is refused over HTTP with K.Disposition.SignatureUnverified.
+        HttpResponseMessage unsignedDisposition = await client.PostAsJsonAsync(
+            "/api/v1/kernel/operations/disposition/evaluate",
+            new
+            {
+                tenant_id = tenantId,
+                context = DestructiveResetContext.IndependentDispositionWorkflow,
+                target_scope = $"tenant:{tenantId.Value:D}",
+                entity_set = "kernel.release_promotions",
+                requested_by = operatorUser,
+                authorization = new
+                {
+                    authorization_id = Guid.NewGuid(),
+                    tenant_id = tenantId,
+                    target_scope = $"tenant:{tenantId.Value:D}",
+                    entity_set = "kernel.release_promotions",
+                    primary_approver_id = operatorUser,
+                    secondary_approver_id = "secondary-approver@kernel-host.test",
+                    signature_token_id = Guid.NewGuid().ToString("D"),
+                    signature_manifest_hash = "sha256:" + new string('b', 64),
+                    approved_at_utc = fixture.Clock.UtcNow,
+                    reason = "Unsigned token test.",
+                },
+            },
+            ct);
+        unsignedDisposition.StatusCode.Should().Be(HttpStatusCode.Forbidden, await unsignedDisposition.Content.ReadAsStringAsync(ct));
+        JsonElement unsignedDispositionJson = await unsignedDisposition.Content.ReadFromJsonAsync<JsonElement>(ct);
+        unsignedDispositionJson.GetProperty("code").GetString().Should().Be("K.Disposition.SignatureUnverified");
     }
 
     [Fact]

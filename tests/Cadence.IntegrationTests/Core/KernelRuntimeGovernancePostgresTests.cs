@@ -331,7 +331,7 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
         unsignedBlocked.Permitted.Should().BeFalse();
         unsignedBlocked.Code.Should().Be("K.Disposition.SignatureUnverified");
 
-        // 4b. Persist a real Part 11 attestation for the disposition, but without active approver grants -> refused.
+        // 4b. Persist a real Part 11 attestation for the disposition, but without active disposition.approve grants -> refused.
         AttestationId attestationId = AttestationId.New();
         var signedAttestation = Attestation.Sign(
             attestationId,
@@ -365,13 +365,62 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
         ungrantedBlocked.Permitted.Should().BeFalse();
         ungrantedBlocked.Code.Should().Be("K.Disposition.ApproverUnauthorized");
 
-        // 4c. Issue active grants in IAuthorityStore for both approvers: legal hold now blocks disposition.
+        // 4b-ii. Unrelated capability grants (e.g. core.operations.read, NOT disposition.approve) MUST still be refused.
+        await scenario.OkAsync(
+            new IssueGrant(tenantId, GrantId.New(), Actor.Person(primaryApprover), "core.operations.read", null, AuthorityScope.Tenant(), db.Clock.UtcNow.AddMinutes(-5), null, false, KernelProtocolScenario.Key(), "Unrelated read grant"),
+            ct);
+        await scenario.OkAsync(
+            new IssueGrant(tenantId, GrantId.New(), Actor.Person(secondaryApprover), "core.operations.read", null, AuthorityScope.Tenant(), db.Clock.UtcNow.AddMinutes(-5), null, false, KernelProtocolScenario.Key(), "Unrelated read grant"),
+            ct);
+
+        DestructiveDispositionDecision wrongCapabilityBlocked = await dispositionGuard.EvaluateAsync(
+            new DestructiveDispositionRequest(
+                TenantId: tenantId,
+                Context: DestructiveResetContext.IndependentDispositionWorkflow,
+                TargetScope: $"study:{studyId.Value:D}",
+                EntitySet: "kernel.release_promotions",
+                RequestedBy: primaryApprover,
+                Authorization: validAuth,
+                StudyId: studyId),
+            ct);
+        wrongCapabilityBlocked.Permitted.Should().BeFalse();
+        wrongCapabilityBlocked.Code.Should().Be("K.Disposition.ApproverUnauthorized");
+
+        // 4b-iii. Tampered SignatureManifestHash with a valid persisted AttestationId MUST be refused.
+        DestructiveDispositionDecision tamperedManifestBlocked = await dispositionGuard.EvaluateAsync(
+            new DestructiveDispositionRequest(
+                TenantId: tenantId,
+                Context: DestructiveResetContext.IndependentDispositionWorkflow,
+                TargetScope: $"study:{studyId.Value:D}",
+                EntitySet: "kernel.release_promotions",
+                RequestedBy: primaryApprover,
+                Authorization: validAuth with { SignatureManifestHash = "sha256:0000000000000000000000000000000000000000000000000000000000000000" },
+                StudyId: studyId),
+            ct);
+        tamperedManifestBlocked.Permitted.Should().BeFalse();
+        tamperedManifestBlocked.Code.Should().Be("K.Disposition.SignatureUnverified");
+
+        // 4c. Issue active disposition.approve grants in IAuthorityStore for both approvers.
         await scenario.OkAsync(
             new IssueGrant(tenantId, GrantId.New(), Actor.Person(primaryApprover), "disposition.approve", null, AuthorityScope.Tenant(), db.Clock.UtcNow.AddMinutes(-5), null, false, KernelProtocolScenario.Key(), "Primary approver grant"),
             ct);
         await scenario.OkAsync(
             new IssueGrant(tenantId, GrantId.New(), Actor.Person(secondaryApprover), "disposition.approve", null, AuthorityScope.Tenant(), db.Clock.UtcNow.AddMinutes(-5), null, false, KernelProtocolScenario.Key(), "Secondary approver grant"),
             ct);
+
+        // 4c-ii. A third-party caller not matching either approver MUST be refused even when both approvers hold grants.
+        DestructiveDispositionDecision callerMismatchBlocked = await dispositionGuard.EvaluateAsync(
+            new DestructiveDispositionRequest(
+                TenantId: tenantId,
+                Context: DestructiveResetContext.IndependentDispositionWorkflow,
+                TargetScope: $"study:{studyId.Value:D}",
+                EntitySet: "kernel.release_promotions",
+                RequestedBy: "unrelated-caller@cadence.test",
+                Authorization: validAuth,
+                StudyId: studyId),
+            ct);
+        callerMismatchBlocked.Permitted.Should().BeFalse();
+        callerMismatchBlocked.Code.Should().Be("K.Disposition.CallerUnauthorized");
 
         DestructiveDispositionDecision holdBlocked = await dispositionGuard.EvaluateAsync(
             new DestructiveDispositionRequest(
