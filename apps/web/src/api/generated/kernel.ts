@@ -1913,6 +1913,109 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/identifier-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists active configurable patient identifier types for the caller's tenant. */
+    get: operations["KernelListIdentifierTypes"];
+    put?: never;
+    /** Configures or updates a tenant-scoped patient identifier type validation and uniqueness policy (identifier_type.configure). */
+    post: operations["KernelConfigureIdentifierType"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/patients": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registers a new patient with vault-sealed direct identifiers and blind-indexed search tokens (patient.register). */
+    post: operations["KernelRegisterPatient"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/patients/{participantId}/preferred-identifier": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Promotes one active patient identifier to preferred while demoting any prior preferred identifier (patient.identifier.manage). */
+    put: operations["KernelSetPreferredPatientIdentifier"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/patients/{participantId}/identifiers/{identifierId}/withdraw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Withdraws (voids) an active patient identifier with an audited reason, releasing its uniqueness slot (patient.identifier.withdraw). */
+    post: operations["KernelWithdrawPatientIdentifier"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/patients/consolidate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Consolidates a duplicate patient record into a surviving patient record while preserving moved-record provenance (patient.consolidate). */
+    post: operations["KernelConsolidateDuplicatePatients"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/patients/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Searches active patients by blind-indexed name tokens or identifier values with INodeVisibility filtering before counting/pagination (patient.search). */
+    get: operations["KernelSearchPatients"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/onboarding/trial": {
     parameters: {
       query?: never;
@@ -1971,6 +2074,7 @@ export interface components {
       masked: boolean;
     };
     Kernel_AttestationId: string;
+    Kernel_CheckDigitAlgorithm: number;
     Kernel_CodelistOptionView: {
       code: string;
       display: string;
@@ -2048,6 +2152,21 @@ export interface components {
       more_exist: boolean;
       reasons: components["schemas"]["Kernel_MaskReason"][];
     };
+    Kernel_IdentifierTypePolicyView: {
+      /** Format: uuid */
+      id: string;
+      tenant_id: components["schemas"]["Kernel_TenantId"];
+      code: string;
+      display_name: string;
+      regex_pattern: null | string;
+      check_digit_algorithm: components["schemas"]["Kernel_CheckDigitAlgorithm"];
+      uniqueness_scope: components["schemas"]["Kernel_IdentifierUniquenessScope"];
+      /** Format: int32 */
+      min_search_length: number | string;
+      is_required_for_registration: boolean;
+      is_active: boolean;
+    };
+    Kernel_IdentifierUniquenessScope: number;
     Kernel_KernelAcceptFindingRequest: {
       rationale: string;
       /** Format: uuid */
@@ -2471,6 +2590,20 @@ export interface components {
       met: boolean;
       evidence: string[];
     };
+    Kernel_KernelConfigureIdentifierTypeRequest: {
+      /** Format: uuid */
+      identifier_type_id: null | string;
+      code: string;
+      display_name: string;
+      regex_pattern: null | string;
+      check_digit_algorithm: null | string;
+      uniqueness_scope: null | string;
+      /** Format: int32 */
+      min_search_length: null | number | string;
+      is_required_for_registration: null | boolean;
+      is_active: null | boolean;
+      reason: null | string;
+    };
     Kernel_KernelConformanceContextResponse: {
       model_release: string;
       rule_release: string;
@@ -2483,6 +2616,13 @@ export interface components {
       severity: string;
       message: string;
       path?: null | string;
+    };
+    Kernel_KernelConsolidatePatientsRequest: {
+      /** Format: uuid */
+      surviving_participant_id: string;
+      /** Format: uuid */
+      duplicate_participant_id: string;
+      reason: null | string;
     };
     Kernel_KernelCorrectObservationRequest: {
       enrollment_ref: string;
@@ -2887,6 +3027,9 @@ export interface components {
       more_exist: boolean;
       reasons: string[];
     };
+    Kernel_KernelIdentifierTypeListResponse: {
+      items: components["schemas"]["Kernel_IdentifierTypePolicyView"][];
+    };
     Kernel_KernelImportedRulePackSummaryResponse: {
       ref: string;
       key: string;
@@ -3219,6 +3362,44 @@ export interface components {
       requires_reconsent: boolean;
       schedule_shifts: components["schemas"]["Kernel_KernelParticipantScheduleShiftResponse"][];
     };
+    Kernel_KernelPatientIdentifierRequest: {
+      /** Format: uuid */
+      identifier_type_id: string;
+      value: string;
+      /** Format: uuid */
+      location_id: null | string;
+      is_preferred: boolean;
+    };
+    Kernel_KernelPatientIdentifierSummary: {
+      /** Format: uuid */
+      identifier_id: string;
+      /** Format: uuid */
+      identifier_type_id: string;
+      identifier_type_code: string;
+      identifier_type_name: string;
+      /** Format: uuid */
+      location_id: null | string;
+      is_preferred: boolean;
+      value: null | string;
+    };
+    Kernel_KernelPatientSearchCandidate: {
+      /** Format: uuid */
+      participant_id: string;
+      participant_ref: string;
+      display_name: null | string;
+      preferred_identifier:
+        null | components["schemas"]["Kernel_KernelPatientIdentifierSummary"];
+      /** Format: int32 */
+      active_identifier_count: number | string;
+    };
+    Kernel_KernelPatientSearchResponse: {
+      items: components["schemas"]["Kernel_KernelPatientSearchCandidate"][];
+      /** Format: int32 */
+      total_distinct_patients: number | string;
+      /** Format: int32 */
+      limit: number | string;
+      identity_revealed: boolean;
+    };
     Kernel_KernelPlaceLegalHoldRequest: {
       scope: string;
       scope_key: string;
@@ -3515,6 +3696,18 @@ export interface components {
       /** Format: uuid */
       artifact_version_id?: null | string;
     };
+    Kernel_KernelRegisterPatientRequest: {
+      /** Format: uuid */
+      participant_id: null | string;
+      given_name: string;
+      family_name: string;
+      /** Format: date */
+      birth_date: null | string;
+      email: null | string;
+      phone: null | string;
+      identifiers: components["schemas"]["Kernel_KernelPatientIdentifierRequest"][];
+      reason: null | string;
+    };
     Kernel_KernelReleaseLegalHoldRequest: {
       reason?: null | string;
     };
@@ -3668,6 +3861,11 @@ export interface components {
       exact_code: boolean;
       /** Format: double */
       rank: number | string;
+    };
+    Kernel_KernelSetPreferredIdentifierRequest: {
+      /** Format: uuid */
+      identifier_id: string;
+      reason: null | string;
     };
     Kernel_KernelSetTimeZoneRequest: {
       time_zone: null | string;
@@ -4084,6 +4282,9 @@ export interface components {
       /** Format: uuid */
       assertion_id?: null | string;
     };
+    Kernel_KernelWithdrawIdentifierRequest: {
+      reason: null | string;
+    };
     Kernel_KernelWithdrawParticipantRequest: {
       kind: string;
       /** Format: uuid */
@@ -4267,6 +4468,13 @@ export interface components {
       type?: "text";
       value: string;
     };
+    Kernel_ParticipantId: string;
+    Kernel_PatientConsolidationResult: {
+      survivor_id: components["schemas"]["Kernel_ParticipantId"];
+      duplicate_id: components["schemas"]["Kernel_ParticipantId"];
+      /** Format: int32 */
+      moved_link_count: number | string;
+    };
     Kernel_ProblemDetails: {
       type?: null | string;
       title?: null | string;
@@ -4280,6 +4488,23 @@ export interface components {
     Kernel_QualificationRequirementId: string;
     /** @enum {unknown} */
     Kernel_QuantityComparator: "<" | "<=" | ">" | ">=" | null;
+    Kernel_RegisteredPatientIdentifier: {
+      /** Format: uuid */
+      identifier_id: string;
+      /** Format: uuid */
+      identifier_type_id: string;
+      identifier_type_code: string;
+      /** Format: uuid */
+      location_id: null | string;
+      is_preferred: boolean;
+      is_voided: boolean;
+    };
+    Kernel_RegisteredPatientIdentity: {
+      participant_id: components["schemas"]["Kernel_ParticipantId"];
+      /** Format: uuid */
+      preferred_identifier_id: null | string;
+      identifiers: components["schemas"]["Kernel_RegisteredPatientIdentifier"][];
+    };
     Kernel_ReleasePromotionRequest: {
       release_tag: string;
       image_digest_sha256: string;
@@ -11824,6 +12049,448 @@ export interface operations {
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Commercial.EntitlementRequired`, `K.Commercial.ScopingInvalid`, `K.Commercial.SubscriptionRequired`, `K.Commercial.TierInvalid`. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListIdentifierTypes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelIdentifierTypeListResponse"];
+        };
+      };
+    };
+  };
+  KernelConfigureIdentifierType: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Kernel_KernelConfigureIdentifierTypeRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_IdentifierTypePolicyView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.PatientIdentity.IdentifierTypeCodeRequired`, `K.PatientIdentity.IdentifierTypeMinSearchLengthInvalid`, `K.PatientIdentity.IdentifierTypeNameRequired`, `K.PatientIdentity.IdentifierTypeRegexInvalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelRegisterPatient: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Kernel_KernelRegisterPatientRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_RegisteredPatientIdentity"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.AlreadyExists`, `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.ResidencyMismatch`, `K.PatientIdentity.DuplicateIdentifier`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.IdentityVault.DetailsInvalid`, `K.IdentityVault.DetailsRequired`, `K.PatientIdentity.IdentifierRequired`, `K.PatientIdentity.IdentifierTypeUnknown`, `K.PatientIdentity.IdentifierValueInvalid`, `K.PatientIdentity.LocationRequiredForScopedIdentifier`, `K.PatientIdentity.MultiplePreferredIdentifiers`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelSetPreferredPatientIdentifier: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        participantId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Kernel_KernelSetPreferredIdentifierRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_RegisteredPatientIdentifier"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.PatientIdentity.IdentifierNotFound`, `K.PatientIdentity.PatientNotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelWithdrawPatientIdentifier: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        participantId: string;
+        identifierId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelWithdrawIdentifierRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_RegisteredPatientIdentifier"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.PatientIdentity.IdentifierNotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.PatientIdentity.WithdrawalReasonRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelConsolidateDuplicatePatients: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Kernel_KernelConsolidatePatientsRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_PatientConsolidationResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.PatientIdentity.PatientNotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.PatientIdentity.DuplicateAlreadyVoided`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.PatientIdentity.SelfConsolidationForbidden`, `K.PatientIdentity.WithdrawalReasonRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelSearchPatients: {
+    parameters: {
+      query?: {
+        q?: string;
+        identifierType?: string;
+        locationId?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelPatientSearchResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };

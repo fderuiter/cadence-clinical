@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -89,7 +90,7 @@ public sealed class IdentitySealer(IVaultKeyProvider keys)
     }
 
     /// <summary>Opens a record sealed by <see cref="Seal"/>. Throws <see cref="CryptographicException"/> when it was altered or moved.</summary>
-    internal IdentityDetails Unseal(TenantId tenant, IdentityLayer layer, Guid subjectId, SealedIdentity sealedIdentity)
+    public IdentityDetails Unseal(TenantId tenant, IdentityLayer layer, Guid subjectId, SealedIdentity sealedIdentity)
     {
         ArgumentNullException.ThrowIfNull(sealedIdentity);
         var associated = AssociatedData(tenant, layer, subjectId);
@@ -132,6 +133,166 @@ public sealed class IdentitySealer(IVaultKeyProvider keys)
             CryptographicOperations.ZeroMemory(key);
         }
     }
+
+    /// <summary>Seals a typed patient identifier payload using per-record AES-256-GCM envelope encryption.</summary>
+    public SealedPatientIdentifier SealPatientIdentifier(
+        TenantId tenant,
+        Guid identifierId,
+        Guid identifierTypeId,
+        string normalizedValue)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(normalizedValue);
+        var associated = IdentifierAssociatedData(tenant, identifierId);
+        var kek = keys.CurrentKey(tenant);
+        var dataKey = RandomNumberGenerator.GetBytes(DataKeySize);
+        byte[] plaintext = [];
+        try
+        {
+            plaintext = Encoding.UTF8.GetBytes(normalizedValue);
+            return new SealedPatientIdentifier(
+                kek.Id,
+                Encrypt(kek.Material, dataKey, associated),
+                Encrypt(dataKey, plaintext, associated),
+                IdentifierBlindIndex(tenant, identifierTypeId, normalizedValue));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(dataKey);
+            CryptographicOperations.ZeroMemory(plaintext);
+            CryptographicOperations.ZeroMemory(kek.Material);
+        }
+    }
+
+    /// <summary>Unseals a typed patient identifier payload sealed by <see cref="SealPatientIdentifier"/>.</summary>
+    public string UnsealPatientIdentifier(
+        TenantId tenant,
+        Guid identifierId,
+        string keyId,
+        byte[] wrappedDataKey,
+        byte[] ciphertext)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyId);
+        ArgumentNullException.ThrowIfNull(wrappedDataKey);
+        ArgumentNullException.ThrowIfNull(ciphertext);
+        var associated = IdentifierAssociatedData(tenant, identifierId);
+        var kek = keys.Key(tenant, keyId).Material;
+        byte[] dataKey;
+        try
+        {
+            dataKey = Decrypt(kek, wrappedDataKey, associated);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(kek);
+        }
+
+        byte[] plaintext = [];
+        try
+        {
+            plaintext = Decrypt(dataKey, ciphertext, associated);
+            return Encoding.UTF8.GetString(plaintext);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(dataKey);
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+    }
+
+    /// <summary>Computes the HMAC-SHA256 blind index of a normalized patient identifier under the tenant's blind-index key.</summary>
+    public byte[] IdentifierBlindIndex(TenantId tenant, Guid identifierTypeId, string normalizedValue)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(normalizedValue);
+        var key = keys.BlindIndexKey(tenant);
+        try
+        {
+            return HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"patient_identifier\n{identifierTypeId:D}\n{normalizedValue}"));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    /// <summary>Computes the HMAC-SHA256 blind index of a single normalized lowercase name token or prefix.</summary>
+    public byte[] NameTokenBlindIndex(TenantId tenant, string normalizedLowerToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(normalizedLowerToken);
+        var normalized = normalizedLowerToken.Trim().ToLowerInvariant();
+        var key = keys.BlindIndexKey(tenant);
+        try
+        {
+            return HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"patient_name_token\n{normalized}"));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    /// <summary>
+    /// Computes deduplicated HMAC-SHA256 blind-index hashes for normalized name tokens and prefixes meeting
+    /// <paramref name="minSearchLength"/> so prefix and exact name search work without storing plaintext names in <c>kernel.*</c>.
+    /// </summary>
+    public IReadOnlyList<byte[]> NameTokenBlindIndexes(
+        TenantId tenant,
+        string? givenName,
+        string? familyName,
+        int minSearchLength = 3)
+    {
+        var floor = Math.Clamp(minSearchLength, 1, 64);
+        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        ExtractNameTokens(givenName, floor, tokens);
+        ExtractNameTokens(familyName, floor, tokens);
+        if (tokens.Count == 0)
+        {
+            return [];
+        }
+
+        var key = keys.BlindIndexKey(tenant);
+        try
+        {
+            var hashes = new List<byte[]>(tokens.Count);
+            foreach (var token in tokens)
+            {
+                hashes.Add(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"patient_name_token\n{token}")));
+            }
+
+            return hashes;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private static void ExtractNameTokens(string? rawName, int minLength, HashSet<string> destination)
+    {
+        if (string.IsNullOrWhiteSpace(rawName))
+        {
+            return;
+        }
+
+        var parts = rawName.Split([' ', '\t', '\r', '\n', '-', '\'', ',', '.'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var part in parts)
+        {
+            var lower = part.ToLowerInvariant();
+            if (lower.Length == 0)
+            {
+                continue;
+            }
+
+            destination.Add(lower);
+            var maxPrefix = Math.Min(lower.Length, 32);
+            for (var len = minLength; len <= maxPrefix; len++)
+            {
+                destination.Add(lower[..len]);
+            }
+        }
+    }
+
+    private static byte[] IdentifierAssociatedData(TenantId tenant, Guid identifierId) =>
+        Encoding.UTF8.GetBytes($"cadence.identity_vault.patient_identifier.v1|{tenant.Value:D}|{identifierId:D}");
 
     /// <summary>The layer's token as the vault stores it: <c>person</c> or <c>site_local</c>.</summary>
     public static string LayerToken(IdentityLayer layer) => layer switch

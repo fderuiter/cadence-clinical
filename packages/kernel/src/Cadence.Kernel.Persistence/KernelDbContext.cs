@@ -64,6 +64,10 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
 
     public DbSet<Participant> Participants => Set<Participant>();
 
+    public DbSet<IdentifierTypePolicy> IdentifierTypes => Set<IdentifierTypePolicy>();
+
+    public DbSet<PatientMovedLink> PatientMovedLinks => Set<PatientMovedLink>();
+
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
 
     public DbSet<EnrollmentStatusPeriod> EnrollmentStatusPeriods => Set<EnrollmentStatusPeriod>();

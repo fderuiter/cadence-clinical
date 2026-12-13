@@ -356,6 +356,11 @@ public static class IdentityVaultServiceCollectionExtensions
         services.AddTransient<ICommandHandler<EraseSiteLocalIdentity, ParticipantId>, EraseSiteLocalIdentityHandler>();
         services.AddTransient<ICommandHandler<LinkParticipantToPerson, ParticipantId>, LinkParticipantToPersonHandler>();
         services.AddTransient<ICommandHandler<RevealPersonLinks, PersonId>, RevealPersonLinksHandler>();
+        services.AddTransient<ICommandHandler<ConfigureIdentifierType, IdentifierTypePolicyView>, ConfigureIdentifierTypeHandler>();
+        services.AddTransient<ICommandHandler<RegisterPatient, RegisteredPatientIdentity>, RegisterPatientHandler>();
+        services.AddTransient<ICommandHandler<SetPreferredPatientIdentifier, RegisteredPatientIdentifier>, SetPreferredPatientIdentifierHandler>();
+        services.AddTransient<ICommandHandler<WithdrawPatientIdentifier, RegisteredPatientIdentifier>, WithdrawPatientIdentifierHandler>();
+        services.AddTransient<ICommandHandler<ConsolidateDuplicatePatients, PatientConsolidationResult>, ConsolidateDuplicatePatientsHandler>();
         return services;
     }
 }

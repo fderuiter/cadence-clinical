@@ -2222,9 +2222,13 @@
     "product": "workspace",
     "kind": "AMB",
     "summary": "Shared authorization delta. Deny missing operation authority. For a granted operation, decide where target denial returns a filtered result and where it rejects the request. Clinical collection evidence and presentation guards cover different boundaries. · Platform policy and clinical services · Changes to result and error contracts can affect consumers. Test direct reads, lists, counts, export, history, attachments and deferred outcomes under identical scopes. Include type-change authorization on both old and proposed types.",
-    "status": "Needs-New-ADR",
-    "linked_adr_ids": ["ADR-2455", "ADR-2548"],
-    "rationale": "Scope checks are owned. Per-operation filtered-result versus explicit denial behavior remains open."
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2455",
+      "ADR-2548",
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
+    "rationale": "Resolved by ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract: missing operation authority fails closed with 403 and zero count/data; granted search filters via INodeVisibility before counting/pagination; PII reveal requires identity.person.reveal; targeted mutations fail closed via IKernelCommandSender."
   },
   {
     "id": "WORK-AMB-717",

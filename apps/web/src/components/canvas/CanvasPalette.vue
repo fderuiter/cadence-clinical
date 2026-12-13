@@ -167,6 +167,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
 import { ClinicalIcon, ClinicalModal, useViewportMaxHeight } from "ui";
 import { kernelApi, type KernelSearchHit } from "../../api/kernelApi";
+import { usePatientCandidateSearch } from "../../composables/usePatientCandidateSearch";
 import { isRawIdentifier } from "../../canvas/entityPeekResolver";
 import { STAGES, participantStateLabel } from "../../canvas/lifecycle";
 import { executionApi, type SubjectSummary } from "../../api/executionApi";
@@ -262,6 +263,11 @@ const SEARCH_DELAY_MS = 250;
 const MIN_ASK_WORDS = 3;
 
 const { enabled: aiEnabled } = useAiAssistance();
+const patientCandidateSearch = usePatientCandidateSearch(query, {
+  debounceMs: SEARCH_DELAY_MS,
+  minLength: MIN_SEARCH_LENGTH,
+  limit: 10,
+});
 
 const kernelHits = ref<KernelSearchHit[]>([]);
 const kernelNote = ref("");
@@ -278,6 +284,7 @@ const isSearching = computed(
   () =>
     isDebouncePending.value ||
     pendingSearchCount.value > 0 ||
+    patientCandidateSearch.isSearching.value ||
     Boolean(activeCanvasStore.value?.paletteLoading)
 );
 const displaySubjectNote = computed(() => {
@@ -831,6 +838,44 @@ const entityHits = computed<PaletteItem[]>(() => {
     const item = mapKernelHitToPaletteItem(hit);
     if (item) mapped.push(item);
   }
+
+  const seenRefs = new Set<string>(
+    mapped
+      .map((item) => item.target?.nodeRef?.split("@")[0].toLowerCase())
+      .filter((value): value is string => Boolean(value))
+  );
+
+  for (const candidate of patientCandidateSearch.candidates.value) {
+    const normalizedRef = candidate.participant_ref.split("@")[0].toLowerCase();
+    if (seenRefs.has(normalizedRef) || inStudyEnrollmentRefs.has(normalizedRef)) {
+      continue;
+    }
+    seenRefs.add(normalizedRef);
+    const preferred = candidate.preferred_identifier;
+    const code = preferred?.value || preferred?.identifier_type_code || undefined;
+    const label = candidate.display_name || code || candidate.participant_ref;
+    const detailParts = [
+      preferred ? `${preferred.identifier_type_name} (${preferred.identifier_type_code})` : "",
+      `${candidate.active_identifier_count} active identifier${candidate.active_identifier_count === 1 ? "" : "s"}`,
+    ].filter(Boolean);
+    mapped.push({
+      key: `patient:${candidate.participant_id}`,
+      group: "Patient",
+      label,
+      code,
+      detail: detailParts.join(" · "),
+      actionHint: "Inspect patient",
+      category: "participants",
+      exactCode: false,
+      target: {
+        nodeRef: candidate.participant_ref,
+        nodeKind: "participant",
+        nodeCode: code,
+        nodeLabel: label,
+      },
+    });
+  }
+
   return mapped;
 });
 

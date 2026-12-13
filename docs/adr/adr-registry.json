@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 646,
-    "active": 424,
+    "total": 647,
+    "active": 425,
     "byStatus": {
-      "Accepted": 166,
+      "Accepted": 167,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 294,
+    "activeWithConcreteEnforcement": 295,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.34
+    "enforcementCoveragePercent": 69.41
   },
   "adrs": [
     {
@@ -15983,6 +15983,40 @@
       "enforcedBy": [
         "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/PlatFeat703PostgresQualificationTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract",
+      "title": "Patient Identity Authorization, Visibility-Filtered Search, and Audited Disclosure Contract",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-13-patient-identity-authorization-and-disclosure-contract.md",
+      "date": "2026-12-13",
+      "lastRevised": "2026-12-13",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity",
+        "Blinding/RLS"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2449",
+        "ADR-2455",
+        "ADR-2457",
+        "ADR-2458",
+        "ADR-2471",
+        "ADR-2548"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/IdentifierValueValidatorTests.cs",
+        "tests/Cadence.UnitTests/Kernel/PatientIdentityCommandTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs",
+        "apps/web/tests/patient_identity_stewardship.spec.ts"
       ]
     },
     {

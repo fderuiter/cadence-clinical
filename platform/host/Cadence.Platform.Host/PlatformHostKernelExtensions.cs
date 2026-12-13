@@ -1,4 +1,5 @@
 using System;
+using System.Security.Cryptography;
 
 using Cadence.Database;
 using Cadence.Ddf;
@@ -6,6 +7,7 @@ using Cadence.Kernel;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Application.Events;
+using Cadence.Kernel.Application.Identity;
 using Cadence.Kernel.Application.Simulation;
 using Cadence.Kernel.Application.Standards;
 using Cadence.Kernel.Application.Validation;
@@ -25,8 +27,10 @@ using Cadence.Security.DependencyInjection;
 
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Cadence.Platform.Host;
 
@@ -47,16 +51,25 @@ internal static class PlatformHostKernelExtensions
 
     public static IServiceCollection AddPlatformHostKernelRuntime(
         this IServiceCollection services,
-        string connectionString)
+        string connectionString,
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
         services.AddHttpContextAccessor();
         services.AddAuditCheckpointSigning();
+        string masterKeyBase64 = ResolveVaultMasterKey(configuration, environment);
+        string? region = configuration["IDENTITY_VAULT_REGION"];
         services
             .AddKernelPersistence(connectionString)
             .AddKernelScopeGraph()
             .AddKernelAuthorization()
             .AddKernelAuthorityEvaluator()
+            .AddKernelIdentityVault()
+            .AddKernelIdentityVaultPersistence(masterKeyBase64, region)
+            .AddKernelPatientIdentityStewardship()
             .AddKernelSimulationInputs()
             .AddKernelSimulation()
             .AddKernelStandardsPersistence()
@@ -71,6 +84,23 @@ internal static class PlatformHostKernelExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());
         services.AddKernelGrantVisibility();
         return services;
+    }
+
+    private static string ResolveVaultMasterKey(IConfiguration configuration, IHostEnvironment environment)
+    {
+        string? configured = configuration["IDENTITY_VAULT_MASTER_KEY_BASE64"];
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return configured.Trim();
+        }
+
+        if (environment.IsDevelopment() || environment.IsEnvironment("Testing"))
+        {
+            return Convert.ToBase64String(SHA256.HashData("cadence-dev-identity-vault-master-key-v1"u8));
+        }
+
+        throw new InvalidOperationException(
+            "IDENTITY_VAULT_MASTER_KEY_BASE64 must be configured in non-Development environments to enable the IdentityVault.");
     }
 
     private sealed class PlatformHostCurrentActor(

@@ -39,4 +39,18 @@ public static class IdentityVaultPersistenceServiceCollectionExtensions
         services.TryAddSingleton<IIdentityVaultStore, KernelIdentityVaultStore>();
         return services;
     }
+
+    /// <summary>
+    /// Registers the PostgreSQL-backed patient identity stewardship store, read store, and application service
+    /// (<c>WORK-FEAT-739..745</c>). Call after <c>AddKernelIdentityVault</c> and <c>AddKernelIdentityVaultPersistence</c>.
+    /// </summary>
+    public static IServiceCollection AddKernelPatientIdentityStewardship(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<KernelPatientIdentityStewardshipStore>();
+        services.TryAddSingleton<IPatientIdentityReadStore>(sp => sp.GetRequiredService<KernelPatientIdentityStewardshipStore>());
+        services.TryAddSingleton<IPatientIdentityStewardshipStore>(sp => sp.GetRequiredService<KernelPatientIdentityStewardshipStore>());
+        services.TryAddScoped<PatientIdentityStewardshipService>();
+        return services;
+    }
 }

@@ -55,7 +55,7 @@ if (enableKernelPersistence && !string.IsNullOrWhiteSpace(configuredConnectionSt
 {
     builder.Services.AddCadencePostgresOptions(builder.Configuration, builder.Environment);
     string connectionString = CadenceDatabaseExtensions.ResolvePostgresConnectionString(builder.Configuration, builder.Environment);
-    builder.Services.AddPlatformHostKernelRuntime(connectionString);
+    builder.Services.AddPlatformHostKernelRuntime(connectionString, builder.Configuration, builder.Environment);
     builder.Services.Replace(ServiceDescriptor.Singleton<IGxPDurableAuditVerifier, PlatformDurableAuditVerifier>());
 }
 

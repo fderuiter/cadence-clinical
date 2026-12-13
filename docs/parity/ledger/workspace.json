@@ -1296,26 +1296,34 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "apps/web/src/components/canvas/AddParticipantForm.vue",
-      "packages/kernel/src/Cadence.Kernel.Application/Execution/ExecutionCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/PatientIdentityCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/PatientIdentityVaultSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelPatientIdentityEndpoints.cs",
+      "apps/web/src/components/canvas/RegisterPatientDrawer.vue",
+      "apps/web/src/api/patientIdentityApi.ts"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelEnrollmentPostgresTests.cs"
+      "tests/Cadence.UnitTests/Kernel/PatientIdentityCommandTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs",
+      "apps/web/tests/patient_identity_stewardship.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
     "amb_refs": [],
-    "gap_summary": "Trial screening retains a scoped subject code. General patient demographics and a required identifier type lack one authorized registration outcome.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -1329,26 +1337,32 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "apps/web/src/components/canvas/AddParticipantForm.vue",
-      "packages/kernel/src/Cadence.Kernel.Application/Execution/ExecutionCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Identity/IdentifierValueValidator.cs",
+      "packages/kernel/src/Cadence.Kernel.Domain/Entities/IdentifierTypePolicy.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelPatientIdentityEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelEnrollmentPostgresTests.cs"
+      "tests/Cadence.UnitTests/Kernel/IdentifierValueValidatorTests.cs",
+      "tests/Cadence.UnitTests/Kernel/PatientIdentityCommandTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
     "amb_refs": [],
-    "gap_summary": "Screening validates canonical subject codes. Configurable identifier rules and active lookup exclusions need evidence.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -1362,26 +1376,31 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "apps/web/src/components/canvas/AddParticipantForm.vue",
-      "packages/kernel/src/Cadence.Kernel.Application/Execution/ExecutionCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Domain/Entities/IdentifierTypePolicy.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/PatientIdentityVaultSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelEnrollmentPostgresTests.cs"
+      "tests/Cadence.UnitTests/Kernel/PatientIdentityCommandTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
     "amb_refs": [],
-    "gap_summary": "Study screening rejects duplicate codes. Configurable reuse by identifier type and matching scope is absent.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -1395,21 +1414,33 @@
     "csa_risk": "Medium",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Missing",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P2",
     "priority_score": 20,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/PatientIdentityCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/PatientIdentityVaultSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelPatientIdentityEndpoints.cs",
+      "apps/web/src/components/canvas/RegisterPatientDrawer.vue"
+    ],
+    "test_evidence": [
+      "tests/Cadence.UnitTests/Kernel/PatientIdentityCommandTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs",
+      "apps/web/tests/patient_identity_stewardship.spec.ts"
+    ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
     "amb_refs": [],
-    "gap_summary": "No active identifier preference or sole-active default was located.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -1423,27 +1454,35 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "apps/web/src/components/CommandPaletteOverlay.vue",
-      "packages/kernel/src/Cadence.Kernel.Application/Search/KernelSearch.cs"
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/IdentitySealer.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/PatientIdentityVaultSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelPatientIdentityStewardshipStore.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelPatientIdentityEndpoints.cs",
+      "apps/web/src/composables/usePatientCandidateSearch.ts",
+      "apps/web/src/components/canvas/CanvasPalette.vue"
     ],
     "test_evidence": [
-      "apps/web/tests/components/CommandPaletteOverlay.spec.js",
-      "tests/Cadence.IntegrationTests/Kernel/KernelSearchPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs",
+      "apps/web/tests/patient_identity_stewardship.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
-    "amb_refs": [],
-    "gap_summary": "Scoped participant search exists. General patient-name and identifier queries with retired-identity filtering and deduplicated counts lack evidence.",
+    "adr_refs": [
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
+    "amb_refs": [
+      "WORK-AMB-716"
+    ],
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -1467,13 +1506,19 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityStewardshipService.cs"
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityStewardshipService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelPatientIdentityStewardshipStore.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelPatientIdentityEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Kernel/PatientIdentityStewardshipTests.cs"
+      "tests/Cadence.UnitTests/Kernel/PatientIdentityStewardshipTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
     "amb_refs": [],
     "gap_summary": null,
     "pr_ref": null,
@@ -1499,13 +1544,19 @@
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityStewardshipService.cs"
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityStewardshipService.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelPatientIdentityStewardshipStore.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelPatientIdentityEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Kernel/PatientIdentityStewardshipTests.cs"
+      "tests/Cadence.UnitTests/Kernel/PatientIdentityStewardshipTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
     "amb_refs": [],
     "gap_summary": null,
     "pr_ref": null,
