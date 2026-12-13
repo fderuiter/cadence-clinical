@@ -1362,6 +1362,7 @@
 import { computed, onMounted, ref } from "vue";
 import { ClinicalModal, ClinicalIcon } from "ui";
 import { demoRandomInt } from "../../utils/demoMode.js";
+import { formatDate as formatClinicalDate } from "../../utils/formatDate";
 
 // State
 const studyId = ref("STUDY-DEV-101");
@@ -1828,16 +1829,7 @@ function refreshData() {
 }
 
 function formatDate(iso) {
-  if (!iso) return "N/A";
-  try {
-    return new Date(iso).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return String(iso);
-  }
+  return formatClinicalDate(iso, { fallback: "N/A" });
 }
 
 function getStatusPillClass(status) {

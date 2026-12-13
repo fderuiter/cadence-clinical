@@ -36,4 +36,26 @@ describe("useDomainFormatter composable", () => {
     expect(formatSubjectId(null)).toBe("N/A");
     expect(formatFacilityCode(undefined)).toBe("N/A");
   });
+
+  it("exposes shared temporal formatting and ISO-8601 validation helpers (WORK-NFR-713)", () => {
+    const {
+      formatClinicalInstant,
+      formatPartialIsoDate,
+      validatePartialIsoDateTime,
+    } = useDomainFormatter();
+    expect(formatPartialIsoDate("2026-03")).toBe("Mar 2026");
+    expect(formatPartialIsoDate("2026-03-14")).toBe("Mar 14, 2026");
+    expect(
+      formatClinicalInstant("2026-03-14T13:30:00Z", {
+        timeZone: "America/New_York",
+      })
+    ).toContain("America/New_York");
+    expect(
+      validatePartialIsoDateTime("2026-03-08T02:30", "America/New_York").valid
+    ).toBe(false);
+    expect(
+      validatePartialIsoDateTime("2026-11-01T01:30-04:00", "America/New_York")
+        .valid
+    ).toBe(true);
+  });
 });

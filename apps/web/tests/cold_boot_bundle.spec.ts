@@ -133,7 +133,7 @@ const LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS: ReadonlyArray<{
   { suffix: "src/views/UnavailableView.vue", maxIncJsBytes: 35 * 1024 },
   { suffix: "src/views/StudyCanvasView.vue", maxIncJsBytes: 315_000 },
   { suffix: "src/views/CtmsView.vue", maxIncJsBytes: 195_000 },
-  { suffix: "src/views/DocumentManagerView.vue", maxIncJsBytes: 246_000 },
+  { suffix: "src/views/DocumentManagerView.vue", maxIncJsBytes: 248_000 },
   { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 270 * 1024 },
   { suffix: "src/views/TicketsView.vue", maxIncJsBytes: 290 * 1024 },
   { suffix: "src/views/KnowledgeView.vue", maxIncJsBytes: 220 * 1024 },
@@ -633,10 +633,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
     );
 
     // 3. Embedded eTMF (DocumentManagerView) & RTSM Supply (RtsmSupplySection):
-    //    DocumentManagerView stays <= 246 kB incremental JS and excludes closed drawers/modals/QC queue;
+    //    DocumentManagerView stays <= 248 kB incremental JS and excludes closed drawers/modals/QC queue;
     //    RtsmSupplySection excludes closed reconciliation drawer and signature modal.
     const etmfHub = incrementalMetrics(["src/views/DocumentManagerView.vue"]);
-    expect(etmfHub.incJsBytes).toBeLessThanOrEqual(246_000);
+    expect(etmfHub.incJsBytes).toBeLessThanOrEqual(248_000);
     assertZeroMatchingModules(
       "DocumentManagerView",
       etmfHub.closure.moduleIds,

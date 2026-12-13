@@ -260,6 +260,7 @@ describe("EcrfFormPanel: a kernel form instance saved a page at a time (ADR-2622
         expected_revision: 3,
         observation_id: null,
         observed_at: null,
+        observed_time_zone: expect.any(String),
       },
       {
         item_id: "DIABP",
@@ -272,6 +273,7 @@ describe("EcrfFormPanel: a kernel form instance saved a page at a time (ADR-2622
         expected_revision: 0,
         observation_id: null,
         observed_at: null,
+        observed_time_zone: expect.any(String),
       },
     ]);
     expect(ecrfFormsApi.getForm).toHaveBeenCalledTimes(2);
@@ -306,6 +308,7 @@ describe("EcrfFormPanel: a kernel form instance saved a page at a time (ADR-2622
         expected_revision: 0,
         observation_id: null,
         observed_at: null,
+        observed_time_zone: expect.any(String),
       },
     ]);
   });
@@ -2872,6 +2875,7 @@ describe("EcrfFormPanel: source data verification, lock scopes, and item highlig
         expected_revision: 0,
         observation_id: null,
         observed_at: null,
+        observed_time_zone: expect.any(String),
       },
       {
         item_id: "AELLT",
@@ -2883,6 +2887,7 @@ describe("EcrfFormPanel: source data verification, lock scopes, and item highlig
         expected_revision: 0,
         observation_id: null,
         observed_at: null,
+        observed_time_zone: expect.any(String),
       },
     ]);
   });
@@ -3927,6 +3932,7 @@ describe("missing reasons, detail persistence, signature supersession, and 10-ch
         item_id: "SYSBP",
         observation_id: null,
         observed_at: null,
+        observed_time_zone: expect.any(String),
         value: {
           type: "missing",
           reason: "NotDone",
@@ -3938,6 +3944,7 @@ describe("missing reasons, detail persistence, signature supersession, and 10-ch
         item_id: "DIABP",
         observation_id: null,
         observed_at: null,
+        observed_time_zone: expect.any(String),
         value: {
           type: "missing",
           reason: "AskedButUnknown",

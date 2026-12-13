@@ -690,6 +690,101 @@ public sealed class ExecutionSdvAlertPostgresTests(ExecutionFormModulePostgresFi
         targets.Keys.Should().NotContain(unasked.ObservationId);
     }
 
+    [Fact(DisplayName = "FindUnverifiedSdvTargetsAndSdvAlerts_OnPostgres_DistinguishObservedAtFromLatestRevisionRecordedAt")]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task FindUnverifiedSdvTargetsAndSdvAlertsOnPostgresDistinguishObservedAtFromLatestRevisionRecordedAt()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (code, tenant, study, _, enrollment, form, systolicObs, _) = await SeedAsync(ct);
+        var systolicObsId = ObservationId.FromGuid(systolicObs);
+        await RelayOutboxAsync(tenant, ct);
+
+        using var crc = Client(code, Crc);
+        using var monitor = Client(code, Monitor);
+
+        // Verify revision 1 so subsequent corrections emit an SDV alert.
+        await SendAsync<KernelAssertionStateResponse>(
+            monitor,
+            HttpMethod.Post,
+            $"/api/v1/kernel/observations/observation:{systolicObs:D}/verifications",
+            "Verified initial systolic reading",
+            new { enrollment_ref = $"enrollment:{enrollment.Value:D}", revision = 1 },
+            HttpStatusCode.Created,
+            ct);
+
+        // Revision 2: triggers the SDV alert row (alert.NewRevision == 2).
+        fixture.Clock.Set(fixture.Clock.UtcNow.AddMinutes(10));
+        await SendAsync<FormSavedResponse>(
+            crc,
+            HttpMethod.Put,
+            $"{FormEndpoints.RoutePrefix}/{form:D}/values",
+            "First post-SDV correction",
+            new
+            {
+                values = new object[]
+                {
+                    new { item_id = Systolic, value = new { type = "quantity", value = 128m, unit = "mm[Hg]" }, expected_revision = 1 },
+                },
+            },
+            HttpStatusCode.OK,
+            ct);
+        await RelayOutboxAsync(tenant, ct);
+
+        // Revision 3: later unverified revision at a newer receipt timestamp.
+        fixture.Clock.Set(fixture.Clock.UtcNow.AddMinutes(15));
+        await SendAsync<FormSavedResponse>(
+            crc,
+            HttpMethod.Put,
+            $"{FormEndpoints.RoutePrefix}/{form:D}/values",
+            "Second post-SDV correction",
+            new
+            {
+                values = new object[]
+                {
+                    new { item_id = Systolic, value = new { type = "quantity", value = 134m, unit = "mm[Hg]" }, expected_revision = 2 },
+                },
+            },
+            HttpStatusCode.OK,
+            ct);
+
+        var persisted = await fixture.ObservationRecords.FindAsync(tenant, systolicObsId, ct);
+        persisted.Should().NotBeNull();
+        persisted!.Revisions.Should().HaveCount(3);
+        var rev2RecordedAt = persisted.Revisions[1].RecordedAt;
+        var rev3RecordedAt = persisted.Revisions[2].RecordedAt;
+        rev3RecordedAt.Should().BeAfter(rev2RecordedAt);
+        rev3RecordedAt.Should().BeAfter(persisted.ObservedAt);
+
+        // 1. Direct Postgres query via KernelObservationRecords.FindUnverifiedSdvTargetsAsync.
+        var targets = await fixture.ObservationRecords.FindUnverifiedSdvTargetsAsync(
+            tenant,
+            [systolicObsId],
+            (_, _) => ValueTask.FromResult(true),
+            ct);
+        targets.Should().ContainKey(systolicObsId);
+        var target = targets[systolicObsId];
+        target.CurrentRevision.Should().Be(3);
+        target.LatestRecordedAt.Should().Be(rev3RecordedAt);
+        target.ObservedAt.Should().Be(persisted.ObservedAt);
+        target.LatestRecordedAt.Should().NotBe(target.ObservedAt);
+
+        // 2. End-to-end SDV alert query via FormSdvAlertQueryService with a later revision present.
+        var alerts = await SendAsync<FormSdvAlertResponse[]>(
+            monitor,
+            HttpMethod.Get,
+            $"{FormEndpoints.RoutePrefix}/sdv-alerts?study_id={study.Value:D}",
+            null,
+            null,
+            HttpStatusCode.OK,
+            ct);
+        var alert = alerts.Should().ContainSingle(a => a.ObservationId == systolicObs).Subject;
+        alert.CurrentRevision.Should().Be(3);
+        alert.ModifiedAt.Should().Be(rev3RecordedAt);
+        alert.ModifiedAt.Should().NotBe(persisted.ObservedAt);
+        alert.ModifiedAt.Should().NotBe(rev2RecordedAt);
+    }
+
     private async Task<(string Code, TenantId Tenant, StudyId Study, string StudyCode, EnrollmentId Enrollment, Guid Form, Guid SystolicObs, Guid DiastolicObs)> SeedAsync(
         CancellationToken ct)
     {

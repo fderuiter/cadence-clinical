@@ -3035,36 +3035,66 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 6,
     "assertions_total": 6,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "apps/web/src/composables/useDomainFormatter.ts",
-      "apps/web/src/i18n/index.js",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Time/ClinicalInstant.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Time/TemporalValidator.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Evidence/ObservationValue.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Evidence/IObservationRecords.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/KernelObservationRecords.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
-      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/CollectionCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/CollectionCommandHandlers.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.Save.cs",
+      "packages/ui/src/clinical/temporal.ts",
+      "packages/ui/src/components/clinical/ClinicalTimestamp.vue",
+      "apps/web/src/utils/formatDate.ts",
+      "apps/web/src/api/observationValue.ts",
+      "apps/web/src/api/ecrfFormsApi.ts",
+      "apps/web/src/composables/useDomainFormatter.ts",
+      "apps/web/src/composables/useEcrfForm.ts",
+      "apps/web/src/components/canvas/StudyActivity.vue",
+      "apps/web/src/views/ObservationView.vue"
     ],
     "test_evidence": [
+      "packages/ui/tests/temporal.spec.ts",
+      "apps/web/tests/utils/formatDate.spec.ts",
+      "apps/web/tests/api/observationValue.test.ts",
+      "apps/web/tests/api/ecrfFormsApi.test.js",
       "apps/web/tests/composables/useDomainFormatter.spec.ts",
-      "apps/web/tests/i18n/i18n.spec.ts",
+      "apps/web/tests/components/EcrfFormPanel.spec.ts",
+      "apps/web/tests/components/canvas/StudyActivity.spec.ts",
       "apps/web/tests/views/ObservationView.spec.ts",
+      "tests/Cadence.UnitTests/Kernel/TemporalSemanticsTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelUnambiguousTimePostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionSdvAlertPostgresTests.cs"
     ],
-    "req_ids": [],
-    "adr_refs": [],
+    "req_ids": [
+      "PRD-SYS-001"
+    ],
+    "adr_refs": [
+      "ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics",
+      "ADR-FRONTEND-20261213-workspace-temporal-integrity-and-clinical-timestamp"
+    ],
     "amb_refs": [
       "WORK-AMB-713"
     ],
-    "gap_summary": "Date and record times are displayed. Qualify source zone and offset, event and receipt time and partial dates around DST and historical offsets.",
+    "gap_summary": "",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "c0c926ae9"
   },
   {
     "id": "WORK-NFR-714",

@@ -204,7 +204,8 @@ internal static partial class FormEndpoints
                     request.PlannedActivityId,
                     request.CollectedAt,
                     IdempotencyKey(context),
-                    changeReason.Read(context) ?? string.Empty),
+                    changeReason.Read(context) ?? string.Empty,
+                    request.CollectedTimeZone),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
         }
 

@@ -3118,6 +3118,9 @@ export interface components {
       sdv_required: boolean;
       /** @default false */
       medical_review_required: boolean;
+      /** Format: int16 */
+      observed_offset_minutes?: null | number | string;
+      observed_time_zone?: null | string;
     };
     Kernel_KernelObservationStateResponse: {
       ref: string;
@@ -3440,6 +3443,7 @@ export interface components {
       value: null | components["schemas"]["Kernel_ObservationValue"];
       /** Format: date-time */
       observed_at: string;
+      observed_time_zone?: null | string;
     };
     Kernel_KernelRecordQualificationContract: {
       holder_id: null | string;

@@ -133,6 +133,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { formatClinicalInstant } from "ui/clinical";
 import type {
   AgentPlan,
   AgentPlanNode,
@@ -198,14 +199,7 @@ function taskWords(key: string): string {
 }
 
 function when(value: string | null | undefined): string {
-  if (!value) return "Not recorded";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+  return formatClinicalInstant(value, { fallback: "Not recorded" });
 }
 </script>
 

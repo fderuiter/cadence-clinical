@@ -71,9 +71,10 @@ internal sealed class KernelObservationRecords(
             cim.item_id AS "ItemId",
             o.revision AS "CurrentRevision",
             COALESCE(lr.recorded_by, '') AS "LatestRecordedBy",
-            COALESCE(lr.recorded_at, o.observed_at) AS "LatestRecordedAt",
+            lr.recorded_at AS "LatestRecordedAt",
             COALESCE(lr.reason_for_change, '') AS "LatestReasonForChange",
-            {BlindedObservationSql.Predicate(includeMaskedRevisions: true)} AS "IsBlinded"
+            {BlindedObservationSql.Predicate(includeMaskedRevisions: true)} AS "IsBlinded",
+            o.observed_at AS "ObservedAt"
         FROM unverified AS o
         LEFT JOIN kernel.observation_revisions AS lr
             ON lr.tenant_id = o.tenant_id AND lr.observation_id = o.id AND lr.number = o.revision
@@ -242,7 +243,8 @@ internal sealed class KernelObservationRecords(
                 row.LatestRecordedBy,
                 row.LatestRecordedAt,
                 row.LatestReasonForChange,
-                row.IsBlinded);
+                row.IsBlinded,
+                row.ObservedAt);
         }
 
         return result;
@@ -336,9 +338,10 @@ internal sealed class KernelObservationRecords(
                 itemId,
                 obs.Revision,
                 latestRev?.RecordedBy ?? string.Empty,
-                latestRev?.RecordedAt ?? obs.ObservedAt,
+                latestRev?.RecordedAt,
                 latestRev?.ReasonForChange ?? string.Empty,
-                isBlinded));
+                isBlinded,
+                obs.ObservedAt));
         }
 
         return rows;
@@ -352,9 +355,10 @@ internal sealed class KernelObservationRecords(
         string? ItemId,
         int CurrentRevision,
         string LatestRecordedBy,
-        DateTimeOffset LatestRecordedAt,
+        DateTimeOffset? LatestRecordedAt,
         string LatestReasonForChange,
-        bool IsBlinded);
+        bool IsBlinded,
+        DateTimeOffset ObservedAt);
 
     private async Task<ObservationRecord?> ReadCoreAsync(
         TenantId tenant,

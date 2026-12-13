@@ -286,6 +286,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { handoffFocus } from "ui";
+import { formatClinicalInstant } from "ui/clinical";
 import {
   kernelApi,
   type KernelNode,
@@ -426,14 +427,7 @@ const { scopedStudyLocation } = useScopedNavigation(() => props.studyCode);
 const backLocation = computed<RouteLocationRaw>(() => scopedStudyLocation());
 
 function when(value: string | null | undefined): string {
-  if (!value) return "Not recorded";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+  return formatClinicalInstant(value, { fallback: "Not recorded" });
 }
 
 function maskWords(mask: string | null | undefined): string {

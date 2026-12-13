@@ -115,6 +115,74 @@ public sealed class KernelObservationHostPostgresTests(KernelPostgresFixture fix
     }
 
     /// <summary>
+    /// Verifies WORK-NFR-713 over HTTP: POST /observations persists source UTC offset and IANA timezone,
+    /// GET /observations/{ref} returns observed_offset_minutes and observed_time_zone distinctly from receipt
+    /// recorded_at, and DateTimeValue rejects DST spring-forward gaps and un-offset fall-back folds while
+    /// accepting reduced-precision partial ISO dates and disambiguated fold offsets.
+    /// </summary>
+    [Fact(DisplayName = "HostObservation_PreservesSourceOffsetAndTimeZone_AndEnforcesDateTimeValueDstValidation")]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task HostObservationPreservesSourceOffsetAndTimeZoneAndEnforcesDateTimeValueDstValidation()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (code, tenant, enrollment) = await SeedAsync(grant: true, ct);
+        using var crc = Client(code, Crc);
+
+        var observedAtEdt = new DateTimeOffset(2026, 6, 15, 9, 30, 0, TimeSpan.FromHours(-4));
+        var recorded = await SendAsync<KernelObservationStateResponse>(crc, HttpMethod.Post, "observations", "Site local capture", new
+        {
+            enrollment_ref = NodeRef.For(enrollment).ToString(),
+            concept = $"{ConceptId.New()}@1",
+            value = new { type = "dateTime", value = "2026-03", time_zone = "America/New_York" },
+            observed_at = observedAtEdt,
+            observed_time_zone = "America/New_York",
+        }, HttpStatusCode.Created, ct);
+
+        var observation = NodeRef.Parse(recorded.Ref).Unversioned();
+        var read = await SendAsync<KernelObservationResponse>(crc, HttpMethod.Get, $"observations/{observation}", null, null, HttpStatusCode.OK, ct);
+        var persisted = await fixture.ObservationRecords.FindAsync(tenant, ObservationId.FromGuid(observation.Id), ct);
+        persisted.Should().NotBeNull();
+        read.ObservedAt.Should().Be(observedAtEdt.ToUniversalTime());
+        read.ObservedOffsetMinutes.Should().Be(-240);
+        read.ObservedTimeZone.Should().Be("America/New_York");
+        read.Revisions.Should().ContainSingle();
+        read.Revisions[0].RecordedAt.Should().Be(persisted!.Revisions[0].RecordedAt);
+        read.Revisions[0].RecordedAt.Should().NotBe(read.ObservedAt);
+
+        // Spring-forward DST gap rejected (422)
+        (await ProblemAsync(crc, "observations", "DST gap attempt", new
+        {
+            enrollment_ref = NodeRef.For(enrollment).ToString(),
+            concept = $"{ConceptId.New()}@1",
+            value = new { type = "dateTime", value = "2026-03-08T02:30", time_zone = "America/New_York" },
+            observed_at = observedAtEdt,
+            observed_time_zone = "America/New_York",
+        }, ct)).Should().Be(((HttpStatusCode)422, ObservationErrors.ValueInvalid.Code));
+
+        // Un-offset autumn DST fall-back fold rejected (422)
+        (await ProblemAsync(crc, "observations", "DST fold attempt", new
+        {
+            enrollment_ref = NodeRef.For(enrollment).ToString(),
+            concept = $"{ConceptId.New()}@1",
+            value = new { type = "dateTime", value = "2026-11-01T01:30", time_zone = "America/New_York" },
+            observed_at = observedAtEdt,
+            observed_time_zone = "America/New_York",
+        }, ct)).Should().Be(((HttpStatusCode)422, ObservationErrors.ValueInvalid.Code));
+
+        // Disambiguated autumn DST fall-back fold accepted (201)
+        var foldRecorded = await SendAsync<KernelObservationStateResponse>(crc, HttpMethod.Post, "observations", "DST fold disambiguated", new
+        {
+            enrollment_ref = NodeRef.For(enrollment).ToString(),
+            concept = $"{ConceptId.New()}@1",
+            value = new { type = "dateTime", value = "2026-11-01T01:30-04:00", time_zone = "America/New_York" },
+            observed_at = observedAtEdt,
+            observed_time_zone = "America/New_York",
+        }, HttpStatusCode.Created, ct);
+        foldRecorded.Version.Should().Be(1);
+    }
+
+    /// <summary>
     /// A caller with no grant at the observation's study site can neither correct it (403, the denial audited) nor read
     /// it (403); the value is unchanged.
     /// </summary>

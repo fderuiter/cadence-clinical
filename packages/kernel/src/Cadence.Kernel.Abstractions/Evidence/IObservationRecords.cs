@@ -168,9 +168,10 @@ public interface IObservationRecords
                 obs.ItemId,
                 currentRevision,
                 latestRev?.RecordedBy ?? string.Empty,
-                latestRev?.RecordedAt ?? obs.ObservedAt,
+                latestRev?.RecordedAt,
                 latestRev?.ReasonForChange ?? string.Empty,
-                obs.IsBlindedTreatment);
+                obs.IsBlindedTreatment,
+                obs.ObservedAt);
         }
 
         return result;
@@ -188,9 +189,10 @@ public interface IObservationRecords
 /// <param name="ItemId">Optional form item identifier.</param>
 /// <param name="CurrentRevision">Current (latest) revision number of the observation.</param>
 /// <param name="LatestRecordedBy">Actor who recorded <paramref name="CurrentRevision"/>.</param>
-/// <param name="LatestRecordedAt">UTC timestamp when <paramref name="CurrentRevision"/> was recorded.</param>
+/// <param name="LatestRecordedAt">UTC system receipt timestamp when <paramref name="CurrentRevision"/> was recorded, or null when no revision row exists; never falls back to <paramref name="ObservedAt"/>.</param>
 /// <param name="LatestReasonForChange">Reason for change recorded on <paramref name="CurrentRevision"/>.</param>
 /// <param name="IsBlindedTreatment">True when classified as a blinded treatment observation (<c>K-AUTH-4</c>).</param>
+/// <param name="ObservedAt">UTC clinical occurrence timestamp when the observation held in the trial world, strictly distinct from <paramref name="LatestRecordedAt"/>.</param>
 public sealed record ObservationSdvAlertTarget(
     ObservationId ObservationId,
     StudyId StudyId,
@@ -199,9 +201,10 @@ public sealed record ObservationSdvAlertTarget(
     string? ItemId,
     int CurrentRevision,
     string LatestRecordedBy,
-    DateTimeOffset LatestRecordedAt,
+    DateTimeOffset? LatestRecordedAt,
     string LatestReasonForChange,
-    bool IsBlindedTreatment = false);
+    bool IsBlindedTreatment = false,
+    DateTimeOffset? ObservedAt = null);
 
 /// <summary>
 /// An observation's current value, every revision, the locks that cover it, the assertions about it and its kernel

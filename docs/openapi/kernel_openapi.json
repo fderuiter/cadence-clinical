@@ -18815,6 +18815,21 @@
           "medical_review_required": {
             "type": "boolean",
             "default": false
+          },
+          "observed_offset_minutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -20302,6 +20317,12 @@
           "observed_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -140,12 +140,14 @@ public sealed record RecordUnaskedCollectionItem(
 /// <param name="ObservationId">For a new value, the observation id the client chose (the kernel assigns one when null);
 /// for an existing one, null or the item's observation.</param>
 /// <param name="ObservedAt">When the value held, for a new value; the form's <c>CollectedAt</c> when null.</param>
+/// <param name="ObservedAtTimeZone">Optional IANA timezone identifier for <paramref name="ObservedAt"/>; inherits the form's <c>CollectedAtTimeZone</c> when null and <paramref name="ObservedAt"/> is null.</param>
 public sealed record CollectedValue(
     string ItemId,
     ObservationValue Value,
     int ExpectedRevision,
     ObservationId? ObservationId = null,
-    DateTimeOffset? ObservedAt = null);
+    DateTimeOffset? ObservedAt = null,
+    string? ObservedAtTimeZone = null);
 
 /// <summary>A form instance after a command.</summary>
 /// <remarks>

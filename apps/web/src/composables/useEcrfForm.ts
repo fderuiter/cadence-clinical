@@ -1235,6 +1235,7 @@ export function useEcrfForm(
     clearRecord(itemErrors);
     outcome.value = null;
 
+    const timezone = resolveSiteTimezone(current);
     const values: EcrfFormValue[] = [];
     for (const item of editedItems.value) {
       const value = valueOf(item);
@@ -1248,6 +1249,7 @@ export function useEcrfForm(
         expected_revision: Number(item.revision),
         observation_id: null,
         observed_at: null,
+        observed_time_zone: timezone,
       });
     }
     if (Object.keys(itemErrors).length > 0) {
@@ -1271,7 +1273,6 @@ export function useEcrfForm(
       values,
       reason: trimmedReason,
     });
-    const timezone = resolveSiteTimezone(current);
     const attemptedAt = formatAttemptTime(new Date(), timezone);
     if (pendingSave?.request !== sent) {
       pendingSave = {
