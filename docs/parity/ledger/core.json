@@ -1960,7 +1960,9 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelActivityPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs",
+      "tests/Cadence.UnitTests/Runtime/KernelDestructiveDispositionGuardTests.cs",
+      "tests/Cadence.UnitTests/Runtime/RuntimeGovernancePortsHostTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -1970,7 +1972,7 @@
     "gap_summary": "Persistence and activity rebuild exist. Qualify process replacement and destructive disposition controls.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307",
-    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: authoritative kernel records survive host instance replacement on live PostgreSQL 18; KernelMigrationHostedService and IDestructiveDispositionGuard block routine startup/restart/runtime resets and legal-hold-protected studies, permitting only independent dual-authorized Part 11 e-signed hold-cleared disposition."
+    "notes": "Closed by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: authoritative kernel records survive host instance replacement on live PostgreSQL 18; KernelMigrationHostedService and IDestructiveDispositionGuard block routine startup/restart/runtime resets and legal-hold-protected studies, permitting only independent dual-authorized Part 11 e-signed hold-cleared disposition. Dual control requires two signatures: the primary and secondary approvers each sign the same disposition manifest with their own recorded attestation, so a missing, reused, mismatched or same-person second signature is refused at the kernel API host's disposition endpoint."
   },
   {
     "id": "CORE-FEAT-753",

@@ -425,6 +425,7 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
             PrimaryApproverId: primaryApprover,
             SecondaryApproverId: secondaryApprover,
             SignatureTokenId: Guid.NewGuid().ToString("D"),
+            SecondarySignatureTokenId: Guid.NewGuid().ToString("D"),
             SignatureManifestHash: manifestHash,
             ApprovedAtUtc: db.Clock.UtcNow,
             Reason: "Attempted disposition with unrecorded signature token.");
@@ -442,7 +443,8 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
         unsignedBlocked.Permitted.Should().BeFalse();
         unsignedBlocked.Code.Should().Be("K.Disposition.SignatureUnverified");
 
-        // 4b. Persist a real Part 11 attestation for the disposition, but without active disposition.approve grants -> refused.
+        // 4b. Persist each approver's real Part 11 attestation for the disposition, but without active disposition.approve
+        //     grants -> refused.
         AttestationId attestationId = AttestationId.New();
         var signedAttestation = Attestation.Sign(
             attestationId,
@@ -457,9 +459,24 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
         signedAttestation.IsSuccess.Should().BeTrue();
         await db.SeedAsync(signedAttestation.Value!);
 
+        AttestationId secondaryAttestationId = AttestationId.New();
+        var secondarySignedAttestation = Attestation.Sign(
+            secondaryAttestationId,
+            tenantId,
+            Actor.Person(secondaryApprover),
+            AttestationMeaning.Approved,
+            new AttestationTarget("DestructiveDisposition", authId, manifestHash),
+            db.Clock.UtcNow,
+            "mfa.totp",
+            db.Clock.UtcNow,
+            "Approved post-retention archival disposition.");
+        secondarySignedAttestation.IsSuccess.Should().BeTrue();
+        await db.SeedAsync(secondarySignedAttestation.Value!);
+
         DestructiveDispositionAuthorization validAuth = unsignedAuth with
         {
             SignatureTokenId = attestationId.Value.ToString("D"),
+            SecondarySignatureTokenId = secondaryAttestationId.Value.ToString("D"),
             Reason = "Approved post-retention archival disposition.",
         };
 
@@ -518,6 +535,45 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
         await scenario.OkAsync(
             new IssueGrant(tenantId, GrantId.New(), Actor.Person(secondaryApprover), "disposition.approve", null, AuthorityScope.Tenant(), db.Clock.UtcNow.AddMinutes(-5), null, false, KernelProtocolScenario.Key(), "Secondary approver grant"),
             ct);
+
+        // 4c-i. With both approvers granted, the primary approver alone still cannot approve: an unrecorded second
+        //       signature, the primary's own token reused, or a second attestation the primary signed under the
+        //       secondary approver's name MUST each be refused.
+        AttestationId forgedSecondaryId = AttestationId.New();
+        var forgedSecondary = Attestation.Sign(
+            forgedSecondaryId,
+            tenantId,
+            Actor.Person(primaryApprover),
+            AttestationMeaning.Approved,
+            new AttestationTarget("DestructiveDisposition", authId, manifestHash),
+            db.Clock.UtcNow,
+            "mfa.totp",
+            db.Clock.UtcNow,
+            "Second signature by the primary approver.");
+        forgedSecondary.IsSuccess.Should().BeTrue();
+        await db.SeedAsync(forgedSecondary.Value!);
+
+        (string Offered, string ExpectedCode)[] loneApproverAttempts =
+        [
+            (Guid.NewGuid().ToString("D"), "K.Disposition.SignatureUnverified"),
+            (attestationId.Value.ToString("D"), "K.Disposition.SignatureReused"),
+            (forgedSecondaryId.Value.ToString("D"), "K.Disposition.SignatureUnverified"),
+        ];
+        foreach ((string offered, string expectedCode) in loneApproverAttempts)
+        {
+            DestructiveDispositionDecision loneApproverBlocked = await dispositionGuard.EvaluateAsync(
+                new DestructiveDispositionRequest(
+                    TenantId: tenantId,
+                    Context: DestructiveResetContext.IndependentDispositionWorkflow,
+                    TargetScope: $"study:{studyId.Value:D}",
+                    EntitySet: "kernel.release_promotions",
+                    RequestedBy: primaryApprover,
+                    Authorization: validAuth with { SecondarySignatureTokenId = offered },
+                    StudyId: studyId),
+                ct);
+            loneApproverBlocked.Permitted.Should().BeFalse();
+            loneApproverBlocked.Code.Should().Be(expectedCode);
+        }
 
         // 4c-ii. A third-party caller not matching either approver MUST be refused even when both approvers hold grants.
         DestructiveDispositionDecision callerMismatchBlocked = await dispositionGuard.EvaluateAsync(

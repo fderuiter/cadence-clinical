@@ -24,8 +24,9 @@ using Xunit;
 namespace Cadence.UnitTests.Runtime;
 
 /// <summary>
-/// Unit tests for <see cref="KernelDestructiveDispositionGuard"/> (<c>CORE-FEAT-752</c>) verifying Part 11 attestation
-/// checks, required <c>disposition.approve</c> capability and scope enforcement, and caller-to-approver binding.
+/// Unit tests for <see cref="KernelDestructiveDispositionGuard"/> (<c>CORE-FEAT-752</c>) verifying that both approvers
+/// sign the disposition manifest with their own Part 11 attestation, the required <c>disposition.approve</c> capability
+/// and scope enforcement, and caller-to-approver binding.
 /// </summary>
 public sealed class KernelDestructiveDispositionGuardTests
 {
@@ -48,7 +49,7 @@ public sealed class KernelDestructiveDispositionGuardTests
         var guard = new KernelDestructiveDispositionGuard(new ClearLegalHoldGuard(), attestations, authority, new FixedClock(FixedNow));
 
         DestructiveDispositionDecision decision = await guard.EvaluateAsync(
-            BuildRequest(tenantId, studyId, Guid.NewGuid(), Guid.NewGuid().ToString("D"), ManifestHash, PrimaryApprover),
+            BuildRequest(tenantId, studyId, Guid.NewGuid(), Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"), ManifestHash, PrimaryApprover),
             ct);
 
         decision.Permitted.Should().BeFalse();
@@ -63,9 +64,11 @@ public sealed class KernelDestructiveDispositionGuardTests
         StudyId studyId = StudyId.New();
         Guid authId = Guid.NewGuid();
         AttestationId attestationId = AttestationId.New();
+        AttestationId secondaryAttestationId = AttestationId.New();
 
         var attestations = new InMemoryAttestationVerifier();
         attestations.Add(SignAttestation(attestationId, tenantId, Actor.Person(PrimaryApprover), authId, ManifestHash));
+        attestations.Add(SignAttestation(secondaryAttestationId, tenantId, Actor.Person(SecondaryApprover), authId, ManifestHash));
         var authority = new InMemoryAuthorityStore();
         authority.AddGrant(IssueGrant(tenantId, Actor.Person(PrimaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
         authority.AddGrant(IssueGrant(tenantId, Actor.Person(SecondaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
@@ -78,6 +81,7 @@ public sealed class KernelDestructiveDispositionGuardTests
                 studyId,
                 authId,
                 attestationId.Value.ToString("D"),
+                secondaryAttestationId.Value.ToString("D"),
                 "sha256:0000000000000000000000000000000000000000000000000000000000000000",
                 PrimaryApprover),
             ct);
@@ -95,9 +99,11 @@ public sealed class KernelDestructiveDispositionGuardTests
         StudyId otherStudy = StudyId.New();
         Guid authId = Guid.NewGuid();
         AttestationId attestationId = AttestationId.New();
+        AttestationId secondaryAttestationId = AttestationId.New();
 
         var attestations = new InMemoryAttestationVerifier();
         attestations.Add(SignAttestation(attestationId, tenantId, Actor.Person(PrimaryApprover), authId, ManifestHash));
+        attestations.Add(SignAttestation(secondaryAttestationId, tenantId, Actor.Person(SecondaryApprover), authId, ManifestHash));
         var authority = new InMemoryAuthorityStore();
         authority.AddGrant(IssueGrant(tenantId, Actor.Person(PrimaryApprover), "core.operations.read", AuthorityScope.Tenant()));
         authority.AddGrant(IssueGrant(tenantId, Actor.Person(SecondaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Study(otherStudy)));
@@ -105,7 +111,7 @@ public sealed class KernelDestructiveDispositionGuardTests
         var guard = new KernelDestructiveDispositionGuard(new ClearLegalHoldGuard(), attestations, authority, new FixedClock(FixedNow));
 
         DestructiveDispositionDecision decision = await guard.EvaluateAsync(
-            BuildRequest(tenantId, targetStudy, authId, attestationId.Value.ToString("D"), ManifestHash, PrimaryApprover),
+            BuildRequest(tenantId, targetStudy, authId, attestationId.Value.ToString("D"), secondaryAttestationId.Value.ToString("D"), ManifestHash, PrimaryApprover),
             ct);
 
         decision.Permitted.Should().BeFalse();
@@ -120,9 +126,11 @@ public sealed class KernelDestructiveDispositionGuardTests
         StudyId studyId = StudyId.New();
         Guid authId = Guid.NewGuid();
         AttestationId attestationId = AttestationId.New();
+        AttestationId secondaryAttestationId = AttestationId.New();
 
         var attestations = new InMemoryAttestationVerifier();
         attestations.Add(SignAttestation(attestationId, tenantId, Actor.Person(PrimaryApprover), authId, ManifestHash));
+        attestations.Add(SignAttestation(secondaryAttestationId, tenantId, Actor.Person(SecondaryApprover), authId, ManifestHash));
         var authority = new InMemoryAuthorityStore();
         authority.AddGrant(IssueGrant(tenantId, Actor.Person(PrimaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
         authority.AddGrant(IssueGrant(tenantId, Actor.Person(SecondaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
@@ -130,7 +138,7 @@ public sealed class KernelDestructiveDispositionGuardTests
         var guard = new KernelDestructiveDispositionGuard(new ClearLegalHoldGuard(), attestations, authority, new FixedClock(FixedNow));
 
         DestructiveDispositionDecision decision = await guard.EvaluateAsync(
-            BuildRequest(tenantId, studyId, authId, attestationId.Value.ToString("D"), ManifestHash, "third-party@cadence.test"),
+            BuildRequest(tenantId, studyId, authId, attestationId.Value.ToString("D"), secondaryAttestationId.Value.ToString("D"), ManifestHash, "third-party@cadence.test"),
             ct);
 
         decision.Permitted.Should().BeFalse();
@@ -145,9 +153,11 @@ public sealed class KernelDestructiveDispositionGuardTests
         StudyId studyId = StudyId.New();
         Guid authId = Guid.NewGuid();
         AttestationId attestationId = AttestationId.New();
+        AttestationId secondaryAttestationId = AttestationId.New();
 
         var attestations = new InMemoryAttestationVerifier();
         attestations.Add(SignAttestation(attestationId, tenantId, Actor.Person(PrimaryApprover), authId, ManifestHash));
+        attestations.Add(SignAttestation(secondaryAttestationId, tenantId, Actor.Person(SecondaryApprover), authId, ManifestHash));
         var authority = new InMemoryAuthorityStore();
         authority.AddGrant(IssueGrant(tenantId, Actor.Person(PrimaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Study(studyId)));
         authority.AddGrant(IssueGrant(tenantId, Actor.Person(SecondaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
@@ -155,11 +165,137 @@ public sealed class KernelDestructiveDispositionGuardTests
         var guard = new KernelDestructiveDispositionGuard(new ClearLegalHoldGuard(), attestations, authority, new FixedClock(FixedNow));
 
         DestructiveDispositionDecision decision = await guard.EvaluateAsync(
-            BuildRequest(tenantId, studyId, authId, attestationId.Value.ToString("D"), ManifestHash, PrimaryApprover),
+            BuildRequest(tenantId, studyId, authId, attestationId.Value.ToString("D"), secondaryAttestationId.Value.ToString("D"), ManifestHash, PrimaryApprover),
             ct);
 
         decision.Permitted.Should().BeTrue();
         decision.Code.Should().Be("K.Disposition.Approved");
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_RefusesMissingSecondarySignature()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, guard, _) = ArrangeSignedPrimary();
+
+        DestructiveDispositionDecision decision = await guard.EvaluateAsync(
+            BuildRequest(tenantId, studyId, authId, primaryId.Value.ToString("D"), " ", ManifestHash, SecondaryApprover),
+            ct);
+
+        decision.Permitted.Should().BeFalse();
+        decision.Code.Should().Be("K.Disposition.AuthorizationIncomplete");
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_RefusesUnrecordedSecondarySignature()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, guard, _) = ArrangeSignedPrimary();
+
+        DestructiveDispositionDecision decision = await guard.EvaluateAsync(
+            BuildRequest(tenantId, studyId, authId, primaryId.Value.ToString("D"), Guid.NewGuid().ToString("D"), ManifestHash, PrimaryApprover),
+            ct);
+
+        decision.Permitted.Should().BeFalse();
+        decision.Code.Should().Be("K.Disposition.SignatureUnverified");
+        decision.Reason.Should().Contain("secondary approver");
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_RefusesSecondaryTokenThatReusesThePrimarySignature()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, guard, _) = ArrangeSignedPrimary();
+
+        DestructiveDispositionDecision decision = await guard.EvaluateAsync(
+            BuildRequest(tenantId, studyId, authId, primaryId.Value.ToString("D"), primaryId.Value.ToString("D"), ManifestHash, PrimaryApprover),
+            ct);
+
+        decision.Permitted.Should().BeFalse();
+        decision.Code.Should().Be("K.Disposition.SignatureReused");
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_RefusesSecondarySignatureMadeByThePrimaryApprover()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, guard, attestations) = ArrangeSignedPrimary();
+
+        // The primary approver signs a second attestation and offers it under a colleague's name.
+        AttestationId forgedSecondaryId = AttestationId.New();
+        attestations.Add(SignAttestation(forgedSecondaryId, tenantId, Actor.Person(PrimaryApprover), authId, ManifestHash));
+
+        DestructiveDispositionDecision decision = await guard.EvaluateAsync(
+            BuildRequest(tenantId, studyId, authId, primaryId.Value.ToString("D"), forgedSecondaryId.Value.ToString("D"), ManifestHash, PrimaryApprover),
+            ct);
+
+        decision.Permitted.Should().BeFalse();
+        decision.Code.Should().Be("K.Disposition.SignatureUnverified");
+        decision.Reason.Should().Contain("secondary approver");
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_RefusesSecondarySignatureBoundToAnotherDispositionOrManifest()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, guard, attestations) = ArrangeSignedPrimary();
+
+        AttestationId otherDispositionId = AttestationId.New();
+        attestations.Add(SignAttestation(otherDispositionId, tenantId, Actor.Person(SecondaryApprover), Guid.NewGuid(), ManifestHash));
+        AttestationId otherManifestId = AttestationId.New();
+        attestations.Add(SignAttestation(
+            otherManifestId,
+            tenantId,
+            Actor.Person(SecondaryApprover),
+            authId,
+            "sha256:1111111111111111111111111111111111111111111111111111111111111111"));
+
+        foreach (AttestationId offered in new[] { otherDispositionId, otherManifestId })
+        {
+            DestructiveDispositionDecision decision = await guard.EvaluateAsync(
+                BuildRequest(tenantId, studyId, authId, primaryId.Value.ToString("D"), offered.Value.ToString("D"), ManifestHash, PrimaryApprover),
+                ct);
+
+            decision.Permitted.Should().BeFalse();
+            decision.Code.Should().Be("K.Disposition.SignatureUnverified");
+            decision.Reason.Should().Contain("secondary approver");
+        }
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_RefusesTheSamePersonNamedAsBothApprovers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (tenantId, studyId, authId, primaryId, guard, attestations) = ArrangeSignedPrimary();
+        AttestationId secondId = AttestationId.New();
+        attestations.Add(SignAttestation(secondId, tenantId, Actor.Person(PrimaryApprover), authId, ManifestHash));
+
+        DestructiveDispositionRequest request = BuildRequest(
+            tenantId, studyId, authId, primaryId.Value.ToString("D"), secondId.Value.ToString("D"), ManifestHash, PrimaryApprover);
+        DestructiveDispositionDecision decision = await guard.EvaluateAsync(
+            request with { Authorization = request.Authorization! with { SecondaryApproverId = PrimaryApprover.ToUpperInvariant() } },
+            ct);
+
+        decision.Permitted.Should().BeFalse();
+        decision.Code.Should().Be("K.Disposition.AuthorizationIncomplete");
+    }
+
+    private static (TenantId TenantId, StudyId StudyId, Guid AuthId, AttestationId PrimaryId, KernelDestructiveDispositionGuard Guard, InMemoryAttestationVerifier Attestations)
+        ArrangeSignedPrimary()
+    {
+        TenantId tenantId = TenantId.New();
+        StudyId studyId = StudyId.New();
+        Guid authId = Guid.NewGuid();
+        AttestationId primaryId = AttestationId.New();
+
+        var attestations = new InMemoryAttestationVerifier();
+        attestations.Add(SignAttestation(primaryId, tenantId, Actor.Person(PrimaryApprover), authId, ManifestHash));
+        var authority = new InMemoryAuthorityStore();
+        authority.AddGrant(IssueGrant(tenantId, Actor.Person(PrimaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
+        authority.AddGrant(IssueGrant(tenantId, Actor.Person(SecondaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability, AuthorityScope.Tenant()));
+
+        var guard = new KernelDestructiveDispositionGuard(new ClearLegalHoldGuard(), attestations, authority, new FixedClock(FixedNow));
+        return (tenantId, studyId, authId, primaryId, guard, attestations);
     }
 
     private static DestructiveDispositionRequest BuildRequest(
@@ -167,6 +303,7 @@ public sealed class KernelDestructiveDispositionGuardTests
         StudyId studyId,
         Guid authId,
         string signatureTokenId,
+        string secondarySignatureTokenId,
         string manifestHash,
         string requestedBy) =>
         new(
@@ -183,6 +320,7 @@ public sealed class KernelDestructiveDispositionGuardTests
                 PrimaryApproverId: PrimaryApprover,
                 SecondaryApproverId: SecondaryApprover,
                 SignatureTokenId: signatureTokenId,
+                SecondarySignatureTokenId: secondarySignatureTokenId,
                 SignatureManifestHash: manifestHash,
                 ApprovedAtUtc: FixedNow,
                 Reason: "Post-retention archival disposition."),
