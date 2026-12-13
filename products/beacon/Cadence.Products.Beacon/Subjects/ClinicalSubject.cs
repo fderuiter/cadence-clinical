@@ -56,16 +56,22 @@ public sealed class ClinicalSubject : AggregateRoot<BeaconSubjectId>
         int enrollmentIndex,
         string? encryptedDemographics,
         IReadOnlyDictionary<string, object?>? stratFactors,
-        Guid? kernelEnrollmentId = null)
+        Guid? kernelEnrollmentId = null,
+        BeaconSubjectId? id = null)
     {
         if (tenantId.IsEmpty)
         {
             throw new ArgumentException("TenantId must be non-empty.", nameof(tenantId));
         }
 
+        if (id is { Value: var idValue } && idValue == Guid.Empty)
+        {
+            throw new ArgumentException("SubjectId must be non-empty when specified.", nameof(id));
+        }
+
         var subject = new ClinicalSubject
         {
-            Id = BeaconSubjectId.New(),
+            Id = id ?? BeaconSubjectId.New(),
             TenantId = tenantId,
             SubjectCode = subjectCode,
             StudyCode = studyCode,

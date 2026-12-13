@@ -103,6 +103,7 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `POST` | `/api/v1/beacon/subjects/{subjectId}/consents` | BeaconRecordConsent |  |
 | `PUT` | `/api/v1/beacon/subjects/{subjectId}/demographics` | BeaconUpdateDemographics |  |
 | `DELETE` | `/api/v1/beacon/subjects/{subjectId}/demographics` | BeaconDeleteDemographics |  |
+| `POST` | `/api/v1/beacon/subjects/{subjectId}/demographics/reveal` | BeaconRevealDemographics |  |
 | `PATCH` | `/api/v1/beacon/subjects/{subjectId}/site` | BeaconAssignSubjectSite |  |
 | `PATCH` | `/api/v1/beacon/subjects/{subjectId}/state` | BeaconUpdateSubjectState |  |
 | `GET` | `/api/v1/blueprint/amendments/impact` | BlueprintListAmendmentImpacts |  |

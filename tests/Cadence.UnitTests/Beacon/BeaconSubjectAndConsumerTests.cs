@@ -65,16 +65,20 @@ public sealed class BeaconSubjectAndConsumerTests
         IGxPEnrollmentService enrollment = sp.GetRequiredService<IGxPEnrollmentService>();
 
         byte[] key = RandomNumberGenerator.GetBytes(32);
-        var encryptor = new AesGcmDemographicsEncryptionService(
+        var keyProvider = new HkdfDemographicsKeyProvider(
             Options.Create(new DemographicsEncryptionOptions { KeyBase64 = Convert.ToBase64String(key) }));
+        var encryptor = new AesGcmDemographicsEncryptionService(keyProvider);
+
+        await using var sqlite = new Microsoft.Data.Sqlite.SqliteConnection("DataSource=:memory:");
+        await sqlite.OpenAsync(ct);
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
-            .UseInMemoryDatabase($"BeaconSubjects_{Guid.NewGuid():N}")
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions)
-            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .UseSqlite(sqlite)
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => "crc-01", new FakeClock(clock.UtcNow)))
             .Options;
         await using var db = new BeaconDbContext(options);
+        await db.Database.EnsureCreatedAsync(ct);
 
         var service = new BeaconSubjectService(db, clock, audit, encryptor, enrollment);
         var caller = new GxPCallerContext(
@@ -101,7 +105,25 @@ public sealed class BeaconSubjectAndConsumerTests
             ct);
         created.IsSuccess.Should().BeTrue();
         created.Value!.KernelEnrollmentId.Should().NotBeNull();
-        created.Value.Demographics.Should().ContainKey("gender");
+        created.Value.Demographics.Should().BeNull();
+
+        Result<SubjectDetailResponse> detail = await service.GetDetailAsync(caller, "SUBJ-BEACON-01", ct);
+        detail.IsSuccess.Should().BeTrue();
+        detail.Value!.Demographics.Should().BeNull();
+
+        Result<SubjectListResponse> list = await service.ListAsync(caller, "STUDY-BEACON-01", null, null, 50, 0, null, ct);
+        list.IsSuccess.Should().BeTrue();
+        list.Value!.Items.Should().ContainSingle().Which.Demographics.Should().BeNull();
+
+        Result<SubjectDemographicsRevealResponse> revealed = await service.RevealDemographicsAsync(
+            caller,
+            "SUBJ-BEACON-01",
+            "Verify participant identity prior to enrollment",
+            ct);
+        revealed.IsSuccess.Should().BeTrue();
+        revealed.Value!.Demographics.Should().ContainKey("gender").WhoseValue.Should().Be("F");
+        revealed.Value.Demographics.Should().ContainKey("name").WhoseValue.Should().Be("Jane Doe");
+        revealed.Value.DisclosedFields.Should().Equal("birthdate", "gender", "name", "race");
 
         Result<SubjectResponse> enrolled = await service.AdvanceStateAsync(
             caller,
@@ -111,6 +133,7 @@ public sealed class BeaconSubjectAndConsumerTests
             ct);
         enrolled.IsSuccess.Should().BeTrue();
         enrolled.Value!.Status.Should().Be("ENROLLED");
+        enrolled.Value.Demographics.Should().BeNull();
 
         GxPEnrollmentRecord? coreRecord = await enrollment.GetAsync(caller.TenantId, created.Value.KernelEnrollmentId!.Value, ct);
         coreRecord.Should().NotBeNull();

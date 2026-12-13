@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.Domain;
+using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Execution;
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Security;
+using Cadence.Core.GxP.Time;
+using Cadence.Database;
+using Cadence.Products.Beacon.Contracts;
+using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Security;
+using Cadence.Products.Beacon.Subjects;
+using Cadence.Testing;
+using Cadence.Testing.Time;
+
+using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using Xunit;
+
+namespace Cadence.UnitTests.Beacon;
+
+/// <summary>
+/// Unit tests proving per-tenant HKDF-SHA256 envelope encryption, per-record random DEKs,
+/// tenant+subject AAD binding, fail-closed tamper handling without PII leakage, and zero decryption
+/// during standard pseudonymous subject reads.
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class BeaconDemographicsEncryptionTests
+{
+    [Fact]
+    [GxPRequirement("PRD-SUB-001")]
+    public void HkdfKeyProvider_DerivesDistinctPerTenantKeks_FromSameMasterKey()
+    {
+        byte[] masterKey = RandomNumberGenerator.GetBytes(32);
+        var provider = new HkdfDemographicsKeyProvider(
+            Options.Create(new DemographicsEncryptionOptions { KeyBase64 = Convert.ToBase64String(masterKey) }));
+
+        ClinicalTenantId tenantA = ClinicalTenantId.New();
+        ClinicalTenantId tenantB = ClinicalTenantId.New();
+
+        DemographicsKey keyA = provider.CurrentKey(tenantA);
+        DemographicsKey keyB = provider.CurrentKey(tenantB);
+
+        keyA.Id.Should().StartWith("local-v2-");
+        keyA.Id.Should().Be(keyB.Id);
+        keyA.Material.Should().HaveCount(32);
+        keyB.Material.Should().HaveCount(32);
+        keyA.Material.Should().NotEqual(keyB.Material);
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SUB-001")]
+    public void EncryptDecrypt_RoundTripsPayload_UsesFreshDekPerCall_AndEnforcesTenantAndSubjectAadIsolation()
+    {
+        byte[] masterKey = RandomNumberGenerator.GetBytes(32);
+        var keyProvider = new HkdfDemographicsKeyProvider(
+            Options.Create(new DemographicsEncryptionOptions { KeyBase64 = Convert.ToBase64String(masterKey) }));
+        var service = new AesGcmDemographicsEncryptionService(keyProvider);
+
+        ClinicalTenantId tenantA = ClinicalTenantId.New();
+        ClinicalTenantId tenantB = ClinicalTenantId.New();
+        BeaconSubjectId subject1 = BeaconSubjectId.New();
+        BeaconSubjectId subject2 = BeaconSubjectId.New();
+
+        var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["name"] = "Alice Synthetic",
+            ["birthdate"] = "1985-04-12",
+            ["gender"] = "F",
+            ["race"] = "White",
+        };
+
+        string envelopeA1 = service.Encrypt(tenantA, subject1, payload);
+        string envelopeA1Second = service.Encrypt(tenantA, subject1, payload);
+        string envelopeB1 = service.Encrypt(tenantB, subject1, payload);
+
+        envelopeA1.Should().NotBe(envelopeA1Second);
+        envelopeA1.Should().NotBe(envelopeB1);
+        envelopeA1.Should().NotContain("Alice Synthetic");
+        envelopeA1.Should().NotContain("1985-04-12");
+
+        using (JsonDocument doc = JsonDocument.Parse(envelopeA1))
+        {
+            doc.RootElement.GetProperty("v").GetInt32().Should().Be(2);
+            doc.RootElement.GetProperty("key_id").GetString().Should().StartWith("local-v2-");
+            doc.RootElement.GetProperty("wrapped_dek").GetString().Should().NotBeNullOrWhiteSpace();
+            doc.RootElement.GetProperty("ciphertext").GetString().Should().NotBeNullOrWhiteSpace();
+        }
+
+        Dictionary<string, object?> decrypted = service.Decrypt(tenantA, subject1, envelopeA1);
+        decrypted["name"].Should().Be("Alice Synthetic");
+        decrypted["birthdate"].Should().Be("1985-04-12");
+        decrypted["gender"].Should().Be("F");
+        decrypted["race"].Should().Be("White");
+
+        // Cross-tenant ciphertext swap must fail deterministically without leaking PII or ciphertext.
+        Action crossTenantDecrypt = () => service.Decrypt(tenantB, subject1, envelopeA1);
+        DemographicsDecryptionFailedException tenantEx = crossTenantDecrypt.Should()
+            .Throw<DemographicsDecryptionFailedException>().Which;
+        tenantEx.Message.Should().NotContain("Alice Synthetic");
+        tenantEx.Message.Should().NotContain(envelopeA1);
+
+        // Cross-subject ciphertext swap within the same tenant must fail deterministically.
+        Action crossSubjectDecrypt = () => service.Decrypt(tenantA, subject2, envelopeA1);
+        DemographicsDecryptionFailedException subjectEx = crossSubjectDecrypt.Should()
+            .Throw<DemographicsDecryptionFailedException>().Which;
+        subjectEx.Message.Should().NotContain("Alice Synthetic");
+        subjectEx.Message.Should().NotContain(envelopeA1);
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SUB-001")]
+    public void Decrypt_RejectsTamperedCiphertext_UnknownKeyId_AndLegacyV1Blob()
+    {
+        byte[] masterKey = RandomNumberGenerator.GetBytes(32);
+        var service = new AesGcmDemographicsEncryptionService(
+            new HkdfDemographicsKeyProvider(
+                Options.Create(new DemographicsEncryptionOptions { KeyBase64 = Convert.ToBase64String(masterKey) })));
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        BeaconSubjectId subject = BeaconSubjectId.New();
+        string envelope = service.Encrypt(tenant, subject, new Dictionary<string, object?> { ["name"] = "Bob Test" });
+
+        using JsonDocument doc = JsonDocument.Parse(envelope);
+        string keyId = doc.RootElement.GetProperty("key_id").GetString()!;
+        byte[] wrappedDek = Convert.FromBase64String(doc.RootElement.GetProperty("wrapped_dek").GetString()!);
+        byte[] ciphertext = Convert.FromBase64String(doc.RootElement.GetProperty("ciphertext").GetString()!);
+
+        byte[] tamperedCt = [.. ciphertext];
+        tamperedCt[^1] ^= 0xFF;
+        string tamperedEnvelope = JsonSerializer.Serialize(new
+        {
+            v = 2,
+            key_id = keyId,
+            wrapped_dek = Convert.ToBase64String(wrappedDek),
+            ciphertext = Convert.ToBase64String(tamperedCt),
+        });
+
+        Action decryptTampered = () => service.Decrypt(tenant, subject, tamperedEnvelope);
+        decryptTampered.Should().Throw<DemographicsDecryptionFailedException>();
+
+        string unknownKeyEnvelope = JsonSerializer.Serialize(new
+        {
+            v = 2,
+            key_id = "local-v2-0000000000000000",
+            wrapped_dek = Convert.ToBase64String(wrappedDek),
+            ciphertext = Convert.ToBase64String(ciphertext),
+        });
+        Action decryptUnknownKey = () => service.Decrypt(tenant, subject, unknownKeyEnvelope);
+        decryptUnknownKey.Should().Throw<DemographicsDecryptionFailedException>();
+
+        string legacyV1Blob = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+        Action decryptLegacy = () => service.Decrypt(tenant, subject, legacyV1Blob);
+        decryptLegacy.Should().Throw<DemographicsDecryptionFailedException>();
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SUB-001")]
+    public async Task StandardSubjectReads_NeverInvokeDemographicsDecrypt()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero));
+        var sp = new ServiceCollection()
+            .AddSingleton<IGxPClock>(clock)
+            .AddCadenceCoreGxP()
+            .BuildServiceProvider();
+        IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
+
+        var spyEncryptor = Substitute.For<IDemographicsEncryptionService>();
+        spyEncryptor.Encrypt(
+                Arg.Any<ClinicalTenantId>(),
+                Arg.Any<BeaconSubjectId>(),
+                Arg.Any<IReadOnlyDictionary<string, object?>>())
+            .Returns("{\"v\":2,\"key_id\":\"k\",\"wrapped_dek\":\"d\",\"ciphertext\":\"c\"}");
+
+        await using var sqlite = new Microsoft.Data.Sqlite.SqliteConnection("DataSource=:memory:");
+        await sqlite.OpenAsync(ct);
+
+        DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
+            .UseSqlite(sqlite)
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
+            .AddInterceptors(new GxPAuditInterceptor(() => "crc-01", new FakeClock(clock.UtcNow)))
+            .Options;
+        await using var db = new BeaconDbContext(options);
+        await db.Database.EnsureCreatedAsync(ct);
+
+        var service = new BeaconSubjectService(db, clock, audit, spyEncryptor);
+        var caller = new GxPCallerContext(
+            "crc-01",
+            ClinicalTenantId.New(),
+            new HashSet<string>(["CRC"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["SITE-01"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["STUDY-01"], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+
+        Result<SubjectResponse> created = await service.CreateAsync(
+            caller,
+            new SubjectCreateRequest(
+                "SUBJ-NO-DECRYPT-01",
+                "STUDY-01",
+                "SITE-01",
+                new DemographicsPayload("Confidential Name", "1992-08-01", "F", "Asian"),
+                StratFactors: new Dictionary<string, object?> { ["age_group"] = "18-64" }),
+            "Screen subject",
+            ct);
+        created.IsSuccess.Should().BeTrue();
+        created.Value!.Demographics.Should().BeNull();
+        created.Value.StratFactors.Should().ContainKey("age_group");
+
+        Result<SubjectListResponse> listed = await service.ListAsync(caller, "STUDY-01", "SITE-01", null, 50, 0, null, ct);
+        listed.IsSuccess.Should().BeTrue();
+        listed.Value!.Items.Should().ContainSingle().Which.Demographics.Should().BeNull();
+
+        Result<SubjectDetailResponse> detail = await service.GetDetailAsync(caller, "SUBJ-NO-DECRYPT-01", ct);
+        detail.IsSuccess.Should().BeTrue();
+        detail.Value!.Demographics.Should().BeNull();
+
+        spyEncryptor.DidNotReceiveWithAnyArgs().Decrypt(default, default, default!);
+    }
+}

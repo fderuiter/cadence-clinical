@@ -65,6 +65,7 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
             }
         });
 
+        services.TryAddSingleton<IDemographicsKeyProvider, HkdfDemographicsKeyProvider>();
         services.TryAddSingleton<IDemographicsEncryptionService, AesGcmDemographicsEncryptionService>();
         services.TryAddSingleton<DemographicsNormalizationService>();
         services.TryAddScoped<IBeaconSubjectService, BeaconSubjectService>();

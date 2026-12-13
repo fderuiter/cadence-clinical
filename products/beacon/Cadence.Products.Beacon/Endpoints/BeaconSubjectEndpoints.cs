@@ -75,6 +75,14 @@ internal static class BeaconSubjectEndpoints
             .WithName("BeaconDeleteDemographics")
             .RequireGxPCapability("beacon.subjects.write");
 
+        staff.MapPost("/subjects/{subjectId}/demographics/reveal", RevealDemographicsAsync)
+            .WithName("BeaconRevealDemographics")
+            .RequireGxPCapability("beacon.subjects.pii.reveal")
+            .Produces<SubjectDemographicsRevealResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         staff.MapPost("/amendments/reconsent", ReconsentAmendmentAsync)
             .WithName("BeaconAmendmentReconsent")
             .RequireGxPCapability("beacon.consent.write")
@@ -359,6 +367,36 @@ internal static class BeaconSubjectEndpoints
         }
 
         Result<SubjectResponse> result = await service.DeleteDemographicsAsync(caller, subjectId, reason, ct).ConfigureAwait(false);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error!.ToProblemResult();
+    }
+
+    public static async Task<IResult> RevealDemographicsAsync(
+        string subjectId,
+        [FromServices] IBeaconSubjectService service,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        string? reason = ReadChangeReason(httpContext.Request);
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return MissingReasonProblem();
+        }
+
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (SubjectAuthority.AuthorizeParticipantChange(caller, ReadRawTenantId(httpContext)) is { } authError)
+        {
+            return authError.ToProblemResult();
+        }
+
+        if (await CheckSubjectScopeAsync(service, scopeGuard, caller, subjectId, ct).ConfigureAwait(false) is { } scopeDenied)
+        {
+            return scopeDenied;
+        }
+
+        Result<SubjectDemographicsRevealResponse> result = await service
+            .RevealDemographicsAsync(caller, subjectId, reason, ct)
+            .ConfigureAwait(false);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error!.ToProblemResult();
     }
 

@@ -17,6 +17,9 @@ public static class SubjectErrors
     public static DomainError NotFound(string subjectIdOrCode) =>
         DomainError.NotFound("SUBJECT_NOT_FOUND", "Subject not found");
 
+    public static DomainError DemographicsNotFound(string subjectIdOrCode) =>
+        DomainError.NotFound("SUBJECT_DEMOGRAPHICS_NOT_FOUND", "Subject demographics not found");
+
     public static DomainError InvalidStateTransition(string from, string to) =>
         DomainError.Validation("INVALID_STATE_TRANSITION", $"Transition from {from} to {to} is forbidden.");
 

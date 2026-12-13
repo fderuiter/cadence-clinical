@@ -72,7 +72,8 @@ public sealed partial class BeaconSubjectService(
         var studyCode = new BeaconStudyCode(request.StudyKey.Trim());
         var subjectCode = new BeaconSubjectCode(request.SubjectCode.Trim());
         BeaconSiteCode? siteCode = string.IsNullOrEmpty(request.SiteKey) ? null : new BeaconSiteCode(request.SiteKey.Trim());
-        string? encryptedDemo = EncryptDemographicsPayload(request.Demographics);
+        BeaconSubjectId subjectId = BeaconSubjectId.New();
+        string? encryptedDemo = EncryptDemographicsPayload(caller.TenantId, subjectId, request.Demographics);
 
         return await db.ExecuteGxPProductWriteAsync<Result<SubjectResponse>>(async token =>
         {
@@ -115,7 +116,8 @@ public sealed partial class BeaconSubjectService(
                 nextIndex,
                 encryptedDemo,
                 request.StratFactors,
-                kernelEnrollmentId);
+                kernelEnrollmentId,
+                subjectId);
             subject.CreatedAt = now.UtcDateTime;
             subject.CreatedBy = caller.ActorId;
             subject.ReasonForChange = effectiveReason;
