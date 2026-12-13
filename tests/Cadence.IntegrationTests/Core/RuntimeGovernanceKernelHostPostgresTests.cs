@@ -296,6 +296,7 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
                     primary_approver_id = operatorUser,
                     secondary_approver_id = "secondary-approver@kernel-host.test",
                     signature_token_id = Guid.NewGuid().ToString("D"),
+                    secondary_signature_token_id = Guid.NewGuid().ToString("D"),
                     signature_manifest_hash = "sha256:" + new string('b', 64),
                     approved_at_utc = fixture.Clock.UtcNow,
                     reason = "Unsigned token test.",
