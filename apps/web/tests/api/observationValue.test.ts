@@ -86,6 +86,39 @@ describe("observation values (ADR-2623)", () => {
     });
   });
 
+  it("validates ISO-8601 reduced-precision dateTime corrections and rejects invalid dates or DST gaps (WORK-NFR-713)", () => {
+    expect(
+      parseCorrection("2026", { type: "dateTime", value: "2025" })
+    ).toEqual({ ok: true, value: { type: "dateTime", value: "2026" } });
+    expect(
+      parseCorrection("2026-03", { type: "dateTime", value: "2025-01" })
+    ).toEqual({ ok: true, value: { type: "dateTime", value: "2026-03" } });
+    expect(
+      parseCorrection("2026-03-14", { type: "dateTime", value: "2025-01-01" })
+    ).toEqual({ ok: true, value: { type: "dateTime", value: "2026-03-14" } });
+
+    expect(
+      parseCorrection("2026-02-29", { type: "dateTime", value: "2026-02-28" })
+        .ok
+    ).toBe(false);
+    expect(
+      parseCorrection("March 14, 2026", { type: "dateTime", value: "2026-03" })
+        .ok
+    ).toBe(false);
+
+    // DST spring-forward gap rejected when timezone is present on current value
+    const zonedCurrent = {
+      type: "dateTime",
+      value: "2026-03-08T01:30-05:00",
+      time_zone: "America/New_York",
+    } as KernelObservationValue;
+    expect(parseCorrection("2026-03-08T02:30", zonedCurrent).ok).toBe(false);
+    expect(parseCorrection("2026-11-01T01:30", zonedCurrent).ok).toBe(false);
+    expect(parseCorrection("2026-11-01T01:30-04:00", zonedCurrent).ok).toBe(
+      true
+    );
+  });
+
   it("treats equal quantities and reordered fields as the same value", () => {
     expect(
       sameObservationValue(

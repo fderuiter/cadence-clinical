@@ -2190,9 +2190,14 @@
     "product": "workspace",
     "kind": "AMB",
     "summary": "Sampled localization and diagnostics leave focus across overlays, accessible moves, renderer announcements, typography and DST semantics unresolved. · Accessibility and localization · Interaction and displayed format may change. Verify WORK-NFR-703 and WORK-NFR-712 through WORK-NFR-713.",
-    "status": "Deferred",
-    "linked_adr_ids": ["ADR-2653", "ADR-2676"],
-    "rationale": "Representative assistive technology, keyboard, localized rendering and time qualification remain pending."
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2653",
+      "ADR-2676",
+      "ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics",
+      "ADR-FRONTEND-20261213-workspace-temporal-integrity-and-clinical-timestamp"
+    ],
+    "rationale": "Resolved temporal/DST, partial-date precision, source offset/IANA zone qualification, and Event-vs-Receipt display semantics via ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics and ADR-FRONTEND-20261213-workspace-temporal-integrity-and-clinical-timestamp alongside ADR-2653/ADR-2676."
   },
   {
     "id": "WORK-AMB-714",

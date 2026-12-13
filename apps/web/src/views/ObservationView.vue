@@ -48,9 +48,30 @@
             {{ observation.version }}
           </dd>
           <dt>Observed</dt>
-          <dd class="observation-timestamp tabular-nums">
-            {{ observation.observed_at }}
+          <dd
+            data-testid="observation-observed-at"
+            class="observation-timestamp tabular-nums"
+          >
+            <ClinicalTimestamp
+              :value="observation.observed_at"
+              :time-zone="observationObservedTimeZone"
+              :source-offset-minutes="observationObservedOffsetMinutes"
+              show-source-offset
+            />
           </dd>
+          <template v-if="latestRevision">
+            <dt>Recorded</dt>
+            <dd
+              data-testid="observation-recorded-at"
+              class="observation-timestamp tabular-nums"
+            >
+              <ClinicalTimestamp
+                :value="latestRevision.recorded_at"
+                :time-zone="latestRevisionTimeZone"
+                :source-offset-minutes="latestRevisionOffsetMinutes"
+              />
+            </dd>
+          </template>
           <dt>Source verification</dt>
           <dd data-testid="observation-sdv">
             <span
@@ -80,7 +101,8 @@
                   :node-ref="normalizeLookupNodeRef(String(held.locked_by))!"
                 />
                 <template v-else>{{ held.locked_by }}</template>
-                at {{ held.locked_at }}
+                at
+                <ClinicalTimestamp :value="held.locked_at" />
               </span>
             </template>
             <span v-else-if="!canCorrect" data-testid="observation-readonly">
@@ -225,8 +247,19 @@
               formatObservationValue(revision.value)
             }}</span>
           </template>
+          <template #cell-recorded_at="{ row: revision }">
+            <ClinicalTimestamp
+              :value="revision.recorded_at"
+              :time-zone="revision.recorded_at_time_zone"
+              :source-offset-minutes="revision.recorded_at_offset_minutes"
+            />
+          </template>
           <template #cell-recorded_until="{ row: revision }">
-            {{ revision.recorded_until ?? "Current" }}
+            <ClinicalTimestamp
+              v-if="revision.recorded_until"
+              :value="revision.recorded_until"
+            />
+            <template v-else>Current</template>
           </template>
         </ClinicalDataTable>
 
@@ -247,6 +280,9 @@
           :data="observationAudit"
           row-key="sequence"
         >
+          <template #cell-recorded_at="{ row: entry }">
+            <ClinicalTimestamp :value="entry.recorded_at" />
+          </template>
           <template #cell-action="{ row: entry }">
             {{ entry.action }} {{ entry.subject }}
           </template>
@@ -272,6 +308,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, watch } from "vue";
 import { ClinicalDataTable } from "ui";
+import { ClinicalTimestamp } from "ui/clinical";
 import type { RouteLocationRaw } from "vue-router";
 import ScopeLockControls from "../components/canvas/ScopeLockControls.vue";
 import NodeRefChip from "../components/canvas/NodeRefChip.vue";
@@ -282,6 +319,11 @@ import ObservationVerificationControls from "../components/observation/Observati
 import ReasonForChangeModal from "../components/ReasonForChangeModal.vue";
 import { useObservationCorrection } from "../composables/useObservationCorrection";
 import { useObservationScopeNavigation } from "../composables/useObservationScopeNavigation";
+import {
+  OBSERVATION_AUDIT_COLUMNS as auditColumns,
+  OBSERVATION_REVISION_COLUMNS as revisionColumns,
+  useObservationTemporal,
+} from "../composables/useObservationTemporal";
 import {
   lockScopeLabel,
   useObservationViewModel,
@@ -314,36 +356,6 @@ const authStore = useAuthStore();
 const canCorrect = computed(() => canCorrectObservations(authStore));
 const canVerify = computed(() => canVerifySource(authStore));
 const canReview = computed(() => canReviewSource(authStore));
-
-const revisionColumns = [
-  {
-    key: "number",
-    label: "Revision",
-    sticky: "left" as const,
-    cardRole: "identifier" as const,
-    mono: true,
-  },
-  { key: "value", label: "Value", mono: true },
-  { key: "reason_for_change", label: "Reason" },
-  { key: "recorded_by", label: "Recorded by" },
-  { key: "recorded_at", label: "Recorded", mono: true },
-  { key: "recorded_until", label: "Superseded", mono: true },
-];
-
-const auditColumns = [
-  {
-    key: "sequence",
-    label: "Sequence",
-    sticky: "left" as const,
-    cardRole: "identifier" as const,
-    mono: true,
-  },
-  { key: "recorded_at", label: "When", mono: true },
-  { key: "actor_id", label: "Who" },
-  { key: "action", label: "Action" },
-  { key: "version", label: "Version", mono: true },
-  { key: "reason_for_change", label: "Reason" },
-];
 
 const {
   observation,
@@ -399,6 +411,14 @@ const {
   embedded: () => props.embedded,
   onDirtyChange: (dirty) => emit("dirty-change", dirty),
 });
+
+const {
+  observationObservedTimeZone,
+  observationObservedOffsetMinutes,
+  latestRevision,
+  latestRevisionTimeZone,
+  latestRevisionOffsetMinutes,
+} = useObservationTemporal(observation, observationRevisions);
 
 const {
   routerLinkTag,

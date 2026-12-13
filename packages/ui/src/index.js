@@ -22,6 +22,7 @@ import ClinicalRecordCard from "./components/clinical/ClinicalRecordCard.vue";
 import ClinicalSignatureModal from "./components/clinical/ClinicalSignatureModal.vue";
 import ClinicalTabs from "./components/clinical/ClinicalTabs.vue";
 import ClinicalThemeToggle from "./components/clinical/ClinicalThemeToggle.vue";
+import ClinicalTimestamp from "./components/clinical/ClinicalTimestamp.vue";
 import ClinicalToastHost from "./components/clinical/ClinicalToastHost.vue";
 import EntityLink from "./components/clinical/EntityLink.vue";
 import SignOutConfirmModal from "./components/clinical/SignOutConfirmModal.vue";
@@ -104,6 +105,7 @@ export {
   ClinicalSignatureModal,
   ClinicalTabs,
   ClinicalThemeToggle,
+  ClinicalTimestamp,
   ClinicalToastHost,
   EmptyState,
   EntityLink,

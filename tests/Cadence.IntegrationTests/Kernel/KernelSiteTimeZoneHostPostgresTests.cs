@@ -250,7 +250,7 @@ public sealed class KernelSiteTimeZoneHostPostgresTests(ExecutionFormModulePostg
             collection_spec_id = SpecId,
             planned_activity_id = VisitId,
             collected_at = collectedAt.ToOffset(TimeSpan.FromHours(2)),
-            collected_at_time_zone = "Europe/Paris",
+            collected_time_zone = "Europe/Paris",
         }, HttpStatusCode.Created, ct);
 
         // A page whose stated observation time disagrees with the form's zone is refused whole.
@@ -273,6 +273,17 @@ public sealed class KernelSiteTimeZoneHostPostgresTests(ExecutionFormModulePostg
             },
         }, HttpStatusCode.OK, ct);
 
+        // A value sent with its own zone keeps it (the per-value zone from #6558); one with no time takes the form's.
+        var karachiAt = new DateTimeOffset(2026, 7, 1, 17, 15, 0, TimeSpan.FromHours(5));
+        await SendAsync<JsonElement>(crc, HttpMethod.Put, $"{FormEndpoints.RoutePrefix}/{parisForm.FormId:D}/values", SaveReason, new
+        {
+            values = new object[]
+            {
+                new { item_id = Systolic, value = new { type = "quantity", value = 118m, unit = "mm[Hg]" }, expected_revision = 0, observed_at = karachiAt, observed_time_zone = "Asia/Karachi" },
+                new { item_id = Diastolic, value = new { type = "quantity", value = 78m, unit = "mm[Hg]" }, expected_revision = 0 },
+            },
+        }, HttpStatusCode.OK, ct);
+
         await using (var db = fixture.CreateContext(tenant))
         {
             var instances = await db.CollectionInstances.AsNoTracking().Where(i => i.EnrollmentId == enrollment).ToListAsync(ct);
@@ -286,9 +297,17 @@ public sealed class KernelSiteTimeZoneHostPostgresTests(ExecutionFormModulePostg
             parisInstance.CollectedAtOffsetMinutes.Should().Be(120);
 
             var observations = await db.Observations.AsNoTracking().Where(o => o.EnrollmentId == enrollment).ToListAsync(ct);
-            observations.Should().HaveCount(2, "the refused page saved nothing");
-            observations.Should().OnlyContain(o => o.ObservedAtTimeZone == "America/New_York" && o.ObservedAtOffsetMinutes == -240);
-            observations.Select(o => o.ObservedAt).Should().BeEquivalentTo([collectedAt, diastolicAt]);
+            observations.Should().HaveCount(4, "the refused page saved nothing");
+            var newYorkValues = observations.Where(o => o.ObservedAtTimeZone == "America/New_York").ToList();
+            newYorkValues.Should().HaveCount(2).And.OnlyContain(o => o.ObservedAtOffsetMinutes == -240);
+            newYorkValues.Select(o => o.ObservedAt).Should().BeEquivalentTo([collectedAt, diastolicAt]);
+
+            var karachi = observations.Single(o => o.ObservedAtTimeZone == "Asia/Karachi");
+            karachi.ObservedAt.Should().Be(karachiAt);
+            karachi.ObservedAtOffsetMinutes.Should().Be(300);
+            var parisValue = observations.Single(o => o.ObservedAtTimeZone == "Europe/Paris");
+            parisValue.ObservedAt.Should().Be(collectedAt);
+            parisValue.ObservedAtOffsetMinutes.Should().Be(120);
         }
     }
 

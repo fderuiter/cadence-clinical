@@ -248,7 +248,6 @@ internal sealed class RecordCollectedValuesHandler(IConceptRegistry? concepts = 
         }
 
         var changes = new List<CollectedValueChange>();
-        var formTime = ClinicalInstant.FromStored(instance.CollectedAt, instance.CollectedAtOffsetMinutes, instance.CollectedAtTimeZone);
         string? captureZone = instance.CollectedAtTimeZone;
         var captureZoneRead = captureZone is not null;
         foreach (var value in values)
@@ -273,10 +272,12 @@ internal sealed class RecordCollectedValuesHandler(IConceptRegistry? concepts = 
                 continue;
             }
 
-            var observedAt = formTime.ToSourceDateTimeOffset();
-            var observedZone = formTime.TimeZoneId;
-            if (value.ObservedAt is { } stated)
+            DateTimeOffset observedAt;
+            string? observedZone;
+            if (value.ObservedAt is { } stated && string.IsNullOrWhiteSpace(value.ObservedAtTimeZone))
             {
+                // A time sent without its own zone is read in the form's zone, or the study site's: a UTC time is
+                // expressed at the site's offset, and a time at another offset is refused (CORE-NFR-713).
                 if (!captureZoneRead)
                 {
                     captureZone = await SiteLocalZone.OfStudySiteAsync(work, instance.StudySiteId, cancellationToken).ConfigureAwait(false);
@@ -290,6 +291,11 @@ internal sealed class RecordCollectedValuesHandler(IConceptRegistry? concepts = 
                         Errors = new Dictionary<string, string[]>(StringComparer.Ordinal) { [value.ItemId] = [zoneError] },
                     };
                 }
+            }
+            else
+            {
+                (observedAt, observedZone) = RecordUnaskedCollectionItemHandler.ResolveObservedInstant(
+                    instance, value.ObservedAt, value.ObservedAtTimeZone);
             }
 
             var recorded = Observation.Record(
@@ -751,7 +757,7 @@ internal sealed class RecordUnaskedCollectionItemHandler : ICommandHandler<Recor
             return KernelErrors.AlreadyExists.WithMessage($"Observation {chosen} already exists; choose another id for the value of {command.ItemId}.");
         }
 
-        var formTime = ClinicalInstant.FromStored(instance.CollectedAt, instance.CollectedAtOffsetMinutes, instance.CollectedAtTimeZone);
+        var (observedAt, observedAtTimeZone) = ResolveObservedInstant(instance, explicitObservedAt: null, explicitTimeZone: null);
         var recorded = Observation.Record(
             command.ObservationId ?? ObservationId.New(),
             instance.TenantId,
@@ -760,11 +766,11 @@ internal sealed class RecordUnaskedCollectionItemHandler : ICommandHandler<Recor
             instance.StudyId,
             item.Concept,
             new MissingValue(NullFlavor.NotAsked),
-            formTime.ToSourceDateTimeOffset(),
+            observedAt,
             command.ReasonForChange,
             context.Actor.Id,
             context.RecordedAt,
-            formTime.TimeZoneId);
+            observedAtTimeZone);
         if (recorded.Value is not { } added)
         {
             return recorded.Error!;
@@ -786,6 +792,34 @@ internal sealed class RecordUnaskedCollectionItemHandler : ICommandHandler<Recor
             instanceVersion, [new CollectedValueChange(command.ItemId, added.Id, 1, null)]));
         return CommandResult<CollectedValueState>.Success(
             new CollectedValueState(command.ItemId, added.Id, added.Value, 1, Changed: true));
+    }
+
+    internal static (DateTimeOffset ObservedAt, string? ObservedAtTimeZone) ResolveObservedInstant(
+        CollectionInstance instance,
+        DateTimeOffset? explicitObservedAt,
+        string? explicitTimeZone)
+    {
+        if (explicitObservedAt is { } observed)
+        {
+            return (observed, explicitTimeZone);
+        }
+
+        if (!string.IsNullOrWhiteSpace(explicitTimeZone))
+        {
+            var trimmedZone = explicitTimeZone.Trim();
+            if (TemporalValidator.TryResolveTimeZone(trimmedZone, out var tz, out _) && tz is not null)
+            {
+                return (TimeZoneInfo.ConvertTime(instance.CollectedAt, tz), trimmedZone);
+            }
+
+            return (instance.CollectedAt, trimmedZone);
+        }
+
+        var formCollected = ClinicalInstant.FromStored(
+            instance.CollectedAt,
+            instance.CollectedAtOffsetMinutes,
+            instance.CollectedAtTimeZone);
+        return (formCollected.ToSourceDateTimeOffset(), formCollected.TimeZoneId);
     }
 }
 

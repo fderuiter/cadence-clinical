@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 using Cadence.Kernel;
 using Cadence.Kernel.Domain.Entities;
@@ -230,5 +231,45 @@ public sealed class TemporalSemanticsTests
         eEdt.StatusSinceOffsetMinutes.Should().Be(-240);
         eEdt.StatusSinceTimeZone.Should().Be("America/New_York");
         eEdt.ContentHash.Should().Be(eUtc.ContentHash);
+    }
+
+    [Fact]
+    public async Task FindUnverifiedSdvTargets_NeverCoalescesLatestRecordedAtWithObservedAt()
+    {
+        var tenant = TenantId.FromGuid(Guid.NewGuid());
+        var obsId = ObservationId.FromGuid(Guid.NewGuid());
+        var observedAt = new DateTimeOffset(2026, 3, 14, 9, 30, 0, TimeSpan.Zero);
+        var recordWithoutRevisions = new ObservationRecord(
+            obsId,
+            EnrollmentId.FromGuid(Guid.NewGuid()),
+            ParticipantId.FromGuid(Guid.NewGuid()),
+            StudyId.FromGuid(Guid.NewGuid()),
+            new Cadence.Kernel.Knowledge.ConceptRef(ConceptId.FromGuid(Guid.NewGuid()), 1),
+            new QuantityValue(120m, "mm[Hg]"),
+            observedAt,
+            Version: 1,
+            Locks: [],
+            Revisions: [],
+            Assertions: [],
+            Audit: [],
+            ObservedAtOffsetMinutes: -240,
+            ObservedAtTimeZone: "America/New_York");
+
+        IObservationRecords records = new InMemorySingleObservationRecords(recordWithoutRevisions);
+        var targets = await records.FindUnverifiedSdvTargetsAsync(
+            tenant,
+            [obsId],
+            static (_, _) => ValueTask.FromResult(true),
+            TestContext.Current.CancellationToken);
+
+        targets.Should().ContainKey(obsId);
+        targets[obsId].LatestRecordedAt.Should().BeNull("receipt time must never fall back to clinical ObservedAt");
+        targets[obsId].ObservedAt.Should().Be(observedAt);
+    }
+
+    private sealed class InMemorySingleObservationRecords(ObservationRecord record) : IObservationRecords
+    {
+        public Task<ObservationRecord?> FindAsync(TenantId tenant, ObservationId observation, System.Threading.CancellationToken cancellationToken) =>
+            Task.FromResult<ObservationRecord?>(observation == record.ObservationId ? record : null);
     }
 }

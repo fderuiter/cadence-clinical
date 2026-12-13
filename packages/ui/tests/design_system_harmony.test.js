@@ -34,6 +34,7 @@ const EXPECTED_SHARED_COMPONENTS = [
   "ClinicalSignatureModal",
   "ClinicalTabs",
   "ClinicalThemeToggle",
+  "ClinicalTimestamp",
   "ClinicalToastHost",
   "EmptyState",
   "EntityLink",
@@ -240,7 +241,7 @@ describe("Design System Harmony, Exports, Token Resolution & WCAG AA Contrast", 
       expect(discoveredVueNames).toEqual(
         [...EXPECTED_SHARED_COMPONENTS].sort()
       );
-      expect(EXPECTED_SHARED_COMPONENTS).toHaveLength(30);
+      expect(EXPECTED_SHARED_COMPONENTS).toHaveLength(31);
       for (const name of EXPECTED_SHARED_COMPONENTS) {
         expect(rootUi[name], `root index.js missing ${name}`).toBeDefined();
       }

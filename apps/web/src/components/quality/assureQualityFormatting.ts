@@ -1,3 +1,9 @@
+import {
+  formatPartialIsoDate,
+  isPartialIsoDate,
+  resolveDisplayTimeZone,
+} from "ui/clinical";
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -7,7 +13,12 @@ export function isUuidLike(value: string | null | undefined): boolean {
 
 export function formatUtcTimestamp(iso: string | null | undefined): string {
   if (!iso) return "—";
-  const parsed = new Date(iso);
+  const trimmed = iso.trim();
+  if (!trimmed) return "—";
+  if (isPartialIsoDate(trimmed)) {
+    return formatPartialIsoDate(trimmed, { fallback: "—" });
+  }
+  const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) return "—";
   const yyyy = parsed.getUTCFullYear();
   const mm = String(parsed.getUTCMonth() + 1).padStart(2, "0");
@@ -18,11 +29,7 @@ export function formatUtcTimestamp(iso: string | null | undefined): string {
 }
 
 export function getLocalTimezoneLabel(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
+  return resolveDisplayTimeZone();
 }
 
 export function riskBadgeClass(riskLevel: string | null | undefined): string {

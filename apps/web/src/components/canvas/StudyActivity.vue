@@ -45,9 +45,26 @@
         class="activity-entry"
         :data-family="entry.family"
       >
-        <time class="activity-time" :datetime="entry.recorded">{{
-          when(entry.recorded)
-        }}</time>
+        <span class="activity-time" data-testid="clinical-timestamp-dual">
+          <span v-if="entry.occurred_valid" class="activity-time-entry">
+            <span class="activity-time-label">Occurred:</span>
+            <time
+              :datetime="entry.occurred_valid"
+              data-testid="clinical-timestamp-occurred"
+            >
+              {{ formatWhen(entry.occurred_valid) }}
+            </time>
+          </span>
+          <span v-if="entry.recorded" class="activity-time-entry">
+            <span class="activity-time-label">Recorded:</span>
+            <time
+              :datetime="entry.recorded"
+              data-testid="clinical-timestamp-recorded"
+            >
+              {{ formatWhen(entry.recorded) }}
+            </time>
+          </span>
+        </span>
         <span class="activity-what">{{ words(entry.type) }}</span>
         <span v-if="isMasked(entry)" class="activity-subject masked">
           {{ hiddenLabel(entry) }}
@@ -81,6 +98,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { formatClinicalInstant } from "ui/clinical";
 import type { RouteLocationRaw } from "vue-router";
 import {
   isMasked,
@@ -215,13 +233,6 @@ function hiddenLabel(entry: KernelActivityEntry): string {
   return formatMaskedNode(entry.subject_kind ?? "object", entry.mask);
 }
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
 function subjectLink(entry: KernelActivityEntry): RouteLocationRaw | null {
   if (!entry.subject) return null;
   const node = parseNodeRef(entry.subject);
@@ -242,6 +253,8 @@ function subjectLink(entry: KernelActivityEntry): RouteLocationRaw | null {
     },
   };
 }
+
+const formatWhen = (value: string): string => formatClinicalInstant(value);
 
 function reload() {
   entries.value = [];

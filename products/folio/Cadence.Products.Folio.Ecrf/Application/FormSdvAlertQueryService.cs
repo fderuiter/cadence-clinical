@@ -261,8 +261,8 @@ internal sealed class FormSdvAlertQueryService(
                 var modifiedBy = currentRevision > alert.NewRevision && !string.IsNullOrWhiteSpace(obs.LatestRecordedBy)
                     ? obs.LatestRecordedBy
                     : alert.ModifiedBy;
-                var modifiedAt = currentRevision > alert.NewRevision
-                    ? obs.LatestRecordedAt
+                var modifiedAt = currentRevision > alert.NewRevision && obs.LatestRecordedAt is { } latestRecordedAt
+                    ? latestRecordedAt
                     : alert.ModifiedAt;
                 var reason = currentRevision > alert.NewRevision && !string.IsNullOrWhiteSpace(obs.LatestReasonForChange)
                     ? obs.LatestReasonForChange

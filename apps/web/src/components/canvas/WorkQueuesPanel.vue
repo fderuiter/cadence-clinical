@@ -184,6 +184,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { formatClinicalInstant } from "ui/clinical";
 import type { RouteLocationRaw } from "vue-router";
 import {
   kernelApi,
@@ -363,13 +364,7 @@ function maskWords(mask: string | null | undefined): string {
 }
 
 function formatSince(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+  return formatClinicalInstant(value, { fallback: value });
 }
 
 function workItemLocation(item: KernelWorkItem): RouteLocationRaw {

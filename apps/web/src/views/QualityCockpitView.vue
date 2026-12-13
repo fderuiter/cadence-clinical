@@ -1228,6 +1228,7 @@ import { ref, computed, onMounted } from "vue";
 import { ClinicalModal, ClinicalIcon } from "ui";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";
+import { formatDate as formatClinicalDate } from "../utils/formatDate";
 import { useToastStore } from "../stores/toasts";
 import RactMatrixViewer from "@/components/quality/RactMatrixViewer.vue";
 import StatisticalForensicsViewer from "@/components/quality/StatisticalForensicsViewer.vue";
@@ -1371,12 +1372,7 @@ function getClockClass(breach) {
 }
 
 function formatDate(dStr) {
-  if (!dStr) return "N/A";
-  try {
-    return new Date(dStr).toLocaleDateString();
-  } catch {
-    return dStr;
-  }
+  return formatClinicalDate(dStr, { fallback: "N/A" });
 }
 
 // Initial Sample Seed Data

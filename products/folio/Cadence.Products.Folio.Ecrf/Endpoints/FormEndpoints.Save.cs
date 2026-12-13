@@ -64,7 +64,8 @@ internal static partial class FormEndpoints
                         v.Value!,
                         v.ExpectedRevision,
                         v.ObservationId is { } observation ? ObservationId.FromGuid(observation) : null,
-                        v.ObservedAt))],
+                        v.ObservedAt,
+                        v.ObservedTimeZone))],
                     IdempotencyKey(context),
                     changeReason.Read(context) ?? string.Empty),
                 cancellationToken: cancellationToken).ConfigureAwait(false);

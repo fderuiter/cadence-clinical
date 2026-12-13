@@ -105,6 +105,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
+import { formatClinicalInstant } from "ui/clinical";
 import type { RouteLocationRaw } from "vue-router";
 import type { FormSdvAlertResponse } from "../../api/ecrfQueriesApi";
 import {
@@ -385,17 +386,7 @@ function sdvAlertLocation(
 }
 
 function when(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const formatted = date.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-  const timeZone =
-    typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function"
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-      : "UTC";
-  return `${formatted} (${timeZone})`;
+  return formatClinicalInstant(value, { fallback: value });
 }
 
 function maskWords(mask: string | null | undefined): string {

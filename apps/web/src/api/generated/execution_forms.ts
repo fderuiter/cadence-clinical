@@ -846,6 +846,7 @@ export interface components {
       observation_id: null | string;
       /** Format: date-time */
       observed_at: null | string;
+      observed_time_zone?: null | string;
     };
     /**
      * @description Why a value is missing (HL7 null flavors, narrowed to the ones clinical data collection uses).
@@ -952,6 +953,7 @@ export interface components {
       planned_activity_id: null | string;
       /** Format: date-time */
       collected_at: string;
+      collected_time_zone?: null | string;
     };
     ExecutionForms_PreviewFormItemValueRequest: {
       item_id: string;

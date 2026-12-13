@@ -92,6 +92,8 @@ export interface OpenEcrfForm {
   plannedActivityId?: string | null;
   /** When the values were collected, as an ISO date-time. */
   collectedAt: string;
+  /** Optional IANA timezone identifier for `collectedAt` (WORK-NFR-713). */
+  collectedTimeZone?: string | null;
   /** The new form's id; reuse it when retrying with the same idempotency key. */
   formId?: string | null;
   reason: string;
@@ -133,6 +135,7 @@ export const ecrfFormsApi = {
     collectionSpecId,
     plannedActivityId,
     collectedAt,
+    collectedTimeZone,
     formId,
     reason,
     idempotencyKey,
@@ -145,6 +148,9 @@ export const ecrfFormsApi = {
           collection_spec_id: collectionSpecId,
           planned_activity_id: plannedActivityId ?? null,
           collected_at: collectedAt,
+          ...(collectedTimeZone
+            ? { collected_time_zone: collectedTimeZone }
+            : {}),
         },
         headers: buildMutationHeaders(reason, idempotencyKey),
       })
