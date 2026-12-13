@@ -19,7 +19,8 @@ public interface IDemographicsEncryptionService
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="ciphertextEnvelope"/> uses a legacy format (such as a pre-v2
-    /// raw Base64 blob) that should be transparently re-encrypted to a current <c>v2</c> envelope on reveal.
+    /// raw Base64 blob) or a <c>v2</c> envelope wrapped under a retired key that should be transparently re-encrypted
+    /// under the current active key on reveal.
     /// </summary>
     bool RequiresEnvelopeUpgrade(string ciphertextEnvelope) => false;
 }
@@ -91,7 +92,40 @@ public sealed class AesGcmDemographicsEncryptionService : IDemographicsEncryptio
             return false;
         }
 
-        return !ciphertextEnvelope.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal);
+        string trimmed = ciphertextEnvelope.Trim();
+        if (!trimmed.StartsWith('{'))
+        {
+            return true;
+        }
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(trimmed);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (!doc.RootElement.TryGetProperty("v", out JsonElement versionEl)
+                || !versionEl.TryGetInt32(out int version)
+                || version != EnvelopeVersion)
+            {
+                return false;
+            }
+
+            if (!doc.RootElement.TryGetProperty("key_id", out JsonElement keyIdEl)
+                || keyIdEl.ValueKind != JsonValueKind.String)
+            {
+                return false;
+            }
+
+            string? keyId = keyIdEl.GetString();
+            return !string.IsNullOrWhiteSpace(keyId) && !_keyProvider.IsCurrentKeyId(keyId);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public Dictionary<string, object?> Decrypt(ClinicalTenantId tenantId, BeaconSubjectId subjectId, string ciphertextEnvelope)

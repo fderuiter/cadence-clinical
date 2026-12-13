@@ -35,6 +35,12 @@ public interface IDemographicsKeyProvider
     /// pre-envelope demographics blobs prior to transparent <c>v2</c> upgrade. Callers must zero each returned buffer.
     /// </summary>
     IReadOnlyList<byte[]> LegacyV1Keys() => [];
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="keyId"/> identifies the currently active master key.
+    /// Returns <see langword="false"/> for retired or unknown key identifiers.
+    /// </summary>
+    bool IsCurrentKeyId(string keyId) => true;
 }
 
 /// <summary>
@@ -100,6 +106,10 @@ public sealed class HkdfDemographicsKeyProvider : IDemographicsKeyProvider
 
         return copies;
     }
+
+    public bool IsCurrentKeyId(string keyId) =>
+        !string.IsNullOrWhiteSpace(keyId)
+        && string.Equals(ResolveKeyRing().CurrentKeyId, keyId, StringComparison.Ordinal);
 
     private static byte[] DeriveKek(byte[] masterKey, ClinicalTenantId tenantId) =>
         HKDF.DeriveKey(

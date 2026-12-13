@@ -231,16 +231,18 @@ public sealed class BeaconDemographicsEncryptionTests
         string keyBId = providerB.CurrentKey(tenant).Id;
         keyBId.Should().NotBe(keyAId);
 
-        // Old record wrapped under key A still decrypts cleanly.
+        // Old record wrapped under key A still decrypts cleanly and is flagged for lazy re-encryption.
+        serviceB.RequiresEnvelopeUpgrade(envelopeFromA).Should().BeTrue();
         Dictionary<string, object?> revealedOld = serviceB.Decrypt(tenant, subjectA, envelopeFromA);
         revealedOld["name"].Should().Be("Pre-Rotation Subject");
         revealedOld["birthdate"].Should().Be("1982-11-05");
 
-        // New records are written with key B's id.
+        // New records are written with key B's id and do not require upgrade.
         string envelopeFromB = serviceB.Encrypt(tenant, subjectB, new Dictionary<string, object?>
         {
             ["name"] = "Post-Rotation Subject",
         });
+        serviceB.RequiresEnvelopeUpgrade(envelopeFromB).Should().BeFalse();
         using (JsonDocument doc = JsonDocument.Parse(envelopeFromB))
         {
             doc.RootElement.GetProperty("key_id").GetString().Should().Be(keyBId);
@@ -254,6 +256,103 @@ public sealed class BeaconDemographicsEncryptionTests
         var serviceBOnly = new AesGcmDemographicsEncryptionService(providerBOnly);
         Action decryptWithoutRetired = () => serviceBOnly.Decrypt(tenant, subjectA, envelopeFromA);
         decryptWithoutRetired.Should().Throw<DemographicsDecryptionFailedException>();
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SUB-001")]
+    public async Task RevealDemographics_LazilyReEncryptsRetiredKeyV2Envelope_UnderCurrentKeyInSameTransaction()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string keyABase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        string keyBBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+
+        var providerA = new HkdfDemographicsKeyProvider(
+            Options.Create(new DemographicsEncryptionOptions { KeyBase64 = keyABase64 }));
+        var encryptorA = new AesGcmDemographicsEncryptionService(providerA);
+        string keyAId = providerA.CurrentKey(tenant).Id;
+
+        var providerB = new HkdfDemographicsKeyProvider(
+            Options.Create(new DemographicsEncryptionOptions
+            {
+                KeyBase64 = keyBBase64,
+                RetiredKeysBase64 = [keyABase64],
+            }));
+        var encryptorB = new AesGcmDemographicsEncryptionService(providerB);
+        string keyBId = providerB.CurrentKey(tenant).Id;
+
+        var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 13, 18, 0, 0, TimeSpan.Zero));
+        var sp = new ServiceCollection()
+            .AddSingleton<IGxPClock>(clock)
+            .AddCadenceCoreGxP()
+            .BuildServiceProvider();
+        IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
+
+        await using var sqlite = new Microsoft.Data.Sqlite.SqliteConnection("DataSource=:memory:");
+        await sqlite.OpenAsync(ct);
+
+        DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
+            .UseSqlite(sqlite)
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
+            .AddInterceptors(new GxPAuditInterceptor(() => "crc-01", new FakeClock(clock.UtcNow)))
+            .Options;
+        await using var db = new BeaconDbContext(options);
+        await db.Database.EnsureCreatedAsync(ct);
+
+        var caller = new GxPCallerContext(
+            "crc-01",
+            tenant,
+            new HashSet<string>(["CRC"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["SITE-01"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["STUDY-01"], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+
+        // Enroll under key A.
+        var serviceUnderA = new BeaconSubjectService(db, clock, audit, encryptorA);
+        Result<SubjectResponse> created = await serviceUnderA.CreateAsync(
+            caller,
+            new SubjectCreateRequest(
+                "SUBJ-ROTATE-01",
+                "STUDY-01",
+                "SITE-01",
+                new DemographicsPayload("Rotated Subject", "1986-07-19", "F", "White"),
+                StratFactors: null),
+            "Initial enrollment under key A",
+            ct);
+        created.IsSuccess.Should().BeTrue();
+
+        ClinicalSubject beforeReveal = await db.ClinicalSubjects.AsNoTracking()
+            .SingleAsync(s => s.Id == new BeaconSubjectId(created.Value!.Id), ct);
+        using (JsonDocument envA = JsonDocument.Parse(beforeReveal.EncryptedDemographics!))
+        {
+            envA.RootElement.GetProperty("key_id").GetString().Should().Be(keyAId);
+        }
+
+        // Rotate to key B (with key A retired) and reveal: must decrypt and lazily re-encrypt under key B.
+        var serviceUnderB = new BeaconSubjectService(db, clock, audit, encryptorB);
+        Result<SubjectDemographicsRevealResponse> revealed = await serviceUnderB.RevealDemographicsAsync(
+            caller,
+            "SUBJ-ROTATE-01",
+            "Verify identity post key rotation",
+            ct);
+        revealed.IsSuccess.Should().BeTrue();
+        revealed.Value!.Demographics["name"].Should().Be("Rotated Subject");
+        revealed.Value.Demographics["birthdate"].Should().Be("1986-07-19");
+
+        ClinicalSubject afterReveal = await db.ClinicalSubjects.AsNoTracking()
+            .SingleAsync(s => s.Id == new BeaconSubjectId(created.Value!.Id), ct);
+        using (JsonDocument envB = JsonDocument.Parse(afterReveal.EncryptedDemographics!))
+        {
+            envB.RootElement.GetProperty("key_id").GetString().Should().Be(keyBId);
+        }
+
+        // After removing key A completely, the lazily re-encrypted row still decrypts under key B alone.
+        var encryptorBOnly = new AesGcmDemographicsEncryptionService(
+            new HkdfDemographicsKeyProvider(
+                Options.Create(new DemographicsEncryptionOptions { KeyBase64 = keyBBase64 })));
+        encryptorBOnly.Decrypt(tenant, afterReveal.Id, afterReveal.EncryptedDemographics!)["name"]
+            .Should().Be("Rotated Subject");
     }
 
     private static string EncryptLegacyV1(byte[] rawKey, IReadOnlyDictionary<string, object?> payload)

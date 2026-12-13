@@ -71,7 +71,7 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
                 if (!string.IsNullOrWhiteSpace(retiredCsv))
                 {
                     options.RetiredKeysBase64.AddRange(
-                        retiredCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                        retiredCsv.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                 }
             }
         });
