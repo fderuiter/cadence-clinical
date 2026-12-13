@@ -108,7 +108,8 @@ export const patientIdentityApi = {
     options?: { idempotencyKey?: string }
   ): Promise<RegisteredPatientIdentity> {
     const idempotencyKey =
-      options?.idempotencyKey?.trim() || createIdempotencyKey("register-patient");
+      options?.idempotencyKey?.trim() ||
+      createIdempotencyKey("register-patient");
     const headers = buildMutationHeaders(payload.reason, idempotencyKey);
     return requestGatewayJson<RegisteredPatientIdentity>(
       "/api/v1/kernel/patients",

@@ -69,9 +69,12 @@ export function usePatientCandidateSearchQuery(
     };
   });
 
-  const minLength = computed(() => Math.max(1, toValue(options?.minSearchLength) ?? 2));
+  const minLength = computed(() =>
+    Math.max(1, toValue(options?.minSearchLength) ?? 2)
+  );
   const isEnabled = computed(() => {
-    const flag = options?.enabled === undefined ? true : Boolean(toValue(options.enabled));
+    const flag =
+      options?.enabled === undefined ? true : Boolean(toValue(options.enabled));
     return flag && normalizedParams.value.q.length >= minLength.value;
   });
 

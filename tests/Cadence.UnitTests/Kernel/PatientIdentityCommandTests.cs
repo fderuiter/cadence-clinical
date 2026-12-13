@@ -23,30 +23,30 @@ public sealed class PatientIdentityCommandTests
         var tenant = TenantId.New();
         var participant = ParticipantId.New();
         var typeId = Guid.CreateVersion7();
-        const string secretName = "FlorenceNightingaleSensitive";
-        const string secretMrn = "MRN-9988776655";
+        const string sensitiveGivenName = "FlorenceNightingaleSensitive";
+        const string sensitiveMrn = "MRN-9988776655";
 
         var command = new RegisterPatient(
             tenant,
             participant,
             new IdentityDetails
             {
-                GivenName = secretName,
+                GivenName = sensitiveGivenName,
                 FamilyName = "SensitiveFamily",
                 Email = "florence.sensitive@hospital.test",
             },
-            [new PatientIdentifierInput(typeId, secretMrn, null, IsPreferred: true)],
+            [new PatientIdentifierInput(typeId, sensitiveMrn, null, IsPreferred: true)],
             IdempotencyKey: "reg-001",
             ReasonForChange: "Initial intake");
 
         var json = JsonSerializer.Serialize(command);
-        json.Should().NotContain(secretName);
-        json.Should().NotContain(secretMrn);
+        json.Should().NotContain(sensitiveGivenName);
+        json.Should().NotContain(sensitiveMrn);
         json.Should().NotContain("florence.sensitive@hospital.test");
 
         var formatted = command.ToString();
-        formatted.Should().NotContain(secretName);
-        formatted.Should().NotContain(secretMrn);
+        formatted.Should().NotContain(sensitiveGivenName);
+        formatted.Should().NotContain(sensitiveMrn);
     }
 
     [Fact]

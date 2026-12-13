@@ -196,7 +196,9 @@ describe("RegisterPatientDrawer", () => {
     const [payload] = registerSpy.mock.calls[0];
     expect(payload.given_name).toBe("Grace");
     expect(payload.family_name).toBe("Hopper");
-    expect(payload.identifiers[0].identifier_type_id).toBe(samplePolicies[0].id);
+    expect(payload.identifiers[0].identifier_type_id).toBe(
+      samplePolicies[0].id
+    );
     expect(payload.identifiers[0].is_preferred).toBe(true);
     expect(wrapper.emitted("registered")).toHaveLength(1);
     wrapper.unmount();

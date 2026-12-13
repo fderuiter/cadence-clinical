@@ -51,7 +51,8 @@ function validateIdentifierRow(
     }
   }
   if (policy?.uniqueness_scope === "Location" && !row.locationId.trim()) {
-    errors.location = "Location ID is required for location-scoped identifiers.";
+    errors.location =
+      "Location ID is required for location-scoped identifiers.";
   }
   return errors;
 }
@@ -105,7 +106,9 @@ export function useRegisterPatientForm(open: MaybeRefOrGetter<boolean>) {
     identifierRows.value.map((row, index) => {
       const policy = policyById.value.get(row.identifierTypeId);
       const suffix = row.value.trim() ? ` · ${row.value.trim()}` : "";
-      const label = policy ? `${policy.code}${suffix}` : `Identifier ${index + 1}`;
+      const label = policy
+        ? `${policy.code}${suffix}`
+        : `Identifier ${index + 1}`;
       return { value: row.key, label };
     })
   );
@@ -115,7 +118,8 @@ export function useRegisterPatientForm(open: MaybeRefOrGetter<boolean>) {
     (policies) => {
       if (policies.length === 0) return;
       const defaultId =
-        policies.find((p) => p.is_required_for_registration)?.id ?? policies[0].id;
+        policies.find((p) => p.is_required_for_registration)?.id ??
+        policies[0].id;
       for (const row of identifierRows.value) {
         if (!row.identifierTypeId) {
           row.identifierTypeId = defaultId;
@@ -135,14 +139,18 @@ export function useRegisterPatientForm(open: MaybeRefOrGetter<boolean>) {
   }
 
   function removeIdentifierRow(key: string) {
-    identifierRows.value = identifierRows.value.filter((row) => row.key !== key);
+    identifierRows.value = identifierRows.value.filter(
+      (row) => row.key !== key
+    );
     if (preferredRowKey.value === key && identifierRows.value.length > 0) {
       preferredRowKey.value = identifierRows.value[0].key;
     }
   }
 
   function requiresLocation(identifierTypeId: string): boolean {
-    return policyById.value.get(identifierTypeId)?.uniqueness_scope === "Location";
+    return (
+      policyById.value.get(identifierTypeId)?.uniqueness_scope === "Location"
+    );
   }
 
   function policyHint(identifierTypeId: string): string {
@@ -160,15 +168,20 @@ export function useRegisterPatientForm(open: MaybeRefOrGetter<boolean>) {
 
   function validateForm(): boolean {
     const nextFieldErrors: RegisterPatientFieldErrors = {};
-    if (!givenName.value.trim()) nextFieldErrors.givenName = "Given name is required.";
-    if (!familyName.value.trim()) nextFieldErrors.familyName = "Family name is required.";
+    if (!givenName.value.trim())
+      nextFieldErrors.givenName = "Given name is required.";
+    if (!familyName.value.trim())
+      nextFieldErrors.familyName = "Family name is required.";
     if (!changeReason.value.trim()) {
       nextFieldErrors.changeReason = "A reason for registration is required.";
     }
 
     const nextRowErrors: Record<string, IdentifierRowErrors> = {};
     for (const row of identifierRows.value) {
-      const errors = validateIdentifierRow(row, policyById.value.get(row.identifierTypeId));
+      const errors = validateIdentifierRow(
+        row,
+        policyById.value.get(row.identifierTypeId)
+      );
       if (errors.type || errors.value || errors.location) {
         nextRowErrors[row.key] = errors;
       }
@@ -182,7 +195,9 @@ export function useRegisterPatientForm(open: MaybeRefOrGetter<boolean>) {
     );
   }
 
-  async function submit(canRegister: boolean): Promise<RegisteredPatientIdentity | null> {
+  async function submit(
+    canRegister: boolean
+  ): Promise<RegisteredPatientIdentity | null> {
     submissionError.value = "";
     submissionErrorCode.value = "";
     if (!canRegister || !validateForm()) {

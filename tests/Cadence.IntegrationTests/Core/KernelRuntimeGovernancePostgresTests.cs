@@ -633,7 +633,7 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
                 ct);
             replayed.Permitted.Should().BeFalse();
             replayed.Code.Should().Be("K.Disposition.AuthorizationAlreadyUsed");
-            replayed.DispositionDecisionId.Should().NotBe(approved.DispositionDecisionId);
+            replayed.DispositionDecisionId.Should().NotBe(approved.DispositionDecisionId!.Value);
         }
 
         // 7. Two concurrent uses of a fresh, fully signed authorization: the primary key on

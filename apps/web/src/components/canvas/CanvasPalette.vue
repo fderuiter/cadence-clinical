@@ -847,15 +847,21 @@ const entityHits = computed<PaletteItem[]>(() => {
 
   for (const candidate of patientCandidateSearch.candidates.value) {
     const normalizedRef = candidate.participant_ref.split("@")[0].toLowerCase();
-    if (seenRefs.has(normalizedRef) || inStudyEnrollmentRefs.has(normalizedRef)) {
+    if (
+      seenRefs.has(normalizedRef) ||
+      inStudyEnrollmentRefs.has(normalizedRef)
+    ) {
       continue;
     }
     seenRefs.add(normalizedRef);
     const preferred = candidate.preferred_identifier;
-    const code = preferred?.value || preferred?.identifier_type_code || undefined;
+    const code =
+      preferred?.value || preferred?.identifier_type_code || undefined;
     const label = candidate.display_name || code || candidate.participant_ref;
     const detailParts = [
-      preferred ? `${preferred.identifier_type_name} (${preferred.identifier_type_code})` : "",
+      preferred
+        ? `${preferred.identifier_type_name} (${preferred.identifier_type_code})`
+        : "",
       `${candidate.active_identifier_count} active identifier${candidate.active_identifier_count === 1 ? "" : "s"}`,
     ].filter(Boolean);
     mapped.push({
