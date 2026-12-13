@@ -3678,20 +3678,24 @@
       "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
-      "platform/core/Cadence.Core.GxP/Time/GxPClock.cs"
+      "platform/core/Cadence.Core.GxP/Time/GxPClock.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelSiteTimeZoneEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/SiteLocalZone.cs"
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Kernel/TemporalSemanticsTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelUnambiguousTimePostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.UnitTests/Kernel/ClockTests.cs"
+      "tests/Cadence.UnitTests/Kernel/ClockTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelSiteTimeZoneHostPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/SiteLocalZoneTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
       "ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics"
     ],
     "amb_refs": [],
-    "gap_summary": "Verified: ClinicalInstant and TemporalValidator enforce IANA zone, offset, DST gap/fold, and partial-date invariants; additive PostgreSQL companion offset/time_zone columns preserve source offsets separately from server receipt time across Kernel persistence, site-local schedules, and CSV/Dataset-JSON/ODM/Casebook exports.",
+    "gap_summary": "Verified: ClinicalInstant and TemporalValidator enforce IANA zone, offset, DST gap/fold, and partial-date invariants; additive PostgreSQL companion offset/time_zone columns preserve source offsets separately from server receipt time across Kernel persistence, site-local schedules, and CSV/Dataset-JSON/ODM/Casebook exports. Site, study-site link, enrollment, study import, onboarding and eCRF form requests carry the IANA zone over HTTP, PUT …/time-zone sets an existing site's or study site's zone with a reason for change and an event, and eCRF form times and values inherit the study site's zone.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

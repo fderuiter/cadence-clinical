@@ -7,6 +7,7 @@ using Cadence.Kernel.Application.Governance;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Events;
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Governance;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Protocol;
@@ -328,6 +329,106 @@ internal sealed class WithdrawStudyHandler(IAttestationVerifier verifier) : ICom
     }
 }
 
+/// <summary>
+/// Handles <see cref="SetSiteTimeZone"/>. The zone must be a known IANA identifier, or null/blank to clear it. The change
+/// is refused while a write-denying lock covers any study, or study site, the site takes part in, because the zone
+/// decides how that study's local dates and visit windows read (CORE-NFR-713). An unchanged zone raises no event.
+/// </summary>
+internal sealed class SetSiteTimeZoneHandler : ICommandHandler<SetSiteTimeZone, SiteTimeZoneState>
+{
+    public async Task<CommandResult<SiteTimeZoneState>> HandleAsync(SetSiteTimeZone command, ICommandContext context, CancellationToken cancellationToken)
+    {
+        var zone = TimeZoneChange.Normalize(command.TimeZone);
+        if (Time.TemporalValidator.ValidateOptionalTimeZone(zone) is { } tzError)
+        {
+            return StudyErrors.TimeZoneInvalid.WithMessage(tzError);
+        }
+
+        if (await context.Work.FindAsync<Site>(command.SiteId, cancellationToken).ConfigureAwait(false) is not { } site)
+        {
+            return StudyErrors.SiteUnknown;
+        }
+
+        var siteId = site.Id;
+        var studySites = await context.Work.ReadAllAsync<StudySite>(s => s.SiteId == siteId, cancellationToken).ConfigureAwait(false);
+        if (studySites.Count > 0)
+        {
+            List<NodeRef> scopes =
+            [
+                .. studySites.Select(s => s.StudyId).Distinct().OrderBy(s => s.Value).Select(s => NodeRef.For(s)),
+                .. studySites.OrderBy(s => s.Id.Value).Select(s => NodeRef.For(s.Id)),
+            ];
+            if (await LocksInForce.AnyAsync(context.Work, scopes, LocksInForce.DenyingWrites, cancellationToken).ConfigureAwait(false))
+            {
+                return ObservationErrors.Locked;
+            }
+        }
+
+        var previous = site.TimeZone;
+        if (string.Equals(previous, zone, StringComparison.Ordinal))
+        {
+            return CommandResult<SiteTimeZoneState>.Success(new SiteTimeZoneState(site.Id, previous, false));
+        }
+
+        site.SetTimeZone(zone, command.ReasonForChange);
+        context.Work.Raise(new SiteTimeZoneChanged(site.TenantId, site.Id, previous, site.TimeZone));
+        return CommandResult<SiteTimeZoneState>.Success(new SiteTimeZoneState(site.Id, site.TimeZone, true));
+    }
+}
+
+/// <summary>
+/// Handles <see cref="SetStudySiteTimeZone"/>: sets or clears the study site's own zone, which overrides its site's zone
+/// for that study. Refused while a write-denying lock covers the study or study site. An unchanged zone raises no event.
+/// </summary>
+internal sealed class SetStudySiteTimeZoneHandler : ICommandHandler<SetStudySiteTimeZone, StudySiteTimeZoneState>
+{
+    public async Task<CommandResult<StudySiteTimeZoneState>> HandleAsync(
+        SetStudySiteTimeZone command, ICommandContext context, CancellationToken cancellationToken)
+    {
+        var zone = TimeZoneChange.Normalize(command.TimeZone);
+        if (Time.TemporalValidator.ValidateOptionalTimeZone(zone) is { } tzError)
+        {
+            return StudyErrors.TimeZoneInvalid.WithMessage(tzError);
+        }
+
+        if (await context.Work.FindAsync<StudySite>(command.StudySiteId, cancellationToken).ConfigureAwait(false) is not { } studySite)
+        {
+            return EffectivityErrors.StudySiteUnknown;
+        }
+
+        if (await LocksInForce.AnyAsync(
+                context.Work,
+                LockScopes.Covering(studySite.StudyId, studySite.Id),
+                LocksInForce.DenyingWrites,
+                cancellationToken).ConfigureAwait(false))
+        {
+            return ObservationErrors.Locked;
+        }
+
+        var site = await context.Work.ReadAsync<Site>(studySite.SiteId, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"Study site {studySite.Id} names site {studySite.SiteId}, which does not exist.");
+        var previous = studySite.TimeZone;
+        if (string.Equals(previous, zone, StringComparison.Ordinal))
+        {
+            return CommandResult<StudySiteTimeZoneState>.Success(
+                new StudySiteTimeZoneState(studySite.Id, previous, previous ?? site.TimeZone, false));
+        }
+
+        studySite.SetTimeZone(zone, command.ReasonForChange);
+        var effective = studySite.TimeZone ?? site.TimeZone;
+        context.Work.Raise(new StudySiteTimeZoneChanged(
+            studySite.TenantId, studySite.Id, studySite.StudyId, previous, studySite.TimeZone, effective));
+        return CommandResult<StudySiteTimeZoneState>.Success(
+            new StudySiteTimeZoneState(studySite.Id, studySite.TimeZone, effective, true));
+    }
+}
+
+internal static class TimeZoneChange
+{
+    /// <summary>Trims an IANA identifier; null or blank means "no zone".</summary>
+    public static string? Normalize(string? timeZone) => string.IsNullOrWhiteSpace(timeZone) ? null : timeZone.Trim();
+}
+
 internal static class StudyCommandRegistration
 {
     public static IServiceCollection AddKernelStudyHandlers(this IServiceCollection services)
@@ -337,6 +438,8 @@ internal static class StudyCommandRegistration
         services.AddTransient<ICommandHandler<RegisterSite, SiteId>, RegisterSiteHandler>();
         services.AddTransient<ICommandHandler<LinkSiteToStudy, StudySiteId>, LinkSiteToStudyHandler>();
         services.AddTransient<ICommandHandler<WithdrawStudy, StudyWithdrawalState>, WithdrawStudyHandler>();
+        services.AddTransient<ICommandHandler<SetSiteTimeZone, SiteTimeZoneState>, SetSiteTimeZoneHandler>();
+        services.AddTransient<ICommandHandler<SetStudySiteTimeZone, StudySiteTimeZoneState>, SetStudySiteTimeZoneHandler>();
         return services;
     }
 }

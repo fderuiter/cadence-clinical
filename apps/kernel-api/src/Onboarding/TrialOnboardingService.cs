@@ -102,6 +102,12 @@ public sealed partial class TrialOnboardingService(
             return CommercialErrors.TierInvalid;
         }
 
+        string? siteTimeZone = string.IsNullOrWhiteSpace(input.SiteTimeZone) ? null : input.SiteTimeZone.Trim();
+        if (TemporalValidator.ValidateOptionalTimeZone(siteTimeZone) is { } zoneError)
+        {
+            return StudyErrors.TimeZoneInvalid.WithMessage(zoneError);
+        }
+
         string subject = caller.Id;
         var ids = new TrialIds(subject);
         string tenantCode = ids.TenantCode;
@@ -205,7 +211,8 @@ public sealed partial class TrialOnboardingService(
                     sandboxSiteName,
                     sandboxSiteCountry,
                     ids.Key($"sandbox-site:{ids.SandboxSiteCode}"),
-                    reason),
+                    reason,
+                    siteTimeZone),
                 cancellationToken).ConfigureAwait(false) is { } siteErr)
         {
             return siteErr;
@@ -496,7 +503,8 @@ public sealed record TrialOnboardingInput(
     string? Residency = null,
     string? Tier = null,
     string? IdempotencyKey = null,
-    string? Reason = null);
+    string? Reason = null,
+    string? SiteTimeZone = null);
 
 /// <summary>Result of provisioning or replaying a self-service trial workspace.</summary>
 public sealed record TrialOnboardingOutcome(
