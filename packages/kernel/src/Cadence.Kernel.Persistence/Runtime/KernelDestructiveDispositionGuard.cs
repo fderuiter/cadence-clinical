@@ -21,7 +21,8 @@ namespace Cadence.Kernel.Persistence.Runtime;
 /// Blocks destructive resets during routine startup, restart, or regular runtime operations and requires an
 /// independent, dual-authorized, 21 CFR Part 11 e-signed disposition workflow verified through
 /// <see cref="IAttestationVerifier"/>, <see cref="IAuthorityStore"/>, and <see cref="ILegalHoldGuard"/>
-/// (<c>CORE-FEAT-752</c>).
+/// (<c>CORE-FEAT-752</c>). Dual control means two signatures: the primary and the secondary approver must each have a
+/// distinct recorded attestation that signs the same disposition manifest for the same authorization.
 /// </summary>
 internal sealed class KernelDestructiveDispositionGuard(
     ILegalHoldGuard legalHoldGuard,
@@ -75,11 +76,12 @@ internal sealed class KernelDestructiveDispositionGuard(
             || string.IsNullOrWhiteSpace(auth.SecondaryApproverId)
             || string.Equals(auth.PrimaryApproverId.Trim(), auth.SecondaryApproverId.Trim(), StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(auth.SignatureTokenId)
+            || string.IsNullOrWhiteSpace(auth.SecondarySignatureTokenId)
             || string.IsNullOrWhiteSpace(auth.SignatureManifestHash)
             || string.IsNullOrWhiteSpace(auth.Reason))
         {
             const string missingAuthReason =
-                "Independent disposition requires matching tenant/scope/entity-set authorization with two distinct approvers and a verified Part 11 e-signature manifest.";
+                "Independent disposition requires matching tenant/scope/entity-set authorization with two distinct approvers, each with their own Part 11 e-signature over the disposition manifest.";
             DispositionDecisionRecord recorded = await RecordDecisionAsync(
                 request,
                 LegalHoldDecision.BlockedUnconfirmed,
@@ -93,10 +95,12 @@ internal sealed class KernelDestructiveDispositionGuard(
                 DispositionDecisionId: recorded.DecisionId);
         }
 
-        if (!Guid.TryParse(auth.SignatureTokenId.Trim(), out Guid attestationGuid) || attestationGuid == Guid.Empty)
+        if (!Guid.TryParse(auth.SignatureTokenId.Trim(), out Guid attestationGuid) || attestationGuid == Guid.Empty
+            || !Guid.TryParse(auth.SecondarySignatureTokenId.Trim(), out Guid secondaryAttestationGuid)
+            || secondaryAttestationGuid == Guid.Empty)
         {
             const string invalidTokenReason =
-                "Independent disposition rejected: signature token ID must reference a persisted Part 11 attestation record.";
+                "Independent disposition rejected: both approvers' signature token IDs must reference persisted Part 11 attestation records.";
             DispositionDecisionRecord recorded = await RecordDecisionAsync(
                 request,
                 LegalHoldDecision.BlockedUnconfirmed,
@@ -107,6 +111,23 @@ internal sealed class KernelDestructiveDispositionGuard(
                 Permitted: false,
                 Code: "K.Disposition.SignatureUnverified",
                 Reason: invalidTokenReason,
+                DispositionDecisionId: recorded.DecisionId);
+        }
+
+        if (secondaryAttestationGuid == attestationGuid)
+        {
+            const string reusedTokenReason =
+                "Independent disposition rejected: the secondary approver must sign with their own attestation, not reuse the primary approver's.";
+            DispositionDecisionRecord recorded = await RecordDecisionAsync(
+                request,
+                LegalHoldDecision.BlockedUnconfirmed,
+                reusedTokenReason,
+                cancellationToken).ConfigureAwait(false);
+
+            return new DestructiveDispositionDecision(
+                Permitted: false,
+                Code: "K.Disposition.SignatureReused",
+                Reason: reusedTokenReason,
                 DispositionDecisionId: recorded.DecisionId);
         }
 
@@ -135,22 +156,20 @@ internal sealed class KernelDestructiveDispositionGuard(
         var primaryActor = Actor.Person(primaryApproverId);
         var secondaryActor = Actor.Person(secondaryApproverId);
 
-        AttestationVerification attestationVerification = await attestationVerifier.VerifyAsync(
-            new AttestationRequirement(
-                Tenant: request.TenantId,
-                AttestationId: new AttestationId(attestationGuid),
-                Meaning: AttestationMeaning.Approved,
-                Target: new AttestationTarget(
-                    DispositionAttestationTargetKind,
-                    auth.AuthorizationId,
-                    auth.SignatureManifestHash.Trim()),
-                Signer: primaryActor),
-            cancellationToken).ConfigureAwait(false);
+        AttestationVerification primaryVerification = await VerifyApproverSignatureAsync(
+            request.TenantId, auth, attestationGuid, primaryActor, cancellationToken).ConfigureAwait(false);
+        AttestationVerification secondaryVerification = primaryVerification.Satisfied
+            ? await VerifyApproverSignatureAsync(
+                request.TenantId, auth, secondaryAttestationGuid, secondaryActor, cancellationToken).ConfigureAwait(false)
+            : primaryVerification;
 
-        if (!attestationVerification.Satisfied)
+        if (!primaryVerification.Satisfied || !secondaryVerification.Satisfied)
         {
+            string failedApprover = primaryVerification.Satisfied ? "secondary" : "primary";
+            string failure = (primaryVerification.Satisfied ? secondaryVerification : primaryVerification).Reason
+                ?? "unverified signature";
             string unverifiedReason =
-                $"Independent disposition rejected: Part 11 attestation verification failed ({attestationVerification.Reason ?? "unverified signature"}).";
+                $"Independent disposition rejected: the {failedApprover} approver's Part 11 attestation verification failed ({failure}).";
             DispositionDecisionRecord recorded = await RecordDecisionAsync(
                 request,
                 LegalHoldDecision.BlockedUnconfirmed,
@@ -217,7 +236,7 @@ internal sealed class KernelDestructiveDispositionGuard(
         }
 
         string approvedReason =
-            $"Independent dual-authorized Part 11 disposition approved (auth={auth.AuthorizationId:D}, token={auth.SignatureTokenId}, primary={auth.PrimaryApproverId}, secondary={auth.SecondaryApproverId}).";
+            $"Independent dual-authorized Part 11 disposition approved (auth={auth.AuthorizationId:D}, primary={primaryApproverId} token={attestationGuid:D}, secondary={secondaryApproverId} token={secondaryAttestationGuid:D}).";
         DispositionDecisionRecord approvedRecord = await RecordDecisionAsync(
             request,
             LegalHoldDecision.Clear,
@@ -230,6 +249,24 @@ internal sealed class KernelDestructiveDispositionGuard(
             Reason: approvedReason,
             DispositionDecisionId: approvedRecord.DecisionId);
     }
+
+    private ValueTask<AttestationVerification> VerifyApproverSignatureAsync(
+        TenantId tenantId,
+        DestructiveDispositionAuthorization auth,
+        Guid attestationGuid,
+        Actor signer,
+        CancellationToken cancellationToken) =>
+        attestationVerifier.VerifyAsync(
+            new AttestationRequirement(
+                Tenant: tenantId,
+                AttestationId: new AttestationId(attestationGuid),
+                Meaning: AttestationMeaning.Approved,
+                Target: new AttestationTarget(
+                    DispositionAttestationTargetKind,
+                    auth.AuthorizationId,
+                    auth.SignatureManifestHash.Trim()),
+                Signer: signer),
+            cancellationToken);
 
     private Task<DispositionDecisionRecord> RecordDecisionAsync(
         DestructiveDispositionRequest request,
