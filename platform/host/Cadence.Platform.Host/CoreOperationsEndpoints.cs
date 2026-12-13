@@ -82,18 +82,19 @@ internal static class CoreOperationsEndpoints
                     parsedFamily = parsed;
                 }
 
+                int requestedLimit = Math.Clamp(limit ?? 50, 1, 200);
                 var query = new OperationalIncidentQuery(
                     TenantId: new TenantId(caller.TenantId.Value),
                     AffectedFamily: parsedFamily,
                     ScopeKey: scopeKey,
-                    Limit: limit ?? 50);
+                    Limit: string.IsNullOrWhiteSpace(scopeKey) ? 200 : requestedLimit);
                 IReadOnlyList<OperationalIncidentRecord> records = await incidentLog
                     .ListAsync(query, cancellationToken)
                     .ConfigureAwait(false);
 
-                // Even when scopeKey is omitted, strip any study:/site: scoped incidents outside the caller's authority.
+                // Even when scopeKey is omitted, strip any study:/site:/unknown-prefix incidents outside the caller's authority.
                 IReadOnlyList<OperationalIncidentRecord> visibleRecords = string.IsNullOrWhiteSpace(scopeKey)
-                    ? records.Where(r => IsScopeKeyPermittedForCaller(scopeGuard, caller, r.ScopeKey)).ToList()
+                    ? records.Where(r => IsScopeKeyPermittedForCaller(scopeGuard, caller, r.ScopeKey)).Take(requestedLimit).ToList()
                     : records;
 
                 string correlationId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;

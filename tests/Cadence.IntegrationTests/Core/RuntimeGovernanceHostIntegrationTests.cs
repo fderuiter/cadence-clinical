@@ -193,26 +193,69 @@ public sealed class RuntimeGovernanceHostIntegrationTests
             ct);
         forbiddenSite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        // Unknown scopeKey prefixes MUST fail closed with 403.
+        // Unknown scopeKey prefixes and empty study/site codes MUST fail closed with 403.
         HttpResponseMessage forbiddenUnknownPrefix = await scopedClient.GetAsync(
             "/api/v1/core/operations/incidents?scopeKey=custom:STUDY-RESTRICTED",
             ct);
         forbiddenUnknownPrefix.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        // In-scope incidents query succeeds with 200 OK and privacy-safe correlation ID.
+        HttpResponseMessage forbiddenEmptyStudy = await scopedClient.GetAsync(
+            "/api/v1/core/operations/incidents?scopeKey=study:",
+            ct);
+        forbiddenEmptyStudy.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Record incidents across allowed, restricted-study, restricted-site, and unknown-prefix scopes.
+        IOperationalIncidentLog incidentLog = factory.Services.GetRequiredService<IOperationalIncidentLog>();
+        var kernelTenantId = new Cadence.Kernel.TenantId(tenantId.Value);
+        DateTimeOffset baseTime = new(2026, 12, 12, 14, 0, 0, TimeSpan.Zero);
+        await incidentLog.RecordAsync(
+            new OperationalIncidentRecord(
+                Guid.NewGuid(), kernelTenantId, "corr-allowed-study", OperationFamily.ClinicalWrite,
+                OperationalIncidentSeverity.Warning, "readiness.degraded",
+                "Allowed study incident.", "study:STUDY-ALLOWED", baseTime),
+            ct);
+        await incidentLog.RecordAsync(
+            new OperationalIncidentRecord(
+                Guid.NewGuid(), kernelTenantId, "corr-restricted-study", OperationFamily.ClinicalWrite,
+                OperationalIncidentSeverity.Critical, "readiness.degraded",
+                "Restricted study incident that must never leak.", "study:STUDY-RESTRICTED", baseTime.AddSeconds(1)),
+            ct);
+        await incidentLog.RecordAsync(
+            new OperationalIncidentRecord(
+                Guid.NewGuid(), kernelTenantId, "corr-restricted-site", OperationFamily.ClinicalWrite,
+                OperationalIncidentSeverity.Critical, "readiness.degraded",
+                "Restricted site incident that must never leak.", "site:SITE-999", baseTime.AddSeconds(2)),
+            ct);
+        await incidentLog.RecordAsync(
+            new OperationalIncidentRecord(
+                Guid.NewGuid(), kernelTenantId, "corr-unknown-prefix", OperationFamily.ClinicalWrite,
+                OperationalIncidentSeverity.Critical, "readiness.degraded",
+                "Unknown prefix incident that must never leak.", "custom:INTERNAL-SECRET", baseTime.AddSeconds(3)),
+            ct);
+
+        // In-scope incidents query succeeds with 200 OK and returns the allowed study incident.
         HttpResponseMessage allowedIncidents = await scopedClient.GetAsync(
             "/api/v1/core/operations/incidents?scopeKey=study:STUDY-ALLOWED",
             ct);
         allowedIncidents.StatusCode.Should().Be(HttpStatusCode.OK);
         JsonElement incidents = await allowedIncidents.Content.ReadFromJsonAsync<JsonElement>(ct);
         incidents.GetProperty("correlation_id").GetString().Should().NotBeNullOrWhiteSpace();
-        incidents.GetProperty("incidents").GetArrayLength().Should().Be(0);
+        incidents.GetProperty("incidents").GetArrayLength().Should().Be(1);
 
-        // Omitting scopeKey succeeds and never leaks incidents outside the caller's authorized studies/sites.
+        // Omitting scopeKey succeeds and filters out restricted-study, restricted-site, and unknown-prefix incidents
+        // even when a small limit is requested after newer out-of-scope rows.
         HttpResponseMessage unfilteredIncidents = await scopedClient.GetAsync(
-            "/api/v1/core/operations/incidents",
+            "/api/v1/core/operations/incidents?limit=1",
             ct);
         unfilteredIncidents.StatusCode.Should().Be(HttpStatusCode.OK);
+        string unfilteredBody = await unfilteredIncidents.Content.ReadAsStringAsync(ct);
+        unfilteredBody.Should().Contain("corr-allowed-study");
+        unfilteredBody.Should().NotContain("corr-restricted-study");
+        unfilteredBody.Should().NotContain("STUDY-RESTRICTED");
+        unfilteredBody.Should().NotContain("corr-restricted-site");
+        unfilteredBody.Should().NotContain("SITE-999");
+        unfilteredBody.Should().NotContain("corr-unknown-prefix");
+        unfilteredBody.Should().NotContain("INTERNAL-SECRET");
     }
 
     private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory(

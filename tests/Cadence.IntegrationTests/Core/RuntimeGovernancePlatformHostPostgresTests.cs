@@ -189,7 +189,7 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
             new IssueGrant(kernelTenantId, GrantId.New(), Actor.Person(scopedUserId), "core.operations.read", null, AuthorityScope.Tenant(), fixture.Clock.Advance(TimeSpan.FromSeconds(1)), null, false, KernelProtocolScenario.Key(), "Grant platform host operations read authority"),
             ct);
 
-        // Persist two incidents into live PostgreSQL: one in-scope study, one out-of-scope study.
+        // Persist incidents into live PostgreSQL across allowed, restricted-study, restricted-site, and unknown-prefix scopes.
         await fixture.OperationalIncidentLog.RecordAsync(
             new OperationalIncidentRecord(
                 Guid.NewGuid(), kernelTenantId, "corr-allowed-study", OperationFamily.ClinicalWrite,
@@ -200,7 +200,19 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
             new OperationalIncidentRecord(
                 Guid.NewGuid(), kernelTenantId, "corr-secret-study", OperationFamily.ClinicalWrite,
                 OperationalIncidentSeverity.Critical, "readiness.degraded",
-                "Secret study incident that must never leak.", "study:STUDY-RESTRICTED", fixture.Clock.UtcNow),
+                "Secret study incident that must never leak.", "study:STUDY-RESTRICTED", fixture.Clock.Advance(TimeSpan.FromSeconds(1))),
+            ct);
+        await fixture.OperationalIncidentLog.RecordAsync(
+            new OperationalIncidentRecord(
+                Guid.NewGuid(), kernelTenantId, "corr-secret-site", OperationFamily.ClinicalWrite,
+                OperationalIncidentSeverity.Critical, "readiness.degraded",
+                "Secret site incident that must never leak.", "site:SITE-999", fixture.Clock.Advance(TimeSpan.FromSeconds(1))),
+            ct);
+        await fixture.OperationalIncidentLog.RecordAsync(
+            new OperationalIncidentRecord(
+                Guid.NewGuid(), kernelTenantId, "corr-unknown-scope", OperationFamily.ClinicalWrite,
+                OperationalIncidentSeverity.Critical, "readiness.degraded",
+                "Unknown prefix incident that must never leak.", "custom:INTERNAL", fixture.Clock.Advance(TimeSpan.FromSeconds(1))),
             ct);
 
         await using WebApplicationFactory<Cadence.Platform.Host.Program> platformHost =
@@ -217,13 +229,22 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
 
         using HttpClient client = platformHost.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(scopedUser));
 
-        // Omitting scopeKey must return ONLY the authorized STUDY-ALLOWED incident from Postgres, stripping STUDY-RESTRICTED.
-        HttpResponseMessage response = await client.GetAsync("/api/v1/core/operations/incidents", ct);
+        // Unknown prefix must fail closed with 403.
+        (await client.GetAsync("/api/v1/core/operations/incidents?scopeKey=custom:INTERNAL", ct))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Omitting scopeKey must return ONLY the authorized STUDY-ALLOWED incident from Postgres,
+        // stripping STUDY-RESTRICTED, SITE-999, and unknown-prefix rows even when limit=1.
+        HttpResponseMessage response = await client.GetAsync("/api/v1/core/operations/incidents?limit=1", ct);
         string body = await response.Content.ReadAsStringAsync(ct);
         response.StatusCode.Should().Be(HttpStatusCode.OK, body);
         body.Should().Contain("corr-allowed-study");
         body.Should().NotContain("corr-secret-study");
         body.Should().NotContain("STUDY-RESTRICTED");
+        body.Should().NotContain("corr-secret-site");
+        body.Should().NotContain("SITE-999");
+        body.Should().NotContain("corr-unknown-scope");
+        body.Should().NotContain("INTERNAL");
     }
 
     private WebApplicationFactory<Cadence.Platform.Host.Program> CreatePlatformHostFactory(

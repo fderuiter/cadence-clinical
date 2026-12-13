@@ -13,6 +13,7 @@ using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Time;
+using Cadence.Security.Rbac;
 using Cadence.Telemetry;
 
 using Microsoft.AspNetCore.Builder;
@@ -133,7 +134,8 @@ public static class KernelRuntimeOperationsEndpoints
             return denied;
         }
 
-        if (!IsScopePrefixKnown(scopeKey, tenantId))
+        Principal? principal = CallerScope.Principal(httpContext);
+        if (!IsScopeKeyPermittedForCaller(principal, tenantId, scopeKey))
         {
             return Results.Problem(
                 title: "Forbidden",
@@ -152,17 +154,22 @@ public static class KernelRuntimeOperationsEndpoints
             parsedFamily = parsed;
         }
 
+        int requestedLimit = Math.Clamp(limit ?? 50, 1, 200);
         var query = new OperationalIncidentQuery(
             TenantId: tenantId,
             AffectedFamily: parsedFamily,
             ScopeKey: scopeKey,
-            Limit: limit ?? 50);
+            Limit: string.IsNullOrWhiteSpace(scopeKey) ? 200 : requestedLimit);
         IReadOnlyList<OperationalIncidentRecord> records = await incidentLog
             .ListAsync(query, cancellationToken)
             .ConfigureAwait(false);
 
+        IReadOnlyList<OperationalIncidentRecord> visibleRecords = string.IsNullOrWhiteSpace(scopeKey)
+            ? records.Where(r => IsScopeKeyPermittedForCaller(principal, tenantId, r.ScopeKey)).Take(requestedLimit).ToList()
+            : records;
+
         string correlationId = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
-        return Results.Ok(new KernelOperationalIncidentsResponse(correlationId, records));
+        return Results.Ok(new KernelOperationalIncidentsResponse(correlationId, visibleRecords));
     }
 
     private static async Task<IResult> RequalifyAsync(
@@ -414,7 +421,7 @@ public static class KernelRuntimeOperationsEndpoints
                 string.Equals(c.Value, "sysadmin", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(c.Value, "platform_admin", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsScopePrefixKnown(string? scopeKey, TenantId tenantId)
+    private static bool IsScopeKeyPermittedForCaller(Principal? principal, TenantId tenantId, string? scopeKey)
     {
         if (string.IsNullOrWhiteSpace(scopeKey))
         {
@@ -422,10 +429,16 @@ public static class KernelRuntimeOperationsEndpoints
         }
 
         string trimmed = scopeKey.Trim();
-        if (trimmed.StartsWith("study:", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("site:", StringComparison.OrdinalIgnoreCase))
+        if (trimmed.StartsWith("study:", StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            string studyCode = trimmed["study:".Length..];
+            return !string.IsNullOrWhiteSpace(studyCode) && StudyAccessEvaluator.CanAccessStudy(principal, studyCode);
+        }
+
+        if (trimmed.StartsWith("site:", StringComparison.OrdinalIgnoreCase))
+        {
+            string siteCode = trimmed["site:".Length..];
+            return !string.IsNullOrWhiteSpace(siteCode) && CanAccessSiteFailClosed(principal, siteCode);
         }
 
         if (trimmed.StartsWith("tenant:", StringComparison.OrdinalIgnoreCase))
@@ -435,6 +448,29 @@ public static class KernelRuntimeOperationsEndpoints
         }
 
         return false;
+    }
+
+    private static bool CanAccessSiteFailClosed(Principal? principal, string siteCode)
+    {
+        if (principal is null || string.IsNullOrWhiteSpace(siteCode))
+        {
+            return false;
+        }
+
+        string targetSite = siteCode.Trim();
+        if (principal.AssignedSites.Any(s =>
+            string.Equals(s.Trim(), "*", StringComparison.Ordinal)
+            || string.Equals(s.Trim(), targetSite, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        bool isParticipant = principal.Roles.Any(r =>
+            string.Equals(r, "participant", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r, "subject", StringComparison.OrdinalIgnoreCase));
+        return principal.AssignedSites.Count == 0
+            && !isParticipant
+            && principal.AssignedStudies.Any(s => string.Equals(s.Trim(), StudyAccessEvaluator.AllStudies, StringComparison.Ordinal));
     }
 
     private sealed record KernelOperationalReadinessResponse(
