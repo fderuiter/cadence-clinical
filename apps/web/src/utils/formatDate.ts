@@ -1,7 +1,5 @@
 import {
   formatClinicalInstant,
-  formatPartialIsoDate,
-  isPartialIsoDate,
   type FormatClinicalInstantOptions,
 } from "ui/clinical";
 
@@ -16,18 +14,8 @@ export function formatDate(
   dateStr?: string | null,
   options?: FormatClinicalInstantOptions
 ): string {
-  const fallback = options?.fallback ?? "N/A";
-  if (!dateStr) return fallback;
-  const trimmed = dateStr.trim();
-  if (!trimmed) return fallback;
-  if (isPartialIsoDate(trimmed)) {
-    return formatPartialIsoDate(trimmed, {
-      locale: options?.locale,
-      fallback,
-    });
-  }
-  return formatClinicalInstant(trimmed, {
+  return formatClinicalInstant(dateStr, {
     ...options,
-    fallback,
+    fallback: options?.fallback ?? "N/A",
   });
 }

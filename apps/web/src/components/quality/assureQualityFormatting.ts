@@ -1,4 +1,8 @@
-import { formatClinicalInstant, resolveDisplayTimeZone } from "ui/clinical";
+import {
+  formatPartialIsoDate,
+  isPartialIsoDate,
+  resolveDisplayTimeZone,
+} from "ui/clinical";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,9 +15,17 @@ export function formatUtcTimestamp(iso: string | null | undefined): string {
   if (!iso) return "—";
   const trimmed = iso.trim();
   if (!trimmed) return "—";
+  if (isPartialIsoDate(trimmed)) {
+    return formatPartialIsoDate(trimmed, { fallback: "—" });
+  }
   const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) return "—";
-  return formatClinicalInstant(trimmed, { timeZone: "UTC", fallback: "—" });
+  const yyyy = parsed.getUTCFullYear();
+  const mm = String(parsed.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(parsed.getUTCDate()).padStart(2, "0");
+  const hh = String(parsed.getUTCHours()).padStart(2, "0");
+  const min = String(parsed.getUTCMinutes()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`;
 }
 
 export function getLocalTimezoneLabel(): string {
