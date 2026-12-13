@@ -20,17 +20,20 @@ public interface ICachedReadinessDependency
 
 /// <summary>
 /// PostgreSQL connectivity, applied migration verification, and write-authority epoch alignment probe with
-/// short-interval single-flight TTL caching to avoid per-request database round trips while preserving immediate
-/// requalification latching and fresh requalification checks (<c>CORE-FEAT-750</c>).
+/// short-interval single-flight TTL caching and bounded probe timeouts to avoid per-request database round trips
+/// and outage connection-timeout stalls while preserving immediate requalification latching and fresh
+/// requalification checks (<c>CORE-FEAT-750</c>).
 /// </summary>
-public sealed class KernelDatabaseReadinessDependency(
-    string connectionString,
-    IClock clock,
-    IKernelWriteAuthorityGuard? writeAuthorityGuard = null,
-    TimeSpan? cacheTtl = null) : IOperationFamilyReadinessDependency, ICachedReadinessDependency
+public sealed class KernelDatabaseReadinessDependency : IOperationFamilyReadinessDependency, ICachedReadinessDependency
 {
+    /// <summary>Canonical dependency name for PostgreSQL connectivity, schema, and write-authority readiness.</summary>
+    public const string DependencyName = "kernel-postgres-connectivity-and-schema";
+
     /// <summary>Default probe cache duration.</summary>
     public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromSeconds(5);
+
+    /// <summary>Default upper bound for a single database readiness probe attempt.</summary>
+    public static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromSeconds(2);
 
     private static readonly IReadOnlySet<OperationFamily> Families = new HashSet<OperationFamily>
     {
@@ -40,49 +43,76 @@ public sealed class KernelDatabaseReadinessDependency(
         OperationFamily.ReleaseAndMigration,
     };
 
-    private readonly TimeSpan _cacheTtl = cacheTtl ?? DefaultCacheTtl;
+    private readonly string _connectionString;
+    private readonly IClock _clock;
+    private readonly IKernelWriteAuthorityGuard? _writeAuthorityGuard;
+    private readonly TimeSpan _cacheTtl;
+    private readonly TimeSpan _probeTimeout;
+    private readonly Func<DateTimeOffset, CancellationToken, Task<DependencyProbeResult>>? _probeExecutor;
     private readonly SemaphoreSlim _probeLock = new(1, 1);
-    private DependencyProbeResult? _cachedResult;
-    private DateTimeOffset _cachedUntilUtc = DateTimeOffset.MinValue;
+    private volatile CachedProbeEntry? _cached;
+
+    /// <summary>Creates a PostgreSQL readiness dependency with short-interval TTL caching and bounded timeouts.</summary>
+    public KernelDatabaseReadinessDependency(
+        string connectionString,
+        IClock clock,
+        IKernelWriteAuthorityGuard? writeAuthorityGuard = null,
+        TimeSpan? cacheTtl = null,
+        TimeSpan? probeTimeout = null)
+    {
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _writeAuthorityGuard = writeAuthorityGuard;
+        _cacheTtl = cacheTtl ?? DefaultCacheTtl;
+        _probeTimeout = probeTimeout is { } pt && pt > TimeSpan.Zero ? pt : DefaultProbeTimeout;
+        _connectionString = ApplyBoundedTimeouts(connectionString, _probeTimeout);
+    }
+
+    internal KernelDatabaseReadinessDependency(
+        Func<DateTimeOffset, CancellationToken, Task<DependencyProbeResult>> probeExecutor,
+        IClock clock,
+        TimeSpan? cacheTtl = null,
+        TimeSpan? probeTimeout = null)
+    {
+        _probeExecutor = probeExecutor ?? throw new ArgumentNullException(nameof(probeExecutor));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _connectionString = string.Empty;
+        _cacheTtl = cacheTtl ?? DefaultCacheTtl;
+        _probeTimeout = probeTimeout is { } pt && pt > TimeSpan.Zero ? pt : DefaultProbeTimeout;
+    }
 
     /// <inheritdoc />
-    public string Name => "kernel-postgres-connectivity-and-schema";
+    public string Name => DependencyName;
 
     /// <inheritdoc />
     public IReadOnlySet<OperationFamily> AffectedFamilies => Families;
 
     /// <inheritdoc />
-    public void InvalidateCache()
-    {
-        _cachedResult = null;
-        _cachedUntilUtc = DateTimeOffset.MinValue;
-    }
+    public void InvalidateCache() => _cached = null;
 
     /// <inheritdoc />
     public async Task<DependencyProbeResult> ProbeAsync(CancellationToken cancellationToken = default)
     {
-        DateTimeOffset now = clock.UtcNow;
-        DependencyProbeResult? cached = _cachedResult;
-        if (_cacheTtl > TimeSpan.Zero && cached is not null && now < _cachedUntilUtc)
+        DateTimeOffset now = _clock.UtcNow;
+        CachedProbeEntry? cached = _cached;
+        if (_cacheTtl > TimeSpan.Zero && cached is not null && now < cached.ExpiresAtUtc)
         {
-            return cached;
+            return cached.Result;
         }
 
         await _probeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            now = clock.UtcNow;
-            cached = _cachedResult;
-            if (_cacheTtl > TimeSpan.Zero && cached is not null && now < _cachedUntilUtc)
+            now = _clock.UtcNow;
+            cached = _cached;
+            if (_cacheTtl > TimeSpan.Zero && cached is not null && now < cached.ExpiresAtUtc)
             {
-                return cached;
+                return cached.Result;
             }
 
-            DependencyProbeResult fresh = await ExecuteFreshProbeAsync(now, cancellationToken).ConfigureAwait(false);
+            DependencyProbeResult fresh = await ExecuteBoundedProbeAsync(now, cancellationToken).ConfigureAwait(false);
             if (_cacheTtl > TimeSpan.Zero)
             {
-                _cachedResult = fresh;
-                _cachedUntilUtc = clock.UtcNow + _cacheTtl;
+                _cached = new CachedProbeEntry(fresh, _clock.UtcNow + _cacheTtl);
             }
 
             return fresh;
@@ -93,11 +123,34 @@ public sealed class KernelDatabaseReadinessDependency(
         }
     }
 
+    private async Task<DependencyProbeResult> ExecuteBoundedProbeAsync(
+        DateTimeOffset checkedAt,
+        CancellationToken cancellationToken)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(_probeTimeout);
+
+        try
+        {
+            return _probeExecutor is not null
+                ? await _probeExecutor(checkedAt, timeoutCts.Token).ConfigureAwait(false)
+                : await ExecuteFreshProbeAsync(checkedAt, timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new DependencyProbeResult(
+                Name,
+                IsHealthy: false,
+                Reason: "PostgreSQL database probe timed out.",
+                CheckedAtUtc: checkedAt);
+        }
+    }
+
     private async Task<DependencyProbeResult> ExecuteFreshProbeAsync(DateTimeOffset checkedAt, CancellationToken cancellationToken)
     {
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
+            await using var connection = new NpgsqlConnection(_connectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
             await using var cmd = new NpgsqlCommand(
@@ -113,9 +166,9 @@ public sealed class KernelDatabaseReadinessDependency(
                     CheckedAtUtc: checkedAt);
             }
 
-            if (writeAuthorityGuard is not null)
+            if (_writeAuthorityGuard is not null)
             {
-                var alignment = await writeAuthorityGuard.CheckAlignmentAsync(cancellationToken).ConfigureAwait(false);
+                var alignment = await _writeAuthorityGuard.CheckAlignmentAsync(cancellationToken).ConfigureAwait(false);
                 if (!alignment.IsAligned)
                 {
                     return new DependencyProbeResult(
@@ -150,6 +203,29 @@ public sealed class KernelDatabaseReadinessDependency(
                 CheckedAtUtc: checkedAt);
         }
     }
+
+    internal static string ApplyBoundedTimeouts(string connectionString, TimeSpan timeout)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return connectionString ?? string.Empty;
+        }
+
+        try
+        {
+            int seconds = Math.Max(1, (int)Math.Ceiling(timeout.TotalSeconds));
+            var builder = new NpgsqlConnectionStringBuilder(connectionString);
+            builder.Timeout = builder.Timeout > 0 ? Math.Min(builder.Timeout, seconds) : seconds;
+            builder.CommandTimeout = builder.CommandTimeout > 0 ? Math.Min(builder.CommandTimeout, seconds) : seconds;
+            return builder.ConnectionString;
+        }
+        catch (ArgumentException)
+        {
+            return connectionString;
+        }
+    }
+
+    private sealed record CachedProbeEntry(DependencyProbeResult Result, DateTimeOffset ExpiresAtUtc);
 }
 
 /// <summary>

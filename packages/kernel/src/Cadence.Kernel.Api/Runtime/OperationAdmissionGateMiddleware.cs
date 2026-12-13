@@ -104,6 +104,8 @@ public sealed class OperationAdmissionGateMiddleware(RequestDelegate next)
         return OperationFamily.ClinicalWrite;
     }
 
+    private const string DatabaseReadinessDependencyName = "kernel-postgres-connectivity-and-schema";
+
     private static async Task TryRecordAdmissionRejectionIncidentAsync(
         HttpContext context,
         OperationFamily family,
@@ -114,6 +116,18 @@ public sealed class OperationAdmissionGateMiddleware(RequestDelegate next)
         if (incidentLog is null)
         {
             return;
+        }
+
+        // When the database dependency itself is unhealthy, fail fast with 503 without paying a DB connection timeout.
+        if (readiness.Dependencies is not null)
+        {
+            foreach (DependencyProbeResult dep in readiness.Dependencies)
+            {
+                if (!dep.IsHealthy && string.Equals(dep.Name, DatabaseReadinessDependencyName, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
         }
 
         TenantId tenantId;

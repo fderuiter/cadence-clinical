@@ -19,7 +19,8 @@ namespace Cadence.Kernel.Persistence.Runtime;
 public sealed class PostgresOperationFamilyRequalificationLatchStore(
     string connectionString,
     IClock clock,
-    TimeSpan? cacheTtl = null) : IOperationFamilyRequalificationLatchStore
+    TimeSpan? cacheTtl = null,
+    TimeSpan? queryTimeout = null) : IOperationFamilyRequalificationLatchStore
 {
     /// <summary>PostgreSQL <c>NOTIFY</c> channel emitted whenever a latch transition is persisted.</summary>
     public const string NotifyChannel = "cadence_runtime_latch";
@@ -27,8 +28,16 @@ public sealed class PostgresOperationFamilyRequalificationLatchStore(
     /// <summary>Default short-interval cache TTL for durable latch reads.</summary>
     public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromSeconds(2);
 
+    /// <summary>Default upper bound for a durable latch store query or write.</summary>
+    public static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(2);
+
     private readonly TimeSpan _cacheTtl = cacheTtl ?? DefaultCacheTtl;
+    private readonly TimeSpan _queryTimeout = queryTimeout is { } qt && qt > TimeSpan.Zero ? qt : DefaultQueryTimeout;
+    private readonly string _boundedConnectionString = KernelDatabaseReadinessDependency.ApplyBoundedTimeouts(
+        connectionString,
+        queryTimeout is { } qt2 && qt2 > TimeSpan.Zero ? qt2 : DefaultQueryTimeout);
     private readonly ConcurrentDictionary<OperationFamily, CachedLatchEntry> _cache = new();
+    private readonly SemaphoreSlim _queryLock = new(1, 1);
 
     /// <inheritdoc />
     public void InvalidateCache() => _cache.Clear();
@@ -38,7 +47,7 @@ public sealed class PostgresOperationFamilyRequalificationLatchStore(
         OperationFamily family,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(connectionString))
+        if (string.IsNullOrWhiteSpace(_boundedConnectionString))
         {
             return null;
         }
@@ -51,55 +60,90 @@ public sealed class PostgresOperationFamilyRequalificationLatchStore(
             return cached.State;
         }
 
+        await _queryLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-            await using var cmd = new NpgsqlCommand(
-                """
-                SELECT sequence, requires_requalification, actor_id, reason, source_host, recorded_at_utc
-                FROM kernel.operation_family_latch_events
-                WHERE family = @family
-                ORDER BY sequence DESC
-                LIMIT 1;
-                """,
-                connection);
-            cmd.Parameters.AddWithValue("family", family.ToString());
-
-            OperationFamilyLatchState? state = null;
-            await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            now = clock.UtcNow;
+            if (_cacheTtl > TimeSpan.Zero
+                && _cache.TryGetValue(family, out cached)
+                && now < cached.ExpiresAtUtc)
             {
-                state = new OperationFamilyLatchState(
-                    Family: family,
-                    RequiresRequalification: reader.GetBoolean(1),
-                    Sequence: reader.GetInt64(0),
-                    ActorId: reader.GetString(2),
-                    Reason: reader.GetString(3),
-                    SourceHost: reader.GetString(4),
-                    UpdatedAtUtc: await reader.GetFieldValueAsync<DateTimeOffset>(5, cancellationToken).ConfigureAwait(false));
+                return cached.State;
             }
 
-            if (_cacheTtl > TimeSpan.Zero)
-            {
-                _cache[family] = new CachedLatchEntry(state, clock.UtcNow + _cacheTtl);
-            }
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(_queryTimeout);
 
-            return state;
+            try
+            {
+                await using var connection = new NpgsqlConnection(_boundedConnectionString);
+                await connection.OpenAsync(timeoutCts.Token).ConfigureAwait(false);
+
+                await using var cmd = new NpgsqlCommand(
+                    """
+                    SELECT sequence, requires_requalification, actor_id, reason, source_host, recorded_at_utc
+                    FROM kernel.operation_family_latch_events
+                    WHERE family = @family
+                    ORDER BY sequence DESC
+                    LIMIT 1;
+                    """,
+                    connection);
+                cmd.Parameters.AddWithValue("family", family.ToString());
+
+                OperationFamilyLatchState? state = null;
+                await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(timeoutCts.Token).ConfigureAwait(false);
+                if (await reader.ReadAsync(timeoutCts.Token).ConfigureAwait(false))
+                {
+                    state = new OperationFamilyLatchState(
+                        Family: family,
+                        RequiresRequalification: reader.GetBoolean(1),
+                        Sequence: reader.GetInt64(0),
+                        ActorId: reader.GetString(2),
+                        Reason: reader.GetString(3),
+                        SourceHost: reader.GetString(4),
+                        UpdatedAtUtc: await reader.GetFieldValueAsync<DateTimeOffset>(5, timeoutCts.Token).ConfigureAwait(false));
+                }
+
+                if (_cacheTtl > TimeSpan.Zero)
+                {
+                    _cache[family] = new CachedLatchEntry(state, clock.UtcNow + _cacheTtl);
+                }
+
+                return state;
+            }
+            catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.Ordinal))
+            {
+                // Table not yet migrated; cache null for TTL and fall back to local in-memory latch.
+                CacheFailure(family);
+                return null;
+            }
+            catch (NpgsqlException)
+            {
+                CacheFailure(family);
+                return null;
+            }
+            catch (TimeoutException)
+            {
+                CacheFailure(family);
+                return null;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                CacheFailure(family);
+                return null;
+            }
         }
-        catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.Ordinal))
+        finally
         {
-            // Table not yet migrated; fall back to local in-memory latch.
-            return null;
+            _queryLock.Release();
         }
-        catch (NpgsqlException)
+    }
+
+    private void CacheFailure(OperationFamily family)
+    {
+        if (_cacheTtl > TimeSpan.Zero)
         {
-            return null;
-        }
-        catch (TimeoutException)
-        {
-            return null;
+            _cache[family] = new CachedLatchEntry(null, clock.UtcNow + _cacheTtl);
         }
     }
 
@@ -140,7 +184,7 @@ public sealed class PostgresOperationFamilyRequalificationLatchStore(
         string sourceHost,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(connectionString))
+        if (string.IsNullOrWhiteSpace(_boundedConnectionString))
         {
             return null;
         }
@@ -150,10 +194,13 @@ public sealed class PostgresOperationFamilyRequalificationLatchStore(
         string truncatedActor = actorId.Length > 256 ? actorId[..256] : actorId;
         string truncatedHost = sourceHost.Length > 128 ? sourceHost[..128] : sourceHost;
 
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(_queryTimeout);
+
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var connection = new NpgsqlConnection(_boundedConnectionString);
+            await connection.OpenAsync(timeoutCts.Token).ConfigureAwait(false);
 
             await using var cmd = new NpgsqlCommand(
                 $"""
@@ -174,7 +221,7 @@ public sealed class PostgresOperationFamilyRequalificationLatchStore(
             cmd.Parameters.AddWithValue("source_host", truncatedHost);
             cmd.Parameters.AddWithValue("recorded_at_utc", now);
 
-            object? scalar = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            object? scalar = await cmd.ExecuteScalarAsync(timeoutCts.Token).ConfigureAwait(false);
             long sequence = Convert.ToInt64(scalar);
             var state = new OperationFamilyLatchState(
                 Family: family,
@@ -205,6 +252,10 @@ public sealed class PostgresOperationFamilyRequalificationLatchStore(
             return null;
         }
         catch (TimeoutException)
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return null;
         }

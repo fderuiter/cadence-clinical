@@ -181,7 +181,11 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
         var failed = familyProbes.Where(p => !p.IsHealthy).ToList();
         if (failed.Count > 0)
         {
+            bool databaseProbeFailed = failed.Any(p =>
+                string.Equals(p.Name, KernelDatabaseReadinessDependency.DependencyName, StringComparison.Ordinal));
+
             if (!requalifyOnPass
+                && !databaseProbeFailed
                 && RequalificationLatchedFamilies.Contains(family)
                 && _requiresRequalification.GetValueOrDefault(family, false)
                 && latchStore is not null)
@@ -202,19 +206,26 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
             {
                 bool alreadyLatched = _requiresRequalification.GetValueOrDefault(family, false);
                 _requiresRequalification[family] = true;
-                if (latchStore is not null && (!alreadyLatched || _pendingDurableLatchSync.ContainsKey(family)))
+                if (latchStore is not null)
                 {
-                    OperationFamilyLatchState? persisted = await latchStore
-                        .RecordLatchedAsync(family, reason, _hostIdentity.HostName, cancellationToken)
-                        .ConfigureAwait(false);
-                    if (persisted is not null)
-                    {
-                        _localLatchSequence[family] = persisted.Sequence;
-                        _pendingDurableLatchSync.TryRemove(family, out _);
-                    }
-                    else
+                    if (databaseProbeFailed)
                     {
                         _pendingDurableLatchSync[family] = reason;
+                    }
+                    else if (!alreadyLatched || _pendingDurableLatchSync.ContainsKey(family))
+                    {
+                        OperationFamilyLatchState? persisted = await latchStore
+                            .RecordLatchedAsync(family, reason, _hostIdentity.HostName, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (persisted is not null)
+                        {
+                            _localLatchSequence[family] = persisted.Sequence;
+                            _pendingDurableLatchSync.TryRemove(family, out _);
+                        }
+                        else
+                        {
+                            _pendingDurableLatchSync[family] = reason;
+                        }
                     }
                 }
             }
