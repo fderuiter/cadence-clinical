@@ -15,8 +15,8 @@ partial class InteropDbContextModelSnapshot : ModelSnapshot
 {
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
-    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
-    public override string LastMigrationId => "20261208070417_DropLegacyEproTables";
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+    public override string LastMigrationId => "20261213062416_AddLosslessFhirTemporalColumns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -591,8 +591,23 @@ partial class InteropDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(255)
                     .HasColumnType("character varying(255)");
 
-                b.Property<DateTimeOffset>("SourceTimestamp")
+                b.Property<short?>("SourceOffsetMinutes")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("SourceTimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTimeOffset?>("SourceTimestamp")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("SourceTimestampPrecision")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("SourceTimestampRaw")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
                 b.Property<string>("Status")
                     .IsRequired()

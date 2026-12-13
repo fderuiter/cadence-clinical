@@ -187,6 +187,91 @@ public sealed class EsourceReconciliationPostgresTests(InteropPostgresApiFactory
         opened.Status.Should().Be("OPEN");
     }
 
+    [Fact]
+    public async Task IngestFhirBundle_RoundTripsDateOnlyAndOffsetQualifiedTimestampsOnPostgres()
+    {
+        factory.SkipIfUnavailable();
+        string study = NewStudy();
+        using var client = factory.CreateSignedClient(Coordinator(study));
+
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "entry": [
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-pg-dateonly",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "8480-6" }] },
+                    "valueQuantity": { "value": 118, "unit": "mmHg" },
+                    "effectiveDateTime": "2026-06-15"
+                  }
+                },
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-pg-offset",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "8462-4" }] },
+                    "valueQuantity": { "value": 76, "unit": "mmHg" },
+                    "effectiveDateTime": "2026-06-15T09:30:00-04:00",
+                    "_effectiveDateTime": {
+                      "extension": [
+                        { "url": "http://hl7.org/fhir/StructureDefinition/timezone", "valueCode": "America/New_York" }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+            """;
+
+        var ingest = await client.PostAsJsonAsync("/api/v1/interop/esource/ingest", new
+        {
+            studyId = study,
+            siteId = "SITE-01",
+            subjectId = "SUBJ-TIME-01",
+            ehrSystemId = "epic-pg",
+            rawFhirBundleJson = bundle,
+        }, Ct);
+
+        ingest.StatusCode.Should().Be(HttpStatusCode.OK, await ingest.Content.ReadAsStringAsync(Ct));
+        var payload = await ingest.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct);
+        payload.GetProperty("candidateCount").GetInt32().Should().Be(2);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<InteropDbContext>().EhrReconciliationCandidateRecords
+            .AsNoTracking()
+            .Where(c => c.StudyId == study)
+            .OrderBy(c => c.FhirResourceId)
+            .ToListAsync(Ct);
+
+        stored.Should().HaveCount(2);
+        var dateOnly = stored.Single(c => c.FhirResourceId == "obs-pg-dateonly");
+        dateOnly.SourceTimestamp.Should().BeNull();
+        dateOnly.SourceTimestampRaw.Should().Be("2026-06-15");
+        dateOnly.SourceTimestampPrecision.Should().Be("Day");
+        dateOnly.SourceOffsetMinutes.Should().BeNull();
+        dateOnly.SourceTimeZone.Should().BeNull();
+
+        var offsetObs = stored.Single(c => c.FhirResourceId == "obs-pg-offset");
+        offsetObs.SourceTimestamp.Should().Be(new DateTimeOffset(2026, 6, 15, 13, 30, 0, TimeSpan.Zero));
+        offsetObs.SourceTimestampRaw.Should().Be("2026-06-15T09:30:00-04:00");
+        offsetObs.SourceTimestampPrecision.Should().Be("Second");
+        offsetObs.SourceOffsetMinutes.Should().Be(-240);
+        offsetObs.SourceTimeZone.Should().Be("America/New_York");
+
+        var candidates = payload.GetProperty("candidates").EnumerateArray().ToList();
+        var apiDtoOffset = candidates.Single(c => c.GetProperty("fhirResourceId").GetString() == "obs-pg-offset");
+        apiDtoOffset.GetProperty("sourceTimestamp").GetString().Should().Be("2026-06-15T09:30:00-04:00");
+        apiDtoOffset.GetProperty("sourceOffsetMinutes").GetInt16().Should().Be(-240);
+        apiDtoOffset.GetProperty("sourceTimeZone").GetString().Should().Be("America/New_York");
+
+        var apiDtoDateOnly = candidates.Single(c => c.GetProperty("fhirResourceId").GetString() == "obs-pg-dateonly");
+        apiDtoDateOnly.GetProperty("sourceTimestamp").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+        apiDtoDateOnly.GetProperty("sourceTimestampRaw").GetString().Should().Be("2026-06-15");
+        apiDtoDateOnly.GetProperty("sourceTimestampPrecision").GetString().Should().Be("Day");
+    }
+
     private System.Net.Http.HttpClient SignedClient(GatewayIdentity identity, string action, string semanticAction) =>
         factory.CreateSignedClient(identity with
         {

@@ -49,7 +49,13 @@ internal sealed class OpenCollectionInstanceHandler : ICommandHandler<OpenCollec
             return CollectionErrors.EnrollmentUnknown;
         }
 
-        var collectedAt = KernelTimestamps.ToStoredPrecision(command.CollectedAt);
+        if (!ClinicalInstant.TryCreate(command.CollectedAt, command.CollectedAtTimeZone, out var collectedClinical, out var collectedError)
+            || collectedClinical is null)
+        {
+            return CollectionErrors.CollectedAtInvalid.WithMessage(collectedError ?? CollectionErrors.CollectedAtInvalid.Message);
+        }
+
+        var collectedAt = collectedClinical.UtcInstant;
         if (collectedAt > context.RecordedAt)
         {
             return CollectionErrors.CollectedAtInvalid;
@@ -103,8 +109,8 @@ internal sealed class OpenCollectionInstanceHandler : ICommandHandler<OpenCollec
 
         var elements = await ProtocolElementLineage.ElementsAsync(context.Work, version, cancellationToken).ConfigureAwait(false);
         var instance = CollectionInstance.Open(
-            command.CollectionInstanceId, enrollment, version.Id, command.CollectionSpecId, command.PlannedActivityId, collectedAt,
-            context.Actor.Id, context.RecordedAt);
+            command.CollectionInstanceId, enrollment, version.Id, command.CollectionSpecId, command.PlannedActivityId, command.CollectedAt,
+            context.Actor.Id, context.RecordedAt, command.CollectedAtTimeZone);
         context.Work.Add(instance);
         CollectionLineage.LinkInstance(context.Work, instance, elements);
         context.Work.Raise(

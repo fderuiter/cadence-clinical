@@ -239,7 +239,9 @@ public sealed record ObservationRecord(
     IReadOnlyList<CodelistOptionView>? ExpectedCodelistOptions = null,
     bool IsBlindedTreatment = false,
     bool SdvRequired = true,
-    bool MedicalReviewRequired = false)
+    bool MedicalReviewRequired = false,
+    short? ObservedAtOffsetMinutes = null,
+    string? ObservedAtTimeZone = null)
 {
     private const string MaskedLiteral = "masked";
 
@@ -338,7 +340,9 @@ public sealed record ObservationRevisionView(
     string ReasonForChange,
     string RecordedBy,
     DateTimeOffset RecordedAt,
-    DateTimeOffset? RecordedUntil);
+    DateTimeOffset? RecordedUntil,
+    short? RecordedAtOffsetMinutes = null,
+    string? RecordedAtTimeZone = null);
 
 /// <summary>A lock in force (spec §10.5).</summary>
 /// <remarks>

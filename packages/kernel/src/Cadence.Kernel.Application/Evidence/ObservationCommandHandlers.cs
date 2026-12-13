@@ -71,7 +71,8 @@ internal sealed class RecordObservationHandler : ICommandHandler<RecordObservati
             command.ObservedAt,
             command.ReasonForChange,
             context.Actor.Id,
-            context.RecordedAt);
+            context.RecordedAt,
+            command.ObservedAtTimeZone);
         if (recorded.Value is not { } observation)
         {
             return recorded.Error!;

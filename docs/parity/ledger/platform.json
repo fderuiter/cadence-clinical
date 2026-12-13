@@ -685,30 +685,40 @@
     "csa_risk": "Medium",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 7,
     "assertions_total": 7,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P1",
-    "priority_score": 21,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Time/ClinicalInstant.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Time/TemporalValidator.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
+      "apps/interop/src/Application/Services/FhirObservationMapper.cs",
+      "apps/interop/src/Infrastructure/Persistence/Migrations/20261213062416_AddLosslessFhirTemporalColumns.cs",
       "packages/ui/src/clinical/field-values.ts"
     ],
     "test_evidence": [
+      "tests/Cadence.UnitTests/Kernel/TemporalSemanticsTests.cs",
+      "tests/Cadence.UnitTests/Interop/EsourceReconciliationTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelUnambiguousTimePostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Interop/EsourceReconciliationPostgresTests.cs",
       "packages/ui/tests/clinical-primitives.test.ts",
       "tests/Cadence.UnitTests/Kernel/ExpectedScheduleTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
       "ADR-2487",
-      "ADR-2507"
+      "ADR-2507",
+      "ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics"
     ],
     "amb_refs": [],
-    "gap_summary": "Site-local calendars exist. Qualify exact instant, offset, zone, DST gap and fold, historic offsets and date precision through audit import and export.",
+    "gap_summary": "Verified: End-to-end instant, offset, IANA zone, DST spring-forward gap and fall-back fold, historic/fractional offset, and date-only precision preservation qualified across Kernel persistence, site-local schedule precedence, multi-format exports (CSV, Dataset-JSON, ODM v1.3.2 XML, Casebook JSON/HTML/PDF), and Interop FHIR eSource ingestion on PostgreSQL 18.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   }

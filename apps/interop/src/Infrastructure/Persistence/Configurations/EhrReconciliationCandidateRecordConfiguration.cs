@@ -28,6 +28,10 @@ public class EhrReconciliationCandidateRecordConfiguration : IEntityTypeConfigur
         builder.Property(x => x.FhirResourceId).HasMaxLength(255).IsRequired();
         builder.HasIndex(x => x.FhirResourceId);
         builder.HasIndex(x => x.SourceTimestamp);
+        builder.Property(x => x.SourceTimestampRaw).HasMaxLength(64);
+        builder.Property(x => x.SourceTimestampPrecision).HasMaxLength(16);
+        builder.Property(x => x.SourceOffsetMinutes);
+        builder.Property(x => x.SourceTimeZone).HasMaxLength(64);
         builder.Property(x => x.TargetDomain).HasMaxLength(50).IsRequired();
         builder.HasIndex(x => x.TargetDomain);
         builder.Property(x => x.TargetVariable).HasMaxLength(255).IsRequired();

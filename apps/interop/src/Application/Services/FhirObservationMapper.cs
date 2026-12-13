@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 
 using Cadence.Apps.Interop.Domain;
+using Cadence.Kernel.Time;
 
 namespace Cadence.Apps.Interop.Application.Services;
 
@@ -20,6 +21,9 @@ public static class FhirObservationMapper
     public const string NotCompared = "NOT_COMPARED";
 
     private const string LoincSystem = "http://loinc.org";
+#pragma warning disable S1075 // HL7 FHIR R4 canonical StructureDefinition URI (not a host/filesystem path)
+    private const string FhirTimezoneExtensionUrl = "http://hl7.org/fhir/StructureDefinition/timezone";
+#pragma warning restore S1075
 
     private sealed record CdashTarget(string Domain, string Testcd, string Test);
 
@@ -128,16 +132,26 @@ public static class FhirObservationMapper
             return null;
         }
 
-        DateTimeOffset? effective = null;
-        if (resource.TryGetProperty("effectiveDateTime", out var effectiveElement)
-            && DateTimeOffset.TryParse(effectiveElement.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
-        {
-            effective = parsed;
-        }
-
-        if (effective is null)
+        string? effectiveRaw = resource.TryGetProperty("effectiveDateTime", out var effectiveElement)
+            && effectiveElement.ValueKind == JsonValueKind.String
+            ? effectiveElement.GetString()
+            : null;
+        if (string.IsNullOrWhiteSpace(effectiveRaw))
         {
             reason = $"Observation/{id}: no effectiveDateTime";
+            return null;
+        }
+
+        string? fhirTimeZone = ExtractFhirTimeZone(resource);
+        if (!TemporalValidator.TryParseIsoDateTime(
+                effectiveRaw,
+                fhirTimeZone,
+                allowFractionalSeconds: true,
+                out var parsedTemporal,
+                out var temporalError)
+            || parsedTemporal is null)
+        {
+            reason = $"Observation/{id}: invalid effectiveDateTime ({temporalError})";
             return null;
         }
 
@@ -151,7 +165,11 @@ public static class FhirObservationMapper
             EhrSystemId = target.EhrSystemId,
             FhirResourceType = "Observation",
             FhirResourceId = id,
-            SourceTimestamp = effective.Value,
+            SourceTimestamp = parsedTemporal.UtcInstant,
+            SourceTimestampRaw = parsedTemporal.RawText,
+            SourceTimestampPrecision = parsedTemporal.Precision.ToString(),
+            SourceOffsetMinutes = parsedTemporal.SourceOffsetMinutes,
+            SourceTimeZone = parsedTemporal.TimeZoneId,
             TargetDomain = cdash.Domain,
             TargetVariable = cdash.Testcd,
             CdashTestcd = cdash.Testcd,
@@ -167,6 +185,51 @@ public static class FhirObservationMapper
             Status = "PENDING_REVIEW",
             CreatedAt = now,
         };
+    }
+
+    private static string? ExtractFhirTimeZone(JsonElement resource)
+    {
+        if (resource.TryGetProperty("_effectiveDateTime", out var effectivePrimitive)
+            && effectivePrimitive.ValueKind == JsonValueKind.Object
+            && TryReadTimeZoneExtension(effectivePrimitive, out var primitiveZone))
+        {
+            return primitiveZone;
+        }
+
+        return TryReadTimeZoneExtension(resource, out var resourceZone) ? resourceZone : null;
+    }
+
+    private static bool TryReadTimeZoneExtension(JsonElement container, out string? timeZone)
+    {
+        timeZone = null;
+        if (!container.TryGetProperty("extension", out var extensions) || extensions.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        foreach (var ext in extensions.EnumerateArray())
+        {
+            if (ext.ValueKind != JsonValueKind.Object
+                || !ext.TryGetProperty("url", out var urlElement)
+                || !string.Equals(urlElement.GetString(), FhirTimezoneExtensionUrl, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (ext.TryGetProperty("valueCode", out var codeEl) && codeEl.ValueKind == JsonValueKind.String)
+            {
+                timeZone = codeEl.GetString();
+                return true;
+            }
+
+            if (ext.TryGetProperty("valueString", out var strEl) && strEl.ValueKind == JsonValueKind.String)
+            {
+                timeZone = strEl.GetString();
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? FindLoincCode(JsonElement resource)

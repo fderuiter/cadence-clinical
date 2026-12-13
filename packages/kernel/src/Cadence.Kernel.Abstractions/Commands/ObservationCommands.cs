@@ -38,7 +38,8 @@ public sealed record RecordObservation(
     ObservationValue Value,
     DateTimeOffset ObservedAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<ObservationState>;
+    string ReasonForChange,
+    string? ObservedAtTimeZone = null) : ICommand<ObservationState>;
 
 /// <summary>
 /// Corrects an observation's value (K-FACT-1): a new revision supersedes the current one, with the reason for change.

@@ -92,7 +92,8 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
                 row.Site?.SiteCode ?? row.StudySite.SiteId.ToString(),
                 row.Site?.Name ?? row.StudySite.SiteId.ToString(),
                 row.Site?.Country ?? string.Empty,
-                row.StudySite.Status))
+                row.StudySite.Status,
+                row.StudySite.TimeZone ?? row.Site?.TimeZone))
             .ToList();
 
         var siteCodeByStudySite = siteSnapshots.ToDictionary(s => s.StudySiteId, s => s.SiteCode);
@@ -463,7 +464,8 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
             attestations,
             audit,
             blindedAuditSequences,
-            canonicalCutAt);
+            canonicalCutAt,
+            studySite.TimeZone ?? site?.TimeZone);
     }
 
     private static DateTimeOffset ComputeEnrollmentCanonicalCut(
@@ -1008,7 +1010,9 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
                     r.ReasonForChange,
                     r.RecordedBy,
                     r.RecordedAt,
-                    idx + 1 < revsAtCut.Count ? revsAtCut[idx + 1].RecordedAt : null));
+                    idx + 1 < revsAtCut.Count ? revsAtCut[idx + 1].RecordedAt : null,
+                    r.RecordedAtOffsetMinutes,
+                    r.RecordedAtTimeZone));
             }
 
             var currentRev = views[^1];
@@ -1066,7 +1070,9 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
                 currentRev,
                 views,
                 effectiveLock,
-                aboutViews));
+                aboutViews,
+                obs.ObservedAtOffsetMinutes,
+                obs.ObservedAtTimeZone));
         }
 
         var collectionSnapshots = new List<ExportCollectionSnapshot>(collectionsRaw.Count);
@@ -1106,7 +1112,11 @@ internal sealed class KernelExportReader(KernelTenantDbContextFactory contexts) 
                 instance.OpenedAt,
                 instance.OpenedBy,
                 contentHash,
-                itemsMap));
+                itemsMap,
+                instance.CollectedAtOffsetMinutes,
+                instance.CollectedAtTimeZone,
+                instance.OpenedAtOffsetMinutes,
+                instance.OpenedAtTimeZone));
         }
 
         return (collectionSnapshots, observationSnapshots);

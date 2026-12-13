@@ -39,7 +39,8 @@ public sealed record OpenCollectionInstance(
     string? PlannedActivityId,
     DateTimeOffset CollectedAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<CollectionInstanceState>;
+    string ReasonForChange,
+    string? CollectedAtTimeZone = null) : ICommand<CollectionInstanceState>;
 
 /// <summary>
 /// Saves a form page (ADR-2622, K-TX-1 as amended): records the values of items that have none yet and corrects the

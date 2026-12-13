@@ -16,7 +16,12 @@ public class EnrollmentStatusPeriod : IBitemporalEntity
 {
     protected EnrollmentStatusPeriod() { }
 
-    internal EnrollmentStatusPeriod(Enrollment enrollment, EnrollmentStatus status, TemporalPeriod period)
+    internal EnrollmentStatusPeriod(
+        Enrollment enrollment,
+        EnrollmentStatus status,
+        TemporalPeriod period,
+        short? statusSinceOffsetMinutes = null,
+        string? statusSinceTimeZone = null)
     {
         Id = Guid.CreateVersion7(period.Recorded.Start);
         TenantId = enrollment.TenantId;
@@ -25,6 +30,8 @@ public class EnrollmentStatusPeriod : IBitemporalEntity
         StudySiteId = enrollment.StudySiteId;
         Status = status;
         Period = period;
+        StatusSinceOffsetMinutes = statusSinceOffsetMinutes;
+        StatusSinceTimeZone = statusSinceTimeZone;
     }
 
     public Guid Id { get; private set; }
@@ -40,6 +47,12 @@ public class EnrollmentStatusPeriod : IBitemporalEntity
     public EnrollmentStatus Status { get; private set; }
 
     public TemporalPeriod Period { get; private set; }
+
+    /// <summary>Original source UTC offset in minutes of this period's valid start (<c>CORE-NFR-713</c>).</summary>
+    public short? StatusSinceOffsetMinutes { get; private set; }
+
+    /// <summary>Optional validated IANA timezone identifier of this period's valid start (<c>CORE-NFR-713</c>).</summary>
+    public string? StatusSinceTimeZone { get; private set; }
 
     /// <summary>True while this row is both current knowledge and open-ended in valid time: the status now.</summary>
     internal bool IsCurrent => Period.Recorded.IsOpen && Period.Valid.IsOpen;

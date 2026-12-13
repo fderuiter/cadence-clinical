@@ -508,7 +508,14 @@ internal sealed class KernelObservationRecords(
             var revisions = found.Revisions.OrderBy(r => r.Number).ToList();
             var views = revisions
                 .Select((r, i) => new ObservationRevisionView(
-                    r.Number, r.Value, r.ReasonForChange, r.RecordedBy, r.RecordedAt, i + 1 < revisions.Count ? revisions[i + 1].RecordedAt : (DateTimeOffset?)null))
+                    r.Number,
+                    r.Value,
+                    r.ReasonForChange,
+                    r.RecordedBy,
+                    r.RecordedAt,
+                    i + 1 < revisions.Count ? revisions[i + 1].RecordedAt : (DateTimeOffset?)null,
+                    r.RecordedAtOffsetMinutes,
+                    r.RecordedAtTimeZone))
                 .ToList();
             return new ObservationRecord(
                 found.Id,
@@ -532,7 +539,9 @@ internal sealed class KernelObservationRecords(
                 expectedCodelistOptions,
                 isBlindedTreatment,
                 specItem?.SdvRequired ?? true,
-                specItem?.MedicalReviewRequired ?? false);
+                specItem?.MedicalReviewRequired ?? false,
+                found.ObservedAtOffsetMinutes,
+                found.ObservedAtTimeZone);
         }
         finally
         {

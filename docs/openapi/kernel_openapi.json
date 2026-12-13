@@ -15158,6 +15158,18 @@
               "null",
               "string"
             ]
+          },
+          "collected_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "opened_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15270,6 +15282,12 @@
             "items": {
               "$ref": "#/components/schemas/Kernel_KernelCasebookRevisionView"
             }
+          },
+          "observed_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15465,6 +15483,12 @@
             "items": {
               "$ref": "#/components/schemas/Kernel_ObservationAuditView"
             }
+          },
+          "site_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15537,6 +15561,12 @@
           },
           "superseded": {
             "type": "boolean"
+          },
+          "recorded_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -23368,6 +23398,21 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "recorded_at_offset_minutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "recorded_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -23460,6 +23505,12 @@
           },
           "value": {
             "type": "string"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "precision": {
             "oneOf": [

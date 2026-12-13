@@ -151,6 +151,7 @@ public sealed record RegisterStudyWithInitialProtocol(
     nameof(StudyErrors.CodeRequired),
     nameof(StudyErrors.NameRequired),
     nameof(StudyErrors.CountryInvalid),
+    nameof(StudyErrors.TimeZoneInvalid),
     nameof(StudyErrors.InstitutionUnknown),
     nameof(StudyErrors.SiteCodeTaken))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
@@ -162,7 +163,8 @@ public sealed record RegisterSite(
     string Name,
     string Country,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<SiteId>;
+    string ReasonForChange,
+    string? TimeZone = null) : ICommand<SiteId>;
 
 /// <summary>
 /// Links a site to a study as a study site, in status <c>Selected</c> (spec §3.1, raising <c>SiteLinkedToStudy</c>).
@@ -175,7 +177,8 @@ public sealed record RegisterSite(
     typeof(StudyErrors),
     nameof(StudyErrors.StudyUnknown),
     nameof(StudyErrors.SiteUnknown),
-    nameof(StudyErrors.AlreadyLinked))]
+    nameof(StudyErrors.AlreadyLinked),
+    nameof(StudyErrors.TimeZoneInvalid))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record LinkSiteToStudy(
     TenantId TenantId,
@@ -183,7 +186,8 @@ public sealed record LinkSiteToStudy(
     StudyId StudyId,
     SiteId SiteId,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<StudySiteId>;
+    string ReasonForChange,
+    string? TimeZone = null) : ICommand<StudySiteId>;
 
 /// <summary>
 /// Retires an active study with a verified 21 CFR Part 11 <c>Withdrawn</c> attestation and legal-hold retention
@@ -222,6 +226,9 @@ public static class StudyErrors
 
     public static readonly KernelError CountryInvalid =
         new("K.Study.CountryInvalid", 422, "A country is an ISO 3166-1 alpha-2 code: two upper-case letters.");
+
+    public static readonly KernelError TimeZoneInvalid =
+        new("K.Study.TimeZoneInvalid", 422, "The IANA time zone identifier is not recognized.");
 
     public static readonly KernelError SponsorUnknown =
         new("K.Study.SponsorUnknown", 404, "The sponsor organization does not exist in this tenant.");

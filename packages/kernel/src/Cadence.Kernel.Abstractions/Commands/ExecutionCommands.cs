@@ -46,7 +46,8 @@ public sealed record ScreenParticipant(
     SubjectCode SubjectCode,
     DateTimeOffset ScreenedAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<EnrollmentState>;
+    string ReasonForChange,
+    string? TimeZone = null) : ICommand<EnrollmentState>;
 
 /// <summary>
 /// Moves an enrollment to <c>To</c> from <c>EffectiveAt</c> in valid time, along
@@ -71,7 +72,8 @@ public sealed record ChangeEnrollmentStatus(
     EnrollmentStatus To,
     DateTimeOffset EffectiveAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<EnrollmentState>;
+    string ReasonForChange,
+    string? TimeZone = null) : ICommand<EnrollmentState>;
 
 /// <summary>
 /// Withdraws a participant from an active enrollment (spec §7.4). The acting person must have signed an attestation
@@ -95,7 +97,8 @@ public sealed record WithdrawParticipant(
     AttestationId AttestationId,
     DateTimeOffset EffectiveAt,
     string IdempotencyKey,
-    string ReasonForChange) : ICommand<EnrollmentState>;
+    string ReasonForChange,
+    string? TimeZone = null) : ICommand<EnrollmentState>;
 
 /// <summary>An enrollment's current state, returned by the enrollment commands.</summary>
 /// <remarks>
@@ -112,7 +115,9 @@ public sealed record EnrollmentState(
     EnrollmentStatus Status,
     DateTimeOffset StatusSince,
     int? EnrollmentNumber,
-    string ContentHash);
+    string ContentHash,
+    short? StatusSinceOffsetMinutes = null,
+    string? StatusSinceTimeZone = null);
 
 /// <summary>Errors raised by the participant and enrollment commands.</summary>
 public static class ExecutionErrors

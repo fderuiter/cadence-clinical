@@ -203,7 +203,9 @@ internal static class EsourceQueryAndProvenanceHelper
             EhrSystemId: item.EhrSystemId,
             FhirResourceType: item.FhirResourceType,
             FhirResourceId: item.FhirResourceId,
-            SourceTimestamp: item.SourceTimestamp,
+            SourceTimestamp: item.SourceTimestamp is { } provTs
+                ? Cadence.Kernel.Time.ClinicalInstant.FromStored(provTs, item.SourceOffsetMinutes, item.SourceTimeZone).ToSourceDateTimeOffset()
+                : null,
             TargetDomain: item.TargetDomain,
             TargetVariable: item.TargetVariable,
             CdashTestcd: item.CdashTestcd,
@@ -225,7 +227,11 @@ internal static class EsourceQueryAndProvenanceHelper
             ClinicalQueryId: item.ClinicalQueryId,
             CreatedAt: item.CreatedAt,
             VersionIndex: item.VersionIndex,
-            AuditTrail: auditLogs));
+            AuditTrail: auditLogs,
+            SourceTimestampRaw: item.SourceTimestampRaw,
+            SourceTimestampPrecision: item.SourceTimestampPrecision,
+            SourceOffsetMinutes: item.SourceOffsetMinutes,
+            SourceTimeZone: item.SourceTimeZone));
     }
 
     internal static EhrCandidateItemDto ToDto(EhrReconciliationCandidateRecord item)
@@ -244,7 +250,9 @@ internal static class EsourceQueryAndProvenanceHelper
             EhrSystemId: item.EhrSystemId,
             FhirResourceType: item.FhirResourceType,
             FhirResourceId: item.FhirResourceId,
-            SourceTimestamp: item.SourceTimestamp,
+            SourceTimestamp: item.SourceTimestamp is { } dtoTs
+                ? Cadence.Kernel.Time.ClinicalInstant.FromStored(dtoTs, item.SourceOffsetMinutes, item.SourceTimeZone).ToSourceDateTimeOffset()
+                : null,
             TargetDomain: item.TargetDomain,
             TargetVariable: item.TargetVariable,
             CdashTestcd: item.CdashTestcd,
@@ -265,7 +273,11 @@ internal static class EsourceQueryAndProvenanceHelper
             ElectronicSignature: eSig,
             ClinicalQueryId: item.ClinicalQueryId,
             CreatedAt: item.CreatedAt,
-            VersionIndex: item.VersionIndex);
+            VersionIndex: item.VersionIndex,
+            SourceTimestampRaw: item.SourceTimestampRaw,
+            SourceTimestampPrecision: item.SourceTimestampPrecision,
+            SourceOffsetMinutes: item.SourceOffsetMinutes,
+            SourceTimeZone: item.SourceTimeZone);
     }
 
     private static object ParseJsonOrRaw(string? json)

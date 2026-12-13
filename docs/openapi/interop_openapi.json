@@ -1563,7 +1563,10 @@
             "type": "string"
           },
           "sourceTimestamp": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "targetDomain": {
@@ -1660,6 +1663,33 @@
               "string"
             ],
             "format": "int32"
+          },
+          "sourceTimestampRaw": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceTimestampPrecision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceOffsetMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "sourceTimeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2080,6 +2110,33 @@
             "items": {
               "$ref": "#/components/schemas/Interop_InteropAuditLog"
             }
+          },
+          "sourceTimestampRaw": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceTimestampPrecision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceOffsetMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "sourceTimeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

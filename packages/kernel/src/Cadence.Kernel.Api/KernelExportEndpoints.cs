@@ -627,7 +627,8 @@ public static class KernelExportEndpoints
             Locks: locks,
             Attestations: attestations,
             AuditEntries: audits,
-            BlindedAuditSequences: blindedAuditSequences);
+            BlindedAuditSequences: blindedAuditSequences,
+            SiteTimeZone: site?.TimeZone);
     }
 
     private static IReadOnlyList<ExportProtocolSnapshot> FilterEnrollmentProtocols(
@@ -1336,7 +1337,12 @@ internal sealed record ProjectedObservationRow(
     string? RecordedBy,
     DateTimeOffset? RecordedAt,
     ExportObservationSnapshot? SourceObservation,
-    CollectionInstanceId? GroupingCollectionInstanceId = null)
+    CollectionInstanceId? GroupingCollectionInstanceId = null,
+    short? ObservedAtOffsetMinutes = null,
+    string? ObservedAtTimeZone = null,
+    short? RecordedAtOffsetMinutes = null,
+    string? RecordedAtTimeZone = null,
+    string? SiteTimeZone = null)
 {
     public static ProjectedObservationRow CreateBlinded(
         string studyCode,
@@ -1368,7 +1374,12 @@ internal sealed record ProjectedObservationRow(
             RecordedBy: null,
             RecordedAt: obs.CurrentRevision.RecordedAt,
             SourceObservation: null,
-            GroupingCollectionInstanceId: obs.CollectionInstanceId);
+            GroupingCollectionInstanceId: obs.CollectionInstanceId,
+            ObservedAtOffsetMinutes: obs.ObservedAtOffsetMinutes,
+            ObservedAtTimeZone: obs.ObservedAtTimeZone,
+            RecordedAtOffsetMinutes: obs.CurrentRevision.RecordedAtOffsetMinutes,
+            RecordedAtTimeZone: obs.CurrentRevision.RecordedAtTimeZone,
+            SiteTimeZone: site?.TimeZone);
 
     public static ProjectedObservationRow CreateVisible(
         string studyCode,
@@ -1410,7 +1421,12 @@ internal sealed record ProjectedObservationRow(
             RecordedBy: obs.CurrentRevision.RecordedBy,
             RecordedAt: obs.CurrentRevision.RecordedAt,
             SourceObservation: obs,
-            GroupingCollectionInstanceId: obs.CollectionInstanceId);
+            GroupingCollectionInstanceId: obs.CollectionInstanceId,
+            ObservedAtOffsetMinutes: obs.ObservedAtOffsetMinutes,
+            ObservedAtTimeZone: obs.ObservedAtTimeZone,
+            RecordedAtOffsetMinutes: obs.CurrentRevision.RecordedAtOffsetMinutes,
+            RecordedAtTimeZone: obs.CurrentRevision.RecordedAtTimeZone,
+            SiteTimeZone: site?.TimeZone);
     }
 }
 
@@ -1439,6 +1455,7 @@ internal sealed record ProjectedObservationRow(
 /// <param name="Attestations">Electronic signatures recorded on forms and lock assertions.</param>
 /// <param name="AuditTrail">Kernel audit-chain entries for the participant's clinical records.</param>
 /// <param name="ProtocolVersions">Internal protocol version snapshots used when rendering structured XML casebooks (omitted from JSON wire output).</param>
+/// <param name="SiteTimeZone">Optional effective IANA timezone identifier for the participant's study site.</param>
 public sealed record KernelCasebookResponse(
     string Producer,
     DateTimeOffset GeneratedAt,
@@ -1463,7 +1480,8 @@ public sealed record KernelCasebookResponse(
     IReadOnlyList<KernelLockResponse> Locks,
     IReadOnlyList<KernelCasebookAttestationView> Attestations,
     IReadOnlyList<ObservationAuditView> AuditTrail,
-    [property: JsonIgnore] IReadOnlyList<ExportProtocolSnapshot>? ProtocolVersions = null);
+    [property: JsonIgnore] IReadOnlyList<ExportProtocolSnapshot>? ProtocolVersions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SiteTimeZone = null);
 
 /// <summary>One form instance in a participant casebook.</summary>
 public sealed record KernelCasebookFormView(
@@ -1478,7 +1496,9 @@ public sealed record KernelCasebookFormView(
     string? ContentHash,
     bool Masked,
     string? Mask,
-    [property: JsonIgnore] Guid? GroupingFormId = null);
+    [property: JsonIgnore] Guid? GroupingFormId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CollectedAtTimeZone = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OpenedAtTimeZone = null);
 
 /// <summary>One observation with its current and superseded revisions in a participant casebook.</summary>
 public sealed record KernelCasebookObservationView(
@@ -1499,7 +1519,9 @@ public sealed record KernelCasebookObservationView(
     bool Masked,
     string? Mask,
     IReadOnlyList<KernelCasebookRevisionView> Revisions,
-    [property: JsonIgnore] Guid? GroupingFormId = null);
+    [property: JsonIgnore] Guid? GroupingFormId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ObservedAtTimeZone = null,
+    [property: JsonIgnore] short? ObservedAtOffsetMinutes = null);
 
 /// <summary>One revision (current or superseded) of an observation in a participant casebook.</summary>
 public sealed record KernelCasebookRevisionView(
@@ -1512,7 +1534,9 @@ public sealed record KernelCasebookRevisionView(
     string? RecordedBy,
     DateTimeOffset RecordedAt,
     DateTimeOffset? SupersededAt,
-    bool Superseded);
+    bool Superseded,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecordedAtTimeZone = null,
+    [property: JsonIgnore] short? RecordedAtOffsetMinutes = null);
 
 /// <summary>One query or query answer in a participant casebook.</summary>
 public sealed record KernelCasebookQueryView(
