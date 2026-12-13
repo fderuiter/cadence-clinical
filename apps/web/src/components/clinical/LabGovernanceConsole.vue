@@ -1656,6 +1656,7 @@
 import { computed, onMounted, ref } from "vue";
 import { ClinicalModal, ClinicalIcon } from "ui";
 import { executionLabsApi } from "../../api/execution/labs";
+import { formatDate as formatClinicalDate } from "../../utils/formatDate";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";
 import { useErrorPresenter } from "../../composables/useErrorPresenter";
 import { useToastStore } from "../../stores/toasts.js";
@@ -2751,8 +2752,7 @@ function formatAgeRange(low, high) {
 }
 
 function formatDate(dtStr) {
-  if (!dtStr) return "—";
-  return new Date(dtStr).toLocaleDateString();
+  return formatClinicalDate(dtStr, { fallback: "—" });
 }
 
 function isCertExpired(expStr) {

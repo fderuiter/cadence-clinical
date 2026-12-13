@@ -48,9 +48,30 @@
             {{ observation.version }}
           </dd>
           <dt>Observed</dt>
-          <dd class="observation-timestamp tabular-nums">
-            {{ observation.observed_at }}
+          <dd
+            data-testid="observation-observed-at"
+            class="observation-timestamp tabular-nums"
+          >
+            <ClinicalTimestamp
+              :value="observation.observed_at"
+              :time-zone="observationObservedTimeZone"
+              :source-offset-minutes="observationObservedOffsetMinutes"
+              show-source-offset
+            />
           </dd>
+          <template v-if="latestRevision">
+            <dt>Recorded</dt>
+            <dd
+              data-testid="observation-recorded-at"
+              class="observation-timestamp tabular-nums"
+            >
+              <ClinicalTimestamp
+                :value="latestRevision.recorded_at"
+                :time-zone="latestRevisionTimeZone"
+                :source-offset-minutes="latestRevisionOffsetMinutes"
+              />
+            </dd>
+          </template>
           <dt>Source verification</dt>
           <dd data-testid="observation-sdv">
             <span
@@ -80,7 +101,8 @@
                   :node-ref="normalizeLookupNodeRef(String(held.locked_by))!"
                 />
                 <template v-else>{{ held.locked_by }}</template>
-                at {{ held.locked_at }}
+                at
+                <ClinicalTimestamp :value="held.locked_at" />
               </span>
             </template>
             <span v-else-if="!canCorrect" data-testid="observation-readonly">
@@ -225,8 +247,19 @@
               formatObservationValue(revision.value)
             }}</span>
           </template>
+          <template #cell-recorded_at="{ row: revision }">
+            <ClinicalTimestamp
+              :value="revision.recorded_at"
+              :time-zone="revision.recorded_at_time_zone"
+              :source-offset-minutes="revision.recorded_at_offset_minutes"
+            />
+          </template>
           <template #cell-recorded_until="{ row: revision }">
-            {{ revision.recorded_until ?? "Current" }}
+            <ClinicalTimestamp
+              v-if="revision.recorded_until"
+              :value="revision.recorded_until"
+            />
+            <template v-else>Current</template>
           </template>
         </ClinicalDataTable>
 
@@ -247,6 +280,9 @@
           :data="observationAudit"
           row-key="sequence"
         >
+          <template #cell-recorded_at="{ row: entry }">
+            <ClinicalTimestamp :value="entry.recorded_at" />
+          </template>
           <template #cell-action="{ row: entry }">
             {{ entry.action }} {{ entry.subject }}
           </template>
@@ -272,6 +308,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, watch } from "vue";
 import { ClinicalDataTable } from "ui";
+import { ClinicalTimestamp } from "ui/clinical";
 import type { RouteLocationRaw } from "vue-router";
 import ScopeLockControls from "../components/canvas/ScopeLockControls.vue";
 import NodeRefChip from "../components/canvas/NodeRefChip.vue";
@@ -314,6 +351,50 @@ const authStore = useAuthStore();
 const canCorrect = computed(() => canCorrectObservations(authStore));
 const canVerify = computed(() => canVerifySource(authStore));
 const canReview = computed(() => canReviewSource(authStore));
+
+const observationObservedTimeZone = computed<string | null>(() => {
+  const obs = observation.value as
+    | (KernelObservation & {
+        observed_time_zone?: string | null;
+      })
+    | null;
+  return obs?.observed_time_zone ?? null;
+});
+
+const observationObservedOffsetMinutes = computed<number | null>(() => {
+  const obs = observation.value as
+    | (KernelObservation & {
+        observed_offset_minutes?: number | string | null;
+      })
+    | null;
+  const raw = obs?.observed_offset_minutes;
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : null;
+});
+
+const latestRevision = computed(() =>
+  observationRevisions.value.length > 0
+    ? observationRevisions.value[observationRevisions.value.length - 1]
+    : null
+);
+
+const latestRevisionTimeZone = computed<string | null>(() => {
+  const rev = latestRevision.value as {
+    recorded_at_time_zone?: string | null;
+  } | null;
+  return rev?.recorded_at_time_zone ?? null;
+});
+
+const latestRevisionOffsetMinutes = computed<number | null>(() => {
+  const rev = latestRevision.value as {
+    recorded_at_offset_minutes?: number | string | null;
+  } | null;
+  const raw = rev?.recorded_at_offset_minutes;
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : null;
+});
 
 const revisionColumns = [
   {

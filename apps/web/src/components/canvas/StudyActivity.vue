@@ -45,9 +45,13 @@
         class="activity-entry"
         :data-family="entry.family"
       >
-        <time class="activity-time" :datetime="entry.recorded">{{
-          when(entry.recorded)
-        }}</time>
+        <ClinicalTimestamp
+          class="activity-time"
+          :occurred-at="entry.occurred_valid"
+          occurred-label="Occurred"
+          :recorded-at="entry.recorded"
+          recorded-label="Recorded"
+        />
         <span class="activity-what">{{ words(entry.type) }}</span>
         <span v-if="isMasked(entry)" class="activity-subject masked">
           {{ hiddenLabel(entry) }}
@@ -81,6 +85,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { ClinicalTimestamp } from "ui/clinical";
 import type { RouteLocationRaw } from "vue-router";
 import {
   isMasked,
@@ -213,13 +218,6 @@ function words(name: string): string {
 
 function hiddenLabel(entry: KernelActivityEntry): string {
   return formatMaskedNode(entry.subject_kind ?? "object", entry.mask);
-}
-
-function when(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
 }
 
 function subjectLink(entry: KernelActivityEntry): RouteLocationRaw | null {

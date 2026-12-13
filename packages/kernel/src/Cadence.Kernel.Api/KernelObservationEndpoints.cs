@@ -146,7 +146,8 @@ public static class KernelObservationEndpoints
                 request.Value!,
                 request.ObservedAt,
                 IdempotencyKey(context),
-                changeReason.Read(context) ?? string.Empty),
+                changeReason.Read(context) ?? string.Empty,
+                request.ObservedTimeZone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         return result.Value is { } state
             ? TypedResults.Created($"{KernelApiEndpointRouteBuilderExtensions.RoutePrefix}/observations/{NodeRef.For(state.ObservationId)}", KernelObservationStateResponse.From(state))
@@ -339,7 +340,14 @@ public static class KernelObservationEndpoints
 /// <param name="Concept">What the value means, as <c>&lt;concept id&gt;@&lt;version&gt;</c>.</param>
 /// <param name="Value">The value as entered, typed by its <c>type</c> member (ADR-2623).</param>
 /// <param name="ObservedAt">When the fact held in the trial world.</param>
-public sealed record KernelRecordObservationRequest(Guid? ObservationId, string EnrollmentRef, string Concept, ObservationValue? Value, DateTimeOffset ObservedAt);
+/// <param name="ObservedTimeZone">Optional IANA timezone identifier where the fact was observed (e.g. <c>America/New_York</c>).</param>
+public sealed record KernelRecordObservationRequest(
+    Guid? ObservationId,
+    string EnrollmentRef,
+    string Concept,
+    ObservationValue? Value,
+    DateTimeOffset ObservedAt,
+    string? ObservedTimeZone = null);
 
 /// <summary>Body of <c>POST /observations/{ref}/corrections</c>.</summary>
 /// <param name="EnrollmentRef">The observation's enrollment, as a NodeRef; the correction is authorized against it.</param>
@@ -424,6 +432,8 @@ public sealed record KernelObservationStateResponse(string Ref, string Enrollmen
 /// <param name="ExpectedCodelistOptions">Hydrated codelist options declared by the owning collection item.</param>
 /// <param name="SdvRequired">Whether source data verification is required before hard lock.</param>
 /// <param name="MedicalReviewRequired">Whether medical review is required before hard lock.</param>
+/// <param name="ObservedOffsetMinutes">Original UTC offset in minutes captured when the observation was recorded, when known.</param>
+/// <param name="ObservedTimeZone">Validated IANA timezone identifier captured when the observation was recorded, when known.</param>
 public sealed record KernelObservationResponse(
     string Ref,
     string EnrollmentRef,
@@ -443,7 +453,9 @@ public sealed record KernelObservationResponse(
     string? ExpectedCodelist = null,
     IReadOnlyList<CodelistOptionView>? ExpectedCodelistOptions = null,
     bool SdvRequired = true,
-    bool MedicalReviewRequired = false)
+    bool MedicalReviewRequired = false,
+    short? ObservedOffsetMinutes = null,
+    string? ObservedTimeZone = null)
 {
     internal static KernelObservationResponse From(ObservationRecord record) =>
         new(
@@ -465,5 +477,7 @@ public sealed record KernelObservationResponse(
             record.ExpectedCodelist,
             record.ExpectedCodelistOptions?.ToList(),
             record.SdvRequired,
-            record.MedicalReviewRequired);
+            record.MedicalReviewRequired,
+            record.ObservedAtOffsetMinutes,
+            record.ObservedAtTimeZone);
 }

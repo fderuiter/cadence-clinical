@@ -1,3 +1,4 @@
+import { validatePartialIsoDateTime } from "ui/clinical";
 import type { components } from "./generated/kernel";
 
 type Schemas = components["schemas"];
@@ -50,11 +51,22 @@ export function formatObservationValue(
       return value.detail ? `${reason}: ${value.detail}` : reason;
     }
     case "text":
-    case "dateTime":
       return value.value;
+    case "dateTime":
+      return formatDateTimeValue(value);
     default:
       return "";
   }
+}
+
+function formatDateTimeValue(
+  value: Extract<KernelObservationValue, { type?: "dateTime" }>
+): string {
+  const tz =
+    "time_zone" in value && typeof value.time_zone === "string"
+      ? value.time_zone.trim()
+      : "";
+  return tz ? `${value.value} (${tz})` : value.value;
 }
 
 /** The unit a correction of this value is entered in, or null when the value has none. */
@@ -128,7 +140,7 @@ export function parseCorrection(
       case "boolean":
         return parseCorrection(typed, { type: "boolean", value: false });
       case "datetime":
-        return { ok: true, value: { type: "dateTime", value: typed } };
+        return parseDateTimeCorrection(typed);
       default:
         return { ok: true, value: { type: "text", value: typed } };
     }
@@ -183,11 +195,37 @@ export function parseCorrection(
         return { ok: true, value: { type: "boolean", value: false } };
       return { ok: false, message: "Enter Yes or No." };
     }
-    case "dateTime":
-      return { ok: true, value: { type: "dateTime", value: typed } };
+    case "dateTime": {
+      const currentZone =
+        "time_zone" in current && typeof current.time_zone === "string"
+          ? current.time_zone
+          : null;
+      return parseDateTimeCorrection(typed, currentZone);
+    }
     default:
       return { ok: true, value: { type: "text", value: typed } };
   }
+}
+
+function parseDateTimeCorrection(
+  typed: string,
+  timeZone?: string | null
+): ParsedCorrection {
+  const result = validatePartialIsoDateTime(typed, timeZone);
+  if (!result.valid) {
+    return { ok: false, message: result.message };
+  }
+  if (result.normalizedTimeZone) {
+    return {
+      ok: true,
+      value: {
+        type: "dateTime",
+        value: typed,
+        time_zone: result.normalizedTimeZone,
+      } as KernelObservationValue,
+    };
+  }
+  return { ok: true, value: { type: "dateTime", value: typed } };
 }
 
 function validateCodelistCode(

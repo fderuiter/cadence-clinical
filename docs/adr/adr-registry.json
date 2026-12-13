@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 645,
-    "active": 423,
+    "total": 646,
+    "active": 424,
     "byStatus": {
-      "Accepted": 165,
+      "Accepted": 166,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 293,
+    "activeWithConcreteEnforcement": 294,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.27
+    "enforcementCoveragePercent": 69.34
   },
   "adrs": [
     {
@@ -14673,6 +14673,40 @@
         "packages/ui/tests/signing.test.js",
         "apps/web/tests/signature_capture.test.js",
         "apps/web/tests/session_logout_signature_primitives.spec.ts"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261213-workspace-temporal-integrity-and-clinical-timestamp",
+      "title": "Zero-Dependency Workspace Temporal Contract and ClinicalTimestamp Primitive",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-13-workspace-temporal-integrity-and-clinical-timestamp.md",
+      "date": "2026-12-13",
+      "lastRevised": "2026-12-13",
+      "status": "Accepted",
+      "scope": [
+        "Workspace"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics",
+        "ADR-2449",
+        "ADR-2623",
+        "ADR-2653",
+        "ADR-2676"
+      ],
+      "enforcedBy": [
+        "packages/ui/tests/temporal.spec.ts",
+        "apps/web/tests/utils/formatDate.spec.ts",
+        "apps/web/tests/api/observationValue.test.ts",
+        "apps/web/tests/components/canvas/StudyActivity.spec.ts",
+        "apps/web/tests/views/ObservationView.spec.ts"
       ]
     },
     {

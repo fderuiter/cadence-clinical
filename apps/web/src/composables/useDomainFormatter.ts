@@ -1,6 +1,12 @@
+import {
+  formatClinicalInstant,
+  formatPartialIsoDate,
+  validatePartialIsoDateTime,
+} from "ui/clinical";
+
 /**
  * Domain Formatter Composable
- * Converts database identifiers, column keys, and technical attributes
+ * Converts database identifiers, column keys, temporal values, and technical attributes
  * into standard human-readable clinical terminology.
  */
 
@@ -95,5 +101,14 @@ export function useDomainFormatter() {
     formatDatabaseKey,
     formatSubjectId,
     formatFacilityCode,
+    formatClinicalInstant,
+    formatPartialIsoDate,
+    validatePartialIsoDateTime,
   };
 }
+
+export {
+  formatClinicalInstant,
+  formatPartialIsoDate,
+  validatePartialIsoDateTime,
+};
