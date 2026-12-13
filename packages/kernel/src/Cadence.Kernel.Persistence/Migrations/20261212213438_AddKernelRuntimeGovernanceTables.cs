@@ -59,6 +59,25 @@ public partial class AddKernelRuntimeGovernanceTables : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "operation_family_latch_events",
+            schema: "kernel",
+            columns: table => new
+            {
+                sequence = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                family = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                requires_requalification = table.Column<bool>(type: "boolean", nullable: false),
+                actor_id = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                reason = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: false),
+                source_host = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                recorded_at_utc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_operation_family_latch_events", x => x.sequence);
+            });
+
+        migrationBuilder.CreateTable(
             name: "release_promotions",
             schema: "kernel",
             columns: table => new
@@ -115,6 +134,12 @@ public partial class AddKernelRuntimeGovernanceTables : Migration
             columns: new[] { "tenant_id", "scope_key", "occurred_at_utc" });
 
         migrationBuilder.CreateIndex(
+            name: "IX_operation_family_latch_events_family_sequence",
+            schema: "kernel",
+            table: "operation_family_latch_events",
+            columns: new[] { "family", "sequence" });
+
+        migrationBuilder.CreateIndex(
             name: "IX_release_promotions_tenant_id_target_environment_recorded_at~",
             schema: "kernel",
             table: "release_promotions",
@@ -131,11 +156,20 @@ public partial class AddKernelRuntimeGovernanceTables : Migration
             "configuration_revisions",
             "release_promotions",
             "operational_incidents");
+        migrationBuilder.Sql(
+            """
+            ALTER TABLE "kernel"."operation_family_latch_events" ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE "kernel"."operation_family_latch_events" FORCE ROW LEVEL SECURITY;
+            CREATE POLICY "operation_family_latch_control" ON "kernel"."operation_family_latch_events"
+                USING (true)
+                WITH CHECK (true);
+            """);
         migrationBuilder.CreateInsertOnlyGuards(
             "kernel",
             "configuration_revisions",
             "release_promotions",
-            "operational_incidents");
+            "operational_incidents",
+            "operation_family_latch_events");
     }
 
     /// <inheritdoc />
@@ -145,7 +179,14 @@ public partial class AddKernelRuntimeGovernanceTables : Migration
             "kernel",
             "configuration_revisions",
             "release_promotions",
-            "operational_incidents");
+            "operational_incidents",
+            "operation_family_latch_events");
+        migrationBuilder.Sql(
+            """
+            DROP POLICY IF EXISTS "operation_family_latch_control" ON "kernel"."operation_family_latch_events";
+            ALTER TABLE "kernel"."operation_family_latch_events" NO FORCE ROW LEVEL SECURITY;
+            ALTER TABLE "kernel"."operation_family_latch_events" DISABLE ROW LEVEL SECURITY;
+            """);
         migrationBuilder.DisableTenantIsolation(
             "kernel",
             "configuration_revisions",
@@ -158,6 +199,10 @@ public partial class AddKernelRuntimeGovernanceTables : Migration
 
         migrationBuilder.DropTable(
             name: "operational_incidents",
+            schema: "kernel");
+
+        migrationBuilder.DropTable(
+            name: "operation_family_latch_events",
             schema: "kernel");
 
         migrationBuilder.DropTable(

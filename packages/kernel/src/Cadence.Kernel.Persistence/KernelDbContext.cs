@@ -147,6 +147,8 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
 
     internal DbSet<OperationalIncidentEntityRecord> OperationalIncidents => Set<OperationalIncidentEntityRecord>();
 
+    internal DbSet<OperationFamilyLatchEventRecord> OperationFamilyLatchEvents => Set<OperationFamilyLatchEventRecord>();
+
     private int _permittedWriters;
     private bool _leaseEnabled;
     private bool _connectionLeased;

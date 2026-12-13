@@ -140,13 +140,13 @@ internal static class CoreOperationsEndpoints
                     return Results.BadRequest(new { error = "A valid operation family is required." });
                 }
 
-                OperationFamilyReadiness result = await evaluator
-                    .RequalifyAsync(family, cancellationToken)
-                    .ConfigureAwait(false);
-                string correlationId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
                 string reasonText = string.IsNullOrWhiteSpace(request.Reason)
                     ? "Operator-initiated requalification."
                     : request.Reason.Trim();
+                OperationFamilyReadiness result = await evaluator
+                    .RequalifyAsync(family, caller.ActorId, reasonText, cancellationToken)
+                    .ConfigureAwait(false);
+                string correlationId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
                 DateTimeOffset now = (clock ?? SystemClock.Instance).UtcNow;
                 Guid incidentId = Guid.NewGuid();
 
@@ -195,7 +195,9 @@ internal static class CoreOperationsEndpoints
     }
 
     private static bool HasPlatformOperatorRole(GxPCallerContext caller) =>
-        caller.Roles.Contains("sysadmin") || caller.Roles.Contains("platform_admin");
+        caller.Roles.Any(r =>
+            string.Equals(r, "sysadmin", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(r, "platform_admin", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsScopeKeyPermittedForCaller(IGxPScopeGuard scopeGuard, GxPCallerContext caller, string? scopeKey)
     {

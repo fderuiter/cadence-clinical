@@ -33,9 +33,10 @@ public static class TestHostSettings
                 for (int i = services.Count - 1; i >= 0; i--)
                 {
                     ServiceDescriptor descriptor = services[i];
-                    if (descriptor.ServiceType == typeof(IOperationFamilyReadinessDependency)
-                        && (descriptor.ImplementationType?.Name == "KernelDatabaseReadinessDependency"
-                            || descriptor.ImplementationFactory?.Method.ReturnType.Name == "KernelDatabaseReadinessDependency"))
+                    if ((descriptor.ServiceType == typeof(IOperationFamilyReadinessDependency)
+                            && (descriptor.ImplementationType?.Name == "KernelDatabaseReadinessDependency"
+                                || descriptor.ImplementationFactory?.Method.ReturnType.Name == "KernelDatabaseReadinessDependency"))
+                        || descriptor.ServiceType == typeof(IOperationFamilyRequalificationLatchStore))
                     {
                         services.RemoveAt(i);
                     }

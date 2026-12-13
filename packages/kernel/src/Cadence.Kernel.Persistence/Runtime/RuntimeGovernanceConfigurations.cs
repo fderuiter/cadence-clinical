@@ -75,3 +75,21 @@ internal sealed class OperationalIncidentConfiguration : IEntityTypeConfiguratio
         builder.HasIndex(x => new { x.TenantId, x.ScopeKey, x.OccurredAtUtc });
     }
 }
+
+internal sealed class OperationFamilyLatchEventConfiguration : IEntityTypeConfiguration<OperationFamilyLatchEventRecord>
+{
+    public void Configure(EntityTypeBuilder<OperationFamilyLatchEventRecord> builder)
+    {
+        builder.ToTable("operation_family_latch_events");
+        builder.HasKey(x => x.Sequence);
+        builder.Property(x => x.Sequence).HasColumnName("sequence").ValueGeneratedOnAdd();
+        builder.Property(x => x.Family).HasColumnName("family").HasMaxLength(64).IsRequired();
+        builder.Property(x => x.RequiresRequalification).HasColumnName("requires_requalification").IsRequired();
+        builder.Property(x => x.ActorId).HasColumnName("actor_id").HasMaxLength(256).IsRequired();
+        builder.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(2000).IsRequired();
+        builder.Property(x => x.SourceHost).HasColumnName("source_host").HasMaxLength(128).IsRequired();
+        builder.Property(x => x.RecordedAtUtc).HasColumnName("recorded_at_utc").IsRequired();
+
+        builder.HasIndex(x => new { x.Family, x.Sequence });
+    }
+}

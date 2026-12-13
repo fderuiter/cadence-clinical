@@ -104,6 +104,18 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
             ct);
         latchedWrite.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
 
+        // 2b. Non-platform-admin caller holding tenant-scoped core.operations.manage MUST be refused (403) on Kernel.Host requalify.
+        const string tenantOperator = "tenant-ops@kernel-host.test";
+        await _scenario.OkAsync(
+            new IssueGrant(tenantId, GrantId.New(), Actor.Person(tenantOperator), "core.operations.manage", null, AuthorityScope.Tenant(), fixture.Clock.Advance(TimeSpan.FromSeconds(1)), null, false, KernelProtocolScenario.Key(), "Grant tenant-scoped operations manage"),
+            ct);
+        using HttpClient tenantClient = host.CreateSignedClient(new GatewayIdentity(tenantOperator, ["monitor"], [], TenantId: tenantCode));
+        HttpResponseMessage forbiddenRequalify = await tenantClient.PostAsJsonAsync(
+            "/api/v1/kernel/operations/requalify",
+            new { family = "ClinicalWrite", reason = "Unauthorized tenant-scoped attempt" },
+            ct);
+        forbiddenRequalify.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         // 3. Operator calls Kernel.Host requalify endpoint -> returns 200 OK Ready and records audited incident.
         HttpResponseMessage requalify = await client.PostAsJsonAsync(
             "/api/v1/kernel/operations/requalify",

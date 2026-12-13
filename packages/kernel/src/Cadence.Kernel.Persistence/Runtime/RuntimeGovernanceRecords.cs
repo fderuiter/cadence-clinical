@@ -61,3 +61,19 @@ internal sealed class OperationalIncidentEntityRecord
     public DateTimeOffset OccurredAtUtc { get; init; }
     public DateTimeOffset? ResolvedAtUtc { get; init; }
 }
+
+/// <summary>
+/// Cluster-wide insert-only requalification latch transition row stored in <c>kernel.operation_family_latch_events</c>
+/// (<c>CORE-FEAT-750</c>). Persists latch state across host restarts and propagates platform-scoped requalification
+/// across all replicas.
+/// </summary>
+internal sealed class OperationFamilyLatchEventRecord
+{
+    public long Sequence { get; init; }
+    public string Family { get; init; } = string.Empty;
+    public bool RequiresRequalification { get; init; }
+    public string ActorId { get; init; } = string.Empty;
+    public string Reason { get; init; } = string.Empty;
+    public string SourceHost { get; init; } = string.Empty;
+    public DateTimeOffset RecordedAtUtc { get; init; }
+}

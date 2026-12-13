@@ -5098,6 +5098,54 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("operational_incidents", "kernel");
             });
 
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.OperationFamilyLatchEventRecord", b =>
+            {
+                b.Property<long>("Sequence")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("sequence");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Sequence"));
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<string>("Family")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("family");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("RecordedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("recorded_at_utc");
+
+                b.Property<bool>("RequiresRequalification")
+                    .HasColumnType("boolean")
+                    .HasColumnName("requires_requalification");
+
+                b.Property<string>("SourceHost")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("source_host");
+
+                b.HasKey("Sequence");
+
+                b.HasIndex("Family", "Sequence");
+
+                b.ToTable("operation_family_latch_events", "kernel");
+            });
+
         modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.ReleasePromotionEntityRecord", b =>
             {
                 b.Property<Guid>("PromotionId")

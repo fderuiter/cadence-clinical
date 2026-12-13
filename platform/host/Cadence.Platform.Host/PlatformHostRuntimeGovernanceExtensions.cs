@@ -66,11 +66,14 @@ internal static class PlatformHostRuntimeGovernanceExtensions
             ServiceDescriptor.Singleton<IOperationFamilyReadinessDependency, KernelValidationReadinessDependency>(
                 sp => sp.GetRequiredService<KernelValidationReadinessDependency>()));
 
+        services.TryAddSingleton<IOperationFamilyRequalificationLatchStore>(sp =>
+            new InMemoryOperationFamilyRequalificationLatchStore(sp.GetService<IClock>() ?? SystemClock.Instance));
         services.TryAddSingleton<IOperationFamilyReadinessEvaluator>(sp =>
             new KernelOperationFamilyReadinessEvaluator(
                 sp.GetServices<IOperationFamilyReadinessDependency>(),
                 sp.GetService<IClock>() ?? SystemClock.Instance,
-                sp.GetService<RuntimeHostIdentity>()));
+                sp.GetService<RuntimeHostIdentity>(),
+                sp.GetService<IOperationFamilyRequalificationLatchStore>()));
 
         services.TryAddSingleton<IOperationalIncidentLog, InMemoryOperationalIncidentLog>();
 

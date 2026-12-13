@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -176,7 +177,13 @@ public static class KernelRuntimeOperationsEndpoints
         CancellationToken cancellationToken)
     {
         (IResult? denied, TenantId tenantId) = await AuthorizeOperatorAsync(
-            httpContext, currentActor, authorityStore, clock, cancellationToken).ConfigureAwait(false);
+            httpContext,
+            currentActor,
+            authorityStore,
+            clock,
+            cancellationToken,
+            requiredCapability: "core.operations.manage",
+            requirePlatformOperatorRole: true).ConfigureAwait(false);
         if (denied is not null)
         {
             return denied;
@@ -187,13 +194,13 @@ public static class KernelRuntimeOperationsEndpoints
             return Results.BadRequest(new { error = "A valid operation family is required." });
         }
 
-        OperationFamilyReadiness result = await evaluator
-            .RequalifyAsync(family, cancellationToken)
-            .ConfigureAwait(false);
-        string correlationId = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
         string reasonText = string.IsNullOrWhiteSpace(request.Reason)
             ? "Operator-initiated requalification."
             : request.Reason.Trim();
+        OperationFamilyReadiness result = await evaluator
+            .RequalifyAsync(family, currentActor.Actor!.Id, reasonText, cancellationToken)
+            .ConfigureAwait(false);
+        string correlationId = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
         DateTimeOffset now = clock.UtcNow;
         Guid incidentId = Guid.NewGuid();
 
@@ -330,7 +337,9 @@ public static class KernelRuntimeOperationsEndpoints
         ICurrentActor currentActor,
         IAuthorityStore authorityStore,
         IClock clock,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? requiredCapability = null,
+        bool requirePlatformOperatorRole = false)
     {
         if (currentActor.Actor is null)
         {
@@ -338,6 +347,14 @@ public static class KernelRuntimeOperationsEndpoints
                 title: "Unauthorized",
                 detail: "Runtime operational governance endpoints require an authenticated caller.",
                 statusCode: StatusCodes.Status401Unauthorized), default);
+        }
+
+        if (requirePlatformOperatorRole && !HasPlatformOperatorRole(httpContext.User))
+        {
+            return (Results.Problem(
+                title: "Forbidden",
+                detail: "Clearing a cluster-wide requalification latch requires a platform administrator role (sysadmin or platform_admin).",
+                statusCode: StatusCodes.Status403Forbidden), default);
         }
 
         TenantId tenantId;
@@ -365,7 +382,8 @@ public static class KernelRuntimeOperationsEndpoints
         IReadOnlyList<Grant> grants = await authorityStore
             .GrantsHeldAsync(tenantId, currentActor.Actor, cancellationToken)
             .ConfigureAwait(false);
-        if (!grants.Any(g => g.IsInEffect(now, now)))
+        List<Grant> activeGrants = grants.Where(g => g.IsInEffect(now, now)).ToList();
+        if (activeGrants.Count == 0)
         {
             return (Results.Problem(
                 title: "Forbidden",
@@ -373,8 +391,28 @@ public static class KernelRuntimeOperationsEndpoints
                 statusCode: StatusCodes.Status403Forbidden), default);
         }
 
+        if (!string.IsNullOrWhiteSpace(requiredCapability))
+        {
+            bool hasCapability = activeGrants.Any(g =>
+                string.Equals(g.Capability, requiredCapability, StringComparison.OrdinalIgnoreCase));
+            if (!hasCapability)
+            {
+                return (Results.Problem(
+                    title: "Forbidden",
+                    detail: $"Caller lacks required '{requiredCapability}' capability.",
+                    statusCode: StatusCodes.Status403Forbidden), default);
+            }
+        }
+
         return (null, tenantId);
     }
+
+    private static bool HasPlatformOperatorRole(ClaimsPrincipal user) =>
+        user.Claims
+            .Where(c => c.Type == ClaimTypes.Role || string.Equals(c.Type, "role", StringComparison.OrdinalIgnoreCase))
+            .Any(c =>
+                string.Equals(c.Value, "sysadmin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(c.Value, "platform_admin", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsScopePrefixKnown(string? scopeKey, TenantId tenantId)
     {

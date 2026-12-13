@@ -5,13 +5,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Time;
-
-using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace Cadence.Kernel.Persistence.Runtime;
 
@@ -28,7 +23,8 @@ public sealed record RuntimeHostIdentity(
 public sealed class KernelOperationFamilyReadinessEvaluator(
     IEnumerable<IOperationFamilyReadinessDependency> dependencies,
     IClock clock,
-    RuntimeHostIdentity? hostIdentity = null) : IOperationFamilyReadinessEvaluator
+    RuntimeHostIdentity? hostIdentity = null,
+    IOperationFamilyRequalificationLatchStore? latchStore = null) : IOperationFamilyReadinessEvaluator
 {
     private static readonly OperationFamily[] EvaluatedFamilies =
     [
@@ -49,6 +45,8 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
 
     private readonly IReadOnlyList<IOperationFamilyReadinessDependency> _dependencies = dependencies.ToList();
     private readonly ConcurrentDictionary<OperationFamily, bool> _requiresRequalification = new();
+    private readonly ConcurrentDictionary<OperationFamily, long> _localLatchSequence = new();
+    private readonly ConcurrentDictionary<OperationFamily, string> _pendingDurableLatchSync = new();
     private readonly RuntimeHostIdentity _hostIdentity = hostIdentity ?? new RuntimeHostIdentity("Cadence.Host");
 
     /// <inheritdoc />
@@ -60,7 +58,14 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
 
         foreach (OperationFamily family in EvaluatedFamilies)
         {
-            families.Add(EvaluateFamilyFromProbes(family, probeResults, now, requalifyOnPass: false));
+            families.Add(await EvaluateFamilyFromProbesAsync(
+                family,
+                probeResults,
+                now,
+                requalifyOnPass: false,
+                actorId: null,
+                requalifyReason: null,
+                cancellationToken).ConfigureAwait(false));
         }
 
         return new CapabilityReadinessSnapshot(
@@ -79,7 +84,14 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
         var now = clock.UtcNow;
         var relevant = _dependencies.Where(d => d.AffectedFamilies.Contains(family)).ToList();
         var probeResults = await ExecuteProbesAsync(relevant, cancellationToken).ConfigureAwait(false);
-        return EvaluateFamilyFromProbes(family, probeResults, now, requalifyOnPass: false);
+        return await EvaluateFamilyFromProbesAsync(
+            family,
+            probeResults,
+            now,
+            requalifyOnPass: false,
+            actorId: null,
+            requalifyReason: null,
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -89,8 +101,16 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
         GetFamilyStatusAsync(family, cancellationToken);
 
     /// <inheritdoc />
+    public Task<OperationFamilyReadiness> RequalifyAsync(
+        OperationFamily family,
+        CancellationToken cancellationToken = default) =>
+        RequalifyAsync(family, "system:operator", "Operator-initiated requalification.", cancellationToken);
+
+    /// <inheritdoc />
     public async Task<OperationFamilyReadiness> RequalifyAsync(
         OperationFamily family,
+        string actorId,
+        string reason,
         CancellationToken cancellationToken = default)
     {
         var now = clock.UtcNow;
@@ -103,8 +123,17 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
             }
         }
 
+        latchStore?.InvalidateCache();
+
         var probeResults = await ExecuteProbesAsync(relevant, cancellationToken).ConfigureAwait(false);
-        return EvaluateFamilyFromProbes(family, probeResults, now, requalifyOnPass: true);
+        return await EvaluateFamilyFromProbesAsync(
+            family,
+            probeResults,
+            now,
+            requalifyOnPass: true,
+            actorId: actorId,
+            requalifyReason: reason,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<Dictionary<IOperationFamilyReadinessDependency, DependencyProbeResult>> ExecuteProbesAsync(
@@ -135,11 +164,14 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
         return results;
     }
 
-    private OperationFamilyReadiness EvaluateFamilyFromProbes(
+    private async Task<OperationFamilyReadiness> EvaluateFamilyFromProbesAsync(
         OperationFamily family,
         Dictionary<IOperationFamilyReadinessDependency, DependencyProbeResult> allResults,
         DateTimeOffset evaluatedAtUtc,
-        bool requalifyOnPass)
+        bool requalifyOnPass,
+        string? actorId,
+        string? requalifyReason,
+        CancellationToken cancellationToken)
     {
         var familyProbes = allResults
             .Where(kvp => kvp.Key.AffectedFamilies.Contains(family))
@@ -149,12 +181,44 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
         var failed = familyProbes.Where(p => !p.IsHealthy).ToList();
         if (failed.Count > 0)
         {
-            if (RequalificationLatchedFamilies.Contains(family))
+            if (!requalifyOnPass
+                && RequalificationLatchedFamilies.Contains(family)
+                && _requiresRequalification.GetValueOrDefault(family, false)
+                && latchStore is not null)
             {
-                _requiresRequalification[family] = true;
+                OperationFamilyLatchState? remoteState = await latchStore
+                    .GetStateAsync(family, cancellationToken)
+                    .ConfigureAwait(false);
+                long localSeq = _localLatchSequence.GetValueOrDefault(family, 0);
+                if (remoteState is { RequiresRequalification: false } && remoteState.Sequence > localSeq)
+                {
+                    return await VerifyRemoteRequalificationLocallyAsync(
+                        family, remoteState, evaluatedAtUtc, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             string reason = string.Join("; ", failed.Select(f => $"{f.Name}: {f.Reason}"));
+            if (RequalificationLatchedFamilies.Contains(family))
+            {
+                bool alreadyLatched = _requiresRequalification.GetValueOrDefault(family, false);
+                _requiresRequalification[family] = true;
+                if (latchStore is not null && (!alreadyLatched || _pendingDurableLatchSync.ContainsKey(family)))
+                {
+                    OperationFamilyLatchState? persisted = await latchStore
+                        .RecordLatchedAsync(family, reason, _hostIdentity.HostName, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (persisted is not null)
+                    {
+                        _localLatchSequence[family] = persisted.Sequence;
+                        _pendingDurableLatchSync.TryRemove(family, out _);
+                    }
+                    else
+                    {
+                        _pendingDurableLatchSync[family] = reason;
+                    }
+                }
+            }
+
             return new OperationFamilyReadiness(
                 family,
                 OperationFamilyStatus.Unready,
@@ -164,19 +228,87 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
                 Dependencies: familyProbes);
         }
 
-        bool latched = _requiresRequalification.GetValueOrDefault(family, false);
-        if (latched)
+        if (!RequalificationLatchedFamilies.Contains(family))
         {
-            if (requalifyOnPass)
+            return new OperationFamilyReadiness(
+                family,
+                OperationFamilyStatus.Ready,
+                RequiresRequalification: false,
+                Reason: "All mandatory dependencies passed fresh readiness evaluation.",
+                EvaluatedAtUtc: evaluatedAtUtc,
+                Dependencies: familyProbes);
+        }
+
+        if (requalifyOnPass)
+        {
+            _requiresRequalification[family] = false;
+            _pendingDurableLatchSync.TryRemove(family, out _);
+            if (latchStore is not null)
             {
-                _requiresRequalification[family] = false;
-                return new OperationFamilyReadiness(
-                    family,
-                    OperationFamilyStatus.Ready,
-                    RequiresRequalification: false,
-                    Reason: "Fresh requalification passed; admission re-established.",
-                    EvaluatedAtUtc: evaluatedAtUtc,
-                    Dependencies: familyProbes);
+                OperationFamilyLatchState? cleared = await latchStore
+                    .RecordRequalifiedAsync(
+                        family,
+                        actorId ?? "system:operator",
+                        requalifyReason ?? "Operator-initiated requalification.",
+                        _hostIdentity.HostName,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (cleared is not null)
+                {
+                    _localLatchSequence[family] = cleared.Sequence;
+                }
+            }
+
+            return new OperationFamilyReadiness(
+                family,
+                OperationFamilyStatus.Ready,
+                RequiresRequalification: false,
+                Reason: "Fresh requalification passed; admission re-established.",
+                EvaluatedAtUtc: evaluatedAtUtc,
+                Dependencies: familyProbes);
+        }
+
+        // If a prior degradation occurred while the durable latch store was unreachable, flush it now.
+        if (latchStore is not null && _pendingDurableLatchSync.TryRemove(family, out string? pendingReason))
+        {
+            OperationFamilyLatchState? flushed = await latchStore
+                .RecordLatchedAsync(family, pendingReason, _hostIdentity.HostName, cancellationToken)
+                .ConfigureAwait(false);
+            if (flushed is not null)
+            {
+                _localLatchSequence[family] = flushed.Sequence;
+            }
+            else
+            {
+                _pendingDurableLatchSync[family] = pendingReason;
+            }
+        }
+
+        OperationFamilyLatchState? durableState = latchStore is not null
+            ? await latchStore.GetStateAsync(family, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        if (durableState is { RequiresRequalification: true })
+        {
+            _requiresRequalification[family] = true;
+            _localLatchSequence[family] = durableState.Sequence;
+            return new OperationFamilyReadiness(
+                family,
+                OperationFamilyStatus.Requalifying,
+                RequiresRequalification: true,
+                Reason: "Dependencies recovered, but write admission remains blocked pending explicit fresh requalification.",
+                EvaluatedAtUtc: evaluatedAtUtc,
+                Dependencies: familyProbes);
+        }
+
+        bool locallyLatched = _requiresRequalification.GetValueOrDefault(family, false);
+        if (locallyLatched)
+        {
+            long localSeq = _localLatchSequence.GetValueOrDefault(family, 0);
+            if (durableState is { RequiresRequalification: false } && durableState.Sequence > localSeq)
+            {
+                return await VerifyRemoteRequalificationLocallyAsync(
+                    family, durableState, evaluatedAtUtc, cancellationToken).ConfigureAwait(false);
             }
 
             return new OperationFamilyReadiness(
@@ -196,192 +328,56 @@ public sealed class KernelOperationFamilyReadinessEvaluator(
             EvaluatedAtUtc: evaluatedAtUtc,
             Dependencies: familyProbes);
     }
-}
 
-/// <summary>Optional interface for readiness dependencies that cache probe results and support cache invalidation on requalification.</summary>
-public interface ICachedReadinessDependency
-{
-    /// <summary>Invalidates any cached probe result so the next evaluation executes a fresh probe.</summary>
-    void InvalidateCache();
-}
-
-/// <summary>
-/// PostgreSQL connectivity, applied migration verification, and write-authority epoch alignment probe with
-/// short-interval single-flight TTL caching to avoid per-request database round trips while preserving immediate
-/// requalification latching and fresh requalification checks (<c>CORE-FEAT-750</c>).
-/// </summary>
-public sealed class KernelDatabaseReadinessDependency(
-    string connectionString,
-    IClock clock,
-    IKernelWriteAuthorityGuard? writeAuthorityGuard = null,
-    TimeSpan? cacheTtl = null) : IOperationFamilyReadinessDependency, ICachedReadinessDependency
-{
-    /// <summary>Default probe cache duration.</summary>
-    public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromSeconds(5);
-
-    private static readonly IReadOnlySet<OperationFamily> Families = new HashSet<OperationFamily>
+    private async Task<OperationFamilyReadiness> VerifyRemoteRequalificationLocallyAsync(
+        OperationFamily family,
+        OperationFamilyLatchState durableState,
+        DateTimeOffset evaluatedAtUtc,
+        CancellationToken cancellationToken)
     {
-        OperationFamily.ClinicalRead,
-        OperationFamily.ClinicalWrite,
-        OperationFamily.GovernanceAndConfiguration,
-        OperationFamily.ReleaseAndMigration,
-    };
-
-    private readonly TimeSpan _cacheTtl = cacheTtl ?? DefaultCacheTtl;
-    private readonly SemaphoreSlim _probeLock = new(1, 1);
-    private DependencyProbeResult? _cachedResult;
-    private DateTimeOffset _cachedUntilUtc = DateTimeOffset.MinValue;
-
-    /// <inheritdoc />
-    public string Name => "kernel-postgres-connectivity-and-schema";
-
-    /// <inheritdoc />
-    public IReadOnlySet<OperationFamily> AffectedFamilies => Families;
-
-    /// <inheritdoc />
-    public void InvalidateCache()
-    {
-        _cachedResult = null;
-        _cachedUntilUtc = DateTimeOffset.MinValue;
-    }
-
-    /// <inheritdoc />
-    public async Task<DependencyProbeResult> ProbeAsync(CancellationToken cancellationToken = default)
-    {
-        DateTimeOffset now = clock.UtcNow;
-        DependencyProbeResult? cached = _cachedResult;
-        if (_cacheTtl > TimeSpan.Zero && cached is not null && now < _cachedUntilUtc)
+        // Platform-scoped requalification recorded on another replica: invalidate local caches and run a fresh local probe before clearing.
+        var relevant = _dependencies.Where(d => d.AffectedFamilies.Contains(family)).ToList();
+        foreach (IOperationFamilyReadinessDependency probe in relevant)
         {
-            return cached;
+            if (probe is ICachedReadinessDependency cached)
+            {
+                cached.InvalidateCache();
+            }
         }
 
-        await _probeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        Dictionary<IOperationFamilyReadinessDependency, DependencyProbeResult> freshResults =
+            await ExecuteProbesAsync(relevant, cancellationToken).ConfigureAwait(false);
+        var freshProbes = freshResults.Values.ToList();
+        var freshFailed = freshProbes.Where(p => !p.IsHealthy).ToList();
+        if (freshFailed.Count > 0)
         {
-            now = clock.UtcNow;
-            cached = _cachedResult;
-            if (_cacheTtl > TimeSpan.Zero && cached is not null && now < _cachedUntilUtc)
+            string failReason = string.Join("; ", freshFailed.Select(f => $"{f.Name}: {f.Reason}"));
+            OperationFamilyLatchState? reLatched = await latchStore!
+                .RecordLatchedAsync(family, failReason, _hostIdentity.HostName, cancellationToken)
+                .ConfigureAwait(false);
+            if (reLatched is not null)
             {
-                return cached;
+                _localLatchSequence[family] = reLatched.Sequence;
             }
 
-            DependencyProbeResult fresh = await ExecuteFreshProbeAsync(now, cancellationToken).ConfigureAwait(false);
-            if (_cacheTtl > TimeSpan.Zero)
-            {
-                _cachedResult = fresh;
-                _cachedUntilUtc = clock.UtcNow + _cacheTtl;
-            }
-
-            return fresh;
+            return new OperationFamilyReadiness(
+                family,
+                OperationFamilyStatus.Unready,
+                RequiresRequalification: true,
+                Reason: failReason,
+                EvaluatedAtUtc: evaluatedAtUtc,
+                Dependencies: freshProbes);
         }
-        finally
-        {
-            _probeLock.Release();
-        }
-    }
 
-    private async Task<DependencyProbeResult> ExecuteFreshProbeAsync(DateTimeOffset checkedAt, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var connection = new NpgsqlConnection(connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-            await using var cmd = new NpgsqlCommand(
-                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'kernel' AND table_name = 'recovery_epochs';",
-                connection);
-            long schemaPresent = Convert.ToInt64(await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
-            if (schemaPresent <= 0)
-            {
-                return new DependencyProbeResult(
-                    Name,
-                    IsHealthy: false,
-                    Reason: "Kernel schema migrations have not been applied.",
-                    CheckedAtUtc: checkedAt);
-            }
-
-            if (writeAuthorityGuard is not null)
-            {
-                var alignment = await writeAuthorityGuard.CheckAlignmentAsync(cancellationToken).ConfigureAwait(false);
-                if (!alignment.IsAligned)
-                {
-                    return new DependencyProbeResult(
-                        Name,
-                        IsHealthy: false,
-                        Reason: "Host write-authority epoch is fenced behind the active recovery epoch.",
-                        CheckedAtUtc: checkedAt,
-                        Detail: $"host_epoch={alignment.HostEpoch};active_epoch={alignment.ActiveDatabaseEpoch}");
-                }
-            }
-
-            return new DependencyProbeResult(
-                Name,
-                IsHealthy: true,
-                Reason: "PostgreSQL connectivity, kernel schema, and write-authority epoch verified.",
-                CheckedAtUtc: checkedAt);
-        }
-        catch (NpgsqlException)
-        {
-            return new DependencyProbeResult(
-                Name,
-                IsHealthy: false,
-                Reason: "PostgreSQL database is unreachable.",
-                CheckedAtUtc: checkedAt);
-        }
-        catch (TimeoutException)
-        {
-            return new DependencyProbeResult(
-                Name,
-                IsHealthy: false,
-                Reason: "PostgreSQL database probe timed out.",
-                CheckedAtUtc: checkedAt);
-        }
+        _requiresRequalification[family] = false;
+        _localLatchSequence[family] = durableState.Sequence;
+        return new OperationFamilyReadiness(
+            family,
+            OperationFamilyStatus.Ready,
+            RequiresRequalification: false,
+            Reason: "Cluster-wide requalification observed and verified against fresh local dependency probes.",
+            EvaluatedAtUtc: evaluatedAtUtc,
+            Dependencies: freshProbes);
     }
 }
 
-/// <summary>
-/// Mandatory validation and terminology readiness probe affecting write and validation families while leaving
-/// independently healthy read families unaffected (<c>CORE-FEAT-749</c>, <c>CORE-FEAT-750</c>).
-/// </summary>
-public sealed class KernelValidationReadinessDependency(
-    Func<CancellationToken, Task<bool>> probeCallback,
-    IClock clock,
-    string name = "mandatory-validation-and-terminology") : IOperationFamilyReadinessDependency
-{
-    private static readonly IReadOnlySet<OperationFamily> Families = new HashSet<OperationFamily>
-    {
-        OperationFamily.ClinicalWrite,
-        OperationFamily.ValidationAndTerminology,
-    };
-
-    /// <inheritdoc />
-    public string Name => name;
-
-    /// <inheritdoc />
-    public IReadOnlySet<OperationFamily> AffectedFamilies => Families;
-
-    /// <inheritdoc />
-    public async Task<DependencyProbeResult> ProbeAsync(CancellationToken cancellationToken = default)
-    {
-        DateTimeOffset checkedAt = clock.UtcNow;
-        try
-        {
-            bool healthy = await probeCallback(cancellationToken).ConfigureAwait(false);
-            return healthy
-                ? new DependencyProbeResult(Name, true, "Mandatory validation and terminology dependencies are healthy.", checkedAt)
-                : new DependencyProbeResult(Name, false, "Mandatory validation or terminology dependency is unavailable.", checkedAt);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return new DependencyProbeResult(
-                Name,
-                false,
-                $"Mandatory validation dependency probe failed ({ex.GetType().Name}).",
-                checkedAt);
-        }
-    }
-}

@@ -146,11 +146,16 @@ public static class KernelPersistenceServiceCollectionExtensions
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IOperationFamilyReadinessDependency, KernelDatabaseReadinessDependency>(
                 sp => sp.GetRequiredService<KernelDatabaseReadinessDependency>()));
+        services.TryAddSingleton<IOperationFamilyRequalificationLatchStore>(sp =>
+            new PostgresOperationFamilyRequalificationLatchStore(
+                connectionString,
+                sp.GetService<IClock>() ?? SystemClock.Instance));
         services.TryAddSingleton<IOperationFamilyReadinessEvaluator>(sp =>
             new KernelOperationFamilyReadinessEvaluator(
                 sp.GetServices<IOperationFamilyReadinessDependency>(),
                 sp.GetService<IClock>() ?? SystemClock.Instance,
-                sp.GetService<RuntimeHostIdentity>()));
+                sp.GetService<RuntimeHostIdentity>(),
+                sp.GetService<IOperationFamilyRequalificationLatchStore>()));
         services.TryAddSingleton<IConceptRegistry, KernelConceptRegistry>();
         services.TryAddSingleton<IWorkQueueDefinitions, KernelWorkQueueDefinitions>();
         services.TryAddSingleton<IWorkItemBlindingMask, KernelWorkItemBlindingMask>();

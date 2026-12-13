@@ -1062,6 +1062,24 @@ Check constraints:
 
 - `ck_observations_revision`: `revision > 0`
 
+## kernel.operation_family_latch_events
+
+Entity: `OperationFamilyLatchEventRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `sequence` | `bigint` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `family` | `character varying(64)` | no |  |  |
+| `reason` | `character varying(2000)` | no |  |  |
+| `recorded_at_utc` | `timestamp with time zone` | no |  |  |
+| `requires_requalification` | `boolean` | no |  |  |
+| `source_host` | `character varying(128)` | no |  |  |
+
+Indexes:
+
+- `IX_operation_family_latch_events_family_sequence`: (`family`, `sequence`)
+
 ## kernel.operational_incidents
 
 Entity: `OperationalIncidentEntityRecord`

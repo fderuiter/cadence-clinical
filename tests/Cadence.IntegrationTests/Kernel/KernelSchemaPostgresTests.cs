@@ -61,7 +61,7 @@ public sealed class KernelSchemaPostgresTests(KernelPostgresFixture fixture) : I
             "biostat_export_audit_logs", "recovery_epochs",
             "clinical_notification_subscriptions", "eligible_notification_deliveries",
             "legal_holds", "disposition_decisions",
-            "configuration_revisions", "release_promotions", "operational_incidents");
+            "configuration_revisions", "release_promotions", "operational_incidents", "operation_family_latch_events");
     }
 
     /// <summary>

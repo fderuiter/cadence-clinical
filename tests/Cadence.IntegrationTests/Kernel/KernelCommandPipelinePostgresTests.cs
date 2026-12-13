@@ -530,7 +530,24 @@ public sealed class KernelCommandPipelinePostgresTests(KernelPostgresFixture fix
                 ct);
         }
 
-        var dummyColumn = table == "recovery_epochs" ? "epoch_number" : "tenant_id";
+        if (table == "operation_family_latch_events")
+        {
+            await ExecuteAsync(
+                """
+                INSERT INTO kernel.operation_family_latch_events
+                    (family, requires_requalification, actor_id, reason, source_host, recorded_at_utc)
+                SELECT 'ClinicalWrite', true, 'system:readiness-probe', 'insert-only guard test', 'Cadence.Kernel.Host', NOW()
+                WHERE NOT EXISTS (SELECT 1 FROM kernel.operation_family_latch_events)
+                """,
+                ct);
+        }
+
+        var dummyColumn = table switch
+        {
+            "recovery_epochs" => "epoch_number",
+            "operation_family_latch_events" => "sequence",
+            _ => "tenant_id",
+        };
         foreach (var statement in new[]
         {
             $"UPDATE kernel.{table} SET {dummyColumn} = {dummyColumn}",

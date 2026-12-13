@@ -133,7 +133,7 @@ public interface IOperationFamilyReadinessEvaluator
     /// <summary>
     /// Determines whether a request targeting <paramref name="family"/> may be admitted.
     /// If a write family fails a fresh probe, requalification is latched so writes remain blocked even after the
-    /// dependency silently responds again until <see cref="RequalifyAsync"/> succeeds.
+    /// dependency silently responds again until <see cref="RequalifyAsync(OperationFamily, string, string, CancellationToken)"/> succeeds.
     /// </summary>
     Task<OperationFamilyReadiness> EvaluateAdmissionAsync(
         OperationFamily family,
@@ -146,4 +146,66 @@ public interface IOperationFamilyReadinessEvaluator
     Task<OperationFamilyReadiness> RequalifyAsync(
         OperationFamily family,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs an explicit, audited fresh requalification check for <paramref name="family"/>, recording
+    /// <paramref name="actorId"/> and <paramref name="reason"/> and propagating latch clearance across replicas
+    /// only when every mandatory dependency for the family passes.
+    /// </summary>
+    Task<OperationFamilyReadiness> RequalifyAsync(
+        OperationFamily family,
+        string actorId,
+        string reason,
+        CancellationToken cancellationToken = default) =>
+        RequalifyAsync(family, cancellationToken);
+}
+
+/// <summary>
+/// Durable cluster-wide requalification latch state for an <see cref="OperationFamily"/> (<c>CORE-FEAT-750</c>).
+/// Persists across host restarts and propagates platform-scoped requalification across all replicas.
+/// </summary>
+/// <param name="Family">The governed operation family.</param>
+/// <param name="RequiresRequalification">True when the family is latched pending explicit requalification.</param>
+/// <param name="Sequence">Strictly monotonic durable event sequence number.</param>
+/// <param name="ActorId">Actor or system probe that recorded the transition.</param>
+/// <param name="Reason">Audited operational reason for latching or requalifying.</param>
+/// <param name="SourceHost">Logical host name that recorded the transition.</param>
+/// <param name="UpdatedAtUtc">UTC timestamp of the transition.</param>
+public sealed record OperationFamilyLatchState(
+    OperationFamily Family,
+    bool RequiresRequalification,
+    long Sequence,
+    string? ActorId,
+    string? Reason,
+    string? SourceHost,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary>
+/// Durable cluster-wide store for operation-family requalification latches (<c>CORE-FEAT-750</c>).
+/// Ensures latches survive process restarts and that audited platform-scoped requalification fans out to every replica.
+/// </summary>
+public interface IOperationFamilyRequalificationLatchStore
+{
+    /// <summary>Reads the latest durable latch state for <paramref name="family"/>, or <see langword="null"/> if none exists.</summary>
+    Task<OperationFamilyLatchState?> GetStateAsync(
+        OperationFamily family,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Durably records that <paramref name="family"/> degraded and requires explicit requalification.</summary>
+    Task<OperationFamilyLatchState?> RecordLatchedAsync(
+        OperationFamily family,
+        string reason,
+        string? sourceHost,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Durably records an audited platform-scoped requalification clearing <paramref name="family"/> across replicas.</summary>
+    Task<OperationFamilyLatchState?> RecordRequalifiedAsync(
+        OperationFamily family,
+        string actorId,
+        string reason,
+        string? sourceHost,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Invalidates any short-interval cached latch state so the next read observes fresh durable state.</summary>
+    void InvalidateCache();
 }

@@ -62,8 +62,8 @@ internal static class InsertOnlySql
         // Legal holds and disposition decisions (PLAT-FEAT-703 Req 8): insert-only immutable governance history.
         "legal_holds", "disposition_decisions",
 
-        // Runtime governance control plane (CORE-FEAT-751, 756, 757, 758): insert-only immutable revision, promotion, and incident ledgers.
-        "configuration_revisions", "release_promotions", "operational_incidents",
+        // Runtime governance control plane (CORE-FEAT-750, 751, 756, 757, 758): insert-only immutable latch, revision, promotion, and incident ledgers.
+        "configuration_revisions", "release_promotions", "operational_incidents", "operation_family_latch_events",
     ];
 
     public static string CreateFunction(string schema) => Cadence.Kernel.Modules.ModuleInsertOnlySql.CreateFunction(schema);
