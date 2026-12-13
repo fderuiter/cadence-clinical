@@ -455,7 +455,9 @@ public sealed class KernelCommandPipeline(
             or LinkSiteToStudy
             or DeclareEffectivity
             or ChangeEffectivityStatus
-            or ActivateStudySite)
+            or ActivateStudySite
+            or SetSiteTimeZone
+            or SetStudySiteTimeZone)
         {
             return StudySetupCommandFamilies;
         }

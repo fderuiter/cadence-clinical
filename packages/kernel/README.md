@@ -194,11 +194,20 @@ var outside = fork.Design().ExternalReferences();                   // ConceptRe
 A study is owned by one sponsor organization, a site is a durable location of an institution, and a study site is
 that site in that study (spec §3.1). Each is created by a command through the pipeline:
 
-| Command           | Capability (resource)         | Event               | Refuses                                                                                               |
-| ----------------- | ----------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
-| `RegisterStudy`   | `study.register` (tenant)     | `StudyRegistered`   | an unknown sponsor, a code already used in the tenant                                                 |
-| `RegisterSite`    | `site.register` (tenant)      | `SiteRegistered`    | an unknown institution, a code the institution already uses, a country that is not ISO 3166-1 alpha-2 |
-| `LinkSiteToStudy` | `study_site.link` (the study) | `SiteLinkedToStudy` | an unknown study or site, a site already linked to the study                                          |
+| Command                | Capability (resource)                       | Event                      | Refuses                                                                                               |
+| ---------------------- | ------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `RegisterStudy`        | `study.register` (tenant)                   | `StudyRegistered`          | an unknown sponsor, a code already used in the tenant                                                 |
+| `RegisterSite`         | `site.register` (tenant)                    | `SiteRegistered`           | an unknown institution, a code the institution already uses, a country that is not ISO 3166-1 alpha-2 |
+| `LinkSiteToStudy`      | `study_site.link` (the study)               | `SiteLinkedToStudy`        | an unknown study or site, a site already linked to the study                                          |
+| `SetSiteTimeZone`      | `site.set_time_zone` (tenant)               | `SiteTimeZoneChanged`      | an unknown site, an unrecognized IANA zone, a lock over any study the site is linked to               |
+| `SetStudySiteTimeZone` | `study_site.set_time_zone` (the study site) | `StudySiteTimeZoneChanged` | an unknown study site, an unrecognized IANA zone, a lock over the study site                          |
+
+A site, and a study at a site, can keep an IANA time zone (CORE-NFR-713). `RegisterSite` and `LinkSiteToStudy` take one,
+and `SetSiteTimeZone` and `SetStudySiteTimeZone` (`PUT /api/v1/kernel/sites/{siteRef}/time-zone` and
+`PUT /api/v1/kernel/study-sites/{studySiteRef}/time-zone`) set or clear it later with a reason for change; setting the
+zone already kept changes nothing and raises no event. A study site's own zone overrides its site's. The effective zone
+decides the enrollment schedule's local dates, and an eCRF form opened without a zone of its own records its time, and the
+values it captures, in that zone: a UTC time is re-expressed at the zone's offset and any other offset is refused.
 
 A new study site is `Selected`; `ActivateStudySite` activates it once a protocol version is in force there
 ([Effectivity](#effectivity-and-study-site-activation-adr-2456)). Each handler checks uniqueness under one advisory

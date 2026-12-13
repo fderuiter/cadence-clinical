@@ -69,6 +69,8 @@ public static class KernelEventFamilies
         ["EffectivityDeclared"] = EventFamily.Execution,
         ["EffectivityStatusChanged"] = EventFamily.Execution,
         ["StudySiteActivated"] = EventFamily.Execution,
+        ["SiteTimeZoneChanged"] = EventFamily.Execution,
+        ["StudySiteTimeZoneChanged"] = EventFamily.Execution,
         ["ArtifactRegistered"] = EventFamily.Evidence,
         ["ArtifactVersioned"] = EventFamily.Evidence,
         ["StudySnapshotExported"] = EventFamily.Evidence,

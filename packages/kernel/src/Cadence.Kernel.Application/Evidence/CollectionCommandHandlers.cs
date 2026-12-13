@@ -49,7 +49,13 @@ internal sealed class OpenCollectionInstanceHandler : ICommandHandler<OpenCollec
             return CollectionErrors.EnrollmentUnknown;
         }
 
-        if (!ClinicalInstant.TryCreate(command.CollectedAt, command.CollectedAtTimeZone, out var collectedClinical, out var collectedError)
+        var siteZone = await SiteLocalZone.OfStudySiteAsync(context.Work, enrollment.StudySiteId, cancellationToken).ConfigureAwait(false);
+        if (SiteLocalZone.Express(command.CollectedAt, command.CollectedAtTimeZone, siteZone, out var collectedSource, out var collectedZone) is { } zoneError)
+        {
+            return CollectionErrors.CollectedAtInvalid.WithMessage(zoneError);
+        }
+
+        if (!ClinicalInstant.TryCreate(collectedSource, collectedZone, out var collectedClinical, out var collectedError)
             || collectedClinical is null)
         {
             return CollectionErrors.CollectedAtInvalid.WithMessage(collectedError ?? CollectionErrors.CollectedAtInvalid.Message);
@@ -109,8 +115,8 @@ internal sealed class OpenCollectionInstanceHandler : ICommandHandler<OpenCollec
 
         var elements = await ProtocolElementLineage.ElementsAsync(context.Work, version, cancellationToken).ConfigureAwait(false);
         var instance = CollectionInstance.Open(
-            command.CollectionInstanceId, enrollment, version.Id, command.CollectionSpecId, command.PlannedActivityId, command.CollectedAt,
-            context.Actor.Id, context.RecordedAt, command.CollectedAtTimeZone);
+            command.CollectionInstanceId, enrollment, version.Id, command.CollectionSpecId, command.PlannedActivityId, collectedSource,
+            context.Actor.Id, context.RecordedAt, collectedZone);
         context.Work.Add(instance);
         CollectionLineage.LinkInstance(context.Work, instance, elements);
         context.Work.Raise(
@@ -242,6 +248,9 @@ internal sealed class RecordCollectedValuesHandler(IConceptRegistry? concepts = 
         }
 
         var changes = new List<CollectedValueChange>();
+        var formTime = ClinicalInstant.FromStored(instance.CollectedAt, instance.CollectedAtOffsetMinutes, instance.CollectedAtTimeZone);
+        string? captureZone = instance.CollectedAtTimeZone;
+        var captureZoneRead = captureZone is not null;
         foreach (var value in values)
         {
             var item = spec.Items.Single(i => string.Equals(i.Id, value.ItemId, StringComparison.Ordinal));
@@ -264,9 +273,28 @@ internal sealed class RecordCollectedValuesHandler(IConceptRegistry? concepts = 
                 continue;
             }
 
+            var observedAt = formTime.ToSourceDateTimeOffset();
+            var observedZone = formTime.TimeZoneId;
+            if (value.ObservedAt is { } stated)
+            {
+                if (!captureZoneRead)
+                {
+                    captureZone = await SiteLocalZone.OfStudySiteAsync(work, instance.StudySiteId, cancellationToken).ConfigureAwait(false);
+                    captureZoneRead = true;
+                }
+
+                if (SiteLocalZone.Express(stated, null, captureZone, out observedAt, out observedZone) is { } zoneError)
+                {
+                    return ObservationErrors.ObservedAtInvalid with
+                    {
+                        Errors = new Dictionary<string, string[]>(StringComparer.Ordinal) { [value.ItemId] = [zoneError] },
+                    };
+                }
+            }
+
             var recorded = Observation.Record(
                 value.ObservationId ?? ObservationId.New(), instance.TenantId, instance.EnrollmentId, instance.ParticipantId, instance.StudyId,
-                item.Concept, value.Value, value.ObservedAt ?? instance.CollectedAt, command.ReasonForChange, context.Actor.Id, context.RecordedAt);
+                item.Concept, value.Value, observedAt, command.ReasonForChange, context.Actor.Id, context.RecordedAt, observedZone);
             if (recorded.Value is not { } added)
             {
                 return recorded.Error!;
@@ -723,6 +751,7 @@ internal sealed class RecordUnaskedCollectionItemHandler : ICommandHandler<Recor
             return KernelErrors.AlreadyExists.WithMessage($"Observation {chosen} already exists; choose another id for the value of {command.ItemId}.");
         }
 
+        var formTime = ClinicalInstant.FromStored(instance.CollectedAt, instance.CollectedAtOffsetMinutes, instance.CollectedAtTimeZone);
         var recorded = Observation.Record(
             command.ObservationId ?? ObservationId.New(),
             instance.TenantId,
@@ -731,10 +760,11 @@ internal sealed class RecordUnaskedCollectionItemHandler : ICommandHandler<Recor
             instance.StudyId,
             item.Concept,
             new MissingValue(NullFlavor.NotAsked),
-            instance.CollectedAt,
+            formTime.ToSourceDateTimeOffset(),
             command.ReasonForChange,
             context.Actor.Id,
-            context.RecordedAt);
+            context.RecordedAt,
+            formTime.TimeZoneId);
         if (recorded.Value is not { } added)
         {
             return recorded.Error!;

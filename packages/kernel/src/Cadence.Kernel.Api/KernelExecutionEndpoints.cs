@@ -103,7 +103,7 @@ public static class KernelExecutionEndpoints
             // Run through the command pipeline so the authorization denial is audited against the caller before any
             // participant identity is registered.
             var denied = await sender.SendAsync(
-                new ScreenParticipant(tenant, enrollmentId, participantId, studySiteId, subjectCode, request.ScreenedAt, key, reason),
+                new ScreenParticipant(tenant, enrollmentId, participantId, studySiteId, subjectCode, request.ScreenedAt, key, reason, request.TimeZone),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
             return KernelErrorEndpoints.Problem(denied.Error!);
         }
@@ -153,7 +153,7 @@ public static class KernelExecutionEndpoints
         }
 
         var screenResult = await sender.SendAsync(
-            new ScreenParticipant(tenant, enrollmentId, participantId, studySiteId, subjectCode, request.ScreenedAt, key, reason),
+            new ScreenParticipant(tenant, enrollmentId, participantId, studySiteId, subjectCode, request.ScreenedAt, key, reason, request.TimeZone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (screenResult.Value is { } state)
         {
@@ -203,7 +203,8 @@ public static class KernelExecutionEndpoints
                 targetStatus,
                 request.EffectiveAt,
                 key,
-                reason),
+                reason,
+                request.TimeZone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return result.Value is { } state
@@ -243,7 +244,8 @@ public static class KernelExecutionEndpoints
                 AttestationId.FromGuid(request.AttestationId),
                 request.EffectiveAt,
                 key,
-                reason),
+                reason,
+                request.TimeZone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return result.Value is { } state
@@ -257,18 +259,22 @@ public static class KernelExecutionEndpoints
 /// <summary>Body of <c>POST /api/v1/kernel/enrollments/{enrollmentId}/status</c>.</summary>
 /// <param name="Status">Target <see cref="EnrollmentStatus"/> name (case-insensitive).</param>
 /// <param name="EffectiveAt">When the status change took effect in valid time (K-TIME-9).</param>
+/// <param name="TimeZone">Optional IANA time zone the time was read in (<c>CORE-NFR-713</c>); the time's offset must match it at that instant.</param>
 public sealed record KernelChangeEnrollmentStatusRequest(
     string Status,
-    DateTimeOffset EffectiveAt);
+    DateTimeOffset EffectiveAt,
+    string? TimeZone = null);
 
 /// <summary>Body of <c>POST /api/v1/kernel/enrollments/{enrollmentId}/withdraw</c>.</summary>
 /// <param name="Kind">CDISC <see cref="WithdrawalKind"/> name (case-insensitive).</param>
 /// <param name="AttestationId">Signed attestation identifier authorizing the withdrawal.</param>
 /// <param name="EffectiveAt">When the withdrawal took effect in valid time (K-TIME-9).</param>
+/// <param name="TimeZone">Optional IANA time zone the time was read in (<c>CORE-NFR-713</c>); the time's offset must match it at that instant.</param>
 public sealed record KernelWithdrawParticipantRequest(
     string Kind,
     Guid AttestationId,
-    DateTimeOffset EffectiveAt);
+    DateTimeOffset EffectiveAt,
+    string? TimeZone = null);
 
 /// <summary>Body of <c>POST /api/v1/kernel/enrollments/screen</c>.</summary>
 /// <param name="ParticipantId">The pseudonymous participant id; assigned when absent.</param>
@@ -277,13 +283,15 @@ public sealed record KernelWithdrawParticipantRequest(
 /// <param name="SiteCode">The site code linked to the study.</param>
 /// <param name="SubjectCode">The study-scoped subject code.</param>
 /// <param name="ScreenedAt">When screening began in valid time (K-TIME-9).</param>
+/// <param name="TimeZone">Optional IANA time zone the time was read in (<c>CORE-NFR-713</c>); the time's offset must match it at that instant.</param>
 public sealed record KernelScreenEnrollmentRequest(
     Guid? ParticipantId,
     Guid? EnrollmentId,
     string StudyCode,
     string SiteCode,
     string SubjectCode,
-    DateTimeOffset ScreenedAt);
+    DateTimeOffset ScreenedAt,
+    string? TimeZone = null);
 
 /// <summary>A kernel enrollment after screening.</summary>
 /// <param name="Ref">The enrollment's canonical NodeRef.</param>

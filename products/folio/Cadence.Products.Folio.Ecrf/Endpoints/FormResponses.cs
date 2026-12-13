@@ -14,7 +14,12 @@ namespace Cadence.Products.Folio.Ecrf.Endpoints;
 /// <param name="CollectionSpecId">The CollectionSpec the form collects, from the protocol design.</param>
 /// <param name="PlannedActivityId">The visit the form belongs to; null for an unscheduled or log form.</param>
 /// <param name="CollectedAt">When the values were collected in the trial world.</param>
-public sealed record OpenFormRequest(Guid? FormId, Guid EnrollmentId, string CollectionSpecId, string? PlannedActivityId, DateTimeOffset CollectedAt);
+/// <param name="CollectedAtTimeZone">
+/// The IANA zone the collection time was read in (<c>CORE-NFR-713</c>). When absent, the study site's zone is used: a UTC
+/// time is recorded at the site's offset, and a time at another offset is refused.
+/// </param>
+public sealed record OpenFormRequest(
+    Guid? FormId, Guid EnrollmentId, string CollectionSpecId, string? PlannedActivityId, DateTimeOffset CollectedAt, string? CollectedAtTimeZone = null);
 
 /// <summary>Body of <c>PUT /api/v1/execution/forms/{formId}/values</c>: one page of values.</summary>
 /// <param name="Values">At most one per item.</param>

@@ -62,6 +62,7 @@ public static class KernelStudyImportEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         KernelStudyWithdrawalEndpoints.MapRoutes(group);
+        KernelSiteTimeZoneEndpoints.MapRoutes(group);
 
         group.MapGet("/organizations", ListOrganizationsAsync)
             .WithName("KernelListOrganizations")
@@ -102,6 +103,7 @@ public static class KernelStudyImportEndpoints
                 StudyErrors.CodeRequired,
                 StudyErrors.NameRequired,
                 StudyErrors.CountryInvalid,
+                StudyErrors.TimeZoneInvalid,
                 StudyErrors.InstitutionUnknown,
                 StudyErrors.SiteCodeTaken,
             ]);
@@ -129,6 +131,7 @@ public static class KernelStudyImportEndpoints
                 StudyErrors.StudyUnknown,
                 StudyErrors.SiteUnknown,
                 StudyErrors.AlreadyLinked,
+                StudyErrors.TimeZoneInvalid,
                 ProtocolErrors.ContentRequired,
                 ProtocolErrors.ContentInvalid,
                 ProtocolErrors.ConformanceRejected,
@@ -158,6 +161,7 @@ public static class KernelStudyImportEndpoints
                 StudyErrors.CodeRequired,
                 StudyErrors.NameRequired,
                 StudyErrors.CountryInvalid,
+                StudyErrors.TimeZoneInvalid,
                 StudyErrors.InstitutionUnknown,
                 StudyErrors.SiteCodeTaken,
                 StudyErrors.StudyUnknown,
@@ -520,7 +524,7 @@ public static class KernelStudyImportEndpoints
         }
 
         var registerResult = await sender.SendAsync(
-            new RegisterSite(tenant, derivedSiteId, institution.OrganizationId, siteCode, name, country, idempotencyKey, reason),
+            new RegisterSite(tenant, derivedSiteId, institution.OrganizationId, siteCode, name, country, idempotencyKey, reason, request.TimeZone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!registerResult.IsSuccess || registerResult.Value.IsEmpty)
         {
@@ -618,6 +622,11 @@ public static class KernelStudyImportEndpoints
             return KernelProblems.BadRequest("Invalid study-site request", "Provide site_ref or site_code to link to the study.");
         }
 
+        if ((TimeZoneProblem(request.SiteTimeZone) ?? TimeZoneProblem(request.StudySiteTimeZone)) is { } zoneProblem)
+        {
+            return zoneProblem;
+        }
+
         var reason = (changeReason.Read(context) ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -703,7 +712,7 @@ public static class KernelStudyImportEndpoints
             ? StudySiteId.FromGuid(givenStudySite)
             : StudySiteId.FromGuid(DeriveGuid(tenant, "study-site", $"{study.StudyId}:{site.SiteId}:{idempotencyKey}"));
         var linkResult = await sender.SendAsync(
-            new LinkSiteToStudy(tenant, derivedStudySiteId, study.StudyId, site.SiteId, idempotencyKey, reason),
+            new LinkSiteToStudy(tenant, derivedStudySiteId, study.StudyId, site.SiteId, idempotencyKey, reason, request.StudySiteTimeZone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!linkResult.IsSuccess || linkResult.Value.IsEmpty)
         {
@@ -757,6 +766,11 @@ public static class KernelStudyImportEndpoints
         if (request is null)
         {
             return KernelProblems.BadRequest("Invalid study request", "Provide study_code, title, phase, and sponsor details.");
+        }
+
+        if (TimeZoneProblem(request.InitialStudySiteTimeZone) is { } zoneProblem)
+        {
+            return zoneProblem;
         }
 
         var reason = (changeReason.Read(context) ?? string.Empty).Trim();
@@ -1753,7 +1767,7 @@ public static class KernelStudyImportEndpoints
             : SiteId.FromGuid(DeriveGuid(tenant, "register-site", $"{siteCode.ToUpperInvariant()}:{idempotencyKey}"));
 
         var registerSiteResult = await sender.SendAsync(
-            new RegisterSite(tenant, siteId, institution.OrganizationId, siteCode, siteName, country, $"{idempotencyKey}:site", reason),
+            new RegisterSite(tenant, siteId, institution.OrganizationId, siteCode, siteName, country, $"{idempotencyKey}:site", reason, request.SiteTimeZone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!registerSiteResult.IsSuccess && registerSiteResult.Error?.Code != KernelErrors.AlreadyExists.Code)
         {
@@ -1773,6 +1787,15 @@ public static class KernelStudyImportEndpoints
                 country);
         return (createdSite, null);
     }
+
+    /// <summary>
+    /// Refuses an IANA zone the kernel cannot resolve before any command runs, so a multi-step request (inline site plus
+    /// link, or study plus initial link) is not left half done (<c>CORE-NFR-713</c>).
+    /// </summary>
+    internal static ProblemHttpResult? TimeZoneProblem(string? timeZone) =>
+        TemporalValidator.ValidateOptionalTimeZone(timeZone) is { } error
+            ? KernelErrorEndpoints.Problem(StudyErrors.TimeZoneInvalid.WithMessage(error))
+            : null;
 
     private static async Task<(KernelStudySiteSummaryResponse? LinkedSite, ProblemHttpResult? Problem)> LinkInitialSiteToStudyAsync(
         TenantId tenant,
@@ -1821,7 +1844,7 @@ public static class KernelStudyImportEndpoints
 
         var derivedStudySiteId = StudySiteId.FromGuid(DeriveGuid(tenant, "study-site", $"{studyId}:{targetSite!.SiteId}:{idempotencyKey}"));
         var linkResult = await sender.SendAsync(
-            new LinkSiteToStudy(tenant, derivedStudySiteId, studyId, targetSite.SiteId, $"{idempotencyKey}:study-site", reason),
+            new LinkSiteToStudy(tenant, derivedStudySiteId, studyId, targetSite.SiteId, $"{idempotencyKey}:study-site", reason, request.InitialStudySiteTimeZone),
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!linkResult.IsSuccess && linkResult.Error?.Code != StudyErrors.AlreadyLinked.Code && linkResult.Error?.Code != KernelErrors.AlreadyExists.Code)
         {

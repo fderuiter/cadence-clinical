@@ -4852,6 +4852,12 @@
           "collected_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "collected_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
