@@ -264,9 +264,12 @@ internal sealed class RecordCollectedValuesHandler(IConceptRegistry? concepts = 
                 continue;
             }
 
+            var (observedAt, observedAtTimeZone) = RecordUnaskedCollectionItemHandler.ResolveObservedInstant(
+                instance, value.ObservedAt, value.ObservedAtTimeZone);
             var recorded = Observation.Record(
                 value.ObservationId ?? ObservationId.New(), instance.TenantId, instance.EnrollmentId, instance.ParticipantId, instance.StudyId,
-                item.Concept, value.Value, value.ObservedAt ?? instance.CollectedAt, command.ReasonForChange, context.Actor.Id, context.RecordedAt);
+                item.Concept, value.Value, observedAt, command.ReasonForChange, context.Actor.Id, context.RecordedAt,
+                observedAtTimeZone);
             if (recorded.Value is not { } added)
             {
                 return recorded.Error!;
@@ -723,6 +726,7 @@ internal sealed class RecordUnaskedCollectionItemHandler : ICommandHandler<Recor
             return KernelErrors.AlreadyExists.WithMessage($"Observation {chosen} already exists; choose another id for the value of {command.ItemId}.");
         }
 
+        var (observedAt, observedAtTimeZone) = ResolveObservedInstant(instance, explicitObservedAt: null, explicitTimeZone: null);
         var recorded = Observation.Record(
             command.ObservationId ?? ObservationId.New(),
             instance.TenantId,
@@ -731,10 +735,11 @@ internal sealed class RecordUnaskedCollectionItemHandler : ICommandHandler<Recor
             instance.StudyId,
             item.Concept,
             new MissingValue(NullFlavor.NotAsked),
-            instance.CollectedAt,
+            observedAt,
             command.ReasonForChange,
             context.Actor.Id,
-            context.RecordedAt);
+            context.RecordedAt,
+            observedAtTimeZone);
         if (recorded.Value is not { } added)
         {
             return recorded.Error!;
@@ -756,6 +761,34 @@ internal sealed class RecordUnaskedCollectionItemHandler : ICommandHandler<Recor
             instanceVersion, [new CollectedValueChange(command.ItemId, added.Id, 1, null)]));
         return CommandResult<CollectedValueState>.Success(
             new CollectedValueState(command.ItemId, added.Id, added.Value, 1, Changed: true));
+    }
+
+    internal static (DateTimeOffset ObservedAt, string? ObservedAtTimeZone) ResolveObservedInstant(
+        CollectionInstance instance,
+        DateTimeOffset? explicitObservedAt,
+        string? explicitTimeZone)
+    {
+        if (explicitObservedAt is { } observed)
+        {
+            return (observed, explicitTimeZone);
+        }
+
+        if (!string.IsNullOrWhiteSpace(explicitTimeZone))
+        {
+            var trimmedZone = explicitTimeZone.Trim();
+            if (TemporalValidator.TryResolveTimeZone(trimmedZone, out var tz, out _) && tz is not null)
+            {
+                return (TimeZoneInfo.ConvertTime(instance.CollectedAt, tz), trimmedZone);
+            }
+
+            return (instance.CollectedAt, trimmedZone);
+        }
+
+        var formCollected = ClinicalInstant.FromStored(
+            instance.CollectedAt,
+            instance.CollectedAtOffsetMinutes,
+            instance.CollectedAtTimeZone);
+        return (formCollected.ToSourceDateTimeOffset(), formCollected.TimeZoneId);
     }
 }
 

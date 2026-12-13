@@ -113,6 +113,105 @@ public sealed class ExecutionFormHostPostgresTests(ExecutionFormModulePostgresFi
         complete.Version.Should().Be(3);
     }
 
+    /// <summary>
+    /// Verifies WORK-NFR-713 through the eCRF collection workflow on PostgreSQL: opening a form with
+    /// <c>collected_time_zone</c> and saving values via <c>PUT /api/v1/execution/forms/{formId}/values</c>
+    /// persists <c>observed_time_zone</c> and <c>observed_offset_minutes</c> on recorded observations (both when
+    /// inherited from the form and when sent explicitly per value), propagates the form's zone onto
+    /// <see cref="RecordUnaskedCollectionItem"/> placeholders, and rejects invalid IANA zones with 422.
+    /// </summary>
+    [Fact(DisplayName = "HostForm_PreservesSiteTimeZone_OnFormValuesAndUnaskedItems_AndRejectsInvalidZone")]
+    public async Task HostFormPreservesSiteTimeZoneOnFormValuesAndUnaskedItemsAndRejectsInvalidZone()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (code, tenantId, enrollment, collectedAt) = await SeedWithTenantAsync(ct);
+        using var crc = Client(code, Crc);
+
+        var nyZone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        var berlinZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+        var collectedAtNy = TimeZoneInfo.ConvertTime(collectedAt, nyZone);
+        var expectedNyOffset = checked((short)(collectedAtNy.Offset.Ticks / TimeSpan.TicksPerMinute));
+        var expectedBerlinOffset = checked((short)(berlinZone.GetUtcOffset(collectedAtNy).Ticks / TimeSpan.TicksPerMinute));
+
+        var opened = await SendAsync<FormStateResponse>(crc, HttpMethod.Post, string.Empty, "Site local visit capture", new
+        {
+            enrollment_id = enrollment.Value,
+            collection_spec_id = SpecId,
+            planned_activity_id = VisitId,
+            collected_at = collectedAtNy,
+            collected_time_zone = "America/New_York",
+        }, HttpStatusCode.Created, ct);
+
+        var saved = await SendAsync<FormSavedResponse>(
+            crc,
+            HttpMethod.Put,
+            $"/{opened.FormId:D}/values",
+            SaveReason,
+            new
+            {
+                values = new object[]
+                {
+                    new { item_id = Systolic, value = Quantity(126), expected_revision = 0 },
+                    new { item_id = Diastolic, value = Quantity(81), expected_revision = 0, observed_time_zone = "Europe/Berlin" },
+                },
+            },
+            HttpStatusCode.OK,
+            ct);
+
+        var systolicObsId = saved.Values.Single(v => v.ItemId == Systolic).ObservationId;
+        var diastolicObsId = saved.Values.Single(v => v.ItemId == Diastolic).ObservationId;
+
+        using var systolicGet = await crc.GetAsync($"/api/v1/kernel/observations/observation:{systolicObsId:D}", ct);
+        var systolicText = await systolicGet.Content.ReadAsStringAsync(ct);
+        systolicGet.StatusCode.Should().Be(HttpStatusCode.OK, systolicText);
+        var systolicRead = JsonSerializer.Deserialize<Cadence.Kernel.Api.KernelObservationResponse>(systolicText, Json)!;
+        systolicRead.ObservedTimeZone.Should().Be("America/New_York");
+        systolicRead.ObservedOffsetMinutes.Should().Be(expectedNyOffset);
+
+        using var diastolicGet = await crc.GetAsync($"/api/v1/kernel/observations/observation:{diastolicObsId:D}", ct);
+        var diastolicText = await diastolicGet.Content.ReadAsStringAsync(ct);
+        diastolicGet.StatusCode.Should().Be(HttpStatusCode.OK, diastolicText);
+        var diastolicRead = JsonSerializer.Deserialize<Cadence.Kernel.Api.KernelObservationResponse>(diastolicText, Json)!;
+        diastolicRead.ObservedTimeZone.Should().Be("Europe/Berlin");
+        diastolicRead.ObservedOffsetMinutes.Should().Be(expectedBerlinOffset);
+
+        // Invalid IANA zone on form value save must be rejected with 422 ObservedAtInvalid.
+        using (var invalidZone = await crc.SendAsync(
+            Request(
+                HttpMethod.Put,
+                $"/{opened.FormId:D}/values",
+                SaveReason,
+                new
+                {
+                    values = new object[]
+                    {
+                        new { item_id = Comment, value = new { type = "text", value = "Bad zone" }, expected_revision = 0, observed_time_zone = "Mars/Olympus_Mons" },
+                    },
+                }),
+            ct))
+        {
+            invalidZone.StatusCode.Should().Be((HttpStatusCode)422);
+            (await ProblemCodeAsync(invalidZone, ct)).Should().Be(ObservationErrors.ObservedAtInvalid.Code);
+        }
+
+        // Unasked placeholder observation must also inherit the form's collected_time_zone and offset.
+        var unasked = await _scenario.Protocol.OkAsync(
+            new RecordUnaskedCollectionItem(
+                tenantId,
+                CollectionInstanceId.FromGuid(opened.FormId),
+                enrollment,
+                Comment,
+                ObservationId: null,
+                KernelProtocolScenario.Key(),
+                "Missing data query placeholder"),
+            ct);
+        var unaskedRecord = await fixture.ObservationRecords.FindAsync(tenantId, unasked.ObservationId, ct);
+        unaskedRecord.Should().NotBeNull();
+        unaskedRecord!.ObservedAtTimeZone.Should().Be("America/New_York");
+        unaskedRecord.ObservedAtOffsetMinutes.Should().Be(expectedNyOffset);
+    }
+
     /// <summary>A caller with no grant at the form's study site can neither read it (403) nor save to it (403, audited as denied).</summary>
     [Fact(DisplayName = "HostForm_WithoutAGrant_IsNotVisibleAndNotSaved")]
     public async Task HostFormWithoutAGrantIsNotVisibleAndNotSaved()
@@ -602,6 +701,12 @@ public sealed class ExecutionFormHostPostgresTests(ExecutionFormModulePostgresFi
     /// </summary>
     private async Task<(string Code, EnrollmentId Enrollment, DateTimeOffset CollectedAt)> SeedAsync(CancellationToken ct)
     {
+        var (code, _, enrollment, collectedAt) = await SeedWithTenantAsync(ct);
+        return (code, enrollment, collectedAt);
+    }
+
+    private async Task<(string Code, TenantId Tenant, EnrollmentId Enrollment, DateTimeOffset CollectedAt)> SeedWithTenantAsync(CancellationToken ct)
+    {
         var code = $"T-FORM-{Guid.NewGuid():N}"[..16];
         var tenant = TenantId.New();
         await _scenario.Protocol.OkAsync(
@@ -623,7 +728,7 @@ public sealed class ExecutionFormHostPostgresTests(ExecutionFormModulePostgresFi
                 KernelProtocolScenario.Key(), "Module consumer grant"),
             ct);
 
-        return (code, enrollment, _scenario.Tick());
+        return (code, tenant, enrollment, _scenario.Tick());
     }
 
     private HttpClient Client(string tenantCode, string userId)

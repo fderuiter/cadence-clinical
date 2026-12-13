@@ -198,6 +198,12 @@ vi.mock("../src/api/executionApi", async (importOriginal) => {
 });
 
 async function settleFocus() {
+  const pendingLazy = (
+    globalThis as { __CADENCE_LAZY_OVERLAY_PROMISES__?: Set<Promise<unknown>> }
+  ).__CADENCE_LAZY_OVERLAY_PROMISES__;
+  while (pendingLazy && pendingLazy.size > 0) {
+    await Promise.all(Array.from(pendingLazy));
+  }
   await flushPromises();
   await nextTick();
   await flushPromises();

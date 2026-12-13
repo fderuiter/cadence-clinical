@@ -3052,11 +3052,17 @@
       "packages/kernel/src/Cadence.Kernel.Persistence/Evidence/KernelObservationRecords.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/CollectionCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/CollectionCommandHandlers.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.Save.cs",
       "packages/ui/src/clinical/temporal.ts",
       "packages/ui/src/components/clinical/ClinicalTimestamp.vue",
       "apps/web/src/utils/formatDate.ts",
       "apps/web/src/api/observationValue.ts",
+      "apps/web/src/api/ecrfFormsApi.ts",
       "apps/web/src/composables/useDomainFormatter.ts",
+      "apps/web/src/composables/useEcrfForm.ts",
       "apps/web/src/components/canvas/StudyActivity.vue",
       "apps/web/src/views/ObservationView.vue"
     ],
@@ -3064,13 +3070,17 @@
       "packages/ui/tests/temporal.spec.ts",
       "apps/web/tests/utils/formatDate.spec.ts",
       "apps/web/tests/api/observationValue.test.ts",
+      "apps/web/tests/api/ecrfFormsApi.test.js",
       "apps/web/tests/composables/useDomainFormatter.spec.ts",
+      "apps/web/tests/components/EcrfFormPanel.spec.ts",
       "apps/web/tests/components/canvas/StudyActivity.spec.ts",
       "apps/web/tests/views/ObservationView.spec.ts",
       "tests/Cadence.UnitTests/Kernel/TemporalSemanticsTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelUnambiguousTimePostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelUnambiguousTimePostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionSdvAlertPostgresTests.cs"
     ],
     "req_ids": [
       "PRD-SYS-001"

@@ -39031,6 +39031,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -39281,6 +39287,12 @@
           "collected_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "collected_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

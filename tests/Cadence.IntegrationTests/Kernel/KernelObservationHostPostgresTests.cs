@@ -126,7 +126,7 @@ public sealed class KernelObservationHostPostgresTests(KernelPostgresFixture fix
     {
         fixture.SkipIfUnavailable();
         var ct = TestContext.Current.CancellationToken;
-        var (code, _, enrollment) = await SeedAsync(grant: true, ct);
+        var (code, tenant, enrollment) = await SeedAsync(grant: true, ct);
         using var crc = Client(code, Crc);
 
         var observedAtEdt = new DateTimeOffset(2026, 6, 15, 9, 30, 0, TimeSpan.FromHours(-4));
@@ -141,10 +141,13 @@ public sealed class KernelObservationHostPostgresTests(KernelPostgresFixture fix
 
         var observation = NodeRef.Parse(recorded.Ref).Unversioned();
         var read = await SendAsync<KernelObservationResponse>(crc, HttpMethod.Get, $"observations/{observation}", null, null, HttpStatusCode.OK, ct);
+        var persisted = await fixture.ObservationRecords.FindAsync(tenant, ObservationId.FromGuid(observation.Id), ct);
+        persisted.Should().NotBeNull();
         read.ObservedAt.Should().Be(observedAtEdt.ToUniversalTime());
         read.ObservedOffsetMinutes.Should().Be(-240);
         read.ObservedTimeZone.Should().Be("America/New_York");
         read.Revisions.Should().ContainSingle();
+        read.Revisions[0].RecordedAt.Should().Be(persisted!.Revisions[0].RecordedAt);
         read.Revisions[0].RecordedAt.Should().NotBe(read.ObservedAt);
 
         // Spring-forward DST gap rejected (422)

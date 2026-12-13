@@ -75,6 +75,40 @@ describe("ecrfFormsApi (ADR-2622)", () => {
     });
   });
 
+  it("includes collected_time_zone when opening a form with an explicit site timezone", async () => {
+    const state = {
+      form_id: FORM,
+      enrollment_id: ENROLLMENT,
+      protocol_version_id: "pv",
+      collection_spec_id: "VS",
+      planned_activity_id: "WEEK2",
+      collected_at: "2026-06-15T13:30:00.000Z",
+      version: 1,
+    };
+    fetchSpy.mockResolvedValueOnce(jsonResponse(201, state));
+
+    await ecrfFormsApi.openForm({
+      formId: FORM,
+      enrollmentId: ENROLLMENT,
+      collectionSpecId: "VS",
+      plannedActivityId: "WEEK2",
+      collectedAt: "2026-06-15T09:30:00-04:00",
+      collectedTimeZone: "America/New_York",
+      reason: "Form opened for data entry",
+      idempotencyKey: "open-tz-1",
+    });
+
+    const request = lastRequest();
+    expect(await request.json()).toEqual({
+      form_id: FORM,
+      enrollment_id: ENROLLMENT,
+      collection_spec_id: "VS",
+      planned_activity_id: "WEEK2",
+      collected_at: "2026-06-15T09:30:00-04:00",
+      collected_time_zone: "America/New_York",
+    });
+  });
+
   it("reads a form by id", async () => {
     fetchSpy.mockResolvedValueOnce(jsonResponse(200, { form_id: FORM }));
 
