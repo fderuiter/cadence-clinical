@@ -116,6 +116,15 @@ public sealed class RuntimeGovernanceHostIntegrationTests
         recoveredReadiness.StatusCode.Should().Be(HttpStatusCode.OK);
         JsonElement recoveredPayload = await recoveredReadiness.Content.ReadFromJsonAsync<JsonElement>(ct);
         recoveredPayload.GetProperty("overall_ready").GetBoolean().Should().BeTrue();
+
+        // 6. Verify the admitted write path bypasses the 503 gate and reaches the Atlas endpoint handler.
+        HttpResponseMessage admittedWrite = await adminClient.PostAsJsonAsync(
+            "/api/v1/atlas/sites/SITE-001/activate",
+            new { probe = true },
+            ct);
+        admittedWrite.StatusCode.Should().Be(
+            HttpStatusCode.BadRequest,
+            "once ClinicalWrite is requalified, the request must pass the 503 admission gate and reach the Atlas endpoint's request validation");
     }
 
     [Fact]

@@ -1708,6 +1708,12 @@ jobs:
       browser_static_evidence_artifact: ${{ needs.e2e-static-a11y.outputs.evidence_artifact_name }}
       browser_evidence_artifact: ${{ needs.e2e-live-stack.outputs.evidence_artifact_name }}
       cadence_cli_artifact: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
+      config_revision_id: ${{ vars.CONFIG_REVISION_ID }}
+      config_revision_sha256: ${{ vars.CONFIG_REVISION_SHA256 }}
+      release_predecessor_version: ${{ vars.RELEASE_PREDECESSOR_VERSION }}
+      release_min_compatible_reader_version: ${{ vars.RELEASE_MIN_COMPATIBLE_READER_VERSION }}
+      release_max_writer_version: ${{ vars.RELEASE_MAX_WRITER_VERSION }}
+      release_accepted_state_format: ${{ vars.RELEASE_ACCEPTED_STATE_FORMAT }}
 
   deploy-docs:
     name: Call Deploy Docs

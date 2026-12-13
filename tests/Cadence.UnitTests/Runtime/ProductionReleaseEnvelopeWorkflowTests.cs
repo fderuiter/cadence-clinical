@@ -300,4 +300,108 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
         assembleBlock.Should().Contain("Missing required release envelope input");
         assembleBlock.Should().Contain("exit 1");
     }
+
+    [Fact]
+    public void ProductionPipeline_WiresRequiredReleaseInputsEndToEnd_AndFailsClosedWhenAnyIsOmitted()
+    {
+        string repoRoot = FindRepoRoot();
+        string ciWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "ci.yml"));
+        string prodWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        (string InputName, string EnvVar)[] requiredMappings =
+        [
+            ("config_revision_id", "CONFIG_REVISION_ID"),
+            ("config_revision_sha256", "CONFIG_REVISION_SHA256"),
+            ("release_predecessor_version", "RELEASE_PREDECESSOR_VERSION"),
+            ("release_min_compatible_reader_version", "RELEASE_MIN_COMPATIBLE_READER_VERSION"),
+            ("release_max_writer_version", "RELEASE_MAX_WRITER_VERSION"),
+            ("release_accepted_state_format", "RELEASE_ACCEPTED_STATE_FORMAT"),
+        ];
+
+        int ciCallIndex = ciWorkflow.IndexOf("uses: ./.github/workflows/production-pipeline.yml", StringComparison.Ordinal);
+        ciCallIndex.Should().BeGreaterThan(0);
+        int ciNextJobIndex = ciWorkflow.IndexOf("deploy-docs:", ciCallIndex, StringComparison.Ordinal);
+        string ciCallBlock = ciWorkflow[ciCallIndex..ciNextJobIndex];
+
+        int workflowCallEnd = prodWorkflow.IndexOf("permissions:", StringComparison.Ordinal);
+        string workflowCallInputsBlock = prodWorkflow[..workflowCallEnd];
+
+        int assembleIndex = prodWorkflow.IndexOf("- name: Assemble Release Bundle and Checksum Manifest", StringComparison.Ordinal);
+        int assembleRunIndex = prodWorkflow.IndexOf("run: |", assembleIndex, StringComparison.Ordinal);
+        string assembleEnvBlock = prodWorkflow[assembleIndex..assembleRunIndex];
+
+        foreach ((string inputName, string envVar) in requiredMappings)
+        {
+            ciCallBlock.Should().Contain(
+                $"{inputName}: ${{{{ vars.{envVar} }}}}",
+                $"ci.yml must forward approved repository variable vars.{envVar} as {inputName} to production-pipeline.yml");
+            workflowCallInputsBlock.Should().Contain(
+                $"{inputName}:",
+                $"production-pipeline.yml workflow_call must declare {inputName}");
+            assembleEnvBlock.Should().Contain(
+                $"{envVar}: ${{{{ inputs.{inputName} }}}}",
+                $"Assemble Release Bundle step must map inputs.{inputName} to {envVar}");
+        }
+
+        // Extract and execute the fail-closed bash preflight loop directly from production-pipeline.yml.
+        int publishIndex = prodWorkflow.IndexOf("- name: Publish Immutable GitHub Release", StringComparison.Ordinal);
+        string assembleBlock = prodWorkflow[assembleIndex..publishIndex];
+        Match loopMatch = Regex.Match(
+            assembleBlock,
+            @"for required_var in[\s\S]*?done",
+            RegexOptions.CultureInvariant);
+        loopMatch.Success.Should().BeTrue("Assemble step must contain the fail-closed required_var loop");
+        string checkScript = "set -euo pipefail\n" + loopMatch.Value;
+
+        Dictionary<string, string> completeEnv = new()
+        {
+            ["CONFIG_REVISION_ID"] = "cfg-v2.4.0",
+            ["CONFIG_REVISION_SHA256"] = new string('c', 64),
+            ["RELEASE_PREDECESSOR_VERSION"] = "2.3.0",
+            ["RELEASE_MIN_COMPATIBLE_READER_VERSION"] = "2.3.0",
+            ["RELEASE_MAX_WRITER_VERSION"] = "2.4.0",
+            ["RELEASE_ACCEPTED_STATE_FORMAT"] = "kernel-v2",
+        };
+
+        (int ExitCode, string StdOut, string StdErr) RunPreflight(IDictionary<string, string> env)
+        {
+            var psi = new ProcessStartInfo("bash")
+            {
+                WorkingDirectory = repoRoot,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(checkScript);
+            foreach ((string _, string envVar) in requiredMappings)
+            {
+                psi.Environment.Remove(envVar);
+            }
+
+            foreach (KeyValuePair<string, string> kvp in env)
+            {
+                psi.Environment[kvp.Key] = kvp.Value;
+            }
+
+            using var proc = Process.Start(psi)
+                ?? throw new InvalidOperationException("Failed to start bash for preflight check.");
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
+            return (proc.ExitCode, stdout, stderr);
+        }
+
+        var allPresent = RunPreflight(completeEnv);
+        allPresent.ExitCode.Should().Be(0, $"preflight must succeed when all six inputs are supplied: {allPresent.StdOut}{allPresent.StdErr}");
+
+        foreach ((string _, string envVar) in requiredMappings)
+        {
+            var missingOne = new Dictionary<string, string>(completeEnv);
+            missingOne.Remove(envVar);
+            var result = RunPreflight(missingOne);
+            result.ExitCode.Should().NotBe(0, $"omitting {envVar} must stop bundle assembly");
+            (result.StdOut + result.StdErr).Should().Contain($"Missing required release envelope input '{envVar}'");
+        }
+    }
 }

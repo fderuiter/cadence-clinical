@@ -27,6 +27,36 @@ on:
         description: Exact Native AOT Cadence CLI artifact name emitted by native-aot-build.
         required: true
         type: string
+      config_revision_id:
+        description: Approved configuration revision ID required for tagged production release assembly.
+        required: false
+        default: ""
+        type: string
+      config_revision_sha256:
+        description: Approved configuration revision SHA-256 digest required for tagged production release assembly.
+        required: false
+        default: ""
+        type: string
+      release_predecessor_version:
+        description: Predecessor SemVer version required for compatibility overlap verification on tagged production releases.
+        required: false
+        default: ""
+        type: string
+      release_min_compatible_reader_version:
+        description: Minimum compatible reader SemVer version required for tagged production release assembly.
+        required: false
+        default: ""
+        type: string
+      release_max_writer_version:
+        description: Maximum writer SemVer version required for tagged production release assembly.
+        required: false
+        default: ""
+        type: string
+      release_accepted_state_format:
+        description: Accepted durable state format identifier required for tagged production release assembly.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -411,6 +441,12 @@ jobs:
           TAG_NAME: ${{ github.ref_name }}
           EXPECTED_SHA: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
+          CONFIG_REVISION_ID: ${{ inputs.config_revision_id }}
+          CONFIG_REVISION_SHA256: ${{ inputs.config_revision_sha256 }}
+          RELEASE_PREDECESSOR_VERSION: ${{ inputs.release_predecessor_version }}
+          RELEASE_MIN_COMPATIBLE_READER_VERSION: ${{ inputs.release_min_compatible_reader_version }}
+          RELEASE_MAX_WRITER_VERSION: ${{ inputs.release_max_writer_version }}
+          RELEASE_ACCEPTED_STATE_FORMAT: ${{ inputs.release_accepted_state_format }}
         run: |
           set -euo pipefail
           CLI_ARCHIVE="cadence-cli-${TAG_NAME}-linux-x64.tar.gz"
