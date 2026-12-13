@@ -38,6 +38,108 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/operations/readiness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Returns authorized per-operation-family readiness and active deployment identity. */
+    get: operations["KernelGetCoreOperationalReadiness"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/operations/incidents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Returns authorized tenant-scoped historical operational incidents with privacy-safe correlation IDs. */
+    get: operations["KernelListCoreOperationalIncidents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/operations/requalify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Triggers fresh readiness requalification for a degraded operation family on the Kernel API host. */
+    post: operations["KernelRequalifyCoreOperationFamily"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/operations/config/activate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Validates and atomically activates a controlled configuration revision. */
+    post: operations["KernelActivateConfigurationRevision"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/operations/releases/promote": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Promotes a digest-pinned release bound to retained qualification evidence. */
+    post: operations["KernelPromoteRelease"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/operations/disposition/evaluate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Evaluates an independent, dual-authorized, Part 11 e-signed destructive disposition request. */
+    post: operations["KernelEvaluateDestructiveDisposition"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/nodes": {
     parameters: {
       query?: never;
@@ -1841,6 +1943,15 @@ export interface components {
       submission_value?: null | string;
     };
     Kernel_CodeSystemVersionId: string;
+    Kernel_ConfigurationRevisionCandidate: {
+      revision_id: string;
+      environment_name: string;
+      schema_version: string;
+      content_sha256: string;
+      secret_bindings: components["schemas"]["Kernel_SecretBindingReference"][];
+      submitted_by: string;
+      change_reason: string;
+    };
     Kernel_CreateClinicalNotificationSubscriptionRequest: {
       resource_type: string;
       channel_kind: string;
@@ -1852,6 +1963,32 @@ export interface components {
     /** @enum {unknown} */
     Kernel_DateTimePrecision:
       "Year" | "Month" | "Day" | "Minute" | "Second" | null;
+    Kernel_DestructiveDispositionAuthorization: {
+      /** Format: uuid */
+      authorization_id: string;
+      tenant_id: components["schemas"]["Kernel_TenantId"];
+      target_scope: string;
+      entity_set: string;
+      primary_approver_id: string;
+      secondary_approver_id: string;
+      signature_token_id: string;
+      signature_manifest_hash: string;
+      /** Format: date-time */
+      approved_at_utc: string;
+      reason: string;
+    };
+    Kernel_DestructiveDispositionRequest: {
+      tenant_id: components["schemas"]["Kernel_TenantId"];
+      context: components["schemas"]["Kernel_DestructiveResetContext"];
+      target_scope: string;
+      entity_set: string;
+      requested_by: string;
+      authorization?:
+        | null
+        | components["schemas"]["Kernel_DestructiveDispositionAuthorization"];
+      study_id?: null | string;
+    };
+    Kernel_DestructiveResetContext: number;
     Kernel_EvaluatedCondition: {
       code: string;
       description: string;
@@ -3340,6 +3477,10 @@ export interface components {
       /** Format: uuid */
       attestation_id?: null | string;
     };
+    Kernel_KernelRequalifyRequest: {
+      family: string;
+      reason?: null | string;
+    };
     Kernel_KernelRetainedProtocolVersionResponse: {
       ref: string;
       /** Format: int32 */
@@ -4067,6 +4208,27 @@ export interface components {
     Kernel_QualificationRequirementId: string;
     /** @enum {unknown} */
     Kernel_QuantityComparator: "<" | "<=" | ">" | ">=" | null;
+    Kernel_ReleasePromotionRequest: {
+      release_tag: string;
+      image_digest_sha256: string;
+      config_revision_id: string;
+      config_revision_sha256: string;
+      target_environment: string;
+      envelope: components["schemas"]["Kernel_VersionCompatibilityEnvelope"];
+      promoted_by: string;
+      qualification: components["schemas"]["Kernel_ReleaseQualificationEvidence"];
+    };
+    Kernel_ReleaseQualificationEvidence: {
+      qualification_id: string;
+      image_digest_sha256: string;
+      config_revision_id: string;
+      config_revision_sha256: string;
+      target_environment: string;
+      envelope: components["schemas"]["Kernel_VersionCompatibilityEnvelope"];
+      qualified_by: string;
+      /** Format: date-time */
+      qualified_at_utc: string;
+    };
     Kernel_RoleId: string;
     Kernel_SaveSimulationReportRequest: {
       title: null | string;
@@ -4075,6 +4237,13 @@ export interface components {
       artifact_id?: null | string;
       /** Format: uuid */
       artifact_version_id?: null | string;
+    };
+    Kernel_SecretBindingReference: {
+      key: string;
+      provider: string;
+      reference_uri: string;
+      /** @default true */
+      required: boolean;
     };
     Kernel_SimulateProtocolRequest: {
       base_version_ref: null | string;
@@ -4093,6 +4262,12 @@ export interface components {
     Kernel_SiteId: null | string;
     Kernel_StudyId: null | string;
     Kernel_StudySiteId: null | string;
+    Kernel_TenantId: string;
+    Kernel_VersionCompatibilityEnvelope: {
+      min_compatible_reader_version: string;
+      max_writer_version: string;
+      accepted_state_format: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -4138,6 +4313,227 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Kernel_AnonymousTypeOfstringAndstring"];
+        };
+      };
+    };
+  };
+  KernelGetCoreOperationalReadiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  KernelListCoreOperationalIncidents: {
+    parameters: {
+      query?: {
+        family?: string;
+        scopeKey?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  KernelRequalifyCoreOperationFamily: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelRequalifyRequest"];
+      };
+    };
+    responses: {
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.Invalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelActivateConfigurationRevision: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_ConfigurationRevisionCandidate"];
+      };
+    };
+    responses: {
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.Invalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelPromoteRelease: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_ReleasePromotionRequest"];
+      };
+    };
+    responses: {
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.Invalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelEvaluateDestructiveDisposition: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_DestructiveDispositionRequest"];
+      };
+    };
+    responses: {
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.Invalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
     };

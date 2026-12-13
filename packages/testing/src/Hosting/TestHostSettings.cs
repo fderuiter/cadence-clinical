@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 
+using Cadence.Kernel.Runtime;
 using Cadence.Testing.Security;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Testing.Hosting;
 
@@ -21,7 +23,24 @@ public static class TestHostSettings
 
     /// <summary>Supplies <see cref="PostgresConnectionString"/> as <c>POSTGRES_CONNECTION_STRING</c> so startup validation passes.</summary>
     public static IWebHostBuilder UseTestPostgresConnectionString(this IWebHostBuilder builder) =>
-        builder.UseSetting("POSTGRES_CONNECTION_STRING", PostgresConnectionString);
+        builder
+            .UseSetting("POSTGRES_CONNECTION_STRING", PostgresConnectionString)
+            .ConfigureServices(services =>
+            {
+                // The dummy connection string is never opened in unit-test hosts; remove the live
+                // PostgreSQL readiness probe (by type name so Cadence.Testing stays decoupled from
+                // Cadence.Kernel.Persistence) so admission gating does not fail with 503 on fake hosts.
+                for (int i = services.Count - 1; i >= 0; i--)
+                {
+                    ServiceDescriptor descriptor = services[i];
+                    if (descriptor.ServiceType == typeof(IOperationFamilyReadinessDependency)
+                        && (descriptor.ImplementationType?.Name == "KernelDatabaseReadinessDependency"
+                            || descriptor.ImplementationFactory?.Method.ReturnType.Name == "KernelDatabaseReadinessDependency"))
+                    {
+                        services.RemoveAt(i);
+                    }
+                }
+            });
 
     /// <summary>Supplies an isolated filesystem <c>Storage</c> configuration so <c>AddCadenceStorage</c> startup validation passes in every environment.</summary>
     public static IWebHostBuilder UseTestStorage(this IWebHostBuilder builder) =>

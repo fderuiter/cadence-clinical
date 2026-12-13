@@ -292,6 +292,7 @@ Vite inlines `VITE_*` values at build time. Put overrides in `apps/<app>/.env.lo
 
 - `CADENCE_DESTRUCTIVE_RESET`: Routine startup/restart destructive-reset guard flag (`apps/kernel-api/src/KernelMigrationHostedService.cs`). Must remain `false`; setting `true`/`1` fails startup closed (`K.Disposition.RoutineResetBlocked`).
 - `RELEASE_IMAGE_DIGEST`: Optional digest-pinned container image identity reported in scoped readiness snapshots (`Cadence.Platform.Host`, `Cadence.Kernel.Host`).
+- `RELEASE_TENANT_ID`: Optional tenant GUID scoped for startup release compatibility-envelope checks (`apps/kernel-api/src/KernelMigrationHostedService.cs`).
 - `CONFIG_REVISION_ID`: Active approved configuration revision identifier reported in readiness snapshots and bound in `.github/workflows/production-pipeline.yml`.
 - `CONFIG_REVISION_SHA256`: Canonical SHA-256 digest of the target configuration revision verified in `.github/workflows/production-pipeline.yml`.
 - `RELEASE_CURRENT_VERSION`: Semantic version of the candidate release validated against the compatibility envelope during migration startup.

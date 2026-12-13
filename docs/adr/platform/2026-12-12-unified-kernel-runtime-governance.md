@@ -32,7 +32,7 @@ This ADR resolves open specification ambiguities `CORE-AMB-711` and `CORE-AMB-72
 
 ## 2. Decision Drivers & Constraints
 
-- **Kernel Isolation & GxP Data Integrity:** All new runtime governance tables reside strictly inside the `kernel` schema with forced PostgreSQL Tenant RLS (`EnableTenantIsolation`) and insert-only `KA001` immutability triggers (`CreateInsertOnlyGuards`), with zero cross-schema SQL joins.
+- **Kernel Isolation & GxP Data Integrity (`PRD-SYS-001`, `PRD-SYS-003`):** All new runtime governance tables reside strictly inside the `kernel` schema with forced PostgreSQL Tenant RLS (`EnableTenantIsolation`) and insert-only `KA001` immutability triggers (`CreateInsertOnlyGuards`), with zero cross-schema SQL joins.
 - **Deterministic Time & Testability:** Every timestamp uses injected `IClock`; no `DateTime.UtcNow`/`DateTimeOffset.UtcNow` calls.
 - **Composable Dual-Host Reuse:** Both `Cadence.Platform.Host` (including when `PlatformHost:EnableKernelPersistence=false`) and `Cadence.Kernel.Host` must compose the same ports and middleware without circular dependencies.
 - **Fail-Closed Security:** Operational readiness, incident history, and requalification endpoints must require explicit `RequireGxPCapability` grants and `IGxPScopeGuard` tenant/study/site checks, disclosing zero counts or identifiers on denial.

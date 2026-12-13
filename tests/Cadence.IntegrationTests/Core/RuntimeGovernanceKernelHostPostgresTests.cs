@@ -106,7 +106,7 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
 
         // 3. Operator calls Kernel.Host requalify endpoint -> returns 200 OK Ready and records audited incident.
         HttpResponseMessage requalify = await client.PostAsJsonAsync(
-            "/api/v1/core/operations/requalify",
+            "/api/v1/kernel/operations/requalify",
             new { family = "ClinicalWrite", reason = "Probe restored and verified." },
             ct);
         requalify.StatusCode.Should().Be(HttpStatusCode.OK, await requalify.Content.ReadAsStringAsync(ct));
@@ -120,15 +120,15 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
             ct);
         admittedWrite.StatusCode.Should().NotBe(HttpStatusCode.ServiceUnavailable);
 
-        // 5. Persisted Postgres incidents are returned by Kernel.Host /api/v1/core/operations/incidents.
-        HttpResponseMessage incidentsResp = await client.GetAsync("/api/v1/core/operations/incidents", ct);
+        // 5. Persisted Postgres incidents are returned by Kernel.Host /api/v1/kernel/operations/incidents.
+        HttpResponseMessage incidentsResp = await client.GetAsync("/api/v1/kernel/operations/incidents", ct);
         incidentsResp.StatusCode.Should().Be(HttpStatusCode.OK);
         JsonElement incidentsJson = await incidentsResp.Content.ReadFromJsonAsync<JsonElement>(ct);
         incidentsJson.GetProperty("incidents").GetArrayLength().Should().BeGreaterThanOrEqualTo(1);
 
         // 6. Kernel.Host exposes live governance endpoints for configuration activation, release promotion, and disposition.
         HttpResponseMessage configActivate = await client.PostAsJsonAsync(
-            "/api/v1/core/operations/config/activate",
+            "/api/v1/kernel/operations/config/activate",
             new
             {
                 revision_id = $"cfg-host-{Guid.NewGuid():N}",
@@ -146,7 +146,7 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
         configActivate.StatusCode.Should().Be(HttpStatusCode.OK, await configActivate.Content.ReadAsStringAsync(ct));
 
         HttpResponseMessage dispositionBlocked = await client.PostAsJsonAsync(
-            "/api/v1/core/operations/disposition/evaluate",
+            "/api/v1/kernel/operations/disposition/evaluate",
             new
             {
                 tenant_id = tenantId,

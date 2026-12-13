@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Runtime;
@@ -28,15 +29,15 @@ namespace Cadence.Kernel.Api.Runtime;
 /// </summary>
 public static class KernelRuntimeOperationsEndpoints
 {
-    /// <summary>Maps <c>/api/v1/core/operations/*</c> runtime governance endpoints onto the Kernel API host.</summary>
+    /// <summary>Maps <c>/api/v1/kernel/operations/*</c> runtime governance endpoints onto the Kernel API host.</summary>
     public static IEndpointRouteBuilder MapKernelRuntimeOperations(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        RouteGroupBuilder group = endpoints.MapGroup("/api/v1/core/operations")
+        RouteGroupBuilder group = endpoints.MapGroup("/api/v1/kernel/operations")
             .RequireAuthorization(KernelApiEndpointRouteBuilderExtensions.SignedInCallerPolicy)
             .AddEndpointFilter<KernelTenantFilter>()
-            .WithTags("Core Operations");
+            .WithTags("Kernel Operations");
 
         group.MapGet("/readiness", GetReadinessAsync)
             .WithName("KernelGetCoreOperationalReadiness")
@@ -48,19 +49,36 @@ public static class KernelRuntimeOperationsEndpoints
 
         group.MapPost("/requalify", RequalifyAsync)
             .WithName("KernelRequalifyCoreOperationFamily")
-            .WithSummary("Triggers fresh readiness requalification for a degraded operation family on the Kernel API host.");
+            .WithSummary("Triggers fresh readiness requalification for a degraded operation family on the Kernel API host.")
+            .ProducesKernelErrors(
+                KernelErrors.ActorUnresolved,
+                KernelErrors.AuthorizationDenied,
+                KernelErrors.CommandInvalid);
 
         group.MapPost("/config/activate", ActivateConfigurationAsync)
             .WithName("KernelActivateConfigurationRevision")
-            .WithSummary("Validates and atomically activates a controlled configuration revision.");
+            .WithSummary("Validates and atomically activates a controlled configuration revision.")
+            .ProducesKernelErrors(
+                KernelErrors.ActorUnresolved,
+                KernelErrors.AuthorizationDenied,
+                KernelErrors.CommandInvalid);
 
         group.MapPost("/releases/promote", PromoteReleaseAsync)
             .WithName("KernelPromoteRelease")
-            .WithSummary("Promotes a digest-pinned release bound to retained qualification evidence.");
+            .WithSummary("Promotes a digest-pinned release bound to retained qualification evidence.")
+            .ProducesKernelErrors(
+                KernelErrors.ActorUnresolved,
+                KernelErrors.AuthorizationDenied,
+                KernelErrors.ConcurrencyConflict,
+                KernelErrors.CommandInvalid);
 
         group.MapPost("/disposition/evaluate", EvaluateDispositionAsync)
             .WithName("KernelEvaluateDestructiveDisposition")
-            .WithSummary("Evaluates an independent, dual-authorized, Part 11 e-signed destructive disposition request.");
+            .WithSummary("Evaluates an independent, dual-authorized, Part 11 e-signed destructive disposition request.")
+            .ProducesKernelErrors(
+                KernelErrors.ActorUnresolved,
+                KernelErrors.AuthorizationDenied,
+                KernelErrors.CommandInvalid);
 
         return endpoints;
     }

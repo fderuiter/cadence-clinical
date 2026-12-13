@@ -84,6 +84,7 @@ public sealed class OperationAdmissionGateMiddleware(RequestDelegate next)
         PathString path = request.Path;
         if (path.StartsWithSegments("/healthz", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/v1/core/operations", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/api/v1/kernel/operations", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/v1/platform/status", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/v1/kernel/status", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase)

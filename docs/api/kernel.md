@@ -51,6 +51,12 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/observations/{observationRef}/reviews` | KernelReviewObservation | Records medical or source data review of the current revision of an observation with the signed reason for change (observation.review). |
 | `POST` | `/api/v1/kernel/observations/{observationRef}/verifications` | KernelVerifyObservation | Verifies the current revision of an observation against source with the signed reason for change (observation.verify). |
 | `POST` | `/api/v1/kernel/onboarding/trial` | KernelBootstrapTrialWorkspace | Provisions an isolated self-service trial workspace for an unbound authenticated OIDC caller. |
+| `POST` | `/api/v1/kernel/operations/config/activate` | KernelActivateConfigurationRevision | Validates and atomically activates a controlled configuration revision. |
+| `POST` | `/api/v1/kernel/operations/disposition/evaluate` | KernelEvaluateDestructiveDisposition | Evaluates an independent, dual-authorized, Part 11 e-signed destructive disposition request. |
+| `GET` | `/api/v1/kernel/operations/incidents` | KernelListCoreOperationalIncidents | Returns authorized tenant-scoped historical operational incidents with privacy-safe correlation IDs. |
+| `GET` | `/api/v1/kernel/operations/readiness` | KernelGetCoreOperationalReadiness | Returns authorized per-operation-family readiness and active deployment identity. |
+| `POST` | `/api/v1/kernel/operations/releases/promote` | KernelPromoteRelease | Promotes a digest-pinned release bound to retained qualification evidence. |
+| `POST` | `/api/v1/kernel/operations/requalify` | KernelRequalifyCoreOperationFamily | Triggers fresh readiness requalification for a degraded operation family on the Kernel API host. |
 | `GET` | `/api/v1/kernel/organizations` | KernelListOrganizations | Lists visible organizations in the caller's tenant. |
 | `POST` | `/api/v1/kernel/organizations` | KernelCreateOrganization | Registers an organization such as a site institution or sponsor in the caller's tenant (organization.register). |
 | `GET` | `/api/v1/kernel/proposals/{proposalRef}` | KernelGetProposal | One proposal with its intent, plan, affected objects, requested capabilities, model, content hash and decision. |
