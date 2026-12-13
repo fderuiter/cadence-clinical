@@ -546,10 +546,10 @@ Entity: `ConfigurationRevisionEntityRecord`
 
 Indexes:
 
-- `UX_configuration_revisions_activated_root`: unique (`tenant_id`, `environment_name`) where `status = 'Activated' AND previous_record_id IS NULL`
-- `UX_configuration_revisions_activated_predecessor`: unique (`tenant_id`, `environment_name`, `previous_record_id`) where `status = 'Activated' AND previous_record_id IS NOT NULL`
 - `IX_configuration_revisions_tenant_id_environment_name_sequence`: (`tenant_id`, `environment_name`, `sequence`)
 - `IX_configuration_revisions_tenant_id_environment_name_status_s~`: (`tenant_id`, `environment_name`, `status`, `sequence`)
+- `UX_configuration_revisions_activated_predecessor`: unique (`tenant_id`, `environment_name`, `previous_record_id`) where `status = 'Activated' AND previous_record_id IS NOT NULL`
+- `UX_configuration_revisions_activated_root`: unique (`tenant_id`, `environment_name`) where `status = 'Activated' AND previous_record_id IS NULL`
 
 ## kernel.disposition_decisions
 
