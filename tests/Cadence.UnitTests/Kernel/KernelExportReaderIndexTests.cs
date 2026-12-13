@@ -366,6 +366,148 @@ public sealed class KernelExportReaderIndexTests
             .Should().BeTrue("masked values must still return true after false was cached for the item");
     }
 
+    [Fact(DisplayName = "ExportReaderIndex_PreservesNullUnknownOffsets_DistinctFromExplicitZeroAndNonZeroOffsets")]
+    public void AssemblePreservesNullUnknownOffsetsDistinctFromExplicitZeroAndNonZeroOffsets()
+    {
+        var tenant = TenantId.New();
+        var study = StudyId.New();
+        var site = StudySiteId.New();
+        var participant = ParticipantId.New();
+        var protocolVersionId = ProtocolVersionId.New();
+
+        var enrollment = Enrollment.Screen(
+            EnrollmentId.New(), tenant, participant, study, site, SubjectCode.From("SUBJ-OFFSET-1"), T0, T0).Value!;
+        var studySiteByEnrollment = new Dictionary<EnrollmentId, StudySiteId> { [enrollment.Id] = site };
+
+        var sbpConcept = Concept.Define(
+            ConceptId.New(),
+            tenant,
+            ConceptOrigin.CdiscBiomedicalConcept,
+            "C25298",
+            ConceptKind.BiomedicalConcept,
+            "Systolic Blood Pressure",
+            "Arterial systolic pressure.",
+            T0).Value!;
+        var conceptsById = new Dictionary<ConceptId, Concept> { [sbpConcept.Id] = sbpConcept };
+
+        var design = new ProtocolDesign
+        {
+            Title = "Offset Preservation Study",
+            CollectionSpecs =
+            [
+                new CollectionSpec(
+                    "cs.vitals",
+                    "Vital Signs",
+                    [new CollectionItem("item.sbp", new ConceptRef(sbpConcept.Id, 1), "mm[Hg]", Required: true)]),
+            ],
+        };
+        IReadOnlyList<ExportProtocolSnapshot> protocols =
+        [
+            new ExportProtocolSnapshot(protocolVersionId, 1, ProtocolVersionStatus.Approved, design, "{}", "sha256:" + new string('9', 64), null),
+        ];
+        IReadOnlyList<ProtocolDesign> designs = [design];
+
+        // 1. Legacy row hydrated without source offset metadata (unknown offset -> null, must not be coerced to 0).
+        var obsUnknownOffset = Observation.Record(
+            ObservationId.New(), tenant, enrollment.Id, participant, study, new ConceptRef(sbpConcept.Id, 1),
+            new QuantityValue(118m, "mm[Hg]"), T0.AddMinutes(5), "Legacy import", "legacy@site", T0.AddMinutes(5)).Value!;
+        ClearCompanionOffsets(obsUnknownOffset);
+
+        var collUnknownOffset = CollectionInstance.Open(
+            CollectionInstanceId.New(), enrollment, protocolVersionId, "cs.vitals", null, T0.AddMinutes(5), "legacy@site", T0.AddMinutes(5));
+        ClearCompanionOffsets(collUnknownOffset);
+        collUnknownOffset.Join("item.sbp", obsUnknownOffset.Id, T0.AddMinutes(5));
+
+        // 2. Explicit UTC (+00:00) source offset -> 0 (distinct from null).
+        var explicitUtc = new DateTimeOffset(2026, 1, 15, 10, 10, 0, TimeSpan.Zero);
+        var obsExplicitZero = Observation.Record(
+            ObservationId.New(), tenant, enrollment.Id, participant, study, new ConceptRef(sbpConcept.Id, 1),
+            new QuantityValue(120m, "mm[Hg]"), explicitUtc, "Explicit UTC capture", "crc@site", explicitUtc).Value!;
+
+        var collExplicitZero = CollectionInstance.Open(
+            CollectionInstanceId.New(), enrollment, protocolVersionId, "cs.vitals", null, explicitUtc, "crc@site", explicitUtc);
+        collExplicitZero.Join("item.sbp", obsExplicitZero.Id, explicitUtc);
+
+        // 3. Explicit non-zero source offsets with validated IANA time zones.
+        var nyTime = new DateTimeOffset(2026, 1, 15, 5, 15, 0, TimeSpan.FromHours(-5));
+        var tokyoTime = new DateTimeOffset(2026, 1, 15, 19, 15, 0, TimeSpan.FromHours(9));
+        var obsNonZero = Observation.Record(
+            ObservationId.New(), tenant, enrollment.Id, participant, study, new ConceptRef(sbpConcept.Id, 1),
+            new QuantityValue(124m, "mm[Hg]"), nyTime, "Site local capture", "crc@ny", tokyoTime,
+            observedAtTimeZone: "America/New_York", recordedAtTimeZone: "Asia/Tokyo").Value!;
+
+        var collNonZero = CollectionInstance.Open(
+            CollectionInstanceId.New(), enrollment, protocolVersionId, "cs.vitals", null, nyTime, "crc@ny", tokyoTime,
+            collectedAtTimeZone: "America/New_York", openedAtTimeZone: "Asia/Tokyo");
+        collNonZero.Join("item.sbp", obsNonZero.Id, tokyoTime);
+
+        IReadOnlyList<CollectionInstance> collectionsRaw = [collUnknownOffset, collExplicitZero, collNonZero];
+        IReadOnlyList<Observation> observationsRaw = [obsUnknownOffset, obsExplicitZero, obsNonZero];
+        var knownAt = new DateTimeOffset(2026, 1, 15, 20, 0, 0, TimeSpan.Zero);
+
+        var (actualCollections, actualObservations) = KernelExportReader.AssembleObservationsAndCollections(
+            protocols, designs, conceptsById, studySiteByEnrollment, collectionsRaw, observationsRaw, [], [], knownAt);
+        var (expectedCollections, expectedObservations) = ReferenceAssemble(
+            protocols, designs, conceptsById, studySiteByEnrollment, collectionsRaw, observationsRaw, [], [], knownAt);
+
+        actualCollections.Should().BeEquivalentTo(expectedCollections, opts => opts.WithStrictOrdering());
+        actualObservations.Should().BeEquivalentTo(expectedObservations, opts => opts.WithStrictOrdering());
+
+        // Unknown/missing offsets remain null (never coerced to 0).
+        var unknownCollSnap = actualCollections.Single(c => c.CollectionInstanceId == collUnknownOffset.Id);
+        unknownCollSnap.CollectedAtOffsetMinutes.Should().BeNull();
+        unknownCollSnap.CollectedAtTimeZone.Should().BeNull();
+        unknownCollSnap.OpenedAtOffsetMinutes.Should().BeNull();
+        unknownCollSnap.OpenedAtTimeZone.Should().BeNull();
+
+        var unknownObsSnap = actualObservations.Single(o => o.ObservationId == obsUnknownOffset.Id);
+        unknownObsSnap.ObservedAtOffsetMinutes.Should().BeNull();
+        unknownObsSnap.ObservedAtTimeZone.Should().BeNull();
+        unknownObsSnap.CurrentRevision.RecordedAtOffsetMinutes.Should().BeNull();
+        unknownObsSnap.CurrentRevision.RecordedAtTimeZone.Should().BeNull();
+
+        // Explicit UTC (+00:00) offsets remain 0 (distinct from null).
+        var zeroCollSnap = actualCollections.Single(c => c.CollectionInstanceId == collExplicitZero.Id);
+        zeroCollSnap.CollectedAtOffsetMinutes.Should().Be(0);
+        zeroCollSnap.OpenedAtOffsetMinutes.Should().Be(0);
+
+        var zeroObsSnap = actualObservations.Single(o => o.ObservationId == obsExplicitZero.Id);
+        zeroObsSnap.ObservedAtOffsetMinutes.Should().Be(0);
+        zeroObsSnap.CurrentRevision.RecordedAtOffsetMinutes.Should().Be(0);
+
+        // Non-zero offsets and IANA zones are preserved losslessly.
+        var nonZeroCollSnap = actualCollections.Single(c => c.CollectionInstanceId == collNonZero.Id);
+        nonZeroCollSnap.CollectedAtOffsetMinutes.Should().Be(-300);
+        nonZeroCollSnap.CollectedAtTimeZone.Should().Be("America/New_York");
+        nonZeroCollSnap.OpenedAtOffsetMinutes.Should().Be(540);
+        nonZeroCollSnap.OpenedAtTimeZone.Should().Be("Asia/Tokyo");
+
+        var nonZeroObsSnap = actualObservations.Single(o => o.ObservationId == obsNonZero.Id);
+        nonZeroObsSnap.ObservedAtOffsetMinutes.Should().Be(-300);
+        nonZeroObsSnap.ObservedAtTimeZone.Should().Be("America/New_York");
+        nonZeroObsSnap.CurrentRevision.RecordedAtOffsetMinutes.Should().Be(540);
+        nonZeroObsSnap.CurrentRevision.RecordedAtTimeZone.Should().Be("Asia/Tokyo");
+    }
+
+    private static void ClearCompanionOffsets(Observation observation)
+    {
+        typeof(Observation).GetProperty(nameof(Observation.ObservedAtOffsetMinutes))!.SetValue(observation, null);
+        typeof(Observation).GetProperty(nameof(Observation.ObservedAtTimeZone))!.SetValue(observation, null);
+        foreach (var revision in observation.Revisions)
+        {
+            typeof(ObservationRevision).GetProperty(nameof(ObservationRevision.RecordedAtOffsetMinutes))!.SetValue(revision, null);
+            typeof(ObservationRevision).GetProperty(nameof(ObservationRevision.RecordedAtTimeZone))!.SetValue(revision, null);
+        }
+    }
+
+    private static void ClearCompanionOffsets(CollectionInstance instance)
+    {
+        typeof(CollectionInstance).GetProperty(nameof(CollectionInstance.CollectedAtOffsetMinutes))!.SetValue(instance, null);
+        typeof(CollectionInstance).GetProperty(nameof(CollectionInstance.CollectedAtTimeZone))!.SetValue(instance, null);
+        typeof(CollectionInstance).GetProperty(nameof(CollectionInstance.OpenedAtOffsetMinutes))!.SetValue(instance, null);
+        typeof(CollectionInstance).GetProperty(nameof(CollectionInstance.OpenedAtTimeZone))!.SetValue(instance, null);
+    }
+
     private static StudyLockEntry NewLock(
         StudyId study,
         EnrollmentId? enrollment,
