@@ -351,6 +351,7 @@ public sealed class MultiHostLiveStackFixture : IAsyncLifetime, IJourneyArranger
                     "atlas.webhooks.etmf",
                     "beacon.subjects.read",
                     "beacon.subjects.write",
+                    "beacon.subjects.pii.reveal",
                     "beacon.consent.write",
                     "blueprint.studies.read",
                     "blueprint.studies.write",

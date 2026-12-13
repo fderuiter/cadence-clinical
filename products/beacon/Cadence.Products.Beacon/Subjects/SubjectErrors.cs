@@ -17,6 +17,12 @@ public static class SubjectErrors
     public static DomainError NotFound(string subjectIdOrCode) =>
         DomainError.NotFound("SUBJECT_NOT_FOUND", "Subject not found");
 
+    public static DomainError DemographicsNotFound(string subjectIdOrCode) =>
+        DomainError.NotFound("SUBJECT_DEMOGRAPHICS_NOT_FOUND", "Subject demographics not found");
+
+    public static DomainError DemographicsDecryptionFailed() =>
+        new("DEMOGRAPHICS_DECRYPTION_FAILED", "Subject demographics could not be decrypted.", ErrorType.Failure);
+
     public static DomainError InvalidStateTransition(string from, string to) =>
         DomainError.Validation("INVALID_STATE_TRANSITION", $"Transition from {from} to {to} is forbidden.");
 
@@ -78,6 +84,7 @@ public static class DomainErrorHttpMapping
     private static readonly IReadOnlyDictionary<string, int> StatusByCode = new Dictionary<string, int>
     {
         ["SUBJECT_NOT_FOUND"] = StatusCodes.Status404NotFound,
+        ["DEMOGRAPHICS_DECRYPTION_FAILED"] = StatusCodes.Status422UnprocessableEntity,
         ["LOCKED_FACTOR_MUTATION"] = StatusCodes.Status422UnprocessableEntity,
         ["INVALID_STATE_TRANSITION"] = StatusCodes.Status422UnprocessableEntity,
         ["RECONSENT_REQUIRED"] = StatusCodes.Status423Locked,
