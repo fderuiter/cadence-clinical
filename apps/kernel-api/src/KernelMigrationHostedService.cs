@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -5,9 +6,12 @@ using System.Threading.Tasks;
 using Cadence.Database;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Persistence;
+using Cadence.Kernel.Persistence.Runtime;
+using Cadence.Kernel.Runtime;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -19,16 +23,28 @@ namespace Cadence.Kernel.Host;
 /// <c>Database:MigrateOnly</c> is set, like every other service (<see cref="CadenceMigrationOptions"/>). Only for stacks
 /// whose connection string is the schema owner (local development, a deployment job): a host that connects as the
 /// application role leaves both settings off and has its migrations applied separately (ADR-2250).
+/// Enforces startup destructive-reset refusal (<c>CORE-FEAT-752</c>) and database-backed version-overlap compatibility
+/// envelope verification (<c>CORE-FEAT-757</c>, <c>CORE-NFR-707</c>) on every host startup.
 /// </summary>
 internal sealed partial class KernelMigrationHostedService(
     string connectionString,
     CadenceMigrationOptions options,
+    IConfiguration configuration,
+    IVersionOverlapEnvelopeValidator envelopeValidator,
+    IRuntimeReleaseStateReader releaseStateReader,
     IEnumerable<ModuleMigrationRegistration> modules,
     IHostApplicationLifetime lifetime,
     ILogger<KernelMigrationHostedService> logger) : IHostedLifecycleService
 {
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
+        EnsureNoRoutineDestructiveResetRequested(configuration);
+        await KernelRuntimeStartupGuard.EnsureReleaseCompatibilityEnvelopeAsync(
+            configuration,
+            envelopeValidator,
+            releaseStateReader,
+            cancellationToken).ConfigureAwait(false);
+
         LogApplying(logger);
         await KernelDatabase.MigrateAsync(connectionString, cancellationToken).ConfigureAwait(false);
         foreach (var module in modules)
@@ -37,6 +53,20 @@ internal sealed partial class KernelMigrationHostedService(
             await module.MigrateAsync(connectionString, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    internal static void EnsureNoRoutineDestructiveResetRequested(IConfiguration configuration) =>
+        KernelRuntimeStartupGuard.EnsureNoRoutineDestructiveResetRequested(configuration);
+
+    internal static Task EnsureReleaseCompatibilityEnvelopeAsync(
+        string connectionString,
+        IConfiguration configuration,
+        IVersionOverlapEnvelopeValidator validator,
+        CancellationToken cancellationToken = default) =>
+        KernelRuntimeStartupGuard.EnsureReleaseCompatibilityEnvelopeAsync(
+            configuration,
+            validator,
+            new PostgresRuntimeReleaseStateReader(connectionString, configuration),
+            cancellationToken);
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -57,9 +87,16 @@ internal sealed partial class KernelMigrationHostedService(
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Registers the service when the configuration asks for migrations; does nothing otherwise.</summary>
+    /// <summary>
+    /// Registers the startup destructive-reset and compatibility-envelope guard on every host, plus the migration
+    /// service when <c>Database:MigrateOnStartup</c> or <c>Database:MigrateOnly</c> is set.
+    /// </summary>
     public static void Register(IServiceCollection services, IConfiguration configuration, string connectionString)
     {
+        EnsureNoRoutineDestructiveResetRequested(configuration);
+        services.TryAddSingleton<IRuntimeReleaseStateReader>(
+            _ => new PostgresRuntimeReleaseStateReader(connectionString, configuration));
+
         var options = configuration.GetSection(CadenceMigrationOptions.SectionName).Get<CadenceMigrationOptions>()
             ?? new CadenceMigrationOptions();
         if (options.MigrateOnStartup || options.MigrateOnly)
@@ -67,9 +104,19 @@ internal sealed partial class KernelMigrationHostedService(
             services.AddHostedService(sp => new KernelMigrationHostedService(
                 connectionString,
                 options,
+                configuration,
+                sp.GetService<IVersionOverlapEnvelopeValidator>() ?? VersionOverlapEnvelopeValidator.Instance,
+                sp.GetRequiredService<IRuntimeReleaseStateReader>(),
                 sp.GetServices<ModuleMigrationRegistration>(),
                 sp.GetRequiredService<IHostApplicationLifetime>(),
                 sp.GetRequiredService<ILogger<KernelMigrationHostedService>>()));
+        }
+        else
+        {
+            services.AddHostedService(sp => new KernelRuntimeStartupGuardHostedService(
+                configuration,
+                sp.GetService<IVersionOverlapEnvelopeValidator>() ?? VersionOverlapEnvelopeValidator.Instance,
+                sp.GetRequiredService<IRuntimeReleaseStateReader>()));
         }
     }
 
@@ -81,4 +128,30 @@ internal sealed partial class KernelMigrationHostedService(
 
     [LoggerMessage(EventId = 2541, Level = LogLevel.Information, Message = "The kernel and module migrations are up to date; stopping because Database:MigrateOnly is set")]
     private static partial void LogMigrateOnlyComplete(ILogger logger);
+}
+
+/// <summary>
+/// Always-on startup guard verifying destructive-reset refusal and database-backed compatibility envelope alignment
+/// even on production hosts that do not run migrations on startup (<c>CORE-FEAT-752</c>, <c>CORE-FEAT-757</c>, <c>CORE-NFR-707</c>).
+/// </summary>
+internal sealed class KernelRuntimeStartupGuardHostedService(
+    IConfiguration configuration,
+    IVersionOverlapEnvelopeValidator envelopeValidator,
+    IRuntimeReleaseStateReader releaseStateReader) : IHostedLifecycleService
+{
+    public async Task StartingAsync(CancellationToken cancellationToken)
+    {
+        KernelRuntimeStartupGuard.EnsureNoRoutineDestructiveResetRequested(configuration);
+        await KernelRuntimeStartupGuard.EnsureReleaseCompatibilityEnvelopeAsync(
+            configuration,
+            envelopeValidator,
+            releaseStateReader,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

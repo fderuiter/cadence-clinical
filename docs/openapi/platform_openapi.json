@@ -263,6 +263,93 @@
         }
       }
     },
+    "/api/v1/core/operations/readiness": {
+      "get": {
+        "tags": [
+          "Core Operations"
+        ],
+        "summary": "Returns authorized per-operation-family readiness and active deployment identity.",
+        "operationId": "GetCoreOperationalReadiness",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ScopedOperationalReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/core/operations/incidents": {
+      "get": {
+        "tags": [
+          "Core Operations"
+        ],
+        "summary": "Returns authorized tenant-scoped historical operational incidents with privacy-safe correlation IDs.",
+        "operationId": "ListCoreOperationalIncidents",
+        "parameters": [
+          {
+            "name": "family",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scopeKey",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/core/operations/requalify": {
+      "post": {
+        "tags": [
+          "Core Operations"
+        ],
+        "summary": "Triggers fresh readiness requalification for a degraded operation family.",
+        "operationId": "RequalifyCoreOperationFamily",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_RequalifyOperationFamilyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/allocate/schemes": {
       "post": {
         "tags": [
@@ -11065,6 +11152,36 @@
           }
         }
       },
+      "Platform_DependencyProbeResult": {
+        "required": [
+          "name",
+          "is_healthy",
+          "reason",
+          "checked_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "is_healthy": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "checked_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_DeviceDeficiencyCreateRequest": {
         "required": [
           "study_code",
@@ -15020,6 +15137,50 @@
           }
         }
       },
+      "Platform_OperationFamily": {
+        "type": "integer"
+      },
+      "Platform_OperationFamilyReadiness": {
+        "required": [
+          "family",
+          "status",
+          "requires_requalification",
+          "reason",
+          "evaluated_at_utc",
+          "dependencies"
+        ],
+        "type": "object",
+        "properties": {
+          "family": {
+            "$ref": "#/components/schemas/Platform_OperationFamily"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Platform_OperationFamilyStatus"
+          },
+          "requires_requalification": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_DependencyProbeResult"
+            }
+          },
+          "is_admissible": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_OperationFamilyStatus": {
+        "type": "integer"
+      },
       "Platform_ParticipantEligibilityStatus": {
         "required": [
           "participant_key",
@@ -15849,6 +16010,23 @@
           }
         }
       },
+      "Platform_RequalifyOperationFamilyRequest": {
+        "required": [
+          "family"
+        ],
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_RequireReconsentRequest": {
         "required": [
           "template_code",
@@ -16001,6 +16179,55 @@
           },
           "is_serious": {
             "type": "boolean"
+          }
+        }
+      },
+      "Platform_ScopedOperationalReadinessResponse": {
+        "required": [
+          "correlation_id",
+          "tenant_scope",
+          "host_name",
+          "active_release_digest",
+          "active_config_revision_id",
+          "overall_ready",
+          "evaluated_at_utc",
+          "families"
+        ],
+        "type": "object",
+        "properties": {
+          "correlation_id": {
+            "type": "string"
+          },
+          "tenant_scope": {
+            "type": "string"
+          },
+          "host_name": {
+            "type": "string"
+          },
+          "active_release_digest": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "active_config_revision_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "overall_ready": {
+            "type": "boolean"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "families": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_OperationFamilyReadiness"
+            }
           }
         }
       },
@@ -16819,6 +17046,9 @@
     },
     {
       "name": "Cadence.Platform.Host"
+    },
+    {
+      "name": "Core Operations"
     },
     {
       "name": "Core Platform"

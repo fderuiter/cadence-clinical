@@ -281,6 +281,24 @@ public class KernelPostgresFixture : IAsyncLifetime
     public Cadence.Kernel.Recovery.IKernelWriteAuthorityGuard WriteAuthorityGuard =>
         Scope().GetRequiredService<Cadence.Kernel.Recovery.IKernelWriteAuthorityGuard>();
 
+    public Cadence.Kernel.Runtime.IReleasePromotionLedger ReleasePromotionLedger =>
+        Scope().GetRequiredService<Cadence.Kernel.Runtime.IReleasePromotionLedger>();
+
+    public Cadence.Kernel.Runtime.IVersionOverlapEnvelopeValidator VersionOverlapValidator =>
+        Scope().GetRequiredService<Cadence.Kernel.Runtime.IVersionOverlapEnvelopeValidator>();
+
+    public Cadence.Kernel.Runtime.IDestructiveDispositionGuard DestructiveDispositionGuard =>
+        Scope().GetRequiredService<Cadence.Kernel.Runtime.IDestructiveDispositionGuard>();
+
+    public Cadence.Kernel.Runtime.IOperationalIncidentLog OperationalIncidentLog =>
+        Scope().GetRequiredService<Cadence.Kernel.Runtime.IOperationalIncidentLog>();
+
+    public Cadence.Kernel.Governance.ILegalHoldRegistry LegalHoldRegistry =>
+        Scope().GetRequiredService<Cadence.Kernel.Governance.ILegalHoldRegistry>();
+
+    internal IDbContextFactory<KernelDbContext> DbContextFactory =>
+        Scope().GetRequiredService<IDbContextFactory<KernelDbContext>>();
+
     internal KernelOutboxRelay OutboxRelay => Scope().GetRequiredService<KernelOutboxRelay>();
 
     /// <summary>

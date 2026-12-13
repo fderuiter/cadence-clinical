@@ -16,12 +16,12 @@ Each page lists the operations a .NET service serves. The specs come from the se
 | [imaging](imaging.md) | 11 |
 | [intelligence](intelligence.md) | 16 |
 | [interop](interop.md) | 28 |
-| [kernel](kernel.md) | 112 |
+| [kernel](kernel.md) | 118 |
 | [knowledge](knowledge.md) | 18 |
 | [notifications](notifications.md) | 3 |
 | [org](org.md) | 2 |
 | [payments](payments.md) | 38 |
-| [platform](platform.md) | 149 |
+| [platform](platform.md) | 152 |
 | [quality](quality.md) | 2 |
 | [safety](safety.md) | 13 |
 | [tickets](tickets.md) | 11 |

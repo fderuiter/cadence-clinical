@@ -123,6 +123,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/core/operations/readiness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Returns authorized per-operation-family readiness and active deployment identity. */
+    get: operations["GetCoreOperationalReadiness"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/core/operations/incidents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Returns authorized tenant-scoped historical operational incidents with privacy-safe correlation IDs. */
+    get: operations["ListCoreOperationalIncidents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/core/operations/requalify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Triggers fresh readiness requalification for a degraded operation family. */
+    post: operations["RequalifyCoreOperationFamily"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/allocate/schemes": {
     parameters: {
       query?: never;
@@ -3468,6 +3519,14 @@ export interface components {
       gender: null | string;
       race: null | string;
     };
+    Platform_DependencyProbeResult: {
+      name: string;
+      is_healthy: boolean;
+      reason: string;
+      /** Format: date-time */
+      checked_at_utc: string;
+      detail?: null | string;
+    };
     Platform_DeviceDeficiencyCreateRequest: {
       study_code: string;
       site_code: string;
@@ -4478,6 +4537,18 @@ export interface components {
       findings: string[];
       audit_block_hash: string;
     };
+    Platform_OperationFamily: number;
+    Platform_OperationFamilyReadiness: {
+      family: components["schemas"]["Platform_OperationFamily"];
+      status: components["schemas"]["Platform_OperationFamilyStatus"];
+      requires_requalification: boolean;
+      reason: string;
+      /** Format: date-time */
+      evaluated_at_utc: string;
+      dependencies: components["schemas"]["Platform_DependencyProbeResult"][];
+      is_admissible?: boolean;
+    };
+    Platform_OperationFamilyStatus: number;
     Platform_ParticipantEligibilityStatus: {
       participant_key: components["schemas"]["Platform_ClinicalParticipantId"];
       is_eligible: boolean;
@@ -4684,6 +4755,10 @@ export interface components {
       /** Format: date-time */
       decided_at_utc: string;
     };
+    Platform_RequalifyOperationFamilyRequest: {
+      family: string;
+      reason?: null | string;
+    };
     Platform_RequireReconsentRequest: {
       template_code: string;
       required_revision: string;
@@ -4728,6 +4803,17 @@ export interface components {
       /** Format: date */
       onset_date: string;
       is_serious: boolean;
+    };
+    Platform_ScopedOperationalReadinessResponse: {
+      correlation_id: string;
+      tenant_scope: string;
+      host_name: string;
+      active_release_digest: null | string;
+      active_config_revision_id: null | string;
+      overall_ready: boolean;
+      /** Format: date-time */
+      evaluated_at_utc: string;
+      families: components["schemas"]["Platform_OperationFamilyReadiness"][];
     };
     Platform_SeedInventoryRequest: {
       study_code: string;
@@ -5130,6 +5216,70 @@ export interface operations {
         content: {
           "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
         };
+      };
+    };
+  };
+  GetCoreOperationalReadiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_ScopedOperationalReadinessResponse"];
+        };
+      };
+    };
+  };
+  ListCoreOperationalIncidents: {
+    parameters: {
+      query?: {
+        family?: string;
+        scopeKey?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  RequalifyCoreOperationFamily: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_RequalifyOperationFamilyRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

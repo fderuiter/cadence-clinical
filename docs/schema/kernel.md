@@ -524,6 +524,33 @@ Indexes:
 - `AK_concepts_tenant_id_id`: unique constraint (`tenant_id`, `id`)
 - `IX_concepts_tenant_id_external_code`: unique (`tenant_id`, `external_code`) where `external_code IS NOT NULL`
 
+## kernel.configuration_revisions
+
+Entity: `ConfigurationRevisionEntityRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `record_id` | `uuid` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `content_sha256` | `character varying(128)` | no |  |  |
+| `environment_name` | `character varying(64)` | no |  |  |
+| `previous_record_id` | `uuid` | yes |  |  |
+| `previous_revision_id` | `character varying(128)` | yes |  |  |
+| `reason` | `character varying(2000)` | no |  |  |
+| `recorded_at_utc` | `timestamp with time zone` | no |  |  |
+| `revision_id` | `character varying(128)` | no |  |  |
+| `schema_version` | `character varying(64)` | no |  |  |
+| `sequence` | `bigint` | no |  |  |
+| `status` | `character varying(64)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_configuration_revisions_tenant_id_environment_name_sequence`: (`tenant_id`, `environment_name`, `sequence`)
+- `IX_configuration_revisions_tenant_id_environment_name_status_s~`: (`tenant_id`, `environment_name`, `status`, `sequence`)
+- `UX_configuration_revisions_activated_predecessor`: unique (`tenant_id`, `environment_name`, `previous_record_id`) where `status = 'Activated' AND previous_record_id IS NOT NULL`
+- `UX_configuration_revisions_activated_root`: unique (`tenant_id`, `environment_name`) where `status = 'Activated' AND previous_record_id IS NULL`
+
 ## kernel.disposition_decisions
 
 Entity: `DispositionDecisionEntityRecord`
@@ -1039,6 +1066,47 @@ Check constraints:
 
 - `ck_observations_revision`: `revision > 0`
 
+## kernel.operation_family_latch_events
+
+Entity: `OperationFamilyLatchEventRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `sequence` | `bigint` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `family` | `character varying(64)` | no |  |  |
+| `reason` | `character varying(2000)` | no |  |  |
+| `recorded_at_utc` | `timestamp with time zone` | no |  |  |
+| `requires_requalification` | `boolean` | no |  |  |
+| `source_host` | `character varying(128)` | no |  |  |
+
+Indexes:
+
+- `IX_operation_family_latch_events_family_sequence`: (`family`, `sequence`)
+
+## kernel.operational_incidents
+
+Entity: `OperationalIncidentEntityRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `incident_id` | `uuid` | no |  | PK |
+| `affected_family` | `character varying(64)` | no |  |  |
+| `category` | `character varying(128)` | no |  |  |
+| `correlation_id` | `character varying(128)` | no |  |  |
+| `occurred_at_utc` | `timestamp with time zone` | no |  |  |
+| `resolved_at_utc` | `timestamp with time zone` | yes |  |  |
+| `scope_key` | `character varying(256)` | yes |  |  |
+| `severity` | `character varying(32)` | no |  |  |
+| `summary` | `character varying(1000)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_operational_incidents_tenant_id_affected_family_occurred_at~`: (`tenant_id`, `affected_family`, `occurred_at_utc`)
+- `IX_operational_incidents_tenant_id_occurred_at_utc`: (`tenant_id`, `occurred_at_utc`)
+- `IX_operational_incidents_tenant_id_scope_key_occurred_at_utc`: (`tenant_id`, `scope_key`, `occurred_at_utc`)
+
 ## kernel.organizations
 
 Entity: `Organization`
@@ -1454,6 +1522,33 @@ Indexes:
 
 - `IX_recovery_epochs_backup_id`: (`backup_id`)
 - `IX_recovery_epochs_certificate_id`: unique (`certificate_id`)
+
+## kernel.release_promotions
+
+Entity: `ReleasePromotionEntityRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `promotion_id` | `uuid` | no |  | PK |
+| `accepted_state_format` | `character varying(128)` | no |  |  |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `config_revision_id` | `character varying(128)` | no |  |  |
+| `config_revision_sha256` | `character varying(128)` | no |  |  |
+| `image_digest_sha256` | `character varying(128)` | no |  |  |
+| `max_writer_version` | `character varying(64)` | no |  |  |
+| `min_compatible_reader_version` | `character varying(64)` | no |  |  |
+| `qualification_id` | `character varying(128)` | no |  |  |
+| `reason` | `character varying(2000)` | no |  |  |
+| `recorded_at_utc` | `timestamp with time zone` | no |  |  |
+| `release_tag` | `character varying(64)` | no |  |  |
+| `status` | `character varying(64)` | no |  |  |
+| `target_environment` | `character varying(64)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_release_promotions_tenant_id_target_environment_recorded_at~`: (`tenant_id`, `target_environment`, `recorded_at_utc`)
+- `IX_release_promotions_tenant_id_target_environment_status_reco~`: (`tenant_id`, `target_environment`, `status`, `recorded_at_utc`)
 
 ## kernel.roles
 

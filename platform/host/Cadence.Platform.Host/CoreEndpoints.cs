@@ -95,6 +95,7 @@ internal static class CoreEndpoints
             .RequireGxPCapability("core.authority.read");
 
         endpoints.MapCoreEnrollmentEndpoints();
+        endpoints.MapCoreOperationsEndpoints();
 
         return endpoints;
     }

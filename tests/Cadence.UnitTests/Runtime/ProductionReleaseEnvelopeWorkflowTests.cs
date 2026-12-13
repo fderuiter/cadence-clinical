@@ -1,0 +1,407 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+using FluentAssertions;
+
+using Xunit;
+
+namespace Cadence.UnitTests.Runtime;
+
+/// <summary>
+/// Workflow-level regression tests for <c>.github/workflows/production-pipeline.yml</c> and
+/// <c>scripts/verify-release-envelope.mjs</c> covering qualification evidence binding and release asset completeness
+/// (<c>CORE-FEAT-756</c>, <c>CORE-FEAT-757</c>, <c>CORE-NFR-707</c>).
+/// </summary>
+public sealed class ProductionReleaseEnvelopeWorkflowTests
+{
+    private static string FindRepoRoot()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (!string.IsNullOrEmpty(dir))
+        {
+            if (File.Exists(Path.Combine(dir, "Cadence.sln")))
+            {
+                return dir;
+            }
+
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+
+        throw new InvalidOperationException("Could not locate Cadence.sln from test base directory.");
+    }
+
+    private static (int ExitCode, string StdOut, string StdErr) RunNodeVerifier(string repoRoot, params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo("node")
+        {
+            WorkingDirectory = repoRoot,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add(Path.Combine(repoRoot, "scripts", "verify-release-envelope.mjs"));
+        foreach (string arg in arguments)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Failed to start node process for verify-release-envelope.mjs.");
+        string stdOut = process.StandardOutput.ReadToEnd();
+        string stdErr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, stdOut, stdErr);
+    }
+
+    private static Dictionary<string, object> CreateValidEnvelope(
+        string releaseTag = "v2.4.0",
+        string[]? imageDigests = null,
+        string configRevisionId = "cfg-v2.4.0",
+        string? configRevisionSha256 = null,
+        string targetEnvironment = "production",
+        string minReader = "2.3.0",
+        string maxWriter = "2.4.0",
+        string acceptedFormat = "kernel-v2") =>
+        new()
+        {
+            ["release_tag"] = releaseTag,
+            ["predecessor_version"] = minReader,
+            ["image_digests"] = imageDigests ??
+            [
+                "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('a', 64),
+                "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('b', 64),
+            ],
+            ["config_revision_id"] = configRevisionId,
+            ["config_revision_sha256"] = configRevisionSha256 ?? new string('c', 64),
+            ["target_environment"] = targetEnvironment,
+            ["compatibility_envelope"] = new Dictionary<string, object>
+            {
+                ["min_compatible_reader_version"] = minReader,
+                ["max_writer_version"] = maxWriter,
+                ["accepted_state_format"] = acceptedFormat,
+            },
+        };
+
+    [Fact]
+    public void ProductionPipeline_FetchesAttestedQualificationEnvelope_AndRequiresItDuringVerification()
+    {
+        string repoRoot = FindRepoRoot();
+        string workflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        int fetchIndex = workflow.IndexOf("- name: Fetch and Verify Qualified Release Envelope", StringComparison.Ordinal);
+        int assembleIndex = workflow.IndexOf("- name: Assemble Release Bundle and Checksum Manifest", StringComparison.Ordinal);
+        int publishIndex = workflow.IndexOf("- name: Publish Immutable GitHub Release", StringComparison.Ordinal);
+
+        fetchIndex.Should().BeGreaterThan(0, "publish-github-release must fetch independently retained qualification evidence");
+        fetchIndex.Should().BeLessThan(assembleIndex, "qualification evidence must be fetched and attested before release verification");
+        assembleIndex.Should().BeLessThan(publishIndex);
+
+        string fetchBlock = workflow[fetchIndex..assembleIndex];
+        fetchBlock.Should().Contain("QUALIFICATION_TAG=\"qualification-${TAG_NAME}\"")
+            .And.Contain("gh release download \"$QUALIFICATION_TAG\"")
+            .And.Contain("--pattern \"RELEASE_ENVELOPE_MANIFEST.json\"")
+            .And.Contain("gh attestation verify \"$QUALIFIED_FILE\" --repo \"$REPO\"");
+
+        string assembleBlock = workflow[assembleIndex..publishIndex];
+        assembleBlock.Should().Contain("node scripts/verify-release-envelope.mjs --self-test")
+            .And.Contain("--manifest tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json")
+            .And.Contain("--qualified release-staging/qualified-envelope/RELEASE_ENVELOPE_MANIFEST.json");
+    }
+
+    [Fact]
+    public void ProductionPipeline_Verifier_RejectsMissingOrMismatchedQualificationEvidence_AndAcceptsMatchingEvidence()
+    {
+        string repoRoot = FindRepoRoot();
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-envelope-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            string manifestPath = Path.Combine(tempDir, "manifest.json");
+            string qualifiedPath = Path.Combine(tempDir, "qualified.json");
+
+            var baseline = CreateValidEnvelope();
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(baseline));
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(baseline));
+
+            var matching = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            matching.ExitCode.Should().Be(0, $"matching manifest and qualification envelope must pass: {matching.StdErr}");
+
+            var missingFlag = RunNodeVerifier(repoRoot, "--manifest", manifestPath);
+            missingFlag.ExitCode.Should().NotBe(0, "omitting --qualified must fail closed");
+            missingFlag.StdErr.Should().Contain("--qualified");
+
+            var missingFile = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", Path.Combine(tempDir, "does-not-exist.json"));
+            missingFile.ExitCode.Should().NotBe(0, "missing qualification file must fail closed");
+
+            var mismatchedDigest = CreateValidEnvelope(
+                imageDigests:
+                [
+                    "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('f', 64),
+                    "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('b', 64),
+                ]);
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedDigest));
+            var digestResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            digestResult.ExitCode.Should().NotBe(0, "post-qualification image digest drift must fail closed");
+            digestResult.StdErr.Should().Contain("container image digests changed");
+
+            var mismatchedConfig = CreateValidEnvelope(configRevisionSha256: new string('d', 64));
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedConfig));
+            var configResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            configResult.ExitCode.Should().NotBe(0, "post-qualification config digest drift must fail closed");
+            configResult.StdErr.Should().Contain("configuration revision or digest changed");
+
+            var mismatchedEnv = CreateValidEnvelope(targetEnvironment: "staging");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedEnv));
+            var envResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            envResult.ExitCode.Should().NotBe(0, "mismatched target_environment must fail closed");
+            envResult.StdErr.Should().Contain("target_environment does not match");
+
+            var mismatchedCompat = CreateValidEnvelope(acceptedFormat: "kernel-v3");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedCompat));
+            var compatResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            compatResult.ExitCode.Should().NotBe(0, "mismatched compatibility_envelope must fail closed");
+            compatResult.StdErr.Should().Contain("compatibility_envelope changed");
+
+            var mismatchedTag = CreateValidEnvelope(releaseTag: "v2.4.1", maxWriter: "2.4.1");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedTag));
+            var tagResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            tagResult.ExitCode.Should().NotBe(0, "replaying a qualification envelope for a different release_tag must fail closed");
+            tagResult.StdErr.Should().Contain("release_tag");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ProductionPipeline_PublishesEveryChecksummedFileInSha256Sums_IncludingReleaseEnvelopeManifest()
+    {
+        string repoRoot = FindRepoRoot();
+        string workflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        int assembleIndex = workflow.IndexOf("- name: Assemble Release Bundle and Checksum Manifest", StringComparison.Ordinal);
+        int publishIndex = workflow.IndexOf("- name: Publish Immutable GitHub Release", StringComparison.Ordinal);
+        string assembleBlock = workflow[assembleIndex..publishIndex];
+        string publishBlock = workflow[publishIndex..];
+
+        Match sha256Match = Regex.Match(
+            assembleBlock,
+            @"sha256sum\s*\\\r?\n(?<files>[\s\S]*?)>\s*SHA256SUMS",
+            RegexOptions.CultureInvariant);
+        sha256Match.Success.Should().BeTrue("Assemble step must generate SHA256SUMS");
+
+        string[] checksummedFiles = sha256Match.Groups["files"].Value
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.TrimEnd('\\').Trim().Trim('"'))
+            .Where(token => !string.IsNullOrWhiteSpace(token))
+            .ToArray();
+
+        checksummedFiles.Should().Contain("RELEASE_ENVELOPE_MANIFEST.json");
+
+        Match releaseAssetsMatch = Regex.Match(
+            publishBlock,
+            @"RELEASE_ASSETS=\(\r?\n(?<assets>[\s\S]*?)\r?\n\s*\)",
+            RegexOptions.CultureInvariant);
+        releaseAssetsMatch.Success.Should().BeTrue("Publish step must define RELEASE_ASSETS");
+
+        string[] publishedAssetNames = releaseAssetsMatch.Groups["assets"].Value
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Trim().Trim('"'))
+            .Select(pathToken => pathToken.Contains('/', StringComparison.Ordinal)
+                ? pathToken[(pathToken.LastIndexOf('/') + 1)..]
+                : pathToken)
+            .Select(name => name.Replace("${CLI_ARCHIVE}", "$CLI_ARCHIVE", StringComparison.Ordinal))
+            .ToArray();
+
+        foreach (string checksummedFile in checksummedFiles)
+        {
+            publishedAssetNames.Should().Contain(
+                checksummedFile,
+                $"every file listed in SHA256SUMS ('{checksummedFile}') must be published in RELEASE_ASSETS");
+        }
+
+        publishBlock.Should().Contain("--verify-release-assets tmp_etmf/SHA256SUMS")
+            .And.Contain("\"${RELEASE_ASSETS[@]}\"")
+            .And.Contain("gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO}");
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-assets-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string digestFile = Path.Combine(tempDir, "GHCR_IMAGE_DIGESTS.txt");
+            string manifestFile = Path.Combine(tempDir, "RELEASE_ENVELOPE_MANIFEST.json");
+            string sumsFile = Path.Combine(tempDir, "SHA256SUMS");
+            File.WriteAllText(digestFile, "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('a', 64) + "\n");
+            File.WriteAllText(manifestFile, "{}\n");
+            File.WriteAllText(
+                sumsFile,
+                $"{new string('1', 64)}  GHCR_IMAGE_DIGESTS.txt\n{new string('2', 64)}  RELEASE_ENVELOPE_MANIFEST.json\n");
+
+            var missingManifest = RunNodeVerifier(repoRoot, "--verify-release-assets", sumsFile, digestFile);
+            missingManifest.ExitCode.Should().NotBe(0, "omitting a file listed in SHA256SUMS must fail release asset verification");
+            missingManifest.StdErr.Should().Contain("RELEASE_ENVELOPE_MANIFEST.json");
+
+            var complete = RunNodeVerifier(repoRoot, "--verify-release-assets", sumsFile, digestFile, manifestFile);
+            complete.ExitCode.Should().Be(0, $"complete release assets must pass verification: {complete.StdErr}");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ProductionPipeline_ReleaseEnvelopeInputs_FailClosedWithoutSilentFallbacks()
+    {
+        string repoRoot = FindRepoRoot();
+        string workflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        int assembleIndex = workflow.IndexOf("- name: Assemble Release Bundle and Checksum Manifest", StringComparison.Ordinal);
+        int publishIndex = workflow.IndexOf("- name: Publish Immutable GitHub Release", StringComparison.Ordinal);
+        assembleIndex.Should().BeGreaterThan(0);
+        publishIndex.Should().BeGreaterThan(assembleIndex);
+
+        string assembleBlock = workflow[assembleIndex..publishIndex];
+
+        // Must NOT silently invent defaults from .env.example or TAG_NAME when release envelope vars are unset.
+        assembleBlock.Should().NotContain(".env.example", "production release config digest must never fall back to .env.example");
+        assembleBlock.Should().NotContain("cfg-${TAG_NAME}", "config revision ID must not silently default to cfg-$TAG_NAME");
+        assembleBlock.Should().NotContain("${TAG_NAME#v}", "compatibility versions must not silently default to TAG_NAME");
+        assembleBlock.Should().NotContain("kernel-v1", "accepted_state_format must not silently default to kernel-v1");
+
+        string[] requiredVars =
+        [
+            "CONFIG_REVISION_ID",
+            "CONFIG_REVISION_SHA256",
+            "RELEASE_PREDECESSOR_VERSION",
+            "RELEASE_MIN_COMPATIBLE_READER_VERSION",
+            "RELEASE_MAX_WRITER_VERSION",
+            "RELEASE_ACCEPTED_STATE_FORMAT",
+        ];
+
+        foreach (string requiredVar in requiredVars)
+        {
+            assembleBlock.Should().Contain(requiredVar, $"workflow must explicitly require {requiredVar}");
+        }
+
+        assembleBlock.Should().Contain("Missing required release envelope input");
+        assembleBlock.Should().Contain("exit 1");
+    }
+
+    [Fact]
+    public void ProductionPipeline_WiresRequiredReleaseInputsEndToEnd_AndFailsClosedWhenAnyIsOmitted()
+    {
+        string repoRoot = FindRepoRoot();
+        string ciWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "ci.yml"));
+        string prodWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        (string InputName, string EnvVar)[] requiredMappings =
+        [
+            ("config_revision_id", "CONFIG_REVISION_ID"),
+            ("config_revision_sha256", "CONFIG_REVISION_SHA256"),
+            ("release_predecessor_version", "RELEASE_PREDECESSOR_VERSION"),
+            ("release_min_compatible_reader_version", "RELEASE_MIN_COMPATIBLE_READER_VERSION"),
+            ("release_max_writer_version", "RELEASE_MAX_WRITER_VERSION"),
+            ("release_accepted_state_format", "RELEASE_ACCEPTED_STATE_FORMAT"),
+        ];
+
+        int ciCallIndex = ciWorkflow.IndexOf("uses: ./.github/workflows/production-pipeline.yml", StringComparison.Ordinal);
+        ciCallIndex.Should().BeGreaterThan(0);
+        int ciNextJobIndex = ciWorkflow.IndexOf("deploy-docs:", ciCallIndex, StringComparison.Ordinal);
+        string ciCallBlock = ciWorkflow[ciCallIndex..ciNextJobIndex];
+
+        int workflowCallEnd = prodWorkflow.IndexOf("permissions:", StringComparison.Ordinal);
+        string workflowCallInputsBlock = prodWorkflow[..workflowCallEnd];
+
+        int assembleIndex = prodWorkflow.IndexOf("- name: Assemble Release Bundle and Checksum Manifest", StringComparison.Ordinal);
+        int assembleRunIndex = prodWorkflow.IndexOf("run: |", assembleIndex, StringComparison.Ordinal);
+        string assembleEnvBlock = prodWorkflow[assembleIndex..assembleRunIndex];
+
+        foreach ((string inputName, string envVar) in requiredMappings)
+        {
+            ciCallBlock.Should().Contain(
+                $"{inputName}: ${{{{ vars.{envVar} }}}}",
+                $"ci.yml must forward approved repository variable vars.{envVar} as {inputName} to production-pipeline.yml");
+            workflowCallInputsBlock.Should().Contain(
+                $"{inputName}:",
+                $"production-pipeline.yml workflow_call must declare {inputName}");
+            assembleEnvBlock.Should().Contain(
+                $"{envVar}: ${{{{ inputs.{inputName} }}}}",
+                $"Assemble Release Bundle step must map inputs.{inputName} to {envVar}");
+        }
+
+        // Extract and execute the fail-closed bash preflight loop directly from production-pipeline.yml.
+        int publishIndex = prodWorkflow.IndexOf("- name: Publish Immutable GitHub Release", StringComparison.Ordinal);
+        string assembleBlock = prodWorkflow[assembleIndex..publishIndex];
+        Match loopMatch = Regex.Match(
+            assembleBlock,
+            @"for required_var in[\s\S]*?done",
+            RegexOptions.CultureInvariant);
+        loopMatch.Success.Should().BeTrue("Assemble step must contain the fail-closed required_var loop");
+        string checkScript = "set -euo pipefail\n" + loopMatch.Value;
+
+        Dictionary<string, string> completeEnv = new()
+        {
+            ["CONFIG_REVISION_ID"] = "cfg-v2.4.0",
+            ["CONFIG_REVISION_SHA256"] = new string('c', 64),
+            ["RELEASE_PREDECESSOR_VERSION"] = "2.3.0",
+            ["RELEASE_MIN_COMPATIBLE_READER_VERSION"] = "2.3.0",
+            ["RELEASE_MAX_WRITER_VERSION"] = "2.4.0",
+            ["RELEASE_ACCEPTED_STATE_FORMAT"] = "kernel-v2",
+        };
+
+        (int ExitCode, string StdOut, string StdErr) RunPreflight(IDictionary<string, string> env)
+        {
+            var psi = new ProcessStartInfo("bash")
+            {
+                WorkingDirectory = repoRoot,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(checkScript);
+            foreach ((string _, string envVar) in requiredMappings)
+            {
+                psi.Environment.Remove(envVar);
+            }
+
+            foreach (KeyValuePair<string, string> kvp in env)
+            {
+                psi.Environment[kvp.Key] = kvp.Value;
+            }
+
+            using var proc = Process.Start(psi)
+                ?? throw new InvalidOperationException("Failed to start bash for preflight check.");
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
+            return (proc.ExitCode, stdout, stderr);
+        }
+
+        var allPresent = RunPreflight(completeEnv);
+        allPresent.ExitCode.Should().Be(0, $"preflight must succeed when all six inputs are supplied: {allPresent.StdOut}{allPresent.StdErr}");
+
+        foreach ((string _, string envVar) in requiredMappings)
+        {
+            var missingOne = new Dictionary<string, string>(completeEnv);
+            missingOne.Remove(envVar);
+            var result = RunPreflight(missingOne);
+            result.ExitCode.Should().NotBe(0, $"omitting {envVar} must stop bundle assembly");
+            (result.StdOut + result.StdErr).Should().Contain($"Missing required release envelope input '{envVar}'");
+        }
+    }
+}

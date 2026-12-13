@@ -1249,18 +1249,23 @@
     "status": "Needs-New-ADR",
     "linked_adr_ids": [
       "ADR-2490",
-      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
+      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation",
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
     ],
-    "rationale": "Startup validation and multi-schema write-authority/recovery design-basis failure handling (CORE-NFR-704, CORE-NFR-710) are decided in ADR-2490 and ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation. Per-capability dependency freshness and pilot workload measurements (CORE-NFR-706 through CORE-NFR-708) remain open."
+    "rationale": "Startup validation, multi-schema write-authority/recovery design-basis failure handling (CORE-NFR-704, CORE-NFR-710), and per-operation-family readiness gating with latched requalification (CORE-FEAT-750) are decided in ADR-2490, ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation, and ADR-PLATFORM-20261212-unified-kernel-runtime-governance. Pilot workload latency/throughput measurements (CORE-NFR-706, CORE-NFR-708) remain open."
   },
   {
     "id": "CORE-AMB-711",
     "product": "core",
     "kind": "AMB",
     "summary": "Release environments can use different acquisition paths. Coexistence, reproducibility and data-compatible rollback remain unqualified. · Release and quality · Reproduce qualification from pinned inputs and exercise pre-write and post-write rollback under CORE-FEAT-756 and CORE-FEAT-757.",
-    "status": "Needs-New-ADR",
-    "linked_adr_ids": ["ADR-2535", "ADR-2447"],
-    "rationale": "CI and migration modes leave compatible overlap and post-write rollback policies open."
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2535",
+      "ADR-2447",
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
+    "rationale": "Resolved by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: digest-pinned release promotion (IReleasePromotionLedger), version-overlap compatibility envelopes and rollback readability checks (IVersionOverlapEnvelopeValidator, scripts/verify-release-envelope.mjs), and production-pipeline drift gates govern CORE-FEAT-756, CORE-FEAT-757, and CORE-NFR-707."
   },
   {
     "id": "CORE-AMB-712",
@@ -1356,9 +1361,14 @@
     "product": "core",
     "kind": "AMB",
     "summary": "Operations data, persistence routing and provisioning authority lack deployed boundary evidence. Role separation and privacy-safe signal inventory need approval. · Security and operations · Exercise unauthorized direct reachability, scoped runtime credentials and exported telemetry under CORE-FEAT-751 and CORE-FEAT-758.",
-    "status": "Needs-New-ADR",
-    "linked_adr_ids": ["ADR-2447", "ADR-2256", "ADR-2548"],
-    "rationale": "Persistence and trust boundaries are decided. Operator privileges, reachability and per-sink signal inventory remain open."
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2447",
+      "ADR-2256",
+      "ADR-2548",
+      "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+    ],
+    "rationale": "Resolved by ADR-PLATFORM-20261212-unified-kernel-runtime-governance: controlled configuration activation (IConfigurationActivationGuard), fail-closed capability/scope-guarded operational evidence endpoints (core.operations.read, core.operations.manage), RLS-enforced kernel.operational_incidents, and allowlist outbound alert redaction (IAlertPayloadRedactor) govern CORE-FEAT-751 and CORE-FEAT-758."
   },
   {
     "id": "CORE-AMB-722",

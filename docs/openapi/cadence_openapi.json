@@ -8799,6 +8799,360 @@
         }
       }
     },
+    "/api/v1/kernel/operations/readiness": {
+      "get": {
+        "tags": [
+          "Kernel Operations"
+        ],
+        "summary": "Returns authorized per-operation-family readiness and active deployment identity.",
+        "operationId": "KernelGetCoreOperationalReadiness",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/operations/incidents": {
+      "get": {
+        "tags": [
+          "Kernel Operations"
+        ],
+        "summary": "Returns authorized tenant-scoped historical operational incidents with privacy-safe correlation IDs.",
+        "operationId": "KernelListCoreOperationalIncidents",
+        "parameters": [
+          {
+            "name": "family",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scopeKey",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/operations/requalify": {
+      "post": {
+        "tags": [
+          "Kernel Operations"
+        ],
+        "summary": "Triggers fresh readiness requalification for a degraded operation family on the Kernel API host.",
+        "operationId": "KernelRequalifyCoreOperationFamily",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelRequalifyRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.Invalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/operations/config/activate": {
+      "post": {
+        "tags": [
+          "Kernel Operations"
+        ],
+        "summary": "Validates and atomically activates a controlled configuration revision.",
+        "operationId": "KernelActivateConfigurationRevision",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_ConfigurationRevisionCandidate"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.Invalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/operations/releases/promote": {
+      "post": {
+        "tags": [
+          "Kernel Operations"
+        ],
+        "summary": "Promotes a digest-pinned release bound to retained qualification evidence.",
+        "operationId": "KernelPromoteRelease",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_ReleasePromotionRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.Invalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/operations/disposition/evaluate": {
+      "post": {
+        "tags": [
+          "Kernel Operations"
+        ],
+        "summary": "Evaluates an independent, dual-authorized, Part 11 e-signed destructive disposition request.",
+        "operationId": "KernelEvaluateDestructiveDisposition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_DestructiveDispositionRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.Invalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          }
+        ]
+      }
+    },
     "/api/v1/kernel/nodes": {
       "get": {
         "tags": [
@@ -24303,6 +24657,93 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/core/operations/readiness": {
+      "get": {
+        "tags": [
+          "Core Operations"
+        ],
+        "summary": "Returns authorized per-operation-family readiness and active deployment identity.",
+        "operationId": "GetCoreOperationalReadiness",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ScopedOperationalReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/core/operations/incidents": {
+      "get": {
+        "tags": [
+          "Core Operations"
+        ],
+        "summary": "Returns authorized tenant-scoped historical operational incidents with privacy-safe correlation IDs.",
+        "operationId": "ListCoreOperationalIncidents",
+        "parameters": [
+          {
+            "name": "family",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scopeKey",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/core/operations/requalify": {
+      "post": {
+        "tags": [
+          "Core Operations"
+        ],
+        "summary": "Triggers fresh readiness requalification for a degraded operation family.",
+        "operationId": "RequalifyCoreOperationFamily",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_RequalifyOperationFamilyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -43711,6 +44152,44 @@
       "Kernel_CodeSystemVersionId": {
         "type": "string"
       },
+      "Kernel_ConfigurationRevisionCandidate": {
+        "required": [
+          "revision_id",
+          "environment_name",
+          "schema_version",
+          "content_sha256",
+          "secret_bindings",
+          "submitted_by",
+          "change_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "revision_id": {
+            "type": "string"
+          },
+          "environment_name": {
+            "type": "string"
+          },
+          "schema_version": {
+            "type": "string"
+          },
+          "content_sha256": {
+            "type": "string"
+          },
+          "secret_bindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_SecretBindingReference"
+            }
+          },
+          "submitted_by": {
+            "type": "string"
+          },
+          "change_reason": {
+            "type": "string"
+          }
+        }
+      },
       "Kernel_CreateClinicalNotificationSubscriptionRequest": {
         "required": [
           "resource_type",
@@ -43757,6 +44236,101 @@
           "Second",
           null
         ]
+      },
+      "Kernel_DestructiveDispositionAuthorization": {
+        "required": [
+          "authorization_id",
+          "tenant_id",
+          "target_scope",
+          "entity_set",
+          "primary_approver_id",
+          "secondary_approver_id",
+          "signature_token_id",
+          "signature_manifest_hash",
+          "approved_at_utc",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "authorization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/Kernel_TenantId"
+          },
+          "target_scope": {
+            "type": "string"
+          },
+          "entity_set": {
+            "type": "string"
+          },
+          "primary_approver_id": {
+            "type": "string"
+          },
+          "secondary_approver_id": {
+            "type": "string"
+          },
+          "signature_token_id": {
+            "type": "string"
+          },
+          "signature_manifest_hash": {
+            "type": "string"
+          },
+          "approved_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Kernel_DestructiveDispositionRequest": {
+        "required": [
+          "tenant_id",
+          "context",
+          "target_scope",
+          "entity_set",
+          "requested_by"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_id": {
+            "$ref": "#/components/schemas/Kernel_TenantId"
+          },
+          "context": {
+            "$ref": "#/components/schemas/Kernel_DestructiveResetContext"
+          },
+          "target_scope": {
+            "type": "string"
+          },
+          "entity_set": {
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "authorization": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_DestructiveDispositionAuthorization"
+              }
+            ]
+          },
+          "study_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_DestructiveResetContext": {
+        "type": "integer"
       },
       "Kernel_EvaluatedCondition": {
         "required": [
@@ -50268,6 +50842,23 @@
           }
         }
       },
+      "Kernel_KernelRequalifyRequest": {
+        "required": [
+          "family"
+        ],
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelRetainedProtocolVersionResponse": {
         "required": [
           "ref",
@@ -53390,6 +53981,85 @@
           null
         ]
       },
+      "Kernel_ReleasePromotionRequest": {
+        "required": [
+          "release_tag",
+          "image_digest_sha256",
+          "config_revision_id",
+          "config_revision_sha256",
+          "target_environment",
+          "envelope",
+          "promoted_by",
+          "qualification"
+        ],
+        "type": "object",
+        "properties": {
+          "release_tag": {
+            "type": "string"
+          },
+          "image_digest_sha256": {
+            "type": "string"
+          },
+          "config_revision_id": {
+            "type": "string"
+          },
+          "config_revision_sha256": {
+            "type": "string"
+          },
+          "target_environment": {
+            "type": "string"
+          },
+          "envelope": {
+            "$ref": "#/components/schemas/Kernel_VersionCompatibilityEnvelope"
+          },
+          "promoted_by": {
+            "type": "string"
+          },
+          "qualification": {
+            "$ref": "#/components/schemas/Kernel_ReleaseQualificationEvidence"
+          }
+        }
+      },
+      "Kernel_ReleaseQualificationEvidence": {
+        "required": [
+          "qualification_id",
+          "image_digest_sha256",
+          "config_revision_id",
+          "config_revision_sha256",
+          "target_environment",
+          "envelope",
+          "qualified_by",
+          "qualified_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "qualification_id": {
+            "type": "string"
+          },
+          "image_digest_sha256": {
+            "type": "string"
+          },
+          "config_revision_id": {
+            "type": "string"
+          },
+          "config_revision_sha256": {
+            "type": "string"
+          },
+          "target_environment": {
+            "type": "string"
+          },
+          "envelope": {
+            "$ref": "#/components/schemas/Kernel_VersionCompatibilityEnvelope"
+          },
+          "qualified_by": {
+            "type": "string"
+          },
+          "qualified_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Kernel_RoleId": {
         "type": "string"
       },
@@ -53429,6 +54099,29 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "Kernel_SecretBindingReference": {
+        "required": [
+          "key",
+          "provider",
+          "reference_uri"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reference_uri": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -53521,6 +54214,28 @@
           "null",
           "string"
         ]
+      },
+      "Kernel_TenantId": {
+        "type": "string"
+      },
+      "Kernel_VersionCompatibilityEnvelope": {
+        "required": [
+          "min_compatible_reader_version",
+          "max_writer_version",
+          "accepted_state_format"
+        ],
+        "type": "object",
+        "properties": {
+          "min_compatible_reader_version": {
+            "type": "string"
+          },
+          "max_writer_version": {
+            "type": "string"
+          },
+          "accepted_state_format": {
+            "type": "string"
+          }
+        }
       },
       "Knowledge_AnonymousTypeOfstringAndstring": {
         "required": [
@@ -58513,6 +59228,36 @@
           }
         }
       },
+      "Platform_DependencyProbeResult": {
+        "required": [
+          "name",
+          "is_healthy",
+          "reason",
+          "checked_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "is_healthy": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "checked_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_DeviceDeficiencyCreateRequest": {
         "required": [
           "study_code",
@@ -62468,6 +63213,50 @@
           }
         }
       },
+      "Platform_OperationFamily": {
+        "type": "integer"
+      },
+      "Platform_OperationFamilyReadiness": {
+        "required": [
+          "family",
+          "status",
+          "requires_requalification",
+          "reason",
+          "evaluated_at_utc",
+          "dependencies"
+        ],
+        "type": "object",
+        "properties": {
+          "family": {
+            "$ref": "#/components/schemas/Platform_OperationFamily"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Platform_OperationFamilyStatus"
+          },
+          "requires_requalification": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_DependencyProbeResult"
+            }
+          },
+          "is_admissible": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_OperationFamilyStatus": {
+        "type": "integer"
+      },
       "Platform_ParticipantEligibilityStatus": {
         "required": [
           "participant_key",
@@ -63297,6 +64086,23 @@
           }
         }
       },
+      "Platform_RequalifyOperationFamilyRequest": {
+        "required": [
+          "family"
+        ],
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Platform_RequireReconsentRequest": {
         "required": [
           "template_code",
@@ -63449,6 +64255,55 @@
           },
           "is_serious": {
             "type": "boolean"
+          }
+        }
+      },
+      "Platform_ScopedOperationalReadinessResponse": {
+        "required": [
+          "correlation_id",
+          "tenant_scope",
+          "host_name",
+          "active_release_digest",
+          "active_config_revision_id",
+          "overall_ready",
+          "evaluated_at_utc",
+          "families"
+        ],
+        "type": "object",
+        "properties": {
+          "correlation_id": {
+            "type": "string"
+          },
+          "tenant_scope": {
+            "type": "string"
+          },
+          "host_name": {
+            "type": "string"
+          },
+          "active_release_digest": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "active_config_revision_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "overall_ready": {
+            "type": "boolean"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "families": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_OperationFamilyReadiness"
+            }
           }
         }
       },

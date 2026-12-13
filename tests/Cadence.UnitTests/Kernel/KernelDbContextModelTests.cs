@@ -51,7 +51,8 @@ public class KernelDbContextModelTests
             "observations", "observation_revisions", "assertions", "lock_certificates", "collection_instances", "collection_instance_members",
             "subscriptions", "subscription_periods", "product_entitlements", "biostat_export_audit_logs",
             "clinical_notification_subscriptions", "eligible_notification_deliveries", "recovery_epochs",
-            "legal_holds", "disposition_decisions");
+            "legal_holds", "disposition_decisions",
+            "configuration_revisions", "release_promotions", "operational_incidents", "operation_family_latch_events");
 
         entityTypes.Should().OnlyContain(e => e.GetSchema() == KernelDbContext.Schema);
         entityTypes.SelectMany(e => e.GetProperties())

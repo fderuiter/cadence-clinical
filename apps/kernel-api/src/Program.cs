@@ -3,6 +3,7 @@ using System.Text.Json;
 using Cadence.Database;
 using Cadence.Ddf;
 using Cadence.Kernel.Api;
+using Cadence.Kernel.Api.Runtime;
 using Cadence.Kernel.Application.Activity;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
@@ -20,6 +21,7 @@ using Cadence.Kernel.Modules;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Activity;
 using Cadence.Kernel.Persistence.Navigation;
+using Cadence.Kernel.Persistence.Runtime;
 using Cadence.Kernel.Persistence.Search;
 using Cadence.Kernel.Persistence.Simulation;
 using Cadence.Kernel.Persistence.Standards;
@@ -43,6 +45,7 @@ using Cadence.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddCadenceWebDefaults();
@@ -165,21 +168,40 @@ builder.Services.AddSingleton<IKernelTenantResolver, DirectoryTenantResolver>();
 builder.Services.AddKeycloakOnboarding(builder.Configuration);
 builder.Services.AddScoped<TrialOnboardingService>();
 
+builder.Services.AddSingleton<IAlertPayloadRedactor>(AllowlistAlertPayloadRedactor.Instance);
+builder.Services.AddSingleton(new RuntimeHostIdentity(
+    HostName: "Cadence.Kernel.Host",
+    ActiveReleaseDigest: builder.Configuration["RELEASE_IMAGE_DIGEST"],
+    ActiveConfigRevisionId: builder.Configuration["CONFIG_REVISION_ID"]));
+builder.Services.AddSingleton(sp =>
+    new KernelValidationReadinessDependency(
+        KernelValidationReadinessDependency.CreateLiveRegistryProbe(
+            sp.GetService<Cadence.Kernel.Knowledge.IConceptRegistry>(),
+            sp.GetService<Cadence.Kernel.Standards.IStandardsRegistry>(),
+            sp.GetService<Cadence.Kernel.Validation.IValidationFindings>()),
+        sp.GetRequiredService<IClock>()));
+builder.Services.TryAddEnumerable(
+    ServiceDescriptor.Singleton<Cadence.Kernel.Runtime.IOperationFamilyReadinessDependency, KernelValidationReadinessDependency>(
+        sp => sp.GetRequiredService<KernelValidationReadinessDependency>()));
 builder.Services.AddSingleton(sp =>
     new KernelDatabaseHealthCheck(
         connectionString,
         sp.GetRequiredService<Cadence.Kernel.Recovery.IKernelWriteAuthorityGuard>()));
+builder.Services.AddSingleton<OperationFamilyReadinessHealthCheck>();
 builder.Services.AddHealthChecks()
-    .AddCheck<KernelDatabaseHealthCheck>("kernel-database", tags: [CadenceTelemetryExtensions.ReadinessTag]);
+    .AddCheck<KernelDatabaseHealthCheck>("kernel-database", tags: [CadenceTelemetryExtensions.ReadinessTag])
+    .AddCheck<OperationFamilyReadinessHealthCheck>("operation-family-readiness", tags: [CadenceTelemetryExtensions.ReadinessTag]);
 
 var app = builder.Build();
 app.UseCadenceWebDefaults();
 app.UseCadenceSecurity();
+app.UseCadenceOperationAdmissionGate();
 app.MapCadenceHealthAndStatusEndpoints(
     "Cadence.Kernel.Host",
     "kernel",
     "Clinical Kernel API health probe.",
     "Returns the Clinical Kernel API's operational status.");
+app.MapKernelRuntimeOperations();
 app.MapKernelApi()
     .MapKernelReads()
     .MapKernelTrust()

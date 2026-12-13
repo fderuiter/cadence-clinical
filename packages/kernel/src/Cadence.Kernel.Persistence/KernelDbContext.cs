@@ -12,6 +12,7 @@ using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Governance;
 using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Notifications;
+using Cadence.Kernel.Persistence.Runtime;
 using Cadence.Kernel.Persistence.Tenancy;
 
 using Microsoft.EntityFrameworkCore;
@@ -139,6 +140,14 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
     internal DbSet<LegalHoldEventRecord> LegalHolds => Set<LegalHoldEventRecord>();
 
     internal DbSet<DispositionDecisionEntityRecord> DispositionDecisions => Set<DispositionDecisionEntityRecord>();
+
+    internal DbSet<ConfigurationRevisionEntityRecord> ConfigurationRevisions => Set<ConfigurationRevisionEntityRecord>();
+
+    internal DbSet<ReleasePromotionEntityRecord> ReleasePromotions => Set<ReleasePromotionEntityRecord>();
+
+    internal DbSet<OperationalIncidentEntityRecord> OperationalIncidents => Set<OperationalIncidentEntityRecord>();
+
+    internal DbSet<OperationFamilyLatchEventRecord> OperationFamilyLatchEvents => Set<OperationFamilyLatchEventRecord>();
 
     private int _permittedWriters;
     private bool _leaseEnabled;
