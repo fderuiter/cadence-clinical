@@ -167,7 +167,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
 import { ClinicalIcon, ClinicalModal, useViewportMaxHeight } from "ui";
 import { kernelApi, type KernelSearchHit } from "../../api/kernelApi";
-import { usePatientCandidateSearch } from "../../composables/usePatientCandidateSearch";
+import type { PatientSearchCandidate } from "../../composables/usePatientCandidateSearch";
 import { isRawIdentifier } from "../../canvas/entityPeekResolver";
 import { STAGES, participantStateLabel } from "../../canvas/lifecycle";
 import { executionApi, type SubjectSummary } from "../../api/executionApi";
@@ -263,11 +263,7 @@ const SEARCH_DELAY_MS = 250;
 const MIN_ASK_WORDS = 3;
 
 const { enabled: aiEnabled } = useAiAssistance();
-const patientCandidateSearch = usePatientCandidateSearch(query, {
-  debounceMs: SEARCH_DELAY_MS,
-  minLength: MIN_SEARCH_LENGTH,
-  limit: 10,
-});
+const patientCandidates = ref<PatientSearchCandidate[]>([]);
 
 const kernelHits = ref<KernelSearchHit[]>([]);
 const kernelNote = ref("");
@@ -284,7 +280,6 @@ const isSearching = computed(
   () =>
     isDebouncePending.value ||
     pendingSearchCount.value > 0 ||
-    patientCandidateSearch.isSearching.value ||
     Boolean(activeCanvasStore.value?.paletteLoading)
 );
 const displaySubjectNote = computed(() => {
@@ -306,6 +301,20 @@ function isNotFoundStatus(err: unknown): boolean {
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let latestSearch = 0;
 let latestParticipantLookup = 0;
+
+function loadPatientCandidates(text: string, request: number) {
+  if (isDemoBuild()) return;
+  void import("../../composables/usePatientCandidateSearch")
+    .then(({ searchPatientCandidates }) => searchPatientCandidates(text, 10))
+    .then((items) => {
+      if (request === latestSearch) {
+        patientCandidates.value = items;
+      }
+    })
+    .catch(() => {
+      if (request === latestSearch) patientCandidates.value = [];
+    });
+}
 
 async function searchKernel(text: string, study: string, request: number) {
   isDebouncePending.value = false;
@@ -343,6 +352,8 @@ async function searchKernel(text: string, study: string, request: number) {
       });
   }
 
+  loadPatientCandidates(text, request);
+
   pendingSearchCount.value += 1;
   try {
     const hits = await kernelApi.search({
@@ -367,6 +378,7 @@ watch([query, () => props.studyCode], ([value, study]) => {
   const lookupRequest = ++latestParticipantLookup;
   const text = value.trim();
   kernelHits.value = [];
+  patientCandidates.value = [];
   remoteParticipants.value = [];
   resolvedParticipant.value = null;
   subjectNote.value = "";
@@ -845,7 +857,7 @@ const entityHits = computed<PaletteItem[]>(() => {
       .filter((value): value is string => Boolean(value))
   );
 
-  for (const candidate of patientCandidateSearch.candidates.value) {
+  for (const candidate of patientCandidates.value) {
     const normalizedRef = candidate.participant_ref.split("@")[0].toLowerCase();
     if (
       seenRefs.has(normalizedRef) ||

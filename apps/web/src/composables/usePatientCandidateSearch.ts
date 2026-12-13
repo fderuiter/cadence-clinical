@@ -1,8 +1,20 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from "vue";
-import {
-  patientIdentityApi,
-  type PatientSearchCandidate,
-} from "../api/patientIdentityApi";
+import type { PatientSearchCandidate } from "../api/patientIdentityApi";
+
+export type { PatientSearchCandidate };
+
+export async function searchPatientCandidates(
+  q: string,
+  limit = 10,
+  signal?: AbortSignal
+): Promise<PatientSearchCandidate[]> {
+  const { patientIdentityApi } = await import("../api/patientIdentityApi");
+  const response = await patientIdentityApi.searchPatients(
+    { q, limit },
+    signal
+  );
+  return Array.isArray(response?.items) ? response.items : [];
+}
 
 export interface UsePatientCandidateSearchOptions {
   debounceMs?: number;
@@ -84,6 +96,7 @@ export function usePatientCandidateSearch(
     isUnauthorized.value = false;
 
     try {
+      const { patientIdentityApi } = await import("../api/patientIdentityApi");
       const response = await patientIdentityApi.searchPatients(
         { q: trimmed, limit },
         controller.signal
