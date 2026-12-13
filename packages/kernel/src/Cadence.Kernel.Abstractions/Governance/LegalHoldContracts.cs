@@ -120,9 +120,24 @@ public interface ILegalHoldGuard
     Task<LegalHoldEvaluation> EvaluateAsync(LegalHoldCheckRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>Persists an immutable <see cref="DispositionDecisionRecord"/> in <c>kernel.disposition_decisions</c>.</summary>
+    /// <exception cref="DispositionDecisionAlreadyRecordedException">
+    /// A decision with the same <see cref="DispositionDecisionRecord.DecisionId"/> is already retained. Callers that
+    /// derive the identifier from a single-use authorization rely on this to refuse a second use atomically.
+    /// </exception>
     Task<DispositionDecisionRecord> RecordDispositionDecisionAsync(
         DispositionDecisionRecord record,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Thrown by <see cref="ILegalHoldGuard.RecordDispositionDecisionAsync"/> when a decision with the same identifier is
+/// already retained in <c>kernel.disposition_decisions</c>. Nothing is written when it is thrown.
+/// </summary>
+public sealed class DispositionDecisionAlreadyRecordedException(Guid decisionId, Exception? innerException = null)
+    : InvalidOperationException($"Disposition decision {decisionId:D} is already recorded.", innerException)
+{
+    /// <summary>Identifier of the decision that is already retained.</summary>
+    public Guid DecisionId { get; } = decisionId;
 }
 
 /// <summary>Read and write registry for <c>kernel.legal_holds</c> and <c>kernel.disposition_decisions</c>.</summary>

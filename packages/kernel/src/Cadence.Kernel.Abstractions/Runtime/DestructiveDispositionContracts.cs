@@ -25,7 +25,11 @@ public enum DestructiveResetContext
 /// Each approver signs the same disposition manifest with their own recorded attestation, so dual control rests on
 /// two signatures rather than one signature and a second name.
 /// </summary>
-/// <param name="AuthorizationId">Unique disposition workflow identifier.</param>
+/// <param name="AuthorizationId">
+/// Unique disposition workflow identifier. Single use: once it has produced an approved decision, any further
+/// evaluation of it is refused with <c>K.Disposition.AuthorizationAlreadyUsed</c>, and because both attestations are
+/// bound to it, neither signature can approve another disposition.
+/// </param>
 /// <param name="TenantId">Target tenant identifier.</param>
 /// <param name="TargetScope">Target scope identifier (e.g., tenant or study scope key).</param>
 /// <param name="EntitySet">Explicit non-regulated entity set eligible for disposition.</param>

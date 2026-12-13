@@ -12,6 +12,8 @@ using Cadence.Kernel.Time;
 
 using Microsoft.EntityFrameworkCore;
 
+using Npgsql;
+
 namespace Cadence.Kernel.Persistence.Governance;
 
 /// <summary>
@@ -112,16 +114,23 @@ internal sealed class KernelLegalHoldGuard(
         string? summaryJson = record.HoldSummaryJson;
 
         await using KernelDbContext db = contextFactory.Create(record.TenantId);
-        await db.Database.ExecuteSqlAsync(
-            $"""
-            INSERT INTO kernel.disposition_decisions (
-                decision_id, tenant_id, scope, scope_key, record_class, operation,
-                decision, reason, actor_id, decided_at_utc, hold_summary_json)
-            VALUES (
-                {decisionId}, {record.TenantId.Value}, {scopeText}, {scopeKey}, {recordClass}, {operation},
-                {decisionText}, {reason}, {actorId}, {decidedAt}, CAST({summaryJson} AS jsonb))
-            """,
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO kernel.disposition_decisions (
+                    decision_id, tenant_id, scope, scope_key, record_class, operation,
+                    decision, reason, actor_id, decided_at_utc, hold_summary_json)
+                VALUES (
+                    {decisionId}, {record.TenantId.Value}, {scopeText}, {scopeKey}, {recordClass}, {operation},
+                    {decisionText}, {reason}, {actorId}, {decidedAt}, CAST({summaryJson} AS jsonb))
+                """,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            throw new DispositionDecisionAlreadyRecordedException(decisionId, ex);
+        }
 
         return record with { DecisionId = decisionId, DecidedAtUtc = decidedAt };
     }
