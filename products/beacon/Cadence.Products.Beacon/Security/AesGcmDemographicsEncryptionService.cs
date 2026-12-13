@@ -16,6 +16,12 @@ public interface IDemographicsEncryptionService
     string Encrypt(ClinicalTenantId tenantId, BeaconSubjectId subjectId, IReadOnlyDictionary<string, object?> payload);
 
     Dictionary<string, object?> Decrypt(ClinicalTenantId tenantId, BeaconSubjectId subjectId, string ciphertextEnvelope);
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="ciphertextEnvelope"/> uses a legacy format (such as a pre-v2
+    /// raw Base64 blob) that should be transparently re-encrypted to a current <c>v2</c> envelope on reveal.
+    /// </summary>
+    bool RequiresEnvelopeUpgrade(string ciphertextEnvelope) => false;
 }
 
 /// <summary>
@@ -78,6 +84,16 @@ public sealed class AesGcmDemographicsEncryptionService : IDemographicsEncryptio
         }
     }
 
+    public bool RequiresEnvelopeUpgrade(string ciphertextEnvelope)
+    {
+        if (string.IsNullOrWhiteSpace(ciphertextEnvelope))
+        {
+            return false;
+        }
+
+        return !ciphertextEnvelope.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal);
+    }
+
     public Dictionary<string, object?> Decrypt(ClinicalTenantId tenantId, BeaconSubjectId subjectId, string ciphertextEnvelope)
     {
         if (tenantId.IsEmpty)
@@ -95,7 +111,13 @@ public sealed class AesGcmDemographicsEncryptionService : IDemographicsEncryptio
             throw new DemographicsDecryptionFailedException("Demographics payload cannot be empty.");
         }
 
-        (string keyId, byte[] wrappedDek, byte[] ciphertext) = ParseEnvelope(ciphertextEnvelope);
+        string trimmed = ciphertextEnvelope.Trim();
+        if (!trimmed.StartsWith('{'))
+        {
+            return DecryptLegacyV1(trimmed);
+        }
+
+        (string keyId, byte[] wrappedDek, byte[] ciphertext) = ParseEnvelope(trimmed);
         byte[] aad = BuildAssociatedData(tenantId, subjectId);
 
         byte[] dek;
@@ -140,6 +162,77 @@ public sealed class AesGcmDemographicsEncryptionService : IDemographicsEncryptio
         {
             CryptographicOperations.ZeroMemory(dek);
             CryptographicOperations.ZeroMemory(plaintext);
+        }
+    }
+
+    private Dictionary<string, object?> DecryptLegacyV1(string ciphertextBase64)
+    {
+        byte[] blob;
+        try
+        {
+            blob = Convert.FromBase64String(ciphertextBase64);
+        }
+        catch (FormatException ex)
+        {
+            throw new DemographicsDecryptionFailedException("Demographics payload was not valid Base64.", ex);
+        }
+
+        if (blob.Length < NonceSize + TagSize)
+        {
+            throw new DemographicsDecryptionFailedException("Demographics payload was truncated.");
+        }
+
+        IReadOnlyList<byte[]> candidateKeys = _keyProvider.LegacyV1Keys();
+        if (candidateKeys.Count == 0)
+        {
+            throw new DemographicsDecryptionFailedException("Demographics authentication or decryption failed.");
+        }
+
+        ReadOnlySpan<byte> span = blob;
+        ReadOnlySpan<byte> nonce = span[..NonceSize];
+        ReadOnlySpan<byte> ciphertext = span[NonceSize..(blob.Length - TagSize)];
+        ReadOnlySpan<byte> tag = span[^TagSize..];
+        byte[] plaintext = new byte[ciphertext.Length];
+
+        try
+        {
+            bool decrypted = false;
+            foreach (byte[] key in candidateKeys)
+            {
+                try
+                {
+                    using var aes = new AesGcm(key, TagSize);
+                    aes.Decrypt(nonce, ciphertext, tag, plaintext);
+                    decrypted = true;
+                    break;
+                }
+                catch (CryptographicException)
+                {
+                    Array.Clear(plaintext);
+                }
+            }
+
+            if (!decrypted)
+            {
+                throw new DemographicsDecryptionFailedException("Demographics authentication or decryption failed.");
+            }
+
+            try
+            {
+                return DeserializePayloadObject(plaintext);
+            }
+            catch (JsonException ex)
+            {
+                throw new DemographicsDecryptionFailedException("Decrypted payload was not valid JSON.", ex);
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+            foreach (byte[] key in candidateKeys)
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
         }
     }
 

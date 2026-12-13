@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,6 +15,8 @@ using Cadence.Core.GxP.Security;
 using Cadence.Database.Tenancy;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Security;
+using Cadence.Products.Beacon.Subjects;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -31,6 +34,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using Xunit;
 
@@ -292,6 +296,116 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
         revealAudit.PayloadJson.Should().Contain("\"disclosed_fields\":[\"birthdate\",\"gender\",\"name\",\"race\"]");
         revealAudit.PayloadJson.Should().NotContain("Jane Synthetic");
         revealAudit.PayloadJson.Should().NotContain("1988-09-21");
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SUB-001")]
+    public async Task RevealDemographics_UpgradesLegacyV1BlobToV2InSameTransaction_AndMapsCorruptedCiphertextTo422()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
+        const string legacySubjectCode = "SUBJ-PII-LEGACY-V1";
+        const string corruptSubjectCode = "SUBJ-PII-CORRUPT";
+
+        // Encrypt a real v1 blob using the exact pre-v2 wire format: base64(nonce[12] || ct || tag[16]), no AAD.
+        byte[] rawMasterKey = Convert.FromBase64String(
+            _factory.Services.GetRequiredService<IOptions<DemographicsEncryptionOptions>>().Value.KeyBase64.Trim());
+        string legacyV1Blob = EncryptLegacyV1Blob(rawMasterKey, new Dictionary<string, object?>
+        {
+            ["name"] = "Legacy Patient",
+            ["birthdate"] = "1975-06-30",
+            ["gender"] = "M",
+        });
+
+        using (IServiceScope seedScope = _factory.Services.CreateScope())
+        {
+            BeaconDbContext db = seedScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+            ClinicalSubject legacySubject = ClinicalSubject.Create(
+                tenantId,
+                new BeaconSubjectCode(legacySubjectCode),
+                new BeaconStudyCode(StudyCode),
+                new BeaconSiteCode(SiteCode),
+                enrollmentIndex: 101,
+                encryptedDemographics: legacyV1Blob,
+                stratFactors: null);
+            legacySubject.ReasonForChange = "Seed legacy v1 demographics row";
+            db.ClinicalSubjects.Add(legacySubject);
+
+            ClinicalSubject corruptSubject = ClinicalSubject.Create(
+                tenantId,
+                new BeaconSubjectCode(corruptSubjectCode),
+                new BeaconStudyCode(StudyCode),
+                new BeaconSiteCode(SiteCode),
+                enrollmentIndex: 102,
+                encryptedDemographics: "{\"v\":2,\"key_id\":\"local-v2-0000000000000000\",\"wrapped_dek\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"ciphertext\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+                stratFactors: null);
+            corruptSubject.ReasonForChange = "Seed corrupted demographics row";
+            db.ClinicalSubjects.Add(corruptSubject);
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        var authorizedCrc = new GatewayIdentity(
+            UserId: "crc-authorized",
+            Roles: ["crc"],
+            SiteIds: [SiteCode],
+            TenantId: TestSecurityContext.TenantCode,
+            ChangeReason: "Safety follow-up identity check",
+            StudyIds: [StudyCode]);
+
+        using HttpClient authClient = _factory.CreateSignedClient(authorizedCrc);
+
+        // 1. Legacy v1 subject reveals cleanly over HTTP and is upgraded to v2 in the same transaction.
+        HttpResponseMessage legacyResp = await authClient.PostAsync(
+            $"/api/v1/beacon/subjects/{legacySubjectCode}/demographics/reveal", content: null, ct);
+        legacyResp.StatusCode.Should().Be(HttpStatusCode.OK, await legacyResp.Content.ReadAsStringAsync(ct));
+
+        SubjectDemographicsRevealResponse? revealed = await legacyResp.Content
+            .ReadFromJsonAsync<SubjectDemographicsRevealResponse>(PlatformJsonOptions, ct);
+        revealed.Should().NotBeNull();
+        revealed!.Demographics["name"]?.ToString().Should().Be("Legacy Patient");
+        revealed.Demographics["birthdate"]?.ToString().Should().Be("1975-06-30");
+        revealed.DisclosedFields.Should().Equal("birthdate", "gender", "name");
+
+        using (IServiceScope verifyScope = _factory.Services.CreateScope())
+        {
+            BeaconDbContext db = verifyScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+            var expectedCode = new BeaconSubjectCode(legacySubjectCode);
+            ClinicalSubject stored = await db.ClinicalSubjects.AsNoTracking()
+                .SingleAsync(s => s.SubjectCode == expectedCode, ct);
+            stored.EncryptedDemographics.Should().NotBe(legacyV1Blob);
+            using JsonDocument env = JsonDocument.Parse(stored.EncryptedDemographics!);
+            env.RootElement.GetProperty("v").GetInt32().Should().Be(2);
+            env.RootElement.GetProperty("key_id").GetString().Should().StartWith("local-v2-");
+        }
+
+        // 2. Corrupted ciphertext maps to stable 422 problem code (not 500) and writes no reveal audit entry.
+        int auditCountBeforeCorrupt = _auditCapture.Entries
+            .Count(e => string.Equals(e.Action, "SUBJECT_DEMOGRAPHICS_REVEALED", StringComparison.Ordinal));
+        HttpResponseMessage corruptResp = await authClient.PostAsync(
+            $"/api/v1/beacon/subjects/{corruptSubjectCode}/demographics/reveal", content: null, ct);
+        corruptResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        string corruptBody = await corruptResp.Content.ReadAsStringAsync(ct);
+        corruptBody.Should().Contain("DEMOGRAPHICS_DECRYPTION_FAILED");
+
+        _auditCapture.Entries
+            .Count(e => string.Equals(e.Action, "SUBJECT_DEMOGRAPHICS_REVEALED", StringComparison.Ordinal))
+            .Should().Be(auditCountBeforeCorrupt);
+    }
+
+    private static string EncryptLegacyV1Blob(byte[] rawKey, IReadOnlyDictionary<string, object?> payload)
+    {
+        byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(payload); // deid-ignore
+        byte[] nonce = RandomNumberGenerator.GetBytes(12);
+        byte[] ciphertext = new byte[plaintext.Length];
+        byte[] tag = new byte[16];
+        using var aes = new AesGcm(rawKey, 16);
+        aes.Encrypt(nonce, plaintext, ciphertext, tag);
+        byte[] output = new byte[12 + ciphertext.Length + 16];
+        nonce.CopyTo(output, 0);
+        ciphertext.CopyTo(output, 12);
+        tag.CopyTo(output, 12 + ciphertext.Length);
+        return Convert.ToBase64String(output);
     }
 
     private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock

@@ -124,7 +124,7 @@ public sealed class BeaconDemographicsEncryptionTests
 
     [Fact]
     [GxPRequirement("PRD-SUB-001")]
-    public void Decrypt_RejectsTamperedCiphertext_UnknownKeyId_AndLegacyV1Blob()
+    public void Decrypt_RejectsTamperedCiphertext_UnknownKeyId_AndCorruptedBase64Blob()
     {
         byte[] masterKey = RandomNumberGenerator.GetBytes(32);
         var service = new AesGcmDemographicsEncryptionService(
@@ -163,9 +163,112 @@ public sealed class BeaconDemographicsEncryptionTests
         Action decryptUnknownKey = () => service.Decrypt(tenant, subject, unknownKeyEnvelope);
         decryptUnknownKey.Should().Throw<DemographicsDecryptionFailedException>();
 
-        string legacyV1Blob = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
-        Action decryptLegacy = () => service.Decrypt(tenant, subject, legacyV1Blob);
-        decryptLegacy.Should().Throw<DemographicsDecryptionFailedException>();
+        string corruptedBase64Blob = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+        Action decryptCorrupted = () => service.Decrypt(tenant, subject, corruptedBase64Blob);
+        decryptCorrupted.Should().Throw<DemographicsDecryptionFailedException>();
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SUB-001")]
+    public void Decrypt_ReadsLegacyV1Blob_AndFlagsEnvelopeUpgrade()
+    {
+        byte[] masterKey = RandomNumberGenerator.GetBytes(32);
+        var service = new AesGcmDemographicsEncryptionService(
+            new HkdfDemographicsKeyProvider(
+                Options.Create(new DemographicsEncryptionOptions { KeyBase64 = Convert.ToBase64String(masterKey) })));
+
+        var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["name"] = "Legacy Participant",
+            ["birthdate"] = "1979-03-14",
+            ["gender"] = "M",
+        };
+        string legacyV1Blob = EncryptLegacyV1(masterKey, payload);
+
+        service.RequiresEnvelopeUpgrade(legacyV1Blob).Should().BeTrue();
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        BeaconSubjectId subject = BeaconSubjectId.New();
+        Dictionary<string, object?> decrypted = service.Decrypt(tenant, subject, legacyV1Blob);
+        decrypted["name"].Should().Be("Legacy Participant");
+        decrypted["birthdate"].Should().Be("1979-03-14");
+        decrypted["gender"].Should().Be("M");
+
+        string upgradedV2 = service.Encrypt(tenant, subject, decrypted);
+        service.RequiresEnvelopeUpgrade(upgradedV2).Should().BeFalse();
+        service.Decrypt(tenant, subject, upgradedV2)["name"].Should().Be("Legacy Participant");
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-SUB-001")]
+    public void KeyRotation_RevealsOldRecordsUnderRetiredKey_AndWritesNewRecordsUnderCurrentKey()
+    {
+        string keyABase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        string keyBBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        BeaconSubjectId subjectA = BeaconSubjectId.New();
+        BeaconSubjectId subjectB = BeaconSubjectId.New();
+
+        var providerA = new HkdfDemographicsKeyProvider(
+            Options.Create(new DemographicsEncryptionOptions { KeyBase64 = keyABase64 }));
+        var serviceA = new AesGcmDemographicsEncryptionService(providerA);
+
+        string keyAId = providerA.CurrentKey(tenant).Id;
+        string envelopeFromA = serviceA.Encrypt(tenant, subjectA, new Dictionary<string, object?>
+        {
+            ["name"] = "Pre-Rotation Subject",
+            ["birthdate"] = "1982-11-05",
+        });
+
+        // Rotate active key to B while retaining key A in RetiredKeysBase64 for decryption only.
+        var providerB = new HkdfDemographicsKeyProvider(
+            Options.Create(new DemographicsEncryptionOptions
+            {
+                KeyBase64 = keyBBase64,
+                RetiredKeysBase64 = [keyABase64],
+            }));
+        var serviceB = new AesGcmDemographicsEncryptionService(providerB);
+        string keyBId = providerB.CurrentKey(tenant).Id;
+        keyBId.Should().NotBe(keyAId);
+
+        // Old record wrapped under key A still decrypts cleanly.
+        Dictionary<string, object?> revealedOld = serviceB.Decrypt(tenant, subjectA, envelopeFromA);
+        revealedOld["name"].Should().Be("Pre-Rotation Subject");
+        revealedOld["birthdate"].Should().Be("1982-11-05");
+
+        // New records are written with key B's id.
+        string envelopeFromB = serviceB.Encrypt(tenant, subjectB, new Dictionary<string, object?>
+        {
+            ["name"] = "Post-Rotation Subject",
+        });
+        using (JsonDocument doc = JsonDocument.Parse(envelopeFromB))
+        {
+            doc.RootElement.GetProperty("key_id").GetString().Should().Be(keyBId);
+        }
+
+        serviceB.Decrypt(tenant, subjectB, envelopeFromB)["name"].Should().Be("Post-Rotation Subject");
+
+        // Once key A is removed from retired keys, records wrapped under A fail closed.
+        var providerBOnly = new HkdfDemographicsKeyProvider(
+            Options.Create(new DemographicsEncryptionOptions { KeyBase64 = keyBBase64 }));
+        var serviceBOnly = new AesGcmDemographicsEncryptionService(providerBOnly);
+        Action decryptWithoutRetired = () => serviceBOnly.Decrypt(tenant, subjectA, envelopeFromA);
+        decryptWithoutRetired.Should().Throw<DemographicsDecryptionFailedException>();
+    }
+
+    private static string EncryptLegacyV1(byte[] rawKey, IReadOnlyDictionary<string, object?> payload)
+    {
+        byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(payload); // deid-ignore
+        byte[] nonce = RandomNumberGenerator.GetBytes(12);
+        byte[] ciphertext = new byte[plaintext.Length];
+        byte[] tag = new byte[16];
+        using var aes = new AesGcm(rawKey, 16);
+        aes.Encrypt(nonce, plaintext, ciphertext, tag);
+        byte[] output = new byte[12 + ciphertext.Length + 16];
+        nonce.CopyTo(output, 0);
+        ciphertext.CopyTo(output, 12);
+        tag.CopyTo(output, 12 + ciphertext.Length);
+        return Convert.ToBase64String(output);
     }
 
     [Fact]

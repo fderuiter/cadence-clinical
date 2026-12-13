@@ -10,6 +10,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
+using Cadence.Products.Beacon.Security;
 
 namespace Cadence.Products.Beacon.Subjects;
 
@@ -131,17 +132,32 @@ public sealed partial class BeaconSubjectService
                 return SubjectErrors.DemographicsNotFound(subjectIdOrCode);
             }
 
-            Dictionary<string, object?> demographics = encryption.Decrypt(
-                caller.TenantId,
-                subject.Id,
-                subject.EncryptedDemographics);
+            Dictionary<string, object?> demographics;
+            try
+            {
+                demographics = encryption.Decrypt(
+                    caller.TenantId,
+                    subject.Id,
+                    subject.EncryptedDemographics);
+            }
+            catch (DemographicsDecryptionFailedException)
+            {
+                return SubjectErrors.DemographicsDecryptionFailed();
+            }
+
+            DateTimeOffset now = clock.UtcNow;
+            string reason = changeReason.Trim();
+            if (encryption.RequiresEnvelopeUpgrade(subject.EncryptedDemographics))
+            {
+                string upgradedEnvelope = encryption.Encrypt(caller.TenantId, subject.Id, demographics);
+                subject.UpgradeEncryptedDemographics(upgradedEnvelope);
+                subject.ReasonForChange = reason;
+            }
 
             List<string> disclosedFields = demographics.Keys
                 .OrderBy(key => key, StringComparer.Ordinal)
                 .ToList();
 
-            DateTimeOffset now = clock.UtcNow;
-            string reason = changeReason.Trim();
             await RecordAuditAsync(caller, "SUBJECT_DEMOGRAPHICS_REVEALED", nameof(ClinicalSubject), subject.Id.ToString(), reason, new
             {
                 subject_id = subject.SubjectCode.Value,

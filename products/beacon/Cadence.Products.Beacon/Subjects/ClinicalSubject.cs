@@ -163,6 +163,16 @@ public sealed class ClinicalSubject : AggregateRoot<BeaconSubjectId>
         return true;
     }
 
+    /// <summary>
+    /// Replaces stored ciphertext after a transparent cryptographic format upgrade (for example, legacy v1 to v2)
+    /// without altering clinical demographics data or violating post-randomization clinical locks.
+    /// </summary>
+    public void UpgradeEncryptedDemographics(string upgradedEnvelope)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(upgradedEnvelope);
+        EncryptedDemographics = upgradedEnvelope;
+    }
+
     public Result<SubjectState> ApplyScreeningResult(bool isEligible)
     {
         SubjectState target = isEligible ? SubjectState.Enrolled : SubjectState.ScreenFailed;

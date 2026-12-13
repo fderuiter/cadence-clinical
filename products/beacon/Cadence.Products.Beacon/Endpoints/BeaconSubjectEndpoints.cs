@@ -81,7 +81,8 @@ internal static class BeaconSubjectEndpoints
             .Produces<SubjectDemographicsRevealResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         staff.MapPost("/amendments/reconsent", ReconsentAmendmentAsync)
             .WithName("BeaconAmendmentReconsent")

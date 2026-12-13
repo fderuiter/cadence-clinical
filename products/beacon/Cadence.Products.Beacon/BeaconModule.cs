@@ -63,6 +63,17 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
                     ?? Environment.GetEnvironmentVariable(DemographicsEncryptionOptions.ConfigurationKey)
                     ?? string.Empty;
             }
+
+            if (options.RetiredKeysBase64.Count == 0)
+            {
+                string? retiredCsv = configuration[DemographicsEncryptionOptions.RetiredKeysConfigurationKey]
+                    ?? Environment.GetEnvironmentVariable(DemographicsEncryptionOptions.RetiredKeysConfigurationKey);
+                if (!string.IsNullOrWhiteSpace(retiredCsv))
+                {
+                    options.RetiredKeysBase64.AddRange(
+                        retiredCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                }
+            }
         });
 
         services.TryAddSingleton<IDemographicsKeyProvider, HkdfDemographicsKeyProvider>();
