@@ -44680,6 +44680,7 @@
           "primary_approver_id",
           "secondary_approver_id",
           "signature_token_id",
+          "secondary_signature_token_id",
           "signature_manifest_hash",
           "approved_at_utc",
           "reason"
@@ -44706,6 +44707,9 @@
             "type": "string"
           },
           "signature_token_id": {
+            "type": "string"
+          },
+          "secondary_signature_token_id": {
             "type": "string"
           },
           "signature_manifest_hash": {
