@@ -22,6 +22,8 @@ public enum DestructiveResetContext
 
 /// <summary>
 /// Independent dual-authorized, 21 CFR Part 11 e-signed authorization backing a regulated destructive disposition.
+/// Each approver signs the same disposition manifest with their own recorded attestation, so dual control rests on
+/// two signatures rather than one signature and a second name.
 /// </summary>
 /// <param name="AuthorizationId">Unique disposition workflow identifier.</param>
 /// <param name="TenantId">Target tenant identifier.</param>
@@ -29,7 +31,11 @@ public enum DestructiveResetContext
 /// <param name="EntitySet">Explicit non-regulated entity set eligible for disposition.</param>
 /// <param name="PrimaryApproverId">Authenticated primary custodian approver ID.</param>
 /// <param name="SecondaryApproverId">Distinct authenticated secondary approver ID (dual control).</param>
-/// <param name="SignatureTokenId">Single-use Part 11 e-signature token identifier.</param>
+/// <param name="SignatureTokenId">Recorded Part 11 attestation in which the primary approver signed the manifest.</param>
+/// <param name="SecondarySignatureTokenId">
+/// Distinct recorded Part 11 attestation in which the secondary approver signed the same manifest for the same
+/// authorization.
+/// </param>
 /// <param name="SignatureManifestHash">SHA-256 hash of the signed Part 11 disposition manifest.</param>
 /// <param name="ApprovedAtUtc">UTC timestamp when dual authorization completed.</param>
 /// <param name="Reason">Auditable reason for disposition.</param>
@@ -41,6 +47,7 @@ public sealed record DestructiveDispositionAuthorization(
     string PrimaryApproverId,
     string SecondaryApproverId,
     string SignatureTokenId,
+    string SecondarySignatureTokenId,
     string SignatureManifestHash,
     DateTimeOffset ApprovedAtUtc,
     string Reason);

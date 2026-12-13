@@ -1972,6 +1972,7 @@ export interface components {
       primary_approver_id: string;
       secondary_approver_id: string;
       signature_token_id: string;
+      secondary_signature_token_id: string;
       signature_manifest_hash: string;
       /** Format: date-time */
       approved_at_utc: string;

@@ -14,11 +14,14 @@ using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
+using Cadence.Kernel.Governance;
+using Cadence.Kernel.Modules;
 using Cadence.Kernel.Persistence.Runtime;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
+using Cadence.Kernel.Trust;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -293,6 +296,120 @@ public sealed class RuntimeGovernancePortsHostTests
         dispAllowed.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task KernelHost_DispositionEndpoint_RequiresBothApproversToSignThroughTheRealGuard()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenantId = TenantId.New();
+        const string tenantCode = "TENANT-DISP-HOST";
+        const string primaryApprover = "qa-director-host";
+        const string secondaryApprover = "clinical-ops-vp-host";
+        const string manifestHash = "sha256:9999999999999999999999999999999999999999999999999999999999999999";
+        const string dispositionUrl = "/api/v1/kernel/operations/disposition/evaluate";
+        var clock = new FixedClock(FixedNow);
+        var authorityStore = new InMemoryAuthorityStore();
+        var attestations = new InMemoryAttestationVerifier();
+        var legalHolds = new RecordingLegalHoldGuard();
+        Guid authorizationId = Guid.NewGuid();
+
+        authorityStore.AddGrant(CreateGrant(tenantId, Actor.Person(primaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability));
+        authorityStore.AddGrant(CreateGrant(tenantId, Actor.Person(secondaryApprover), KernelDestructiveDispositionGuard.RequiredDispositionCapability));
+
+        AttestationId primarySignature = attestations.Sign(tenantId, Actor.Person(primaryApprover), authorizationId, manifestHash);
+        AttestationId secondarySignature = attestations.Sign(tenantId, Actor.Person(secondaryApprover), authorizationId, manifestHash);
+        AttestationId primarySecondSignature = attestations.Sign(tenantId, Actor.Person(primaryApprover), authorizationId, manifestHash);
+        AttestationId secondaryOtherDisposition = attestations.Sign(tenantId, Actor.Person(secondaryApprover), Guid.NewGuid(), manifestHash);
+
+        await using WebApplicationFactory<Cadence.Kernel.Host.Program> factory =
+            new WebApplicationFactory<Cadence.Kernel.Host.Program>()
+                .WithWebHostBuilder(builder => builder
+                    .UseTestGatewaySecret()
+                    .UseTestBiometricLivenessKey()
+                    .UseTestPostgresConnectionString()
+                    .UseSetting("RELEASE_TENANT_ID", tenantId.Value.ToString("D"))
+                    .ConfigureServices(services =>
+                    {
+                        services.RemoveAll<IClock>();
+                        services.AddSingleton<IClock>(clock);
+                        services.RemoveAll<IOperationFamilyRequalificationLatchStore>();
+                        services.AddSingleton<IOperationFamilyRequalificationLatchStore>(new InMemoryOperationFamilyRequalificationLatchStore(clock));
+                        services.RemoveAll<IOperationFamilyReadinessDependency>();
+                        services.AddSingleton<IOperationFamilyReadinessDependency>(new ControllableReadinessProbe());
+                        services.PostConfigure<HealthCheckServiceOptions>(options =>
+                        {
+                            HealthCheckRegistration? dbCheck = options.Registrations.FirstOrDefault(r => r.Name == "kernel-database");
+                            if (dbCheck is not null)
+                            {
+                                options.Registrations.Remove(dbCheck);
+                            }
+                        });
+                        services.RemoveAll<ITenantDirectory>();
+                        services.AddSingleton<ITenantDirectory>(new FakeTenantDirectory(tenantCode, tenantId));
+                        services.RemoveAll<IOperationalIncidentLog>();
+                        services.AddSingleton<IOperationalIncidentLog>(new InMemoryIncidentLog());
+
+                        // The guard itself stays as the host registers it; only its stores are replaced.
+                        services.RemoveAll<IAuthorityStore>();
+                        services.AddSingleton<IAuthorityStore>(authorityStore);
+                        services.RemoveAll<IAttestationVerifier>();
+                        services.AddSingleton<IAttestationVerifier>(attestations);
+                        services.RemoveAll<ILegalHoldGuard>();
+                        services.AddSingleton<ILegalHoldGuard>(legalHolds);
+                    }));
+
+        factory.Services.GetRequiredService<IDestructiveDispositionGuard>().Should().BeOfType<KernelDestructiveDispositionGuard>();
+
+        using HttpClient client = factory.CreateSignedClient(
+            new GatewayIdentity(primaryApprover, ["sysadmin"], [], TenantId: tenantCode));
+
+        async Task<(HttpStatusCode Status, string? Code)> EvaluateAsync(string secondaryToken)
+        {
+            HttpResponseMessage response = await client.PostAsJsonAsync(
+                dispositionUrl,
+                new
+                {
+                    tenant_id = tenantId,
+                    context = DestructiveResetContext.IndependentDispositionWorkflow,
+                    target_scope = $"tenant:{tenantId.Value:D}",
+                    entity_set = "kernel.release_promotions",
+                    requested_by = primaryApprover,
+                    authorization = new
+                    {
+                        authorization_id = authorizationId,
+                        tenant_id = tenantId,
+                        target_scope = $"tenant:{tenantId.Value:D}",
+                        entity_set = "kernel.release_promotions",
+                        primary_approver_id = primaryApprover,
+                        secondary_approver_id = secondaryApprover,
+                        signature_token_id = primarySignature.Value.ToString("D"),
+                        secondary_signature_token_id = secondaryToken,
+                        signature_manifest_hash = manifestHash,
+                        approved_at_utc = FixedNow,
+                        reason = "Post-retention archival disposition.",
+                    },
+                },
+                ct);
+            using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            return (response.StatusCode, body.RootElement.GetProperty("code").GetString());
+        }
+
+        // The primary approver alone cannot approve: no second signature, a reused token, a second signature the
+        // primary made under the colleague's name, or the colleague's signature from another disposition.
+        (await EvaluateAsync(string.Empty)).Should().Be((HttpStatusCode.Forbidden, "K.Disposition.AuthorizationIncomplete"));
+        (await EvaluateAsync(Guid.NewGuid().ToString("D"))).Should().Be((HttpStatusCode.Forbidden, "K.Disposition.SignatureUnverified"));
+        (await EvaluateAsync(primarySignature.Value.ToString("D"))).Should().Be((HttpStatusCode.Forbidden, "K.Disposition.SignatureReused"));
+        (await EvaluateAsync(primarySecondSignature.Value.ToString("D"))).Should().Be((HttpStatusCode.Forbidden, "K.Disposition.SignatureUnverified"));
+        (await EvaluateAsync(secondaryOtherDisposition.Value.ToString("D"))).Should().Be((HttpStatusCode.Forbidden, "K.Disposition.SignatureUnverified"));
+
+        // Both approvers signed the same manifest for this disposition: approved.
+        (await EvaluateAsync(secondarySignature.Value.ToString("D"))).Should().Be((HttpStatusCode.OK, "K.Disposition.Approved"));
+
+        // Every evaluation, refused or approved, left a disposition decision record.
+        legalHolds.Decisions.Should().HaveCount(6);
+        legalHolds.Decisions.Select(d => d.Decision).Should().EndWith(LegalHoldDecision.Clear);
+        legalHolds.Decisions.Take(5).Should().OnlyContain(d => d.Decision == LegalHoldDecision.BlockedUnconfirmed);
+    }
+
     private static Grant CreateGrant(TenantId tenantId, Actor holder, string capability)
     {
         CommandResult<Grant> result = Grant.Issue(
@@ -468,6 +585,58 @@ public sealed class RuntimeGovernancePortsHostTests
             string targetEnvironment,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ReleasePromotionRecord>>([]);
+    }
+
+    private sealed class InMemoryAttestationVerifier : IAttestationVerifier
+    {
+        private readonly ConcurrentDictionary<(TenantId Tenant, AttestationId Id), Attestation> _store = new();
+
+        public AttestationId Sign(TenantId tenantId, Actor signer, Guid authorizationId, string manifestHash)
+        {
+            AttestationId id = AttestationId.New();
+            CommandResult<Attestation> result = Attestation.Sign(
+                id,
+                tenantId,
+                signer,
+                AttestationMeaning.Approved,
+                new AttestationTarget(KernelDestructiveDispositionGuard.DispositionAttestationTargetKind, authorizationId, manifestHash),
+                FixedNow,
+                "mfa.totp",
+                FixedNow,
+                "Post-retention archival disposition.");
+            result.IsSuccess.Should().BeTrue();
+            _store[(tenantId, id)] = result.Value!;
+            return id;
+        }
+
+        public ValueTask<AttestationVerification> VerifyAsync(AttestationRequirement requirement, CancellationToken cancellationToken)
+        {
+            if (!_store.TryGetValue((requirement.Tenant, requirement.AttestationId), out Attestation? attestation))
+            {
+                return ValueTask.FromResult(AttestationVerification.Unmet("The attestation does not exist."));
+            }
+
+            return ValueTask.FromResult(
+                attestation.Mismatch(requirement.Meaning, requirement.Target, requirement.Signer) is { } reason
+                    ? AttestationVerification.Unmet(reason)
+                    : AttestationVerification.Met);
+        }
+    }
+
+    private sealed class RecordingLegalHoldGuard : ILegalHoldGuard
+    {
+        private readonly ConcurrentQueue<DispositionDecisionRecord> _decisions = new();
+
+        public IReadOnlyList<DispositionDecisionRecord> Decisions => [.. _decisions];
+
+        public Task<LegalHoldEvaluation> EvaluateAsync(LegalHoldCheckRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(LegalHoldEvaluation.Clear("No active legal holds."));
+
+        public Task<DispositionDecisionRecord> RecordDispositionDecisionAsync(DispositionDecisionRecord record, CancellationToken cancellationToken = default)
+        {
+            _decisions.Enqueue(record);
+            return Task.FromResult(record);
+        }
     }
 
     private sealed class StubDestructiveDispositionGuard : IDestructiveDispositionGuard
