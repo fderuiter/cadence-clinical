@@ -320,6 +320,11 @@ import ReasonForChangeModal from "../components/ReasonForChangeModal.vue";
 import { useObservationCorrection } from "../composables/useObservationCorrection";
 import { useObservationScopeNavigation } from "../composables/useObservationScopeNavigation";
 import {
+  OBSERVATION_AUDIT_COLUMNS as auditColumns,
+  OBSERVATION_REVISION_COLUMNS as revisionColumns,
+  useObservationTemporal,
+} from "../composables/useObservationTemporal";
+import {
   lockScopeLabel,
   useObservationViewModel,
 } from "../composables/useObservationViewModel";
@@ -351,80 +356,6 @@ const authStore = useAuthStore();
 const canCorrect = computed(() => canCorrectObservations(authStore));
 const canVerify = computed(() => canVerifySource(authStore));
 const canReview = computed(() => canReviewSource(authStore));
-
-const observationObservedTimeZone = computed<string | null>(() => {
-  const obs = observation.value as
-    | (KernelObservation & {
-        observed_time_zone?: string | null;
-      })
-    | null;
-  return obs?.observed_time_zone ?? null;
-});
-
-const observationObservedOffsetMinutes = computed<number | null>(() => {
-  const obs = observation.value as
-    | (KernelObservation & {
-        observed_offset_minutes?: number | string | null;
-      })
-    | null;
-  const raw = obs?.observed_offset_minutes;
-  if (raw === null || raw === undefined || raw === "") return null;
-  const num = Number(raw);
-  return Number.isFinite(num) ? num : null;
-});
-
-const latestRevision = computed(() =>
-  observationRevisions.value.length > 0
-    ? observationRevisions.value[observationRevisions.value.length - 1]
-    : null
-);
-
-const latestRevisionTimeZone = computed<string | null>(() => {
-  const rev = latestRevision.value as {
-    recorded_at_time_zone?: string | null;
-  } | null;
-  return rev?.recorded_at_time_zone ?? null;
-});
-
-const latestRevisionOffsetMinutes = computed<number | null>(() => {
-  const rev = latestRevision.value as {
-    recorded_at_offset_minutes?: number | string | null;
-  } | null;
-  const raw = rev?.recorded_at_offset_minutes;
-  if (raw === null || raw === undefined || raw === "") return null;
-  const num = Number(raw);
-  return Number.isFinite(num) ? num : null;
-});
-
-const revisionColumns = [
-  {
-    key: "number",
-    label: "Revision",
-    sticky: "left" as const,
-    cardRole: "identifier" as const,
-    mono: true,
-  },
-  { key: "value", label: "Value", mono: true },
-  { key: "reason_for_change", label: "Reason" },
-  { key: "recorded_by", label: "Recorded by" },
-  { key: "recorded_at", label: "Recorded", mono: true },
-  { key: "recorded_until", label: "Superseded", mono: true },
-];
-
-const auditColumns = [
-  {
-    key: "sequence",
-    label: "Sequence",
-    sticky: "left" as const,
-    cardRole: "identifier" as const,
-    mono: true,
-  },
-  { key: "recorded_at", label: "When", mono: true },
-  { key: "actor_id", label: "Who" },
-  { key: "action", label: "Action" },
-  { key: "version", label: "Version", mono: true },
-  { key: "reason_for_change", label: "Reason" },
-];
 
 const {
   observation,
@@ -480,6 +411,14 @@ const {
   embedded: () => props.embedded,
   onDirtyChange: (dirty) => emit("dirty-change", dirty),
 });
+
+const {
+  observationObservedTimeZone,
+  observationObservedOffsetMinutes,
+  latestRevision,
+  latestRevisionTimeZone,
+  latestRevisionOffsetMinutes,
+} = useObservationTemporal(observation, observationRevisions);
 
 const {
   routerLinkTag,
