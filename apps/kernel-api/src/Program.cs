@@ -187,6 +187,7 @@ builder.Services.AddSingleton(sp =>
     new KernelDatabaseHealthCheck(
         connectionString,
         sp.GetRequiredService<Cadence.Kernel.Recovery.IKernelWriteAuthorityGuard>()));
+builder.Services.AddSingleton<OperationFamilyReadinessHealthCheck>();
 builder.Services.AddHealthChecks()
     .AddCheck<KernelDatabaseHealthCheck>("kernel-database", tags: [CadenceTelemetryExtensions.ReadinessTag])
     .AddCheck<OperationFamilyReadinessHealthCheck>("operation-family-readiness", tags: [CadenceTelemetryExtensions.ReadinessTag]);

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Modules;
 using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Time;
 using Cadence.Telemetry;
@@ -115,11 +116,37 @@ public sealed class OperationAdmissionGateMiddleware(RequestDelegate next)
             return;
         }
 
+        TenantId tenantId;
         string? tenantClaim = context.User.FindFirst("tenant_id")?.Value
             ?? context.User.FindFirst("tid")?.Value;
-        if (!Guid.TryParse(tenantClaim, out Guid tenantGuid) || tenantGuid == Guid.Empty)
+        if (Guid.TryParse(tenantClaim, out Guid tenantGuid) && tenantGuid != Guid.Empty)
         {
-            return;
+            tenantId = new TenantId(tenantGuid);
+        }
+        else
+        {
+            IKernelTenantResolver? tenantResolver = context.RequestServices.GetService<IKernelTenantResolver>();
+            if (tenantResolver is null)
+            {
+                return;
+            }
+
+            try
+            {
+                KernelTenantResolution resolved = await tenantResolver
+                    .ResolveAsync(context.User, context.RequestAborted)
+                    .ConfigureAwait(false);
+                if (resolved.Tenant is not { } resolvedTenant || resolvedTenant.IsEmpty)
+                {
+                    return;
+                }
+
+                tenantId = resolvedTenant;
+            }
+            catch (Exception) when (!context.RequestAborted.IsCancellationRequested)
+            {
+                return;
+            }
         }
 
         IAlertPayloadRedactor redactor = context.RequestServices.GetService<IAlertPayloadRedactor>()
@@ -142,13 +169,13 @@ public sealed class OperationAdmissionGateMiddleware(RequestDelegate next)
             await incidentLog.RecordAsync(
                 new OperationalIncidentRecord(
                     IncidentId: incidentId,
-                    TenantId: new TenantId(tenantGuid),
+                    TenantId: tenantId,
                     CorrelationId: safeAlert.CorrelationId,
                     AffectedFamily: family,
                     Severity: OperationalIncidentSeverity.Warning,
                     Category: safeAlert.Category,
                     Summary: safeAlert.SafeSummary,
-                    ScopeKey: $"tenant:{tenantGuid:D}",
+                    ScopeKey: $"tenant:{tenantId.Value:D}",
                     OccurredAtUtc: now),
                 context.RequestAborted).ConfigureAwait(false);
         }

@@ -76,6 +76,7 @@ internal static class PlatformHostRuntimeGovernanceExtensions
                 sp.GetService<IOperationFamilyRequalificationLatchStore>()));
 
         services.TryAddSingleton<IOperationalIncidentLog, InMemoryOperationalIncidentLog>();
+        services.TryAddSingleton<OperationFamilyReadinessHealthCheck>();
 
         healthChecks.AddCheck<OperationFamilyReadinessHealthCheck>(
             "operation-family-readiness",

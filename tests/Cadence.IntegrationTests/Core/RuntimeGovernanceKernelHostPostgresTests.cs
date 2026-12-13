@@ -132,21 +132,27 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
             ct);
         admittedWrite.StatusCode.Should().NotBe(HttpStatusCode.ServiceUnavailable);
 
-        // 5. Persisted Postgres incidents are returned by Kernel.Host /api/v1/kernel/operations/incidents.
+        // 5. Persisted Postgres incidents are returned by Kernel.Host /api/v1/kernel/operations/incidents,
+        //    including both middleware admission rejections (resolved via tenant code) and operator requalification,
+        //    with synthetic secrets/emails scrubbed by IAlertPayloadRedactor.
         HttpResponseMessage incidentsResp = await client.GetAsync("/api/v1/kernel/operations/incidents", ct);
         incidentsResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        JsonElement incidentsJson = await incidentsResp.Content.ReadFromJsonAsync<JsonElement>(ct);
-        incidentsJson.GetProperty("incidents").GetArrayLength().Should().BeGreaterThanOrEqualTo(1);
+        string incidentsBody = await incidentsResp.Content.ReadAsStringAsync(ct);
+        incidentsBody.Should().NotContain("synthetic-pg-secret");
+        incidentsBody.Should().Contain("runtime.admission_rejected");
+        incidentsBody.Should().Contain("runtime.requalification");
 
         // 6. Kernel.Host exposes live governance endpoints for configuration activation, release promotion, and disposition.
+        string activatedCfgRev = $"cfg-host-{Guid.NewGuid():N}";
+        string activatedCfgSha = new string('a', 64);
         HttpResponseMessage configActivate = await client.PostAsJsonAsync(
             "/api/v1/kernel/operations/config/activate",
             new
             {
-                revision_id = $"cfg-host-{Guid.NewGuid():N}",
+                revision_id = activatedCfgRev,
                 environment_name = "production",
                 schema_version = "1.0",
-                content_sha256 = new string('a', 64),
+                content_sha256 = activatedCfgSha,
                 secret_bindings = new[]
                 {
                     new { key = "Secrets:KernelAuditKey", provider = "env", reference_uri = "env://Secrets:KernelAuditKey" },
@@ -156,6 +162,80 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
             },
             ct);
         configActivate.StatusCode.Should().Be(HttpStatusCode.OK, await configActivate.Content.ReadAsStringAsync(ct));
+
+        // 6b. Release promotion endpoint invokes IReleasePromotionLedger (200 OK on qualified release, 409 Conflict on drift).
+        string qualifiedDigest = "sha256:" + new string('7', 64);
+        HttpResponseMessage promoteOk = await client.PostAsJsonAsync(
+            "/api/v1/kernel/operations/releases/promote",
+            new
+            {
+                release_tag = "v2.5.0",
+                image_digest_sha256 = qualifiedDigest,
+                config_revision_id = activatedCfgRev,
+                config_revision_sha256 = activatedCfgSha,
+                target_environment = "production",
+                envelope = new
+                {
+                    min_compatible_reader_version = "2.4.0",
+                    max_writer_version = "2.6.0",
+                    accepted_state_format = "kernel-v1",
+                },
+                promoted_by = operatorUser,
+                qualification = new
+                {
+                    qualification_id = $"qual-host-{Guid.NewGuid():N}",
+                    image_digest_sha256 = qualifiedDigest,
+                    config_revision_id = activatedCfgRev,
+                    config_revision_sha256 = activatedCfgSha,
+                    target_environment = "production",
+                    envelope = new
+                    {
+                        min_compatible_reader_version = "2.4.0",
+                        max_writer_version = "2.6.0",
+                        accepted_state_format = "kernel-v1",
+                    },
+                    qualified_by = "ci-pipeline",
+                    qualified_at_utc = fixture.Clock.UtcNow,
+                },
+            },
+            ct);
+        promoteOk.StatusCode.Should().Be(HttpStatusCode.OK, await promoteOk.Content.ReadAsStringAsync(ct));
+
+        HttpResponseMessage promoteDrift = await client.PostAsJsonAsync(
+            "/api/v1/kernel/operations/releases/promote",
+            new
+            {
+                release_tag = "v2.5.1",
+                image_digest_sha256 = "sha256:" + new string('8', 64),
+                config_revision_id = activatedCfgRev,
+                config_revision_sha256 = activatedCfgSha,
+                target_environment = "production",
+                envelope = new
+                {
+                    min_compatible_reader_version = "2.4.0",
+                    max_writer_version = "2.6.0",
+                    accepted_state_format = "kernel-v1",
+                },
+                promoted_by = operatorUser,
+                qualification = new
+                {
+                    qualification_id = $"qual-drift-{Guid.NewGuid():N}",
+                    image_digest_sha256 = qualifiedDigest,
+                    config_revision_id = activatedCfgRev,
+                    config_revision_sha256 = activatedCfgSha,
+                    target_environment = "production",
+                    envelope = new
+                    {
+                        min_compatible_reader_version = "2.4.0",
+                        max_writer_version = "2.6.0",
+                        accepted_state_format = "kernel-v1",
+                    },
+                    qualified_by = "ci-pipeline",
+                    qualified_at_utc = fixture.Clock.UtcNow,
+                },
+            },
+            ct);
+        promoteDrift.StatusCode.Should().Be(HttpStatusCode.Conflict, await promoteDrift.Content.ReadAsStringAsync(ct));
 
         HttpResponseMessage dispositionBlocked = await client.PostAsJsonAsync(
             "/api/v1/kernel/operations/disposition/evaluate",
@@ -366,7 +446,7 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
             Task.FromResult(new DependencyProbeResult(
                 Name,
                 Healthy,
-                Healthy ? "Healthy" : "Fault injected",
+                Healthy ? "Healthy" : "Fault injected: Password=synthetic-pg-secret",
                 new DateTimeOffset(2026, 12, 12, 14, 0, 0, TimeSpan.Zero),
                 Healthy ? "K.Runtime.Healthy" : "K.Runtime.FaultInjected"));
     }

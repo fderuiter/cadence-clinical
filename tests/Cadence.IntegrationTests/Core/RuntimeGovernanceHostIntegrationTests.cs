@@ -64,9 +64,12 @@ public sealed class RuntimeGovernanceHostIntegrationTests
         JsonElement healthyPayload = await healthyReadiness.Content.ReadFromJsonAsync<JsonElement>(ct);
         healthyPayload.GetProperty("overall_ready").GetBoolean().Should().BeTrue();
 
-        // 2. Degrade mandatory ClinicalWrite dependency: /healthz/ready reports 503, writes are blocked with RFC 9457
-        //    503 + Retry-After, while unaffected reads remain 200 OK.
-        writeDependency.SetHealthy(false, "K.Runtime.ValidationUnavailable", "Validation dependency fault injected.");
+        // 2. Degrade mandatory ClinicalWrite dependency (with synthetic secret/email in reason): /healthz/ready reports 503,
+        //    writes are blocked with RFC 9457 503 + Retry-After, while unaffected reads remain 200 OK.
+        writeDependency.SetHealthy(
+            false,
+            "K.Runtime.ValidationUnavailable",
+            "Validation dependency fault: Password=synthetic-db-secret contact=patient@example.invalid");
 
         HttpResponseMessage degradedReady = await adminClient.GetAsync("/healthz/ready", ct);
         degradedReady.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
@@ -125,6 +128,16 @@ public sealed class RuntimeGovernanceHostIntegrationTests
         admittedWrite.StatusCode.Should().Be(
             HttpStatusCode.BadRequest,
             "once ClinicalWrite is requalified, the request must pass the 503 admission gate and reach the Atlas endpoint's request validation");
+
+        // 7. Verify GET /api/v1/core/operations/incidents returns non-empty redacted incidents for admission rejection and requalification.
+        HttpResponseMessage incidentsResp = await adminClient.GetAsync("/api/v1/core/operations/incidents", ct);
+        incidentsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        string incidentsBody = await incidentsResp.Content.ReadAsStringAsync(ct);
+        incidentsBody.Should().Contain("runtime.admission_rejected");
+        incidentsBody.Should().Contain("runtime.requalification");
+        incidentsBody.Should().Contain("[REDACTED]");
+        incidentsBody.Should().NotContain("synthetic-db-secret");
+        incidentsBody.Should().NotContain("patient@example.invalid");
     }
 
     [Fact]
