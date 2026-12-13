@@ -190,6 +190,53 @@ public sealed record LinkSiteToStudy(
     string? TimeZone = null) : ICommand<StudySiteId>;
 
 /// <summary>
+/// Sets or clears a site's IANA time zone (ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics), raising
+/// <c>SiteTimeZoneChanged</c>. The zone is the default calendar for every study site at the site that has no override,
+/// so the change is refused while a write-denying lock covers any study at the site. A null or blank zone clears it.
+/// Setting the zone the site already has changes nothing and raises no event.
+/// </summary>
+[KernelCapability("site.set_time_zone", VerbClass.Execute)]
+[RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
+[RaisesKernelErrors(typeof(StudyErrors), nameof(StudyErrors.SiteUnknown), nameof(StudyErrors.TimeZoneInvalid))]
+[NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
+public sealed record SetSiteTimeZone(
+    TenantId TenantId,
+    SiteId SiteId,
+    string? TimeZone,
+    string IdempotencyKey,
+    string ReasonForChange) : ICommand<SiteTimeZoneState>;
+
+/// <summary>
+/// Sets or clears a study site's IANA time-zone override, raising <c>StudySiteTimeZoneChanged</c>. With no override the
+/// study site uses its site's zone. Refused while a write-denying lock covers the study or the study site. A null or
+/// blank zone clears the override. Setting the override the study site already has changes nothing and raises no event.
+/// </summary>
+[KernelCapability("study_site.set_time_zone", VerbClass.Execute, Resource = nameof(SetStudySiteTimeZone.StudySiteId))]
+[RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
+[RaisesKernelErrors(typeof(EffectivityErrors), nameof(EffectivityErrors.StudySiteUnknown))]
+[RaisesKernelErrors(typeof(StudyErrors), nameof(StudyErrors.TimeZoneInvalid))]
+[NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
+public sealed record SetStudySiteTimeZone(
+    TenantId TenantId,
+    StudySiteId StudySiteId,
+    string? TimeZone,
+    string IdempotencyKey,
+    string ReasonForChange) : ICommand<StudySiteTimeZoneState>;
+
+/// <summary>A site's time zone after <see cref="SetSiteTimeZone"/>.</summary>
+/// <param name="SiteId">The site.</param>
+/// <param name="TimeZone">The site's IANA time zone, or null when it has none.</param>
+/// <param name="Changed">False when the site already had this zone and nothing was written.</param>
+public sealed record SiteTimeZoneState(SiteId SiteId, string? TimeZone, bool Changed);
+
+/// <summary>A study site's time zone after <see cref="SetStudySiteTimeZone"/>.</summary>
+/// <param name="StudySiteId">The study site.</param>
+/// <param name="TimeZoneOverride">The study site's own IANA time-zone override, or null when it uses its site's zone.</param>
+/// <param name="EffectiveTimeZone">The zone the study site's calendar uses: the override, else the site's zone.</param>
+/// <param name="Changed">False when the study site already had this override and nothing was written.</param>
+public sealed record StudySiteTimeZoneState(StudySiteId StudySiteId, string? TimeZoneOverride, string? EffectiveTimeZone, bool Changed);
+
+/// <summary>
 /// Retires an active study with a verified 21 CFR Part 11 <c>Withdrawn</c> attestation and legal-hold retention
 /// metadata (<c>CORE-FEAT-706</c>). Withdrawn studies are excluded from ordinary discovery and full-text search while
 /// remaining retrievable by authorized records custodians under the configured retention policy.

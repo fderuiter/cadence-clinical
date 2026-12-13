@@ -63,6 +63,7 @@ public static class TrialOnboardingEndpoints
                 StudyErrors.CodeRequired,
                 StudyErrors.NameRequired,
                 StudyErrors.CountryInvalid,
+                StudyErrors.TimeZoneInvalid,
                 StudyErrors.InstitutionUnknown,
                 StudyErrors.SiteCodeTaken,
                 AuthorityErrors.RoleCodeInvalid,
@@ -119,7 +120,7 @@ public static class TrialOnboardingEndpoints
 
         var result = await service.BootstrapAsync(
             caller,
-            new TrialOnboardingInput(request.OrganizationName, request.Residency, request.Tier, idempotencyKey, reason),
+            new TrialOnboardingInput(request.OrganizationName, request.Residency, request.Tier, idempotencyKey, reason, request.SiteTimeZone),
             cancellationToken).ConfigureAwait(false);
 
         return result.IsSuccess
@@ -164,10 +165,12 @@ public static class TrialOnboardingEndpoints
 /// <param name="OrganizationName">Sponsor or research organization display name (stored on <c>kernel.organizations</c>, never on <c>kernel.people</c>).</param>
 /// <param name="Residency">Optional regional data-residency code (2–8 uppercase ASCII letters such as <c>EU</c> or <c>US</c>; null for unrestricted).</param>
 /// <param name="Tier">Selected evaluation tier (<c>Individual</c>, <c>Select</c>, or <c>Complete</c>; defaults to <c>Individual</c>).</param>
+/// <param name="SiteTimeZone">Optional IANA time zone of the sandbox site (<c>CORE-NFR-713</c>), applied when the workspace is first provisioned; change it later with <c>PUT /api/v1/kernel/sites/{siteRef}/time-zone</c>.</param>
 public sealed record KernelTrialOnboardingRequest(
     string OrganizationName,
     string? Residency = null,
-    string? Tier = null);
+    string? Tier = null,
+    string? SiteTimeZone = null);
 
 /// <summary>Response from <c>POST /api/v1/kernel/onboarding/trial</c>.</summary>
 public sealed record KernelTrialOnboardingResponse(

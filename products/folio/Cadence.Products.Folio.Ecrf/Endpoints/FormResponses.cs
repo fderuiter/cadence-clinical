@@ -14,8 +14,12 @@ namespace Cadence.Products.Folio.Ecrf.Endpoints;
 /// <param name="CollectionSpecId">The CollectionSpec the form collects, from the protocol design.</param>
 /// <param name="PlannedActivityId">The visit the form belongs to; null for an unscheduled or log form.</param>
 /// <param name="CollectedAt">When the values were collected in the trial world.</param>
-/// <param name="CollectedTimeZone">Optional IANA timezone identifier for <paramref name="CollectedAt"/>.</param>
-public sealed record OpenFormRequest(Guid? FormId, Guid EnrollmentId, string CollectionSpecId, string? PlannedActivityId, DateTimeOffset CollectedAt, string? CollectedTimeZone = null);
+/// <param name="CollectedTimeZone">
+/// The IANA zone the collection time was read in (<c>CORE-NFR-713</c>). When absent, the study site's zone is used: a UTC
+/// time is recorded at the site's offset, and a time at another offset is refused.
+/// </param>
+public sealed record OpenFormRequest(
+    Guid? FormId, Guid EnrollmentId, string CollectionSpecId, string? PlannedActivityId, DateTimeOffset CollectedAt, string? CollectedTimeZone = null);
 
 /// <summary>Body of <c>PUT /api/v1/execution/forms/{formId}/values</c>: one page of values.</summary>
 /// <param name="Values">At most one per item.</param>
@@ -27,7 +31,10 @@ public sealed record SaveFormValuesRequest(IReadOnlyList<FormValueRequest> Value
 /// <param name="ExpectedRevision">The revision the user edited: 0 for an item with no value yet.</param>
 /// <param name="ObservationId">For a new value, the observation id the client chose; the kernel assigns one when absent.</param>
 /// <param name="ObservedAt">When the value held, for a new value; the form's collection time when absent.</param>
-/// <param name="ObservedTimeZone">Optional IANA timezone identifier for <paramref name="ObservedAt"/>; inherits the form's collection timezone when absent.</param>
+/// <param name="ObservedTimeZone">
+/// The IANA zone <paramref name="ObservedAt"/> was read in. When absent, the time is read in the form's zone, or else the
+/// study site's: a UTC time is recorded at that zone's offset, and a time at another offset is refused.
+/// </param>
 public sealed record FormValueRequest(string ItemId, ObservationValue? Value, int ExpectedRevision, Guid? ObservationId, DateTimeOffset? ObservedAt, string? ObservedTimeZone = null);
 
 /// <summary>A form after it was opened.</summary>

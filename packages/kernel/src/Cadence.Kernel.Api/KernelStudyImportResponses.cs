@@ -103,6 +103,7 @@ public sealed record KernelCreateOrganizationRequest(
 /// <param name="InstitutionName">Owning site institution display name.</param>
 /// <param name="IsActive">Whether the investigational site is active.</param>
 /// <param name="LinkedStudyCount">Number of studies linked to this site.</param>
+/// <param name="TimeZone">The site's IANA time zone, which decides its local dates and visit windows (<c>CORE-NFR-713</c>), or null when none is set.</param>
 public sealed record KernelSiteSummaryResponse(
     string Ref,
     string Code,
@@ -112,7 +113,8 @@ public sealed record KernelSiteSummaryResponse(
     string InstitutionCode,
     string InstitutionName,
     bool IsActive = true,
-    int LinkedStudyCount = 0)
+    int LinkedStudyCount = 0,
+    string? TimeZone = null)
 {
     internal static KernelSiteSummaryResponse From(SiteDirectoryEntry entry) =>
         new(
@@ -124,7 +126,8 @@ public sealed record KernelSiteSummaryResponse(
             entry.InstitutionCode,
             entry.InstitutionName,
             entry.IsActive,
-            entry.LinkedStudyCount);
+            entry.LinkedStudyCount,
+            entry.TimeZone);
 }
 
 /// <summary>Request body for <c>POST /api/v1/kernel/sites</c>.</summary>
@@ -134,13 +137,15 @@ public sealed record KernelSiteSummaryResponse(
 /// <param name="InstitutionRef">Existing site institution <c>NodeRef</c>, when selecting an existing institution.</param>
 /// <param name="InstitutionCode">Site institution code, when matching or registering an institution.</param>
 /// <param name="InstitutionName">Site institution display name, when registering or matching an institution.</param>
+/// <param name="TimeZone">Optional IANA time zone of the site (for example <c>America/New_York</c>), which decides its local dates and visit windows (<c>CORE-NFR-713</c>).</param>
 public sealed record KernelCreateSiteRequest(
     string SiteCode,
     string Name,
     string Country,
     string? InstitutionRef = null,
     string? InstitutionCode = null,
-    string? InstitutionName = null);
+    string? InstitutionName = null,
+    string? TimeZone = null);
 
 /// <summary>Visible study-site association returned by <c>GET /api/v1/kernel/studies/{studyRef}/sites</c> and <c>POST /api/v1/kernel/studies/{studyRef}/sites</c>.</summary>
 /// <param name="Ref">StudySite <c>NodeRef</c> pinned to its current version.</param>
@@ -158,6 +163,7 @@ public sealed record KernelCreateSiteRequest(
 /// <param name="EffectiveVersions">Protocol versions currently effective at this study site.</param>
 /// <param name="StudyCode">Linked study code.</param>
 /// <param name="IsActive">Whether the study-site link is active.</param>
+/// <param name="TimeZone">The IANA time zone the study site keeps clinical time in: its own zone when set, else its site's; null when neither has one (<c>CORE-NFR-713</c>).</param>
 public sealed record KernelStudySiteSummaryResponse(
     string Ref,
     Guid StudySiteId,
@@ -173,7 +179,8 @@ public sealed record KernelStudySiteSummaryResponse(
     string Status,
     IReadOnlyList<KernelEffectiveVersionResponse> EffectiveVersions,
     string StudyCode = "",
-    bool IsActive = true)
+    bool IsActive = true,
+    string? TimeZone = null)
 {
     internal static KernelStudySiteSummaryResponse From(
         StudySiteDirectoryEntry entry,
@@ -195,7 +202,8 @@ public sealed record KernelStudySiteSummaryResponse(
                 ? [.. governance.EffectiveVersions.Select(KernelEffectiveVersionResponse.From)]
                 : [],
             entry.StudyCode,
-            entry.IsActive);
+            entry.IsActive,
+            entry.TimeZone);
 }
 
 /// <summary>Request body for <c>POST /api/v1/kernel/studies/{studyRef}/sites</c>.</summary>
@@ -207,6 +215,8 @@ public sealed record KernelStudySiteSummaryResponse(
 /// <param name="InstitutionCode">Optional institution code to disambiguate <paramref name="SiteCode"/>.</param>
 /// <param name="SiteId">Optional caller-assigned site UUID when registering a new site inline.</param>
 /// <param name="StudySiteId">Optional caller-assigned study-site UUID when linking to the study.</param>
+/// <param name="SiteTimeZone">Optional IANA time zone of a site registered inline (<c>CORE-NFR-713</c>); ignored when linking an existing site.</param>
+/// <param name="StudySiteTimeZone">Optional IANA time zone for this study at the site, overriding the site's own zone (<c>CORE-NFR-713</c>).</param>
 public sealed record KernelLinkSiteToStudyRequest(
     string? SiteRef = null,
     string? SiteCode = null,
@@ -215,7 +225,9 @@ public sealed record KernelLinkSiteToStudyRequest(
     string? InstitutionRef = null,
     string? InstitutionCode = null,
     Guid? SiteId = null,
-    Guid? StudySiteId = null);
+    Guid? StudySiteId = null,
+    string? SiteTimeZone = null,
+    string? StudySiteTimeZone = null);
 
 /// <summary>Request body for <c>POST /api/v1/kernel/studies</c>.</summary>
 /// <param name="StudyCode">Unique study code in the tenant.</param>
@@ -229,6 +241,7 @@ public sealed record KernelLinkSiteToStudyRequest(
 /// <param name="InitialSiteCode">Optional explicit site code to link to the new study on creation.</param>
 /// <param name="InitialProtocolContent">Optional initial protocol document JSON validated fail-closed and persisted atomically as revision 1 (<c>CORE-FEAT-701</c>).</param>
 /// <param name="InitialVersionId">Optional caller-assigned UUID for the initial protocol revision; derived deterministically when omitted.</param>
+/// <param name="InitialStudySiteTimeZone">Optional IANA time zone for the new study at the initial site, overriding the site's own zone (<c>CORE-NFR-713</c>).</param>
 public sealed record KernelCreateStudyRequest(
     string StudyCode,
     string Title,
@@ -240,7 +253,8 @@ public sealed record KernelCreateStudyRequest(
     string? InitialSiteRef = null,
     string? InitialSiteCode = null,
     string? InitialProtocolContent = null,
-    Guid? InitialVersionId = null)
+    Guid? InitialVersionId = null,
+    string? InitialStudySiteTimeZone = null)
 {
     private string? _reasonDetail;
 

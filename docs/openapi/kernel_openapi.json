@@ -5187,7 +5187,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Identity.CodeRequired\u0060, \u0060K.Identity.NameRequired\u0060, \u0060K.Protocol.ConformanceRejected\u0060, \u0060K.Protocol.ContentInvalid\u0060, \u0060K.Protocol.ContentRequired\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.TitleRequired\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Identity.CodeRequired\u0060, \u0060K.Identity.NameRequired\u0060, \u0060K.Protocol.ConformanceRejected\u0060, \u0060K.Protocol.ContentInvalid\u0060, \u0060K.Protocol.ContentRequired\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.TimeZoneInvalid\u0060, \u0060K.Study.TitleRequired\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -5302,6 +5302,10 @@
           },
           {
             "code": "K.Study.CodeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Study.TimeZoneInvalid",
             "status": 422
           },
           {
@@ -5561,6 +5565,348 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/kernel/sites/{siteRef}/time-zone": {
+      "put": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Sets or clears an investigational site\u0027s IANA time zone (site.set_time_zone, CORE-NFR-713).",
+        "operationId": "KernelSetSiteTimeZone",
+        "parameters": [
+          {
+            "name": "siteRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelSetTimeZoneRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelSiteTimeZoneResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Study.SiteUnknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Study.TimeZoneInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Observation.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Study.SiteUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Study.TimeZoneInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/study-sites/{studySiteRef}/time-zone": {
+      "put": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Sets or clears one study\u0027s IANA time zone at a site, overriding the site\u0027s own zone (study_site.set_time_zone, CORE-NFR-713).",
+        "operationId": "KernelSetStudySiteTimeZone",
+        "parameters": [
+          {
+            "name": "studySiteRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelSetTimeZoneRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelStudySiteTimeZoneResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Effectivity.StudySiteUnknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Study.TimeZoneInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Observation.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Effectivity.StudySiteUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Study.TimeZoneInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.Locked",
+            "status": 423
+          }
+        ]
       }
     },
     "/api/v1/kernel/organizations": {
@@ -5912,7 +6258,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Identity.CodeRequired\u0060, \u0060K.Identity.NameRequired\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.CountryInvalid\u0060, \u0060K.Study.NameRequired\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Identity.CodeRequired\u0060, \u0060K.Identity.NameRequired\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.CountryInvalid\u0060, \u0060K.Study.NameRequired\u0060, \u0060K.Study.TimeZoneInvalid\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -5997,6 +6343,10 @@
           },
           {
             "code": "K.Study.NameRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Study.TimeZoneInvalid",
             "status": 422
           }
         ]
@@ -6175,7 +6525,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.CountryInvalid\u0060, \u0060K.Study.NameRequired\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.CountryInvalid\u0060, \u0060K.Study.NameRequired\u0060, \u0060K.Study.TimeZoneInvalid\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -6260,6 +6610,10 @@
           },
           {
             "code": "K.Study.NameRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Study.TimeZoneInvalid",
             "status": 422
           }
         ]
@@ -13478,7 +13832,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity. Kernel errors: \u0060K.Authority.CapabilityInvalid\u0060, \u0060K.Authority.GrantTargetInvalid\u0060, \u0060K.Authority.RoleCodeInvalid\u0060, \u0060K.Authority.RoleNameInvalid\u0060, \u0060K.Authority.ScopeInvalid\u0060, \u0060K.Authority.ValidityInvalid\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Commercial.EntitlementRequired\u0060, \u0060K.Commercial.SubscriptionRequired\u0060, \u0060K.Commercial.TierInvalid\u0060, \u0060K.Commercial.TrialWindowInvalid\u0060, \u0060K.Identity.CodeRequired\u0060, \u0060K.Identity.MembershipRequired\u0060, \u0060K.Identity.NameRequired\u0060, \u0060K.Identity.PersonRequired\u0060, \u0060K.Identity.ResidencyInvalid\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.CountryInvalid\u0060, \u0060K.Study.NameRequired\u0060.",
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Authority.CapabilityInvalid\u0060, \u0060K.Authority.GrantTargetInvalid\u0060, \u0060K.Authority.RoleCodeInvalid\u0060, \u0060K.Authority.RoleNameInvalid\u0060, \u0060K.Authority.ScopeInvalid\u0060, \u0060K.Authority.ValidityInvalid\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Commercial.EntitlementRequired\u0060, \u0060K.Commercial.SubscriptionRequired\u0060, \u0060K.Commercial.TierInvalid\u0060, \u0060K.Commercial.TrialWindowInvalid\u0060, \u0060K.Identity.CodeRequired\u0060, \u0060K.Identity.MembershipRequired\u0060, \u0060K.Identity.NameRequired\u0060, \u0060K.Identity.PersonRequired\u0060, \u0060K.Identity.ResidencyInvalid\u0060, \u0060K.Study.CodeRequired\u0060, \u0060K.Study.CountryInvalid\u0060, \u0060K.Study.NameRequired\u0060, \u0060K.Study.TimeZoneInvalid\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -13629,6 +13983,10 @@
           },
           {
             "code": "K.Study.NameRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Study.TimeZoneInvalid",
             "status": 422
           },
           {
@@ -15673,6 +16031,12 @@
           "effective_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15964,6 +16328,12 @@
               "null",
               "string"
             ]
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16030,6 +16400,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "initial_study_site_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "reason_detail": {
             "type": [
@@ -18108,6 +18484,18 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "site_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "study_site_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -21099,6 +21487,12 @@
           "screened_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -21145,6 +21539,20 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "Kernel_KernelSetTimeZoneRequest": {
+        "required": [
+          "time_zone"
+        ],
+        "type": "object",
+        "properties": {
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -21356,6 +21764,34 @@
             ],
             "format": "int32",
             "default": 0
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelSiteTimeZoneResponse": {
+        "required": [
+          "site_ref",
+          "time_zone",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "site_ref": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "changed": {
+            "type": "boolean"
           }
         }
       },
@@ -22238,6 +22674,41 @@
           "is_active": {
             "type": "boolean",
             "default": true
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelStudySiteTimeZoneResponse": {
+        "required": [
+          "study_site_ref",
+          "time_zone",
+          "effective_time_zone",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "study_site_ref": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effective_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "changed": {
+            "type": "boolean"
           }
         }
       },
@@ -22506,6 +22977,12 @@
             ]
           },
           "tier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_time_zone": {
             "type": [
               "null",
               "string"
@@ -22915,6 +23392,12 @@
           "effective_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
