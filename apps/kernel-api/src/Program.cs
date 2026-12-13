@@ -45,6 +45,7 @@ using Cadence.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddCadenceWebDefaults();
@@ -174,15 +175,14 @@ builder.Services.AddSingleton(new RuntimeHostIdentity(
     ActiveConfigRevisionId: builder.Configuration["CONFIG_REVISION_ID"]));
 builder.Services.AddSingleton(sp =>
     new KernelValidationReadinessDependency(
-        _ =>
-        {
-            bool hasConcepts = sp.GetService<Cadence.Kernel.Knowledge.IConceptRegistry>() is not null;
-            bool hasStandards = sp.GetService<Cadence.Kernel.Standards.IStandardsRegistry>() is not null;
-            return Task.FromResult(hasConcepts && hasStandards);
-        },
+        KernelValidationReadinessDependency.CreateLiveRegistryProbe(
+            sp.GetService<Cadence.Kernel.Knowledge.IConceptRegistry>(),
+            sp.GetService<Cadence.Kernel.Standards.IStandardsRegistry>(),
+            sp.GetService<Cadence.Kernel.Validation.IValidationFindings>()),
         sp.GetRequiredService<IClock>()));
-builder.Services.AddSingleton<Cadence.Kernel.Runtime.IOperationFamilyReadinessDependency>(
-    sp => sp.GetRequiredService<KernelValidationReadinessDependency>());
+builder.Services.TryAddEnumerable(
+    ServiceDescriptor.Singleton<Cadence.Kernel.Runtime.IOperationFamilyReadinessDependency, KernelValidationReadinessDependency>(
+        sp => sp.GetRequiredService<KernelValidationReadinessDependency>()));
 builder.Services.AddSingleton(sp =>
     new KernelDatabaseHealthCheck(
         connectionString,

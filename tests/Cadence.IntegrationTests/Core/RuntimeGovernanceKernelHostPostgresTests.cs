@@ -85,7 +85,8 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
         host.Services.GetRequiredService<IOperationFamilyRequalificationLatchStore>()
             .Should().BeOfType<PostgresOperationFamilyRequalificationLatchStore>();
         host.Services.GetServices<IOperationFamilyReadinessDependency>()
-            .Should().Contain(d => d is KernelDatabaseReadinessDependency && d.Name == "kernel-postgres-connectivity-and-schema");
+            .Should().Contain(d => d is KernelDatabaseReadinessDependency && d.Name == "kernel-postgres-connectivity-and-schema")
+            .And.Contain(d => d is KernelValidationReadinessDependency && d.Name == KernelValidationReadinessDependency.DependencyName);
 
         HttpResponseMessage baselineHealth = await client.GetAsync("/healthz/ready", ct);
         baselineHealth.StatusCode.Should().Be(HttpStatusCode.OK, await baselineHealth.Content.ReadAsStringAsync(ct));
@@ -94,6 +95,8 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
         baselineReadiness.StatusCode.Should().Be(HttpStatusCode.OK, await baselineReadiness.Content.ReadAsStringAsync(ct));
         string baselineReadinessBody = await baselineReadiness.Content.ReadAsStringAsync(ct);
         baselineReadinessBody.Should().Contain("kernel-postgres-connectivity-and-schema");
+        baselineReadinessBody.Should().Contain(KernelValidationReadinessDependency.DependencyName);
+        baselineReadinessBody.Should().Contain("Terminology (IConceptRegistry), standards (IStandardsRegistry), and validation (IValidationFindings) probes passed.");
         using (JsonDocument baselineDoc = JsonDocument.Parse(baselineReadinessBody))
         {
             baselineDoc.RootElement.GetProperty("overall_ready").GetBoolean().Should().BeTrue();

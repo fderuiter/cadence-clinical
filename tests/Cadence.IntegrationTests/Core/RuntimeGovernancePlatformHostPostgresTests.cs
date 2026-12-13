@@ -83,7 +83,8 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
         platformHost.Services.GetRequiredService<IOperationFamilyRequalificationLatchStore>()
             .Should().BeOfType<PostgresOperationFamilyRequalificationLatchStore>();
         platformHost.Services.GetServices<IOperationFamilyReadinessDependency>()
-            .Should().Contain(d => d is KernelDatabaseReadinessDependency && d.Name == "kernel-postgres-connectivity-and-schema");
+            .Should().Contain(d => d is KernelDatabaseReadinessDependency && d.Name == "kernel-postgres-connectivity-and-schema")
+            .And.Contain(d => d is KernelValidationReadinessDependency && d.Name == KernelValidationReadinessDependency.DependencyName);
 
         var adminIdentity = TestSecurityContext.Identity(adminUserId, "sysadmin") with
         {
@@ -97,7 +98,7 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
         using HttpClient adminClient = platformHost.CreateDefaultClient(
             new TestSecurityContext.GatewaySigningHandler(adminIdentity));
 
-        // 2. Baseline health & readiness exercise the live PostgreSQL readiness probe.
+        // 2. Baseline health & readiness exercise the live PostgreSQL and validation/terminology readiness probes.
         HttpResponseMessage baselineHealth = await adminClient.GetAsync("/healthz/ready", ct);
         baselineHealth.StatusCode.Should().Be(HttpStatusCode.OK, await baselineHealth.Content.ReadAsStringAsync(ct));
 
@@ -105,6 +106,8 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
         baselineReadiness.StatusCode.Should().Be(HttpStatusCode.OK, await baselineReadiness.Content.ReadAsStringAsync(ct));
         string baselineBody = await baselineReadiness.Content.ReadAsStringAsync(ct);
         baselineBody.Should().Contain("kernel-postgres-connectivity-and-schema");
+        baselineBody.Should().Contain(KernelValidationReadinessDependency.DependencyName);
+        baselineBody.Should().Contain("Terminology (IConceptRegistry), standards (IStandardsRegistry), and validation (IValidationFindings) probes passed.");
         using (JsonDocument baselineDoc = JsonDocument.Parse(baselineBody))
         {
             baselineDoc.RootElement.GetProperty("overall_ready").GetBoolean().Should().BeTrue();

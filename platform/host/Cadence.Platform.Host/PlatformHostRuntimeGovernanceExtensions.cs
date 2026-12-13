@@ -2,14 +2,18 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel;
 using Cadence.Kernel.Api.Runtime;
+using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Persistence.Runtime;
 using Cadence.Kernel.Runtime;
+using Cadence.Kernel.Standards;
 using Cadence.Kernel.Time;
+using Cadence.Kernel.Validation;
 using Cadence.Telemetry;
 
 using Microsoft.Extensions.Configuration;
@@ -53,14 +57,22 @@ internal static class PlatformHostRuntimeGovernanceExtensions
             ActiveReleaseDigest: configuration["RELEASE_IMAGE_DIGEST"],
             ActiveConfigRevisionId: configuration["CONFIG_REVISION_ID"]));
 
+        bool hasRemoteKernel = Uri.TryCreate(configuration["KERNEL_SERVICE_URL"], UriKind.Absolute, out Uri? kernelAddress)
+            && kernelAddress.Scheme is "http" or "https"
+            && kernelAddress.UserInfo.Length == 0;
+        if (hasRemoteKernel)
+        {
+            services.AddHttpClient("KernelValidationReadiness", client =>
+                {
+                    client.BaseAddress = kernelAddress;
+                    client.Timeout = KernelValidationReadinessDependency.DefaultProbeTimeout;
+                })
+                .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false });
+        }
+
         services.TryAddSingleton(sp =>
             new KernelValidationReadinessDependency(
-                _ =>
-                {
-                    bool scopeGuardReady = sp.GetService<Cadence.Core.GxP.Security.IGxPScopeGuard>() is not null;
-                    bool authorityStoreReady = sp.GetService<Cadence.Core.GxP.Security.IGxPAuthorityStore>() is not null;
-                    return Task.FromResult(scopeGuardReady && authorityStoreReady);
-                },
+                CreatePlatformValidationReadinessProbe(sp, hasRemoteKernel),
                 sp.GetService<IClock>() ?? SystemClock.Instance));
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IOperationFamilyReadinessDependency, KernelValidationReadinessDependency>(
@@ -83,6 +95,47 @@ internal static class PlatformHostRuntimeGovernanceExtensions
             tags: [CadenceTelemetryExtensions.ReadinessTag]);
 
         return services;
+    }
+
+    private static Func<CancellationToken, Task<(bool IsHealthy, string Reason)>> CreatePlatformValidationReadinessProbe(
+        IServiceProvider services,
+        bool hasRemoteKernel)
+    {
+        IConceptRegistry? concepts = services.GetService<IConceptRegistry>();
+        IStandardsRegistry? standards = services.GetService<IStandardsRegistry>();
+        IValidationFindings? validationFindings = services.GetService<IValidationFindings>();
+        if (concepts is not null && standards is not null && validationFindings is not null)
+        {
+            return KernelValidationReadinessDependency.CreateLiveRegistryProbe(concepts, standards, validationFindings);
+        }
+
+        if (hasRemoteKernel)
+        {
+            IHttpClientFactory httpClientFactory = services.GetRequiredService<IHttpClientFactory>();
+            return async ct =>
+            {
+                try
+                {
+                    using HttpClient client = httpClientFactory.CreateClient("KernelValidationReadiness");
+                    using HttpResponseMessage response = await client.GetAsync("/healthz/ready", ct).ConfigureAwait(false);
+                    return response.IsSuccessStatusCode
+                        ? (true, "Remote kernel validation and terminology readiness verified via /healthz/ready.")
+                        : (false, $"Remote kernel validation and terminology readiness returned HTTP {(int)response.StatusCode}.");
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    return (false, $"Remote kernel validation and terminology readiness probe failed ({ex.GetType().Name}).");
+                }
+            };
+        }
+
+        return static _ => Task.FromResult((
+            false,
+            "No validation or terminology readiness source is configured (enable kernel persistence or configure KERNEL_SERVICE_URL)."));
     }
 
     private sealed class InMemoryOperationalIncidentLog : IOperationalIncidentLog
