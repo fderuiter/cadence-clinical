@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 644,
-    "active": 422,
+    "total": 645,
+    "active": 423,
     "byStatus": {
-      "Accepted": 164,
+      "Accepted": 165,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 292,
+    "activeWithConcreteEnforcement": 293,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.19
+    "enforcementCoveragePercent": 69.27
   },
   "adrs": [
     {
@@ -15093,6 +15093,38 @@
       "enforcedBy": [
         "tests/Cadence.UnitTests/Kernel/Commands/SemanticPayloadCanonicalizerTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/KernelStudyIdempotencyConformancePostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics",
+      "title": "Unified Temporal Value Contracts, Companion Offset/IANA Columns, and Lossless FHIR Precision Mapping",
+      "category": "kernel",
+      "path": "docs/adr/kernel/2026-12-13-unambiguous-time-offset-and-dst-semantics.md",
+      "date": "2026-12-13",
+      "lastRevised": "2026-12-13",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2446",
+        "ADR-2449",
+        "ADR-2487",
+        "ADR-2507"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/TemporalSemanticsTests.cs",
+        "tests/Cadence.UnitTests/Interop/EsourceReconciliationTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelUnambiguousTimePostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Interop/EsourceReconciliationPostgresTests.cs"
       ]
     },
     {

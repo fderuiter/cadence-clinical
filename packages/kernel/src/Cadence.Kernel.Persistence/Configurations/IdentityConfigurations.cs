@@ -70,6 +70,7 @@ internal sealed class SiteConfiguration : IEntityTypeConfiguration<Site>
         builder.Property(x => x.SiteCode).HasMaxLength(64).IsRequired();
         builder.Property(x => x.Name).HasMaxLength(255).IsRequired();
         builder.Property(x => x.Country).HasMaxLength(2).IsRequired();
+        builder.Property(x => x.TimeZone).HasMaxLength(64);
         builder.HasIndex(x => new { x.InstitutionId, x.SiteCode }).IsUnique();
         builder.HasAlternateKey(x => new { x.TenantId, x.Id });
         builder.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
@@ -120,6 +121,7 @@ internal sealed class StudySiteConfiguration : IEntityTypeConfiguration<StudySit
         builder.ToTable("study_sites");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Status).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.TimeZone).HasMaxLength(64);
         builder.HasIndex(x => new { x.StudyId, x.SiteId }).IsUnique();
         builder.HasAlternateKey(x => new { x.TenantId, x.Id });
 

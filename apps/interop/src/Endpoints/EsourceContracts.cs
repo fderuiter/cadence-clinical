@@ -78,7 +78,7 @@ public record EhrCandidateItemDto(
     string EhrSystemId,
     string FhirResourceType,
     string FhirResourceId,
-    DateTimeOffset SourceTimestamp,
+    DateTimeOffset? SourceTimestamp,
     string TargetDomain,
     string TargetVariable,
     string? CdashTestcd,
@@ -99,7 +99,11 @@ public record EhrCandidateItemDto(
     object? ElectronicSignature,
     string? ClinicalQueryId,
     DateTimeOffset CreatedAt,
-    int VersionIndex);
+    int VersionIndex,
+    string? SourceTimestampRaw = null,
+    string? SourceTimestampPrecision = null,
+    short? SourceOffsetMinutes = null,
+    string? SourceTimeZone = null);
 
 public record EhrReconcileAcceptRequest(
     string CandidateId,
@@ -170,4 +174,8 @@ public record EhrProvenanceResponse(
     string? ClinicalQueryId,
     DateTimeOffset CreatedAt,
     int VersionIndex,
-    List<InteropAuditLog> AuditTrail);
+    List<InteropAuditLog> AuditTrail,
+    string? SourceTimestampRaw = null,
+    string? SourceTimestampPrecision = null,
+    short? SourceOffsetMinutes = null,
+    string? SourceTimeZone = null);

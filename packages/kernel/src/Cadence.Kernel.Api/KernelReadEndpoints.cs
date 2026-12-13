@@ -660,7 +660,7 @@ public static class KernelReadEndpoints
         }
 
         TimeZoneInfo? explicitTimeZone = null;
-        if (!string.IsNullOrWhiteSpace(timeZone) && !TimeZoneInfo.TryFindSystemTimeZoneById(timeZone.Trim(), out explicitTimeZone))
+        if (!string.IsNullOrWhiteSpace(timeZone) && !Cadence.Kernel.Time.TemporalValidator.TryResolveTimeZone(timeZone.Trim(), out explicitTimeZone, out _))
         {
             return KernelProblems.BadRequest("Invalid time_zone", $"Time zone '{timeZone}' is not recognized.");
         }
@@ -691,8 +691,6 @@ public static class KernelReadEndpoints
 
         var clock = context.RequestServices?.GetService<IClock>() ?? SystemClock.Instance;
         var now = clock.UtcNow;
-        var referenceDate = ToSiteLocalDate(enrollment.StatusSince, explicitTimeZone);
-        var effectiveAsOf = asOf ?? ToSiteLocalNowDate(now, enrollment.StatusSince.Offset, explicitTimeZone);
 
         StudySiteGovernanceSummary? siteGovernance = null;
         if (context.RequestServices?.GetService<IStudyGovernanceReader>() is { } governanceReader)
@@ -718,12 +716,31 @@ public static class KernelReadEndpoints
 
         string? siteCode = siteGovernance?.SiteCode;
         string? country = siteGovernance?.Country;
+        string? siteTimeZoneId = siteGovernance?.TimeZone;
         if ((siteCode is null || country is null) && context.RequestServices?.GetService<IStudyDirectory>() is { } studyDirectory)
         {
             var siteEntry = await studyDirectory.FindStudySiteAsync(tenant, enrollment.StudySiteId, cancellationToken).ConfigureAwait(false);
             siteCode ??= siteEntry?.SiteCode;
             country ??= siteEntry?.Country;
+            siteTimeZoneId ??= siteEntry?.TimeZone;
         }
+
+        var effectiveTimeZone = explicitTimeZone;
+        if (effectiveTimeZone is null)
+        {
+            var persistedZoneId = siteTimeZoneId ?? enrollment.StatusSinceTimeZone;
+            if (!string.IsNullOrWhiteSpace(persistedZoneId)
+                && Cadence.Kernel.Time.TemporalValidator.TryResolveTimeZone(persistedZoneId, out var resolvedPersistedZone, out _))
+            {
+                effectiveTimeZone = resolvedPersistedZone;
+            }
+        }
+
+        var preservedOffset = enrollment.StatusSinceOffsetMinutes is { } offsetMinutes
+            ? TimeSpan.FromMinutes(offsetMinutes)
+            : enrollment.StatusSince.Offset;
+        var referenceDate = ToSiteLocalDate(enrollment.StatusSince, preservedOffset, effectiveTimeZone);
+        var effectiveAsOf = asOf ?? ToSiteLocalNowDate(now, preservedOffset, effectiveTimeZone);
 
         var studyVersions = await versionReader.ListForStudyAsync(tenant, enrollment.StudyId, cancellationToken).ConfigureAwait(false);
         var studyVersionMasks = studyVersions.Count == 0
@@ -823,14 +840,14 @@ public static class KernelReadEndpoints
             ExpectedVisits: expectedVisitResponses));
     }
 
-    private static DateOnly ToSiteLocalDate(DateTimeOffset instant, TimeZoneInfo? explicitTimeZone) =>
-        explicitTimeZone is not null
-            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, explicitTimeZone).DateTime)
-            : DateOnly.FromDateTime(instant.DateTime);
+    private static DateOnly ToSiteLocalDate(DateTimeOffset instant, TimeSpan preservedOffset, TimeZoneInfo? effectiveTimeZone) =>
+        effectiveTimeZone is not null
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, effectiveTimeZone).DateTime)
+            : DateOnly.FromDateTime(instant.ToOffset(preservedOffset).DateTime);
 
-    private static DateOnly ToSiteLocalNowDate(DateTimeOffset utcNow, TimeSpan siteOffset, TimeZoneInfo? explicitTimeZone) =>
-        explicitTimeZone is not null
-            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utcNow, explicitTimeZone).DateTime)
+    private static DateOnly ToSiteLocalNowDate(DateTimeOffset utcNow, TimeSpan siteOffset, TimeZoneInfo? effectiveTimeZone) =>
+        effectiveTimeZone is not null
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utcNow, effectiveTimeZone).DateTime)
             : DateOnly.FromDateTime(utcNow.ToOffset(siteOffset).DateTime);
 
     private static string BuildNoEffectiveVersionGuidance(ProtocolVersionStatus? latestStatus) =>

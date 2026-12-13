@@ -142,6 +142,7 @@ public sealed record OrganizationDirectoryEntry(
 /// <param name="Country">ISO 3166-1 alpha-2 country code.</param>
 /// <param name="IsActive">Whether the site is active.</param>
 /// <param name="LinkedStudyCount">Number of studies linked to this site.</param>
+/// <param name="TimeZone">Optional validated IANA timezone identifier for this site.</param>
 public sealed record SiteDirectoryEntry(
     SiteId SiteId,
     long VersionIndex,
@@ -153,7 +154,8 @@ public sealed record SiteDirectoryEntry(
     string Name,
     string Country,
     bool IsActive = true,
-    int LinkedStudyCount = 0);
+    int LinkedStudyCount = 0,
+    string? TimeZone = null);
 
 /// <summary>A study-site association row in a study's linked-site directory.</summary>
 /// <param name="StudySiteId">The study-site's kernel identifier.</param>
@@ -172,6 +174,7 @@ public sealed record SiteDirectoryEntry(
 /// <param name="StudyCode">Linked study human-facing code.</param>
 /// <param name="StudyVersionIndex">Linked study's current version index.</param>
 /// <param name="IsActive">Whether the study-site link is active.</param>
+/// <param name="TimeZone">Effective IANA timezone identifier (study-site override or site default).</param>
 public sealed record StudySiteDirectoryEntry(
     StudySiteId StudySiteId,
     long VersionIndex,
@@ -188,4 +191,5 @@ public sealed record StudySiteDirectoryEntry(
     string Status,
     string StudyCode = "",
     long StudyVersionIndex = 1,
-    bool IsActive = true);
+    bool IsActive = true,
+    string? TimeZone = null);

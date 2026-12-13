@@ -156,6 +156,11 @@ internal sealed partial class RegisterSiteHandler : ICommandHandler<RegisterSite
             return StudyErrors.CountryInvalid;
         }
 
+        if (Time.TemporalValidator.ValidateOptionalTimeZone(command.TimeZone) is { } tzError)
+        {
+            return StudyErrors.TimeZoneInvalid.WithMessage(tzError);
+        }
+
         if (await context.Work.ExistsAsync<Site>(command.SiteId, cancellationToken).ConfigureAwait(false))
         {
             return KernelErrors.AlreadyExists;
@@ -175,7 +180,7 @@ internal sealed partial class RegisterSiteHandler : ICommandHandler<RegisterSite
         }
 
         context.Work.Add(new Site(
-            command.SiteId, command.TenantId, institution, code, command.Name, command.Country, context.Actor.Id, command.ReasonForChange));
+            command.SiteId, command.TenantId, institution, code, command.Name, command.Country, context.Actor.Id, command.ReasonForChange, command.TimeZone));
         context.Work.Raise(new SiteRegistered(command.TenantId, command.SiteId, institution, code, command.Name, command.Country));
         return CommandResult<SiteId>.Success(command.SiteId);
     }
@@ -195,6 +200,11 @@ internal sealed class LinkSiteToStudyHandler : ICommandHandler<LinkSiteToStudy, 
 
     public async Task<CommandResult<StudySiteId>> HandleAsync(LinkSiteToStudy command, ICommandContext context, CancellationToken cancellationToken)
     {
+        if (Time.TemporalValidator.ValidateOptionalTimeZone(command.TimeZone) is { } tzError)
+        {
+            return StudyErrors.TimeZoneInvalid.WithMessage(tzError);
+        }
+
         if (await context.Work.ExistsAsync<StudySite>(command.StudySiteId, cancellationToken).ConfigureAwait(false))
         {
             return KernelErrors.AlreadyExists;
@@ -227,7 +237,7 @@ internal sealed class LinkSiteToStudyHandler : ICommandHandler<LinkSiteToStudy, 
             return StudyErrors.AlreadyLinked;
         }
 
-        context.Work.Add(new StudySite(command.StudySiteId, command.TenantId, study, site, InitialStatus, context.Actor.Id, command.ReasonForChange));
+        context.Work.Add(new StudySite(command.StudySiteId, command.TenantId, study, site, InitialStatus, context.Actor.Id, command.ReasonForChange, command.TimeZone));
         context.Work.Raise(new SiteLinkedToStudy(command.TenantId, command.StudySiteId, study, site));
         return CommandResult<StudySiteId>.Success(command.StudySiteId);
     }

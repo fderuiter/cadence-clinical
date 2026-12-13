@@ -4713,6 +4713,13 @@
             "type": "string",
             "description": "The ISO 8601 text."
           },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional IANA timezone identifier (e.g. \u0060America/New_York\u0060)."
+          },
           "precision": {
             "oneOf": [
               {
@@ -4725,7 +4732,7 @@
             ]
           }
         },
-        "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. A partial date is never padded to a\nfull one."
+        "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. An optional IANA TimeZone\nqualifies the local time and enforces DST gap rejection, fall-back fold disambiguation, and historic offset agreement\n(\u0060CORE-NFR-713\u0060, \u0060PLAT-NFR-708\u0060). A partial date is never padded to a full one."
       },
       "ExecutionForms_ObservationValueMissingValue": {
         "required": [

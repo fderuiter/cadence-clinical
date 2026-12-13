@@ -738,7 +738,7 @@ export interface components {
       fhirResourceType: string;
       fhirResourceId: string;
       /** Format: date-time */
-      sourceTimestamp: string;
+      sourceTimestamp: null | string;
       targetDomain: string;
       targetVariable: string;
       cdashTestcd: null | string;
@@ -765,6 +765,11 @@ export interface components {
       createdAt: string;
       /** Format: int32 */
       versionIndex: number | string;
+      sourceTimestampRaw?: null | string;
+      sourceTimestampPrecision?: null | string;
+      /** Format: int16 */
+      sourceOffsetMinutes?: null | number | string;
+      sourceTimeZone?: null | string;
     };
     Interop_EhrCandidateListResponse: {
       candidates: components["schemas"]["Interop_EhrCandidateItemDto"][];
@@ -860,6 +865,11 @@ export interface components {
       /** Format: int32 */
       versionIndex: number | string;
       auditTrail: components["schemas"]["Interop_InteropAuditLog"][];
+      sourceTimestampRaw?: null | string;
+      sourceTimestampPrecision?: null | string;
+      /** Format: int16 */
+      sourceOffsetMinutes?: null | number | string;
+      sourceTimeZone?: null | string;
     };
     Interop_EhrReconcileAcceptRequest: {
       candidateId: string;

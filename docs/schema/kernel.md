@@ -414,12 +414,16 @@ Entity: `CollectionInstance`
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | no |  | PK |
 | `collected_at` | `timestamp with time zone` | no |  |  |
+| `collected_at_offset_minutes` | `smallint` | yes |  |  |
+| `collected_at_time_zone` | `character varying(64)` | yes |  |  |
 | `collection_spec_id` | `character varying(128)` | no |  |  |
 | `created_at` | `timestamp with time zone` | no |  |  |
 | `created_by` | `character varying(255)` | no |  |  |
 | `enrollment_id` | `uuid` | no |  |  |
 | `last_saved_at` | `timestamp with time zone` | no |  |  |
 | `opened_at` | `timestamp with time zone` | no |  |  |
+| `opened_at_offset_minutes` | `smallint` | yes |  |  |
+| `opened_at_time_zone` | `character varying(64)` | yes |  |  |
 | `opened_by` | `character varying(255)` | no |  |  |
 | `participant_id` | `uuid` | no |  |  |
 | `planned_activity_id` | `character varying(128)` | yes |  |  |
@@ -691,6 +695,8 @@ Entity: `EnrollmentStatusPeriod`
 | `participant_id` | `uuid` | no |  |  |
 | `recorded_period` | `tstzrange` | no |  |  |
 | `status` | `character varying(16)` | no |  |  |
+| `status_since_offset_minutes` | `smallint` | yes |  |  |
+| `status_since_time_zone` | `character varying(64)` | yes |  |  |
 | `study_site_id` | `uuid` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 | `valid_period` | `tstzrange` | no |  |  |
@@ -718,6 +724,8 @@ Entity: `Enrollment`
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `status` | `character varying(16)` | no |  |  |
 | `status_since` | `timestamp with time zone` | no |  |  |
+| `status_since_offset_minutes` | `smallint` | yes |  |  |
+| `status_since_time_zone` | `character varying(64)` | yes |  |  |
 | `study_id` | `uuid` | no |  |  |
 | `study_site_id` | `uuid` | no |  |  |
 | `subject_code` | `character varying(64)` | no |  |  |
@@ -1011,6 +1019,8 @@ Entity: `ObservationRevision`
 | `observation_id` | `uuid` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `recorded_at` | `timestamp with time zone` | no |  |  |
+| `recorded_at_offset_minutes` | `smallint` | yes |  |  |
+| `recorded_at_time_zone` | `character varying(64)` | yes |  |  |
 | `recorded_by` | `character varying(255)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 | `value` | `jsonb` | no |  |  |
@@ -1040,6 +1050,8 @@ Entity: `Observation`
 | `created_by` | `character varying(255)` | no |  |  |
 | `enrollment_id` | `uuid` | no |  |  |
 | `observed_at` | `timestamp with time zone` | no |  |  |
+| `observed_at_offset_minutes` | `smallint` | yes |  |  |
+| `observed_at_time_zone` | `character varying(64)` | yes |  |  |
 | `participant_id` | `uuid` | no |  |  |
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `revision` | `integer` | no |  |  |
@@ -1595,6 +1607,7 @@ Entity: `Site`
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `site_code` | `character varying(64)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
+| `time_zone` | `character varying(64)` | yes |  |  |
 | `version_index` | `bigint` | no |  |  |
 
 Foreign keys:
@@ -1783,6 +1796,7 @@ Entity: `StudySite`
 | `status` | `character varying(32)` | no |  |  |
 | `study_id` | `uuid` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
+| `time_zone` | `character varying(64)` | yes |  |  |
 | `version_index` | `bigint` | no |  |  |
 
 Foreign keys:

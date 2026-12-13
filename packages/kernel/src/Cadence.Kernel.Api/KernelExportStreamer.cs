@@ -16,6 +16,7 @@ using System.Xml.Linq;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Time;
 
 namespace Cadence.Kernel.Api;
 
@@ -65,7 +66,7 @@ internal static class KernelExportStreamer
                 row.ConceptRef,
                 row.ConceptCode,
                 row.ConceptLabel,
-                row.ObservedAt is { } obsAt ? FormatInstant(obsAt) : string.Empty,
+                row.ObservedAt is { } obsAt ? FormatInstantWithOffset(obsAt, row.ObservedAtOffsetMinutes) : string.Empty,
                 row.Revision?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                 row.ValueKind,
                 row.ResultText,
@@ -75,7 +76,7 @@ internal static class KernelExportStreamer
                 row.Masked ? "true" : "false",
                 row.MaskReason ?? string.Empty,
                 row.RecordedBy ?? string.Empty,
-                row.RecordedAt is { } recAt ? FormatInstant(recAt) : string.Empty,
+                row.RecordedAt is { } recAt ? FormatInstantWithOffset(recAt, row.RecordedAtOffsetMinutes) : string.Empty,
                 validAtIso,
                 knownAtIso,
             };
@@ -395,9 +396,11 @@ internal static class KernelExportStreamer
                         null,
                         ReasonForChange: "masked",
                         RecordedBy: null,
-                        r.RecordedAt,
+                        ClinicalInstant.FromStored(r.RecordedAt, r.RecordedAtOffsetMinutes, r.RecordedAtTimeZone).ToSourceDateTimeOffset(),
                         r.RecordedUntil,
-                        Superseded: r.RecordedUntil is not null))
+                        Superseded: r.RecordedUntil is not null,
+                        RecordedAtTimeZone: r.RecordedAtTimeZone,
+                        RecordedAtOffsetMinutes: r.RecordedAtOffsetMinutes))
                     .ToList();
 
                 observations.Add(new KernelCasebookObservationView(
@@ -408,7 +411,7 @@ internal static class KernelExportStreamer
                     obs.Concept.ToString(),
                     obs.ConceptCode,
                     obs.ConceptLabel,
-                    obs.ObservedAt,
+                    ClinicalInstant.FromStored(obs.ObservedAt, obs.ObservedAtOffsetMinutes, obs.ObservedAtTimeZone).ToSourceDateTimeOffset(),
                     obs.CurrentRevision.Number,
                     ValueKind: "masked",
                     DisplayValue: "masked",
@@ -418,7 +421,9 @@ internal static class KernelExportStreamer
                     Masked: true,
                     Mask: MaskReason.Blinded.ToString(),
                     Revisions: maskedRevisions,
-                    GroupingFormId: obs.CollectionInstanceId?.Value));
+                    GroupingFormId: obs.CollectionInstanceId?.Value,
+                    ObservedAtTimeZone: obs.ObservedAtTimeZone,
+                    ObservedAtOffsetMinutes: obs.ObservedAtOffsetMinutes));
                 continue;
             }
 
@@ -436,9 +441,11 @@ internal static class KernelExportStreamer
                         revUnit,
                         r.ReasonForChange,
                         r.RecordedBy,
-                        r.RecordedAt,
+                        ClinicalInstant.FromStored(r.RecordedAt, r.RecordedAtOffsetMinutes, r.RecordedAtTimeZone).ToSourceDateTimeOffset(),
                         r.RecordedUntil,
-                        Superseded: r.RecordedUntil is not null);
+                        Superseded: r.RecordedUntil is not null,
+                        RecordedAtTimeZone: r.RecordedAtTimeZone,
+                        RecordedAtOffsetMinutes: r.RecordedAtOffsetMinutes);
                 })
                 .ToList();
 
@@ -451,7 +458,7 @@ internal static class KernelExportStreamer
                 obs.Concept.ToString(),
                 obs.ConceptCode,
                 obs.ConceptLabel,
-                obs.ObservedAt,
+                ClinicalInstant.FromStored(obs.ObservedAt, obs.ObservedAtOffsetMinutes, obs.ObservedAtTimeZone).ToSourceDateTimeOffset(),
                 obs.CurrentRevision.Number,
                 cur.Kind.ToString(),
                 cur is QuantityValue cq ? cq.ToResultString() : cur.ToDisplayString(),
@@ -461,7 +468,9 @@ internal static class KernelExportStreamer
                 Masked: false,
                 Mask: null,
                 Revisions: revisions,
-                GroupingFormId: obs.CollectionInstanceId?.Value));
+                GroupingFormId: obs.CollectionInstanceId?.Value,
+                ObservedAtTimeZone: obs.ObservedAtTimeZone,
+                ObservedAtOffsetMinutes: obs.ObservedAtOffsetMinutes));
         }
 
         var formsWithBlindedObservations = new HashSet<Guid>();
@@ -489,13 +498,15 @@ internal static class KernelExportStreamer
                     c.CollectionSpecName,
                     c.PlannedActivityId,
                     c.PlannedActivityName,
-                    c.CollectedAt,
-                    c.OpenedAt,
+                    ClinicalInstant.FromStored(c.CollectedAt, c.CollectedAtOffsetMinutes, c.CollectedAtTimeZone).ToSourceDateTimeOffset(),
+                    ClinicalInstant.FromStored(c.OpenedAt, c.OpenedAtOffsetMinutes, c.OpenedAtTimeZone).ToSourceDateTimeOffset(),
                     isBlindedForm ? null : c.OpenedBy,
                     hasBlindedObs || isBlindedForm ? null : c.ContentHashAtCut,
                     Masked: isBlindedForm,
                     Mask: isBlindedForm ? MaskReason.Blinded.ToString() : null,
-                    GroupingFormId: c.CollectionInstanceId.Value);
+                    GroupingFormId: c.CollectionInstanceId.Value,
+                    CollectedAtTimeZone: c.CollectedAtTimeZone,
+                    OpenedAtTimeZone: c.OpenedAtTimeZone);
             })
             .ToList();
 
@@ -653,7 +664,8 @@ internal static class KernelExportStreamer
             Locks: locks,
             Attestations: attestations,
             AuditTrail: auditTrail,
-            ProtocolVersions: snapshot.ProtocolVersions);
+            ProtocolVersions: snapshot.ProtocolVersions,
+            SiteTimeZone: snapshot.SiteTimeZone);
     }
 
     public static Task WriteCasebookJsonAsync(
@@ -853,7 +865,10 @@ internal static class KernelExportStreamer
         sb.AppendLine("</head>");
         sb.AppendLine($"<body data-casebook-sha256=\"{Html(casebook.CasebookDigestSha256)}\">");
         sb.AppendLine($"  <h1>Participant Casebook: {Html(casebook.SubjectCode)}</h1>");
-        sb.AppendLine($"  <p><strong>Study:</strong> {Html(casebook.StudyCode)} ({Html(casebook.StudyTitle)}) | <strong>Site:</strong> {Html(casebook.SiteCode)} | <strong>As Of:</strong> {Html(FormatInstant(casebook.KnownAt))} | <strong>Generated:</strong> {Html(FormatInstant(casebook.GeneratedAt))}</p>");
+        var siteLabel = string.IsNullOrWhiteSpace(casebook.SiteTimeZone)
+            ? casebook.SiteCode
+            : $"{casebook.SiteCode} ({casebook.SiteTimeZone})";
+        sb.AppendLine($"  <p><strong>Study:</strong> {Html(casebook.StudyCode)} ({Html(casebook.StudyTitle)}) | <strong>Site:</strong> {Html(siteLabel)} | <strong>As Of:</strong> {Html(FormatInstant(casebook.KnownAt))} | <strong>Generated:</strong> {Html(FormatInstant(casebook.GeneratedAt))}</p>");
         sb.AppendLine($"  <p><strong>Producer:</strong> {Html(casebook.Producer)} | <strong>Canonical SHA-256:</strong> <code>{Html(casebook.CasebookDigestSha256)}</code></p>");
 
         if (casebook.Masked)
@@ -865,10 +880,16 @@ internal static class KernelExportStreamer
         sb.AppendLine("  <table><thead><tr><th>Item</th><th>Concept</th><th>Current Value</th><th>Revision</th><th>Lock</th><th>Mask</th><th>History</th></tr></thead><tbody>");
         foreach (var obs in casebook.Observations)
         {
+            var observedZone = string.IsNullOrWhiteSpace(obs.ObservedAtTimeZone)
+                ? string.Empty
+                : $" {obs.ObservedAtTimeZone}";
+            var observedSuffix = obs.ObservedAt is { } obsAt
+                ? $" [observed: {FormatInstantWithOffset(obsAt, obs.ObservedAtOffsetMinutes)}{observedZone}]"
+                : string.Empty;
             var history = string.Join("; ", obs.Revisions.Select(r =>
-                $"r{r.Revision.ToString(CultureInfo.InvariantCulture)}: {r.DisplayValue}{(r.Unit is not null ? $" {r.Unit}" : string.Empty)} ({r.ReasonForChange ?? "n/a"}){(r.Superseded ? " [superseded]" : string.Empty)}"));
+                $"r{r.Revision.ToString(CultureInfo.InvariantCulture)}: {r.DisplayValue}{(r.Unit is not null ? $" {r.Unit}" : string.Empty)} at {FormatInstantWithOffset(r.RecordedAt, r.RecordedAtOffsetMinutes)} ({r.ReasonForChange ?? "n/a"}){(r.Superseded ? " [superseded]" : string.Empty)}"));
             var valWithUnit = obs.Unit is not null && !obs.Masked ? $"{obs.DisplayValue} {obs.Unit}" : obs.DisplayValue;
-            sb.AppendLine($"    <tr><td>{Html(obs.ItemId ?? "-")}</td><td>{Html(obs.ConceptLabel)}</td><td>{Html(valWithUnit)}</td><td>{Html(obs.CurrentRevision?.ToString(CultureInfo.InvariantCulture) ?? "-")}</td><td>{Html(obs.EffectiveLock ?? "Unlocked")}</td><td>{Html(obs.Mask ?? "-")}</td><td>{Html(history)}</td></tr>");
+            sb.AppendLine($"    <tr><td>{Html(obs.ItemId ?? "-")}</td><td>{Html(obs.ConceptLabel)}</td><td>{Html(valWithUnit)}</td><td>{Html(obs.CurrentRevision?.ToString(CultureInfo.InvariantCulture) ?? "-")}</td><td>{Html(obs.EffectiveLock ?? "Unlocked")}</td><td>{Html(obs.Mask ?? "-")}</td><td>{Html($"{history}{observedSuffix}")}</td></tr>");
         }
 
         sb.AppendLine("  </tbody></table>");
@@ -1191,7 +1212,7 @@ internal static class KernelExportStreamer
             writer.WriteStringValue(r.ConceptRef);
             writer.WriteStringValue(r.ConceptCode);
             writer.WriteStringValue(r.ConceptLabel);
-            WriteNullableString(writer, r.ObservedAt is { } obsAt ? FormatInstant(obsAt) : null);
+            WriteNullableString(writer, r.ObservedAt is { } obsAt ? FormatInstantWithOffset(obsAt, r.ObservedAtOffsetMinutes) : null);
             if (r.Revision is { } rev)
             {
                 writer.WriteNumberValue(rev);
@@ -1217,7 +1238,7 @@ internal static class KernelExportStreamer
             writer.WriteBooleanValue(r.Masked);
             WriteNullableString(writer, r.MaskReason);
             WriteNullableString(writer, r.RecordedBy);
-            WriteNullableString(writer, r.RecordedAt is { } recAt ? FormatInstant(recAt) : null);
+            WriteNullableString(writer, r.RecordedAt is { } recAt ? FormatInstantWithOffset(recAt, r.RecordedAtOffsetMinutes) : null);
             writer.WriteEndArray();
         }
 
@@ -1877,6 +1898,15 @@ internal static class KernelExportStreamer
             await xml.WriteAttributeStringAsync("cadence", "LockState", CadenceNamespace, obs.EffectiveLock).ConfigureAwait(false);
         }
 
+        if (!obs.Masked && obs.ObservedAt is { } obsAt)
+        {
+            await xml.WriteAttributeStringAsync("cadence", "ObservedAt", CadenceNamespace, FormatInstantWithOffset(obsAt, obs.ObservedAtOffsetMinutes)).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(obs.ObservedAtTimeZone))
+            {
+                await xml.WriteAttributeStringAsync("cadence", "ObservedAtTimeZone", CadenceNamespace, obs.ObservedAtTimeZone).ConfigureAwait(false);
+            }
+        }
+
         if (obs.Masked)
         {
             await xml.WriteAttributeStringAsync("cadence", "Masked", CadenceNamespace, "true").ConfigureAwait(false);
@@ -1895,7 +1925,7 @@ internal static class KernelExportStreamer
             await xml.WriteStartElementAsync(null, "LocationRef", OdmNamespace).ConfigureAwait(false);
             await xml.WriteAttributeStringAsync(null, "LocationOID", null, siteCode).ConfigureAwait(false);
             await xml.WriteEndElementAsync().ConfigureAwait(false);
-            await xml.WriteElementStringAsync(null, "DateTimeStamp", OdmNamespace, FormatInstant(latestRev.RecordedAt)).ConfigureAwait(false);
+            await xml.WriteElementStringAsync(null, "DateTimeStamp", OdmNamespace, FormatInstantWithOffset(latestRev.RecordedAt, latestRev.RecordedAtOffsetMinutes)).ConfigureAwait(false);
             await xml.WriteElementStringAsync(null, "ReasonForChange", OdmNamespace, latestRev.ReasonForChange ?? string.Empty).ConfigureAwait(false);
             await xml.WriteElementStringAsync(null, "SourceID", OdmNamespace, obs.Ref).ConfigureAwait(false);
             await xml.WriteEndElementAsync().ConfigureAwait(false);
@@ -1909,7 +1939,7 @@ internal static class KernelExportStreamer
                     await xml.WriteAttributeStringAsync(null, "Number", null, rev.Revision.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
                     await xml.WriteAttributeStringAsync(null, "Value", null, rev.DisplayValue).ConfigureAwait(false);
                     await xml.WriteAttributeStringAsync(null, "RecordedBy", null, rev.RecordedBy ?? "masked").ConfigureAwait(false);
-                    await xml.WriteAttributeStringAsync(null, "RecordedAt", null, FormatInstant(rev.RecordedAt)).ConfigureAwait(false);
+                    await xml.WriteAttributeStringAsync(null, "RecordedAt", null, FormatInstantWithOffset(rev.RecordedAt, rev.RecordedAtOffsetMinutes)).ConfigureAwait(false);
                     await xml.WriteAttributeStringAsync(null, "ReasonForChange", null, rev.ReasonForChange ?? string.Empty).ConfigureAwait(false);
                     await xml.WriteEndElementAsync().ConfigureAwait(false);
                 }
@@ -2094,6 +2124,15 @@ internal static class KernelExportStreamer
             await xml.WriteAttributeStringAsync("cadence", "LockState", CadenceNamespace, row.LockState).ConfigureAwait(false);
         }
 
+        if (!row.Masked && row.ObservedAt is { } rowObsAt)
+        {
+            await xml.WriteAttributeStringAsync("cadence", "ObservedAt", CadenceNamespace, FormatInstantWithOffset(rowObsAt, row.ObservedAtOffsetMinutes)).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(row.ObservedAtTimeZone))
+            {
+                await xml.WriteAttributeStringAsync("cadence", "ObservedAtTimeZone", CadenceNamespace, row.ObservedAtTimeZone).ConfigureAwait(false);
+            }
+        }
+
         if (row.Masked)
         {
             await xml.WriteAttributeStringAsync("cadence", "Masked", CadenceNamespace, "true").ConfigureAwait(false);
@@ -2112,7 +2151,7 @@ internal static class KernelExportStreamer
             await xml.WriteStartElementAsync(null, "LocationRef", OdmNamespace).ConfigureAwait(false);
             await xml.WriteAttributeStringAsync(null, "LocationOID", null, row.SiteCode).ConfigureAwait(false);
             await xml.WriteEndElementAsync().ConfigureAwait(false);
-            await xml.WriteElementStringAsync(null, "DateTimeStamp", OdmNamespace, FormatInstant(latestRev.RecordedAt)).ConfigureAwait(false);
+            await xml.WriteElementStringAsync(null, "DateTimeStamp", OdmNamespace, FormatInstantWithOffset(latestRev.RecordedAt, latestRev.RecordedAtOffsetMinutes)).ConfigureAwait(false);
             await xml.WriteElementStringAsync(null, "ReasonForChange", OdmNamespace, latestRev.ReasonForChange).ConfigureAwait(false);
             await xml.WriteElementStringAsync(null, "SourceID", OdmNamespace, row.ObservationRef).ConfigureAwait(false);
             await xml.WriteEndElementAsync().ConfigureAwait(false);
@@ -2127,7 +2166,7 @@ internal static class KernelExportStreamer
                     var revDisplay = rev.Value is QuantityValue qv ? qv.ToResultString() : rev.Value.ToDisplayString();
                     await xml.WriteAttributeStringAsync(null, "Value", null, revDisplay).ConfigureAwait(false);
                     await xml.WriteAttributeStringAsync(null, "RecordedBy", null, rev.RecordedBy).ConfigureAwait(false);
-                    await xml.WriteAttributeStringAsync(null, "RecordedAt", null, FormatInstant(rev.RecordedAt)).ConfigureAwait(false);
+                    await xml.WriteAttributeStringAsync(null, "RecordedAt", null, FormatInstantWithOffset(rev.RecordedAt, rev.RecordedAtOffsetMinutes)).ConfigureAwait(false);
                     await xml.WriteAttributeStringAsync(null, "ReasonForChange", null, rev.ReasonForChange).ConfigureAwait(false);
                     await xml.WriteEndElementAsync().ConfigureAwait(false);
                 }
@@ -2261,6 +2300,9 @@ internal static class KernelExportStreamer
 
     private static string FormatInstant(DateTimeOffset instant) =>
         instant.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+
+    private static string FormatInstantWithOffset(DateTimeOffset instant, short? offsetMinutes) =>
+        ClinicalInstant.FormatInstantWithOffset(instant, offsetMinutes);
 
     private static string Html(string text) => WebUtility.HtmlEncode(text);
 
@@ -2826,10 +2868,13 @@ internal static class KernelExportStreamer
 
     private static List<PdfStyledLine> BuildCasebookPdfLines(KernelCasebookResponse casebook)
     {
+        var siteLabel = string.IsNullOrWhiteSpace(casebook.SiteTimeZone)
+            ? casebook.SiteCode
+            : $"{casebook.SiteCode} ({casebook.SiteTimeZone})";
         var lines = new List<PdfStyledLine>(128)
         {
             new(PdfFontKind.Heading, 15, $"Participant Casebook: {casebook.SubjectCode}"),
-            new(PdfFontKind.Body, 10, $"Study: {casebook.StudyCode} ({casebook.StudyTitle}) | Site: {casebook.SiteCode} | Status: {casebook.EnrollmentStatus ?? "n/a"}"),
+            new(PdfFontKind.Body, 10, $"Study: {casebook.StudyCode} ({casebook.StudyTitle}) | Site: {siteLabel} | Status: {casebook.EnrollmentStatus ?? "n/a"}"),
             new(PdfFontKind.Body, 9, $"Enrollment Ref: {casebook.EnrollmentRef} | Site Ref: {casebook.SiteRef} | Requested By: {casebook.RequestedBy}"),
             new(PdfFontKind.Body, 9, $"Valid At: {FormatInstant(casebook.ValidAt)} | Known At: {FormatInstant(casebook.KnownAt)} | Generated At: {FormatInstant(casebook.GeneratedAt)}"),
             new(PdfFontKind.Mono, 8, $"Producer: {casebook.Producer} | Canonical SHA-256: {casebook.CasebookDigestSha256}"),
@@ -2869,14 +2914,17 @@ internal static class KernelExportStreamer
             {
                 var valWithUnit = obs.Unit is not null && !obs.Masked ? $"{obs.DisplayValue} {obs.Unit}" : obs.DisplayValue;
                 var maskSuffix = obs.Masked ? $" | Mask: masked ({obs.Mask ?? "Blinded"})" : string.Empty;
-                var obsLine = $"- [{obs.ItemId ?? obs.ConceptCode}] {obs.ConceptLabel}: {valWithUnit} (r{obs.CurrentRevision?.ToString(CultureInfo.InvariantCulture) ?? "-"}, Lock: {obs.EffectiveLock ?? "Unlocked"}{maskSuffix})";
+                var observedSuffix = obs.ObservedAt is { } obsAt
+                    ? $" | Observed: {FormatInstantWithOffset(obsAt, obs.ObservedAtOffsetMinutes)}"
+                    : string.Empty;
+                var obsLine = $"- [{obs.ItemId ?? obs.ConceptCode}] {obs.ConceptLabel}: {valWithUnit} (r{obs.CurrentRevision?.ToString(CultureInfo.InvariantCulture) ?? "-"}, Lock: {obs.EffectiveLock ?? "Unlocked"}{maskSuffix}{observedSuffix})";
                 AppendWrappedLines(lines, PdfFontKind.Body, 9, obsLine, maxChars: 96);
 
                 foreach (var rev in obs.Revisions)
                 {
                     var revVal = rev.Unit is not null && !obs.Masked ? $"{rev.DisplayValue} {rev.Unit}" : rev.DisplayValue;
                     var stateTag = rev.Superseded ? "superseded" : "current";
-                    var revLine = $"    r{rev.Revision.ToString(CultureInfo.InvariantCulture)} [{stateTag}] {revVal} | by {rev.RecordedBy ?? "masked"} at {FormatInstant(rev.RecordedAt)} | reason: {rev.ReasonForChange ?? "n/a"}";
+                    var revLine = $"    r{rev.Revision.ToString(CultureInfo.InvariantCulture)} [{stateTag}] {revVal} | by {rev.RecordedBy ?? "masked"} at {FormatInstantWithOffset(rev.RecordedAt, rev.RecordedAtOffsetMinutes)} | reason: {rev.ReasonForChange ?? "n/a"}";
                     AppendWrappedLines(lines, PdfFontKind.Mono, 8, revLine, maxChars: 102);
                 }
             }

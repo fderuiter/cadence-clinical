@@ -80,7 +80,7 @@ internal sealed class ScreenParticipantHandler : ICommandHandler<ScreenParticipa
         }
 
         var created = Enrollment.Screen(
-            command.EnrollmentId, command.TenantId, command.ParticipantId, studyId, command.StudySiteId, code, command.ScreenedAt, context.RecordedAt);
+            command.EnrollmentId, command.TenantId, command.ParticipantId, studyId, command.StudySiteId, code, command.ScreenedAt, context.RecordedAt, command.TimeZone);
         if (created.Value is not { } enrollment)
         {
             return created.Error!;
@@ -144,7 +144,7 @@ internal sealed class ChangeEnrollmentStatusHandler(IEnrollmentDirectory directo
         }
 
         var from = enrollment.Status;
-        if (enrollment.CheckTransition(command.To, command.EffectiveAt, context.RecordedAt) is { } invalid)
+        if (enrollment.CheckTransition(command.To, command.EffectiveAt, context.RecordedAt, command.TimeZone) is { } invalid)
         {
             return invalid;
         }
@@ -152,7 +152,7 @@ internal sealed class ChangeEnrollmentStatusHandler(IEnrollmentDirectory directo
         int? number = command.To == EnrollmentStatus.Enrolled
             ? await directory.NextEnrollmentNumberAsync(command.TenantId, enrollment.StudyId, cancellationToken).ConfigureAwait(false)
             : null;
-        if (enrollment.ChangeStatus(command.To, command.EffectiveAt, context.RecordedAt, number) is { } error)
+        if (enrollment.ChangeStatus(command.To, command.EffectiveAt, context.RecordedAt, number, command.TimeZone) is { } error)
         {
             return error;
         }
@@ -199,7 +199,7 @@ internal sealed class WithdrawParticipantHandler(IAttestationVerifier verifier) 
         }
 
         var from = enrollment.Status;
-        if (enrollment.CheckTransition(EnrollmentStatus.Withdrawn, command.EffectiveAt, context.RecordedAt) is { } invalid)
+        if (enrollment.CheckTransition(EnrollmentStatus.Withdrawn, command.EffectiveAt, context.RecordedAt, command.TimeZone) is { } invalid)
         {
             return invalid;
         }
@@ -212,7 +212,7 @@ internal sealed class WithdrawParticipantHandler(IAttestationVerifier verifier) 
             return ExecutionErrors.AttestationRejected.WithMessage(verification.Reason ?? ExecutionErrors.AttestationRejected.Message);
         }
 
-        if (enrollment.Withdraw(command.Kind, command.AttestationId, command.EffectiveAt, context.RecordedAt) is { } error)
+        if (enrollment.Withdraw(command.Kind, command.AttestationId, command.EffectiveAt, context.RecordedAt, command.TimeZone) is { } error)
         {
             return error;
         }
@@ -238,7 +238,9 @@ internal static class EnrollmentStates
             enrollment.Status,
             enrollment.StatusSince,
             enrollment.EnrollmentNumber,
-            enrollment.ContentHash));
+            enrollment.ContentHash,
+            enrollment.StatusSinceOffsetMinutes,
+            enrollment.StatusSinceTimeZone));
 }
 
 /// <summary>Registers the participant and enrollment command handlers (spec §7.4).</summary>

@@ -185,7 +185,8 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     s.Name,
                     s.Country,
                     s.IsActive,
-                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.SiteId == s.Id && ss.IsActive)))
+                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.SiteId == s.Id && ss.IsActive),
+                    s.TimeZone))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
     }
@@ -211,7 +212,8 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     s.Name,
                     s.Country,
                     s.IsActive,
-                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.SiteId == s.Id && ss.IsActive)))
+                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.SiteId == s.Id && ss.IsActive),
+                    s.TimeZone))
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
     }
@@ -251,7 +253,8 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     s.Name,
                     s.Country,
                     s.IsActive,
-                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.SiteId == s.Id && ss.IsActive)))
+                    db.StudySites.Count(ss => ss.TenantId == tenant && ss.SiteId == s.Id && ss.IsActive),
+                    s.TimeZone))
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
     }
@@ -285,7 +288,8 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     ss.Status,
                     st.StudyCode,
                     st.VersionIndex,
-                    ss.IsActive))
+                    ss.IsActive,
+                    ss.TimeZone ?? s.TimeZone))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
     }
@@ -318,7 +322,8 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     ss.Status,
                     st.StudyCode,
                     st.VersionIndex,
-                    ss.IsActive))
+                    ss.IsActive,
+                    ss.TimeZone ?? s.TimeZone))
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
     }
@@ -352,7 +357,8 @@ internal sealed class KernelStudyDirectory(KernelTenantDbContextFactory contexts
                     ss.Status,
                     st.StudyCode,
                     st.VersionIndex,
-                    ss.IsActive))
+                    ss.IsActive,
+                    ss.TimeZone ?? s.TimeZone))
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
     }

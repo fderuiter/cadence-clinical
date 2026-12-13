@@ -209,11 +209,15 @@ public sealed record BooleanValue(bool Value) : ObservationValue
 /// <summary>
 /// An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): <c>2026</c>,
 /// <c>2026-03</c>, <c>2026-03-14</c>, <c>2026-03-14T09:30</c> or <c>2026-03-14T09:30:15</c>. A time may carry <!-- deid-ignore: ISO 8601 format examples, not PHI -->
-/// <c>Z</c> or an offset; without one it is the local time where it was observed. A partial date is never padded to a
-/// full one.
+/// <c>Z</c> or an offset; without one it is the local time where it was observed. An optional IANA <paramref name="TimeZone"/>
+/// qualifies the local time and enforces DST gap rejection, fall-back fold disambiguation, and historic offset agreement
+/// (<c>CORE-NFR-713</c>, <c>PLAT-NFR-708</c>). A partial date is never padded to a full one.
 /// </summary>
 /// <param name="Value">The ISO 8601 text.</param>
-public sealed partial record DateTimeValue(string Value) : ObservationValue
+/// <param name="TimeZone">Optional IANA timezone identifier (e.g. <c>America/New_York</c>).</param>
+public sealed partial record DateTimeValue(
+    string Value,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TimeZone = null) : ObservationValue
 {
     /// <inheritdoc />
     [JsonIgnore]
@@ -223,10 +227,20 @@ public sealed partial record DateTimeValue(string Value) : ObservationValue
     public DateTimePrecision? Precision => Parse(Value);
 
     /// <inheritdoc />
-    public override string? Problem() =>
-        Precision is null
-            ? $"\"{Value}\" is not an ISO 8601 date or time: use YYYY, YYYY-MM, YYYY-MM-DD, YYYY-MM-DDThh:mm or YYYY-MM-DDThh:mm:ss, optionally with Z or an offset."
-            : null;
+    public override string? Problem()
+    {
+        if (Precision is null)
+        {
+            return $"\"{Value}\" is not an ISO 8601 date or time: use YYYY, YYYY-MM, YYYY-MM-DD, YYYY-MM-DDThh:mm or YYYY-MM-DDThh:mm:ss, optionally with Z or an offset.";
+        }
+
+        if (!Time.TemporalValidator.TryParseIsoDateTime(Value, TimeZone, allowFractionalSeconds: false, out _, out var error))
+        {
+            return error;
+        }
+
+        return null;
+    }
 
     /// <inheritdoc />
     public override string ToDisplayString() => Value;
@@ -271,11 +285,17 @@ public sealed partial record DateTimeValue(string Value) : ObservationValue
             return DateTimePrecision.Day;
         }
 
+        var offsetMinutes = match.Groups["offsetHour"].Success
+            ? (int.Parse(match.Groups["offsetHour"].Value, CultureInfo.InvariantCulture) * 60)
+                + int.Parse(match.Groups["offsetMinute"].Value, CultureInfo.InvariantCulture)
+            : 0;
+
         if (int.Parse(match.Groups["hour"].Value, CultureInfo.InvariantCulture) > 23
             || int.Parse(match.Groups["minute"].Value, CultureInfo.InvariantCulture) > 59
             || (match.Groups["second"].Success && int.Parse(match.Groups["second"].Value, CultureInfo.InvariantCulture) > 59)
             || (match.Groups["offsetHour"].Success && int.Parse(match.Groups["offsetHour"].Value, CultureInfo.InvariantCulture) > 14)
-            || (match.Groups["offsetMinute"].Success && int.Parse(match.Groups["offsetMinute"].Value, CultureInfo.InvariantCulture) > 59))
+            || (match.Groups["offsetMinute"].Success && int.Parse(match.Groups["offsetMinute"].Value, CultureInfo.InvariantCulture) > 59)
+            || offsetMinutes > Time.TemporalValidator.MaxOffsetMinutes)
         {
             return null;
         }

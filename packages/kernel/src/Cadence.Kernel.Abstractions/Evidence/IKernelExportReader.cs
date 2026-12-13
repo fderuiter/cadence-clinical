@@ -87,7 +87,8 @@ public sealed record EnrollmentCasebookSnapshot(
     IReadOnlyList<ExportAttestationSnapshot> Attestations,
     IReadOnlyList<ObservationAuditView> AuditEntries,
     IReadOnlySet<long>? BlindedAuditSequences = null,
-    DateTimeOffset? CanonicalCutAt = null);
+    DateTimeOffset? CanonicalCutAt = null,
+    string? SiteTimeZone = null);
 
 /// <summary>Protocol version metadata and compiled ODM XML snapshot when available.</summary>
 public sealed record ExportProtocolSnapshot(
@@ -106,7 +107,8 @@ public sealed record ExportSiteSnapshot(
     string SiteCode,
     string SiteName,
     string Country,
-    string Status);
+    string Status,
+    string? TimeZone = null);
 
 /// <summary>Participant enrollment metadata within a study export (excluding sealed direct identifiers).</summary>
 public sealed record ExportEnrollmentSnapshot(
@@ -132,7 +134,11 @@ public sealed record ExportCollectionSnapshot(
     DateTimeOffset OpenedAt,
     string OpenedBy,
     string? ContentHashAtCut,
-    IReadOnlyDictionary<ObservationId, string> ItemIdsByObservation);
+    IReadOnlyDictionary<ObservationId, string> ItemIdsByObservation,
+    short? CollectedAtOffsetMinutes = null,
+    string? CollectedAtTimeZone = null,
+    short? OpenedAtOffsetMinutes = null,
+    string? OpenedAtTimeZone = null);
 
 /// <summary>Observation state, revision history, lock coverage, and blinding metadata at the bitemporal cut.</summary>
 public sealed record ExportObservationSnapshot(
@@ -152,7 +158,9 @@ public sealed record ExportObservationSnapshot(
     ObservationRevisionView CurrentRevision,
     IReadOnlyList<ObservationRevisionView> Revisions,
     LockKind? EffectiveLock,
-    IReadOnlyList<AssertionView> Assertions);
+    IReadOnlyList<AssertionView> Assertions,
+    short? ObservedAtOffsetMinutes = null,
+    string? ObservedAtTimeZone = null);
 
 /// <summary>Electronic signature (<c>Attestation</c>) recorded on or before <c>knownAt</c>.</summary>
 public sealed record ExportAttestationSnapshot(

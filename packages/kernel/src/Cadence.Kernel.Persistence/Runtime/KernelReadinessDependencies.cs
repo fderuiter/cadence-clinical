@@ -36,7 +36,7 @@ public sealed class KernelDatabaseReadinessDependency : IOperationFamilyReadines
     public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromSeconds(5);
 
     /// <summary>Default upper bound for a single database readiness probe attempt.</summary>
-    public static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly IReadOnlySet<OperationFamily> Families = new HashSet<OperationFamily>
     {
@@ -246,7 +246,7 @@ public sealed class KernelValidationReadinessDependency : IOperationFamilyReadin
     public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromSeconds(5);
 
     /// <summary>Default upper bound for a single validation/terminology readiness probe attempt.</summary>
-    public static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Deterministic, non-empty tenant identifier used exclusively for read-only RLS-scoped readiness probes

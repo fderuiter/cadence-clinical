@@ -18,6 +18,7 @@ internal sealed class ObservationConfiguration : IEntityTypeConfiguration<Observ
         builder.ToTable("observations", t => t.HasCheckConstraint("ck_observations_revision", "revision > 0"));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Value).IsObservationValue();
+        builder.Property(x => x.ObservedAtTimeZone).HasMaxLength(64);
         builder.Ignore(x => x.Concept);
         builder.HasIndex(x => new { x.TenantId, x.EnrollmentId });
         builder.HasIndex(x => new { x.TenantId, x.ParticipantId, x.ConceptId });
@@ -57,6 +58,7 @@ internal sealed class ObservationRevisionConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.Value).IsObservationValue();
         builder.Property(x => x.ReasonForChange).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.RecordedBy).HasMaxLength(255).IsRequired();
+        builder.Property(x => x.RecordedAtTimeZone).HasMaxLength(64);
         builder.HasIndex(x => new { x.TenantId, x.ObservationId, x.Number }).IsUnique();
     }
 }

@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212213438_AddKernelRuntimeGovernanceTables";
+    public override string LastMigrationId => "20261213062206_AddTemporalOffsetAndTimeZoneColumns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -470,6 +470,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("collected_at");
 
+                b.Property<short?>("CollectedAtOffsetMinutes")
+                    .HasColumnType("smallint")
+                    .HasColumnName("collected_at_offset_minutes");
+
+                b.Property<string>("CollectedAtTimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("collected_at_time_zone");
+
                 b.Property<string>("CollectionSpecId")
                     .IsRequired()
                     .HasMaxLength(128)
@@ -497,6 +506,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("OpenedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("opened_at");
+
+                b.Property<short?>("OpenedAtOffsetMinutes")
+                    .HasColumnType("smallint")
+                    .HasColumnName("opened_at_offset_minutes");
+
+                b.Property<string>("OpenedAtTimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("opened_at_time_zone");
 
                 b.Property<string>("OpenedBy")
                     .IsRequired()
@@ -760,6 +778,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("status_since");
 
+                b.Property<short?>("StatusSinceOffsetMinutes")
+                    .HasColumnType("smallint")
+                    .HasColumnName("status_since_offset_minutes");
+
+                b.Property<string>("StatusSinceTimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("status_since_time_zone");
+
                 b.Property<Guid>("StudyId")
                     .HasColumnType("uuid")
                     .HasColumnName("study_id");
@@ -834,6 +861,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(16)
                     .HasColumnType("character varying(16)")
                     .HasColumnName("status");
+
+                b.Property<short?>("StatusSinceOffsetMinutes")
+                    .HasColumnType("smallint")
+                    .HasColumnName("status_since_offset_minutes");
+
+                b.Property<string>("StatusSinceTimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("status_since_time_zone");
 
                 b.Property<Guid>("StudySiteId")
                     .HasColumnType("uuid")
@@ -1116,6 +1152,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("observed_at");
 
+                b.Property<short?>("ObservedAtOffsetMinutes")
+                    .HasColumnType("smallint")
+                    .HasColumnName("observed_at_offset_minutes");
+
+                b.Property<string>("ObservedAtTimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("observed_at_time_zone");
+
                 b.Property<Guid>("ParticipantId")
                     .HasColumnType("uuid")
                     .HasColumnName("participant_id");
@@ -1185,6 +1230,15 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("RecordedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("recorded_at");
+
+                b.Property<short?>("RecordedAtOffsetMinutes")
+                    .HasColumnType("smallint")
+                    .HasColumnName("recorded_at_offset_minutes");
+
+                b.Property<string>("RecordedAtTimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("recorded_at_time_zone");
 
                 b.Property<string>("RecordedBy")
                     .IsRequired()
@@ -2052,6 +2106,11 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
 
+                b.Property<string>("TimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("time_zone");
+
                 b.Property<long>("VersionIndex")
                     .IsConcurrencyToken()
                     .HasColumnType("bigint")
@@ -2215,6 +2274,11 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
+
+                b.Property<string>("TimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("time_zone");
 
                 b.Property<long>("VersionIndex")
                     .IsConcurrencyToken()
@@ -5019,12 +5083,12 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(64)")
                     .HasColumnName("schema_version");
 
-                b.Property<long>("Sequence")
+                var sequence = b.Property<long>("Sequence")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("bigint")
                     .HasColumnName("sequence");
 
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Sequence"));
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(sequence);
 
                 b.Property<string>("Status")
                     .IsRequired()
@@ -5053,6 +5117,54 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "EnvironmentName", "Status", "Sequence");
 
                 b.ToTable("configuration_revisions", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.OperationFamilyLatchEventRecord", b =>
+            {
+                var sequence = b.Property<long>("Sequence")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("sequence");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(sequence);
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<string>("Family")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("family");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("RecordedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("recorded_at_utc");
+
+                b.Property<bool>("RequiresRequalification")
+                    .HasColumnType("boolean")
+                    .HasColumnName("requires_requalification");
+
+                b.Property<string>("SourceHost")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("source_host");
+
+                b.HasKey("Sequence");
+
+                b.HasIndex("Family", "Sequence");
+
+                b.ToTable("operation_family_latch_events", "kernel");
             });
 
         modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.OperationalIncidentEntityRecord", b =>
@@ -5117,54 +5229,6 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "ScopeKey", "OccurredAtUtc");
 
                 b.ToTable("operational_incidents", "kernel");
-            });
-
-        modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.OperationFamilyLatchEventRecord", b =>
-            {
-                b.Property<long>("Sequence")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint")
-                    .HasColumnName("sequence");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Sequence"));
-
-                b.Property<string>("ActorId")
-                    .IsRequired()
-                    .HasMaxLength(256)
-                    .HasColumnType("character varying(256)")
-                    .HasColumnName("actor_id");
-
-                b.Property<string>("Family")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("character varying(64)")
-                    .HasColumnName("family");
-
-                b.Property<string>("Reason")
-                    .IsRequired()
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)")
-                    .HasColumnName("reason");
-
-                b.Property<DateTimeOffset>("RecordedAtUtc")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("recorded_at_utc");
-
-                b.Property<bool>("RequiresRequalification")
-                    .HasColumnType("boolean")
-                    .HasColumnName("requires_requalification");
-
-                b.Property<string>("SourceHost")
-                    .IsRequired()
-                    .HasMaxLength(128)
-                    .HasColumnType("character varying(128)")
-                    .HasColumnName("source_host");
-
-                b.HasKey("Sequence");
-
-                b.HasIndex("Family", "Sequence");
-
-                b.ToTable("operation_family_latch_events", "kernel");
             });
 
         modelBuilder.Entity("Cadence.Kernel.Persistence.Runtime.ReleasePromotionEntityRecord", b =>

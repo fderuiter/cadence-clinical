@@ -12,7 +12,11 @@ public class EhrReconciliationCandidateRecord
     public string EhrSystemId { get; set; } = string.Empty;
     public string FhirResourceType { get; set; } = string.Empty;
     public string FhirResourceId { get; set; } = string.Empty;
-    public DateTimeOffset SourceTimestamp { get; set; }
+    public DateTimeOffset? SourceTimestamp { get; set; }
+    public string? SourceTimestampRaw { get; set; }
+    public string? SourceTimestampPrecision { get; set; }
+    public short? SourceOffsetMinutes { get; set; }
+    public string? SourceTimeZone { get; set; }
     public string TargetDomain { get; set; } = string.Empty;
     public string TargetVariable { get; set; } = string.Empty;
     public string? CdashTestcd { get; set; }

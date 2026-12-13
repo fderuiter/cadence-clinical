@@ -143,6 +143,7 @@ internal sealed class KernelStudyGovernanceReader(KernelTenantDbContextFactory c
                     site.Name,
                     site.Country,
                     ss.Status,
+                    TimeZone = ss.TimeZone ?? site.TimeZone,
                 })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -183,7 +184,8 @@ internal sealed class KernelStudyGovernanceReader(KernelTenantDbContextFactory c
                 row.Name,
                 row.Country,
                 row.Status,
-                effectiveVersions);
+                effectiveVersions,
+                row.TimeZone);
         })];
     }
 
@@ -208,6 +210,7 @@ internal sealed class KernelStudyGovernanceReader(KernelTenantDbContextFactory c
                     site.Name,
                     site.Country,
                     ss.Status,
+                    TimeZone = ss.TimeZone ?? site.TimeZone,
                 })
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -248,7 +251,8 @@ internal sealed class KernelStudyGovernanceReader(KernelTenantDbContextFactory c
             row.Name,
             row.Country,
             row.Status,
-            effectiveVersions);
+            effectiveVersions,
+            row.TimeZone);
     }
 
     public async Task<SiteLookupEntry?> FindSiteByCodeAsync(
@@ -265,7 +269,7 @@ internal sealed class KernelStudyGovernanceReader(KernelTenantDbContextFactory c
         await using var db = contexts.Create(tenant);
         return await db.Sites.AsNoTracking()
             .Where(s => s.TenantId == tenant && s.SiteCode.ToUpper() == normalized)
-            .Select(s => new SiteLookupEntry(s.Id, s.InstitutionId, s.SiteCode, s.Name, s.Country))
+            .Select(s => new SiteLookupEntry(s.Id, s.InstitutionId, s.SiteCode, s.Name, s.Country, s.TimeZone))
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
     }

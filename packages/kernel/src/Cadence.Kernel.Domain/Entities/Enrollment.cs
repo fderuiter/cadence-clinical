@@ -66,8 +66,14 @@ public class Enrollment : AggregateRoot<EnrollmentId>
     /// <summary>The status now: the status of the current open row in <see cref="Periods"/>.</summary>
     public EnrollmentStatus Status { get; private set; }
 
-    /// <summary>When the current status began, in valid time.</summary>
+    /// <summary>When the current status began, in valid time (canonical UTC).</summary>
     public DateTimeOffset StatusSince { get; private set; }
+
+    /// <summary>Original source UTC offset in minutes of <see cref="StatusSince"/> (<c>CORE-NFR-713</c>).</summary>
+    public short? StatusSinceOffsetMinutes { get; private set; }
+
+    /// <summary>Optional validated IANA timezone identifier of <see cref="StatusSince"/> (<c>CORE-NFR-713</c>).</summary>
+    public string? StatusSinceTimeZone { get; private set; }
 
     /// <summary>The gap-free number in the study, set on entering Enrolled; null before.</summary>
     public int? EnrollmentNumber { get; private set; }
@@ -113,22 +119,32 @@ public class Enrollment : AggregateRoot<EnrollmentId>
         StudySiteId studySiteId,
         SubjectCode subjectCode,
         DateTimeOffset screenedAt,
-        DateTimeOffset recordedAt)
+        DateTimeOffset recordedAt,
+        string? timeZone = null)
     {
         if (!subjectCode.IsValid)
         {
             return ExecutionErrors.SubjectCodeInvalid;
         }
 
-        screenedAt = KernelTimestamps.ToStoredPrecision(screenedAt);
-        recordedAt = KernelTimestamps.ToStoredPrecision(recordedAt);
-        if (screenedAt > recordedAt)
+        if (!ClinicalInstant.TryCreate(screenedAt, timeZone, out var screenedClinical, out var tzError) || screenedClinical is null)
+        {
+            return ExecutionErrors.TransitionTimeInvalid.WithMessage(tzError ?? "ScreenedAt is invalid.");
+        }
+
+        var recorded = KernelTimestamps.ToStoredPrecision(recordedAt);
+        if (screenedClinical.UtcInstant > recorded)
         {
             return ExecutionErrors.TransitionTimeInvalid;
         }
 
         var enrollment = new Enrollment(id, tenantId, participantId, studyId, studySiteId, subjectCode);
-        enrollment.Begin(EnrollmentStatus.Screening, screenedAt, recordedAt);
+        enrollment.Begin(
+            EnrollmentStatus.Screening,
+            screenedClinical.UtcInstant,
+            recorded,
+            screenedClinical.SourceOffsetMinutes,
+            screenedClinical.TimeZoneId);
         return CommandResult<Enrollment>.Success(enrollment);
     }
 
@@ -136,36 +152,45 @@ public class Enrollment : AggregateRoot<EnrollmentId>
     /// Why the enrollment cannot move to <paramref name="to"/> at <paramref name="effectiveAt"/> when recorded at
     /// <paramref name="recordedAt"/>, or null when it can. Handlers check this before allocating a number.
     /// </summary>
-    public KernelError? CheckTransition(EnrollmentStatus to, DateTimeOffset effectiveAt, DateTimeOffset recordedAt)
+    public KernelError? CheckTransition(EnrollmentStatus to, DateTimeOffset effectiveAt, DateTimeOffset recordedAt, string? timeZone = null)
     {
         if (!Enum.IsDefined(to) || !EnrollmentTransitions.IsAllowed(Status, to))
         {
             return ExecutionErrors.InvalidTransition.WithMessage($"An enrollment in {Status} cannot move to {to}.");
         }
 
-        effectiveAt = KernelTimestamps.ToStoredPrecision(effectiveAt);
-        recordedAt = KernelTimestamps.ToStoredPrecision(recordedAt);
-        if (effectiveAt <= StatusSince || effectiveAt > recordedAt)
+        if (!ClinicalInstant.TryCreate(effectiveAt, timeZone, out var effectiveClinical, out var tzError) || effectiveClinical is null)
+        {
+            return ExecutionErrors.TransitionTimeInvalid.WithMessage(tzError ?? "EffectiveAt is invalid.");
+        }
+
+        var recorded = KernelTimestamps.ToStoredPrecision(recordedAt);
+        if (effectiveClinical.UtcInstant <= StatusSince || effectiveClinical.UtcInstant > recorded)
         {
             return ExecutionErrors.TransitionTimeInvalid;
         }
 
         // Two changes recorded at the same instant would leave an empty recorded period; the second one retries.
-        return recordedAt <= CurrentPeriod().Period.Recorded.Start ? KernelErrors.ConcurrencyConflict : null;
+        return recorded <= CurrentPeriod().Period.Recorded.Start ? KernelErrors.ConcurrencyConflict : null;
     }
 
     /// <summary>
     /// Moves the enrollment to <paramref name="to"/>. Entering Enrolled needs <paramref name="enrollmentNumber"/>;
     /// withdrawal goes through <see cref="Withdraw"/>.
     /// </summary>
-    public KernelError? ChangeStatus(EnrollmentStatus to, DateTimeOffset effectiveAt, DateTimeOffset recordedAt, int? enrollmentNumber = null)
+    public KernelError? ChangeStatus(
+        EnrollmentStatus to,
+        DateTimeOffset effectiveAt,
+        DateTimeOffset recordedAt,
+        int? enrollmentNumber = null,
+        string? timeZone = null)
     {
         if (to == EnrollmentStatus.Withdrawn)
         {
             return ExecutionErrors.WithdrawalRequiresCommand;
         }
 
-        if (CheckTransition(to, effectiveAt, recordedAt) is { } invalid)
+        if (CheckTransition(to, effectiveAt, recordedAt, timeZone) is { } invalid)
         {
             return invalid;
         }
@@ -175,7 +200,13 @@ public class Enrollment : AggregateRoot<EnrollmentId>
             throw new ArgumentException("Entering Enrolled needs a positive enrollment number, and no other status takes one.", nameof(enrollmentNumber));
         }
 
-        Move(to, KernelTimestamps.ToStoredPrecision(effectiveAt), KernelTimestamps.ToStoredPrecision(recordedAt));
+        var effectiveClinical = ClinicalInstant.From(effectiveAt, timeZone);
+        Move(
+            to,
+            effectiveClinical.UtcInstant,
+            KernelTimestamps.ToStoredPrecision(recordedAt),
+            effectiveClinical.SourceOffsetMinutes,
+            effectiveClinical.TimeZoneId);
         if (enrollmentNumber is { } number)
         {
             EnrollmentNumber = number;
@@ -185,19 +216,30 @@ public class Enrollment : AggregateRoot<EnrollmentId>
     }
 
     /// <summary>Withdraws an active enrollment; the handler has verified <paramref name="attestationId"/>.</summary>
-    public KernelError? Withdraw(WithdrawalKind kind, AttestationId attestationId, DateTimeOffset effectiveAt, DateTimeOffset recordedAt)
+    public KernelError? Withdraw(
+        WithdrawalKind kind,
+        AttestationId attestationId,
+        DateTimeOffset effectiveAt,
+        DateTimeOffset recordedAt,
+        string? timeZone = null)
     {
         if (!Enum.IsDefined(kind))
         {
             return ExecutionErrors.WithdrawalKindInvalid;
         }
 
-        if (CheckTransition(EnrollmentStatus.Withdrawn, effectiveAt, recordedAt) is { } invalid)
+        if (CheckTransition(EnrollmentStatus.Withdrawn, effectiveAt, recordedAt, timeZone) is { } invalid)
         {
             return invalid;
         }
 
-        Move(EnrollmentStatus.Withdrawn, KernelTimestamps.ToStoredPrecision(effectiveAt), KernelTimestamps.ToStoredPrecision(recordedAt));
+        var effectiveClinical = ClinicalInstant.From(effectiveAt, timeZone);
+        Move(
+            EnrollmentStatus.Withdrawn,
+            effectiveClinical.UtcInstant,
+            KernelTimestamps.ToStoredPrecision(recordedAt),
+            effectiveClinical.SourceOffsetMinutes,
+            effectiveClinical.TimeZoneId);
         WithdrawalKind = kind;
         WithdrawalAttestationId = attestationId;
         return null;
@@ -211,23 +253,44 @@ public class Enrollment : AggregateRoot<EnrollmentId>
         _periods.SingleOrDefault(p => p.IsCurrent)
         ?? throw new InvalidOperationException($"Enrollment {Id} has no current status row; load it with its periods.");
 
-    private void Begin(EnrollmentStatus status, DateTimeOffset validFrom, DateTimeOffset recordedAt)
+    private void Begin(
+        EnrollmentStatus status,
+        DateTimeOffset validFrom,
+        DateTimeOffset recordedAt,
+        short? validFromOffsetMinutes,
+        string? validFromTimeZone)
     {
-        _periods.Add(new EnrollmentStatusPeriod(this, status, new TemporalPeriod(TimeRange.From(validFrom), TimeRange.From(recordedAt))));
+        _periods.Add(new EnrollmentStatusPeriod(
+            this,
+            status,
+            new TemporalPeriod(TimeRange.From(validFrom), TimeRange.From(recordedAt)),
+            validFromOffsetMinutes,
+            validFromTimeZone));
         Status = status;
         StatusSince = validFrom;
+        StatusSinceOffsetMinutes = validFromOffsetMinutes;
+        StatusSinceTimeZone = validFromTimeZone;
     }
 
     /// <summary>
     /// Supersedes the current row and records, from <paramref name="recordedAt"/>, the old status up to
     /// <paramref name="effectiveAt"/> and the new status from then on.
     /// </summary>
-    private void Move(EnrollmentStatus to, DateTimeOffset effectiveAt, DateTimeOffset recordedAt)
+    private void Move(
+        EnrollmentStatus to,
+        DateTimeOffset effectiveAt,
+        DateTimeOffset recordedAt,
+        short? effectiveAtOffsetMinutes,
+        string? effectiveAtTimeZone)
     {
         var current = CurrentPeriod();
         current.Supersede(recordedAt);
         _periods.Add(new EnrollmentStatusPeriod(
-            this, current.Status, new TemporalPeriod(new TimeRange(current.Period.Valid.Start, effectiveAt), TimeRange.From(recordedAt))));
-        Begin(to, effectiveAt, recordedAt);
+            this,
+            current.Status,
+            new TemporalPeriod(new TimeRange(current.Period.Valid.Start, effectiveAt), TimeRange.From(recordedAt)),
+            current.StatusSinceOffsetMinutes,
+            current.StatusSinceTimeZone));
+        Begin(to, effectiveAt, recordedAt, effectiveAtOffsetMinutes, effectiveAtTimeZone);
     }
 }

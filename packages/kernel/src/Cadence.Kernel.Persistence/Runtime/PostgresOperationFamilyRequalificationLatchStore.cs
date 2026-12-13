@@ -29,7 +29,7 @@ public sealed class PostgresOperationFamilyRequalificationLatchStore(
     public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromSeconds(2);
 
     /// <summary>Default upper bound for a durable latch store query or write.</summary>
-    public static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(5);
 
     private readonly TimeSpan _cacheTtl = cacheTtl ?? DefaultCacheTtl;
     private readonly TimeSpan _queryTimeout = queryTimeout is { } qt && qt > TimeSpan.Zero ? qt : DefaultQueryTimeout;

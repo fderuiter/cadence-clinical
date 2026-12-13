@@ -174,7 +174,11 @@ Entity: `EhrReconciliationCandidateRecord`
 | `ResolvedAt` | `timestamp with time zone` | yes |  |  |
 | `ResolvedBy` | `character varying(255)` | yes |  |  |
 | `SiteId` | `character varying(255)` | no |  |  |
-| `SourceTimestamp` | `timestamp with time zone` | no |  |  |
+| `SourceOffsetMinutes` | `smallint` | yes |  |  |
+| `SourceTimeZone` | `character varying(64)` | yes |  |  |
+| `SourceTimestamp` | `timestamp with time zone` | yes |  |  |
+| `SourceTimestampPrecision` | `character varying(16)` | yes |  |  |
+| `SourceTimestampRaw` | `character varying(64)` | yes |  |  |
 | `Status` | `character varying(50)` | no |  |  |
 | `StudyId` | `character varying(255)` | no |  |  |
 | `SubjectId` | `character varying(255)` | no |  |  |

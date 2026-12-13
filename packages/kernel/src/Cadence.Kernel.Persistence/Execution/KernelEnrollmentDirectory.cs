@@ -169,5 +169,16 @@ internal sealed class KernelEnrollmentDirectory(KernelTenantDbContextFactory con
         .SingleOrDefaultAsync(cancellationToken);
 
     private static EnrollmentState StateOf(Enrollment e) =>
-        new(e.Id, e.ParticipantId, e.StudyId, e.StudySiteId, e.SubjectCode, e.Status, e.StatusSince, e.EnrollmentNumber, e.ContentHash);
+        new(
+            e.Id,
+            e.ParticipantId,
+            e.StudyId,
+            e.StudySiteId,
+            e.SubjectCode,
+            e.Status,
+            e.StatusSince,
+            e.EnrollmentNumber,
+            e.ContentHash,
+            e.StatusSinceOffsetMinutes,
+            e.StatusSinceTimeZone);
 }

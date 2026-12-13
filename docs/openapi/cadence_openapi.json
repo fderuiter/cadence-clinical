@@ -39142,6 +39142,13 @@
             "type": "string",
             "description": "The ISO 8601 text."
           },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional IANA timezone identifier (e.g. \u0060America/New_York\u0060)."
+          },
           "precision": {
             "oneOf": [
               {
@@ -39154,7 +39161,7 @@
             ]
           }
         },
-        "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. A partial date is never padded to a\nfull one."
+        "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. An optional IANA TimeZone\nqualifies the local time and enforces DST gap rejection, fall-back fold disambiguation, and historic offset agreement\n(\u0060CORE-NFR-713\u0060, \u0060PLAT-NFR-708\u0060). A partial date is never padded to a full one."
       },
       "ExecutionForms_ObservationValueMissingValue": {
         "required": [
@@ -42387,7 +42394,10 @@
             "type": "string"
           },
           "sourceTimestamp": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "targetDomain": {
@@ -42484,6 +42494,33 @@
               "string"
             ],
             "format": "int32"
+          },
+          "sourceTimestampRaw": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceTimestampPrecision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceOffsetMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "sourceTimeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -42904,6 +42941,33 @@
             "items": {
               "$ref": "#/components/schemas/Interop_InteropAuditLog"
             }
+          },
+          "sourceTimestampRaw": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceTimestampPrecision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceOffsetMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "sourceTimeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -45531,6 +45595,18 @@
               "null",
               "string"
             ]
+          },
+          "collected_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "opened_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -45643,6 +45719,12 @@
             "items": {
               "$ref": "#/components/schemas/Kernel_KernelCasebookRevisionView"
             }
+          },
+          "observed_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -45838,6 +45920,12 @@
             "items": {
               "$ref": "#/components/schemas/Kernel_ObservationAuditView"
             }
+          },
+          "site_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -45910,6 +45998,12 @@
           },
           "superseded": {
             "type": "boolean"
+          },
+          "recorded_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -53741,6 +53835,21 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "recorded_at_offset_minutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "recorded_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -53833,6 +53942,12 @@
           },
           "value": {
             "type": "string"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "precision": {
             "oneOf": [

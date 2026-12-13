@@ -336,8 +336,9 @@ public sealed class KernelTrialOnboardingPostgresTests(ExecutionFormModulePostgr
             "Self-service trial workspace bootstrap for Boreal Oncology Group",
             new { organization_name = "Boreal Oncology Group", residency = "US", tier = "Select" },
             ct);
-        onboardTwoResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        var secondPayload = JsonDocument.Parse(await onboardTwoResp.Content.ReadAsStringAsync(ct)).RootElement;
+        string onboardTwoBody = await onboardTwoResp.Content.ReadAsStringAsync(ct);
+        onboardTwoResp.StatusCode.Should().Be(HttpStatusCode.OK, onboardTwoBody);
+        var secondPayload = JsonDocument.Parse(onboardTwoBody).RootElement;
         string tenantCodeTwo = secondPayload.GetProperty("tenant_code").GetString()!;
         tenantCodeTwo.Should().NotBe(tenantCode);
 
@@ -367,8 +368,9 @@ public sealed class KernelTrialOnboardingPostgresTests(ExecutionFormModulePostgr
                 $"Self-service trial workspace bootstrap for Founder Org {idx}",
                 new { organization_name = $"Founder Org {idx}", residency = "US", tier = "Individual" },
                 ct);
-            onboardResp.StatusCode.Should().Be(HttpStatusCode.OK);
-            var onboardJson = JsonDocument.Parse(await onboardResp.Content.ReadAsStringAsync(ct)).RootElement;
+            string onboardBody = await onboardResp.Content.ReadAsStringAsync(ct);
+            onboardResp.StatusCode.Should().Be(HttpStatusCode.OK, onboardBody);
+            var onboardJson = JsonDocument.Parse(onboardBody).RootElement;
             string tenantCode = onboardJson.GetProperty("tenant_code").GetString()!;
             string sponsorRef = onboardJson.GetProperty("organization_ref").GetString()!;
 

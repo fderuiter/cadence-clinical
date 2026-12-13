@@ -1134,4 +1134,155 @@ public class EsourceReconciliationTests
         (await db.EhrReconciliationCandidateRecords.CountAsync(ct)).Should().Be(2);
         (await db.EhrReconciliationCandidateRecords.AllAsync(c => c.SiteId == "SITE-02", ct)).Should().BeTrue();
     }
+
+    [Fact]
+    [GxPRequirement("PRD-ESR-001")]
+    public void FhirObservationMapper_PreservesDateOnlyPrecisionWithoutUtcMidnightCoercion()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "entry": [
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-year",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "8480-6" }] },
+                    "valueQuantity": { "value": 120, "unit": "mmHg" },
+                    "effectiveDateTime": "2026"
+                  }
+                },
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-month",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "8462-4" }] },
+                    "valueQuantity": { "value": 80, "unit": "mmHg" },
+                    "effectiveDateTime": "2026-06"
+                  }
+                },
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-day",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "8867-4" }] },
+                    "valueQuantity": { "value": 72, "unit": "/min" },
+                    "effectiveDateTime": "2026-06-15"
+                  }
+                }
+              ]
+            }
+            """;
+
+        var now = new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
+        var mapped = FhirObservationMapper.Map(bundle, new FhirObservationMapper.Target("PAT-001", "P-001", "EPIC"), now);
+
+        mapped.Skipped.Should().BeEmpty();
+        mapped.Candidates.Should().HaveCount(3);
+
+        var byId = mapped.Candidates.ToDictionary(c => c.FhirResourceId);
+        byId["obs-year"].SourceTimestamp.Should().BeNull();
+        byId["obs-year"].SourceTimestampRaw.Should().Be("2026");
+        byId["obs-year"].SourceTimestampPrecision.Should().Be("Year");
+        byId["obs-year"].SourceOffsetMinutes.Should().BeNull();
+
+        byId["obs-month"].SourceTimestamp.Should().BeNull();
+        byId["obs-month"].SourceTimestampRaw.Should().Be("2026-06");
+        byId["obs-month"].SourceTimestampPrecision.Should().Be("Month");
+
+        byId["obs-day"].SourceTimestamp.Should().BeNull();
+        byId["obs-day"].SourceTimestampRaw.Should().Be("2026-06-15");
+        byId["obs-day"].SourceTimestampPrecision.Should().Be("Day");
+    }
+
+    [Fact]
+    [GxPRequirement("PRD-ESR-001")]
+    public void FhirObservationMapper_PreservesOffsetAndFhirTimezoneExtension_AndRejectsDstAmbiguity()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "entry": [
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-valid-ny",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "8480-6" }] },
+                    "valueQuantity": { "value": 124, "unit": "mmHg" },
+                    "effectiveDateTime": "2026-06-15T09:30:00-04:00",
+                    "_effectiveDateTime": {
+                      "extension": [
+                        { "url": "http://hl7.org/fhir/StructureDefinition/timezone", "valueCode": "America/New_York" }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-dst-gap",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "8462-4" }] },
+                    "valueQuantity": { "value": 78, "unit": "mmHg" },
+                    "effectiveDateTime": "2026-03-08T02:30:00",
+                    "_effectiveDateTime": {
+                      "extension": [
+                        { "url": "http://hl7.org/fhir/StructureDefinition/timezone", "valueCode": "America/New_York" }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-dst-fold-unoffset",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "8867-4" }] },
+                    "valueQuantity": { "value": 70, "unit": "/min" },
+                    "effectiveDateTime": "2026-11-01T01:30:00",
+                    "_effectiveDateTime": {
+                      "extension": [
+                        { "url": "http://hl7.org/fhir/StructureDefinition/timezone", "valueCode": "America/New_York" }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "obs-zone-mismatch",
+                    "code": { "coding": [{ "system": "http://loinc.org", "code": "2339-0" }] },
+                    "valueQuantity": { "value": 98, "unit": "mg/dL" },
+                    "effectiveDateTime": "2026-06-15T09:30:00-05:00",
+                    "_effectiveDateTime": {
+                      "extension": [
+                        { "url": "http://hl7.org/fhir/StructureDefinition/timezone", "valueCode": "America/New_York" }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+            """;
+
+        var now = new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
+        var mapped = FhirObservationMapper.Map(bundle, new FhirObservationMapper.Target("PAT-001", "P-001", "EPIC"), now);
+
+        mapped.Candidates.Should().ContainSingle();
+        var valid = mapped.Candidates[0];
+        valid.FhirResourceId.Should().Be("obs-valid-ny");
+        valid.SourceTimestamp.Should().Be(new DateTimeOffset(2026, 6, 15, 13, 30, 0, TimeSpan.Zero));
+        valid.SourceTimestampRaw.Should().Be("2026-06-15T09:30:00-04:00");
+        valid.SourceTimestampPrecision.Should().Be("Second");
+        valid.SourceOffsetMinutes.Should().Be(-240);
+        valid.SourceTimeZone.Should().Be("America/New_York");
+
+        var dto = EsourceQueryAndProvenanceHelper.ToDto(valid);
+        dto.SourceTimestamp.Should().Be(new DateTimeOffset(2026, 6, 15, 9, 30, 0, TimeSpan.FromHours(-4)));
+        dto.SourceTimestamp!.Value.Offset.Should().Be(TimeSpan.FromHours(-4));
+        dto.SourceTimeZone.Should().Be("America/New_York");
+
+        mapped.Skipped.Should().HaveCount(3);
+        mapped.Skipped.Should().Contain(s => s.Contains("obs-dst-gap") && s.Contains("spring-forward", StringComparison.OrdinalIgnoreCase));
+        mapped.Skipped.Should().Contain(s => s.Contains("obs-dst-fold-unoffset") && s.Contains("ambiguous", StringComparison.OrdinalIgnoreCase));
+        mapped.Skipped.Should().Contain(s => s.Contains("obs-zone-mismatch") && s.Contains("does not match", StringComparison.OrdinalIgnoreCase));
+    }
 }

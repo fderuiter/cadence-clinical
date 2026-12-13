@@ -46,6 +46,7 @@ internal sealed class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollm
             .HasMaxLength(SubjectCode.MaxLength)
             .IsRequired();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
+        builder.Property(x => x.StatusSinceTimeZone).HasMaxLength(64);
         builder.Property(x => x.WithdrawalKind).HasConversion<string>().HasMaxLength(32);
         builder.Ignore(x => x.ContentHash);
         builder.Ignore(x => x.SignableTarget);
@@ -94,6 +95,7 @@ internal sealed class EnrollmentStatusPeriodConfiguration : IEntityTypeConfigura
         // existing one to update.
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
+        builder.Property(x => x.StatusSinceTimeZone).HasMaxLength(64);
         builder.HasBitemporalPeriod();
         builder.HasIndex(x => new { x.TenantId, x.EnrollmentId });
     }

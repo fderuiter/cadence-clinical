@@ -36,7 +36,9 @@ public class Observation : AggregateRoot<ObservationId>
         ParticipantId participantId,
         StudyId studyId,
         ConceptRef concept,
-        DateTimeOffset observedAt)
+        DateTimeOffset observedAt,
+        short? observedAtOffsetMinutes,
+        string? observedAtTimeZone)
         : base(id)
     {
         TenantId = tenantId;
@@ -46,6 +48,8 @@ public class Observation : AggregateRoot<ObservationId>
         ConceptId = concept.ConceptId;
         ConceptVersion = concept.Version;
         ObservedAt = observedAt;
+        ObservedAtOffsetMinutes = observedAtOffsetMinutes;
+        ObservedAtTimeZone = observedAtTimeZone;
     }
 
     public TenantId TenantId { get; private set; }
@@ -63,8 +67,14 @@ public class Observation : AggregateRoot<ObservationId>
     /// <summary>What the observation means (K-SEM-1).</summary>
     public ConceptRef Concept => new(ConceptId, ConceptVersion);
 
-    /// <summary>When the fact held in the trial world (valid time).</summary>
+    /// <summary>When the fact held in the trial world (valid time, canonical UTC).</summary>
     public DateTimeOffset ObservedAt { get; private set; }
+
+    /// <summary>Original source UTC offset in minutes of <see cref="ObservedAt"/> (<c>CORE-NFR-713</c>).</summary>
+    public short? ObservedAtOffsetMinutes { get; private set; }
+
+    /// <summary>Optional validated IANA timezone identifier of <see cref="ObservedAt"/> (<c>CORE-NFR-713</c>).</summary>
+    public string? ObservedAtTimeZone { get; private set; }
 
     /// <summary>The current value: the value of the latest revision (ADR-2623).</summary>
     public ObservationValue Value { get; private set; } = null!;
@@ -87,22 +97,47 @@ public class Observation : AggregateRoot<ObservationId>
         DateTimeOffset observedAt,
         string reasonForChange,
         string recordedBy,
-        DateTimeOffset recordedAt)
+        DateTimeOffset recordedAt,
+        string? observedAtTimeZone = null,
+        string? recordedAtTimeZone = null)
     {
         if (ObservationValue.ProblemOf(value) is { } problem)
         {
             return ObservationErrors.ValueInvalid.WithMessage(problem);
         }
 
-        var observed = KernelTimestamps.ToStoredPrecision(observedAt);
-        var recorded = KernelTimestamps.ToStoredPrecision(recordedAt);
-        if (observed > recorded)
+        if (!ClinicalInstant.TryCreate(observedAt, observedAtTimeZone, out var observedClinical, out var observedError) || observedClinical is null)
+        {
+            return ObservationErrors.ObservedAtInvalid.WithMessage(observedError ?? "ObservedAt is invalid.");
+        }
+
+        if (!ClinicalInstant.TryCreate(recordedAt, recordedAtTimeZone, out var recordedClinical, out var recordedError) || recordedClinical is null)
+        {
+            return ObservationErrors.ObservedAtInvalid.WithMessage(recordedError ?? "RecordedAt is invalid.");
+        }
+
+        if (observedClinical.UtcInstant > recordedClinical.UtcInstant)
         {
             return ObservationErrors.ObservedAtInvalid;
         }
 
-        var observation = new Observation(id, tenantId, enrollmentId, participantId, studyId, concept, observed);
-        observation.Append(value!, reasonForChange, recordedBy, recorded);
+        var observation = new Observation(
+            id,
+            tenantId,
+            enrollmentId,
+            participantId,
+            studyId,
+            concept,
+            observedClinical.UtcInstant,
+            observedClinical.SourceOffsetMinutes,
+            observedClinical.TimeZoneId);
+        observation.Append(
+            value!,
+            reasonForChange,
+            recordedBy,
+            recordedClinical.UtcInstant,
+            recordedClinical.SourceOffsetMinutes,
+            recordedClinical.TimeZoneId);
         return CommandResult<Observation>.Success(observation);
     }
 
@@ -110,7 +145,12 @@ public class Observation : AggregateRoot<ObservationId>
     /// Supersedes the current value with <paramref name="value"/>. The caller has already checked the lock and the
     /// expected version; this refuses only an invalid or unchanged value.
     /// </summary>
-    public KernelError? Correct(ObservationValue? value, string reasonForChange, string recordedBy, DateTimeOffset recordedAt)
+    public KernelError? Correct(
+        ObservationValue? value,
+        string reasonForChange,
+        string recordedBy,
+        DateTimeOffset recordedAt,
+        string? recordedAtTimeZone = null)
     {
         if (string.IsNullOrWhiteSpace(reasonForChange) || reasonForChange.Trim().Length < 10)
         {
@@ -127,14 +167,31 @@ public class Observation : AggregateRoot<ObservationId>
             return ObservationErrors.ValueUnchanged;
         }
 
-        Append(value!, reasonForChange, recordedBy, KernelTimestamps.ToStoredPrecision(recordedAt));
+        if (!ClinicalInstant.TryCreate(recordedAt, recordedAtTimeZone, out var recordedClinical, out var recordedError) || recordedClinical is null)
+        {
+            return ObservationErrors.ObservedAtInvalid.WithMessage(recordedError ?? "RecordedAt is invalid.");
+        }
+
+        Append(
+            value!,
+            reasonForChange,
+            recordedBy,
+            recordedClinical.UtcInstant,
+            recordedClinical.SourceOffsetMinutes,
+            recordedClinical.TimeZoneId);
         return null;
     }
 
-    private void Append(ObservationValue value, string reasonForChange, string recordedBy, DateTimeOffset recordedAt)
+    private void Append(
+        ObservationValue value,
+        string reasonForChange,
+        string recordedBy,
+        DateTimeOffset recordedAt,
+        short? recordedAtOffsetMinutes,
+        string? recordedAtTimeZone)
     {
         var number = _revisions.Count == 0 ? 1 : _revisions.Max(r => r.Number) + 1;
-        _revisions.Add(new ObservationRevision(this, number, value, reasonForChange, recordedBy, recordedAt));
+        _revisions.Add(new ObservationRevision(this, number, value, reasonForChange, recordedBy, recordedAt, recordedAtOffsetMinutes, recordedAtTimeZone));
         Value = value;
         Revision = number;
     }
@@ -154,7 +211,15 @@ public class ObservationRevision
 {
     protected ObservationRevision() { }
 
-    internal ObservationRevision(Observation observation, int number, ObservationValue value, string reasonForChange, string recordedBy, DateTimeOffset recordedAt)
+    internal ObservationRevision(
+        Observation observation,
+        int number,
+        ObservationValue value,
+        string reasonForChange,
+        string recordedBy,
+        DateTimeOffset recordedAt,
+        short? recordedAtOffsetMinutes = null,
+        string? recordedAtTimeZone = null)
     {
         Id = Guid.CreateVersion7(recordedAt);
         TenantId = observation.TenantId;
@@ -164,6 +229,8 @@ public class ObservationRevision
         ReasonForChange = reasonForChange;
         RecordedBy = recordedBy;
         RecordedAt = recordedAt;
+        RecordedAtOffsetMinutes = recordedAtOffsetMinutes;
+        RecordedAtTimeZone = recordedAtTimeZone;
     }
 
     public Guid Id { get; private set; }
@@ -182,6 +249,12 @@ public class ObservationRevision
 
     public string RecordedBy { get; private set; } = string.Empty;
 
-    /// <summary>When the kernel recorded this value; it holds until the next revision's.</summary>
+    /// <summary>When the kernel recorded this value (canonical UTC); it holds until the next revision's.</summary>
     public DateTimeOffset RecordedAt { get; private set; }
+
+    /// <summary>Original source UTC offset in minutes of <see cref="RecordedAt"/> (<c>CORE-NFR-713</c>).</summary>
+    public short? RecordedAtOffsetMinutes { get; private set; }
+
+    /// <summary>Optional validated IANA timezone identifier of <see cref="RecordedAt"/> (<c>CORE-NFR-713</c>).</summary>
+    public string? RecordedAtTimeZone { get; private set; }
 }

@@ -43,9 +43,14 @@ public class CollectionInstance : AggregateRoot<CollectionInstanceId>
         string? plannedActivityId,
         DateTimeOffset collectedAt,
         string openedBy,
-        DateTimeOffset openedAt)
+        DateTimeOffset openedAt,
+        string? collectedAtTimeZone = null,
+        string? openedAtTimeZone = null)
         : base(id)
     {
+        var collectedClinical = ClinicalInstant.From(collectedAt, collectedAtTimeZone);
+        var openedClinical = ClinicalInstant.From(openedAt, openedAtTimeZone);
+
         TenantId = enrollment.TenantId;
         StudyId = enrollment.StudyId;
         StudySiteId = enrollment.StudySiteId;
@@ -54,9 +59,13 @@ public class CollectionInstance : AggregateRoot<CollectionInstanceId>
         ProtocolVersionId = protocolVersionId;
         CollectionSpecId = collectionSpecId;
         PlannedActivityId = plannedActivityId;
-        CollectedAt = KernelTimestamps.ToStoredPrecision(collectedAt);
+        CollectedAt = collectedClinical.UtcInstant;
+        CollectedAtOffsetMinutes = collectedClinical.SourceOffsetMinutes;
+        CollectedAtTimeZone = collectedClinical.TimeZoneId;
         OpenedBy = openedBy;
-        OpenedAt = KernelTimestamps.ToStoredPrecision(openedAt);
+        OpenedAt = openedClinical.UtcInstant;
+        OpenedAtOffsetMinutes = openedClinical.SourceOffsetMinutes;
+        OpenedAtTimeZone = openedClinical.TimeZoneId;
         LastSavedAt = OpenedAt;
     }
 
@@ -80,12 +89,24 @@ public class CollectionInstance : AggregateRoot<CollectionInstanceId>
     /// <summary>The id of the planned activity (visit) in that design, or null for an unscheduled or log form.</summary>
     public string? PlannedActivityId { get; private set; }
 
-    /// <summary>When the values were collected in the trial world (valid time); a new member is observed then by default.</summary>
+    /// <summary>When the values were collected in the trial world (valid time, canonical UTC); a new member is observed then by default.</summary>
     public DateTimeOffset CollectedAt { get; private set; }
+
+    /// <summary>Original source UTC offset in minutes of <see cref="CollectedAt"/> (<c>CORE-NFR-713</c>).</summary>
+    public short? CollectedAtOffsetMinutes { get; private set; }
+
+    /// <summary>Optional validated IANA timezone identifier of <see cref="CollectedAt"/> (<c>CORE-NFR-713</c>).</summary>
+    public string? CollectedAtTimeZone { get; private set; }
 
     public string OpenedBy { get; private set; } = string.Empty;
 
     public DateTimeOffset OpenedAt { get; private set; }
+
+    /// <summary>Original source UTC offset in minutes of <see cref="OpenedAt"/> (<c>CORE-NFR-713</c>).</summary>
+    public short? OpenedAtOffsetMinutes { get; private set; }
+
+    /// <summary>Optional validated IANA timezone identifier of <see cref="OpenedAt"/> (<c>CORE-NFR-713</c>).</summary>
+    public string? OpenedAtTimeZone { get; private set; }
 
     /// <summary>When the latest save committed.</summary>
     public DateTimeOffset LastSavedAt { get; private set; }
@@ -111,11 +132,23 @@ public class CollectionInstance : AggregateRoot<CollectionInstanceId>
         string? plannedActivityId,
         DateTimeOffset collectedAt,
         string openedBy,
-        DateTimeOffset openedAt)
+        DateTimeOffset openedAt,
+        string? collectedAtTimeZone = null,
+        string? openedAtTimeZone = null)
     {
         ArgumentNullException.ThrowIfNull(enrollment);
         ArgumentException.ThrowIfNullOrWhiteSpace(collectionSpecId);
-        return new CollectionInstance(id, enrollment, protocolVersionId, collectionSpecId, plannedActivityId, collectedAt, openedBy, openedAt);
+        return new CollectionInstance(
+            id,
+            enrollment,
+            protocolVersionId,
+            collectionSpecId,
+            plannedActivityId,
+            collectedAt,
+            openedBy,
+            openedAt,
+            collectedAtTimeZone,
+            openedAtTimeZone);
     }
 
     /// <summary>The member observation collected for <paramref name="itemId"/>, or null when the item has none yet.</summary>

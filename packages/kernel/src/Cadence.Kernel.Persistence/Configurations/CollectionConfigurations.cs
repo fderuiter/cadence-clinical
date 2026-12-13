@@ -19,6 +19,8 @@ internal sealed class CollectionInstanceConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.CollectionSpecId).HasMaxLength(CollectionInstance.ElementIdMaxLength).IsRequired();
         builder.Property(x => x.PlannedActivityId).HasMaxLength(CollectionInstance.ElementIdMaxLength);
         builder.Property(x => x.OpenedBy).HasMaxLength(255).IsRequired();
+        builder.Property(x => x.CollectedAtTimeZone).HasMaxLength(64);
+        builder.Property(x => x.OpenedAtTimeZone).HasMaxLength(64);
         builder.HasAlternateKey(x => new { x.TenantId, x.Id });
         builder.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Enrollment>().WithMany()

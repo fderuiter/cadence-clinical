@@ -110,6 +110,7 @@ public sealed record StudyEffectivitySummary(
 /// <param name="Country">ISO 3166-1 alpha-2 country code.</param>
 /// <param name="Status">Current study-site status (<c>Selected</c> or <c>Active</c>).</param>
 /// <param name="EffectiveVersions">Protocol versions currently effective at this study site, highest number first.</param>
+/// <param name="TimeZone">Effective IANA timezone identifier (study-site override or site default).</param>
 public sealed record StudySiteGovernanceSummary(
     StudySiteId StudySiteId,
     StudyId StudyId,
@@ -118,7 +119,8 @@ public sealed record StudySiteGovernanceSummary(
     string SiteName,
     string Country,
     string Status,
-    IReadOnlyList<EffectiveVersion> EffectiveVersions);
+    IReadOnlyList<EffectiveVersion> EffectiveVersions,
+    string? TimeZone = null);
 
 /// <summary>Lookup summary for an existing kernel <c>Site</c> row in a tenant.</summary>
 /// <param name="SiteId">The site identifier.</param>
@@ -126,9 +128,11 @@ public sealed record StudySiteGovernanceSummary(
 /// <param name="Code">Site code.</param>
 /// <param name="Name">Site name.</param>
 /// <param name="Country">ISO 3166-1 alpha-2 country code.</param>
+/// <param name="TimeZone">Validated IANA timezone identifier when configured.</param>
 public sealed record SiteLookupEntry(
     SiteId SiteId,
     OrganizationId InstitutionId,
     string Code,
     string Name,
-    string Country);
+    string Country,
+    string? TimeZone = null);
