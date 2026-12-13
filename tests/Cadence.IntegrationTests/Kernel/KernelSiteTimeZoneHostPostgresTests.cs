@@ -167,13 +167,16 @@ public sealed class KernelSiteTimeZoneHostPostgresTests(ExecutionFormModulePostg
         tokyoSchedule!.ReferenceDate.Should().Be(new DateOnly(2026, 6, 16), "the study site's own zone wins over its site's");
         tokyoSchedule.AsOfDate.Should().Be(new DateOnly(2026, 6, 21));
 
-        // The site's own zone changes underneath, but the study site keeps its override until it is cleared.
+        // The site's own zone changes underneath, but the study site keeps its override until it is cleared. Each change
+        // is a minute apart, so the events' recorded times give their order.
+        fixture.Clock.Set(fixture.Clock.UtcNow.AddMinutes(1));
         var paris = await SendAsync<KernelSiteTimeZoneResponse>(
             admin, HttpMethod.Put, $"/api/v1/kernel/sites/{NodeRef.For(siteId)}/time-zone", "Site moved to the Paris campus",
             new { time_zone = "Europe/Paris" }, HttpStatusCode.OK, ct);
         paris.TimeZone.Should().Be("Europe/Paris");
         paris.Changed.Should().BeTrue();
 
+        fixture.Clock.Set(fixture.Clock.UtcNow.AddMinutes(1));
         var cleared = await SendAsync<KernelStudySiteTimeZoneResponse>(
             admin, HttpMethod.Put, $"/api/v1/kernel/study-sites/{NodeRef.For(studySiteId)}/time-zone", "Study follows the site again",
             new { time_zone = (string?)null }, HttpStatusCode.OK, ct);
