@@ -50,6 +50,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
     private const string OtherSiteCode = "SITE-PII-99";
     private const string SubjectCode = "SUBJ-PII-001";
     private const string NoDemoSubjectCode = "SUBJ-PII-NODEMO";
+    private const string MissingSubjectCode = "SUBJ-PII-MISSING";
 
     private static readonly JsonSerializerOptions PlatformJsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -263,7 +264,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
             noDemoResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
             HttpResponseMessage missingSubjectResp = await authClient.PostAsync(
-                "/api/v1/beacon/subjects/SUBJ-DOES-NOT-EXIST/demographics/reveal", content: null, ct);
+                $"/api/v1/beacon/subjects/{MissingSubjectCode}/demographics/reveal", content: null, ct);
             missingSubjectResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
             // 7. Authorized CRC with reason -> 200 OK with plaintext demographics + zero-PII Merkle audit entry.
