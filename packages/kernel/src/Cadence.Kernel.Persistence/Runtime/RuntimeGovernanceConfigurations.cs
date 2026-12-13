@@ -9,6 +9,7 @@ internal sealed class ConfigurationRevisionConfiguration : IEntityTypeConfigurat
     {
         builder.ToTable("configuration_revisions");
         builder.HasKey(x => x.RecordId);
+        builder.Property(x => x.Sequence).HasColumnName("sequence").ValueGeneratedOnAdd();
         builder.Property(x => x.RecordId).HasColumnName("record_id").ValueGeneratedNever();
         builder.Property(x => x.TenantId).HasColumnName("tenant_id").IsRequired();
         builder.Property(x => x.RevisionId).HasColumnName("revision_id").HasMaxLength(128).IsRequired();
@@ -16,13 +17,22 @@ internal sealed class ConfigurationRevisionConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.SchemaVersion).HasColumnName("schema_version").HasMaxLength(64).IsRequired();
         builder.Property(x => x.ContentSha256).HasColumnName("content_sha256").HasMaxLength(128).IsRequired();
         builder.Property(x => x.Status).HasColumnName("status").HasMaxLength(64).IsRequired();
+        builder.Property(x => x.PreviousRecordId).HasColumnName("previous_record_id");
         builder.Property(x => x.PreviousRevisionId).HasColumnName("previous_revision_id").HasMaxLength(128);
         builder.Property(x => x.ActorId).HasColumnName("actor_id").HasMaxLength(256).IsRequired();
         builder.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(2000).IsRequired();
         builder.Property(x => x.RecordedAtUtc).HasColumnName("recorded_at_utc").IsRequired();
 
-        builder.HasIndex(x => new { x.TenantId, x.EnvironmentName, x.RecordedAtUtc });
-        builder.HasIndex(x => new { x.TenantId, x.EnvironmentName, x.Status, x.RecordedAtUtc });
+        builder.HasIndex(x => new { x.TenantId, x.EnvironmentName, x.Sequence });
+        builder.HasIndex(x => new { x.TenantId, x.EnvironmentName, x.Status, x.Sequence });
+        builder.HasIndex(x => new { x.TenantId, x.EnvironmentName })
+            .HasDatabaseName("UX_configuration_revisions_activated_root")
+            .IsUnique()
+            .HasFilter("status = 'Activated' AND previous_record_id IS NULL");
+        builder.HasIndex(x => new { x.TenantId, x.EnvironmentName, x.PreviousRecordId })
+            .HasDatabaseName("UX_configuration_revisions_activated_predecessor")
+            .IsUnique()
+            .HasFilter("status = 'Activated' AND previous_record_id IS NOT NULL");
     }
 }
 

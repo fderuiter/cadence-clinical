@@ -110,14 +110,15 @@ internal sealed partial class KernelConfigurationActivationGuard(
             $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
             cancellationToken).ConfigureAwait(false);
 
-        string? priorActiveRevisionId = await db.ConfigurationRevisions.AsNoTracking()
+        var priorActive = await db.ConfigurationRevisions.AsNoTracking()
             .Where(r => r.TenantId == tenantId
                 && r.EnvironmentName == env
                 && r.Status == nameof(ConfigurationActivationStatus.Activated))
-            .OrderByDescending(r => r.RecordedAtUtc)
-            .Select(r => r.RevisionId)
+            .OrderByDescending(r => r.Sequence)
+            .Select(r => new { r.RecordId, r.RevisionId })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
+        string? priorActiveRevisionId = priorActive?.RevisionId;
 
         var auditRecordId = Guid.NewGuid();
         var recordedAtUtc = clock.UtcNow;
@@ -130,6 +131,7 @@ internal sealed partial class KernelConfigurationActivationGuard(
             SchemaVersion = candidate.SchemaVersion?.Trim() ?? string.Empty,
             ContentSha256 = candidate.ContentSha256?.Trim() ?? string.Empty,
             Status = status.ToString(),
+            PreviousRecordId = priorActive?.RecordId,
             PreviousRevisionId = priorActiveRevisionId,
             ActorId = actorId,
             Reason = reason,
@@ -140,10 +142,10 @@ internal sealed partial class KernelConfigurationActivationGuard(
             $"""
             INSERT INTO kernel.configuration_revisions (
                 record_id, tenant_id, revision_id, environment_name, schema_version,
-                content_sha256, status, previous_revision_id, actor_id, reason, recorded_at_utc)
+                content_sha256, status, previous_record_id, previous_revision_id, actor_id, reason, recorded_at_utc)
             VALUES (
                 {entity.RecordId}, {entity.TenantId.Value}, {entity.RevisionId}, {entity.EnvironmentName}, {entity.SchemaVersion},
-                {entity.ContentSha256}, {entity.Status}, {entity.PreviousRevisionId}, {entity.ActorId}, {entity.Reason}, {entity.RecordedAtUtc})
+                {entity.ContentSha256}, {entity.Status}, {entity.PreviousRecordId}, {entity.PreviousRevisionId}, {entity.ActorId}, {entity.Reason}, {entity.RecordedAtUtc})
             """,
             cancellationToken).ConfigureAwait(false);
 
@@ -173,7 +175,7 @@ internal sealed partial class KernelConfigurationActivationGuard(
             .Where(r => r.TenantId == tenantId
                 && r.EnvironmentName == environmentName.Trim()
                 && r.Status == nameof(ConfigurationActivationStatus.Activated))
-            .OrderByDescending(r => r.RecordedAtUtc)
+            .OrderByDescending(r => r.Sequence)
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -189,7 +191,7 @@ internal sealed partial class KernelConfigurationActivationGuard(
         await using KernelDbContext db = contextFactory.Create(tenantId);
         var rows = await db.ConfigurationRevisions.AsNoTracking()
             .Where(r => r.TenantId == tenantId && r.EnvironmentName == environmentName.Trim())
-            .OrderByDescending(r => r.RecordedAtUtc)
+            .OrderByDescending(r => r.Sequence)
             .Take(200)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

@@ -8,6 +8,7 @@ namespace Cadence.Kernel.Persistence.Runtime;
 /// </summary>
 internal sealed class ConfigurationRevisionEntityRecord
 {
+    public long Sequence { get; init; }
     public Guid RecordId { get; init; }
     public TenantId TenantId { get; init; }
     public string RevisionId { get; init; } = string.Empty;
@@ -15,6 +16,7 @@ internal sealed class ConfigurationRevisionEntityRecord
     public string SchemaVersion { get; init; } = string.Empty;
     public string ContentSha256 { get; init; } = string.Empty;
     public string Status { get; init; } = string.Empty;
+    public Guid? PreviousRecordId { get; init; }
     public string? PreviousRevisionId { get; init; }
     public string ActorId { get; init; } = string.Empty;
     public string Reason { get; init; } = string.Empty;

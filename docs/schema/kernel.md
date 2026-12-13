@@ -534,18 +534,22 @@ Entity: `ConfigurationRevisionEntityRecord`
 | `actor_id` | `character varying(256)` | no |  |  |
 | `content_sha256` | `character varying(128)` | no |  |  |
 | `environment_name` | `character varying(64)` | no |  |  |
+| `previous_record_id` | `uuid` | yes |  |  |
 | `previous_revision_id` | `character varying(128)` | yes |  |  |
 | `reason` | `character varying(2000)` | no |  |  |
 | `recorded_at_utc` | `timestamp with time zone` | no |  |  |
 | `revision_id` | `character varying(128)` | no |  |  |
 | `schema_version` | `character varying(64)` | no |  |  |
+| `sequence` | `bigint` | no |  |  |
 | `status` | `character varying(64)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 
 Indexes:
 
-- `IX_configuration_revisions_tenant_id_environment_name_recorded~`: (`tenant_id`, `environment_name`, `recorded_at_utc`)
-- `IX_configuration_revisions_tenant_id_environment_name_status_r~`: (`tenant_id`, `environment_name`, `status`, `recorded_at_utc`)
+- `UX_configuration_revisions_activated_root`: unique (`tenant_id`, `environment_name`) where `status = 'Activated' AND previous_record_id IS NULL`
+- `UX_configuration_revisions_activated_predecessor`: unique (`tenant_id`, `environment_name`, `previous_record_id`) where `status = 'Activated' AND previous_record_id IS NOT NULL`
+- `IX_configuration_revisions_tenant_id_environment_name_sequence`: (`tenant_id`, `environment_name`, `sequence`)
+- `IX_configuration_revisions_tenant_id_environment_name_status_s~`: (`tenant_id`, `environment_name`, `status`, `sequence`)
 
 ## kernel.disposition_decisions
 

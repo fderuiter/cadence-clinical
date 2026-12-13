@@ -15,12 +15,16 @@ using Cadence.Kernel.Persistence.Runtime;
 using Cadence.Kernel.Runtime;
 using Cadence.Kernel.Trust;
 using Cadence.Testing;
+using Cadence.Testing.Time;
 using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+
+using Npgsql;
 
 using Xunit;
 
@@ -199,8 +203,8 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
         IReadOnlyList<ConfigurationRevisionRecord> history = await guard.ListHistoryAsync(tenantId, "production", ct);
         history.Should().HaveCount(concurrency);
 
-        // Under pg_advisory_xact_lock serialization, previous_revision_id forms a single linear chain with zero forks:
-        // exactly one root (PreviousRevisionId == null), and every non-null PreviousRevisionId is referenced at most once.
+        // Under pg_advisory_xact_lock + monotonic sequence + partial unique predecessor constraints,
+        // previous_revision_id forms a single linear chain from the unique root to the unique active tip:
         history.Count(r => r.PreviousRevisionId is null).Should().Be(1);
         string[] nonNullPredecessors = history
             .Where(r => r.PreviousRevisionId is not null)
@@ -208,6 +212,113 @@ public sealed class KernelRuntimeGovernancePostgresTests(KernelPostgresFixture d
             .ToArray();
         nonNullPredecessors.Should().HaveCount(concurrency - 1);
         nonNullPredecessors.Distinct(StringComparer.Ordinal).Should().HaveCount(concurrency - 1);
+
+        ConfigurationRevisionRecord? active = await guard.GetActiveRevisionAsync(tenantId, "production", ct);
+        active.Should().NotBeNull();
+        active!.RevisionId.Should().Be(history[0].RevisionId);
+
+        // Walk the predecessor chain from the active tip back to the root and confirm all 6 revisions are linked.
+        var byRevisionId = history.ToDictionary(r => r.RevisionId, StringComparer.Ordinal);
+        var walked = new HashSet<string>(StringComparer.Ordinal);
+        string? cursor = active.RevisionId;
+        while (cursor is not null)
+        {
+            walked.Add(cursor).Should().BeTrue("the revision chain must not contain cycles");
+            cursor = byRevisionId[cursor].PreviousRevisionId;
+        }
+
+        walked.Should().HaveCount(concurrency);
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    [KernelRule("K-PROV-1")]
+    public async Task CoreFeat751_ConfigurationActivationGuard_EnforcesLinearChainUnderClockSkewRollbackAndDirectSqlFork()
+    {
+        db.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+
+        TenantId tenantId = TenantId.New();
+        var skewedClock = new FakeClock(new DateTimeOffset(2026, 12, 12, 10, 0, 10, TimeSpan.Zero));
+        IConfigurationActivationGuard guard = new KernelConfigurationActivationGuard(
+            db.TenantContexts,
+            new ConfigurationSecretBindingReachabilityChecker(new ConfigurationBuilder().Build()),
+            skewedClock);
+
+        // 1. Activate three revisions while wall clock moves BACKWARDS (simulating cross-replica clock skew).
+        //    Monotonic DB sequence ordering must preserve the true chain and active tip rather than picking the latest timestamp.
+        ConfigurationActivationResult r1 = await guard.ActivateAsync(
+            tenantId,
+            new ConfigurationRevisionCandidate("cfg-skew-1", "production", "1.0", new string('1', 64), [], "op-1", "r1"),
+            ct);
+        skewedClock.Set(new DateTimeOffset(2026, 12, 12, 10, 0, 5, TimeSpan.Zero));
+        ConfigurationActivationResult r2 = await guard.ActivateAsync(
+            tenantId,
+            new ConfigurationRevisionCandidate("cfg-skew-2", "production", "1.0", new string('2', 64), [], "op-2", "r2"),
+            ct);
+        skewedClock.Set(new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero));
+        ConfigurationActivationResult r3 = await guard.ActivateAsync(
+            tenantId,
+            new ConfigurationRevisionCandidate("cfg-skew-3", "production", "1.0", new string('3', 64), [], "op-3", "r3"),
+            ct);
+
+        r1.Succeeded.Should().BeTrue();
+        r2.Succeeded.Should().BeTrue();
+        r3.Succeeded.Should().BeTrue();
+
+        ConfigurationRevisionRecord? activeAfterSkew = await guard.GetActiveRevisionAsync(tenantId, "production", ct);
+        activeAfterSkew.Should().NotBeNull();
+        activeAfterSkew!.RevisionId.Should().Be("cfg-skew-3");
+        activeAfterSkew.PreviousRevisionId.Should().Be("cfg-skew-2");
+
+        // 2. Controlled rollback (cfg-skew-1 re-activated, then cfg-skew-4) succeeds without false uniqueness collision.
+        ConfigurationActivationResult rollback = await guard.ActivateAsync(
+            tenantId,
+            new ConfigurationRevisionCandidate("cfg-skew-1", "production", "1.0", new string('1', 64), [], "op-4", "rollback"),
+            ct);
+        ConfigurationActivationResult forward = await guard.ActivateAsync(
+            tenantId,
+            new ConfigurationRevisionCandidate("cfg-skew-4", "production", "1.0", new string('4', 64), [], "op-5", "forward"),
+            ct);
+        rollback.Succeeded.Should().BeTrue();
+        forward.Succeeded.Should().BeTrue();
+
+        IReadOnlyList<ConfigurationRevisionRecord> history = await guard.ListHistoryAsync(tenantId, "production", ct);
+        history.Select(h => (h.RevisionId, h.PreviousRevisionId)).Should().Equal(
+            ("cfg-skew-4", "cfg-skew-1"),
+            ("cfg-skew-1", "cfg-skew-3"),
+            ("cfg-skew-3", "cfg-skew-2"),
+            ("cfg-skew-2", "cfg-skew-1"),
+            ("cfg-skew-1", null));
+
+        // 3. Direct SQL INSERT bypassing the advisory lock must still be rejected by PostgreSQL's partial unique indexes
+        //    (SQLSTATE 23505 unique_violation) for both a duplicate activated root and a duplicate activated predecessor link.
+        await using KernelDbContext ctx = db.TenantContexts.Create(tenantId);
+        Func<Task> duplicateRootInsert = async () => await ctx.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO kernel.configuration_revisions (
+                record_id, tenant_id, revision_id, environment_name, schema_version,
+                content_sha256, status, previous_record_id, previous_revision_id, actor_id, reason, recorded_at_utc)
+            VALUES (
+                {Guid.NewGuid()}, {tenantId.Value}, 'cfg-fork-root', 'production', '1.0',
+                {new string('e', 64)}, 'Activated', {((Guid?)null)}, {((string?)null)}, 'fork-test', 'duplicate root', {skewedClock.UtcNow})
+            """,
+            ct);
+        (await duplicateRootInsert.Should().ThrowAsync<PostgresException>())
+            .Which.SqlState.Should().Be(PostgresErrorCodes.UniqueViolation);
+
+        Func<Task> duplicatePredecessorInsert = async () => await ctx.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO kernel.configuration_revisions (
+                record_id, tenant_id, revision_id, environment_name, schema_version,
+                content_sha256, status, previous_record_id, previous_revision_id, actor_id, reason, recorded_at_utc)
+            VALUES (
+                {Guid.NewGuid()}, {tenantId.Value}, 'cfg-fork-branch', 'production', '1.0',
+                {new string('f', 64)}, 'Activated', {r1.AuditRecordId}, 'cfg-skew-1', 'fork-test', 'duplicate predecessor', {skewedClock.UtcNow})
+            """,
+            ct);
+        (await duplicatePredecessorInsert.Should().ThrowAsync<PostgresException>())
+            .Which.SqlState.Should().Be(PostgresErrorCodes.UniqueViolation);
     }
 
     [Fact]

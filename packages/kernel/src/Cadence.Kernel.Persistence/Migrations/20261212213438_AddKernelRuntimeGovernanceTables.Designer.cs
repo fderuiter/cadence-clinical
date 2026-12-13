@@ -4986,6 +4986,10 @@ partial class AddKernelRuntimeGovernanceTables
                     .HasColumnType("character varying(64)")
                     .HasColumnName("environment_name");
 
+                b.Property<Guid?>("PreviousRecordId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("previous_record_id");
+
                 b.Property<string>("PreviousRevisionId")
                     .HasMaxLength(128)
                     .HasColumnType("character varying(128)")
@@ -5013,6 +5017,13 @@ partial class AddKernelRuntimeGovernanceTables
                     .HasColumnType("character varying(64)")
                     .HasColumnName("schema_version");
 
+                b.Property<long>("Sequence")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("sequence");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Sequence"));
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(64)
@@ -5025,9 +5036,19 @@ partial class AddKernelRuntimeGovernanceTables
 
                 b.HasKey("RecordId");
 
-                b.HasIndex("TenantId", "EnvironmentName", "RecordedAtUtc");
+                b.HasIndex("TenantId", "EnvironmentName")
+                    .IsUnique()
+                    .HasDatabaseName("UX_configuration_revisions_activated_root")
+                    .HasFilter("status = 'Activated' AND previous_record_id IS NULL");
 
-                b.HasIndex("TenantId", "EnvironmentName", "Status", "RecordedAtUtc");
+                b.HasIndex("TenantId", "EnvironmentName", "PreviousRecordId")
+                    .IsUnique()
+                    .HasDatabaseName("UX_configuration_revisions_activated_predecessor")
+                    .HasFilter("status = 'Activated' AND previous_record_id IS NOT NULL");
+
+                b.HasIndex("TenantId", "EnvironmentName", "Sequence");
+
+                b.HasIndex("TenantId", "EnvironmentName", "Status", "Sequence");
 
                 b.ToTable("configuration_revisions", "kernel");
             });

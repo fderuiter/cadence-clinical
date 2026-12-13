@@ -21,12 +21,15 @@ public partial class AddKernelRuntimeGovernanceTables : Migration
             columns: table => new
             {
                 record_id = table.Column<Guid>(type: "uuid", nullable: false),
+                sequence = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 tenant_id = table.Column<Guid>(type: "uuid", nullable: false),
                 revision_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                 environment_name = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                 schema_version = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                 content_sha256 = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                 status = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                previous_record_id = table.Column<Guid>(type: "uuid", nullable: true),
                 previous_revision_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
                 actor_id = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                 reason = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: false),
@@ -104,16 +107,32 @@ public partial class AddKernelRuntimeGovernanceTables : Migration
             });
 
         migrationBuilder.CreateIndex(
-            name: "IX_configuration_revisions_tenant_id_environment_name_recorded~",
+            name: "IX_configuration_revisions_tenant_id_environment_name_sequence",
             schema: "kernel",
             table: "configuration_revisions",
-            columns: new[] { "tenant_id", "environment_name", "recorded_at_utc" });
+            columns: new[] { "tenant_id", "environment_name", "sequence" });
 
         migrationBuilder.CreateIndex(
-            name: "IX_configuration_revisions_tenant_id_environment_name_status_r~",
+            name: "IX_configuration_revisions_tenant_id_environment_name_status_s~",
             schema: "kernel",
             table: "configuration_revisions",
-            columns: new[] { "tenant_id", "environment_name", "status", "recorded_at_utc" });
+            columns: new[] { "tenant_id", "environment_name", "status", "sequence" });
+
+        migrationBuilder.CreateIndex(
+            name: "UX_configuration_revisions_activated_predecessor",
+            schema: "kernel",
+            table: "configuration_revisions",
+            columns: new[] { "tenant_id", "environment_name", "previous_record_id" },
+            unique: true,
+            filter: "status = 'Activated' AND previous_record_id IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "UX_configuration_revisions_activated_root",
+            schema: "kernel",
+            table: "configuration_revisions",
+            columns: new[] { "tenant_id", "environment_name" },
+            unique: true,
+            filter: "status = 'Activated' AND previous_record_id IS NULL");
 
         migrationBuilder.CreateIndex(
             name: "IX_operational_incidents_tenant_id_affected_family_occurred_at~",
