@@ -892,14 +892,17 @@ export interface components {
     };
     /**
      * @description An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): `2026`,
-     *     `2026-03`, `2026-03-14`, `2026-03-14T09:30` or `2026-03-14T09:30:15`. A time may carry <!-- deid-ignore: ISO 8601 format examples, not PHI -->`Z` or an offset; without one it is the local time where it was observed. A partial date is never padded to a
-     *     full one.
+     *     `2026-03`, `2026-03-14`, `2026-03-14T09:30` or `2026-03-14T09:30:15`. A time may carry <!-- deid-ignore: ISO 8601 format examples, not PHI -->`Z` or an offset; without one it is the local time where it was observed. An optional IANA TimeZone
+     *     qualifies the local time and enforces DST gap rejection, fall-back fold disambiguation, and historic offset agreement
+     *     (`CORE-NFR-713`, `PLAT-NFR-708`). A partial date is never padded to a full one.
      */
     ExecutionForms_ObservationValueDateTimeValue: {
       /** @enum {string} */
       type?: "dateTime";
       /** @description The ISO 8601 text. */
       value: string;
+      /** @description Optional IANA timezone identifier (e.g. `America/New_York`). */
+      time_zone?: null | string;
       precision?:
         null | components["schemas"]["ExecutionForms_DateTimePrecision"];
     };

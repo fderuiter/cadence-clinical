@@ -2290,6 +2290,8 @@ export interface components {
       content_hash: null | string;
       masked: boolean;
       mask: null | string;
+      collected_at_time_zone?: null | string;
+      opened_at_time_zone?: null | string;
     };
     Kernel_KernelCasebookObservationView: {
       ref: string;
@@ -2312,6 +2314,7 @@ export interface components {
       masked: boolean;
       mask: null | string;
       revisions: components["schemas"]["Kernel_KernelCasebookRevisionView"][];
+      observed_at_time_zone?: null | string;
     };
     Kernel_KernelCasebookQueryView: {
       ref: string;
@@ -2355,6 +2358,7 @@ export interface components {
       locks: components["schemas"]["Kernel_KernelLockResponse"][];
       attestations: components["schemas"]["Kernel_KernelCasebookAttestationView"][];
       audit_trail: components["schemas"]["Kernel_ObservationAuditView"][];
+      site_time_zone?: null | string;
     };
     Kernel_KernelCasebookRevisionView: {
       /** Format: int32 */
@@ -2371,6 +2375,7 @@ export interface components {
       /** Format: date-time */
       superseded_at: null | string;
       superseded: boolean;
+      recorded_at_time_zone?: null | string;
     };
     Kernel_KernelCasebookVerificationView: {
       ref: string;
@@ -4151,6 +4156,9 @@ export interface components {
       recorded_at: string;
       /** Format: date-time */
       recorded_until: null | string;
+      /** Format: int16 */
+      recorded_at_offset_minutes?: null | number | string;
+      recorded_at_time_zone?: null | string;
     };
     Kernel_ObservationValue:
       | components["schemas"]["Kernel_ObservationValueQuantityValue"]
@@ -4174,6 +4182,7 @@ export interface components {
       /** @enum {string} */
       type?: "dateTime";
       value: string;
+      time_zone?: null | string;
       precision?: null | components["schemas"]["Kernel_DateTimePrecision"];
     };
     Kernel_ObservationValueMissingValue: {
