@@ -441,7 +441,8 @@ public sealed class KernelExportReaderIndexTests
             var views = revsAtCut
                 .Select((r, idx) => new ObservationRevisionView(
                     r.Number, r.Value, r.ReasonForChange, r.RecordedBy, r.RecordedAt,
-                    idx + 1 < revsAtCut.Count ? revsAtCut[idx + 1].RecordedAt : null))
+                    idx + 1 < revsAtCut.Count ? revsAtCut[idx + 1].RecordedAt : null,
+                    r.RecordedAtOffsetMinutes, r.RecordedAtTimeZone))
                 .ToList();
             var currentRev = views[^1];
             currentAtCutByObservation[obs.Id] = (currentRev.Number, currentRev.Value);
@@ -489,7 +490,8 @@ public sealed class KernelExportReaderIndexTests
                 obs.Id, obs.EnrollmentId, obs.ParticipantId, studySiteId,
                 membership.Instance?.Id, membership.Instance?.CollectionSpecId, membership.Instance?.PlannedActivityId,
                 membership.ItemId, obs.Concept, conceptCode, revLabel, isBlinded, obs.ObservedAt,
-                currentRev, views, effectiveLock, aboutViews));
+                currentRev, views, effectiveLock, aboutViews,
+                obs.ObservedAtOffsetMinutes, obs.ObservedAtTimeZone));
         }
 
         var collectionSnapshots = new List<ExportCollectionSnapshot>(collectionsRaw.Count);
@@ -517,7 +519,9 @@ public sealed class KernelExportReaderIndexTests
             collectionSnapshots.Add(new ExportCollectionSnapshot(
                 instance.Id, instance.EnrollmentId, instance.StudySiteId, instance.ProtocolVersionId,
                 instance.CollectionSpecId, specName, instance.PlannedActivityId, activityName,
-                instance.CollectedAt, instance.OpenedAt, instance.OpenedBy, contentHash, itemsMap));
+                instance.CollectedAt, instance.OpenedAt, instance.OpenedBy, contentHash, itemsMap,
+                instance.CollectedAtOffsetMinutes, instance.CollectedAtTimeZone,
+                instance.OpenedAtOffsetMinutes, instance.OpenedAtTimeZone));
         }
 
         return (collectionSnapshots, observationSnapshots);

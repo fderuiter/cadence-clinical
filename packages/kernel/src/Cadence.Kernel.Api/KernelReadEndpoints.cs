@@ -717,7 +717,7 @@ public static class KernelReadEndpoints
         string? siteCode = siteGovernance?.SiteCode;
         string? country = siteGovernance?.Country;
         string? siteTimeZoneId = siteGovernance?.TimeZone;
-        if ((siteCode is null || country is null || siteTimeZoneId is null) && context.RequestServices?.GetService<IStudyDirectory>() is { } studyDirectory)
+        if ((siteCode is null || country is null) && context.RequestServices?.GetService<IStudyDirectory>() is { } studyDirectory)
         {
             var siteEntry = await studyDirectory.FindStudySiteAsync(tenant, enrollment.StudySiteId, cancellationToken).ConfigureAwait(false);
             siteCode ??= siteEntry?.SiteCode;
