@@ -11,10 +11,9 @@ using Cadence.Kernel.Runtime;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-
-using Npgsql;
 
 namespace Cadence.Kernel.Host;
 
@@ -32,6 +31,7 @@ internal sealed partial class KernelMigrationHostedService(
     CadenceMigrationOptions options,
     IConfiguration configuration,
     IVersionOverlapEnvelopeValidator envelopeValidator,
+    IRuntimeReleaseStateReader releaseStateReader,
     IEnumerable<ModuleMigrationRegistration> modules,
     IHostApplicationLifetime lifetime,
     ILogger<KernelMigrationHostedService> logger) : IHostedLifecycleService
@@ -39,8 +39,11 @@ internal sealed partial class KernelMigrationHostedService(
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
         EnsureNoRoutineDestructiveResetRequested(configuration);
-        await EnsureReleaseCompatibilityEnvelopeAsync(connectionString, configuration, envelopeValidator, cancellationToken)
-            .ConfigureAwait(false);
+        await KernelRuntimeStartupGuard.EnsureReleaseCompatibilityEnvelopeAsync(
+            configuration,
+            envelopeValidator,
+            releaseStateReader,
+            cancellationToken).ConfigureAwait(false);
 
         LogApplying(logger);
         await KernelDatabase.MigrateAsync(connectionString, cancellationToken).ConfigureAwait(false);
@@ -51,177 +54,19 @@ internal sealed partial class KernelMigrationHostedService(
         }
     }
 
-    internal static void EnsureNoRoutineDestructiveResetRequested(IConfiguration configuration)
-    {
-        bool resetOnStartup = configuration.GetValue("Database:ResetOnStartup", defaultValue: false);
-        bool envReset = string.Equals(
-            configuration["CADENCE_DESTRUCTIVE_RESET"],
-            "true",
-            StringComparison.OrdinalIgnoreCase)
-            || string.Equals(configuration["CADENCE_DESTRUCTIVE_RESET"], "1", StringComparison.Ordinal);
+    internal static void EnsureNoRoutineDestructiveResetRequested(IConfiguration configuration) =>
+        KernelRuntimeStartupGuard.EnsureNoRoutineDestructiveResetRequested(configuration);
 
-        if (resetOnStartup || envReset)
-        {
-            throw new InvalidOperationException(
-                "K.Disposition.RoutineResetBlocked: Destructive database reset flags (Database:ResetOnStartup / CADENCE_DESTRUCTIVE_RESET) are prohibited during routine startup or restart. Use an independent, dual-authorized, Part 11 e-signed disposition workflow.");
-        }
-    }
-
-    internal static async Task EnsureReleaseCompatibilityEnvelopeAsync(
+    internal static Task EnsureReleaseCompatibilityEnvelopeAsync(
         string connectionString,
         IConfiguration configuration,
         IVersionOverlapEnvelopeValidator validator,
-        CancellationToken cancellationToken = default)
-    {
-        string? configuredPredecessor = configuration["RELEASE_PREDECESSOR_VERSION"] ?? configuration["Release:PredecessorVersion"];
-        string? candidate = configuration["RELEASE_CURRENT_VERSION"] ?? configuration["Release:CurrentVersion"];
-        string? minReader = configuration["RELEASE_MIN_COMPATIBLE_READER_VERSION"] ?? configuration["Release:MinCompatibleReaderVersion"];
-        string? maxWriter = configuration["RELEASE_MAX_WRITER_VERSION"] ?? configuration["Release:MaxWriterVersion"];
-        string? acceptedFormat = configuration["RELEASE_ACCEPTED_STATE_FORMAT"] ?? configuration["Release:AcceptedStateFormat"];
-
-        if (string.IsNullOrWhiteSpace(configuredPredecessor)
-            && string.IsNullOrWhiteSpace(candidate)
-            && string.IsNullOrWhiteSpace(minReader)
-            && string.IsNullOrWhiteSpace(maxWriter)
-            && string.IsNullOrWhiteSpace(acceptedFormat))
-        {
-            return;
-        }
-
-        (string? dbLastWriterVersion, string? dbStateFormat) =
-            await TryReadActiveReleaseStateAsync(connectionString, configuration, cancellationToken).ConfigureAwait(false);
-
-        string effectivePredecessor = dbLastWriterVersion ?? configuredPredecessor ?? string.Empty;
-        string effectiveActiveStateFormat = dbStateFormat ?? acceptedFormat ?? "kernel-v1";
-
-        var envelope = new VersionCompatibilityEnvelope(
-            MinCompatibleReaderVersion: minReader ?? string.Empty,
-            MaxWriterVersion: maxWriter ?? string.Empty,
-            AcceptedStateFormat: acceptedFormat ?? "kernel-v1");
-
-        CompatibilityValidationResult overlap = validator.ValidateOverlap(new OverlapValidationRequest(
-            PredecessorVersion: effectivePredecessor,
-            CandidateVersion: candidate ?? string.Empty,
-            Envelope: envelope,
-            ActiveStateFormat: effectiveActiveStateFormat));
-
-        if (!overlap.IsCompatible)
-        {
-            throw new InvalidOperationException($"{overlap.Code}: {overlap.Reason}");
-        }
-    }
-
-    internal static async Task<(string? LastWriterVersion, string? StateFormat)> TryReadActiveReleaseStateAsync(
-        string connectionString,
-        IConfiguration configuration,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            return (null, null);
-        }
-
-        try
-        {
-            await using var connection = new NpgsqlConnection(connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-            (string? directWriter, string? directFormat, DateTimeOffset? _) =
-                await QueryLatestPromotionOnConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
-            if (directWriter is not null || directFormat is not null)
-            {
-                return (directWriter, directFormat);
-            }
-
-            // Under forced Tenant RLS (app role), set app.current_tenant_id across configured or registered tenants.
-            var tenantIds = new List<string>();
-            string? configuredTenant = configuration["RELEASE_TENANT_ID"] ?? configuration["Release:TenantId"];
-            if (Guid.TryParse(configuredTenant, out Guid configuredGuid) && configuredGuid != Guid.Empty)
-            {
-                tenantIds.Add(configuredGuid.ToString("D"));
-            }
-
-            try
-            {
-                await using var tenantCmd = new NpgsqlCommand("SELECT id FROM kernel.tenants LIMIT 200;", connection);
-                await using NpgsqlDataReader tenantReader = await tenantCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-                while (await tenantReader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    if (!await tenantReader.IsDBNullAsync(0, cancellationToken).ConfigureAwait(false))
-                    {
-                        string tid = tenantReader.GetGuid(0).ToString("D");
-                        if (!tenantIds.Contains(tid, StringComparer.OrdinalIgnoreCase))
-                        {
-                            tenantIds.Add(tid);
-                        }
-                    }
-                }
-            }
-            catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.Ordinal))
-            {
-                // kernel.tenants not yet created.
-            }
-
-            string? bestWriter = null;
-            string? bestFormat = null;
-            DateTimeOffset bestTimestamp = DateTimeOffset.MinValue;
-            foreach (string tid in tenantIds)
-            {
-                await using (var setCmd = new NpgsqlCommand("SELECT pg_catalog.set_config('cadence.tenant_id', @tid, false);", connection))
-                {
-                    setCmd.Parameters.AddWithValue("tid", tid);
-                    await setCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                (string? writer, string? format, DateTimeOffset? recordedAt) =
-                    await QueryLatestPromotionOnConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
-                if ((writer is not null || format is not null) && (recordedAt ?? DateTimeOffset.MinValue) >= bestTimestamp)
-                {
-                    bestWriter = writer;
-                    bestFormat = format;
-                    bestTimestamp = recordedAt ?? DateTimeOffset.MinValue;
-                }
-            }
-
-            return (bestWriter, bestFormat);
-        }
-        catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.Ordinal))
-        {
-            // Table not yet created (initial bootstrap before first migration).
-            return (null, null);
-        }
-    }
-
-    private static async Task<(string? LastWriterVersion, string? StateFormat, DateTimeOffset? RecordedAtUtc)> QueryLatestPromotionOnConnectionAsync(
-        NpgsqlConnection connection,
-        CancellationToken cancellationToken)
-    {
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT release_tag, accepted_state_format, recorded_at_utc
-            FROM kernel.release_promotions
-            WHERE status = 'Promoted'
-            ORDER BY recorded_at_utc DESC
-            LIMIT 1;
-            """,
-            connection);
-        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            string? lastWriter = await reader.IsDBNullAsync(0, cancellationToken).ConfigureAwait(false)
-                ? null
-                : reader.GetString(0);
-            string? stateFormat = await reader.IsDBNullAsync(1, cancellationToken).ConfigureAwait(false)
-                ? null
-                : reader.GetString(1);
-            DateTimeOffset? recordedAt = await reader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false)
-                ? null
-                : await reader.GetFieldValueAsync<DateTimeOffset>(2, cancellationToken).ConfigureAwait(false);
-            return (lastWriter, stateFormat, recordedAt);
-        }
-
-        return (null, null, null);
-    }
+        CancellationToken cancellationToken = default) =>
+        KernelRuntimeStartupGuard.EnsureReleaseCompatibilityEnvelopeAsync(
+            configuration,
+            validator,
+            new PostgresRuntimeReleaseStateReader(connectionString, configuration),
+            cancellationToken);
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -249,6 +94,8 @@ internal sealed partial class KernelMigrationHostedService(
     public static void Register(IServiceCollection services, IConfiguration configuration, string connectionString)
     {
         EnsureNoRoutineDestructiveResetRequested(configuration);
+        services.TryAddSingleton<IRuntimeReleaseStateReader>(
+            _ => new PostgresRuntimeReleaseStateReader(connectionString, configuration));
 
         var options = configuration.GetSection(CadenceMigrationOptions.SectionName).Get<CadenceMigrationOptions>()
             ?? new CadenceMigrationOptions();
@@ -259,6 +106,7 @@ internal sealed partial class KernelMigrationHostedService(
                 options,
                 configuration,
                 sp.GetService<IVersionOverlapEnvelopeValidator>() ?? VersionOverlapEnvelopeValidator.Instance,
+                sp.GetRequiredService<IRuntimeReleaseStateReader>(),
                 sp.GetServices<ModuleMigrationRegistration>(),
                 sp.GetRequiredService<IHostApplicationLifetime>(),
                 sp.GetRequiredService<ILogger<KernelMigrationHostedService>>()));
@@ -266,9 +114,9 @@ internal sealed partial class KernelMigrationHostedService(
         else
         {
             services.AddHostedService(sp => new KernelRuntimeStartupGuardHostedService(
-                connectionString,
                 configuration,
-                sp.GetService<IVersionOverlapEnvelopeValidator>() ?? VersionOverlapEnvelopeValidator.Instance));
+                sp.GetService<IVersionOverlapEnvelopeValidator>() ?? VersionOverlapEnvelopeValidator.Instance,
+                sp.GetRequiredService<IRuntimeReleaseStateReader>()));
         }
     }
 
@@ -287,17 +135,17 @@ internal sealed partial class KernelMigrationHostedService(
 /// even on production hosts that do not run migrations on startup (<c>CORE-FEAT-752</c>, <c>CORE-FEAT-757</c>, <c>CORE-NFR-707</c>).
 /// </summary>
 internal sealed class KernelRuntimeStartupGuardHostedService(
-    string connectionString,
     IConfiguration configuration,
-    IVersionOverlapEnvelopeValidator envelopeValidator) : IHostedLifecycleService
+    IVersionOverlapEnvelopeValidator envelopeValidator,
+    IRuntimeReleaseStateReader releaseStateReader) : IHostedLifecycleService
 {
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
-        KernelMigrationHostedService.EnsureNoRoutineDestructiveResetRequested(configuration);
-        await KernelMigrationHostedService.EnsureReleaseCompatibilityEnvelopeAsync(
-            connectionString,
+        KernelRuntimeStartupGuard.EnsureNoRoutineDestructiveResetRequested(configuration);
+        await KernelRuntimeStartupGuard.EnsureReleaseCompatibilityEnvelopeAsync(
             configuration,
             envelopeValidator,
+            releaseStateReader,
             cancellationToken).ConfigureAwait(false);
     }
 

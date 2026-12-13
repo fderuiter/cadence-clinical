@@ -15,12 +15,14 @@ using Cadence.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Cadence.Platform.Host;
 
 /// <summary>
-/// Registers unified runtime governance ports, operation-family readiness checks, alert redaction, and
-/// fallback incident logging on <c>Cadence.Platform.Host</c> (including when <c>EnableKernelPersistence=false</c>).
+/// Registers unified runtime governance ports, operation-family readiness checks, alert redaction,
+/// always-on startup compatibility envelope verification, and fallback incident logging on
+/// <c>Cadence.Platform.Host</c> (including when <c>EnableKernelPersistence=false</c>).
 /// </summary>
 internal static class PlatformHostRuntimeGovernanceExtensions
 {
@@ -33,9 +35,19 @@ internal static class PlatformHostRuntimeGovernanceExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(healthChecks);
 
+        KernelRuntimeStartupGuard.EnsureNoRoutineDestructiveResetRequested(configuration);
+
         services.TryAddSingleton<IAlertPayloadRedactor>(AllowlistAlertPayloadRedactor.Instance);
         services.TryAddSingleton<IVersionOverlapEnvelopeValidator>(VersionOverlapEnvelopeValidator.Instance);
         services.TryAddSingleton<ISecretBindingReachabilityChecker, ConfigurationSecretBindingReachabilityChecker>();
+        services.TryAddSingleton<IRuntimeReleaseStateReader>(sp =>
+        {
+            IConfiguration runtimeConfig = sp.GetRequiredService<IConfiguration>();
+            string? connectionString = runtimeConfig.GetConnectionString("cadence")
+                ?? runtimeConfig["POSTGRES_CONNECTION_STRING"];
+            return new PostgresRuntimeReleaseStateReader(connectionString ?? string.Empty, runtimeConfig);
+        });
+        services.AddHostedService<PlatformRuntimeStartupGuardHostedService>();
         services.TryAddSingleton(new RuntimeHostIdentity(
             HostName: "Cadence.Platform.Host",
             ActiveReleaseDigest: configuration["RELEASE_IMAGE_DIGEST"],
@@ -116,5 +128,27 @@ internal static class PlatformHostRuntimeGovernanceExtensions
                 .ToList();
             return Task.FromResult(result);
         }
+    }
+
+    private sealed class PlatformRuntimeStartupGuardHostedService(
+        IConfiguration configuration,
+        IVersionOverlapEnvelopeValidator envelopeValidator,
+        IRuntimeReleaseStateReader releaseStateReader) : IHostedLifecycleService
+    {
+        public async Task StartingAsync(CancellationToken cancellationToken)
+        {
+            KernelRuntimeStartupGuard.EnsureNoRoutineDestructiveResetRequested(configuration);
+            await KernelRuntimeStartupGuard.EnsureReleaseCompatibilityEnvelopeAsync(
+                configuration,
+                envelopeValidator,
+                releaseStateReader,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

@@ -230,6 +230,29 @@ public sealed class RuntimeGovernanceKernelHostPostgresTests(KernelPostgresFixtu
         Action startHost = () => _ = incompatibleHost.CreateClient();
         startHost.Should().Throw<InvalidOperationException>()
             .WithMessage("*K.Release.StateFormatMismatch*");
+
+        // Boot Platform.Host with the same incompatible RELEASE_ACCEPTED_STATE_FORMAT ("kernel-v2"):
+        // Platform.Host's always-on startup guard MUST also read kernel.release_promotions ("kernel-v99") and stop startup.
+        await using WebApplicationFactory<Cadence.Platform.Host.Program> incompatiblePlatformHost =
+            new WebApplicationFactory<Cadence.Platform.Host.Program>()
+                .WithWebHostBuilder(builder => builder
+                    .UseEnvironment("Development")
+                    .UseTestPlatformHostSettings(fixture.ConnectionString!)
+                    .UseSetting("PlatformHost:EnableKernelPersistence", "true")
+                    .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString!)
+                    .UseSetting("GATEWAY_SECRET", TestSecurityContext.GatewaySecret)
+                    .UseSetting("AUDIT_LOG_SECRET_KEY", TestSecurityContext.AuditLogSecretKey)
+                    .UseSetting("Security:GatewaySecret", TestSecurityContext.GatewaySecret)
+                    .UseSetting("Security:AuditLogSecretKey", TestSecurityContext.AuditLogSecretKey)
+                    .UseSetting("RELEASE_TENANT_ID", tenantId.Value.ToString("D"))
+                    .UseSetting("RELEASE_CURRENT_VERSION", "2.5.1")
+                    .UseSetting("RELEASE_MIN_COMPATIBLE_READER_VERSION", "2.4.0")
+                    .UseSetting("RELEASE_MAX_WRITER_VERSION", "2.6.0")
+                    .UseSetting("RELEASE_ACCEPTED_STATE_FORMAT", "kernel-v2"));
+
+        Action startPlatformHost = () => _ = incompatiblePlatformHost.CreateClient();
+        startPlatformHost.Should().Throw<InvalidOperationException>()
+            .WithMessage("*K.Release.StateFormatMismatch*");
     }
 
     [Fact]
