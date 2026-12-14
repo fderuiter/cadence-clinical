@@ -6,112 +6,78 @@ export type WorkspaceScopeEpochListener = (
   signal: AbortSignal
 ) => void;
 
-interface WorkspaceScopeEpochState {
+interface EpochState {
   epoch: number;
   epochRef: Ref<number>;
   controller: AbortController;
   listeners: Set<WorkspaceScopeEpochListener>;
 }
 
-const epochStateByPinia = new WeakMap<Pinia, WorkspaceScopeEpochState>();
-const globalEpochListeners = new Set<WorkspaceScopeEpochListener>();
-const fallbackEpochState: WorkspaceScopeEpochState = {
+const newState = (): EpochState => ({
   epoch: 1,
   epochRef: ref(1),
   controller: new AbortController(),
   listeners: new Set(),
-};
+});
 
-function getOrCreateEpochState(pinia?: Pinia): WorkspaceScopeEpochState {
+const byPinia = new WeakMap<Pinia, EpochState>();
+const globalListeners = new Set<WorkspaceScopeEpochListener>();
+const fallback = newState();
+
+function stateFor(pinia?: Pinia): EpochState {
   const active = pinia ?? getActivePinia();
-  if (!active) {
-    return fallbackEpochState;
-  }
-  let state = epochStateByPinia.get(active);
+  if (!active) return fallback;
+  let state = byPinia.get(active);
   if (!state) {
-    state = {
-      epoch: 1,
-      epochRef: ref(1),
-      controller: new AbortController(),
-      listeners: new Set(),
-    };
-    epochStateByPinia.set(active, state);
+    state = newState();
+    byPinia.set(active, state);
   }
   return state;
 }
 
-/** Monotonic scope epoch incremented on every study, site, subject, visit, or persona transition. */
-export function getWorkspaceScopeEpoch(pinia?: Pinia): number {
-  return getOrCreateEpochState(pinia).epoch;
-}
+export const getWorkspaceScopeEpoch = (pinia?: Pinia): number =>
+  stateFor(pinia).epoch;
 
-/** AbortSignal tied to the current workspace scope epoch; aborted immediately on scope switch or clear. */
-export function getWorkspaceScopeSignal(pinia?: Pinia): AbortSignal {
-  return getOrCreateEpochState(pinia).controller.signal;
-}
+export const getWorkspaceScopeSignal = (pinia?: Pinia): AbortSignal =>
+  stateFor(pinia).controller.signal;
 
-/** Returns true iff the captured epoch is still the active workspace scope epoch. */
-export function isScopeEpochCurrent(epoch: number, pinia?: Pinia): boolean {
-  return getOrCreateEpochState(pinia).epoch === epoch;
-}
+export const isScopeEpochCurrent = (epoch: number, pinia?: Pinia): boolean =>
+  stateFor(pinia).epoch === epoch;
 
-/** Read-only reactive ref reflecting the active workspace scope epoch for TanStack Query keys and watchers. */
-export function useWorkspaceScopeEpochRef(
+export const useWorkspaceScopeEpochRef = (
   pinia?: Pinia
-): Readonly<Ref<number>> {
-  return readonly(getOrCreateEpochState(pinia).epochRef);
-}
+): Readonly<Ref<number>> => readonly(stateFor(pinia).epochRef);
 
-/**
- * Subscribes to workspace scope epoch transitions.
- * When `pinia` is provided, listens only to that Pinia instance; when omitted, listens globally across
- * Pinia instances (safe for module-level subscribers such as the TanStack Query entity peek client).
- */
 export function onWorkspaceScopeEpochChange(
   listener: WorkspaceScopeEpochListener,
   pinia?: Pinia
 ): () => void {
-  if (pinia) {
-    const state = getOrCreateEpochState(pinia);
-    state.listeners.add(listener);
-    return () => {
-      state.listeners.delete(listener);
-    };
-  }
-  globalEpochListeners.add(listener);
+  const target = pinia ? stateFor(pinia).listeners : globalListeners;
+  target.add(listener);
   return () => {
-    globalEpochListeners.delete(listener);
+    target.delete(listener);
   };
 }
 
-/** Advances the scope epoch, aborts in-flight requests bound to the superseded scope, and notifies listeners. */
 export function advanceWorkspaceScopeEpoch(pinia?: Pinia): {
   epoch: number;
   signal: AbortSignal;
 } {
-  const state = getOrCreateEpochState(pinia);
-  const previousController = state.controller;
-  state.epoch += 1;
-  state.epochRef.value = state.epoch;
+  const state = stateFor(pinia);
+  const prev = state.controller;
+  const epoch = ++state.epoch;
+  state.epochRef.value = epoch;
   state.controller = new AbortController();
-  if (!previousController.signal.aborted) {
-    previousController.abort("workspace-scope-changed");
-  }
-  const nextEpoch = state.epoch;
-  const nextSignal = state.controller.signal;
-  for (const listener of state.listeners) {
-    try {
-      listener(nextEpoch, nextSignal);
-    } catch {
-      // Keep epoch notification resilient if one subscriber throws.
+  if (!prev.signal.aborted) prev.abort("workspace-scope-changed");
+  const { signal } = state.controller;
+  for (const set of [state.listeners, globalListeners]) {
+    for (const listener of set) {
+      try {
+        listener(epoch, signal);
+      } catch {
+        // Isolate subscriber errors.
+      }
     }
   }
-  for (const listener of globalEpochListeners) {
-    try {
-      listener(nextEpoch, nextSignal);
-    } catch {
-      // Keep epoch notification resilient if one subscriber throws.
-    }
-  }
-  return { epoch: nextEpoch, signal: nextSignal };
+  return { epoch, signal };
 }

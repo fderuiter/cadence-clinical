@@ -306,8 +306,17 @@ function applyWorkspaceScopeMutation(options: SyncWorkspaceScopeOptions): {
   }
   const visitChanged = nextVisit !== prevVisit;
 
+  const isSameSubjectSiteHydration =
+    !studyChanged &&
+    !subjectChanged &&
+    !visitChanged &&
+    Boolean(prevSubject) &&
+    !prevSite &&
+    Boolean(nextSite);
+
   const epoch =
-    studyChanged || siteChanged || subjectChanged || visitChanged
+    (studyChanged || siteChanged || subjectChanged || visitChanged) &&
+    !isSameSubjectSiteHydration
       ? advanceWorkspaceScopeEpoch(pinia).epoch
       : getWorkspaceScopeEpoch(pinia);
 

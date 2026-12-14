@@ -380,14 +380,16 @@ export function findKernelEnrollmentRef(
   const lookup: Promise<NodeRef | null> =
     (async (): Promise<NodeRef | null> => {
       try {
-        const found = await kernelApi.lookupEnrollment(
-          {
-            studyCode: trimmedStudy,
-            subjectCode: trimmedSubject,
-            siteCode: trimmedSite,
-          },
-          { signal: options.signal }
-        );
+        const lookupParams = {
+          studyCode: trimmedStudy,
+          subjectCode: trimmedSubject,
+          siteCode: trimmedSite,
+        };
+        const found = options.signal
+          ? await kernelApi.lookupEnrollment(lookupParams, {
+              signal: options.signal,
+            })
+          : await kernelApi.lookupEnrollment(lookupParams);
         const parsed = parseNodeRef(found.enrollment_ref);
         const resolved = parsed?.kind === "enrollment" ? parsed : null;
         const resolvedStudyRef = found.study_ref?.trim() || null;

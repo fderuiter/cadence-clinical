@@ -353,7 +353,9 @@ const authStore = useAuthStore();
 const { workspaceScope, scopedWorkflowPath } = useScopedNavigation();
 const trainingAvailable = computed(() => isScreenAvailable("training"));
 const rawForm = useEcrfForm(undefined, {
-  expectedEnrollmentId: computed(() => props.enrollmentId ?? null),
+  expectedEnrollmentId: computed(() =>
+    props.enrollmentContext ? (props.enrollmentId ?? null) : null
+  ),
 });
 const { form, dirty, lastHydratedSave } = rawForm;
 const formState = reactive(rawForm);

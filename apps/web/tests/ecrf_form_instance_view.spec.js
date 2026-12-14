@@ -180,7 +180,10 @@ describe("eCRF screen: the participant's case report form", () => {
     const panel = wrapper.findComponent(EcrfFormPanel);
     expect(panel.props("formId")).toBe(FIRST_FORM_ID);
     expect(panel.props("enrollmentId")).toBeNull();
-    expect(ecrfFormsApi.getForm).toHaveBeenCalledWith(FIRST_FORM_ID);
+    expect(ecrfFormsApi.getForm).toHaveBeenCalledWith(
+      FIRST_FORM_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(wrapper.find("#btn-pi-signoff").exists()).toBe(false);
 
     await wrapper.find("#ecrf-item-COMMENT").setValue("note");
@@ -660,7 +663,10 @@ describe("eCRF screen: the participant's case report form", () => {
     expect(visitSelect.text()).toContain("Week 2");
 
     // ParticipantFormsPanel lists existing forms for the resolved enrollment
-    expect(ecrfFormsApi.listForEnrollment).toHaveBeenCalledWith(ENR_ID);
+    expect(ecrfFormsApi.listForEnrollment).toHaveBeenCalledWith(
+      ENR_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     const formLink = wrapper.find(`#record-form-link-${FIRST_FORM_ID}`);
     expect(formLink.exists()).toBe(true);
     expect(formLink.text()).toContain("Vital Signs · WEEK2");

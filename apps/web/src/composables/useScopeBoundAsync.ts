@@ -13,13 +13,9 @@ export interface ScopeBoundAsyncContext {
 
 export interface ScopeBoundAsyncOptions {
   pinia?: Pinia;
-  /** Optional caller-owned AbortController aborted when superseded by a same-epoch re-invocation. */
   controller?: AbortController;
-  /** Optional external AbortSignal to link alongside the active workspace scope signal. */
   signal?: AbortSignal;
-  /** Synchronous hook executed before awaiting network I/O to eagerly clear prior-patient state. */
   beforeAwait?: () => void;
-  /** Optional entity-identity predicate checked alongside epoch and abort state. */
   isStillValid?: () => boolean;
 }
 
@@ -27,49 +23,43 @@ export type ScopeBoundAsyncResult<T> =
   | { committed: true; aborted: false; epoch: number; value: T }
   | { committed: false; aborted: true; epoch: number };
 
-/** Returns true when `error` represents a standard fetch/AbortController cancellation. */
-export function isAbortError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  return (error as { name?: unknown }).name === "AbortError";
-}
+export const isAbortError = (error: unknown): boolean =>
+  Boolean(
+    error &&
+    typeof error === "object" &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
 
 function linkSignals(
   scopeSignal: AbortSignal,
-  extraSignals: Array<AbortSignal | undefined>
+  extras: Array<AbortSignal | undefined>
 ): { signal: AbortSignal; cleanup: () => void } {
-  const activeExtras = extraSignals.filter((s): s is AbortSignal => Boolean(s));
-  if (activeExtras.length === 0) {
-    return { signal: scopeSignal, cleanup: () => {} };
-  }
+  const sources = [
+    scopeSignal,
+    ...extras.filter((s): s is AbortSignal => Boolean(s)),
+  ];
+  if (sources.length === 1) return { signal: scopeSignal, cleanup: () => {} };
   const combined = new AbortController();
-  const sources = [scopeSignal, ...activeExtras];
-  const alreadyAborted = sources.find((s) => s.aborted);
-  if (alreadyAborted) {
-    combined.abort(alreadyAborted.reason);
+  const aborted = sources.find((s) => s.aborted);
+  if (aborted) {
+    combined.abort(aborted.reason);
     return { signal: combined.signal, cleanup: () => {} };
   }
-  const listeners = sources.map((source) => {
-    const handler = () => {
-      if (!combined.signal.aborted) {
-        combined.abort(source.reason);
-      }
-    };
-    source.addEventListener("abort", handler, { once: true });
-    return { source, handler };
+  const onAbort = (s: AbortSignal) => () => {
+    if (!combined.signal.aborted) combined.abort(s.reason);
+  };
+  const listeners = sources.map((s) => {
+    const h = onAbort(s);
+    s.addEventListener("abort", h, { once: true });
+    return [s, h] as const;
   });
   return {
     signal: combined.signal,
-    cleanup: () => {
-      for (const { source, handler } of listeners) {
-        source.removeEventListener("abort", handler);
-      }
-    },
+    cleanup: () =>
+      listeners.forEach(([s, h]) => s.removeEventListener("abort", h)),
   };
 }
 
-/**
- * Executes an async clinical loader bound to the active workspace scope epoch and AbortSignal.
- */
 export async function runInActiveClinicalScope<T>(
   options: ScopeBoundAsyncOptions,
   task: (context: ScopeBoundAsyncContext) => Promise<T>
@@ -84,15 +74,13 @@ export async function runInActiveClinicalScope<T>(
   const epoch = getWorkspaceScopeEpoch(pinia);
   const scopeSignal = getWorkspaceScopeSignal(pinia);
   const linked = linkSignals(scopeSignal, [controller?.signal, callerSignal]);
-
-  const isCurrent = (): boolean =>
+  const isCurrent = () =>
     isScopeEpochCurrent(epoch, pinia) &&
     !scopeSignal.aborted &&
     !linked.signal.aborted &&
-    (isStillValid ? isStillValid() : true);
+    (!isStillValid || isStillValid());
 
   beforeAwait?.();
-
   if (!isCurrent()) {
     linked.cleanup();
     return { committed: false, aborted: true, epoch };
@@ -100,10 +88,9 @@ export async function runInActiveClinicalScope<T>(
 
   try {
     const value = await task({ signal: linked.signal, epoch, isCurrent });
-    if (!isCurrent()) {
-      return { committed: false, aborted: true, epoch };
-    }
-    return { committed: true, aborted: false, epoch, value };
+    return isCurrent()
+      ? { committed: true, aborted: false, epoch, value }
+      : { committed: false, aborted: true, epoch };
   } catch (error) {
     if (!isCurrent() || (isAbortError(error) && linked.signal.aborted)) {
       return { committed: false, aborted: true, epoch };
@@ -114,35 +101,26 @@ export async function runInActiveClinicalScope<T>(
   }
 }
 
-/**
- * Creates a sequential runner for a single clinical loader that aborts any prior in-flight
- * call from the same loader before starting a new scope-bound execution.
- */
 export function createScopeBoundRunner() {
-  let activeController: AbortController | null = null;
-
+  let active: AbortController | null = null;
+  const abortActive = () => {
+    if (active && !active.signal.aborted)
+      active.abort("superseded-by-newer-request");
+    active = null;
+  };
   return {
-    cancel(): void {
-      if (activeController && !activeController.signal.aborted) {
-        activeController.abort("superseded-by-newer-request");
-      }
-      activeController = null;
-    },
+    cancel: abortActive,
     async run<T>(
       options: Omit<ScopeBoundAsyncOptions, "controller">,
       task: (context: ScopeBoundAsyncContext) => Promise<T>
     ): Promise<ScopeBoundAsyncResult<T>> {
-      if (activeController && !activeController.signal.aborted) {
-        activeController.abort("superseded-by-newer-request");
-      }
+      abortActive();
       const controller = new AbortController();
-      activeController = controller;
+      active = controller;
       try {
         return await runInActiveClinicalScope({ ...options, controller }, task);
       } finally {
-        if (activeController === controller) {
-          activeController = null;
-        }
+        if (active === controller) active = null;
       }
     },
   };

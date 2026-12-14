@@ -188,7 +188,10 @@ describe("EcrfFormPanel: a kernel form instance saved a page at a time (ADR-2622
     vi.mocked(ecrfFormsApi.getForm).mockResolvedValue(form() as never);
     const view = await mountWith({ formId: FORM_ID });
 
-    expect(ecrfFormsApi.getForm).toHaveBeenCalledWith(FORM_ID);
+    expect(ecrfFormsApi.getForm).toHaveBeenCalledWith(
+      FORM_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     const rows = view.findAll("[data-item]");
     expect(rows.map((r) => r.attributes("data-item"))).toEqual([
       "SYSBP",
@@ -522,7 +525,10 @@ describe("EcrfFormPanel: a kernel form instance saved a page at a time (ADR-2622
       new Date("2027-03-14T09:00").toISOString()
     );
     expect(request.formId).toMatch(/[0-9a-f-]{36}/);
-    expect(ecrfFormsApi.getForm).toHaveBeenCalledWith(FORM_ID);
+    expect(ecrfFormsApi.getForm).toHaveBeenCalledWith(
+      FORM_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(view.find('[data-testid="ecrf-form-id"]').text()).toBe(FORM_ID);
   });
 
@@ -549,7 +555,10 @@ describe("EcrfFormPanel: a kernel form instance saved a page at a time (ADR-2622
     await flushPromises();
 
     expect(ecrfFormsApi.getForm).toHaveBeenCalledTimes(2);
-    expect(ecrfFormsApi.getForm).toHaveBeenLastCalledWith(FORM_ID);
+    expect(ecrfFormsApi.getForm).toHaveBeenLastCalledWith(
+      FORM_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(view.find('[data-testid="ecrf-form-id"]').text()).toBe(FORM_ID);
   });
 });
@@ -2478,7 +2487,10 @@ describe("EcrfFormPanel: source data verification, lock scopes, and item highlig
     await flushPromises();
 
     expect(ecrfFormsApi.getForm).toHaveBeenCalledTimes(2);
-    expect(ecrfFormsApi.getForm).toHaveBeenLastCalledWith(FORM_ID);
+    expect(ecrfFormsApi.getForm).toHaveBeenLastCalledWith(
+      FORM_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(ecrfQueriesApi.listForForm).toHaveBeenCalledTimes(2);
     expect(wrapper.find('[data-testid="ecrf-form-locks"]').text()).toContain(
       "Interim freeze"
@@ -3040,7 +3052,10 @@ describe("EcrfFormPanel: source data verification, lock scopes, and item highlig
     await wrapper.find("form.ecrf-form-reuse-block").trigger("submit.prevent");
     await flushPromises();
 
-    expect(ecrfFormsApi.getForm).toHaveBeenCalledWith(FORM_ID);
+    expect(ecrfFormsApi.getForm).toHaveBeenCalledWith(
+      FORM_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(wrapper.find('[data-testid="ecrf-form-id"]').text()).toBe(FORM_ID);
   });
 

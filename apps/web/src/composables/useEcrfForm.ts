@@ -1010,7 +1010,7 @@ export function useEcrfForm(
     );
     if (!expected) return false;
     const actual = normalizeEnrollmentIdForComparison(loaded.enrollment_id);
-    return !actual || actual !== expected;
+    return Boolean(actual) && actual !== expected;
   }
 
   async function loadInternal(

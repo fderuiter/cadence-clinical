@@ -112,10 +112,13 @@ describe("eCRF subject list from Execution (#4828)", () => {
 
       expect(await store.loadSubjects(" CAD-101 ")).toBe(true);
 
-      expect(executionApi.listSubjects).toHaveBeenCalledWith({
-        studyId: "CAD-101",
-        limit: 200,
-      });
+      expect(executionApi.listSubjects).toHaveBeenCalledWith(
+        {
+          studyId: "CAD-101",
+          limit: 200,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
       expect(store.subjects).toEqual([
         {
           id: "CAD-001",
@@ -202,10 +205,13 @@ describe("eCRF subject list from Execution (#4828)", () => {
       const wrapper = mountView();
       await flushPromises();
 
-      expect(executionApi.listSubjects).toHaveBeenCalledWith({
-        studyId: "CAD-101",
-        limit: 200,
-      });
+      expect(executionApi.listSubjects).toHaveBeenCalledWith(
+        {
+          studyId: "CAD-101",
+          limit: 200,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
       const options = wrapper
         .findAll("#ecrf-subject-selector option")
         .map((o) => o.attributes("value"));
@@ -390,10 +396,13 @@ describe("eCRF subject list from Execution (#4828)", () => {
       await studySelect.setValue("CAD-202");
       await flushPromises();
 
-      expect(executionApi.listSubjects).toHaveBeenCalledWith({
-        studyId: "CAD-202",
-        limit: 200,
-      });
+      expect(executionApi.listSubjects).toHaveBeenCalledWith(
+        {
+          studyId: "CAD-202",
+          limit: 200,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
       expect(
         wrapper.findComponent(StudySubjectsBar).emitted("loaded")
       ).toHaveLength(1);

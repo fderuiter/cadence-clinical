@@ -399,7 +399,8 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
         this.subjectsLoading = false;
         return false;
       }
-      const studyChanged = this.activeStudyId.trim() !== study;
+      const prevStudy = this.activeStudyId.trim();
+      const switchingStudies = Boolean(prevStudy) && prevStudy !== study;
       this.activeStudyId = study;
       syncActiveStudyScope(study);
       let stillCurrent = () => this.activeStudyId.trim() === study;
@@ -407,7 +408,7 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
         const result = await subjectsLoaderRunner.run(
           {
             beforeAwait: () => {
-              if (studyChanged) {
+              if (switchingStudies) {
                 this.subjects = [];
                 this.subjectsTotal = 0;
               }
