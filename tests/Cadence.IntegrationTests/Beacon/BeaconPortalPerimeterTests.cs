@@ -687,20 +687,81 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
     public async Task BeaconPortal_ProductionBoot_PassesWithMediatedDurableStore_AndFailsWithNonDurableReplayCache()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
+        const string consumeEndpoint = "http://platform-host:8080/internal/v1/beacon/participant/sig-tokens/consume";
+        const string signingClientSecret = "prod-participant-esignature-client-secret-01"; // pragma: allowlist secret
 
-        // Default wiring registers MediatedSigTokenUseStore (IDurableParticipantSigTokenUseStore), so Production boot succeeds.
+        // 1. Production boot MUST FAIL when BeaconPortal:SigTokenStoreEndpoint is unset, even though MediatedSigTokenUseStore is registered.
+        using var missingStoreEndpointFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret));
+        missingStoreEndpointFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("BeaconPortal:SigTokenStoreEndpoint");
+
+        // 2. Production boot MUST FAIL when BeaconPortal:SigTokenStoreEndpoint is malformed.
+        using var malformedStoreEndpointFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", "not-a-valid-uri"));
+        malformedStoreEndpointFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("BeaconPortal:SigTokenStoreEndpoint");
+
+        // 3. Production boot MUST FAIL when OIDC_AUTHORITY / OIDC_TOKEN_ENDPOINT is missing.
+        using var missingOidcFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
+        missingOidcFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("OIDC_TOKEN_ENDPOINT");
+
+        // 4. Production boot MUST FAIL when OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET is missing or whitespace.
+        using var missingClientSecretFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
+        missingClientSecretFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET");
+
+        using var blankClientSecretFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", "   ")
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
+        blankClientSecretFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET");
+
+        // 5. Production boot SUCCEEDS when SigTokenStoreEndpoint, BEACON_EDGE_INTERNAL_KEY, OIDC authority, and confidential client secret are all configured.
         using WebApplicationFactory<BeaconPortalEntryPoint> prodFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
             .WithWebHostBuilder(builder => builder
                 .UseEnvironment("Production")
-                .UseTestBeaconPortalKeys());
+                .UseTestBeaconPortalKeys()
+                .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+                .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
+                .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
         using HttpClient client = prodFactory.CreateClient();
         HttpResponseMessage ready = await client.GetAsync("/healthz/ready", ct);
         ready.StatusCode.Should().Be(HttpStatusCode.OK);
+        prodFactory.Services.GetRequiredService<IParticipantCredentialVerifier>()
+            .Should().BeOfType<KeycloakParticipantCredentialVerifier>();
 
-        // Replacing IParticipantSigTokenUseStore with non-durable InMemoryParticipantSigTokenReplayCache must fail fast in Production.
+        // 6. Replacing IParticipantSigTokenUseStore with non-durable InMemoryParticipantSigTokenReplayCache must fail fast in Production.
         using var nonDurableFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
             .UseEnvironment("Production")
             .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint)
             .ConfigureTestServices(services =>
             {
                 services.RemoveAll<IParticipantSigTokenUseStore>();
@@ -717,6 +778,184 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         Func<Task> bootNonDurable = () => startupCheck.StartAsync(ct);
         await bootNonDurable.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*process memory*");
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task ParticipantSignatureVerification_WithMockedKeycloakTokenEndpoint_SucceedsAndRejectsMismatchedSub()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+        ClinicalParticipantId wrongSubjectKey = ClinicalParticipantId.New();
+        string consentPath = $"/api/v1/participant/studies/{studyKey}/consent";
+        bool logoutInvoked = false;
+
+        using var keycloakHandler = new MockKeycloakHandler((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/logout", StringComparison.Ordinal))
+            {
+                logoutInvoked = true;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+
+            string body = req.Content!.ReadAsStringAsync(ct).GetAwaiter().GetResult();
+            string returnedSub = body.Contains("wrong-sub-pass", StringComparison.Ordinal)
+                ? wrongSubjectKey.ToString()
+                : participantKey.ToString();
+            string jwt = MintOidcJwt(
+                sub: returnedSub,
+                tenantId: tenantKey.ToString(),
+                audience: BeaconPortalAuthOptions.DefaultOidcAudience,
+                azp: ParticipantSignatureCredentialOptions.DefaultClientId,
+                roles: ["participant"]);
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(new { access_token = jwt, refresh_token = "mock-refresh-token" }),
+                    Encoding.UTF8,
+                    "application/json"),
+            });
+        });
+
+        using WebApplicationFactory<BeaconPortalEntryPoint> keycloakPortalFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
+            .WithWebHostBuilder(builder => builder
+                .UseTestBeaconPortalKeys()
+                .UseSetting("OIDC_TOKEN_ENDPOINT", $"{TestOidcIssuer}/protocol/openid-connect/token")
+                .ConfigureTestServices(services =>
+                {
+                    services.Configure<BeaconPortalAuthOptions>(options =>
+                    {
+                        options.OidcValidIssuer = TestOidcIssuer;
+                        options.OidcSigningKey = TestOidcSigningKey;
+                        options.OidcAudience = BeaconPortalAuthOptions.DefaultOidcAudience;
+                    });
+                    services.AddHttpClient<KeycloakParticipantCredentialVerifier>()
+                        .ConfigurePrimaryHttpMessageHandler(() => keycloakHandler);
+                }));
+
+        string bearerJwt = MintOidcJwt(
+            sub: participantKey.ToString(),
+            tenantId: tenantKey.ToString(),
+            audience: BeaconPortalAuthOptions.DefaultOidcAudience,
+            azp: "cadence-participant",
+            roles: ["participant"]);
+
+        using HttpClient client = keycloakPortalFactory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearerJwt);
+
+        // 1. Valid Keycloak response with matching sub succeeds and revokes ephemeral session.
+        HttpResponseMessage okResponse = await client.PostAsJsonAsync(
+            ParticipantSignatureVerificationEndpoints.Path,
+            new ParticipantSignatureVerificationRequest(null, "good-pass", "654321", consentPath, "beacon.consent.capture", null),
+            ct);
+        okResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        ParticipantSignatureTokenResponse? issued = await okResponse.Content.ReadFromJsonAsync<ParticipantSignatureTokenResponse>(ct);
+        issued.Should().NotBeNull();
+        issued!.SigToken.Should().NotBeNullOrWhiteSpace();
+        logoutInvoked.Should().BeTrue();
+
+        // 2. Mismatched sub from Keycloak token endpoint is rejected with 401 INVALID_CREDENTIALS.
+        HttpResponseMessage mismatchResponse = await client.PostAsJsonAsync(
+            ParticipantSignatureVerificationEndpoints.Path,
+            new ParticipantSignatureVerificationRequest(null, "wrong-sub-pass", null, consentPath, "beacon.consent.capture", null),
+            ct);
+        mismatchResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await mismatchResponse.Content.ReadAsStringAsync(ct)).Should().Contain("INVALID_CREDENTIALS");
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    [KernelRule("K-TRUTH-1")]
+    public async Task CrossReplicaSigTokenReplay_TwoPortalReplicasSharingPlatformHost_RejectsReplayWith401()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+        const string password = "cross-replica-pass-1!"; // pragma: allowlist secret
+        string consumeEndpoint = $"http://localhost{BeaconInternalEdgeProtocol.SigTokenConsumePath}";
+
+        await PinTemplateAsync(tenantKey, studyKey, ct);
+
+        WebApplicationFactory<BeaconPortalEntryPoint> CreateReplica() =>
+            new WebApplicationFactory<BeaconPortalEntryPoint>()
+                .WithWebHostBuilder(builder => builder
+                    .UseTestBeaconPortalKeys()
+                    .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint)
+                    .ConfigureTestServices(services =>
+                    {
+                        services.AddHttpClient<BeaconInternalParticipantClient>()
+                            .ConfigurePrimaryHttpMessageHandler(() => _platformFactory.Server.CreateHandler());
+                        services.AddHttpClient(MediatedSigTokenUseStore.HttpClientName)
+                            .ConfigurePrimaryHttpMessageHandler(() => _platformFactory.Server.CreateHandler());
+                    }));
+
+        using WebApplicationFactory<BeaconPortalEntryPoint> replicaA = CreateReplica();
+        using WebApplicationFactory<BeaconPortalEntryPoint> replicaB = CreateReplica();
+
+        ((InMemoryParticipantCredentialVerifier)replicaA.Services.GetRequiredService<IParticipantCredentialVerifier>())
+            .RegisterCredential(new EdgeTenantId(tenantKey.Value), new EdgeParticipantId(participantKey.Value), password, "Cross Replica Participant");
+
+        var validatorA = ((CompositeParticipantTokenValidator)replicaA.Services.GetRequiredService<IParticipantTokenValidator>()).HmacValidator!;
+        string bearerToken = validatorA.IssueParticipantToken(
+            new EdgeTenantId(tenantKey.Value), new EdgeParticipantId(participantKey.Value), "Cross Replica Participant");
+
+        using HttpClient clientA = replicaA.CreateClient();
+        clientA.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+        using HttpClient clientB = replicaB.CreateClient();
+        clientB.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+
+        string compToken = await ObtainComprehensionTokenAsync(clientA, tenantKey, studyKey, participantKey, ct);
+        string livenessToken = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey);
+        string consentPath = $"/api/v1/participant/studies/{studyKey}/consent";
+        string sigToken = await ObtainStepUpTokenAsync(clientA, password, consentPath, "beacon.consent.capture", ct);
+
+        var consentPayload = new EdgeConsentSubmissionRequest(
+            new EdgeTenantId(tenantKey.Value), new EdgeStudyId(studyKey.Value), new EdgeSiteId(siteKey.Value),
+            new EdgeParticipantId(participantKey.Value), "ICF-PORTAL", "v1.0", "en-US",
+            compToken, livenessToken, "I consent across replicas", SampleDigest);
+
+        // First use on Replica A succeeds and records the token in Platform.Host's shared ISigTokenUseStore.
+        using var reqA = new HttpRequestMessage(HttpMethod.Post, consentPath) { Content = JsonContent.Create(consentPayload) };
+        reqA.Headers.Add(GatewayHeaders.SigToken, sigToken);
+        HttpResponseMessage resA = await clientA.SendAsync(reqA, ct);
+        resA.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Replaying the exact same X-Sig-Token against Replica B returns 401 REAUTHENTICATION_REQUIRED (via 409 Conflict from Platform.Host).
+        using var reqB = new HttpRequestMessage(HttpMethod.Post, consentPath) { Content = JsonContent.Create(consentPayload) };
+        reqB.Headers.Add(GatewayHeaders.SigToken, sigToken);
+        HttpResponseMessage resB = await clientB.SendAsync(reqB, ct);
+        resB.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await resB.Content.ReadAsStringAsync(ct)).Should().Contain(ParticipantSigTokenVerifier.ReauthenticationRequired);
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task InternalSigTokenConsumeEndpoint_RejectsUnsignedAndStaffSignedRequests()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var payload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-test-1", SystemClock.Instance.UtcNow.AddMinutes(1))]);
+
+        // 1. Unsigned direct POST -> 401 Unauthorized.
+        using HttpClient anonClient = _platformFactory.CreateClient();
+        HttpResponseMessage unsignedResponse = await anonClient.PostAsJsonAsync(BeaconInternalEdgeProtocol.SigTokenConsumePath, payload, ct);
+        unsignedResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // 2. Staff gateway-signed POST (X-Gateway-Signature) -> 401 Unauthorized.
+        using HttpClient staffClient = _platformFactory.CreateSignedClient();
+        HttpResponseMessage staffResponse = await staffClient.PostAsJsonAsync(BeaconInternalEdgeProtocol.SigTokenConsumePath, payload, ct);
+        staffResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    private sealed class MockKeycloakHandler(
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            responder(request, cancellationToken);
     }
 
     private HmacParticipantTokenValidator GetHmacValidator()

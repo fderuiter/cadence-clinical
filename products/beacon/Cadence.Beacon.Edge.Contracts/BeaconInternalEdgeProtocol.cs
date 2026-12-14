@@ -26,6 +26,12 @@ public static class BeaconInternalEdgeProtocol
     /// <summary>Route prefix for internal-only participant endpoints on <c>Cadence.Platform.Host</c>.</summary>
     public const string InternalRoutePrefix = "/internal/v1/beacon/participant";
 
+    /// <summary>Sub-path for the internal atomic signature-token consume endpoint.</summary>
+    public const string SigTokenConsumeSubPath = "sig-tokens/consume";
+
+    /// <summary>Canonical path for the internal atomic signature-token consume endpoint on <c>Cadence.Platform.Host</c>.</summary>
+    public const string SigTokenConsumePath = $"{InternalRoutePrefix}/{SigTokenConsumeSubPath}";
+
     /// <summary>Minimum allowed length for <see cref="InternalKeyEnvironmentVariable"/> (256-bit floor).</summary>
     public const int MinimumKeyLength = 32;
 

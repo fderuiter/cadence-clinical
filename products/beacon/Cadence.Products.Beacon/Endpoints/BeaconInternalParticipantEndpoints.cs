@@ -22,6 +22,10 @@ namespace Cadence.Products.Beacon.Endpoints;
 /// </summary>
 public static class BeaconInternalParticipantEndpoints
 {
+    private const int MaxSigTokenBatchSize = 16;
+    private const int MaxSigTokenIdLength = 96;
+    private const string ParticipantSigTokenPrefix = "participant-sig:";
+
     /// <summary>
     /// Maps <c>/internal/v1/beacon/participant/*</c> for mediated calls from <c>Cadence.Beacon.Portal</c>.
     /// </summary>
@@ -47,6 +51,7 @@ public static class BeaconInternalParticipantEndpoints
         group.MapGet("/studies/{studyKey:guid}/offline-submissions", ListOfflineSubmissionsAsync);
         group.MapPost("/studies/{studyKey:guid}/epro/submissions", SubmitEproAsync);
         group.MapGet("/studies/{studyKey:guid}/epro/submissions", ListEproAsync);
+        group.MapPost($"/{BeaconInternalEdgeProtocol.SigTokenConsumeSubPath}", ConsumeSigTokensAsync);
 
         return endpoints;
     }
@@ -326,6 +331,62 @@ public static class BeaconInternalParticipantEndpoints
             .ListSubmissionsAsync(caller.TenantId, new ClinicalStudyId(studyKey), participantKey, cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(items);
+    }
+
+    private static async Task<IResult> ConsumeSigTokensAsync(
+        [FromBody] EdgeSigTokenConsumeRequest request,
+        [FromServices] IGxPSingleUseTokenStore sigTokenUseStore,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryResolveParticipant(httpContext, out _, out _))
+        {
+            return ForbiddenScope("Invalid participant subject scope.");
+        }
+
+        if (request.Uses is null || request.Uses.Count == 0 || request.Uses.Count > MaxSigTokenBatchSize)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "INVALID_SIG_TOKEN_BATCH",
+                detail: $"Signature token consumption requires between 1 and {MaxSigTokenBatchSize} token entries.");
+        }
+
+        var prefixedUses = new List<(string TokenId, DateTimeOffset RetainUntil)>(request.Uses.Count);
+        foreach (EdgeSigTokenConsumeItem item in request.Uses)
+        {
+            if (string.IsNullOrWhiteSpace(item.TokenId))
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "INVALID_SIG_TOKEN_ID",
+                    detail: "Signature token identifier must be non-empty.");
+            }
+
+            string trimmedTokenId = item.TokenId.Trim();
+            if (trimmedTokenId.Length > MaxSigTokenIdLength)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "INVALID_SIG_TOKEN_ID",
+                    detail: $"Signature token identifier must not exceed {MaxSigTokenIdLength} characters.");
+            }
+
+            prefixedUses.Add((ParticipantSigTokenPrefix + trimmedTokenId, item.RetainUntil));
+        }
+
+        bool recorded = await sigTokenUseStore
+            .TryRecordFirstUseBatchAsync(prefixedUses, cancellationToken)
+            .ConfigureAwait(false);
+        if (!recorded)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "SIG_TOKEN_REPLAYED",
+                detail: "Signature token has already been consumed.");
+        }
+
+        return TypedResults.Ok(new { consumed = prefixedUses.Count });
     }
 
     private static bool TryResolveParticipant(

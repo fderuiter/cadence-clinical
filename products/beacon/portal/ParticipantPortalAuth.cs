@@ -41,7 +41,8 @@ public sealed record ParticipantCallerIdentity(
     IReadOnlySet<string> Roles,
     IReadOnlySet<string> AssignedStudies,
     string ParticipantSubject,
-    string DisplayName);
+    string DisplayName,
+    string? PreferredUsername = null);
 
 /// <summary>
 /// Authentication options for <c>Cadence.Beacon.Portal</c> participant OIDC and signed edge tokens.
@@ -356,7 +357,11 @@ public sealed class OidcParticipantTokenValidator : IParticipantTokenValidator
             }
 
             string subjectId = participantGuid.ToString("D");
-            string displayName = principal.FindFirst("preferred_username")?.Value
+            string? rawPreferredUsername = principal.FindFirst("preferred_username")?.Value;
+            string? preferredUsername = string.IsNullOrWhiteSpace(rawPreferredUsername)
+                ? null
+                : rawPreferredUsername.Trim();
+            string displayName = preferredUsername
                 ?? principal.FindFirst("name")?.Value
                 ?? subjectId;
 
@@ -366,7 +371,8 @@ public sealed class OidcParticipantTokenValidator : IParticipantTokenValidator
                 Roles: new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
                 AssignedStudies: new HashSet<string>(studies, StringComparer.OrdinalIgnoreCase),
                 ParticipantSubject: subjectId,
-                DisplayName: displayName.Trim());
+                DisplayName: displayName.Trim(),
+                PreferredUsername: preferredUsername);
         }
         catch (SecurityTokenException)
         {

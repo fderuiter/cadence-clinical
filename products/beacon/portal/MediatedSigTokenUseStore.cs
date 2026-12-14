@@ -1,16 +1,18 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Beacon.Edge.Contracts;
 using Cadence.Kernel.Time;
 
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -98,18 +100,41 @@ public sealed class InMemoryParticipantSigTokenReplayCache(IClock? clock = null)
 }
 
 /// <summary>
-/// Fails fast in Production when <see cref="IParticipantSigTokenUseStore"/> is backed only by process memory.
+/// Fails fast outside Development when <see cref="IParticipantSigTokenUseStore"/> is backed only by process memory
+/// or when the mediated remote endpoint / <c>BEACON_EDGE_INTERNAL_KEY</c> is missing or malformed.
 /// </summary>
 public sealed class ParticipantSigTokenUseStoreStartupCheck(
     IParticipantSigTokenUseStore store,
+    IOptions<MediatedSigTokenUseStoreOptions> storeOptions,
+    IOptions<BeaconInternalClientOptions> internalClientOptions,
     IHostEnvironment environment) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        if (!environment.IsDevelopment() && store is not IDurableParticipantSigTokenUseStore)
+        if (environment.IsDevelopment())
+        {
+            return Task.CompletedTask;
+        }
+
+        if (store is not IDurableParticipantSigTokenUseStore)
         {
             throw new InvalidOperationException(
                 "Cadence.Beacon.Portal cannot run outside Development with a non-durable signature token store backed only by process memory.");
+        }
+
+        if (store is MediatedSigTokenUseStore)
+        {
+            if (!MediatedSigTokenUseStoreOptions.IsValidEndpoint(storeOptions.Value.SigTokenStoreEndpoint))
+            {
+                throw new InvalidOperationException(
+                    "Cadence.Beacon.Portal cannot run outside Development without a valid absolute HTTP(S) BeaconPortal:SigTokenStoreEndpoint.");
+            }
+
+            if (internalClientOptions.Value.GetKeyBytes().Length < BeaconInternalEdgeProtocol.MinimumKeyLength)
+            {
+                throw new InvalidOperationException(
+                    $"Cadence.Beacon.Portal requires {BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} (at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters) outside Development for HMAC-signed signature token consumption.");
+            }
         }
 
         return Task.CompletedTask;
@@ -129,35 +154,44 @@ public sealed class MediatedSigTokenUseStoreOptions
     public const string SectionName = "BeaconPortal";
 
     /// <summary>
-    /// Optional absolute HTTP(S) endpoint for the internal Beacon consumed-token service.
-    /// When configured, token consumption is executed atomically via mediated HTTP POST.
+    /// Absolute HTTP(S) endpoint for the internal Beacon consumed-token service
+    /// (required outside Development; targets <see cref="BeaconInternalEdgeProtocol.SigTokenConsumePath"/> on the internal host).
     /// </summary>
     public string? SigTokenStoreEndpoint { get; set; }
+
+    /// <summary>True when <paramref name="endpoint"/> is an absolute <c>http</c> or <c>https</c> URI.</summary>
+    public static bool IsValidEndpoint(string? endpoint) =>
+        !string.IsNullOrWhiteSpace(endpoint)
+        && Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out Uri? uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 }
 
 /// <summary>
 /// DB-free <see cref="IDurableParticipantSigTokenUseStore"/> adapter for <c>Cadence.Beacon.Portal</c>.
-/// Sends atomic consume requests over HTTP when <see cref="MediatedSigTokenUseStoreOptions.SigTokenStoreEndpoint"/>
-/// is configured, and falls back to an atomic in-process cache for single-instance/test hosts without touching any database driver.
+/// Sends HMAC-authenticated atomic consume requests over HTTP when <see cref="MediatedSigTokenUseStoreOptions.SigTokenStoreEndpoint"/>
+/// is configured, and restricts process-local fallback strictly to Development.
 /// </summary>
 public sealed class MediatedSigTokenUseStore(
     IHttpClientFactory httpClientFactory,
     IOptions<MediatedSigTokenUseStoreOptions> options,
-    IClock? clock = null) : IDurableParticipantSigTokenUseStore
+    IOptions<BeaconInternalClientOptions> internalClientOptions,
+    IHttpContextAccessor httpContextAccessor,
+    IHostEnvironment environment,
+    IClock clock) : IDurableParticipantSigTokenUseStore
 {
     /// <summary>Named <see cref="HttpClient"/> registered for mediated token consumption calls.</summary>
     public const string HttpClientName = "BeaconPortalSigTokenStore";
 
+    /// <summary>Default HTTP timeout for mediated signature-token consume calls.</summary>
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
+
     private readonly IHttpClientFactory _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
     private readonly IOptions<MediatedSigTokenUseStoreOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
-    private readonly InMemoryParticipantSigTokenReplayCache _localFallback = new(clock);
-
-    private sealed record MediatedTokenUseItem(
-        [property: JsonPropertyName("token_id")] string TokenId,
-        [property: JsonPropertyName("retain_until")] DateTimeOffset RetainUntil);
-
-    private sealed record MediatedTokenUseBatchRequest(
-        [property: JsonPropertyName("uses")] IReadOnlyList<MediatedTokenUseItem> Uses);
+    private readonly IOptions<BeaconInternalClientOptions> _internalClientOptions = internalClientOptions ?? throw new ArgumentNullException(nameof(internalClientOptions));
+    private readonly IHttpContextAccessor _httpContextAccessor = httpContextAccessor ?? throw new ArgumentNullException(nameof(httpContextAccessor));
+    private readonly IHostEnvironment _environment = environment ?? throw new ArgumentNullException(nameof(environment));
+    private readonly IClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+    private readonly InMemoryParticipantSigTokenReplayCache _localFallback = new(clock ?? throw new ArgumentNullException(nameof(clock)));
 
     public Task<bool> TryRecordFirstUseAsync(
         string tokenId,
@@ -181,6 +215,12 @@ public sealed class MediatedSigTokenUseStore(
         string? endpoint = _options.Value.SigTokenStoreEndpoint;
         if (string.IsNullOrWhiteSpace(endpoint))
         {
+            if (!_environment.IsDevelopment())
+            {
+                throw new InvalidOperationException(
+                    "BeaconPortal:SigTokenStoreEndpoint is required outside Development; process-local fallback is forbidden.");
+            }
+
             return await _localFallback.TryRecordFirstUseBatchAsync(uses, cancellationToken).ConfigureAwait(false);
         }
 
@@ -190,12 +230,48 @@ public sealed class MediatedSigTokenUseStore(
             throw new InvalidOperationException($"BeaconPortal:SigTokenStoreEndpoint must be an absolute HTTP(S) URI (was '{endpoint}').");
         }
 
-        var payload = new MediatedTokenUseBatchRequest(
-            uses.Select(static u => new MediatedTokenUseItem(u.TokenId, u.RetainUntil)).ToArray());
+        byte[] keyBytes = _internalClientOptions.Value.GetKeyBytes();
+        if (keyBytes.Length < BeaconInternalEdgeProtocol.MinimumKeyLength)
+        {
+            throw new InvalidOperationException(
+                $"{BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} must be configured with at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters.");
+        }
+
+        ParticipantCallerIdentity caller = ResolveCallerOrThrow();
+        long timestamp = _clock.UtcNow.ToUnixTimeSeconds();
+        string tenantId = caller.TenantId.ToString();
+        string subject = caller.ParticipantSubject;
+        string studies = string.Join(',', caller.AssignedStudies);
+        string displayName = caller.DisplayName;
+
+        string signature = BeaconInternalEdgeProtocol.ComputeSignature(
+            keyBytes,
+            HttpMethod.Post.Method,
+            uri.AbsolutePath,
+            timestamp,
+            tenantId,
+            subject,
+            studies,
+            displayName,
+            verifiedSigTokenId: null);
+
+        var payload = new EdgeSigTokenConsumeRequest(
+            uses.Select(static u => new EdgeSigTokenConsumeItem(u.TokenId, u.RetainUntil)).ToArray());
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+        {
+            Content = JsonContent.Create(payload),
+        };
+        request.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);
+        request.Headers.Add(BeaconInternalEdgeProtocol.SubjectHeader, subject);
+        request.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studies);
+        request.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, displayName);
+        request.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, timestamp.ToString(CultureInfo.InvariantCulture));
+        request.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, signature);
 
         HttpClient client = _httpClientFactory.CreateClient(HttpClientName);
         using HttpResponseMessage response = await client
-            .PostAsJsonAsync(uri, payload, cancellationToken)
+            .SendAsync(request, cancellationToken)
             .ConfigureAwait(false);
 
         if (response.IsSuccessStatusCode)
@@ -212,5 +288,21 @@ public sealed class MediatedSigTokenUseStore(
             $"Mediated signature token store returned unexpected status {(int)response.StatusCode}.",
             inner: null,
             statusCode: response.StatusCode);
+    }
+
+    private ParticipantCallerIdentity ResolveCallerOrThrow()
+    {
+        HttpContext? context = _httpContextAccessor.HttpContext;
+        if (context is not null
+            && context.Items.TryGetValue(ParticipantPortalHttpContextKeys.CallerItemKey, out object? raw)
+            && raw is ParticipantCallerIdentity caller
+            && !caller.TenantId.IsEmpty
+            && !string.IsNullOrWhiteSpace(caller.ParticipantSubject))
+        {
+            return caller;
+        }
+
+        throw new InvalidOperationException(
+            "Cannot sign mediated signature token consumption without an authenticated participant caller in HttpContext.");
     }
 }
