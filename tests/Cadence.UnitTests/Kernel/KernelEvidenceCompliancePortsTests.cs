@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -12,17 +13,26 @@ using System.Threading.Tasks;
 using Cadence.Cli.Services.Compliance;
 using Cadence.Cli.Services.Exports;
 using Cadence.Cli.Services.Recovery;
+using Cadence.Core.Domain.Audit;
+using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
+using Cadence.Core.GxP.Recovery;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Database.Signatures;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;
+using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Exports;
 using Cadence.Kernel.Governance;
+using Cadence.Kernel.Modules;
+using Cadence.Kernel.Navigation;
 using Cadence.Kernel.Recovery;
+using Cadence.Kernel.References;
 using Cadence.Kernel.Security;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
@@ -429,6 +439,216 @@ public sealed class KernelEvidenceCompliancePortsTests
         callerBody.IsValid.Should().BeTrue();
         callerBody.VerifiedAgainstHostKey.Should().BeFalse();
         callerBody.VerificationScope.Should().Be(KernelExportVerificationEndpoints.CallerSuppliedKeyOnlyScope);
+
+        // 4. Supplying BOTH zip_archive_base64 and detached payload_base64 / envelope -> 400 VerificationRequestInvalid
+        byte[] detachedBytes = Encoding.UTF8.GetBytes("{\"study\":\"S3\"}");
+        ProtectedExportSignatureEnvelope detachedEnv = signer.Sign(CreateMetadata(detachedBytes, "application/json", "study:s3"));
+        var bothZipAndPayload = KernelExportVerificationEndpoints.VerifyAsync(
+            new KernelVerifyProtectedExportRequest(
+                ZipArchiveBase64: Convert.ToBase64String(zipBytes),
+                PayloadBase64: Convert.ToBase64String(detachedBytes),
+                Envelope: KernelProtectedExportSignatureEnvelopeDto.From(detachedEnv),
+                PublicKeyPem: null),
+            httpContext,
+            new StubCurrentActor(new Actor(ActorKind.Person, "auditor-1")));
+        bothZipAndPayload.Result.Should().BeOfType<ProblemHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        var bothZipAndEnvelopeOnly = KernelExportVerificationEndpoints.VerifyAsync(
+            new KernelVerifyProtectedExportRequest(
+                ZipArchiveBase64: Convert.ToBase64String(zipBytes),
+                PayloadBase64: null,
+                Envelope: KernelProtectedExportSignatureEnvelopeDto.From(detachedEnv),
+                PublicKeyPem: null),
+            httpContext,
+            new StubCurrentActor(new Actor(ActorKind.Person, "auditor-1")));
+        bothZipAndEnvelopeOnly.Result.Should().BeOfType<ProblemHttpResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+    }
+
+    [Fact(DisplayName = "CORE-NFR-710: Real KernelExportStreamer.WriteStudyBundleZipAsync ZIP verifies end-to-end via AsymmetricProtectedExportVerifier and CliExportVerifier")]
+    public async Task KernelExportStreamerZip_VerifiesEndToEndAndRejectsOneByteMemberTamper()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        (string privatePem, string publicPem) = GenerateKeyPair();
+        var signer = new AsymmetricProtectedExportSigner(privatePem, "streamer-e2e-key-1");
+
+        var studyId = StudyId.FromGuid(Guid.CreateVersion7());
+        var snapshot = new StudyExportSnapshot(
+            StudyId: studyId,
+            StudyCode: "CAD-E2E-001",
+            StudyTitle: "End-to-End Protected Export Study",
+            StudyPhase: "Phase III",
+            ValidAt: BaseUtc,
+            KnownAt: BaseUtc,
+            ProtocolVersions: [],
+            StudySites: [],
+            Enrollments: [],
+            Collections: [],
+            Observations: [],
+            Locks: [],
+            Attestations: [],
+            AuditEntries: []);
+        var projected = new ProjectedStudyExport(
+            Snapshot: snapshot,
+            LockFilter: "all",
+            GeneratedAt: BaseUtc,
+            Rows: [],
+            Visibility: new StudyExportVisibility(new Dictionary<NodeRef, MaskReason>(), []),
+            VisibleEnrollmentIds: new HashSet<EnrollmentId>(),
+            Hidden: KernelHiddenContentResponse.None,
+            HiddenScopes: HiddenScopeSummary.None);
+
+        await using var zipMs = new MemoryStream();
+        await KernelExportStreamer.WriteStudyBundleZipAsync(
+            zipMs,
+            projected,
+            StudyExportFormat.StudyArchive,
+            requestedBy: "inspector-e2e",
+            archiveCasebooks: [],
+            cancellationToken: ct,
+            exportSigner: signer,
+            disclosure: "blinded");
+        byte[] realZipBytes = zipMs.ToArray();
+
+        // 1. Verify directly via AsymmetricProtectedExportVerifier (validating size_bytes deserialization)
+        using (var verifyStream = new MemoryStream(realZipBytes, writable: false))
+        {
+            ExportIntegrityVerificationResult res = AsymmetricProtectedExportVerifier.Instance.VerifyZipArchive(verifyStream, publicPem);
+            res.IsValid.Should().BeTrue(res.FailureReason);
+            res.VerifiedFileCount.Should().BeGreaterThanOrEqualTo(5);
+        }
+
+        // 2. Verify offline via CliExportVerifier and prove 1-byte member tamper rejection
+        byte[] tamperedZipBytes = ModifyZipEntry(realZipBytes, "data/observations.csv", static bytes =>
+        {
+            byte[] copy = [.. bytes];
+            copy[0] ^= 0x01;
+            return copy;
+        });
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-streamer-e2e-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string pubPath = Path.Combine(tempDir, "export.pub.pem");
+            string cleanPath = Path.Combine(tempDir, "study_archive.zip");
+            string tamperedPath = Path.Combine(tempDir, "study_archive_tampered.zip");
+            await File.WriteAllTextAsync(pubPath, publicPem, ct);
+            await File.WriteAllBytesAsync(cleanPath, realZipBytes, ct);
+            await File.WriteAllBytesAsync(tamperedPath, tamperedZipBytes, ct);
+
+            ExportIntegrityVerificationResult cliClean = CliExportVerifier.VerifyFile(cleanPath, pubPath);
+            cliClean.IsValid.Should().BeTrue(cliClean.FailureReason);
+            cliClean.VerifiedFileCount.Should().BeGreaterThanOrEqualTo(5);
+
+            ExportIntegrityVerificationResult cliTampered = CliExportVerifier.VerifyFile(tamperedPath, pubPath);
+            cliTampered.IsValid.Should().BeFalse();
+            cliTampered.FailureCode.Should().Be("member_digest_mismatch");
+            cliTampered.FailedEntryPath.Should().Be("data/observations.csv");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact(DisplayName = "CORE-NFR-710: Detached study and casebook exports emit complete metadata headers to reconstruct and verify signature envelopes")]
+    public async Task KernelExportEndpoints_DetachedResponseHeaders_ReconstructAndVerifyEnvelope()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        (string privatePem, string publicPem) = GenerateKeyPair();
+        var signer = new AsymmetricProtectedExportSigner(privatePem, "header-verify-key-1");
+
+        var tenant = TenantId.FromGuid(Guid.CreateVersion7());
+        var studyId = StudyId.FromGuid(Guid.CreateVersion7());
+        var siteId = StudySiteId.FromGuid(Guid.CreateVersion7());
+        var enrollmentId = EnrollmentId.FromGuid(Guid.CreateVersion7());
+        var participantId = ParticipantId.FromGuid(Guid.CreateVersion7());
+        DateTimeOffset validAt = BaseUtc.AddHours(-2);
+        DateTimeOffset knownAt = BaseUtc.AddHours(-1);
+
+        var studySnapshot = new StudyExportSnapshot(
+            StudyId: studyId,
+            StudyCode: "CAD-HDR-001",
+            StudyTitle: "Header Verification Study",
+            StudyPhase: "Phase II",
+            ValidAt: validAt,
+            KnownAt: knownAt,
+            ProtocolVersions: [],
+            StudySites: [],
+            Enrollments: [],
+            Collections: [],
+            Observations: [],
+            Locks: [],
+            Attestations: [],
+            AuditEntries: []);
+        var casebookSnapshot = new EnrollmentCasebookSnapshot(
+            StudyId: studyId,
+            StudyCode: "CAD-HDR-001",
+            StudyTitle: "Header Verification Study",
+            StudySiteId: siteId,
+            SiteCode: "SITE-01",
+            SiteName: "Site One",
+            EnrollmentId: enrollmentId,
+            ParticipantId: participantId,
+            SubjectCode: "SUBJ-001",
+            StatusAtCut: Cadence.Kernel.Execution.EnrollmentStatus.Enrolled,
+            ValidAt: validAt,
+            KnownAt: knownAt,
+            ProtocolVersions: [],
+            Collections: [],
+            Observations: [],
+            Assertions: [],
+            Locks: [],
+            Attestations: [],
+            AuditEntries: []);
+
+        var services = new ServiceCollection()
+            .AddSingleton<IProtectedExportSigner>(signer)
+            .BuildServiceProvider();
+
+        var clock = new FakeClock(BaseUtc);
+        var actor = new StubCurrentActor(new Actor(ActorKind.Person, "inspector-hdr"));
+        var navigator = new StubExportNavigator();
+        var exportReader = new StubExportReader(studySnapshot, casebookSnapshot);
+        var sender = new StubExportCommandSender();
+        var visibility = new StubNodeVisibility();
+        var probe = new StubAuthorizationProbe();
+
+        // 1. Detached study CSV export
+        var studyCtx = new DefaultHttpContext { RequestServices = services };
+        studyCtx.Response.Body = new MemoryStream();
+        KernelRequestTenant.Set(studyCtx, tenant);
+        string studyRef = NodeRef.For(studyId).ToString();
+
+        await KernelExportEndpoints.StreamStudyExportAsync(
+            studyRef, "csv", "all", asOf: null, validAt: validAt, knownAt: knownAt,
+            studyCtx, navigator, exportReader, sender, visibility, probe, actor, clock, ct);
+
+        byte[] studyBytes = ((MemoryStream)studyCtx.Response.Body).ToArray();
+        ProtectedExportSignatureEnvelope studyEnvelope = ReconstructEnvelopeFromHeaders(
+            studyCtx.Response.Headers, studyCtx.Response.ContentType!, studyRef);
+        ExportIntegrityVerificationResult studyVerify = AsymmetricProtectedExportVerifier.Instance.VerifyDetached(
+            studyBytes, studyEnvelope, publicPem);
+        studyVerify.IsValid.Should().BeTrue(studyVerify.FailureReason);
+
+        // 2. Detached participant casebook JSON export
+        var casebookCtx = new DefaultHttpContext { RequestServices = services };
+        casebookCtx.Response.Body = new MemoryStream();
+        KernelRequestTenant.Set(casebookCtx, tenant);
+        string enrollmentRef = NodeRef.For(enrollmentId).ToString();
+
+        await KernelExportEndpoints.StreamEnrollmentCasebookAsync(
+            enrollmentRef, "json", asOf: null, validAt: validAt, knownAt: knownAt,
+            casebookCtx, navigator, exportReader, sender, visibility, probe, actor, clock, ct);
+
+        byte[] casebookBytes = ((MemoryStream)casebookCtx.Response.Body).ToArray();
+        ProtectedExportSignatureEnvelope casebookEnvelope = ReconstructEnvelopeFromHeaders(
+            casebookCtx.Response.Headers, casebookCtx.Response.ContentType!, enrollmentRef);
+        ExportIntegrityVerificationResult casebookVerify = AsymmetricProtectedExportVerifier.Instance.VerifyDetached(
+            casebookBytes, casebookEnvelope, publicPem);
+        casebookVerify.IsValid.Should().BeTrue(casebookVerify.FailureReason);
     }
 
     [Fact(DisplayName = "CORE-NFR-710: PostgresSigTokenUseStore fails closed without floor or guard and protects receipt-referenced tokens")]
@@ -515,15 +735,17 @@ public sealed class KernelEvidenceCompliancePortsTests
         }
     }
 
-    [Fact(DisplayName = "CORE-NFR-710: CoreSignatureReceiptRetentionGuard protects tokens referenced in core.electronic_signature_receipts")]
+    [Fact(DisplayName = "CORE-NFR-710: CoreSignatureReceiptRetentionGuard protects tokens referenced in core.electronic_signature_receipts and fails closed without ITenantDirectory")]
     public async Task CoreSignatureReceiptRetentionGuard_ProtectsReferencedTokens()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using var conn = new SqliteConnection("DataSource=:memory:");
         await conn.OpenAsync(ct);
 
+        TenantId tenant = TenantId.FromGuid(Guid.CreateVersion7());
         using ServiceProvider sp = new ServiceCollection()
             .AddDbContext<CoreSignatureTokenDbContext>(o => o.UseSqlite(conn))
+            .AddSingleton<ITenantDirectory>(new SingleTenantDirectory(tenant))
             .AddSingleton<ISigTokenRetentionGuard, CoreSignatureReceiptRetentionGuard>()
             .BuildServiceProvider();
 
@@ -534,7 +756,7 @@ public sealed class KernelEvidenceCompliancePortsTests
             db.ElectronicSignatureReceipts.Add(new ElectronicSignatureReceiptRecord
             {
                 SignatureId = Guid.CreateVersion7(),
-                TenantId = new ClinicalTenantId(Guid.CreateVersion7()),
+                TenantId = new ClinicalTenantId(tenant.Value),
                 SignerId = "pi-1",
                 SignerDisplayName = "Dr. PI",
                 Intent = "APPROVE",
@@ -558,6 +780,91 @@ public sealed class KernelEvidenceCompliancePortsTests
 
         protectedIds.Should().Contain("jti-has-receipt");
         protectedIds.Should().NotContain("jti-orphan");
+
+        // Fail closed (protect all candidates) when ITenantDirectory is unavailable
+        using ServiceProvider noTenantDirSp = new ServiceCollection()
+            .AddDbContext<CoreSignatureTokenDbContext>(o => o.UseSqlite(conn))
+            .AddSingleton<ISigTokenRetentionGuard, CoreSignatureReceiptRetentionGuard>()
+            .BuildServiceProvider();
+        IReadOnlySet<string> failClosedIds = await noTenantDirSp
+            .GetRequiredService<ISigTokenRetentionGuard>()
+            .GetProtectedTokenIdsAsync(["jti-has-receipt", "jti-orphan"], ct);
+        failClosedIds.Should().Contain(["jti-has-receipt", "jti-orphan"]);
+    }
+
+    [Fact(DisplayName = "CORE-NFR-704: PostgresGxPRecoverySchemaParticipant correlates allocate receipts directly for authorized unblinded callers with redacted output")]
+    public async Task AllocateRecoveryParticipant_ReconcilesBlindedReceiptsForUnblindedCallerAndBlocksUnauthorized()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TenantId tenant = TenantId.FromGuid(Guid.CreateVersion7());
+        var clinicalTenant = new ClinicalTenantId(tenant.Value);
+        DateTime ts = AuditLogEntry.NormalizeTimestamp(BaseUtc.UtcDateTime);
+        string blockHash = AuditLogEntry.ComputeBlockHash(
+            "RandomizationAllocation", "ARM-SECRET-42", "CREATE", ts, "rand-svc", 1, """{"arm":"B"}""", string.Empty);
+
+        var dbName = $"alloc-receipt-unit-{Guid.NewGuid():N}";
+        using ServiceProvider sp = new ServiceCollection()
+            .AddDbContext<TestAllocateAuditDbContext>(o => o.UseInMemoryDatabase(dbName))
+            .BuildServiceProvider();
+
+        using (IServiceScope seedScope = sp.CreateScope())
+        {
+            var db = seedScope.ServiceProvider.GetRequiredService<TestAllocateAuditDbContext>();
+            var entry = new AuditLogEntry
+            {
+                Id = Guid.CreateVersion7(),
+                EntityName = "RandomizationAllocation",
+                EntityId = "ARM-SECRET-42",
+                Action = "CREATE",
+                Timestamp = ts,
+                UserId = "rand-svc",
+                ReasonForChange = "Blinded randomization",
+                VersionIndex = 1,
+                ChangesJson = """{"arm":"B"}""",
+                PredecessorHash = string.Empty,
+                BlockHash = blockHash,
+            };
+            db.AuditLogEntries.Add(entry);
+            db.Entry(entry).Property("TenantId").CurrentValue = clinicalTenant;
+            await db.SaveChangesAsync(ct);
+        }
+
+        var participant = new PostgresGxPRecoverySchemaParticipant<TestAllocateAuditDbContext>(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            new GxPProductAuditSchema<TestAllocateAuditDbContext>("allocate"));
+
+        var receipts = new List<ProductWriteReceipt>
+        {
+            new(tenant, "allocate", "RandomizationAllocation", "ARM-SECRET-42", 1, "CREATE", blockHash),
+        };
+
+        // 1. Authorized unblinded caller reconciles against allocate.audit_log_entries even with empty verifiedAuditReferences
+        var unblindedCaller = new RecoveryCallerContext(
+            new Actor(ActorKind.Person, "unblinded-op"),
+            new HashSet<string>(StringComparer.Ordinal) { RecoveryCapabilities.ReconcileCandidate },
+            new HashSet<TenantId> { tenant },
+            CanAccessBlindedScope: true);
+        IReadOnlyList<ProductWriteReceiptReconciliationEntry> unblindedResults =
+            await participant.ReconcileWriteReceiptsAsync(unblindedCaller, tenant, receipts, [], ct);
+        unblindedResults.Should().ContainSingle();
+        unblindedResults[0].HasMatchingAuditTransition.Should().BeTrue(unblindedResults[0].Discrepancy);
+        unblindedResults[0].EntityName.Should().Be("[REDACTED]");
+        unblindedResults[0].EntityId.Should().Be("[REDACTED]");
+
+        // 2. Unauthorized blinded caller still receives RedactedBlindingAuthorityRequired
+        var blindedCaller = new RecoveryCallerContext(
+            new Actor(ActorKind.Person, "blinded-op"),
+            new HashSet<string>(StringComparer.Ordinal) { RecoveryCapabilities.ReconcileCandidate },
+            new HashSet<TenantId> { tenant },
+            CanAccessBlindedScope: false);
+        IReadOnlyList<ProductWriteReceiptReconciliationEntry> blindedResults =
+            await participant.ReconcileWriteReceiptsAsync(blindedCaller, tenant, receipts, [], ct);
+        blindedResults.Should().ContainSingle();
+        blindedResults[0].HasMatchingAuditTransition.Should().BeFalse();
+        blindedResults[0].EntityName.Should().Be("[REDACTED]");
+        blindedResults[0].EntityId.Should().Be("[REDACTED]");
+        blindedResults[0].Discrepancy.Should().Be(
+            "Blinded scope authority is required to reconcile non-empty blinded recovery watermarks (details redacted).");
     }
 
     [Fact(DisplayName = "CORE-NFR-704: Product write-receipt reconciliation enforces 100% correlation and allocate blinding redaction")]
@@ -812,6 +1119,80 @@ public sealed class KernelEvidenceCompliancePortsTests
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } =
             new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
+
+    private static ProtectedExportSignatureEnvelope ReconstructEnvelopeFromHeaders(
+        IHeaderDictionary headers,
+        string contentType,
+        string subjectRef) =>
+        new(
+            PayloadSha256: headers[KernelExportEndpoints.ContentSha256Header].ToString(),
+            ContentType: contentType,
+            SubjectRef: subjectRef,
+            GeneratedAtUtc: DateTimeOffset.Parse(headers[KernelExportEndpoints.GeneratedAtHeader].ToString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            ValidAtUtc: DateTimeOffset.Parse(headers[KernelExportEndpoints.ExportValidAtHeader].ToString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            KnownAtUtc: DateTimeOffset.Parse(headers[KernelExportEndpoints.ExportKnownAtHeader].ToString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            Disclosure: headers[KernelExportEndpoints.ExportDisclosureHeader].ToString(),
+            HiddenMoreExist: bool.Parse(headers[KernelExportEndpoints.HiddenMoreExistHeader].ToString()),
+            KeyId: headers[KernelExportEndpoints.ExportKeyIdHeader].ToString(),
+            Algorithm: headers[KernelExportEndpoints.ExportSignatureAlgHeader].ToString(),
+            EnvelopeVersion: headers[KernelExportEndpoints.ExportEnvelopeVersionHeader].ToString(),
+            SignatureBase64: headers[KernelExportEndpoints.ExportSignatureHeader].ToString());
+
+    private sealed class TestAllocateAuditDbContext(DbContextOptions<TestAllocateAuditDbContext> options)
+        : GxPModuleDbContext(options, "allocate")
+    {
+    }
+
+    private sealed class StubExportNavigator : IKernelNavigator
+    {
+        public Task<NodeSummary?> ResolveAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken = default) =>
+            Task.FromResult<NodeSummary?>(new NodeSummary(node, node.Kind));
+
+        public Task<IReadOnlyList<ZoomStep>?> GetZoomPathAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ZoomStep>?>([new ZoomStep(node.Kind, node.Kind, node)]);
+
+        public Task<IReadOnlyList<ScopeChild>?> GetChildrenAsync(TenantId tenant, NodeRef node, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ScopeChild>?>([]);
+    }
+
+    private sealed class StubExportReader(StudyExportSnapshot studySnapshot, EnrollmentCasebookSnapshot casebookSnapshot)
+        : IKernelExportReader
+    {
+        public Task<StudyExportSnapshot?> ReadStudySnapshotAsync(
+            TenantId tenant, StudyId study, DateTimeOffset validAt, DateTimeOffset knownAt, CancellationToken cancellationToken) =>
+            Task.FromResult<StudyExportSnapshot?>(studySnapshot);
+
+        public Task<EnrollmentCasebookSnapshot?> ReadEnrollmentCasebookAsync(
+            TenantId tenant, EnrollmentId enrollment, DateTimeOffset validAt, DateTimeOffset knownAt, CancellationToken cancellationToken) =>
+            Task.FromResult<EnrollmentCasebookSnapshot?>(casebookSnapshot);
+    }
+
+    private sealed class StubExportCommandSender : IKernelCommandSender
+    {
+        public Task<CommandResult<TResult>> SendAsync<TResult>(
+            ICommand<TResult> command,
+            CommandMetadata? metadata = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(CommandResult<TResult>.Success(default!, BaseUtc, Guid.CreateVersion7()));
+    }
+
+    private sealed class StubNodeVisibility : INodeVisibility
+    {
+        public ValueTask<IReadOnlyDictionary<NodeRef, MaskReason>> MaskAsync(
+            TenantId tenant, Actor reader, IReadOnlyCollection<NodeRef> nodes, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyDictionary<NodeRef, MaskReason>>(new Dictionary<NodeRef, MaskReason>());
+    }
+
+    private sealed class StubAuthorizationProbe : IAuthorizationProbe
+    {
+        public ValueTask<AuthorizationDecision> CanIAsync(
+            TenantId tenant, Capability capability, NodeRef resource, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(AuthorizationDecision.Permit("unit-test"));
+
+        public ValueTask<IReadOnlyList<CommandAvailability>> GetCommandsAsync(
+            TenantId tenant, NodeRef resource, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<CommandAvailability>>([]);
     }
 
     private sealed class UnimplementedReceiptParticipant(string schemaName, bool requiresBlindingAuthority)

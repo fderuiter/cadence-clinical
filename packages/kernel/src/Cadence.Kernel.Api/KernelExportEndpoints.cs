@@ -51,6 +51,15 @@ public static class KernelExportEndpoints
     /// <summary>Response header carrying the canonical protected export signature envelope version (<c>CORE-NFR-710</c>).</summary>
     public const string ExportEnvelopeVersionHeader = "X-Export-Envelope-Version";
 
+    /// <summary>Response header carrying the signed bitemporal <c>valid_at</c> UTC timestamp (<c>CORE-NFR-710</c>).</summary>
+    public const string ExportValidAtHeader = "X-Export-Valid-At";
+
+    /// <summary>Response header carrying the signed bitemporal <c>known_at</c> UTC timestamp (<c>CORE-NFR-710</c>).</summary>
+    public const string ExportKnownAtHeader = "X-Export-Known-At";
+
+    /// <summary>Response header carrying the signed export disclosure level (<c>blinded</c>, <c>unblinded</c>, or <c>masked</c>, <c>CORE-NFR-710</c>).</summary>
+    public const string ExportDisclosureHeader = "X-Export-Disclosure";
+
     /// <summary>Response header carrying the wall-clock UTC timestamp when the export response was generated.</summary>
     public const string GeneratedAtHeader = "X-Generated-At";
 
@@ -333,6 +342,9 @@ public static class KernelExportEndpoints
         }
 
         context.Response.Headers[GeneratedAtHeader] = generatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportValidAtHeader] = effectiveValidAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportKnownAtHeader] = effectiveKnownAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportDisclosureHeader] = disclosure;
         context.Response.Headers[HiddenMoreExistHeader] = effectiveHidden.MoreExist ? "true" : "false";
         if (effectiveHidden.MoreExist)
         {
@@ -550,6 +562,10 @@ public static class KernelExportEndpoints
         }
 
         context.Response.Headers[GeneratedAtHeader] = requestNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportValidAtHeader] = effectiveValidAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportKnownAtHeader] = effectiveKnownAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportDisclosureHeader] = disclosure;
+        context.Response.Headers[HiddenMoreExistHeader] = projected.Masked ? "true" : "false";
         context.Response.Headers[HiddenScopesHeader] = projected.Masked
             ? $"more_exist=true;reasons={projected.Mask ?? "NotPermitted"}"
             : "more_exist=false";
@@ -567,6 +583,10 @@ public static class KernelExportEndpoints
         headers[ExportKeyIdHeader] = envelope.KeyId;
         headers[ExportSignatureAlgHeader] = envelope.Algorithm;
         headers[ExportEnvelopeVersionHeader] = envelope.EnvelopeVersion;
+        headers[ExportValidAtHeader] = envelope.ValidAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        headers[ExportKnownAtHeader] = envelope.KnownAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        headers[ExportDisclosureHeader] = envelope.Disclosure;
+        headers[HiddenMoreExistHeader] = envelope.HiddenMoreExist ? "true" : "false";
     }
 
     private static Task<IReadOnlyList<KernelCasebookResponse>> BuildStudyArchiveCasebooksAsync(

@@ -62,7 +62,14 @@ public static class KernelExportVerificationEndpoints
         }
 
         bool hasZip = !string.IsNullOrWhiteSpace(request.ZipArchiveBase64);
+        bool hasAnyDetached = !string.IsNullOrWhiteSpace(request.PayloadBase64) || request.Envelope is not null;
         bool hasDetached = !string.IsNullOrWhiteSpace(request.PayloadBase64) && request.Envelope is not null;
+        if (hasZip && hasAnyDetached)
+        {
+            return KernelErrorEndpoints.Problem(ProtectedExportErrors.VerificationRequestInvalid.WithMessage(
+                "Verification request must supply either zip_archive_base64 or detached payload_base64 and envelope, not both."));
+        }
+
         if (!hasZip && !hasDetached)
         {
             return KernelErrorEndpoints.Problem(ProtectedExportErrors.VerificationRequestInvalid);
