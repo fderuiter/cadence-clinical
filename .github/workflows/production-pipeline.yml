@@ -265,42 +265,155 @@ jobs:
           if-no-files-found: error
           retention-days: 400
 
-  publish-container-images:
-    name: Publish Digest-Pinned GHCR Containers
-    needs: [release-and-archive, annex11-recovery-rehearsal]
+  preflight-release-envelope:
+    name: Preflight Qualification Release Envelope
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
-      packages: write
-      id-token: write
-      attestations: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: gateway
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: gateway
-          - target: kernel-api
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: kernel-api
-          - target: sce-python
-            context: docker/sce/python
-            dockerfile: docker/sce/python/Dockerfile
-            app_name: ""
-          - target: sce-r
-            context: docker/sce/r
-            dockerfile: docker/sce/r/Dockerfile
-            app_name: ""
+      attestations: read
+    outputs:
+      qualified_envelope_artifact_name: ${{ steps.upload_qualified_envelope.outcome == 'success' && format('qualified-release-envelope-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Validate Release Envelope Inputs and Qualification Evidence
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          TAG_NAME: ${{ github.ref_name }}
+          CONFIG_REVISION_ID: ${{ inputs.config_revision_id }}
+          CONFIG_REVISION_SHA256: ${{ inputs.config_revision_sha256 }}
+          RELEASE_PREDECESSOR_VERSION: ${{ inputs.release_predecessor_version }}
+          RELEASE_MIN_COMPATIBLE_READER_VERSION: ${{ inputs.release_min_compatible_reader_version }}
+          RELEASE_MAX_WRITER_VERSION: ${{ inputs.release_max_writer_version }}
+          RELEASE_ACCEPTED_STATE_FORMAT: ${{ inputs.release_accepted_state_format }}
+        run: |
+          set -euo pipefail
+          for required_var in \
+            CONFIG_REVISION_ID \
+            CONFIG_REVISION_SHA256 \
+            RELEASE_PREDECESSOR_VERSION \
+            RELEASE_MIN_COMPATIBLE_READER_VERSION \
+            RELEASE_MAX_WRITER_VERSION \
+            RELEASE_ACCEPTED_STATE_FORMAT; do
+            if [ -z "${!required_var:-}" ]; then
+              echo "::error::Missing required release envelope input '${required_var}'; refusing to fall back to defaults."
+              exit 1
+            fi
+          done
+
+          if gh release view "$TAG_NAME" --repo "$REPO" >/dev/null 2>&1; then
+            echo "::error::Immutable GitHub Release '${TAG_NAME}' already exists; refusing to overwrite."
+            exit 1
+          fi
+
+          QUALIFICATION_TAG="qualification-${TAG_NAME}"
+          QUALIFIED_DIR="preflight-staging/qualified-envelope"
+          QUALIFIED_FILE="${QUALIFIED_DIR}/RELEASE_ENVELOPE_MANIFEST.json"
+          CANDIDATE_FILE="preflight-staging/CANDIDATE_RELEASE_ENVELOPE_MANIFEST.json"
+          mkdir -p "$QUALIFIED_DIR"
+
+          if ! gh release download "$QUALIFICATION_TAG" \
+            --repo "$REPO" \
+            --pattern "RELEASE_ENVELOPE_MANIFEST.json" \
+            --dir "$QUALIFIED_DIR" \
+            --clobber; then
+            echo "::error::Missing independently retained qualification release '${QUALIFICATION_TAG}' or asset 'RELEASE_ENVELOPE_MANIFEST.json'."
+            exit 1
+          fi
+          if [ ! -s "$QUALIFIED_FILE" ]; then
+            echo "::error::Downloaded qualification envelope '${QUALIFIED_FILE}' is missing or empty."
+            exit 1
+          fi
+
+          gh attestation verify "$QUALIFIED_FILE" --repo "$REPO"
+
+          OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
+          OWNER_LC="$OWNER_LC" QUALIFIED_FILE="$QUALIFIED_FILE" CANDIDATE_FILE="$CANDIDATE_FILE" node <<'NODE'
+            const fs = require("node:fs");
+            const qualified = JSON.parse(fs.readFileSync(process.env.QUALIFIED_FILE, "utf8"));
+            const digests = Array.isArray(qualified.image_digests) ? qualified.image_digests : [];
+            const owner = process.env.OWNER_LC;
+            const requiredTargets = ["gateway", "kernel-api", "sce-python", "sce-r"];
+            for (const target of requiredTargets) {
+              const pattern = new RegExp(`^ghcr\\.io/${owner}/cadence-${target}@sha256:[0-9a-f]{64}$`);
+              const matches = digests.filter((entry) => typeof entry === "string" && pattern.test(entry));
+              if (matches.length !== 1) {
+                console.error(`::error::Qualification envelope must contain exactly one digest-pinned reference for target '${target}' under ghcr.io/${owner}/ (found ${matches.length}).`);
+                process.exit(1);
+              }
+            }
+            const candidate = {
+              release_tag: process.env.TAG_NAME,
+              predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
+              image_digests: digests,
+              config_revision_id: process.env.CONFIG_REVISION_ID,
+              config_revision_sha256: process.env.CONFIG_REVISION_SHA256,
+              target_environment: "production",
+              compatibility_envelope: {
+                min_compatible_reader_version: process.env.RELEASE_MIN_COMPATIBLE_READER_VERSION,
+                max_writer_version: process.env.RELEASE_MAX_WRITER_VERSION,
+                accepted_state_format: process.env.RELEASE_ACCEPTED_STATE_FORMAT
+              }
+            };
+            fs.writeFileSync(process.env.CANDIDATE_FILE, JSON.stringify(candidate, null, 2) + "\n");
+          NODE
+
+          node scripts/verify-release-envelope.mjs --self-test
+          node scripts/verify-release-envelope.mjs \
+            --manifest "$CANDIDATE_FILE" \
+            --qualified "$QUALIFIED_FILE"
+
+      - name: Upload Verified Qualification Envelope
+        id: upload_qualified_envelope
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qualified-release-envelope-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preflight-staging/qualified-envelope/RELEASE_ENVELOPE_MANIFEST.json
+          if-no-files-found: error
+          retention-days: 400
+
+  publish-container-images:
+    name: Promote Digest-Pinned GHCR Containers
+    needs:
+      [
+        preflight-release-envelope,
+        release-and-archive,
+        annex11-recovery-rehearsal,
+      ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      attestations: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - gateway
+          - kernel-api
+          - sce-python
+          - sce-r
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download Verified Qualification Release Envelope
+        uses: ./.github/actions/download-verified-artifact
+        with:
+          artifact-name: ${{ needs.preflight-release-envelope.outputs.qualified_envelope_artifact_name }}
+          expected-prefix: qualified-release-envelope
+          path: qualified-envelope
 
       - name: Log in to GitHub Container Registry
         env:
@@ -309,61 +422,65 @@ jobs:
         run: |
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$REGISTRY_ACTOR" --password-stdin
 
-      - name: Build, Push, and Record Digest-Pinned Container Image
-        id: push_image
+      - name: Verify Attestation and Promote Qualified Digest-Pinned Image
+        id: promote_image
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           TARGET: ${{ matrix.target }}
-          CONTEXT: ${{ matrix.context }}
-          DOCKERFILE: ${{ matrix.dockerfile }}
-          APP_NAME: ${{ matrix.app_name }}
           REPO_OWNER: ${{ github.repository_owner }}
           TAG_NAME: ${{ github.ref_name }}
-          COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
           IMAGE_REPO="ghcr.io/${OWNER_LC}/cadence-${TARGET}"
-          BUILD_ARGS=()
-          if [ -n "$APP_NAME" ]; then
-            BUILD_ARGS+=(
-              --target runtime
-              --build-arg "APP_NAME=$APP_NAME"
-              --build-arg "VERSION=$TAG_NAME"
-              --build-arg "VCS_REF=$COMMIT_SHA"
-            )
-          fi
-          docker build \
-            -t "${IMAGE_REPO}:${TAG_NAME}" \
-            -t "${IMAGE_REPO}:sha-${COMMIT_SHA}" \
-            -f "$DOCKERFILE" \
-            "${BUILD_ARGS[@]}" \
-            "$CONTEXT"
-          docker push "${IMAGE_REPO}:${TAG_NAME}"
-          docker push "${IMAGE_REPO}:sha-${COMMIT_SHA}"
+          QUALIFIED_FILE="qualified-envelope/RELEASE_ENVELOPE_MANIFEST.json"
 
-          REPO_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_REPO}:${TAG_NAME}")"
-          DIGEST="sha256:${REPO_DIGEST#*@sha256:}"
-          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Failed to resolve immutable sha256 digest for ${IMAGE_REPO}:${TAG_NAME} (got '$REPO_DIGEST')."
+          QUALIFIED_REF="$(
+            IMAGE_REPO="$IMAGE_REPO" QUALIFIED_FILE="$QUALIFIED_FILE" node <<'NODE'
+            const fs = require("node:fs");
+            const manifest = JSON.parse(fs.readFileSync(process.env.QUALIFIED_FILE, "utf8"));
+            const prefix = `${process.env.IMAGE_REPO}@sha256:`;
+            const matches = (manifest.image_digests ?? []).filter(
+              (entry) => typeof entry === "string" && entry.startsWith(prefix)
+            );
+            if (matches.length !== 1) {
+              console.error(`::error::Expected exactly 1 qualified digest for ${process.env.IMAGE_REPO}, found ${matches.length}.`);
+              process.exit(1);
+            }
+            process.stdout.write(matches[0]);
+          NODE
+          )"
+
+          EXPECTED_DIGEST="sha256:${QUALIFIED_REF#*@sha256:}"
+          if [[ ! "$EXPECTED_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid qualified sha256 digest for ${IMAGE_REPO} (got '$QUALIFIED_REF')."
             exit 1
           fi
 
-          PINNED_REF="${IMAGE_REPO}@${DIGEST}"
+          gh attestation verify "oci://${QUALIFIED_REF}" --repo "$REPO"
+
+          docker buildx imagetools create \
+            --tag "${IMAGE_REPO}:${TAG_NAME}" \
+            "${QUALIFIED_REF}"
+
+          PROMOTED_DIGEST="$(
+            docker buildx imagetools inspect "${IMAGE_REPO}:${TAG_NAME}" \
+              | awk '/^Digest:[[:space:]]+sha256:[0-9a-f]{64}$/ { print $2; exit }'
+          )"
+          if [ "$PROMOTED_DIGEST" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::Digest drift detected after promoting ${IMAGE_REPO}:${TAG_NAME} (expected '${EXPECTED_DIGEST}', got '${PROMOTED_DIGEST:-<empty>}')."
+            exit 1
+          fi
+
           mkdir -p ghcr-digests
-          printf '%s\n' "$PINNED_REF" > "ghcr-digests/ghcr-digest-${TARGET}.txt"
+          printf '%s\n' "$QUALIFIED_REF" > "ghcr-digests/ghcr-digest-${TARGET}.txt"
           {
             echo "image_repo=$IMAGE_REPO"
-            echo "digest=$DIGEST"
-            echo "pinned_ref=$PINNED_REF"
+            echo "digest=$EXPECTED_DIGEST"
+            echo "pinned_ref=$QUALIFIED_REF"
           } >> "$GITHUB_OUTPUT"
-          echo "Published digest-pinned image: $PINNED_REF"
-
-      - name: Attest Container Image SLSA Provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ${{ steps.push_image.outputs.image_repo }}
-          subject-digest: ${{ steps.push_image.outputs.digest }}
-          push-to-registry: true
+          echo "Promoted verified digest-pinned image ${IMAGE_REPO}:${TAG_NAME} -> ${QUALIFIED_REF}"
 
       - name: Upload Container Digest Manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

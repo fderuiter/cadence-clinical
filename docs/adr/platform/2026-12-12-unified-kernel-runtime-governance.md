@@ -2,7 +2,7 @@
 
 - **ID:** ADR-PLATFORM-20261212-unified-kernel-runtime-governance
 - **Date:** 2026-12-12
-- **Last-Revised:** 2026-12-12
+- **Last-Revised:** 2026-12-14
 - **Status:** Accepted
 - **Category:** platform
 - **Scope:** Cross-Cutting
@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-2250, ADR-2447, ADR-2490, ADR-2535, ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation
-- **Enforced-By:** tests/Cadence.UnitTests/Runtime/VersionOverlapEnvelopeValidatorTests.cs, tests/Cadence.UnitTests/Packages/AlertPayloadRedactorTests.cs, tests/Cadence.IntegrationTests/Core/RuntimeGovernanceHostIntegrationTests.cs, tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs, scripts/verify-release-envelope.mjs
+- **Enforced-By:** tests/Cadence.UnitTests/Runtime/VersionOverlapEnvelopeValidatorTests.cs, tests/Cadence.UnitTests/Runtime/ProductionReleaseEnvelopeWorkflowTests.cs, tests/Cadence.UnitTests/Packages/AlertPayloadRedactorTests.cs, tests/Cadence.IntegrationTests/Core/RuntimeGovernanceHostIntegrationTests.cs, tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs, scripts/verify-release-envelope.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -70,10 +70,12 @@ This ADR resolves open specification ambiguities `CORE-AMB-711` and `CORE-AMB-72
   - Configuration activations, release promotions, destructive disposition decisions, and operational incidents are durably recorded under forced Tenant RLS and `KA001` insert-only triggers.
   - Routine startup destructive reset flags (`Database:ResetOnStartup`, `CADENCE_DESTRUCTIVE_RESET`) and incompatible overlap/rollback envelopes are deterministically blocked before migrations or traffic.
 - **Negative Impact / Technical Debt:**
-  - Operators must supply explicit compatibility-envelope metadata (`RELEASE_MIN_COMPATIBLE_READER_VERSION`, `RELEASE_MAX_WRITER_VERSION`, `RELEASE_ACCEPTED_STATE_FORMAT`) and digest-pinned image references during production promotion.
+  - Operators must configure six explicit repository variables (`CONFIG_REVISION_ID`, `CONFIG_REVISION_SHA256`, `RELEASE_PREDECESSOR_VERSION`, `RELEASE_MIN_COMPATIBLE_READER_VERSION`, `RELEASE_MAX_WRITER_VERSION`, `RELEASE_ACCEPTED_STATE_FORMAT`) before qualifying and promoting a release; missing variables fail closed with zero silent defaults.
   - When `PlatformHost:EnableKernelPersistence=false` (lightweight test/dev mode), operational incidents use an in-memory fallback log rather than PostgreSQL.
 - **Mitigation Strategy:**
-  - `.github/workflows/production-pipeline.yml` runs `scripts/verify-release-envelope.mjs` on every production deployment to enforce pinned digests and envelope checks automatically.
+  - Release promotion uses a two-stage signed-tag lifecycle (`refs/tags/qualification-v*` → `refs/tags/v*`, both protected under `.github/rulesets/version_tags.json`):
+    1. **Qualification (`.github/workflows/qualify-release-candidate.yml`, called by `ci.yml` on `qualification-vX.Y.Z`):** validates all six repository variables fail-closed, runs the timed Annex 11 PostgreSQL 18 recovery rehearsal, builds and pushes `:qualification-vX.Y.Z` / `:sha-<commit>` images once for `gateway`, `kernel-api`, `sce-python`, and `sce-r`, SLSA-attests each `@sha256:...` digest, validates `RELEASE_ENVELOPE_MANIFEST.json` via `scripts/verify-release-envelope.mjs`, and publishes an SLSA-attested immutable `qualification-vX.Y.Z` prerelease.
+    2. **Production Promotion (`.github/workflows/production-pipeline.yml`, called by `ci.yml` on `vX.Y.Z`):** runs read-only `preflight-release-envelope` before any GHCR write to verify all six variables, download and SLSA-verify `RELEASE_ENVELOPE_MANIFEST.json` from `qualification-vX.Y.Z`, and validate envelope integrity; `publish-container-images` then verifies each qualified digest's GHCR SLSA attestation and promotes the exact `@sha256:...` manifest digest to `:vX.Y.Z` via `docker buildx imagetools create` without rebuilding; `publish-github-release` re-verifies the promoted digests and publishes the immutable `vX.Y.Z` GitHub Release.
   - Live PostgreSQL 18 integration tests (`KernelRuntimeGovernancePostgresTests`, `KernelSchemaPostgresTests`, `KernelCommandPipelinePostgresTests`) continuously verify RLS, `KA001` triggers, and durability.
 
 ## 6. Implementation & Verification
@@ -84,7 +86,7 @@ This ADR resolves open specification ambiguities `CORE-AMB-711` and `CORE-AMB-72
   - `packages/kernel/src/Cadence.Kernel.Api/Runtime/`
   - `packages/telemetry/src/AlertPayloadRedaction.cs`
   - `platform/host/Cadence.Platform.Host/` & `apps/kernel-api/src/`
-  - `scripts/verify-release-envelope.mjs` & `.github/workflows/production-pipeline.yml`
+  - `scripts/verify-release-envelope.mjs`, `.github/rulesets/version_tags.json`, `.github/workflows/ci.yml`, `.github/workflows/qualify-release-candidate.yml`, & `.github/workflows/production-pipeline.yml`
 - **Verification Plan:**
-  - Unit tests: `VersionOverlapEnvelopeValidatorTests`, `AlertPayloadRedactorTests`, `KernelDbContextModelTests`, and `node scripts/verify-release-envelope.mjs --self-test`.
+  - Unit tests: `VersionOverlapEnvelopeValidatorTests`, `ProductionReleaseEnvelopeWorkflowTests`, `AlertPayloadRedactorTests`, `KernelDbContextModelTests`, and `node scripts/verify-release-envelope.mjs --self-test`.
   - Live PostgreSQL 18 & Host integration tests: `RuntimeGovernanceHostIntegrationTests`, `KernelRuntimeGovernancePostgresTests`, `KernelSchemaPostgresTests`, `KernelCommandPipelinePostgresTests`.

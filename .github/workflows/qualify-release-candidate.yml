@@ -1,0 +1,503 @@
+name: Qualify Release Candidate
+
+on:
+  workflow_call:
+    inputs:
+      config_revision_id:
+        description: Approved configuration revision ID required for qualification envelope assembly.
+        required: false
+        default: ""
+        type: string
+      config_revision_sha256:
+        description: Approved configuration revision SHA-256 digest required for qualification envelope assembly.
+        required: false
+        default: ""
+        type: string
+      release_predecessor_version:
+        description: Predecessor SemVer version required for compatibility overlap verification.
+        required: false
+        default: ""
+        type: string
+      release_min_compatible_reader_version:
+        description: Minimum compatible reader SemVer version required for qualification envelope assembly.
+        required: false
+        default: ""
+        type: string
+      release_max_writer_version:
+        description: Maximum writer SemVer version required for qualification envelope assembly.
+        required: false
+        default: ""
+        type: string
+      release_accepted_state_format:
+        description: Accepted durable state format identifier required for qualification envelope assembly.
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight-qualification:
+    name: Preflight Qualification Candidate
+    if: startsWith(github.ref, 'refs/tags/qualification-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      target_release_tag: ${{ steps.validate.outputs.target_release_tag }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Validate Qualification Tag, Envelope Inputs, and Release Non-Existence
+        id: validate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          QUALIFICATION_TAG: ${{ github.ref_name }}
+          CONFIG_REVISION_ID: ${{ inputs.config_revision_id }}
+          CONFIG_REVISION_SHA256: ${{ inputs.config_revision_sha256 }}
+          RELEASE_PREDECESSOR_VERSION: ${{ inputs.release_predecessor_version }}
+          RELEASE_MIN_COMPATIBLE_READER_VERSION: ${{ inputs.release_min_compatible_reader_version }}
+          RELEASE_MAX_WRITER_VERSION: ${{ inputs.release_max_writer_version }}
+          RELEASE_ACCEPTED_STATE_FORMAT: ${{ inputs.release_accepted_state_format }}
+        run: |
+          set -euo pipefail
+          if [[ "$QUALIFICATION_TAG" != qualification-v* ]]; then
+            echo "::error::Qualification workflow requires a 'qualification-v*' tag (got '$QUALIFICATION_TAG')."
+            exit 1
+          fi
+
+          TARGET_RELEASE_TAG="${QUALIFICATION_TAG#qualification-}"
+          if [[ ! "$TARGET_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Derived target release tag '${TARGET_RELEASE_TAG}' from '${QUALIFICATION_TAG}' is not a valid strict SemVer tag (expected vMAJOR.MINOR.PATCH)."
+            exit 1
+          fi
+
+          for required_var in \
+            CONFIG_REVISION_ID \
+            CONFIG_REVISION_SHA256 \
+            RELEASE_PREDECESSOR_VERSION \
+            RELEASE_MIN_COMPATIBLE_READER_VERSION \
+            RELEASE_MAX_WRITER_VERSION \
+            RELEASE_ACCEPTED_STATE_FORMAT; do
+            if [ -z "${!required_var:-}" ]; then
+              echo "::error::Missing required release envelope input '${required_var}'; refusing to fall back to defaults."
+              exit 1
+            fi
+          done
+
+          if gh release view "qualification-${TARGET_RELEASE_TAG}" --repo "$REPO" >/dev/null 2>&1; then
+            echo "::error::Qualification release 'qualification-${TARGET_RELEASE_TAG}' already exists; refusing to overwrite."
+            exit 1
+          fi
+
+          if gh release view "$TARGET_RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "::error::Production release '${TARGET_RELEASE_TAG}' already exists; refusing to qualify an already-released version."
+            exit 1
+          fi
+
+          node scripts/verify-release-envelope.mjs --self-test
+          TARGET_RELEASE_TAG="$TARGET_RELEASE_TAG" node <<'NODE'
+            const fs = require("node:fs");
+            const placeholderDigest = "0".repeat(64);
+            const manifest = {
+              release_tag: process.env.TARGET_RELEASE_TAG,
+              predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
+              image_digests: [
+                `ghcr.io/placeholder/cadence-gateway@sha256:${placeholderDigest}`
+              ],
+              config_revision_id: process.env.CONFIG_REVISION_ID,
+              config_revision_sha256: process.env.CONFIG_REVISION_SHA256,
+              target_environment: "production",
+              compatibility_envelope: {
+                min_compatible_reader_version: process.env.RELEASE_MIN_COMPATIBLE_READER_VERSION,
+                max_writer_version: process.env.RELEASE_MAX_WRITER_VERSION,
+                accepted_state_format: process.env.RELEASE_ACCEPTED_STATE_FORMAT
+              }
+            };
+            fs.writeFileSync("/tmp/preflight-qualification-envelope.json", JSON.stringify(manifest, null, 2) + "\n");
+          NODE
+          node scripts/verify-release-envelope.mjs \
+            --manifest /tmp/preflight-qualification-envelope.json \
+            --qualified /tmp/preflight-qualification-envelope.json
+
+          echo "target_release_tag=${TARGET_RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Qualification preflight passed for ${QUALIFICATION_TAG} -> ${TARGET_RELEASE_TAG}."
+
+  annex11-recovery-rehearsal:
+    name: Timed Annex 11 Recovery Rehearsal
+    needs: [preflight-qualification]
+    if: startsWith(github.ref, 'refs/tags/qualification-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        env:
+          POSTGRES_USER: cadence
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: cadence
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cadence"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      EXPECTED_POSTGRES_IMAGE: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+      CADENCE_TEST_POSTGRES: Host=localhost;Port=5432;Database=cadence;Username=cadence
+      REHEARSAL_KIND: pre-release
+      OUTPUT_DIR: tmp_etmf/annex11-recovery-rehearsal
+      MAX_RTO_SECONDS: "3600"
+      MSBUILDDISABLENODEREUSE: "1"
+      UseSharedCompilation: "false"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Restore and Build Recovery Qualification Suite
+        run: |
+          dotnet restore tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj
+          dotnet build tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-restore
+
+      - name: Execute Timed Annex 11 Recovery Rehearsal
+        env:
+          SKIP_BUILD: "1"
+          COMMIT_SHA: ${{ github.sha }}
+          GIT_REF: ${{ github.ref }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: bash scripts/run-annex11-recovery-rehearsal.sh
+
+      - name: Generate SLSA Build Provenance for Recovery Rehearsal Evidence
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "tmp_etmf/annex11-recovery-rehearsal/*"
+
+      - name: Upload Annex 11 Recovery Rehearsal Evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qualification-annex11-recovery-rehearsal-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tmp_etmf/annex11-recovery-rehearsal/
+          if-no-files-found: error
+          retention-days: 400
+
+  build-qualified-images:
+    name: Build and Attest Qualified GHCR Containers
+    needs: [preflight-qualification, annex11-recovery-rehearsal]
+    if: startsWith(github.ref, 'refs/tags/qualification-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: gateway
+            context: .
+            dockerfile: docker/Dockerfile.dotnet
+            app_name: gateway
+          - target: kernel-api
+            context: .
+            dockerfile: docker/Dockerfile.dotnet
+            app_name: kernel-api
+          - target: sce-python
+            context: docker/sce/python
+            dockerfile: docker/sce/python/Dockerfile
+            app_name: ""
+          - target: sce-r
+            context: docker/sce/r
+            dockerfile: docker/sce/r/Dockerfile
+            app_name: ""
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$REGISTRY_ACTOR" --password-stdin
+
+      - name: Build, Push, and Record Qualified Digest-Pinned Container Image
+        id: push_image
+        env:
+          TARGET: ${{ matrix.target }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          APP_NAME: ${{ matrix.app_name }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          QUALIFICATION_TAG: ${{ github.ref_name }}
+          TARGET_RELEASE_TAG: ${{ needs.preflight-qualification.outputs.target_release_tag }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
+          IMAGE_REPO="ghcr.io/${OWNER_LC}/cadence-${TARGET}"
+          BUILD_ARGS=()
+          if [ -n "$APP_NAME" ]; then
+            BUILD_ARGS+=(
+              --target runtime
+              --build-arg "APP_NAME=$APP_NAME"
+              --build-arg "VERSION=$TARGET_RELEASE_TAG"
+              --build-arg "VCS_REF=$COMMIT_SHA"
+            )
+          fi
+          docker build \
+            -t "${IMAGE_REPO}:${QUALIFICATION_TAG}" \
+            -t "${IMAGE_REPO}:sha-${COMMIT_SHA}" \
+            -f "$DOCKERFILE" \
+            "${BUILD_ARGS[@]}" \
+            "$CONTEXT"
+          docker push "${IMAGE_REPO}:${QUALIFICATION_TAG}"
+          docker push "${IMAGE_REPO}:sha-${COMMIT_SHA}"
+
+          REPO_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_REPO}:${QUALIFICATION_TAG}")"
+          DIGEST="sha256:${REPO_DIGEST#*@sha256:}"
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Failed to resolve immutable sha256 digest for ${IMAGE_REPO}:${QUALIFICATION_TAG} (got '$REPO_DIGEST')."
+            exit 1
+          fi
+
+          PINNED_REF="${IMAGE_REPO}@${DIGEST}"
+          mkdir -p ghcr-digests
+          printf '%s\n' "$PINNED_REF" > "ghcr-digests/ghcr-digest-${TARGET}.txt"
+          {
+            echo "image_repo=$IMAGE_REPO"
+            echo "digest=$DIGEST"
+            echo "pinned_ref=$PINNED_REF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Published qualified digest-pinned image: $PINNED_REF"
+
+      - name: Attest Qualified Container Image SLSA Provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push_image.outputs.image_repo }}
+          subject-digest: ${{ steps.push_image.outputs.digest }}
+          push-to-registry: true
+
+      - name: Upload Qualified Container Digest Manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qualified-ghcr-digest-${{ matrix.target }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ghcr-digests/ghcr-digest-${{ matrix.target }}.txt
+          if-no-files-found: error
+          retention-days: 400
+
+  publish-qualification-envelope:
+    name: Publish Immutable Qualification Envelope Prerelease
+    needs: [preflight-qualification, build-qualified-images]
+    if: startsWith(github.ref, 'refs/tags/qualification-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download Qualified GHCR Container Digest Manifests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: qualified-ghcr-digest-*-${{ github.sha }}-${{ github.run_id }}-*
+          path: qualification-staging/ghcr-digests-raw
+          merge-multiple: false
+
+      - name: Assemble and Validate Qualification Envelope
+        env:
+          TARGET_RELEASE_TAG: ${{ needs.preflight-qualification.outputs.target_release_tag }}
+          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          CONFIG_REVISION_ID: ${{ inputs.config_revision_id }}
+          CONFIG_REVISION_SHA256: ${{ inputs.config_revision_sha256 }}
+          RELEASE_PREDECESSOR_VERSION: ${{ inputs.release_predecessor_version }}
+          RELEASE_MIN_COMPATIBLE_READER_VERSION: ${{ inputs.release_min_compatible_reader_version }}
+          RELEASE_MAX_WRITER_VERSION: ${{ inputs.release_max_writer_version }}
+          RELEASE_ACCEPTED_STATE_FORMAT: ${{ inputs.release_accepted_state_format }}
+        run: |
+          set -euo pipefail
+          mkdir -p tmp_qualification qualification-staging/ghcr-digests
+          for target in gateway kernel-api sce-python sce-r; do
+            latest_dir="$(
+              find qualification-staging/ghcr-digests-raw -maxdepth 1 -mindepth 1 -type d \
+                -name "qualified-ghcr-digest-${target}-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-*" \
+                | sort -V \
+                | tail -n 1
+            )"
+            digest_file="${latest_dir}/ghcr-digest-${target}.txt"
+            if [ -z "$latest_dir" ] || [ ! -s "$digest_file" ]; then
+              echo "::error::Missing qualified GHCR digest manifest for '${target}' bound to ${EXPECTED_SHA} / run ${EXPECTED_RUN_ID}."
+              exit 1
+            fi
+            cp "$digest_file" "qualification-staging/ghcr-digests/ghcr-digest-${target}.txt"
+            if ! grep -Eq "^ghcr\.io/[^@]+/cadence-${target}@sha256:[0-9a-f]{64}$" "qualification-staging/ghcr-digests/ghcr-digest-${target}.txt"; then
+              echo "::error::Invalid digest-pinned GHCR reference in $digest_file."
+              exit 1
+            fi
+          done
+
+          LC_ALL=C sort \
+            qualification-staging/ghcr-digests/ghcr-digest-gateway.txt \
+            qualification-staging/ghcr-digests/ghcr-digest-kernel-api.txt \
+            qualification-staging/ghcr-digests/ghcr-digest-sce-python.txt \
+            qualification-staging/ghcr-digests/ghcr-digest-sce-r.txt \
+            > tmp_qualification/GHCR_IMAGE_DIGESTS.txt
+
+          for required_var in \
+            CONFIG_REVISION_ID \
+            CONFIG_REVISION_SHA256 \
+            RELEASE_PREDECESSOR_VERSION \
+            RELEASE_MIN_COMPATIBLE_READER_VERSION \
+            RELEASE_MAX_WRITER_VERSION \
+            RELEASE_ACCEPTED_STATE_FORMAT; do
+            if [ -z "${!required_var:-}" ]; then
+              echo "::error::Missing required release envelope input '${required_var}'; refusing to fall back to defaults."
+              exit 1
+            fi
+          done
+
+          node -e '
+            const fs = require("node:fs");
+            const digests = fs.readFileSync("tmp_qualification/GHCR_IMAGE_DIGESTS.txt", "utf8").trim().split(/\r?\n/).filter(Boolean);
+            const manifest = {
+              release_tag: process.env.TARGET_RELEASE_TAG,
+              predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
+              image_digests: digests,
+              config_revision_id: process.env.CONFIG_REVISION_ID,
+              config_revision_sha256: process.env.CONFIG_REVISION_SHA256,
+              target_environment: "production",
+              compatibility_envelope: {
+                min_compatible_reader_version: process.env.RELEASE_MIN_COMPATIBLE_READER_VERSION,
+                max_writer_version: process.env.RELEASE_MAX_WRITER_VERSION,
+                accepted_state_format: process.env.RELEASE_ACCEPTED_STATE_FORMAT
+              }
+            };
+            fs.writeFileSync("tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
+
+          node scripts/verify-release-envelope.mjs --self-test
+          node scripts/verify-release-envelope.mjs \
+            --manifest tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json \
+            --qualified tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json
+
+          (
+            cd tmp_qualification
+            sha256sum \
+              GHCR_IMAGE_DIGESTS.txt \
+              RELEASE_ENVELOPE_MANIFEST.json \
+              > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+
+      - name: Generate SLSA Build Provenance for Qualification Envelope
+        id: qualification_attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "tmp_qualification/*"
+
+      - name: Publish Immutable Qualification Prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          QUALIFICATION_TAG: ${{ github.ref_name }}
+          TARGET_RELEASE_TAG: ${{ needs.preflight-qualification.outputs.target_release_tag }}
+          COMMIT_SHA: ${{ github.sha }}
+          ATTESTATION_ID: ${{ steps.qualification_attestation.outputs.attestation-id }}
+          ATTESTATION_URL: ${{ steps.qualification_attestation.outputs.attestation-url }}
+        run: |
+          set -euo pipefail
+          if gh release view "$QUALIFICATION_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "::error::Qualification release '${QUALIFICATION_TAG}' already exists; refusing to overwrite."
+            exit 1
+          fi
+
+          if gh release view "$TARGET_RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "::error::Production release '${TARGET_RELEASE_TAG}' already exists; refusing to publish qualification evidence."
+            exit 1
+          fi
+
+          PROVENANCE_DOC="$RUNNER_TEMP/QUALIFICATION_PROVENANCE.md"
+          {
+            echo "# Qualification Release Envelope — ${QUALIFICATION_TAG}"
+            echo ""
+            echo "- **Repository:** \`${REPO}\`"
+            echo "- **Qualification Tag:** \`${QUALIFICATION_TAG}\`"
+            echo "- **Target Production Release Tag:** \`${TARGET_RELEASE_TAG}\`"
+            echo "- **Commit:** \`${COMMIT_SHA}\`"
+            echo "- **Attestation ID:** \`${ATTESTATION_ID}\`"
+            echo "- **Attestation URL:** ${ATTESTATION_URL}"
+            echo ""
+            echo "## Qualified Digest-Pinned GHCR Container Images"
+            echo ""
+            echo '```text'
+            cat tmp_qualification/GHCR_IMAGE_DIGESTS.txt
+            echo '```'
+            echo ""
+            echo "## Qualification Asset SHA-256 Checksums"
+            echo ""
+            echo '```text'
+            cat tmp_qualification/SHA256SUMS
+            echo '```'
+            echo ""
+            echo "## Verification"
+            echo ""
+            echo '```bash'
+            echo "sha256sum -c SHA256SUMS"
+            echo "gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO}"
+            echo "gh attestation verify GHCR_IMAGE_DIGESTS.txt --repo ${REPO}"
+            while IFS= read -r image_ref; do
+              echo "gh attestation verify oci://${image_ref} --repo ${REPO}"
+            done < tmp_qualification/GHCR_IMAGE_DIGESTS.txt
+            echo '```'
+          } > "$PROVENANCE_DOC"
+
+          RELEASE_ASSETS=(
+            tmp_qualification/GHCR_IMAGE_DIGESTS.txt
+            tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json
+            tmp_qualification/SHA256SUMS
+            "$PROVENANCE_DOC"
+          )
+
+          node scripts/verify-release-envelope.mjs \
+            --verify-release-assets tmp_qualification/SHA256SUMS \
+            "${RELEASE_ASSETS[@]}"
+
+          gh release create "$QUALIFICATION_TAG" \
+            "${RELEASE_ASSETS[@]}" \
+            --repo "$REPO" \
+            --prerelease \
+            --verify-tag \
+            --title "Cadence Clinical Qualification ${QUALIFICATION_TAG}" \
+            --notes-file "$PROVENANCE_DOC"

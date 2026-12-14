@@ -53,7 +53,7 @@ public static partial class GitRevisionScopeService
         return trimmed.StartsWith(prefix, StringComparison.Ordinal) && trimmed.Length > prefix.Length;
     }
 
-    /// <summary>Whether <paramref name="gitRef"/> is a release version tag ref (<c>refs/tags/v*</c>).</summary>
+    /// <summary>Whether <paramref name="gitRef"/> is a release or qualification version tag ref (<c>refs/tags/v*</c> or <c>refs/tags/qualification-v*</c>).</summary>
     public static bool IsVersionTagRef(string? gitRef)
     {
         if (string.IsNullOrWhiteSpace(gitRef))
@@ -61,9 +61,11 @@ public static partial class GitRevisionScopeService
             return false;
         }
 
-        const string prefix = "refs/tags/v";
+        const string releasePrefix = "refs/tags/v";
+        const string qualificationPrefix = "refs/tags/qualification-v";
         string trimmed = gitRef.Trim();
-        return trimmed.StartsWith(prefix, StringComparison.Ordinal) && trimmed.Length > prefix.Length;
+        return (trimmed.StartsWith(releasePrefix, StringComparison.Ordinal) && trimmed.Length > releasePrefix.Length)
+            || (trimmed.StartsWith(qualificationPrefix, StringComparison.Ordinal) && trimmed.Length > qualificationPrefix.Length);
     }
 
     /// <summary>Whether <paramref name="gitRef"/> is a branch head ref (<c>refs/heads/*</c>).</summary>

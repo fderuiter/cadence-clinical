@@ -929,6 +929,7 @@ public partial class LocalCiPlanTests
     [InlineData("classify", "no local equivalent")]
     [InlineData("release-and-archive", "no local equivalent")]
     [InlineData("deploy-docs", "no local equivalent")]
+    [InlineData("qualify-release-candidate", "no local equivalent")]
     public void Select_RejectsUnknownAndGitHubOnlyJobs(string key, string message)
     {
         var select = () => CiPlan.Select([key]);
@@ -941,7 +942,7 @@ public partial class LocalCiPlanTests
     {
         string raw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
 
-        raw.Should().MatchRegex(@"push:\s+branches:\s+\[""?main""?,\s*""?release/\*""?\]\s+tags:\s+\[""v\*""\]");
+        raw.Should().MatchRegex(@"push:\s+branches:\s+\[""?main""?,\s*""?release/\*""?\]\s+tags:\s+\[""v\*"",\s*""qualification-v\*""\]");
         raw.Should().Contain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
     }
 
@@ -1089,7 +1090,7 @@ public partial class LocalCiPlanTests
         rehearsalJob.If.Should().Be("startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v')");
 
         var containerPublishJob = parsedJobs.Single(j => j.Key == "publish-container-images");
-        containerPublishJob.Needs.Should().Equal("release-and-archive", "annex11-recovery-rehearsal");
+        containerPublishJob.Needs.Should().Equal("preflight-release-envelope", "release-and-archive", "annex11-recovery-rehearsal");
         containerPublishJob.If.Should().Be("startsWith(github.ref, 'refs/tags/v')");
 
         var githubReleaseJob = parsedJobs.Single(j => j.Key == "publish-github-release");
@@ -1165,8 +1166,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(13);
-        cachedSetupDotnetCount.Should().Be(11);
+        setupDotnetCount.Should().Be(14);
+        cachedSetupDotnetCount.Should().Be(12);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 

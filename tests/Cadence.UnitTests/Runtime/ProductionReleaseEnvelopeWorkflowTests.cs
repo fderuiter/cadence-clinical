@@ -404,4 +404,144 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             (result.StdOut + result.StdErr).Should().Contain($"Missing required release envelope input '{envVar}'");
         }
     }
+
+    [Fact]
+    public void QualificationWorkflow_Exists_IsCalledByCiOnQualificationTags_AndPublishesAttestedPrereleaseEnvelope()
+    {
+        string repoRoot = FindRepoRoot();
+        string qualPath = Path.Combine(repoRoot, ".github", "workflows", "qualify-release-candidate.yml");
+        File.Exists(qualPath).Should().BeTrue("a dedicated qualification producer workflow must exist");
+
+        string qualWorkflow = File.ReadAllText(qualPath);
+        string ciWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "ci.yml"));
+
+        qualWorkflow.Should().Contain("workflow_call:")
+            .And.NotContain("workflow_dispatch:", "qualification workflow must be callable only via ci.yml after all CI gates pass")
+            .And.Contain("permissions:\n  contents: read");
+
+        ciWorkflow.Should().Contain("tags: [\"v*\", \"qualification-v*\"]");
+
+        int qualCallIndex = ciWorkflow.IndexOf("qualify-release-candidate:", StringComparison.Ordinal);
+        qualCallIndex.Should().BeGreaterThan(0, "ci.yml must declare a qualify-release-candidate caller job");
+        string qualCallBlock = ciWorkflow[qualCallIndex..];
+        qualCallBlock.Should().Contain("startsWith(github.ref, 'refs/tags/qualification-v')")
+            .And.Contain("uses: ./.github/workflows/qualify-release-candidate.yml");
+
+        (string InputName, string EnvVar)[] requiredMappings =
+        [
+            ("config_revision_id", "CONFIG_REVISION_ID"),
+            ("config_revision_sha256", "CONFIG_REVISION_SHA256"),
+            ("release_predecessor_version", "RELEASE_PREDECESSOR_VERSION"),
+            ("release_min_compatible_reader_version", "RELEASE_MIN_COMPATIBLE_READER_VERSION"),
+            ("release_max_writer_version", "RELEASE_MAX_WRITER_VERSION"),
+            ("release_accepted_state_format", "RELEASE_ACCEPTED_STATE_FORMAT"),
+        ];
+
+        foreach ((string inputName, string envVar) in requiredMappings)
+        {
+            qualCallBlock.Should().Contain($"{inputName}: ${{{{ vars.{envVar} }}}}");
+            qualWorkflow.Should().Contain($"{inputName}:")
+                .And.Contain($"{envVar}: ${{{{ inputs.{inputName} }}}}");
+        }
+
+        int preflightIdx = qualWorkflow.IndexOf("preflight-qualification:", StringComparison.Ordinal);
+        int rehearsalIdx = qualWorkflow.IndexOf("annex11-recovery-rehearsal:", StringComparison.Ordinal);
+        int buildIdx = qualWorkflow.IndexOf("build-qualified-images:", StringComparison.Ordinal);
+        int publishIdx = qualWorkflow.IndexOf("publish-qualification-envelope:", StringComparison.Ordinal);
+
+        preflightIdx.Should().BeGreaterThan(0);
+        rehearsalIdx.Should().BeGreaterThan(preflightIdx);
+        buildIdx.Should().BeGreaterThan(rehearsalIdx);
+        publishIdx.Should().BeGreaterThan(buildIdx);
+
+        string preflightBlock = qualWorkflow[preflightIdx..rehearsalIdx];
+        preflightBlock.Should().Contain("TARGET_RELEASE_TAG=\"${QUALIFICATION_TAG#qualification-}\"")
+            .And.Contain("Missing required release envelope input")
+            .And.Contain("gh release view \"qualification-${TARGET_RELEASE_TAG}\"")
+            .And.Contain("gh release view \"$TARGET_RELEASE_TAG\"")
+            .And.NotContain(".env.example")
+            .And.NotContain("kernel-v1");
+
+        string buildBlock = qualWorkflow[buildIdx..publishIdx];
+        buildBlock.Should().Contain("needs: [preflight-qualification, annex11-recovery-rehearsal]")
+            .And.Contain("target: gateway")
+            .And.Contain("target: kernel-api")
+            .And.Contain("target: sce-python")
+            .And.Contain("target: sce-r")
+            .And.Contain("actions/attest-build-provenance@")
+            .And.Contain("push-to-registry: true");
+
+        string publishBlock = qualWorkflow[publishIdx..];
+        publishBlock.Should().Contain("node scripts/verify-release-envelope.mjs --self-test")
+            .And.Contain("--manifest tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json")
+            .And.Contain("--verify-release-assets tmp_qualification/SHA256SUMS")
+            .And.Contain("actions/attest-build-provenance@")
+            .And.Contain("gh release create \"$QUALIFICATION_TAG\"")
+            .And.Contain("--prerelease")
+            .And.Contain("--verify-tag");
+    }
+
+    [Fact]
+    public void ProductionPipeline_RunsPreflightBeforeContainerPromotion_AndPromotesVerifiedDigestsWithoutRebuild()
+    {
+        string repoRoot = FindRepoRoot();
+        string workflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        int preflightIdx = workflow.IndexOf("  preflight-release-envelope:", StringComparison.Ordinal);
+        int promoteIdx = workflow.IndexOf("  publish-container-images:", StringComparison.Ordinal);
+        int releaseIdx = workflow.IndexOf("  publish-github-release:", StringComparison.Ordinal);
+
+        preflightIdx.Should().BeGreaterThan(0, "production-pipeline.yml must declare preflight-release-envelope");
+        promoteIdx.Should().BeGreaterThan(preflightIdx, "preflight-release-envelope must execute before publish-container-images");
+        releaseIdx.Should().BeGreaterThan(promoteIdx);
+
+        string preflightBlock = workflow[preflightIdx..promoteIdx];
+        preflightBlock.Should().Contain("if: startsWith(github.ref, 'refs/tags/v')")
+            .And.Contain("contents: read")
+            .And.Contain("attestations: read")
+            .And.NotContain("packages: write", "preflight must not hold registry write permissions")
+            .And.NotContain("contents: write", "preflight must not hold release write permissions")
+            .And.Contain("Missing required release envelope input")
+            .And.Contain("gh release view \"$TAG_NAME\" --repo \"$REPO\"")
+            .And.Contain("gh release download \"$QUALIFICATION_TAG\"")
+            .And.Contain("gh attestation verify \"$QUALIFIED_FILE\" --repo \"$REPO\"")
+            .And.Contain("node scripts/verify-release-envelope.mjs");
+
+        string promoteBlock = workflow[promoteIdx..releaseIdx];
+        promoteBlock.Should().MatchRegex(
+                @"needs:\s*\[\s*preflight-release-envelope,\s*release-and-archive,\s*annex11-recovery-rehearsal,?\s*\]")
+            .And.NotContain("docker build ", "publish-container-images must promote qualified digests without rebuilding containers")
+            .And.NotContain("docker push ", "publish-container-images must promote via imagetools rather than pushing rebuilt images")
+            .And.Contain("gh attestation verify \"oci://${QUALIFIED_REF}\" --repo \"$REPO\"")
+            .And.Contain("docker buildx imagetools create")
+            .And.Contain("docker buildx imagetools inspect")
+            .And.Contain("ghcr-digests/ghcr-digest-${TARGET}.txt");
+    }
+
+    [Fact]
+    public void VersionTagsRuleset_ProtectsBothReleaseAndQualificationTags()
+    {
+        string repoRoot = FindRepoRoot();
+        using JsonDocument doc = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(repoRoot, ".github", "rulesets", "version_tags.json")));
+
+        string[] includes = doc.RootElement
+            .GetProperty("conditions")
+            .GetProperty("ref_name")
+            .GetProperty("include")
+            .EnumerateArray()
+            .Select(e => e.GetString() ?? string.Empty)
+            .ToArray();
+
+        includes.Should().Contain("refs/tags/v*")
+            .And.Contain("refs/tags/qualification-v*");
+
+        string[] ruleTypes = doc.RootElement
+            .GetProperty("rules")
+            .EnumerateArray()
+            .Select(e => e.GetProperty("type").GetString() ?? string.Empty)
+            .ToArray();
+
+        ruleTypes.Should().Contain(["creation", "required_signatures", "deletion", "non_fast_forward"]);
+    }
 }
