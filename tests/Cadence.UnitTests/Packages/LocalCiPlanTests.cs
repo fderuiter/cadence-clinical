@@ -1432,15 +1432,10 @@ public partial class LocalCiPlanTests
         Regex.Matches(workflowContents["production-pipeline.yml"], @"uses: \./\.github/actions/setup-node-pnpm")
             .Should().HaveCount(1);
 
-        workflowContents["sanitize-bot-comment.yml"]
-            .Should().Contain("gh api")
-            .And.Contain("--method PATCH")
-            .And.Contain("repos/${REPO_FULL_NAME}/issues/comments/${COMMENT_ID}");
-
         File.Exists(Path.Combine(workflowsDir, "web-ci.yml")).Should().BeFalse();
         File.Exists(Path.Combine(workflowsDir, "sync-adr-register.yml")).Should().BeFalse();
         File.Exists(Path.Combine(workflowsDir, "sync-parity-views.yml")).Should().BeFalse();
-        File.Exists(Path.Combine(workflowsDir, "sanitize-bot-comment.yml")).Should().BeTrue();
+        File.Exists(Path.Combine(workflowsDir, "sanitize-bot-comment.yml")).Should().BeFalse();
         File.Exists(Path.Combine(workflowsDir, "repo-sync.yml")).Should().BeTrue();
     }
 
