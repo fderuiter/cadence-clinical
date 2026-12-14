@@ -16,6 +16,13 @@ namespace Cadence.Products.Beacon.Endpoints;
 /// <summary>
 /// Staff-authenticated coordinator fallback liveness endpoint under <c>/api/v1/beacon</c>.
 /// </summary>
+/// <remarks>
+/// Coordinator liveness fallback is an in-person, site-level identity attestation and intentionally
+/// enforces a narrower site check than read/subject endpoints: the caller must hold an explicit site
+/// assignment (<c>AssignedSites</c> containing the participant's server-resolved enrolled site or <c>"*"</c>).
+/// Study-wide staff with <c>AssignedStudies = ["*"]</c> and an empty <c>AssignedSites</c> set are
+/// deliberately denied (<c>403 Forbidden</c>).
+/// </remarks>
 public static class BeaconCoordinatorFallbackEndpoints
 {
     /// <summary>Request payload for staff coordinator liveness fallback issuance.</summary>
@@ -24,7 +31,12 @@ public static class BeaconCoordinatorFallbackEndpoints
         string Reason,
         Guid? TenantKey = null);
 
-    /// <summary>Maps coordinator liveness fallback routes onto the Beacon staff route group.</summary>
+    /// <summary>
+    /// Maps coordinator liveness fallback routes onto the Beacon staff route group.
+    /// Requires <c>beacon.consent.manage</c>, study access, server-verified participant enrollment,
+    /// and an explicit site assignment in <c>AssignedSites</c> (empty <c>AssignedSites</c> with
+    /// study-wide <c>"*"</c> is intentionally rejected).
+    /// </summary>
     public static RouteGroupBuilder MapBeaconCoordinatorFallbackRoutes(this RouteGroupBuilder staff)
     {
         ArgumentNullException.ThrowIfNull(staff);

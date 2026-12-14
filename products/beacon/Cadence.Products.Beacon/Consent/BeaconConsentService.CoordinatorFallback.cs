@@ -206,6 +206,9 @@ public sealed partial class BeaconConsentService
             : null;
     }
 
+    // Coordinator fallback is an in-person, site-level attestation and intentionally requires an
+    // explicit site assignment (enrolled site ID or "*"). Unlike BeaconSubjectService.CanAccessSite
+    // and IGxPScopeGuard.CanAccessSite, empty AssignedSites with AssignedStudies = ["*"] is denied.
     private static bool CanCallerAccessSite(GxPCallerContext caller, ClinicalSiteId siteKey)
     {
         if (caller.AssignedSites.Count == 0)

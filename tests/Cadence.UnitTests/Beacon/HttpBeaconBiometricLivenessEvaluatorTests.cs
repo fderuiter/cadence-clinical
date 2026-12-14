@@ -380,6 +380,24 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         crossSiteAttempt.FailureCode.Should().Be("BEACON.SCOPE_DENIED");
         crossSiteAttempt.LivenessToken.Should().BeNull();
 
+        // 1d. Study-wide staff with empty AssignedSites cannot issue fallback without explicit site assignment
+        var studyWideNoSitesCaller = new GxPCallerContext(
+            "study-manager-1",
+            tenant,
+            new HashSet<string>(["study_manager"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            IsParticipant: false,
+            ParticipantSubject: null,
+            DisplayName: "Study Manager");
+        ParticipantLivenessVerificationOutcome studyWideAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+            studyWideNoSitesCaller,
+            new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, participantKey, "Study-wide caller without explicit site assignment"),
+            CancellationToken.None);
+        studyWideAttempt.IsLive.Should().BeFalse();
+        studyWideAttempt.FailureCode.Should().Be("BEACON.SCOPE_DENIED");
+        studyWideAttempt.LivenessToken.Should().BeNull();
+
         // 2. Authorized staff issues coordinator fallback token
         ParticipantLivenessVerificationOutcome fallbackResult = await consent.IssueCoordinatorLivenessFallbackAsync(
             staffCaller,
