@@ -85,7 +85,8 @@ public sealed class BeaconInternalParticipantClient(
             caller,
             internalSubPath,
             verifiedDisplayNameOverride: null,
-            verifiedSigTokenId: null);
+            verifiedSigTokenId: null,
+            bodySha256Hex: BeaconInternalEdgeProtocol.EmptyBodySha256Hex);
 
         using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
