@@ -30781,6 +30781,95 @@
         }
       }
     },
+    "/api/v1/beacon/studies/{studyKey}/participants/{participantKey}/consent/liveness-fallback": {
+      "post": {
+        "tags": [
+          "Beacon Staff"
+        ],
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "participantKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CoordinatorFallbackBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ParticipantLivenessVerificationOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/beacon/subjects": {
       "post": {
         "tags": [
@@ -61259,6 +61348,29 @@
           }
         }
       },
+      "Platform_CoordinatorFallbackBody": {
+        "required": [
+          "site_key",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "site_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "tenant_key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "Platform_CoreAuditIntegrityResponse": {
         "required": [
           "verified",
@@ -65602,6 +65714,57 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "Platform_ParticipantLivenessVerificationOutcome": {
+        "required": [
+          "is_live",
+          "anti_spoof_score",
+          "liveness_token",
+          "expires_at_utc",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "is_live": {
+            "type": "boolean"
+          },
+          "anti_spoof_score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "liveness_token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expires_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "failure_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failure_detail": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
