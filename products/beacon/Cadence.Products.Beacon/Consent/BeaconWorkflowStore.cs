@@ -19,6 +19,7 @@ public sealed class BeaconWorkflowStore
     private readonly ConcurrentDictionary<string, List<BeaconConsentRecord>> _consentRecords = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, List<BeaconReconsentRequirement>> _reconsentRequirements = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, BeaconOfflineSubmissionReceipt> _offlineReceipts = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ClinicalSiteId> _enrolledSites = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _ineligibleParticipants = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.Ordinal);
 
@@ -82,14 +83,13 @@ public sealed class BeaconWorkflowStore
         string? locale)
     {
         string prefix = $"{tenantKey.Value:D}|{studyKey.Value:D}|";
-        return _templates
+        return [.. _templates
             .Where(kv => kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Select(kv => kv.Value)
             .Where(t => string.IsNullOrWhiteSpace(locale) || string.Equals(t.Locale, locale.Trim(), StringComparison.OrdinalIgnoreCase))
             .OrderBy(t => t.TemplateCode, StringComparer.Ordinal)
             .ThenBy(t => t.ConsentRevision, StringComparer.Ordinal)
-            .ThenBy(t => t.Locale, StringComparer.Ordinal)
-            .ToArray();
+            .ThenBy(t => t.Locale, StringComparer.Ordinal)];
     }
 
     public void AddConsentRecord(BeaconConsentRecord record)
@@ -230,6 +230,49 @@ public sealed class BeaconWorkflowStore
                 latestActive is not null && !isWithdrawn, isWithdrawn, latestActive?.ConsentRevision, pending, records.Count);
         });
 
+    public void RegisterParticipantEnrollment(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalSiteId siteKey,
+        ClinicalParticipantId participantKey)
+    {
+        if (tenantKey.IsEmpty || studyKey.IsEmpty || siteKey.IsEmpty || participantKey.IsEmpty)
+        {
+            throw new ArgumentException("TenantKey, StudyKey, SiteKey, and ParticipantKey must be non-empty.");
+        }
+
+        string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
+        _enrolledSites[pKey] = siteKey;
+    }
+
+    public bool TryResolveEnrolledSite(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        out ClinicalSiteId enrolledSite)
+    {
+        string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
+        if (_enrolledSites.TryGetValue(pKey, out enrolledSite) && !enrolledSite.IsEmpty)
+        {
+            return true;
+        }
+
+        IReadOnlyList<BeaconConsentRecord> records = GetConsentRecords(tenantKey, studyKey, participantKey);
+        BeaconConsentRecord? latestWithSite = records
+            .Where(static r => !r.SiteKey.IsEmpty)
+            .OrderByDescending(static r => r.SignedAtUtc)
+            .ThenByDescending(static r => r.Id)
+            .FirstOrDefault();
+        if (latestWithSite is not null)
+        {
+            enrolledSite = latestWithSite.SiteKey;
+            return true;
+        }
+
+        enrolledSite = default;
+        return false;
+    }
+
     public bool IsIneligible(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, ClinicalParticipantId participantKey)
     {
         string pKey = ParticipantScopeKey(tenantKey, studyKey, participantKey);
@@ -260,11 +303,10 @@ public sealed class BeaconWorkflowStore
         ClinicalParticipantId participantKey)
     {
         string prefix = $"{tenantKey.Value:D}|{studyKey.Value:D}|{participantKey.Value:D}|";
-        return _offlineReceipts
+        return [.. _offlineReceipts
             .Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal))
             .Select(kv => kv.Value)
-            .OrderBy(r => r.ConfirmedAtUtc)
-            .ToArray();
+            .OrderBy(r => r.ConfirmedAtUtc)];
     }
 
     public (IReadOnlyList<Guid> Studies, IReadOnlyList<Guid> Sites) ResolveParticipantContextScopes(

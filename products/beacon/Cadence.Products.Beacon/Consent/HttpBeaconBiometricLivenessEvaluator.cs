@@ -323,7 +323,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluator : IBeaconBiometricLiven
             }
 
             decimal roundedScore = decimal.Round(score, 4);
-            if (parsed.IsLive.Value && roundedScore >= _minimumScore)
+            if (parsed.IsLive.Value && score >= _minimumScore)
             {
                 return new BeaconBiometricLivenessVerdict(
                     BeaconBiometricLivenessVerdictStatus.Verified,

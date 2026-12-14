@@ -6,9 +6,14 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Subjects;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Products.Beacon.Consent;
 
@@ -54,6 +59,32 @@ public sealed partial class BeaconConsentService
                 "A documented reason is required when issuing a coordinator liveness fallback attestation.");
         }
 
+        ClinicalSiteId? enrolledSite = await ResolveEnrolledSiteAsync(
+            request.TenantKey,
+            request.StudyKey,
+            request.ParticipantKey,
+            cancellationToken).ConfigureAwait(false);
+        if (enrolledSite is null || enrolledSite.Value.IsEmpty)
+        {
+            return new ParticipantLivenessVerificationOutcome(
+                false, 0m, null, null, "REJECTED", "BEACON.PARTICIPANT_NOT_ENROLLED",
+                "Participant is not enrolled in the requested study and site.");
+        }
+
+        if (enrolledSite.Value != request.SiteKey)
+        {
+            return new ParticipantLivenessVerificationOutcome(
+                false, 0m, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
+                "Requested site_key does not match the participant's enrolled site.");
+        }
+
+        if (!CanCallerAccessSite(caller, enrolledSite.Value))
+        {
+            return new ParticipantLivenessVerificationOutcome(
+                false, 0m, null, null, "REJECTED", "BEACON.SCOPE_DENIED",
+                "Staff caller is not authorized for the participant's enrolled site.");
+        }
+
         if (_store.IsIneligible(request.TenantKey, request.StudyKey, request.ParticipantKey))
         {
             return new ParticipantLivenessVerificationOutcome(
@@ -79,15 +110,15 @@ public sealed partial class BeaconConsentService
 
         DateTimeOffset now = _clock.UtcNow;
         string trimmedReason = request.Reason.Trim();
-        const decimal CoordinatorFallbackScore = 1.0m;
+        ClinicalSiteId authoritativeSite = enrolledSite.Value;
 
         if (!_biometricLivenessIssuer.TryIssue(
                 request.ParticipantKey.ToString(),
-                CoordinatorFallbackScore,
+                GxPAttestationConstants.MinimumLivenessAntiSpoofScore,
                 request.TenantKey.ToString(),
                 caller.ActorId,
                 request.StudyKey.ToString(),
-                request.SiteKey.ToString(),
+                authoritativeSite.ToString(),
                 now,
                 out GxPBiometricLivenessIssuedToken? issuedToken,
                 out string? issueError,
@@ -109,7 +140,7 @@ public sealed partial class BeaconConsentService
             JsonSerializer.Serialize(new
             {
                 study_key = request.StudyKey.Value,
-                site_key = request.SiteKey.Value,
+                site_key = authoritativeSite.Value,
                 mode = GxPAttestationConstants.CoordinatorFallbackLivenessMode,
                 coordinator_actor = caller.ActorId,
                 expires_at_utc = issuedToken.ExpiresAtUtc,
@@ -118,9 +149,78 @@ public sealed partial class BeaconConsentService
 
         return new ParticipantLivenessVerificationOutcome(
             true,
-            CoordinatorFallbackScore,
+            0m,
             issuedToken.Token,
             issuedToken.ExpiresAtUtc,
             "VERIFIED");
+    }
+
+    private async Task<ClinicalSiteId?> ResolveEnrolledSiteAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ClinicalParticipantId participantKey,
+        CancellationToken cancellationToken)
+    {
+        if (_serviceScopeFactory is not null)
+        {
+            using IServiceScope scope = _serviceScopeFactory.CreateScope();
+            BeaconDbContext? db = scope.ServiceProvider.GetService<BeaconDbContext>();
+            if (db is not null)
+            {
+                var subjectId = new BeaconSubjectId(participantKey.Value);
+                ClinicalSubject? subject = await db.ClinicalSubjects
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        s => s.TenantId == tenantKey && s.Id == subjectId,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                subject ??= await db.ClinicalSubjects
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        s => s.TenantId == tenantKey && s.KernelEnrollmentId == participantKey.Value,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (subject is not null)
+                {
+                    if (!string.Equals(subject.StudyCode.Value, studyKey.ToString(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        return null;
+                    }
+
+                    if (subject.SiteCode is { } siteCode
+                        && Guid.TryParse(siteCode.Value, out Guid parsedSiteId)
+                        && parsedSiteId != Guid.Empty)
+                    {
+                        return new ClinicalSiteId(parsedSiteId);
+                    }
+
+                    return null;
+                }
+            }
+        }
+
+        return _store.TryResolveEnrolledSite(tenantKey, studyKey, participantKey, out ClinicalSiteId workflowSite)
+            ? workflowSite
+            : null;
+    }
+
+    // Coordinator fallback is an in-person, site-level attestation and intentionally requires an
+    // explicit site assignment (enrolled site ID or "*"). Unlike BeaconSubjectService.CanAccessSite
+    // and IGxPScopeGuard.CanAccessSite, empty AssignedSites with AssignedStudies = ["*"] is denied.
+    private static bool CanCallerAccessSite(GxPCallerContext caller, ClinicalSiteId siteKey)
+    {
+        if (caller.AssignedSites.Count == 0)
+        {
+            return false;
+        }
+
+        if (caller.AssignedSites.Contains("*"))
+        {
+            return true;
+        }
+
+        return caller.AssignedSites.Contains(siteKey.ToString());
     }
 }

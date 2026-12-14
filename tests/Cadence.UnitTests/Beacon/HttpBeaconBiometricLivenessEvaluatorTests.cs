@@ -67,6 +67,30 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         public HttpClient CreateClient(string name) => client;
     }
 
+    private sealed class CapturingAuditService(IGxPMerkleAuditService<BeaconDbContext> inner)
+        : IGxPMerkleAuditService<BeaconDbContext>
+    {
+        public List<GxPAuditEntryInput> Inputs { get; } = [];
+
+        public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default)
+        {
+            Inputs.Add(input);
+            return inner.AppendAsync(input, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
+            ClinicalTenantId tenantId,
+            string? entityName = null,
+            CancellationToken cancellationToken = default) =>
+            inner.GetChainAsync(tenantId, entityName, cancellationToken);
+
+        public Task<GxPAuditVerificationResult> VerifyChainAsync(
+            ClinicalTenantId tenantId,
+            string? entityName = null,
+            CancellationToken cancellationToken = default) =>
+            inner.VerifyChainAsync(tenantId, entityName, cancellationToken);
+    }
+
     private static HttpBeaconBiometricLivenessEvaluator CreateEvaluator(
         HttpMessageHandler handler,
         BeaconBiometricLivenessOptions? options = null)
@@ -121,6 +145,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
     [Theory]
     [InlineData("""{"is_live":false,"anti_spoof_score":0.95,"status":"REJECTED"}""", "0.95")]
     [InlineData("""{"is_live":true,"anti_spoof_score":0.55,"status":"VERIFIED"}""", "0.55")]
+    [InlineData("""{"is_live":true,"anti_spoof_score":0.79996,"status":"VERIFIED"}""", "0.8000")]
     public async Task EvaluateAsync_ReturnsRejected_WhenNotLiveOrBelowThreshold(string json, string expectedScore)
     {
         var handler = new StubHttpMessageHandler((_, _) =>
@@ -269,7 +294,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         using ServiceProvider sp = services.BuildServiceProvider();
 
         var store = new BeaconWorkflowStore();
-        IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
+        var audit = new CapturingAuditService(sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>());
         IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
         var sigTokenUseStore = new ReplayCache(kernelClock);
         var verifier = new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions);
@@ -293,7 +318,13 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         ClinicalTenantId tenant = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
+        ClinicalSiteId otherSiteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
+        ClinicalParticipantId otherSiteParticipantKey = ClinicalParticipantId.New();
+        ClinicalParticipantId unknownParticipantKey = ClinicalParticipantId.New();
+
+        store.RegisterParticipantEnrollment(tenant, studyKey, siteKey, participantKey);
+        store.RegisterParticipantEnrollment(tenant, studyKey, otherSiteKey, otherSiteParticipantKey);
 
         var staffCaller = new GxPCallerContext(
             "crc-coordinator-1",
@@ -331,6 +362,42 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         participantAttempt.FailureCode.Should().Be("BEACON.SCOPE_DENIED");
         participantAttempt.LivenessToken.Should().BeNull();
 
+        // 1b. Unknown participant is refused
+        ParticipantLivenessVerificationOutcome unknownAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+            staffCaller,
+            new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, unknownParticipantKey, "Unknown participant attempt"),
+            CancellationToken.None);
+        unknownAttempt.IsLive.Should().BeFalse();
+        unknownAttempt.FailureCode.Should().Be("BEACON.PARTICIPANT_NOT_ENROLLED");
+        unknownAttempt.LivenessToken.Should().BeNull();
+
+        // 1c. Site-A coordinator cannot issue fallback for a participant enrolled at Site B
+        ParticipantLivenessVerificationOutcome crossSiteAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+            staffCaller,
+            new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, otherSiteParticipantKey, "Cross-site attempt"),
+            CancellationToken.None);
+        crossSiteAttempt.IsLive.Should().BeFalse();
+        crossSiteAttempt.FailureCode.Should().Be("BEACON.SCOPE_DENIED");
+        crossSiteAttempt.LivenessToken.Should().BeNull();
+
+        // 1d. Study-wide staff with empty AssignedSites cannot issue fallback without explicit site assignment
+        var studyWideNoSitesCaller = new GxPCallerContext(
+            "study-manager-1",
+            tenant,
+            new HashSet<string>(["study_manager"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            IsParticipant: false,
+            ParticipantSubject: null,
+            DisplayName: "Study Manager");
+        ParticipantLivenessVerificationOutcome studyWideAttempt = await consent.IssueCoordinatorLivenessFallbackAsync(
+            studyWideNoSitesCaller,
+            new CoordinatorLivenessFallbackRequest(tenant, studyKey, siteKey, participantKey, "Study-wide caller without explicit site assignment"),
+            CancellationToken.None);
+        studyWideAttempt.IsLive.Should().BeFalse();
+        studyWideAttempt.FailureCode.Should().Be("BEACON.SCOPE_DENIED");
+        studyWideAttempt.LivenessToken.Should().BeNull();
+
         // 2. Authorized staff issues coordinator fallback token
         ParticipantLivenessVerificationOutcome fallbackResult = await consent.IssueCoordinatorLivenessFallbackAsync(
             staffCaller,
@@ -339,13 +406,14 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
 
         fallbackResult.Status.Should().Be("VERIFIED");
         fallbackResult.IsLive.Should().BeTrue();
+        fallbackResult.AntiSpoofScore.Should().Be(0m);
         fallbackResult.LivenessToken.Should().NotBeNullOrWhiteSpace();
         fallbackResult.ExpiresAtUtc.Should().Be(initial.AddMinutes(15));
 
         IReadOnlyList<GxPAuditChainEntry> auditEntries = await audit.GetChainAsync(tenant, cancellationToken: CancellationToken.None);
         auditEntries.Should().Contain(e => e.Action == "LIVENESS_COORDINATOR_FALLBACK_ISSUED");
 
-        // 3. Token is accepted by SubmitConsentAsync
+        // 3. Token is accepted by SubmitConsentAsync and records fallback mode + coordinator actor (not score 1.0)
         ParticipantComprehensionAttemptOutcome comp = await consent.SubmitComprehensionAttemptAsync(
             participantCaller,
             new ParticipantComprehensionAttemptRequest(
@@ -377,6 +445,20 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
             CancellationToken.None);
 
         capture.Succeeded.Should().BeTrue();
+
+        IReadOnlyList<BeaconConsentRecord> storedRecords = store.GetConsentRecords(tenant, studyKey, participantKey);
+        storedRecords.Should().ContainSingle();
+        storedRecords[0].LivenessScore.Should().BeNull();
+        storedRecords[0].LivenessMode.Should().Be(GxPAttestationConstants.CoordinatorFallbackLivenessMode);
+        storedRecords[0].LivenessAttestedBy.Should().Be("crc-coordinator-1");
+
+        GxPAuditEntryInput captureAudit = audit.Inputs.Should().ContainSingle(e => e.Action == "CAPTURE_CONSENT").Subject;
+        using (var doc = System.Text.Json.JsonDocument.Parse(captureAudit.PayloadJson))
+        {
+            doc.RootElement.GetProperty("liveness_score").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+            doc.RootElement.GetProperty("liveness_mode").GetString().Should().Be(GxPAttestationConstants.CoordinatorFallbackLivenessMode);
+            doc.RootElement.GetProperty("liveness_attested_by").GetString().Should().Be("crc-coordinator-1");
+        }
 
         // 4. Withdrawn participant cannot receive fallback token
         await consent.WithdrawConsentAsync(participantCaller, tenant, studyKey, participantKey, "Withdrawing", CancellationToken.None);
