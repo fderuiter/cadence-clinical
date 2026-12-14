@@ -63,6 +63,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           QUALIFICATION_TAG: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
           CONFIG_REVISION_ID: ${{ inputs.config_revision_id }}
           CONFIG_REVISION_SHA256: ${{ inputs.config_revision_sha256 }}
           RELEASE_PREDECESSOR_VERSION: ${{ inputs.release_predecessor_version }}
@@ -111,6 +112,7 @@ jobs:
             const placeholderDigest = "0".repeat(64);
             const manifest = {
               release_tag: process.env.TARGET_RELEASE_TAG,
+              source_commit: process.env.COMMIT_SHA,
               predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
               image_digests: [
                 `ghcr.io/placeholder/cadence-gateway@sha256:${placeholderDigest}`
@@ -393,6 +395,7 @@ jobs:
             const digests = fs.readFileSync("tmp_qualification/GHCR_IMAGE_DIGESTS.txt", "utf8").trim().split(/\r?\n/).filter(Boolean);
             const manifest = {
               release_tag: process.env.TARGET_RELEASE_TAG,
+              source_commit: process.env.EXPECTED_SHA,
               predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
               image_digests: digests,
               config_revision_id: process.env.CONFIG_REVISION_ID,
