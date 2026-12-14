@@ -11,7 +11,7 @@ import {
 
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
 import { state } from "../stores/state.js";
-import { isDemoModeActive } from "../utils/demoMode.js";
+import { isDemoBuild, isDemoModeActive } from "../utils/demoMode.js";
 import {
   formatConsentEditionLabel,
   formatConsentLanguageLabel,
@@ -29,10 +29,10 @@ import {
 import { showToast } from "../widgets/toast.js";
 import {
   buildLocalizedDemoConsent,
+  ensureLiveParticipantScope,
+  hydrateParticipantContextFromEdge,
   normalizeParticipantTemplateResponse,
-  resolveConsentSiteKey,
   resolveConsentStudyKey,
-  resolveConsentTenantKey,
   setConsentActiveStep,
 } from "./consent-edge.js";
 
@@ -159,7 +159,16 @@ export async function loadConsentDetails() {
 
   try {
     if (isAuthenticatedSession()) {
-      const studyKey = resolveConsentStudyKey();
+      let studyKey = resolveConsentStudyKey();
+      if (!studyKey) {
+        await hydrateParticipantContextFromEdge(dispatchApi);
+        studyKey = resolveConsentStudyKey();
+      }
+      if (!studyKey) {
+        throw new Error(
+          "Your verified study assignment is missing a canonical study identifier. Please sign out and sign in again, or contact your study coordinator."
+        );
+      }
       const rawTemplate = await dispatchApi(
         `api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent/template?locale=${encodeURIComponent(state.consentLanguage)}`
       );
@@ -171,7 +180,10 @@ export async function loadConsentDetails() {
       state.consentContent = normalized.consentContent;
       state.consentCheck = normalized.consentCheck;
       state.consentSupportedLocales = normalized.supportedLocales;
-    } else if (isDemoModeActive()) {
+    } else if (
+      (isDemoBuild() || import.meta.env.MODE === "test") &&
+      isDemoModeActive()
+    ) {
       const demoConsent = buildLocalizedDemoConsent(state.consentLanguage);
       state.consentContent = demoConsent.consentContent;
       state.consentCheck = demoConsent.consentCheck;
@@ -600,10 +612,12 @@ export async function verifyBiometricLiveness(isFallback = false) {
     return;
   }
 
-  const demoMode = isDemoModeActive();
+  const demoMode =
+    (isDemoBuild() || import.meta.env.MODE === "test") && isDemoModeActive();
 
   try {
     let response;
+    let framesToSubmit = null;
     if (demoMode) {
       const demoFrames = Array.isArray(DEMO_CAMERA_CHECK_PNG_FRAMES)
         ? [...DEMO_CAMERA_CHECK_PNG_FRAMES]
@@ -614,21 +628,7 @@ export async function verifyBiometricLiveness(isFallback = false) {
       }
 
       if (isAuthenticatedSession()) {
-        const studyKey = resolveConsentStudyKey();
-        response = await dispatchApi(
-          `api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent/liveness`,
-          {
-            method: "POST",
-            body: JSON.stringify({
-              tenant_key: resolveConsentTenantKey(),
-              study_key: studyKey,
-              site_key: resolveConsentSiteKey(),
-              participant_key: state.session.userId,
-              video_frames: demoFrames,
-              challenge_id: "blink-and-center",
-            }),
-          }
-        );
+        framesToSubmit = demoFrames;
       } else if (allowUnbackedAction("Biometric liveness verification")) {
         const token = `mock_liveness_token_${state.session.userId}_camera_${Date.now()}`;
         response = {
@@ -653,18 +653,27 @@ export async function verifyBiometricLiveness(isFallback = false) {
         setLivenessBlockedState(banner, LIVE_CAMERA_UNAVAILABLE_GUIDANCE);
         return;
       }
+      framesToSubmit = liveFrames;
+    }
 
-      const studyKey = resolveConsentStudyKey();
+    if (framesToSubmit) {
+      const scope = await ensureLiveParticipantScope(dispatchApi, {
+        requireSite: true,
+      });
+      if (!scope.ok) {
+        setLivenessBlockedState(banner, scope.message);
+        return;
+      }
       response = await dispatchApi(
-        `api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent/liveness`,
+        `api/v1/participant/studies/${encodeURIComponent(scope.studyKey)}/consent/liveness`,
         {
           method: "POST",
           body: JSON.stringify({
-            tenant_key: resolveConsentTenantKey(),
-            study_key: studyKey,
-            site_key: resolveConsentSiteKey(),
-            participant_key: state.session.userId,
-            video_frames: liveFrames,
+            tenant_key: scope.tenantKey,
+            study_key: scope.studyKey,
+            site_key: scope.siteKey,
+            participant_key: scope.participantKey,
+            video_frames: framesToSubmit,
             challenge_id: "blink-and-center",
           }),
         }
@@ -817,16 +826,20 @@ export async function submitConsentAnswers() {
     let resultResponse;
 
     if (isAuthenticatedSession()) {
-      const studyKey = resolveConsentStudyKey();
+      const scope = await ensureLiveParticipantScope(dispatchApi);
+      if (!scope.ok) {
+        showToast(scope.message, { variant: "error" });
+        return;
+      }
       const tpl = state.consentContent || {};
       resultResponse = await dispatchApi(
-        `api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent/comprehension`,
+        `api/v1/participant/studies/${encodeURIComponent(scope.studyKey)}/consent/comprehension`,
         {
           method: "POST",
           body: JSON.stringify({
-            tenant_key: resolveConsentTenantKey(),
-            study_key: studyKey,
-            participant_key: state.session.userId,
+            tenant_key: scope.tenantKey,
+            study_key: scope.studyKey,
+            participant_key: scope.participantKey,
             template_code: tpl.template_code || tpl.template_id || "ICF-MAIN",
             consent_revision:
               tpl.consent_revision || `v${tpl.version_index ?? 1}.0`,

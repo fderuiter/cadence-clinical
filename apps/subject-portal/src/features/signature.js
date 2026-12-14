@@ -20,6 +20,7 @@ import {
 import { state } from "../stores/state.js";
 import {
   BEACON_CONSENT_SEMANTIC_ACTION,
+  ensureLiveParticipantScope,
   formatLocalReceiptTimestamp,
   resolveConsentSiteKey,
   resolveConsentStudyKey,
@@ -475,14 +476,28 @@ export async function verifyAndSubmitSignature() {
     const templateCode = tpl?.template_code || tpl?.template_id || "ICF-MAIN";
     const versionIndex = tpl?.version_index ?? 1;
     const consentRevision = tpl?.consent_revision || `v${versionIndex}.0`;
-    const studyKey = resolveConsentStudyKey();
-    const siteKey = resolveConsentSiteKey();
-    const tenantKey = resolveConsentTenantKey();
+    let studyKey = resolveConsentStudyKey();
+    let siteKey = resolveConsentSiteKey();
+    let tenantKey = resolveConsentTenantKey();
     const locale =
       tpl?.locale || tpl?.language_code || state.consentLanguage || "en";
-    const captureActionPath = `/api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent`;
 
     if (isAuthenticatedSession()) {
+      const scope = await ensureLiveParticipantScope(dispatchApi, {
+        requireSite: true,
+      });
+      if (!scope.ok) {
+        displayModalOrToastError(
+          errorBanner,
+          `Signature Verification Rejected: ${scope.message}`
+        );
+        return;
+      }
+      studyKey = scope.studyKey;
+      siteKey = scope.siteKey;
+      tenantKey = scope.tenantKey;
+      const captureActionPath = `/api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent`;
+
       const isDisallowedSyntheticLivenessToken = () =>
         !isDemoModeActive() &&
         typeof state.consentLivenessToken === "string" &&

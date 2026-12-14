@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Beacon.Edge.Contracts;
+using Cadence.Kernel;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -25,6 +27,11 @@ public static class BeaconPortalBffEndpoints
 
         RouteGroupBuilder participant = endpoints.MapGroup("/api/v1/participant")
             .WithTags("Beacon Participant");
+
+        participant.MapGet("/context", GetParticipantContextAsync)
+            .Produces<EdgeParticipantContextResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         participant.MapGet("/studies/{studyKey:guid}/eligibility", GetEligibilityAsync)
             .Produces<EdgeParticipantEligibilityStatus>(StatusCodes.Status200OK)
@@ -93,6 +100,84 @@ public static class BeaconPortalBffEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         return endpoints;
+    }
+
+    private static async Task<IResult> GetParticipantContextAsync(
+        [FromServices] BeaconInternalParticipantClient client,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller)
+            || !Guid.TryParse(caller.ParticipantSubject, out Guid participantGuid)
+            || participantGuid == Guid.Empty
+            || caller.TenantId.IsEmpty)
+        {
+            return ForbiddenScope();
+        }
+
+        var canonicalStudies = new HashSet<Guid>();
+        var canonicalSites = new HashSet<Guid>();
+        bool hasWildcardStudy = false;
+
+        foreach (string study in caller.AssignedStudies)
+        {
+            if (string.Equals(study, "*", StringComparison.Ordinal))
+            {
+                hasWildcardStudy = true;
+            }
+            else if (Guid.TryParse(study, out Guid studyGuid) && studyGuid != Guid.Empty)
+            {
+                canonicalStudies.Add(studyGuid);
+            }
+        }
+
+        if (caller.AssignedSites is not null)
+        {
+            foreach (string site in caller.AssignedSites)
+            {
+                if (Guid.TryParse(site, out Guid siteGuid) && siteGuid != Guid.Empty)
+                {
+                    canonicalSites.Add(siteGuid);
+                }
+            }
+        }
+
+        if (hasWildcardStudy || canonicalStudies.Count == 0 || canonicalSites.Count == 0)
+        {
+            EdgeParticipantContextResponse? backendContext = await client
+                .FetchInternalAsync<EdgeParticipantContextResponse>(caller, "context", cancellationToken)
+                .ConfigureAwait(false);
+            if (backendContext is not null)
+            {
+                if (hasWildcardStudy || canonicalStudies.Count == 0)
+                {
+                    foreach (Guid studyGuid in backendContext.AssignedStudies)
+                    {
+                        if (studyGuid != Guid.Empty)
+                        {
+                            canonicalStudies.Add(studyGuid);
+                        }
+                    }
+                }
+
+                if (canonicalSites.Count == 0)
+                {
+                    foreach (Guid siteGuid in backendContext.AssignedSites)
+                    {
+                        if (siteGuid != Guid.Empty)
+                        {
+                            canonicalSites.Add(siteGuid);
+                        }
+                    }
+                }
+            }
+        }
+
+        return TypedResults.Ok(new EdgeParticipantContextResponse(
+            TenantId: new TenantId(caller.TenantId.Value),
+            ParticipantId: new ParticipantId(participantGuid),
+            AssignedStudies: canonicalStudies.OrderBy(static g => g).ToArray(),
+            AssignedSites: canonicalSites.OrderBy(static g => g).ToArray()));
     }
 
     private static Task<IResult> GetEligibilityAsync(

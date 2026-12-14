@@ -19,9 +19,7 @@ import { showToast } from "../widgets/toast.js";
 import { logAuditRecord } from "./audit.js";
 import {
   BEACON_CONSENT_SEMANTIC_ACTION,
-  resolveConsentSiteKey,
-  resolveConsentStudyKey,
-  resolveConsentTenantKey,
+  ensureLiveParticipantScope,
 } from "./consent-edge.js";
 import { renderTasks } from "./tasks.js";
 
@@ -427,9 +425,15 @@ export async function submitReconsentSignature() {
         return;
       }
 
-      const studyKey = resolveConsentStudyKey();
-      const siteKey = resolveConsentSiteKey();
-      const tenantKey = resolveConsentTenantKey();
+      const scope = await ensureLiveParticipantScope(dispatchApi, {
+        requireSite: true,
+      });
+      if (!scope.ok) {
+        state.reconsentModalError = scope.message;
+        return;
+      }
+
+      const { studyKey, siteKey, tenantKey, participantKey } = scope;
       const consentEndpoint = buildParticipantStudyEndpoint(
         studyKey,
         "consent"
@@ -452,7 +456,7 @@ export async function submitReconsentSignature() {
           tenantKey,
           studyKey,
           siteKey,
-          participantKey: state.session.userId || cleanUsername,
+          participantKey,
           templateCode: p?.template_code || c?.template_code || "ICF-MAIN",
           consentRevision,
           locale: p?.locale || state.consentLanguage || "en",

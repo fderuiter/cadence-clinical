@@ -111,12 +111,14 @@ export {
 } from "./session.js";
 
 export {
+  isCanonicalGuid,
   parseClaimStringList,
   decodeJwtPayloadClaims,
   extractAssignedStudies,
   extractAssignedSites,
   extractPrimaryStudyId,
   extractPrimarySiteId,
+  extractTenantId,
   isForbiddenScopeError,
   formatScopeForbiddenGuidance,
 } from "./callerScope.js";

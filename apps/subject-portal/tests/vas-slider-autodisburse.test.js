@@ -22,6 +22,7 @@ describe("Visual Analog Scale Sliders and Auto-Disbursement Engine", () => {
     state.session.userId = mockUserId;
     state.session.roles = "Subject";
     state.session.token = "test_vas_token";
+    state.session.studyId = "11111111-1111-4111-8111-111111111111";
     state.session.isOfflineMode = false;
     state.walletBalance = 0.0;
     state.submissions = [];

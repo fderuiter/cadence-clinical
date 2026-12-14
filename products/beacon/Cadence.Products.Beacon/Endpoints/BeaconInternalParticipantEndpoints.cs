@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Beacon.Edge.Contracts;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Kernel;
+using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Security;
 
@@ -40,6 +43,7 @@ public static class BeaconInternalParticipantEndpoints
                 .AddAuthenticationSchemes(BeaconInternalEdgeDefaults.Scheme)
                 .RequireAuthenticatedUser());
 
+        group.MapGet("/context", GetParticipantContextAsync);
         group.MapGet("/studies/{studyKey:guid}/eligibility", GetParticipantEligibilityAsync);
         group.MapGet("/studies/{studyKey:guid}/consent/template", GetConsentTemplateAsync);
         group.MapPost("/studies/{studyKey:guid}/consent/comprehension-attempts", SubmitComprehensionAttemptAsync);
@@ -54,6 +58,67 @@ public static class BeaconInternalParticipantEndpoints
         group.MapPost($"/{BeaconInternalEdgeProtocol.SigTokenConsumeSubPath}", ConsumeSigTokensAsync);
 
         return endpoints;
+    }
+
+    private static IResult GetParticipantContextAsync(
+        [FromServices] BeaconWorkflowStore workflowStore,
+        HttpContext httpContext)
+    {
+        if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey))
+        {
+            return ForbiddenScope("Invalid participant subject scope.");
+        }
+
+        var studies = new HashSet<Guid>();
+        var sites = new HashSet<Guid>();
+        bool hasWildcardStudy = false;
+
+        foreach (string study in caller.AssignedStudies)
+        {
+            if (string.Equals(study, "*", StringComparison.Ordinal))
+            {
+                hasWildcardStudy = true;
+            }
+            else if (Guid.TryParse(study, out Guid studyGuid) && studyGuid != Guid.Empty)
+            {
+                studies.Add(studyGuid);
+            }
+        }
+
+        foreach (string site in caller.AssignedSites)
+        {
+            if (Guid.TryParse(site, out Guid siteGuid) && siteGuid != Guid.Empty)
+            {
+                sites.Add(siteGuid);
+            }
+        }
+
+        if (hasWildcardStudy || studies.Count == 0 || sites.Count == 0)
+        {
+            (IReadOnlyList<Guid> resolvedStudies, IReadOnlyList<Guid> resolvedSites) =
+                workflowStore.ResolveParticipantContextScopes(caller.TenantId, participantKey);
+            if (hasWildcardStudy || studies.Count == 0)
+            {
+                foreach (Guid s in resolvedStudies)
+                {
+                    studies.Add(s);
+                }
+            }
+
+            if (sites.Count == 0)
+            {
+                foreach (Guid s in resolvedSites)
+                {
+                    sites.Add(s);
+                }
+            }
+        }
+
+        return TypedResults.Ok(new EdgeParticipantContextResponse(
+            TenantId: new TenantId(caller.TenantId.Value),
+            ParticipantId: new ParticipantId(participantKey.Value),
+            AssignedStudies: studies.OrderBy(static g => g).ToArray(),
+            AssignedSites: sites.OrderBy(static g => g).ToArray()));
     }
 
     private static async Task<IResult> GetParticipantEligibilityAsync(
@@ -107,16 +172,24 @@ public static class BeaconInternalParticipantEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        var routeStudyKey = new ClinicalStudyId(studyKey);
         if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey)
-            || request.ParticipantKey != participantKey
-            || request.TenantKey != caller.TenantId
-            || request.StudyKey != new ClinicalStudyId(studyKey))
+            || (!request.ParticipantKey.IsEmpty && request.ParticipantKey != participantKey)
+            || (!request.TenantKey.IsEmpty && request.TenantKey != caller.TenantId)
+            || (!request.StudyKey.IsEmpty && request.StudyKey != routeStudyKey))
         {
             return ForbiddenScope("Participant liveness verification request does not match the authenticated participant scope.");
         }
 
+        ParticipantLivenessVerificationRequest normalized = request with
+        {
+            TenantKey = caller.TenantId,
+            StudyKey = routeStudyKey,
+            ParticipantKey = participantKey,
+        };
+
         ParticipantLivenessVerificationOutcome outcome = await consentService
-            .VerifyParticipantLivenessAsync(caller, request, cancellationToken)
+            .VerifyParticipantLivenessAsync(caller, normalized, cancellationToken)
             .ConfigureAwait(false);
 
         return BeaconParticipantConsentEndpoints.MapLivenessResult(outcome);
@@ -129,16 +202,24 @@ public static class BeaconInternalParticipantEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        var routeStudyKey = new ClinicalStudyId(studyKey);
         if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey)
-            || request.ParticipantKey != participantKey
-            || request.TenantKey != caller.TenantId
-            || request.StudyKey != new ClinicalStudyId(studyKey))
+            || (!request.ParticipantKey.IsEmpty && request.ParticipantKey != participantKey)
+            || (!request.TenantKey.IsEmpty && request.TenantKey != caller.TenantId)
+            || (!request.StudyKey.IsEmpty && request.StudyKey != routeStudyKey))
         {
             return ForbiddenScope("Participant comprehension attempt does not match the authenticated participant scope.");
         }
 
+        ParticipantComprehensionAttemptRequest normalized = request with
+        {
+            TenantKey = caller.TenantId,
+            StudyKey = routeStudyKey,
+            ParticipantKey = participantKey,
+        };
+
         ParticipantComprehensionAttemptOutcome outcome = await consentService
-            .SubmitComprehensionAttemptAsync(caller, request, cancellationToken)
+            .SubmitComprehensionAttemptAsync(caller, normalized, cancellationToken)
             .ConfigureAwait(false);
 
         if (outcome.Passed)
@@ -180,16 +261,24 @@ public static class BeaconInternalParticipantEndpoints
                 detail: "Consent capture requires a verified single-use step-up signature token.");
         }
 
+        var routeStudyKey = new ClinicalStudyId(studyKey);
         if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey)
-            || request.ParticipantKey != participantKey
-            || request.TenantKey != caller.TenantId
-            || request.StudyKey != new ClinicalStudyId(studyKey))
+            || (!request.ParticipantKey.IsEmpty && request.ParticipantKey != participantKey)
+            || (!request.TenantKey.IsEmpty && request.TenantKey != caller.TenantId)
+            || (!request.StudyKey.IsEmpty && request.StudyKey != routeStudyKey))
         {
             return ForbiddenScope("Participant consent submission does not match the authenticated participant scope.");
         }
 
+        ParticipantConsentSubmissionRequest normalized = request with
+        {
+            TenantKey = caller.TenantId,
+            StudyKey = routeStudyKey,
+            ParticipantKey = participantKey,
+        };
+
         ParticipantConsentCaptureOutcome outcome = await consentService
-            .SubmitConsentAsync(caller, request, cancellationToken)
+            .SubmitConsentAsync(caller, normalized, cancellationToken)
             .ConfigureAwait(false);
 
         if (outcome.Succeeded && outcome.Confirmation is not null)

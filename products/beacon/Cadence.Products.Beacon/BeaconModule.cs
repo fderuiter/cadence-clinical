@@ -1,4 +1,5 @@
 using System;
+using System.Net.Http;
 
 using Cadence.Beacon.Edge.Contracts;
 using Cadence.Core.GxP.Modules;
@@ -19,6 +20,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Cadence.Products.Beacon;
 
@@ -82,7 +84,7 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
         services.TryAddScoped<IBeaconSubjectService, BeaconSubjectService>();
         services.TryAddScoped<EConsentCompletedConsumer>();
         services.TryAddSingleton<BeaconWorkflowStore>();
-        services.TryAddSingleton<IBeaconBiometricLivenessEvaluator>(UnavailableBeaconBiometricLivenessEvaluator.Instance);
+        RegisterBiometricLivenessEvaluator(services, configuration);
         services.TryAddSingleton<IBeaconConsentService, BeaconConsentService>();
         services.TryAddSingleton<IBeaconOfflineReplayService, BeaconOfflineReplayService>();
         services.TryAddScoped<IBeaconEproIngestionService, BeaconEproIngestionService>();
@@ -107,5 +109,34 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapBeaconStaffEndpoints();
         endpoints.MapBeaconInternalParticipantEndpoints();
+    }
+
+    private static void RegisterBiometricLivenessEvaluator(IServiceCollection services, IConfiguration configuration)
+    {
+        BeaconBiometricLivenessOptions livenessOptions = BeaconBiometricLivenessOptions.BindWithFallback(configuration);
+
+        if (livenessOptions.Endpoint is not null)
+        {
+            HttpBeaconBiometricLivenessEvaluator.ValidateOptions(livenessOptions);
+
+            services.AddHttpClient(BeaconBiometricLivenessOptions.HttpClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(livenessOptions.TimeoutSeconds);
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            });
+
+            services.AddSingleton(livenessOptions);
+            services.TryAddSingleton<IBeaconBiometricLivenessEvaluator>(sp =>
+                new HttpBeaconBiometricLivenessEvaluator(
+                    sp.GetRequiredService<IHttpClientFactory>(),
+                    sp.GetRequiredService<BeaconBiometricLivenessOptions>(),
+                    sp.GetService<ILogger<HttpBeaconBiometricLivenessEvaluator>>()));
+            return;
+        }
+
+        services.TryAddSingleton<IBeaconBiometricLivenessEvaluator>(UnavailableBeaconBiometricLivenessEvaluator.Instance);
+        services.AddHostedService<BeaconBiometricLivenessStartupWarningService>();
     }
 }

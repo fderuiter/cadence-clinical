@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
+using Cadence.Kernel;
+
 namespace Cadence.Beacon.Edge.Contracts;
 
 /// <summary>Strongly-typed tenant wire identifier for the DB-free Beacon public edge.</summary>
@@ -94,6 +96,9 @@ public sealed record EdgeConsentComprehensionQuestion(
 /// <param name="Clauses">Localized consent clauses.</param>
 /// <param name="Questions">Localized comprehension questions (answer keys excluded).</param>
 /// <param name="ChangeSummary">Optional plain-language summary of amendment changes.</param>
+/// <param name="TenantId">Authoritative server-derived tenant GUID.</param>
+/// <param name="StudyId">Authoritative server-derived study GUID.</param>
+/// <param name="SiteId">Optional authoritative server-derived site GUID when resolved from participant scope or enrollment.</param>
 public sealed record EdgeParticipantConsentTemplate(
     string TemplateCode,
     string TemplateTitle,
@@ -107,7 +112,23 @@ public sealed record EdgeParticipantConsentTemplate(
     IReadOnlyList<string> SupportedLocales,
     IReadOnlyList<EdgeConsentClause> Clauses,
     IReadOnlyList<EdgeConsentComprehensionQuestion> Questions,
-    string? ChangeSummary = null);
+    string? ChangeSummary = null,
+    [property: JsonPropertyName("tenant_id")] TenantId? TenantId = null,
+    [property: JsonPropertyName("study_id")] StudyId? StudyId = null,
+    [property: JsonPropertyName("site_id")] SiteId? SiteId = null);
+
+/// <summary>
+/// Server-derived canonical participant scope context returned by <c>GET /api/v1/participant/context</c>.
+/// </summary>
+/// <param name="TenantId">Authoritative canonical tenant GUID from the verified participant credential.</param>
+/// <param name="ParticipantId">Authoritative canonical participant GUID from the verified participant credential.</param>
+/// <param name="AssignedStudies">Canonical study GUIDs assigned to the participant.</param>
+/// <param name="AssignedSites">Canonical site GUIDs assigned to the participant.</param>
+public sealed record EdgeParticipantContextResponse(
+    [property: JsonPropertyName("tenant_id")] TenantId TenantId,
+    [property: JsonPropertyName("participant_id")] ParticipantId ParticipantId,
+    [property: JsonPropertyName("assigned_studies")] IReadOnlyList<Guid> AssignedStudies,
+    [property: JsonPropertyName("assigned_sites")] IReadOnlyList<Guid> AssignedSites);
 
 /// <summary>Request payload for participant-scoped camera liveness verification on the public edge.</summary>
 /// <param name="TenantKey">Typed tenant identifier.</param>

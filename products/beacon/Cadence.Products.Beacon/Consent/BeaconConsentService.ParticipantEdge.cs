@@ -69,11 +69,10 @@ public sealed partial class BeaconConsentService
         }
 
         string requestedLocale = string.IsNullOrWhiteSpace(locale) ? "en" : locale.Trim();
-        string[] supportedLocales = allStudyTemplates
+        string[] supportedLocales = [.. allStudyTemplates
             .Select(static t => t.Locale)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(static l => l, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .OrderBy(static l => l, StringComparer.OrdinalIgnoreCase)];
 
         ConsentTemplateSummary? selected = SelectLatestTemplateForLocale(allStudyTemplates, requestedLocale)
             ?? SelectLatestTemplateForLocale(allStudyTemplates, "en")
@@ -98,6 +97,8 @@ public sealed partial class BeaconConsentService
             ? selected.ComprehensionQuestions
             : [];
 
+        Guid? resolvedSiteKey = ResolveParticipantSiteKey(caller, tenantKey, studyKey);
+
         var result = new ParticipantConsentTemplate(
             TemplateCode: selected.TemplateCode,
             TemplateTitle: resolvedTitle,
@@ -111,9 +112,44 @@ public sealed partial class BeaconConsentService
             SupportedLocales: supportedLocales,
             Clauses: clauses,
             Questions: questions,
-            ChangeSummary: selected.ChangeSummary);
+            ChangeSummary: selected.ChangeSummary,
+            TenantKey: new Cadence.Kernel.TenantId(tenantKey.Value),
+            StudyKey: new Cadence.Kernel.StudyId(studyKey.Value),
+            SiteKey: resolvedSiteKey.HasValue ? new Cadence.Kernel.SiteId(resolvedSiteKey.Value) : null);
 
         return Task.FromResult<ParticipantConsentTemplate?>(result);
+    }
+
+    private Guid? ResolveParticipantSiteKey(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey)
+    {
+        foreach (string site in caller.AssignedSites)
+        {
+            if (Guid.TryParse(site, out Guid siteGuid) && siteGuid != Guid.Empty)
+            {
+                return siteGuid;
+            }
+        }
+
+        if (Guid.TryParse(caller.ParticipantSubject, out Guid participantGuid) && participantGuid != Guid.Empty)
+        {
+            IReadOnlyList<BeaconConsentRecord> records = _store.GetConsentRecords(
+                tenantKey,
+                studyKey,
+                new ClinicalParticipantId(participantGuid));
+            BeaconConsentRecord? latestWithSite = records
+                .Where(static r => !r.SiteKey.IsEmpty)
+                .OrderByDescending(static r => r.SignedAtUtc)
+                .FirstOrDefault();
+            if (latestWithSite is not null)
+            {
+                return latestWithSite.SiteKey.Value;
+            }
+        }
+
+        return null;
     }
 
     public async Task<ParticipantLivenessVerificationOutcome> VerifyParticipantLivenessAsync(

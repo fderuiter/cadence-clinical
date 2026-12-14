@@ -42,7 +42,8 @@ public sealed record ParticipantCallerIdentity(
     IReadOnlySet<string> AssignedStudies,
     string ParticipantSubject,
     string DisplayName,
-    string? PreferredUsername = null);
+    string? PreferredUsername = null,
+    IReadOnlySet<string>? AssignedSites = null);
 
 /// <summary>
 /// Authentication options for <c>Cadence.Beacon.Portal</c> participant OIDC and signed edge tokens.
@@ -116,7 +117,8 @@ public sealed class HmacParticipantTokenValidator(
         Guid tid,
         string[] studies,
         long exp,
-        string? name = null);
+        string? name = null,
+        string[]? sites = null);
 
     public string IssueParticipantToken(
         EdgeTenantId tenantKey,
@@ -136,16 +138,29 @@ public sealed class HmacParticipantTokenValidator(
         EdgeParticipantId participantKey,
         string? displayName,
         DateTimeOffset? expiresAtUtc,
+        params string[] assignedStudies) =>
+        IssueParticipantToken(tenantKey, participantKey, displayName, expiresAtUtc, assignedSites: null, assignedStudies);
+
+    public string IssueParticipantToken(
+        EdgeTenantId tenantKey,
+        EdgeParticipantId participantKey,
+        string? displayName,
+        DateTimeOffset? expiresAtUtc,
+        IReadOnlyCollection<string>? assignedSites,
         params string[] assignedStudies)
     {
         DateTimeOffset expiry = expiresAtUtc ?? _clock.UtcNow.Add(_defaultLifetime);
+        string[]? normalizedSites = assignedSites is { Count: > 0 }
+            ? [.. assignedSites.Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => s.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)]
+            : null;
         var payload = new ParticipantTokenPayload(
             "participant",
             participantKey.ToString(),
             tenantKey.Value,
             assignedStudies is { Length: > 0 } ? assignedStudies : ["*"],
             expiry.ToUnixTimeSeconds(),
-            string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim());
+            string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim(),
+            normalizedSites is { Length: > 0 } ? normalizedSites : null);
         string payloadJson = JsonSerializer.Serialize(payload);
         string encodedPayload = Convert.ToBase64String(Encoding.UTF8.GetBytes(payloadJson));
         string sig = ComputeSignature(encodedPayload);
@@ -194,13 +209,17 @@ public sealed class HmacParticipantTokenValidator(
 
             string subjectId = participantGuid.ToString("D");
             string verifiedDisplayName = string.IsNullOrWhiteSpace(payload.name) ? subjectId : payload.name.Trim();
+            HashSet<string> assignedSites = payload.sites is { Length: > 0 }
+                ? new HashSet<string>(payload.sites.Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => s.Trim()), StringComparer.OrdinalIgnoreCase)
+                : [with(StringComparer.OrdinalIgnoreCase)];
             return new ParticipantCallerIdentity(
                 ActorId: subjectId,
                 TenantId: new EdgeTenantId(payload.tid),
                 Roles: new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
                 AssignedStudies: new HashSet<string>(payload.studies ?? [], StringComparer.OrdinalIgnoreCase),
                 ParticipantSubject: subjectId,
-                DisplayName: verifiedDisplayName);
+                DisplayName: verifiedDisplayName,
+                AssignedSites: assignedSites);
         }
         catch (FormatException)
         {
@@ -226,11 +245,12 @@ public sealed class HmacParticipantTokenValidator(
 public sealed class OidcParticipantTokenValidator : IParticipantTokenValidator
 {
     private static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(5);
-    private static readonly HashSet<string> AllowedParticipantRoles = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> AllowedParticipantRoles =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "participant",
         "subject",
-    };
+    ];
 
     private readonly IOptions<BeaconPortalAuthOptions> _options;
     private readonly IClock _clock;
@@ -347,14 +367,23 @@ public sealed class OidcParticipantTokenValidator : IParticipantTokenValidator
                 return null;
             }
 
-            string[] studies = principal.FindAll("study_ids")
+            string[] studies = [.. principal.FindAll("study_ids")
+                .Concat(principal.FindAll("study_id"))
                 .Select(static c => c.Value)
                 .Where(static v => !string.IsNullOrWhiteSpace(v))
-                .ToArray();
+                .Select(static v => v.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)];
             if (studies.Length == 0)
             {
                 studies = ["*"];
             }
+
+            HashSet<string> sites = principal.FindAll("site_ids")
+                .Concat(principal.FindAll("site_id"))
+                .Select(static c => c.Value)
+                .Where(static v => !string.IsNullOrWhiteSpace(v))
+                .Select(static v => v.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             string subjectId = participantGuid.ToString("D");
             string? rawPreferredUsername = principal.FindFirst("preferred_username")?.Value;
@@ -372,7 +401,8 @@ public sealed class OidcParticipantTokenValidator : IParticipantTokenValidator
                 AssignedStudies: new HashSet<string>(studies, StringComparer.OrdinalIgnoreCase),
                 ParticipantSubject: subjectId,
                 DisplayName: displayName.Trim(),
-                PreferredUsername: preferredUsername);
+                PreferredUsername: preferredUsername,
+                AssignedSites: sites);
         }
         catch (SecurityTokenException)
         {

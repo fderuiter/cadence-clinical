@@ -222,7 +222,14 @@ const QUARANTINE_VERSION_MSG =
   "Survey form version changed on the study server. Tap Sync Now to refresh active forms or contact your study coordinator.";
 
 function resolveParticipantEndpoint(suffix) {
-  return buildParticipantStudyEndpoint(resolveConsentStudyKey(), suffix);
+  const studyKey =
+    resolveConsentStudyKey() || (!isAuthenticatedSession() ? "STUDY-01" : null);
+  if (!studyKey) {
+    throw new Error(
+      "Study scope is incomplete (missing study). Please sign in again or contact your study coordinator."
+    );
+  }
+  return buildParticipantStudyEndpoint(studyKey, suffix);
 }
 
 const OUTCOME_STATUS_MAP = {
