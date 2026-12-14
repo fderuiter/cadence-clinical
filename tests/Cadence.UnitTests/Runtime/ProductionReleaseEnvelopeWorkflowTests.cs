@@ -60,6 +60,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
 
     private static Dictionary<string, object> CreateValidEnvelope(
         string releaseTag = "v2.4.0",
+        string? sourceCommit = null,
         string[]? imageDigests = null,
         string configRevisionId = "cfg-v2.4.0",
         string? configRevisionSha256 = null,
@@ -70,6 +71,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
         new()
         {
             ["release_tag"] = releaseTag,
+            ["source_commit"] = sourceCommit ?? new string('1', 40),
             ["predecessor_version"] = minReader,
             ["image_digests"] = imageDigests ??
             [
@@ -105,7 +107,10 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
         fetchBlock.Should().Contain("QUALIFICATION_TAG=\"qualification-${TAG_NAME}\"")
             .And.Contain("gh release download \"$QUALIFICATION_TAG\"")
             .And.Contain("--pattern \"RELEASE_ENVELOPE_MANIFEST.json\"")
-            .And.Contain("gh attestation verify \"$QUALIFIED_FILE\" --repo \"$REPO\"");
+            .And.Contain("gh attestation verify \"$QUALIFIED_FILE\"")
+            .And.Contain("--repo \"$REPO\"")
+            .And.Contain("--signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\"")
+            .And.Contain("--source-ref \"refs/tags/${QUALIFICATION_TAG}\"");
 
         string assembleBlock = workflow[assembleIndex..publishIndex];
         assembleBlock.Should().Contain("node scripts/verify-release-envelope.mjs --self-test")
@@ -173,6 +178,12 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             var tagResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
             tagResult.ExitCode.Should().NotBe(0, "replaying a qualification envelope for a different release_tag must fail closed");
             tagResult.StdErr.Should().Contain("release_tag");
+
+            var mismatchedCommit = CreateValidEnvelope(sourceCommit: new string('2', 40));
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedCommit));
+            var commitResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            commitResult.ExitCode.Should().NotBe(0, "promoting a qualification envelope from a different source_commit must fail closed");
+            commitResult.StdErr.Should().Contain("source_commit");
         }
         finally
         {
@@ -482,6 +493,79 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
     }
 
     [Fact]
+    public void QualificationWorkflow_PrereleaseNotes_PinSignerWorkflowAndSourceRef()
+    {
+        string repoRoot = FindRepoRoot();
+        string qualWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "qualify-release-candidate.yml"));
+
+        int publishStepIdx = qualWorkflow.IndexOf("- name: Publish Immutable Qualification Prerelease", StringComparison.Ordinal);
+        publishStepIdx.Should().BeGreaterThan(0);
+        string publishStep = qualWorkflow[publishStepIdx..];
+
+        Match notesBlockMatch = Regex.Match(
+            publishStep,
+            @"PROVENANCE_DOC=""\$RUNNER_TEMP/QUALIFICATION_PROVENANCE\.md""[\s\S]*?\}\s*>\s*""\$PROVENANCE_DOC""",
+            RegexOptions.CultureInvariant);
+        notesBlockMatch.Success.Should().BeTrue("qualification publish step must generate QUALIFICATION_PROVENANCE.md");
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-qual-notes-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string tmpQualification = Path.Combine(tempDir, "tmp_qualification");
+        Directory.CreateDirectory(tmpQualification);
+
+        try
+        {
+            string gatewayRef = "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('1', 64);
+            string kernelRef = "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('2', 64);
+            File.WriteAllText(
+                Path.Combine(tmpQualification, "GHCR_IMAGE_DIGESTS.txt"),
+                $"{gatewayRef}\n{kernelRef}\n");
+            File.WriteAllText(
+                Path.Combine(tmpQualification, "SHA256SUMS"),
+                $"{new string('a', 64)}  GHCR_IMAGE_DIGESTS.txt\n{new string('b', 64)}  RELEASE_ENVELOPE_MANIFEST.json\n");
+
+            var psi = new ProcessStartInfo("bash")
+            {
+                WorkingDirectory = tempDir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("set -euo pipefail\n" + notesBlockMatch.Value);
+            psi.Environment["RUNNER_TEMP"] = tempDir;
+            psi.Environment["REPO"] = "fderuiter/cadence-clinical";
+            psi.Environment["QUALIFICATION_TAG"] = "qualification-v2.4.0";
+            psi.Environment["TARGET_RELEASE_TAG"] = "v2.4.0";
+            psi.Environment["COMMIT_SHA"] = new string('a', 40);
+            psi.Environment["ATTESTATION_ID"] = "att-123";
+            psi.Environment["ATTESTATION_URL"] = "https://github.com/fderuiter/cadence-clinical/attestations/123";
+
+            using var proc = Process.Start(psi)
+                ?? throw new InvalidOperationException("Failed to start bash for qualification notes dry-run.");
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
+            proc.ExitCode.Should().Be(0, $"qualification notes dry-run must succeed: {stdout}{stderr}");
+
+            string notes = File.ReadAllText(Path.Combine(tempDir, "QUALIFICATION_PROVENANCE.md"));
+            string expectedFlags = "--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-v2.4.0\"";
+
+            notes.Should().Contain($"gh attestation verify RELEASE_ENVELOPE_MANIFEST.json {expectedFlags}")
+                .And.Contain($"gh attestation verify GHCR_IMAGE_DIGESTS.txt {expectedFlags}")
+                .And.Contain($"gh attestation verify oci://{gatewayRef} {expectedFlags}")
+                .And.Contain($"gh attestation verify oci://{kernelRef} {expectedFlags}");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void ProductionPipeline_RunsPreflightBeforeContainerPromotion_AndPromotesVerifiedDigestsWithoutRebuild()
     {
         string repoRoot = FindRepoRoot();
@@ -501,10 +585,13 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.Contain("attestations: read")
             .And.NotContain("packages: write", "preflight must not hold registry write permissions")
             .And.NotContain("contents: write", "preflight must not hold release write permissions")
+            .And.Contain("COMMIT_SHA: ${{ github.sha }}")
             .And.Contain("Missing required release envelope input")
             .And.Contain("gh release view \"$TAG_NAME\" --repo \"$REPO\"")
             .And.Contain("gh release download \"$QUALIFICATION_TAG\"")
-            .And.Contain("gh attestation verify \"$QUALIFIED_FILE\" --repo \"$REPO\"")
+            .And.Contain("gh attestation verify \"$QUALIFIED_FILE\"")
+            .And.Contain("--signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\"")
+            .And.Contain("--source-ref \"refs/tags/${QUALIFICATION_TAG}\"")
             .And.Contain("node scripts/verify-release-envelope.mjs");
 
         string promoteBlock = workflow[promoteIdx..releaseIdx];
@@ -512,10 +599,117 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
                 @"needs:\s*\[\s*preflight-release-envelope,\s*release-and-archive,\s*annex11-recovery-rehearsal,?\s*\]")
             .And.NotContain("docker build ", "publish-container-images must promote qualified digests without rebuilding containers")
             .And.NotContain("docker push ", "publish-container-images must promote via imagetools rather than pushing rebuilt images")
-            .And.Contain("gh attestation verify \"oci://${QUALIFIED_REF}\" --repo \"$REPO\"")
+            .And.Contain("QUALIFICATION_TAG=\"qualification-${TAG_NAME}\"")
+            .And.Contain("gh attestation verify \"oci://${QUALIFIED_REF}\"")
+            .And.Contain("--signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\"")
+            .And.Contain("--source-ref \"refs/tags/${QUALIFICATION_TAG}\"")
             .And.Contain("docker buildx imagetools create")
             .And.Contain("docker buildx imagetools inspect")
             .And.Contain("ghcr-digests/ghcr-digest-${TARGET}.txt");
+    }
+
+    [Fact]
+    public void ProductionPipeline_Preflight_RefusesMismatchedQualificationCommit()
+    {
+        string repoRoot = FindRepoRoot();
+        string qualWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "qualify-release-candidate.yml"));
+        string prodWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        qualWorkflow.Should().Contain("source_commit: process.env.COMMIT_SHA");
+        qualWorkflow.Should().Contain("source_commit: process.env.EXPECTED_SHA");
+        prodWorkflow.Should().Contain("source_commit: process.env.COMMIT_SHA");
+        prodWorkflow.Should().Contain("source_commit: process.env.EXPECTED_SHA");
+
+        int preflightIdx = prodWorkflow.IndexOf("  preflight-release-envelope:", StringComparison.Ordinal);
+        int promoteIdx = prodWorkflow.IndexOf("  publish-container-images:", StringComparison.Ordinal);
+        string preflightBlock = prodWorkflow[preflightIdx..promoteIdx];
+
+        Match nodeBlockMatch = Regex.Match(
+            preflightBlock,
+            @"node <<'NODE'\r?\n(?<script>[\s\S]*?)\r?\n\s*NODE",
+            RegexOptions.CultureInvariant);
+        nodeBlockMatch.Success.Should().BeTrue("preflight-release-envelope must contain the candidate manifest assembly node block");
+        string candidateAssemblyScript = nodeBlockMatch.Groups["script"].Value;
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-preflight-commit-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            string qualifiedPath = Path.Combine(tempDir, "qualified.json");
+            string candidatePath = Path.Combine(tempDir, "candidate.json");
+            string qualifiedCommit = new string('a', 40);
+            string mismatchedReleaseCommit = new string('b', 40);
+
+            string[] fourDigests =
+            [
+                "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('1', 64),
+                "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('2', 64),
+                "ghcr.io/fderuiter/cadence-sce-python@sha256:" + new string('3', 64),
+                "ghcr.io/fderuiter/cadence-sce-r@sha256:" + new string('4', 64),
+            ];
+
+            (int ExitCode, string StdOut, string StdErr) RunPreflightCandidateAndVerify(string releaseCommitSha)
+            {
+                var assemblyPsi = new ProcessStartInfo("node")
+                {
+                    WorkingDirectory = repoRoot,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                };
+                assemblyPsi.ArgumentList.Add("-e");
+                assemblyPsi.ArgumentList.Add(candidateAssemblyScript);
+                assemblyPsi.Environment["OWNER_LC"] = "fderuiter";
+                assemblyPsi.Environment["QUALIFIED_FILE"] = qualifiedPath;
+                assemblyPsi.Environment["CANDIDATE_FILE"] = candidatePath;
+                assemblyPsi.Environment["TAG_NAME"] = "v2.4.0";
+                assemblyPsi.Environment["COMMIT_SHA"] = releaseCommitSha;
+                assemblyPsi.Environment["CONFIG_REVISION_ID"] = "cfg-v2.4.0";
+                assemblyPsi.Environment["CONFIG_REVISION_SHA256"] = new string('c', 64);
+                assemblyPsi.Environment["RELEASE_PREDECESSOR_VERSION"] = "2.3.0";
+                assemblyPsi.Environment["RELEASE_MIN_COMPATIBLE_READER_VERSION"] = "2.3.0";
+                assemblyPsi.Environment["RELEASE_MAX_WRITER_VERSION"] = "2.4.0";
+                assemblyPsi.Environment["RELEASE_ACCEPTED_STATE_FORMAT"] = "kernel-v2";
+
+                using var assemblyProc = Process.Start(assemblyPsi)
+                    ?? throw new InvalidOperationException("Failed to start node for preflight candidate assembly.");
+                string assemblyOut = assemblyProc.StandardOutput.ReadToEnd();
+                string assemblyErr = assemblyProc.StandardError.ReadToEnd();
+                assemblyProc.WaitForExit();
+                if (assemblyProc.ExitCode != 0)
+                {
+                    return (assemblyProc.ExitCode, assemblyOut, assemblyErr);
+                }
+
+                return RunNodeVerifier(repoRoot, "--manifest", candidatePath, "--qualified", qualifiedPath);
+            }
+
+            var qualifiedEnvelope = CreateValidEnvelope(
+                sourceCommit: qualifiedCommit,
+                imageDigests: fourDigests);
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(qualifiedEnvelope));
+
+            var matching = RunPreflightCandidateAndVerify(qualifiedCommit);
+            matching.ExitCode.Should().Be(0, $"matching release and qualification commit must pass preflight: {matching.StdErr}");
+
+            var mismatched = RunPreflightCandidateAndVerify(mismatchedReleaseCommit);
+            mismatched.ExitCode.Should().NotBe(0, "preflight must refuse promotion when v* commit differs from qualification-v* commit");
+            mismatched.StdErr.Should().Contain("source_commit");
+
+            qualifiedEnvelope.Remove("source_commit");
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(qualifiedEnvelope));
+            var missingCommit = RunPreflightCandidateAndVerify(qualifiedCommit);
+            missingCommit.ExitCode.Should().NotBe(0, "preflight must refuse qualification manifests missing source_commit");
+            missingCommit.StdErr.Should().Contain("source_commit");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     [Fact]

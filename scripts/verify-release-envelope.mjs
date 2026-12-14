@@ -15,6 +15,7 @@ import path from "node:path";
 import process from "node:process";
 
 const SHA256_HEX = /^(?:sha256:)?[0-9a-f]{64}$/i;
+const GIT_COMMIT_SHA = /^[0-9a-f]{40}$/i;
 const SHA256SUMS_LINE = /^[0-9a-f]{64}\s+[* ]?(.+)$/i;
 
 export function parseSemVer(raw) {
@@ -56,6 +57,7 @@ export function verifyReleaseEnvelope(
 
   const {
     release_tag: releaseTag,
+    source_commit: sourceCommit,
     image_digests: imageDigests,
     config_revision_id: configRevisionId,
     config_revision_sha256: configRevisionSha256,
@@ -66,6 +68,16 @@ export function verifyReleaseEnvelope(
   if (!releaseTag || !parseSemVer(releaseTag)) {
     errors.push(
       `Invalid or missing release_tag SemVer: '${releaseTag ?? ""}'.`
+    );
+  }
+
+  if (
+    !sourceCommit ||
+    typeof sourceCommit !== "string" ||
+    !GIT_COMMIT_SHA.test(sourceCommit)
+  ) {
+    errors.push(
+      `source_commit must be a valid 40-character hex Git commit SHA (got '${sourceCommit ?? ""}').`
     );
   }
 
@@ -147,6 +159,22 @@ export function verifyReleaseEnvelope(
     if (releaseTag !== qualified.release_tag) {
       errors.push(
         `Post-qualification drift detected: release_tag '${releaseTag ?? ""}' does not match qualified release_tag '${qualified.release_tag ?? ""}'.`
+      );
+    }
+    if (
+      !qualified.source_commit ||
+      typeof qualified.source_commit !== "string" ||
+      !GIT_COMMIT_SHA.test(qualified.source_commit)
+    ) {
+      errors.push(
+        `Qualification evidence envelope is missing a valid 40-character hex source_commit (got '${qualified.source_commit ?? ""}').`
+      );
+    } else if (
+      sourceCommit &&
+      sourceCommit.toLowerCase() !== qualified.source_commit.toLowerCase()
+    ) {
+      errors.push(
+        `Post-qualification drift detected: source_commit '${sourceCommit}' does not match qualified source_commit '${qualified.source_commit}'.`
       );
     }
     if (
@@ -269,6 +297,7 @@ export function verifyReleaseAssets(
 function runSelfTest() {
   const base = {
     release_tag: "v2.4.0",
+    source_commit: "1".repeat(40),
     predecessor_version: "2.3.0",
     image_digests: [
       "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + "a".repeat(64),
@@ -304,6 +333,13 @@ function runSelfTest() {
       "Expected mismatched release_tag against qualification envelope to fail."
     );
 
+  const wrongCommit = { ...base, source_commit: "2".repeat(40) };
+  const commitResult = verifyReleaseEnvelope(wrongCommit, base);
+  if (commitResult.ok)
+    throw new Error(
+      "Expected mismatched source_commit against qualification envelope to fail."
+    );
+
   const badRollback = verifyReleaseEnvelope(base, base, "2.2.0");
   if (badRollback.ok)
     throw new Error("Expected incompatible rollback target 2.2.0 to fail.");
@@ -332,7 +368,7 @@ function runSelfTest() {
       `Expected complete release assets to pass, got: ${completeAssets.errors.join("; ")}`
     );
 
-  console.log("verify-release-envelope self-test PASSED (7/7 scenarios).");
+  console.log("verify-release-envelope self-test PASSED (8/8 scenarios).");
 }
 
 function readJsonFile(filePath, label) {
