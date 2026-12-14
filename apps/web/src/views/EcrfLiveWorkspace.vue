@@ -183,6 +183,7 @@ import { useAuthStore } from "../stores/auth";
 import { useStudyCanvasStore } from "../stores/studyCanvas";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import {
+  activateWorkspaceScope,
   resolveHydratedWorkspaceScope,
   syncWorkspaceScope,
 } from "../stores/workspaceScope";
@@ -193,6 +194,7 @@ import {
 } from "../canvas/authority";
 import { buildCanvasLocationFromEcrfQuery } from "../canvas/ecrfRedirect";
 import { findKernelEnrollmentRef } from "../canvas/kernelStudy";
+import { createScopeBoundRunner } from "../composables/useScopeBoundAsync";
 import { collectionInstanceRef, observationNodeRef } from "../canvas/nodeRef";
 
 const { useRoute } = VueRouter;
@@ -543,6 +545,9 @@ function selectListedSubject() {
   }
 }
 
+const enrollmentLookupRunner = createScopeBoundRunner();
+const routeScopeRunner = createScopeBoundRunner();
+
 async function resolveSelectedEnrollment() {
   if (
     typeof router?.hasRoute === "function" &&
@@ -567,6 +572,7 @@ async function resolveSelectedEnrollment() {
   }
 
   if (!studyCode || !subjectCode) {
+    enrollmentLookupRunner.cancel();
     enrollmentLookupSeq++;
     if (
       routeEnrollmentId.value &&
@@ -589,6 +595,7 @@ async function resolveSelectedEnrollment() {
     (!routeStudyId.value || studyCode === routeStudyId.value) &&
     (!routeSubjectId.value || subjectCode === routeSubjectId.value)
   ) {
+    enrollmentLookupRunner.cancel();
     enrollmentLookupSeq++;
     resolvedEnrollmentId.value = routeEnrollmentId.value;
     enrollmentStatusMessage.value = "";
@@ -601,24 +608,40 @@ async function resolveSelectedEnrollment() {
     (subjectCode === routeSubjectId.value ? routeQuery("siteId") : null) ||
     null;
 
-  enrollmentStatusMessage.value = `Resolving kernel enrollment for ${subjectCode}…`;
+  let stillCurrent = () =>
+    seq === enrollmentLookupSeq &&
+    scopeStore.activeStudyId.trim() === studyCode &&
+    selectedSubjectId.value.trim() === subjectCode;
 
   try {
-    const refResult = await findKernelEnrollmentRef(
-      studyCode,
-      siteCode,
-      subjectCode
+    const result = await enrollmentLookupRunner.run(
+      {
+        beforeAwait: () => {
+          resolvedEnrollmentId.value = "";
+          enrollmentStatusMessage.value = `Resolving kernel enrollment for ${subjectCode}…`;
+        },
+        isStillValid: () =>
+          seq === enrollmentLookupSeq &&
+          scopeStore.activeStudyId.trim() === studyCode &&
+          selectedSubjectId.value.trim() === subjectCode,
+      },
+      async ({ signal, isCurrent }) => {
+        stillCurrent = isCurrent;
+        return findKernelEnrollmentRef(studyCode, siteCode, subjectCode, {
+          signal,
+        });
+      }
     );
-    if (seq !== enrollmentLookupSeq) return;
-    if (refResult?.id) {
-      resolvedEnrollmentId.value = refResult.id;
+    if (!result.committed) return;
+    if (result.value?.id) {
+      resolvedEnrollmentId.value = result.value.id;
       enrollmentStatusMessage.value = "";
     } else {
       resolvedEnrollmentId.value = "";
       enrollmentStatusMessage.value = `No kernel enrollment found for ${subjectCode} in ${studyCode}.`;
     }
   } catch (err) {
-    if (seq !== enrollmentLookupSeq) return;
+    if (!stillCurrent()) return;
     resolvedEnrollmentId.value = "";
     const detail = err instanceof Error ? err.message : String(err);
     enrollmentStatusMessage.value = `Could not resolve kernel enrollment for ${subjectCode}: ${detail}`;
@@ -632,11 +655,34 @@ watch(
     () => selectedSubject.value?.siteId ?? "",
   ],
   ([nextStudy, nextSubject, nextSubjectSite], [prevStudy, prevSubject]) => {
-    if (nextSubject !== scopeStore.activeSubjectId) {
-      scopeStore.activeSubjectId = nextSubject;
+    const subjectSwitched =
+      prevSubject !== undefined && nextSubject !== prevSubject;
+    if (subjectSwitched) {
+      selectedCasebookFormId.value = null;
+      hasCellSelectionOverride.value = false;
+      selectedCellSpecId.value = null;
+      selectedCellActivityId.value = null;
     }
-    if (nextSubjectSite && nextSubjectSite !== scopeStore.activeSiteId) {
-      scopeStore.activeSiteId = nextSubjectSite;
+    if (nextSubject !== scopeStore.activeSubjectId) {
+      void activateWorkspaceScope({
+        ...(nextSubjectSite ? { siteId: nextSubjectSite } : {}),
+        subjectId: nextSubject,
+        router,
+        route,
+        syncRouteQuery: Boolean(router && route),
+      }).then((res) => {
+        if (
+          res.rolledBack &&
+          scopeStore.activeSubjectId !== selectedSubjectId.value
+        ) {
+          selectedSubjectId.value = scopeStore.activeSubjectId;
+        }
+      });
+    } else if (nextSubjectSite && nextSubjectSite !== scopeStore.activeSiteId) {
+      syncWorkspaceScope({
+        siteId: nextSubjectSite,
+        subjectId: nextSubject,
+      });
     }
     if (
       prevStudy !== undefined &&
@@ -697,13 +743,23 @@ watch(
     }
     scopeStore.activeSubjectId = nextSubject;
     selectedSubjectId.value = nextSubject;
-    if (studyChanged && nextStudy) {
-      await scopeStore.loadSubjects(nextStudy);
-    }
-    if (nextSubject || studyChanged) {
-      selectListedSubject();
-    }
-    await resolveSelectedEnrollment();
+    await routeScopeRunner.run(
+      {
+        isStillValid: () =>
+          (!nextStudy || scopeStore.activeStudyId.trim() === nextStudy) &&
+          selectedSubjectId.value.trim() === nextSubject,
+      },
+      async ({ isCurrent }) => {
+        if (studyChanged && nextStudy) {
+          await scopeStore.loadSubjects(nextStudy);
+          if (!isCurrent()) return;
+        }
+        if (nextSubject || studyChanged) {
+          selectListedSubject();
+        }
+        await resolveSelectedEnrollment();
+      }
+    );
   }
 );
 

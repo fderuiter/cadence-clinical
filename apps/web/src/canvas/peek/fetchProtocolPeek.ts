@@ -97,10 +97,11 @@ function isDenied(result: PromiseSettledResult<unknown>): boolean {
   return result.status === "rejected" && isAccessDeniedError(result.reason);
 }
 
-async function fetchProtocolSources(nodeRef: string) {
+async function fetchProtocolSources(nodeRef: string, signal?: AbortSignal) {
+  const readOptions = signal ? { signal } : undefined;
   return Promise.allSettled([
-    kernelApi.getNode(nodeRef),
-    kernelApi.getZoomPath(nodeRef),
+    kernelApi.getNode(nodeRef, readOptions),
+    kernelApi.getZoomPath(nodeRef, readOptions),
     typeof kernelApi.getProtocolVersion === "function"
       ? kernelApi.getProtocolVersion(nodeRef)
       : Promise.resolve(null as KernelProtocolVersion | null),
@@ -129,14 +130,15 @@ function isAllProtocolRejected(
 export async function fetchProtocolPeek(
   nodeRef: string,
   fallbackStudyCode: string,
-  fallbackLabel: string
+  fallbackLabel: string,
+  signal?: AbortSignal
 ): Promise<ProtocolPeekData> {
   if (nodeRef.startsWith("masked:")) {
     return restrictedProtocol("masked", fallbackStudyCode);
   }
 
   const [nodeResult, zoomResult, versionResult, designResult] =
-    await fetchProtocolSources(nodeRef);
+    await fetchProtocolSources(nodeRef, signal);
 
   if (isDenied(nodeResult) || isDenied(versionResult)) {
     return restrictedProtocol("unauthorized", fallbackStudyCode);

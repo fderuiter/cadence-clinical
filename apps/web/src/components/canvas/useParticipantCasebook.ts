@@ -10,6 +10,7 @@ import type {
   StudyScheduleRow,
 } from "../../canvas/kernelStudy";
 import { seedNodeSummary } from "../../canvas/nodeResolver";
+import { createScopeBoundRunner } from "../../composables/useScopeBoundAsync";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
 import { isFormSummaryComplete } from "./casebookBadges";
 
@@ -252,6 +253,9 @@ export function useParticipantCasebook(
     };
   });
 
+  const casebookRunner = createScopeBoundRunner();
+  let lastLoadedEnrollmentId = "";
+
   async function loadFormsAndSchedule() {
     const scheduleTask =
       props.schedule === undefined &&
@@ -266,6 +270,9 @@ export function useParticipantCasebook(
         : Promise.resolve(null);
     const enrollmentId = props.enrollmentId;
     if (!enrollmentId) {
+      casebookRunner.cancel();
+      requestSeq++;
+      lastLoadedEnrollmentId = "";
       forms.value = [];
       enrollmentSchedule.value = null;
       loading.value = false;
@@ -274,53 +281,85 @@ export function useParticipantCasebook(
       void scheduleTask;
       return;
     }
+    const enrollmentChanged = enrollmentId !== lastLoadedEnrollmentId;
+    lastLoadedEnrollmentId = enrollmentId;
     const seq = ++requestSeq;
-    const enrollmentScheduleTask =
-      props.schedule === undefined &&
-      typeof canvas.loadEnrollmentSchedule === "function"
-        ? canvas
-            .loadEnrollmentSchedule(enrollmentId)
-            .then((loaded) => {
-              if (seq === requestSeq) {
-                enrollmentSchedule.value = loaded;
-              }
-              return loaded;
-            })
-            .catch(() => null)
-        : Promise.resolve(null);
-    if (typeof ecrfFormsApi?.listForEnrollment !== "function") {
-      forms.value = [];
-      await enrollmentScheduleTask;
-      onFormsLoaded([]);
-      void scheduleTask;
-      return;
-    }
-    loading.value = true;
-    loadError.value = "";
-    const formsTask = (async () => {
-      try {
-        const result = await ecrfFormsApi.listForEnrollment(enrollmentId);
-        if (seq === requestSeq) {
-          forms.value = result ?? [];
-          for (const summary of forms.value) {
-            seedNodeSummary(`collection_instance:${summary.form_id}`, {
-              kind: "collection_instance",
-              title: formDisplayTitle(summary),
-            });
+
+    let stillCurrent = () =>
+      seq === requestSeq && props.enrollmentId === enrollmentId;
+
+    await casebookRunner.run(
+      {
+        beforeAwait: () => {
+          if (enrollmentChanged) {
+            forms.value = [];
+            enrollmentSchedule.value = null;
           }
-          onFormsLoaded(forms.value);
-        }
-      } catch (err) {
-        if (seq === requestSeq) {
+          if (typeof ecrfFormsApi?.listForEnrollment === "function") {
+            loading.value = true;
+            loadError.value = "";
+          }
+        },
+        isStillValid: () =>
+          seq === requestSeq && props.enrollmentId === enrollmentId,
+      },
+      async ({ signal, isCurrent }) => {
+        stillCurrent = isCurrent;
+        const enrollmentScheduleTask =
+          props.schedule === undefined &&
+          typeof canvas.loadEnrollmentSchedule === "function"
+            ? canvas
+                .loadEnrollmentSchedule(enrollmentId, { signal })
+                .then((loaded) => {
+                  if (isCurrent()) {
+                    enrollmentSchedule.value = loaded;
+                  }
+                  return loaded;
+                })
+                .catch(() => null)
+            : Promise.resolve(null);
+        if (typeof ecrfFormsApi?.listForEnrollment !== "function") {
           forms.value = [];
-          loadError.value = err instanceof Error ? err.message : String(err);
-          onFormsLoaded([]);
+          await enrollmentScheduleTask;
+          if (isCurrent()) {
+            onFormsLoaded([]);
+          }
+          void scheduleTask;
+          return;
         }
-      } finally {
-        if (seq === requestSeq) loading.value = false;
+        const formsTask = (async () => {
+          try {
+            const result = await ecrfFormsApi.listForEnrollment(enrollmentId, {
+              signal,
+            });
+            if (isCurrent()) {
+              forms.value = result ?? [];
+              for (const summary of forms.value) {
+                seedNodeSummary(`collection_instance:${summary.form_id}`, {
+                  kind: "collection_instance",
+                  title: formDisplayTitle(summary),
+                });
+              }
+              onFormsLoaded(forms.value);
+            }
+          } catch (err) {
+            if (isCurrent()) {
+              forms.value = [];
+              loadError.value =
+                err instanceof Error ? err.message : String(err);
+              onFormsLoaded([]);
+            }
+          } finally {
+            if (isCurrent()) loading.value = false;
+          }
+        })();
+        await Promise.all([formsTask, scheduleTask, enrollmentScheduleTask]);
       }
-    })();
-    await Promise.all([formsTask, scheduleTask, enrollmentScheduleTask]);
+    );
+
+    if (!stillCurrent() && seq === requestSeq) {
+      loading.value = false;
+    }
   }
 
   watch(

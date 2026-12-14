@@ -312,8 +312,8 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
     "disposition": "Unassessed",
@@ -323,16 +323,31 @@
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "apps/web/src/components/shell/AppShellHeader.vue",
-      "apps/web/src/stores/workspaceScope.ts"
+      "apps/web/src/stores/workspaceScope.ts",
+      "apps/web/src/stores/workspaceScopeEpoch.ts",
+      "apps/web/src/composables/useScopeBoundAsync.ts",
+      "apps/web/src/stores/clinicalScope.ts",
+      "apps/web/src/stores/studyCanvas.ts",
+      "apps/web/src/components/canvas/useParticipantCasebook.ts",
+      "apps/web/src/views/EcrfLiveWorkspace.vue",
+      "apps/web/src/composables/useEcrfForm.ts",
+      "apps/web/src/components/ecrf/EcrfFormPanel.vue",
+      "apps/web/src/composables/useEntityPeekQuery.ts",
+      "apps/web/src/canvas/peek/fetchSubjectPeek.ts"
     ],
     "test_evidence": [
+      "apps/web/tests/work_feat_710_clinical_context_isolation.spec.ts",
       "apps/web/tests/clinical_context_bar_route_scope.spec.ts",
-      "apps/web/tests/stores/workspaceScopeSync.spec.ts"
+      "apps/web/tests/stores/workspaceScopeAtomic.spec.ts",
+      "apps/web/tests/stores/workspaceScopeSync.spec.ts",
+      "apps/web/tests/entity_peek_drawer_live.spec.ts"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
+    ],
     "amb_refs": [],
-    "gap_summary": "Scope reconciliation clears incompatible state. Delayed patient and visit responses require an authoritative scope check and stale-field tests.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
