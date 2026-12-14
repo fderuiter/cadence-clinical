@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -593,6 +594,7 @@ public partial class LocalCiPlanTests
         CiPlan.Select([]).Select(j => j.Key).Should().Equal(
             "native-aot-build",
             "static-and-lint",
+            "repo-quality",
             "dotnet-build",
             "dotnet-quality",
             "docs-build",
@@ -612,6 +614,7 @@ public partial class LocalCiPlanTests
         Workflow.Single(j => j.Key == "ci-gate").Needs.Should().Equal(
             "classify",
             "static-and-lint",
+            "repo-quality",
             "dotnet-build",
             "dotnet-quality",
             "native-aot-build",
@@ -897,6 +900,7 @@ public partial class LocalCiPlanTests
         CiPlan.IsContainerScanTrigger("Cadence.sln").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".editorconfig").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("BannedSymbols.txt").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("tests/architecture/BannedSymbols.Http.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("package.json").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("apps/web/package.json").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("pnpm-lock.yaml").Should().BeFalse();
@@ -909,6 +913,7 @@ public partial class LocalCiPlanTests
         CiPlan.Select(["container-security"]).Select(j => j.Key).Should().Equal("container-security");
         CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "dotnet-build", "docs-build", "unit-tests", "dotnet-test-unit", "dotnet-test-postgres", "e2e-static-a11y", "e2e-live-stack", "compliance");
         CiPlan.Select(["static-and-lint"]).Select(j => j.Key).Should().Equal("native-aot-build", "static-and-lint");
+        CiPlan.Select(["repo-quality"]).Select(j => j.Key).Should().Equal("native-aot-build", "repo-quality");
         CiPlan.Select(["docs-build"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build");
         CiPlan.Select(["security"]).Select(j => j.Key).Should().Equal("native-aot-build", "security");
         CiPlan.Select(["e2e-static-a11y"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "e2e-static-a11y");
@@ -946,6 +951,7 @@ public partial class LocalCiPlanTests
         string[] expectedValidationNeeds =
         [
             "static-and-lint",
+            "repo-quality",
             "dotnet-build",
             "dotnet-quality",
             "native-aot-build",
@@ -1020,14 +1026,27 @@ public partial class LocalCiPlanTests
             .And.Contain("export CADENCE_GXP_SNAPSHOT=\"1\"")
             .And.Contain("$GITHUB_ENV");
 
-        var dotnetQualityBlocks = ExtractJobStepBlocks(lines, "dotnet-quality");
-        string sentinelsBlock = dotnetQualityBlocks.Single(b => b.Contains("- name: Run Cadence quality sentinels", StringComparison.Ordinal));
+        var repoQualityBlocks = ExtractJobStepBlocks(lines, "repo-quality");
+        string sentinelsBlock = repoQualityBlocks.Single(b => b.Contains("- name: Run repository quality sentinels", StringComparison.Ordinal));
         sentinelsBlock.Should().Contain("REPO_FULL_NAME: ${{ github.repository }}")
             .And.Contain("PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}")
             .And.Contain("PR_USER_LOGIN: ${{ github.event.pull_request.user.login }}")
             .And.Contain("REPO_OWNER: ${{ github.repository_owner }}")
             .And.Contain("trailers:key=Gxp-Snapshot,valueonly,unfold")
-            .And.Contain("export CADENCE_GXP_SNAPSHOT=\"1\"");
+            .And.Contain("export CADENCE_GXP_SNAPSHOT=\"1\"")
+            .And.Contain("--exclude dotnet-format")
+            .And.Contain("--exclude dotnet-format-style")
+            .And.Contain("--exclude openapi")
+            .And.Contain("--exclude schema-doc");
+        repoQualityBlocks.Should().ContainSingle(b => b.Contains("- name: Upload Duplication Summary", StringComparison.Ordinal));
+
+        var dotnetQualityJob = Workflow.Single(j => j.Key == "dotnet-quality");
+        var dotnetSentinelsStep = dotnetQualityJob.Steps.Single(s => s.Name == "Run .NET quality sentinels");
+        dotnetSentinelsStep.Run.Should().Contain("check dotnet-format")
+            .And.Contain("check dotnet-format-style")
+            .And.Contain("check openapi")
+            .And.Contain("check schema-doc")
+            .And.NotContain("--exclude");
     }
 
     [Fact]
@@ -1194,7 +1213,7 @@ public partial class LocalCiPlanTests
     public void NativeAotBuild_CachesPublishesAndSharesSingleCliArtifactAcrossDownstreamCliJobs()
     {
         string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
-        string[] expectedDownstreamJobs = ["static-and-lint", "docs-build", "security", "compliance"];
+        string[] expectedDownstreamJobs = ["static-and-lint", "repo-quality", "docs-build", "security", "compliance"];
 
         string fetchCliActionRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "actions", "fetch-cadence-cli", "action.yml"));
         fetchCliActionRaw.Should().Contain("actions/download-artifact@")
@@ -1251,13 +1270,13 @@ public partial class LocalCiPlanTests
             "native-aot-build/Publish the CLI as Native AOT",
             "CADENCE_CLI_CACHE_HIT",
             "true");
-        string[] nodeCliDownstreamJobs = ["static-and-lint", "docs-build", "security"];
+        string[] nodeCliDownstreamJobs = ["static-and-lint", "repo-quality", "docs-build", "security"];
         var nodeCliSteps = CiPlan.Jobs
             .Where(j => nodeCliDownstreamJobs.Contains(j.Key, StringComparer.Ordinal))
             .SelectMany(j => j.Steps)
             .Where(s => s.Commands.Any(c => c.FileName == "node" && c.Arguments.FirstOrDefault() == "scripts/run-cli.js"))
             .ToList();
-        nodeCliSteps.Should().HaveCount(10);
+        nodeCliSteps.Should().HaveCount(11);
         foreach (var step in nodeCliSteps)
         {
             step.EnvironmentIfPassed.Should().Contain(expectedCacheHit, $"{step.Job}/{step.Name} must reuse <worktreeRoot>/bin/cadence");
@@ -1406,7 +1425,7 @@ public partial class LocalCiPlanTests
         setupNodeActionRaw.Should().Contain(@"corepack enable --install-directory ""$HOME/.local/bin""");
 
         Regex.Matches(workflowContents["ci.yml"], @"uses: \./\.github/actions/setup-node-pnpm")
-            .Should().HaveCount(7);
+            .Should().HaveCount(8);
         Regex.Matches(workflowContents["deploy-docs.yml"], @"corepack enable --install-directory ""\$HOME/\.local/bin""")
             .Should().BeEmpty();
         Regex.Matches(workflowContents["production-pipeline.yml"], @"uses: \./\.github/actions/setup-node-pnpm")
@@ -1650,9 +1669,211 @@ public partial class LocalCiPlanTests
             installStep.Commands.Select(c => c.Display).Should().Equal("pnpm install --frozen-lockfile");
         }
 
+        CiPlan.Jobs.Single(j => j.Key == "repo-quality")
+            .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
         CiPlan.Jobs.Single(j => j.Key == "security")
             .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
     }
+
+    [Fact]
+    public void ClassifyRouting_EnforcesWorkflowsDotnetFrontendAndContainerMatrixParity()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var codeowners = RunClassifyScript(".github/CODEOWNERS");
+        codeowners["workflows"].Should().Be("true", ".github/CODEOWNERS must trigger WORKFLOWS=true");
+
+        var compose = RunClassifyScript("docker/docker-compose.yml");
+        compose["dotnet"].Should().Be("true", "docker/docker-compose.yml must trigger DOTNET=true for PostgresVersionPinTests");
+
+        var schemaDoc = RunClassifyScript("docs/schema/folio.md");
+        schemaDoc["dotnet"].Should().Be("true", "docs/schema/* must trigger DOTNET=true for schema-doc");
+
+        foreach (string frontendPath in new[]
+        {
+            "docs/.vitepress/config.mjs",
+            "docs/.vitepress/navigation.test.mjs",
+            "scripts/build-docs.js",
+            "scripts/generate-parity-views.mjs",
+            "scripts/stitch-sync.mjs",
+        })
+        {
+            var frontendResult = RunClassifyScript(frontendPath);
+            frontendResult["frontend"].Should().Be("true", $"'{frontendPath}' must trigger FRONTEND=true so unit-tests runs vitest.config.mjs");
+        }
+
+        var beaconContracts = RunClassifyScript("products/beacon/Cadence.Beacon.Edge.Contracts/Dto.cs");
+        beaconContracts["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(beaconContracts["container_matrix"]).Should().Contain("platform-host")
+            .And.Contain("beacon-portal");
+
+        var bannedSymbolsHttp = RunClassifyScript("tests/architecture/BannedSymbols.Http.txt");
+        bannedSymbolsHttp["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(bannedSymbolsHttp["container_matrix"]).Should().Contain(["gateway", "platform-host", "beacon-portal", "kernel-api"]);
+    }
+
+    [Fact]
+    public void ContainerScanTriggerGlobs_CoverEveryExplicitFileCopiedInDockerfileDotnet()
+    {
+        string dockerfilePath = Path.Combine(RepoRoot(), "docker", "Dockerfile.dotnet");
+        string[] lines = File.ReadAllLines(dockerfilePath);
+
+        var copiedFiles = new List<string>();
+        foreach (string rawLine in lines)
+        {
+            string line = rawLine.Trim();
+            if (!line.StartsWith("COPY ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var tokens = line["COPY ".Length..]
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(t => !t.StartsWith("--", StringComparison.Ordinal))
+                .ToList();
+            if (tokens.Count < 2 || line.Contains("--from=", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (string source in tokens.Take(tokens.Count - 1))
+            {
+                if (source == "." || source.EndsWith('/'))
+                {
+                    continue;
+                }
+
+                copiedFiles.Add(source);
+            }
+        }
+
+        copiedFiles.Should().NotBeEmpty();
+        foreach (string source in copiedFiles)
+        {
+            CiPlan.IsContainerScanTrigger(source).Should().BeTrue(
+                $"every explicit repository file copied in docker/Dockerfile.dotnet ('{source}') must be covered by CiPlan.ContainerScanTriggerGlobs");
+        }
+    }
+
+    [Fact]
+    public void ClassifyFrontendRouting_CoversEveryVitestRootSuiteAndImportedRelativeModule()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string root = RepoRoot();
+        var testFiles = Directory.EnumerateFiles(Path.Combine(root, "scripts", "tests"), "*.test.mjs", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "docs", ".vitepress"), "*.test.mjs", SearchOption.AllDirectories)
+                .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}.temp{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && !p.Contains($"{Path.DirectorySeparatorChar}cache{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && !p.Contains($"{Path.DirectorySeparatorChar}dist{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && !p.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+
+        testFiles.Should().NotBeEmpty();
+
+        var checkedRelativePaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string testFile in testFiles)
+        {
+            string testRelPath = Path.GetRelativePath(root, testFile).Replace('\\', '/');
+            checkedRelativePaths.Add(testRelPath);
+
+            string content = File.ReadAllText(testFile);
+            string testDir = Path.GetDirectoryName(testFile)!;
+            foreach (Match match in RelativeModuleImportOrRequire().Matches(content))
+            {
+                string specifier = match.Groups[1].Value;
+                string resolvedFullPath = Path.GetFullPath(Path.Combine(testDir, specifier));
+                File.Exists(resolvedFullPath).Should().BeTrue($"relative import '{specifier}' in '{testRelPath}' must resolve to a file");
+                string resolvedRelPath = Path.GetRelativePath(root, resolvedFullPath).Replace('\\', '/');
+                checkedRelativePaths.Add(resolvedRelPath);
+            }
+        }
+
+        foreach (string relPath in checkedRelativePaths.OrderBy(p => p, StringComparer.Ordinal))
+        {
+            var result = RunClassifyScript(relPath);
+            result["frontend"].Should().Be("true",
+                $"vitest.config.mjs target '{relPath}' must set frontend=true in ci.yml classify so unit-tests executes and uploads vitest-docs.xml");
+        }
+    }
+
+    private static Dictionary<string, string> RunClassifyScript(params string[] changedFiles)
+    {
+        string[] lines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
+        int classifyIdx = Array.FindIndex(lines, l => l == "  classify:");
+        int safeStart = Array.FindIndex(lines, classifyIdx, l => l.Trim() == "SAFE=true");
+        int outputEnd = Array.FindIndex(lines, safeStart, l => l.Trim() == "} >> \"$GITHUB_OUTPUT\"");
+        classifyIdx.Should().BeGreaterThan(0);
+        safeStart.Should().BeGreaterThan(classifyIdx);
+        outputEnd.Should().BeGreaterThan(safeStart);
+
+        var scriptLines = lines[safeStart..(outputEnd + 1)]
+            .Select(l => l.Length >= 10 ? l[10..] : string.Empty);
+        string script = string.Join('\n', scriptLines);
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-classify-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            File.WriteAllLines(Path.Combine(tempDir, "changed_files.txt"), changedFiles);
+            string outputFile = Path.Combine(tempDir, "github_output.txt");
+            File.WriteAllText(outputFile, string.Empty);
+
+            var psi = new ProcessStartInfo("bash")
+            {
+                WorkingDirectory = tempDir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.Environment["GITHUB_OUTPUT"] = outputFile;
+            psi.ArgumentList.Add("-eo");
+            psi.ArgumentList.Add("pipefail");
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(script);
+
+            using var proc = Process.Start(psi)!;
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
+            proc.ExitCode.Should().Be(0, $"classify script failed for [{string.Join(", ", changedFiles)}]: {stdout}\n{stderr}");
+
+            var outputs = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string line in File.ReadAllLines(outputFile))
+            {
+                int eq = line.IndexOf('=');
+                if (eq > 0)
+                {
+                    outputs[line[..eq]] = line[(eq + 1)..];
+                }
+            }
+
+            return outputs;
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private static List<string> ExtractMatrixTargets(string matrixJson)
+    {
+        var node = JsonNode.Parse(matrixJson)!.AsObject();
+        return [.. node["include"]!.AsArray().Select(item => item!["target"]!.GetValue<string>())];
+    }
+
+    [GeneratedRegex(@"(?:from\s+|require\s*\(\s*)[""'](\.\.?/[^""']+)[""']")]
+    private static partial Regex RelativeModuleImportOrRequire();
 
     private static List<string> FindJobsWithUnpopulatedPnpmCache(string workflowFile, string[] lines)
     {

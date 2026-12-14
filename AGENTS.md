@@ -102,6 +102,7 @@ the two densities and product accents.
 | Frontend                                     | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test`                                                                                                       |
 | Real browser journeys                        | `pnpm --filter subject-portal test:e2e`, `pnpm --filter web test:e2e`, `pnpm --filter web test:e2e:workflows`                                                  |
 | Traceability                                 | `pnpm cadence check rtm`, `pnpm cadence gxp sync` after any requirement tag change                                                                             |
+| Quality gates and local CI                   | `pnpm cadence check`, `pnpm cadence ci`                                                                                                                        |
 | Migrations                                   | `pnpm cadence migrations add <module> <MigrationName>`, `pnpm cadence migrations verify [module\|all]`, `pnpm cadence generate-schema-doc` after model changes |
 | Docs and ADRs                                | `pnpm cadence generate-doc-index`, `pnpm cadence check adrs`                                                                                                   |
 

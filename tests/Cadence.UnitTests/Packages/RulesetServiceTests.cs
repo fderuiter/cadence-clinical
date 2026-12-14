@@ -428,6 +428,7 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
         psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
         psi.Environment["STATIC_AND_LINT_RESULT"] = "success";
+        psi.Environment["REPO_QUALITY_RESULT"] = "success";
         psi.Environment["NATIVE_AOT_BUILD_RESULT"] = "success";
         psi.Environment["SECURITY_RESULT"] = "success";
         psi.Environment["DOTNET_BUILD_RESULT"] = dotnetBuildResult;
@@ -1208,6 +1209,7 @@ public sealed class RulesetServiceTests : IDisposable
     private static readonly string[] RequiredCiGateEnvVars =
     [
         "STATIC_AND_LINT_RESULT",
+        "REPO_QUALITY_RESULT",
         "DOTNET_BUILD_RESULT",
         "DOTNET_QUALITY_RESULT",
         "NATIVE_AOT_BUILD_RESULT",
@@ -1220,6 +1222,63 @@ public sealed class RulesetServiceTests : IDisposable
         "E2E_LIVE_STACK_RESULT",
         "COMPLIANCE_RESULT",
     ];
+
+    [Theory]
+    [InlineData("pull_request", "success", 0)]
+    [InlineData("pull_request", "skipped", 1)]
+    [InlineData("pull_request", "failure", 1)]
+    [InlineData("pull_request", "cancelled", 1)]
+    [InlineData("merge_group", "success", 0)]
+    [InlineData("merge_group", "skipped", 1)]
+    [InlineData("merge_group", "failure", 1)]
+    public void CiWorkflowCiGate_RequiresRepoQualityOnPullRequestAndMergeGroup(
+        string eventName,
+        string repoQualityResult,
+        int expectedExitCode)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string ciPath = Path.Combine(FindRepositoryRoot(), ".github", "workflows", "ci.yml");
+        string ciGateScript = ExtractCiGateScript(File.ReadAllLines(ciPath));
+        var psi = new ProcessStartInfo("bash")
+        {
+            WorkingDirectory = _root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        psi.Environment["EVENT_NAME"] = eventName;
+        psi.Environment["REF_NAME"] = "refs/pull/42/merge";
+        psi.Environment["CLASSIFY_RESULT"] = "success";
+        psi.Environment["CLASSIFY_DOTNET"] = "false";
+        psi.Environment["CLASSIFY_FRONTEND"] = "false";
+        psi.Environment["CLASSIFY_DOCS"] = "false";
+        psi.Environment["CLASSIFY_WORKFLOWS"] = "false";
+        psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
+        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
+        psi.Environment["CONTAINER_SECURITY_RESULT"] = "skipped";
+        foreach (string requiredResultVar in RequiredCiGateEnvVars)
+        {
+            psi.Environment[requiredResultVar] = "success";
+        }
+
+        psi.Environment["REPO_QUALITY_RESULT"] = repoQualityResult;
+        psi.ArgumentList.Add("-eo");
+        psi.ArgumentList.Add("pipefail");
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add(ciGateScript);
+
+        using var proc = Process.Start(psi)!;
+        string stderr = proc.StandardError.ReadToEnd();
+        string stdout = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit();
+        proc.ExitCode.Should().Be(
+            expectedExitCode,
+            $"ci-gate must enforce repo-quality as required for event={eventName}, repo-quality={repoQualityResult}: {stdout}\n{stderr}");
+    }
 
     private static string ExtractCiGateScript(string[] lines)
     {
