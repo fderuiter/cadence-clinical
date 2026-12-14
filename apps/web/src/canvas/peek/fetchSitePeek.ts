@@ -246,15 +246,17 @@ async function buildSitePeekData(params: {
 export async function fetchSitePeek(
   nodeRef: string,
   fallbackStudyCode: string,
-  fallbackLabel: string
+  fallbackLabel: string,
+  signal?: AbortSignal
 ): Promise<SitePeekData> {
   if (nodeRef.startsWith("masked:")) {
     return restrictedSite("masked", fallbackStudyCode);
   }
 
+  const readOptions = { signal };
   const [nodeResult, zoomResult] = await Promise.allSettled([
-    kernelApi.getNode(nodeRef),
-    kernelApi.getZoomPath(nodeRef),
+    kernelApi.getNode(nodeRef, readOptions),
+    kernelApi.getZoomPath(nodeRef, readOptions),
   ]);
 
   if (

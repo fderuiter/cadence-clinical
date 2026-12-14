@@ -11,7 +11,10 @@ import { refuseUnbackedAction } from "../utils/unbackedActions.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { scopedKey, storageScopeOf } from "../utils/userScopedStorage.js";
 import { executionApi, type SubjectSummary } from "../api/executionApi";
+import { createScopeBoundRunner } from "../composables/useScopeBoundAsync";
 import type { NormalizedUsdm } from "./normalization";
+
+const subjectsLoaderRunner = createScopeBoundRunner();
 
 export interface ClinicalFieldOption {
   value: string;
@@ -389,27 +392,52 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
       if (isDemoBuild()) return true;
       const study = studyId.trim();
       if (!study) {
+        subjectsLoaderRunner.cancel();
         this.subjects = [];
         this.subjectsTotal = 0;
         this.subjectsError = null;
+        this.subjectsLoading = false;
         return false;
       }
+      const studyChanged = this.activeStudyId.trim() !== study;
       this.activeStudyId = study;
       syncActiveStudyScope(study);
-      this.subjectsLoading = true;
-      this.subjectsError = null;
+      let stillCurrent = () => this.activeStudyId.trim() === study;
       try {
-        const page = await executionApi.listSubjects({ studyId: study, limit });
-        this.subjects = page.items.map(subjectFromExecution);
-        this.subjectsTotal = Number(page.total);
+        const result = await subjectsLoaderRunner.run(
+          {
+            beforeAwait: () => {
+              if (studyChanged) {
+                this.subjects = [];
+                this.subjectsTotal = 0;
+              }
+              this.subjectsLoading = true;
+              this.subjectsError = null;
+            },
+            isStillValid: () => this.activeStudyId.trim() === study,
+          },
+          async ({ signal, isCurrent }) => {
+            stillCurrent = isCurrent;
+            return executionApi.listSubjects(
+              { studyId: study, limit },
+              { signal }
+            );
+          }
+        );
+        if (!result.committed) return false;
+        this.subjects = result.value.items.map(subjectFromExecution);
+        this.subjectsTotal = Number(result.value.total);
         return true;
       } catch (err) {
+        if (!stillCurrent()) return false;
         this.subjectsError =
           err instanceof Error ? err.message : "Could not load subjects.";
         useToastStore().apiError("Couldn't load the study's subjects", err);
         return false;
       } finally {
-        this.subjectsLoading = false;
+        if (stillCurrent()) {
+          this.subjectsLoading = false;
+        }
       }
     },
     /**

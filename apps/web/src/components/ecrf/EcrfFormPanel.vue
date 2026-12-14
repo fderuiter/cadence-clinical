@@ -352,7 +352,9 @@ const routerLinkTag = instance?.appContext.components.RouterLink ?? "a";
 const authStore = useAuthStore();
 const { workspaceScope, scopedWorkflowPath } = useScopedNavigation();
 const trainingAvailable = computed(() => isScreenAvailable("training"));
-const rawForm = useEcrfForm();
+const rawForm = useEcrfForm(undefined, {
+  expectedEnrollmentId: computed(() => props.enrollmentId ?? null),
+});
 const { form, dirty, lastHydratedSave } = rawForm;
 const formState = reactive(rawForm);
 const rawQueries = useFormQueries();

@@ -158,10 +158,15 @@ export const ecrfFormsApi = {
   },
 
   /** Every form opened for an enrollment, oldest first (GET /api/v1/execution/forms?enrollment_id=). */
-  listForEnrollment(enrollmentId: string): Promise<EcrfFormSummary[]> {
+  listForEnrollment(
+    enrollmentId: string,
+    options?: EcrfFormPreviewOptions | AbortSignal
+  ): Promise<EcrfFormSummary[]> {
+    const signal = options && "aborted" in options ? options : options?.signal;
     return unwrapResponse(
       client.GET("/api/v1/execution/forms", {
         params: { query: { enrollment_id: enrollmentId } },
+        ...(signal ? { signal } : {}),
       })
     );
   },

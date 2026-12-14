@@ -217,11 +217,13 @@ export function executeListSites(): Promise<KernelSiteSummary[]> {
 }
 
 export function executeListStudySites(
-  studyRef: string
+  studyRef: string,
+  options?: { signal?: AbortSignal }
 ): Promise<KernelStudySiteSummary[]> {
   return unwrapResponse(
     kernelClient.GET("/api/v1/kernel/studies/{studyRef}/sites", {
       params: { path: { studyRef } },
+      ...(options?.signal ? { signal: options.signal } : {}),
     })
   );
 }

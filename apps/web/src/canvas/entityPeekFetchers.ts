@@ -54,15 +54,17 @@ export async function fetchGenericPeek(
   nodeRef: string,
   fallbackStudyCode: string,
   fallbackLabel: string,
-  kindLabel: string
+  kindLabel: string,
+  signal?: AbortSignal
 ): Promise<GenericPeekData> {
   if (nodeRef.startsWith("masked:")) {
     return buildRestrictedGeneric("masked", kindLabel, fallbackStudyCode);
   }
 
+  const readOptions = signal ? { signal } : undefined;
   const [nodeResult, zoomResult] = await Promise.allSettled([
-    kernelApi.getNode(nodeRef),
-    kernelApi.getZoomPath(nodeRef),
+    kernelApi.getNode(nodeRef, readOptions),
+    kernelApi.getZoomPath(nodeRef, readOptions),
   ]);
 
   if (

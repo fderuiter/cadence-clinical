@@ -25,8 +25,16 @@ import {
   resetNodeResolutionSession,
   seedNodeSummary,
 } from "../canvas/nodeResolver";
+import {
+  createScopeBoundRunner,
+  runInActiveClinicalScope,
+} from "../composables/useScopeBoundAsync";
 import { getSyncedStudyScope, syncActiveStudyScope } from "./studyScopeBridge";
 import { useToastStore } from "./toasts.js";
+
+const participantsRunner = createScopeBoundRunner();
+const pulseRunner = createScopeBoundRunner();
+const recordRunner = createScopeBoundRunner();
 
 /** Extracts the unversioned `enrollment:<uuid>` reference from a participant summary when present. */
 export function enrollmentNodeRefFromParticipant(
@@ -552,7 +560,8 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       {
         force = false,
         asOf = null,
-      }: { force?: boolean; asOf?: string | null } = {}
+        signal: callerSignal,
+      }: { force?: boolean; asOf?: string | null; signal?: AbortSignal } = {}
     ): Promise<StudyScheduleOptions | null> {
       const trimmed = enrollmentId.trim();
       if (!trimmed) return null;
@@ -565,14 +574,24 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       ) {
         return this.enrollmentSchedulesById[trimmed] ?? null;
       }
-      const loaded = await findEnrollmentScheduleOptions(trimmed, {
-        force,
-        asOf,
-      });
-      if (loaded) {
-        this.enrollmentSchedulesById[trimmed] = loaded;
+      const studyAtStart = this.studyCode;
+      const result = await runInActiveClinicalScope(
+        {
+          signal: callerSignal,
+          isStillValid: () => this.studyCode === studyAtStart,
+        },
+        ({ signal }) =>
+          findEnrollmentScheduleOptions(trimmed, {
+            force,
+            asOf,
+            signal,
+          })
+      );
+      if (!result.committed) return null;
+      if (result.value) {
+        this.enrollmentSchedulesById[trimmed] = result.value;
       }
-      return loaded;
+      return result.value;
     },
 
     /** Records participants for the active study and keeps `paletteParticipants` ordered. */
@@ -1170,23 +1189,40 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       if (!studyId) return false;
       const request = ++participantsRequest;
       const offset = append ? this.participants.length : 0;
-      if (!append) {
-        this.participants = [];
-        this.participantsTotal = 0;
-      }
-      this.participantsFilter = { ...filter };
-      this.participantsLoading = true;
-      this.participantsError = false;
+      let stillCurrent = () =>
+        request === participantsRequest && this.studyCode === studyId;
       try {
-        const page = await executionApi.listSubjects({
-          studyId,
-          status: filter.status,
-          siteId: filter.siteId,
-          ...(filter.q ? { q: filter.q } : {}),
-          limit: PARTICIPANT_PAGE_SIZE,
-          offset,
-        });
-        if (request !== participantsRequest) return false;
+        const result = await participantsRunner.run(
+          {
+            beforeAwait: () => {
+              if (!append) {
+                this.participants = [];
+                this.participantsTotal = 0;
+              }
+              this.participantsFilter = { ...filter };
+              this.participantsLoading = true;
+              this.participantsError = false;
+            },
+            isStillValid: () =>
+              request === participantsRequest && this.studyCode === studyId,
+          },
+          ({ signal, isCurrent }) => {
+            stillCurrent = isCurrent;
+            return executionApi.listSubjects(
+              {
+                studyId,
+                status: filter.status,
+                siteId: filter.siteId,
+                ...(filter.q ? { q: filter.q } : {}),
+                limit: PARTICIPANT_PAGE_SIZE,
+                offset,
+              },
+              { signal }
+            );
+          }
+        );
+        if (!result.committed) return false;
+        const page = result.value;
         this.rememberParticipants(page.items);
         const hydratedItems = page.items.map(
           (item) => this.knownParticipants[item.id] ?? item
@@ -1208,7 +1244,7 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
         }
         return true;
       } catch (err) {
-        if (request !== participantsRequest) return false;
+        if (!stillCurrent()) return false;
         this.participantsError = true;
         useToastStore().apiError("Couldn't load the study's participants", err);
         return false;
@@ -1225,11 +1261,25 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       const studyId = this.studyCode;
       if (!studyId) return false;
       const request = ++pulseRequest;
-      this.pulseLoading = true;
-      this.pulseError = false;
+      let stillCurrent = () =>
+        request === pulseRequest && this.studyCode === studyId;
       try {
-        const summary = await executionApi.getSubjectCounts({ studyId });
-        if (request !== pulseRequest) return false;
+        const result = await pulseRunner.run(
+          {
+            beforeAwait: () => {
+              this.pulseLoading = true;
+              this.pulseError = false;
+            },
+            isStillValid: () =>
+              request === pulseRequest && this.studyCode === studyId,
+          },
+          ({ signal, isCurrent }) => {
+            stillCurrent = isCurrent;
+            return executionApi.getSubjectCounts({ studyId }, { signal });
+          }
+        );
+        if (!result.committed) return false;
+        const summary = result.value;
         const counts = summary.counts ?? {};
         this.pulse = {
           total: toCount(summary.total),
@@ -1243,7 +1293,7 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
         };
         return true;
       } catch (err) {
-        if (request !== pulseRequest) return false;
+        if (!stillCurrent()) return false;
         this.pulse = null;
         this.pulseError = true;
         useToastStore().apiError(
@@ -1276,6 +1326,7 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
       if (!studyId || !subjectCode) return false;
       const persistedEnrollmentId = enrollmentIdFromParticipant(participant);
       if (persistedEnrollmentId) {
+        recordRunner.cancel();
         recordRequest++;
         this.record = {
           subjectCode,
@@ -1292,19 +1343,38 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
         return true;
       }
       const request = ++recordRequest;
-      this.record = {
-        subjectCode,
-        enrollmentId: null,
-        loading: true,
-        error: false,
-      };
+      let stillCurrent = () =>
+        request === recordRequest &&
+        this.studyCode === studyId &&
+        this.record.subjectCode === subjectCode;
       try {
-        const enrollment = await findKernelEnrollmentRef(
-          studyId,
-          participant.site_id ?? null,
-          subjectCode
+        const result = await recordRunner.run(
+          {
+            beforeAwait: () => {
+              this.record = {
+                subjectCode,
+                enrollmentId: null,
+                loading: true,
+                error: false,
+              };
+            },
+            isStillValid: () =>
+              request === recordRequest &&
+              this.studyCode === studyId &&
+              this.record.subjectCode === subjectCode,
+          },
+          ({ signal, isCurrent }) => {
+            stillCurrent = isCurrent;
+            return findKernelEnrollmentRef(
+              studyId,
+              participant.site_id ?? null,
+              subjectCode,
+              { signal }
+            );
+          }
         );
-        if (request !== recordRequest) return false;
+        if (!result.committed) return false;
+        const enrollment = result.value;
         this.record.enrollmentId = enrollment?.id ?? null;
         if (enrollment?.id) {
           this.knownParticipantsByEnrollmentId[enrollment.id] =
@@ -1317,7 +1387,7 @@ export const useStudyCanvasStore = defineStore("studyCanvas", {
         }
         return true;
       } catch (err) {
-        if (request !== recordRequest) return false;
+        if (!stillCurrent()) return false;
         this.record.error = true;
         useToastStore().apiError(`Couldn't load ${subjectCode}'s data`, err);
         return false;

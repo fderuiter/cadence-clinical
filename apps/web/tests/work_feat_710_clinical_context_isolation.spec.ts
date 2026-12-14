@@ -1,0 +1,800 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, nextTick, reactive, ref } from "vue";
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { ApiError } from "../src/api/client";
+import { ecrfFormsApi, type EcrfForm } from "../src/api/ecrfFormsApi";
+import { ecrfQueriesApi } from "../src/api/ecrfQueriesApi";
+import { executionApi } from "../src/api/executionApi";
+import { kernelApi } from "../src/api/kernelApi";
+import { clearKernelStudyCache } from "../src/canvas/kernelStudy";
+import { fetchSubjectPeek } from "../src/canvas/peek/fetchSubjectPeek";
+import { useParticipantCasebook } from "../src/components/canvas/useParticipantCasebook";
+import { useEcrfForm } from "../src/composables/useEcrfForm";
+import {
+  clearEntityPeekQueryCache,
+  entityPeekQueryClient,
+  useEntityPeekQuery,
+} from "../src/composables/useEntityPeekQuery";
+import {
+  createScopeBoundRunner,
+  runInActiveClinicalScope,
+} from "../src/composables/useScopeBoundAsync";
+import { useClinicalScopeStore } from "../src/stores/clinicalScope";
+import { useStudyCanvasStore } from "../src/stores/studyCanvas";
+import {
+  activateWorkspaceScope,
+  advanceWorkspaceScopeEpoch,
+  getWorkspaceScopeEpoch,
+  getWorkspaceScopeSignal,
+  intersectWorkspaceScopeWithGrants,
+  onWorkspaceScopeEpochChange,
+  syncWorkspaceScope,
+  useWorkspaceScopeEpochRef,
+} from "../src/stores/workspaceScope";
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function createTestRouter() {
+  const Dummy = defineComponent({ render: () => h("div", "view") });
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/ecrf", name: "ecrf", component: Dummy },
+      { path: "/studies/:studyCode", name: "study", component: Dummy },
+    ],
+  });
+}
+
+function makeForm(
+  formId: string,
+  enrollmentId: string,
+  value: string,
+  version = 1
+): EcrfForm {
+  return {
+    form_id: formId,
+    enrollment_id: enrollmentId,
+    collection_spec_id: "spec-vitals",
+    planned_activity_id: "visit-1",
+    version,
+    status: "open",
+    content_hash: `hash-${formId}-v${version}`,
+    can_record: true,
+    locks: [],
+    items: [
+      {
+        item_id: "item-hr",
+        label: "Heart Rate",
+        data_type: "string",
+        revision: version,
+        value: { type: "string", value },
+      },
+    ],
+  } as unknown as EcrfForm;
+}
+
+describe("WORK-FEAT-710: Composable Scope-Bound Async Guard & TanStack Query Epoch Integration", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    clearKernelStudyCache();
+    clearEntityPeekQueryCache();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    clearKernelStudyCache();
+    clearEntityPeekQueryCache();
+  });
+
+  describe("Scenario 1 — Authorized patient and visit selection with atomic rollback", () => {
+    it("atomically switches patient and visit, strips stale visit/form query params, and rolls back on dirty-work cancel", async () => {
+      const router = createTestRouter();
+      await router.push(
+        "/ecrf?studyId=STUDY-A&siteId=SITE-01&subjectId=SUBJ-A&visitId=VISIT-1&plannedActivityId=ACT-1&collectionSpecId=SPEC-1&formId=FORM-1"
+      );
+      await router.isReady();
+
+      const scopeStore = useClinicalScopeStore();
+      syncWorkspaceScope({
+        studyId: "STUDY-A",
+        siteId: "SITE-01",
+        subjectId: "SUBJ-A",
+        visitId: "VISIT-1",
+      });
+      const epochBefore = getWorkspaceScopeEpoch();
+      const epochRef = useWorkspaceScopeEpochRef();
+      expect(epochRef.value).toBe(epochBefore);
+
+      // Switch to Patient B and Visit 2
+      const committed = await activateWorkspaceScope({
+        subjectId: "SUBJ-B",
+        visitId: "VISIT-2",
+        router,
+        route: router.currentRoute.value,
+        syncRouteQuery: true,
+      });
+
+      expect(committed.committed).toBe(true);
+      expect(committed.rolledBack).toBe(false);
+      expect(scopeStore.activeSubjectId).toBe("SUBJ-B");
+      expect(scopeStore.activeVisitId).toBe("VISIT-2");
+      expect(epochRef.value).toBeGreaterThan(epochBefore);
+      expect(router.currentRoute.value.query).toEqual({
+        studyId: "STUDY-A",
+        siteId: "SITE-01",
+        subjectId: "SUBJ-B",
+        visitId: "VISIT-2",
+      });
+
+      // Switch to Patient C without explicit visit -> clears activeVisitId and strips visitId
+      const committedNoVisit = await activateWorkspaceScope({
+        subjectId: "SUBJ-C",
+        router,
+        route: router.currentRoute.value,
+        syncRouteQuery: true,
+      });
+      expect(committedNoVisit.committed).toBe(true);
+      expect(scopeStore.activeSubjectId).toBe("SUBJ-C");
+      expect(scopeStore.activeVisitId).toBe("");
+      expect(router.currentRoute.value.query.visitId).toBeUndefined();
+
+      // Re-select Patient B + Visit 2, then cancel a transition to Patient A via dirty guard
+      await activateWorkspaceScope({
+        subjectId: "SUBJ-B",
+        visitId: "VISIT-2",
+        router,
+        route: router.currentRoute.value,
+        syncRouteQuery: true,
+      });
+      const removeGuard = router.beforeEach((to) => {
+        if (to.query.subjectId === "SUBJ-A") return false;
+      });
+      const cancelled = await activateWorkspaceScope({
+        subjectId: "SUBJ-A",
+        visitId: "VISIT-9",
+        router,
+        route: router.currentRoute.value,
+        syncRouteQuery: true,
+      });
+      removeGuard();
+
+      expect(cancelled.committed).toBe(false);
+      expect(cancelled.rolledBack).toBe(true);
+      expect(scopeStore.activeSubjectId).toBe("SUBJ-B");
+      expect(scopeStore.activeVisitId).toBe("VISIT-2");
+      expect(router.currentRoute.value.query.subjectId).toBe("SUBJ-B");
+      expect(router.currentRoute.value.query.visitId).toBe("VISIT-2");
+    });
+
+    it("advances workspaceScopeEpoch and notifies onWorkspaceScopeEpochChange when only visitId changes", () => {
+      syncWorkspaceScope({
+        studyId: "STUDY-A",
+        siteId: "SITE-01",
+        subjectId: "SUBJ-A",
+        visitId: "VISIT-1",
+      });
+      const listener = vi.fn();
+      const unsub = onWorkspaceScopeEpochChange(listener);
+      const before = getWorkspaceScopeEpoch();
+
+      syncWorkspaceScope({ visitId: "VISIT-2" });
+
+      expect(getWorkspaceScopeEpoch()).toBe(before + 1);
+      expect(listener).toHaveBeenCalledTimes(1);
+      unsub();
+    });
+  });
+
+  describe("Scenario 2 — Delayed prior-patient responses contribute zero fields, cache, or callbacks", () => {
+    it("runInActiveClinicalScope aborts superseded calls, runs beforeAwait eagerly, and drops late resolutions", async () => {
+      const deferredA = createDeferred<string>();
+      const signals: AbortSignal[] = [];
+      let clearedBeforeAwait = false;
+      const runner = createScopeBoundRunner();
+
+      const runA = runner.run(
+        {
+          beforeAwait: () => {
+            clearedBeforeAwait = true;
+          },
+        },
+        async ({ signal }) => {
+          signals.push(signal);
+          return deferredA.promise;
+        }
+      );
+
+      expect(clearedBeforeAwait).toBe(true);
+      expect(signals[0].aborted).toBe(false);
+
+      advanceWorkspaceScopeEpoch();
+      expect(signals[0].aborted).toBe(true);
+
+      deferredA.resolve("STALE-PATIENT-A");
+      const resA = await runA;
+      expect(resA.committed).toBe(false);
+      expect(resA.aborted).toBe(true);
+    });
+
+    it("clinicalScope.loadSubjects eagerly clears prior study subjects, forwards AbortSignal, and discards delayed responses", async () => {
+      const scopeStore = useClinicalScopeStore();
+      scopeStore.activeStudyId = "STUDY-A";
+      scopeStore.subjects = [
+        {
+          id: "SUBJ-A-OLD",
+          status: "ACTIVE",
+          active_protocol_version: "1.0",
+          isGated: false,
+        },
+      ];
+      scopeStore.subjectsTotal = 1;
+
+      const deferredB = createDeferred<{
+        items: Array<{
+          id: string;
+          subject_id: string;
+          study_id: string;
+          site_id: string | null;
+          status: string;
+          active_protocol_version: string;
+          enrollment_index: number;
+        }>;
+        total: number;
+        limit: number;
+        offset: number;
+      }>();
+      const deferredC =
+        createDeferred<
+          typeof deferredB extends Deferred<infer U> ? U : never
+        >();
+      const capturedSignals: Array<AbortSignal | undefined> = [];
+
+      vi.spyOn(executionApi, "listSubjects").mockImplementation(
+        (query, opts) => {
+          capturedSignals.push(opts?.signal);
+          return query.studyId === "STUDY-B"
+            ? deferredB.promise
+            : deferredC.promise;
+        }
+      );
+
+      const loadB = scopeStore.loadSubjects("STUDY-B");
+      // Eagerly cleared before STUDY-B settles
+      expect(scopeStore.subjects).toEqual([]);
+      expect(scopeStore.subjectsTotal).toBe(0);
+
+      // Rapid switch to STUDY-C
+      const loadC = scopeStore.loadSubjects("STUDY-C");
+      expect(capturedSignals[0]?.aborted).toBe(true);
+
+      deferredC.resolve({
+        items: [
+          {
+            id: "uuid-c1",
+            subject_id: "SUBJ-C-001",
+            study_id: "STUDY-C",
+            site_id: "SITE-02",
+            status: "ACTIVE",
+            active_protocol_version: "2.0",
+            enrollment_index: 1,
+          },
+        ],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      });
+      expect(await loadC).toBe(true);
+
+      // Delayed STUDY-B response arrives late
+      deferredB.resolve({
+        items: [
+          {
+            id: "uuid-b1",
+            subject_id: "SUBJ-B-STALE",
+            study_id: "STUDY-B",
+            site_id: "SITE-01",
+            status: "ACTIVE",
+            active_protocol_version: "1.0",
+            enrollment_index: 1,
+          },
+        ],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      });
+      expect(await loadB).toBe(false);
+      expect(scopeStore.subjects.map((s) => s.id)).toEqual(["SUBJ-C-001"]);
+    });
+
+    it("useParticipantCasebook eagerly clears forms on enrollment switch, aborts Patient A signal, and drops delayed Patient A forms", async () => {
+      const deferredA =
+        createDeferred<
+          Array<{ form_id: string; collection_spec_id: string; status: string }>
+        >();
+      const deferredB =
+        createDeferred<
+          Array<{ form_id: string; collection_spec_id: string; status: string }>
+        >();
+      const signals: Array<AbortSignal | undefined> = [];
+
+      vi.spyOn(ecrfFormsApi, "listForEnrollment").mockImplementation(
+        (enrollmentId, opts) => {
+          const sig = opts && "aborted" in opts ? opts : opts?.signal;
+          signals.push(sig);
+          return (
+            enrollmentId === "enr-A" ? deferredA.promise : deferredB.promise
+          ) as never;
+        }
+      );
+
+      const props = reactive({
+        studyCode: "STUDY-A",
+        siteCode: "SITE-01",
+        subjectCode: "SUBJ-A",
+        enrollmentId: "enr-A" as string | null,
+        schedule: null,
+        formLocation: () => null,
+      });
+      const loadedCallbacks: string[][] = [];
+
+      const Wrapper = defineComponent({
+        setup() {
+          const cb = useParticipantCasebook(props, (loaded) => {
+            loadedCallbacks.push(loaded.map((f) => f.form_id));
+          });
+          return { cb };
+        },
+        render: () => h("div"),
+      });
+
+      const wrapper = mount(Wrapper);
+      await nextTick();
+      expect(signals).toHaveLength(1);
+      expect(signals[0]?.aborted).toBe(false);
+
+      // Switch to Patient B while Patient A is still in flight
+      props.enrollmentId = "enr-B";
+      props.subjectCode = "SUBJ-B";
+      await nextTick();
+
+      expect(signals[0]?.aborted).toBe(true);
+      expect(wrapper.vm.cb.forms.value).toEqual([]);
+
+      deferredB.resolve([
+        { form_id: "form-B-1", collection_spec_id: "spec-1", status: "open" },
+      ]);
+      await flushPromises();
+      expect(wrapper.vm.cb.forms.value.map((f) => f.form_id)).toEqual([
+        "form-B-1",
+      ]);
+
+      // Delayed Patient A response arrives after Patient B is active
+      deferredA.resolve([
+        {
+          form_id: "form-A-STALE",
+          collection_spec_id: "spec-1",
+          status: "open",
+        },
+      ]);
+      await flushPromises();
+
+      expect(wrapper.vm.cb.forms.value.map((f) => f.form_id)).toEqual([
+        "form-B-1",
+      ]);
+      expect(loadedCallbacks).toEqual([["form-B-1"]]);
+      wrapper.unmount();
+    });
+
+    it("studyCanvas.loadRecord eagerly clears prior enrollmentId, forwards AbortSignal, and discards delayed responses", async () => {
+      const canvas = useStudyCanvasStore();
+      canvas.openStudy("STUDY-A");
+
+      const deferredA = createDeferred<{ enrollment_ref: string }>();
+      const deferredB = createDeferred<{ enrollment_ref: string }>();
+      const signals: Array<AbortSignal | undefined> = [];
+
+      vi.spyOn(kernelApi, "lookupEnrollment").mockImplementation(
+        (query, opts) => {
+          signals.push(opts?.signal);
+          return (
+            query.subjectCode === "SUBJ-A"
+              ? deferredA.promise
+              : deferredB.promise
+          ) as never;
+        }
+      );
+
+      const loadA = canvas.loadRecord({
+        id: "p-A",
+        subject_id: "SUBJ-A",
+        study_id: "STUDY-A",
+        site_id: "SITE-01",
+        status: "ACTIVE",
+        active_protocol_version: "1.0",
+        enrollment_index: 1,
+      });
+
+      // Switch to Patient B before Patient A settles
+      const loadB = canvas.loadRecord({
+        id: "p-B",
+        subject_id: "SUBJ-B",
+        study_id: "STUDY-A",
+        site_id: "SITE-01",
+        status: "ACTIVE",
+        active_protocol_version: "1.0",
+        enrollment_index: 2,
+      });
+      expect(signals[0]?.aborted).toBe(true);
+      expect(canvas.record.subjectCode).toBe("SUBJ-B");
+      expect(canvas.record.enrollmentId).toBeNull();
+
+      deferredB.resolve({
+        enrollment_ref: "enrollment:22222222-2222-2222-2222-222222222222@1",
+      });
+      expect(await loadB).toBe(true);
+      expect(canvas.record.enrollmentId).toBe(
+        "22222222-2222-2222-2222-222222222222"
+      );
+
+      // Delayed Patient A response arrives late
+      deferredA.resolve({
+        enrollment_ref: "enrollment:11111111-1111-1111-1111-111111111111@1",
+      });
+      expect(await loadA).toBe(false);
+      expect(canvas.record.subjectCode).toBe("SUBJ-B");
+      expect(canvas.record.enrollmentId).toBe(
+        "22222222-2222-2222-2222-222222222222"
+      );
+    });
+
+    it("useEcrfForm passes AbortSignal in loadInternal, eagerly clears prior form, and guards open/save/sign across epoch switches", async () => {
+      const formA = makeForm("form-A", "enr-A", "72", 1);
+      const formB = makeForm("form-B", "enr-B", "88", 1);
+      const deferredLoadB = createDeferred<EcrfForm>();
+      const capturedSignals: Array<AbortSignal | undefined> = [];
+
+      vi.spyOn(ecrfFormsApi, "getForm").mockImplementation((id, opts) => {
+        const sig = opts && "aborted" in opts ? opts : opts?.signal;
+        capturedSignals.push(sig);
+        if (id === "form-A") return Promise.resolve(formA);
+        return deferredLoadB.promise;
+      });
+
+      const ecrf = useEcrfForm();
+      await ecrf.load("form-A");
+      expect(ecrf.form.value?.form_id).toBe("form-A");
+      expect(capturedSignals[0]).toBeInstanceOf(AbortSignal);
+
+      // Switching to form-B eagerly clears form-A before awaiting
+      const loadBPending = ecrf.load("form-B");
+      expect(ecrf.form.value).toBeNull();
+      expect(Object.keys(ecrf.entries)).toEqual([]);
+
+      deferredLoadB.resolve(formB);
+      await loadBPending;
+      expect(ecrf.form.value?.form_id).toBe("form-B");
+
+      // Guard open() across epoch switch: delayed openForm must not call load()
+      const deferredOpen = createDeferred<{ form_id: string }>();
+      vi.spyOn(ecrfFormsApi, "openForm").mockReturnValue(
+        deferredOpen.promise as never
+      );
+      const getFormCallsBeforeOpen = vi.mocked(ecrfFormsApi.getForm).mock.calls
+        .length;
+
+      const openPromise = ecrf.open({
+        enrollmentId: "enr-B",
+        collectionSpecId: "spec-vitals",
+        plannedActivityId: "visit-1",
+        collectedAt: "2026-12-14T10:00:00Z",
+      });
+      advanceWorkspaceScopeEpoch();
+      deferredOpen.resolve({ form_id: "form-STALE-OPEN" });
+      await openPromise;
+      expect(vi.mocked(ecrfFormsApi.getForm).mock.calls.length).toBe(
+        getFormCallsBeforeOpen
+      );
+
+      // Guard save() across epoch switch: delayed saveValues must not mutate outcome or reload
+      ecrf.entries["item-hr"].text = "95";
+      const deferredSave = createDeferred<{
+        version: number;
+        values: Array<{ changed: boolean }>;
+      }>();
+      vi.spyOn(ecrfFormsApi, "saveValues").mockReturnValue(
+        deferredSave.promise as never
+      );
+      const savePromise = ecrf.save("Updated vitals reading");
+      advanceWorkspaceScopeEpoch();
+      deferredSave.resolve({ version: 2, values: [{ changed: true }] });
+      await savePromise;
+      expect(ecrf.outcome.value).toBeNull();
+
+      // Guard sign() across epoch switch: delayed signForm must not mutate signOutcome or reload
+      ecrf.entries["item-hr"].text = "88";
+      const deferredSign = createDeferred<unknown>();
+      vi.spyOn(ecrfFormsApi, "signForm").mockReturnValue(
+        deferredSign.promise as never
+      );
+      const signPromise = ecrf.sign(
+        "approved",
+        "sig-token-1",
+        "Verified values"
+      );
+      advanceWorkspaceScopeEpoch();
+      deferredSign.resolve({ signature_id: "sig-1" });
+      const signResult = await signPromise;
+      expect(signResult).toBeNull();
+      expect(ecrf.signOutcome.value).toBeNull();
+    });
+
+    it("useEntityPeekQuery keys by workspaceScopeEpoch, forwards TanStack Query signal, and cancels/purges cache on epoch change", async () => {
+      const deferredNode = createDeferred<{
+        ref: string;
+        kind: string;
+        code: string;
+        title: string;
+        status: string;
+      }>();
+      const capturedSignals: Array<AbortSignal | undefined> = [];
+
+      vi.spyOn(kernelApi, "getNode").mockImplementation((_ref, opts) => {
+        capturedSignals.push(opts?.signal);
+        return deferredNode.promise as never;
+      });
+      vi.spyOn(kernelApi, "getZoomPath").mockResolvedValue([] as never);
+      vi.spyOn(kernelApi, "getEnrollmentSchedule").mockResolvedValue({
+        expected_visits: [],
+      } as never);
+
+      const nodeRef = ref("enrollment:11111111-2222-3333-4444-555555555555@1");
+      const category = ref<"subject">("subject");
+      const studyCode = ref("STUDY-A");
+      const fallbackLabel = ref("SUBJ-A");
+      const kindLabel = ref("Participant");
+      const enabled = ref(true);
+
+      const Wrapper = defineComponent({
+        setup() {
+          const query = useEntityPeekQuery({
+            nodeRef,
+            category,
+            studyCode,
+            fallbackLabel,
+            kindLabel,
+            enabled,
+          });
+          return { query };
+        },
+        render: () => h("div"),
+      });
+
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const epochBefore = getWorkspaceScopeEpoch(pinia);
+      const wrapper = mount(Wrapper, { global: { plugins: [pinia] } });
+      await nextTick();
+      expect(capturedSignals.length).toBeGreaterThanOrEqual(1);
+      const firstSignal = capturedSignals[0];
+      expect(firstSignal).toBeInstanceOf(AbortSignal);
+      expect(firstSignal?.aborted).toBe(false);
+
+      // Disable and switch workspace scope epoch -> cancels in-flight query and purges prior-epoch cache
+      enabled.value = false;
+      await nextTick();
+      advanceWorkspaceScopeEpoch(pinia);
+      await flushPromises();
+
+      expect(firstSignal?.aborted).toBe(true);
+      expect(
+        entityPeekQueryClient
+          .getQueryCache()
+          .getAll()
+          .filter((q) => q.queryKey[1] === epochBefore)
+      ).toHaveLength(0);
+      expect(
+        entityPeekQueryClient
+          .getQueryCache()
+          .getAll()
+          .filter((q) => q.state.data !== undefined)
+      ).toHaveLength(0);
+
+      deferredNode.resolve({
+        ref: nodeRef.value,
+        kind: "enrollment",
+        code: "SUBJ-A",
+        title: "SUBJ-A",
+        status: "ACTIVE",
+      });
+      await flushPromises();
+      expect(wrapper.vm.query.data.value).toBeUndefined();
+      expect(
+        entityPeekQueryClient
+          .getQueryCache()
+          .getAll()
+          .filter((q) => q.state.data !== undefined)
+      ).toHaveLength(0);
+      wrapper.unmount();
+    });
+  });
+
+  describe("Scenario 3 — Scope or permission denied (fail closed)", () => {
+    it("intersectWorkspaceScopeWithGrants unconditionally advances epoch, aborts broader-role requests, clears unauthorized activeVisitId, and purges peek cache", () => {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const scopeStore = useClinicalScopeStore(pinia);
+      syncWorkspaceScope({
+        studyId: "STUDY-A",
+        siteId: "SITE-01",
+        subjectId: "SUBJ-A",
+        visitId: "VISIT-1",
+      });
+
+      // Seed an entry in entityPeekQueryClient
+      entityPeekQueryClient.setQueryData(["entity-peek", "stale"], {
+        category: "subject",
+      });
+      expect(entityPeekQueryClient.getQueryCache().getAll().length).toBe(1);
+
+      const epochBefore = getWorkspaceScopeEpoch(pinia);
+      const signalBefore = getWorkspaceScopeSignal(pinia);
+      expect(signalBefore.aborted).toBe(false);
+
+      // Narrow persona to SITE-02 (unauthorized for SITE-01 / SUBJ-A)
+      const intersected = intersectWorkspaceScopeWithGrants(
+        {
+          reason: "persona-switch",
+          studyIds: ["STUDY-A"],
+          siteIds: ["SITE-02"],
+        },
+        pinia
+      );
+
+      expect(getWorkspaceScopeEpoch(pinia)).toBeGreaterThan(epochBefore);
+      expect(signalBefore.aborted).toBe(true);
+      expect(intersected.siteId).toBe("");
+      expect(intersected.subjectId).toBe("");
+      expect(scopeStore.activeSubjectId).toBe("");
+      expect(scopeStore.activeVisitId).toBe("");
+      expect(entityPeekQueryClient.getQueryCache().getAll()).toHaveLength(0);
+    });
+
+    it.each([
+      ["getNode", 403],
+      ["getEnrollmentSchedule", 403],
+      ["getSubjectDetail", 401],
+      ["ecrfQueriesApi.listForStudy", 403],
+    ] as const)(
+      "fetchSubjectPeek fails closed to unauthorized with zero protected fields when %s rejects with %i",
+      async (failingSource, statusCode) => {
+        const subjectRef = "enrollment:11111111-2222-3333-4444-555555555555@1";
+        const denied = new ApiError("Forbidden", statusCode, null);
+
+        vi.spyOn(kernelApi, "getNode").mockImplementation(async () => {
+          if (failingSource === "getNode") throw denied;
+          return {
+            ref: subjectRef,
+            kind: "enrollment",
+            code: "SUBJ-SECRET-001",
+            title: "SUBJ-SECRET-001",
+            status: "ACTIVE",
+          } as never;
+        });
+        vi.spyOn(kernelApi, "getZoomPath").mockResolvedValue([
+          { ref: "study:s1@1", kind: "study", label: "STUDY-A" },
+          { ref: "study_site:st1@1", kind: "study_site", label: "SITE-01" },
+          { ref: subjectRef, kind: "enrollment", label: "SUBJ-SECRET-001" },
+        ] as never);
+        vi.spyOn(kernelApi, "getEnrollmentSchedule").mockImplementation(
+          async () => {
+            if (failingSource === "getEnrollmentSchedule") throw denied;
+            return {
+              enrollment_ref: subjectRef,
+              expected_visits: [
+                {
+                  activity_id: "v-1",
+                  name: "Secret Visit",
+                  window_status: "Open",
+                  target_date: "2026-05-08T14:30:00Z",
+                },
+              ],
+            } as never;
+          }
+        );
+        vi.spyOn(executionApi, "getSubjectDetail").mockImplementation(
+          async () => {
+            if (failingSource === "getSubjectDetail") throw denied;
+            return {
+              id: "id-1",
+              subject_id: "SUBJ-SECRET-001",
+              study_id: "STUDY-A",
+              site_id: "SITE-01",
+              status: "ACTIVE",
+              active_protocol_version: "2.0",
+              enrollment_index: 1,
+              treatment_group: "ARM-SECRET",
+              randomization_seed: "SEED-SECRET",
+              investigational_product_id: "IP-SECRET",
+            } as never;
+          }
+        );
+        vi.spyOn(ecrfQueriesApi, "listForStudy").mockImplementation(
+          async () => {
+            if (failingSource === "ecrfQueriesApi.listForStudy") throw denied;
+            return [
+              {
+                query_id: "q-1",
+                status: "open",
+                item_id: "item-1",
+                messages: [{ text: "Secret discrepancy" }],
+              },
+            ] as never;
+          }
+        );
+        vi.spyOn(kernelApi, "listStudySites").mockResolvedValue([] as never);
+
+        const peek = await fetchSubjectPeek(
+          subjectRef,
+          "STUDY-A",
+          "SUBJ-SECRET-001"
+        );
+
+        expect(peek.accessState).toBe("unauthorized");
+        expect(peek.visits).toEqual([]);
+        expect(peek.attentionItems).toEqual([]);
+        expect(peek.openQueryCount).toBe(0);
+        expect(peek.siteCode).toBe("");
+        expect(peek.protocolVersion).toBe("");
+        expect(JSON.stringify(peek)).not.toContain("SUBJ-SECRET-001");
+        expect(JSON.stringify(peek)).not.toContain("ARM-SECRET");
+        expect(JSON.stringify(peek)).not.toContain("Secret Visit");
+        expect(JSON.stringify(peek)).not.toContain("Secret discrepancy");
+      }
+    );
+
+    it("useEcrfForm.loadInternal fails closed when loaded.enrollment_id mismatches the bound expectedEnrollmentId", async () => {
+      const mismatchedForm = makeForm(
+        "form-mismatched",
+        "11111111-1111-1111-1111-111111111111",
+        "SECRET-PATIENT-A-VALUE",
+        1
+      );
+      vi.spyOn(ecrfFormsApi, "getForm").mockResolvedValue(mismatchedForm);
+
+      const expectedEnrollmentId = ref("22222222-2222-2222-2222-222222222222");
+      const ecrf = useEcrfForm(undefined, { expectedEnrollmentId });
+
+      await ecrf.load("form-mismatched");
+
+      expect(ecrf.form.value).toBeNull();
+      expect(Object.keys(ecrf.entries)).toEqual([]);
+      expect(ecrf.loadError.value).toContain("does not belong");
+    });
+
+    it("runInActiveClinicalScope propagates 401/403 fail-closed when scope is still current", async () => {
+      const forbidden = new ApiError("Forbidden", 403, null);
+      await expect(
+        runInActiveClinicalScope({}, async () => {
+          throw forbidden;
+        })
+      ).rejects.toBe(forbidden);
+    });
+  });
+});

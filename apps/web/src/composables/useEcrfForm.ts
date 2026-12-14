@@ -41,7 +41,7 @@ import {
   getWorkspaceScopeEpoch,
   getWorkspaceScopeSignal,
   isScopeEpochCurrent,
-} from "../stores/workspaceScope";
+} from "../stores/workspaceScopeEpoch";
 import { scopedKey, storageScopeOf } from "../utils/userScopedStorage.js";
 
 /** The reason recorded when the screen opens a form; the kernel requires one on every command. */
@@ -252,8 +252,25 @@ function browserStorage(): Storage | null {
  * so nobody overwrites a value they have not seen. A failed request is retried with the same idempotency key, so the
  * kernel commits it at most once.
  */
+export interface UseEcrfFormOptions {
+  /** Expected active enrollment ID (UUID or `enrollment:<uuid>`). When bound, `loadInternal` fails closed on mismatch. */
+  expectedEnrollmentId?: MaybeRef<string | null | undefined>;
+}
+
+function normalizeEnrollmentIdForComparison(
+  value: string | null | undefined
+): string {
+  const trimmed = (value ?? "").trim();
+  if (!trimmed) return "";
+  return trimmed
+    .replace(/^enrollment:/i, "")
+    .replace(/@\d+$/, "")
+    .toLowerCase();
+}
+
 export function useEcrfForm(
-  scopeRef?: MaybeRef<EcrfStorageScope | null> | null
+  scopeRef?: MaybeRef<EcrfStorageScope | null> | null,
+  options?: UseEcrfFormOptions
 ) {
   const form = ref<EcrfForm | null>(null);
   const loading = ref(false);
@@ -970,6 +987,32 @@ export function useEcrfForm(
       !signing.value
   );
 
+  function clearFormPayloadState() {
+    loadedScopeKey = null;
+    lastHydratedSave.value = null;
+    restoredDraftItemIds.value = [];
+    comparingBaseline.value = false;
+    staleDraftItems.value = [];
+    lockedDraftItems.value = [];
+    form.value = null;
+    clearRecord(entries);
+    clearRecord(itemErrors);
+    clearRecord(previewWarnings);
+  }
+
+  function isScopeStale(epoch: number, signal: AbortSignal): boolean {
+    return signal.aborted || !isScopeEpochCurrent(epoch);
+  }
+
+  function isEnrollmentMismatch(loaded: EcrfForm): boolean {
+    const expected = normalizeEnrollmentIdForComparison(
+      unref(options?.expectedEnrollmentId)
+    );
+    if (!expected) return false;
+    const actual = normalizeEnrollmentIdForComparison(loaded.enrollment_id);
+    return !actual || actual !== expected;
+  }
+
   async function loadInternal(
     formId: string,
     restoreFromStorage: boolean
@@ -980,6 +1023,9 @@ export function useEcrfForm(
     const request = ++loadRequest;
     const scopeEpoch = getWorkspaceScopeEpoch();
     const scopeSignal = getWorkspaceScopeSignal();
+    if (form.value && form.value.form_id !== formId) {
+      clearFormPayloadState();
+    }
     const onScopeAbort = () => {
       if (request === loadRequest) {
         loading.value = false;
@@ -989,12 +1035,16 @@ export function useEcrfForm(
     loading.value = true;
     loadError.value = null;
     try {
-      const loaded = await ecrfFormsApi.getForm(formId);
-      if (
-        request !== loadRequest ||
-        scopeSignal.aborted ||
-        !isScopeEpochCurrent(scopeEpoch)
-      ) {
+      const loaded = await ecrfFormsApi.getForm(formId, {
+        signal: scopeSignal,
+      });
+      if (request !== loadRequest || isScopeStale(scopeEpoch, scopeSignal)) {
+        return;
+      }
+      if (isEnrollmentMismatch(loaded)) {
+        clearFormPayloadState();
+        loadError.value =
+          "Loaded form does not belong to the active participant enrollment.";
         return;
       }
       loadedScopeKey = scopedKey(currentScope(), ECRF_FORM_DRAFT_NAMESPACE);
@@ -1010,22 +1060,10 @@ export function useEcrfForm(
         restoreDraft(loaded);
       }
     } catch (error) {
-      if (
-        request !== loadRequest ||
-        scopeSignal.aborted ||
-        !isScopeEpochCurrent(scopeEpoch)
-      ) {
+      if (request !== loadRequest || isScopeStale(scopeEpoch, scopeSignal)) {
         return;
       }
-      loadedScopeKey = null;
-      restoredDraftItemIds.value = [];
-      comparingBaseline.value = false;
-      staleDraftItems.value = [];
-      lockedDraftItems.value = [];
-      form.value = null;
-      clearRecord(entries);
-      clearRecord(itemErrors);
-      clearRecord(previewWarnings);
+      clearFormPayloadState();
       loadError.value = messageOf(error);
     } finally {
       scopeSignal.removeEventListener("abort", onScopeAbort);
@@ -1156,11 +1194,26 @@ export function useEcrfForm(
     }
   }
 
+  function describeOpenFormError(error: unknown): string {
+    if (formErrorCode(error) !== DUPLICATE_SINGLETON_INSTANCE) {
+      return messageOf(error);
+    }
+    const detail =
+      error instanceof ApiError
+        ? (error.data as { detail?: unknown } | null)?.detail
+        : null;
+    return typeof detail === "string" && detail.trim().length > 0
+      ? detail
+      : "An instance of this non-repeating form is already open for this visit. Open the existing form instead.";
+  }
+
   /** Opens a new form for a participant's visit and loads it. */
   async function open(
     request: Omit<OpenEcrfForm, "formId" | "idempotencyKey" | "reason">
   ): Promise<void> {
     if (opening.value) return;
+    const scopeEpoch = getWorkspaceScopeEpoch();
+    const scopeSignal = getWorkspaceScopeSignal();
     const sent = JSON.stringify(request);
     if (pendingOpen?.request !== sent) {
       pendingOpen = { request: sent, formId: newKey(), key: newKey() };
@@ -1176,23 +1229,18 @@ export function useEcrfForm(
         idempotencyKey: pendingOpen.key,
       });
       pendingOpen = null;
+      if (isScopeStale(scopeEpoch, scopeSignal)) {
+        return;
+      }
       await load(state.form_id);
     } catch (error) {
       // A request that never reached the kernel is retried with the same form id and key.
       if (error instanceof ApiError && error.status !== null)
         pendingOpen = null;
-      if (formErrorCode(error) === DUPLICATE_SINGLETON_INSTANCE) {
-        const detail =
-          error instanceof ApiError
-            ? (error.data as { detail?: unknown } | null)?.detail
-            : null;
-        openError.value =
-          typeof detail === "string" && detail.trim().length > 0
-            ? detail
-            : "An instance of this non-repeating form is already open for this visit. Open the existing form instead.";
-      } else {
-        openError.value = messageOf(error);
+      if (isScopeStale(scopeEpoch, scopeSignal)) {
+        return;
       }
+      openError.value = describeOpenFormError(error);
     } finally {
       opening.value = false;
     }
@@ -1292,6 +1340,8 @@ export function useEcrfForm(
         timezone,
       };
     }
+    const scopeEpoch = getWorkspaceScopeEpoch();
+    const scopeSignal = getWorkspaceScopeSignal();
     saving.value = true;
     try {
       const saved = await ecrfFormsApi.saveValues({
@@ -1301,8 +1351,11 @@ export function useEcrfForm(
         idempotencyKey: pendingSave.key,
       });
       pendingSave = null;
-      staleDraftItems.value = [];
       clearDraft(current.form_id);
+      if (isScopeStale(scopeEpoch, scopeSignal)) {
+        return;
+      }
+      staleDraftItems.value = [];
       const hydratedForm = (saved as EcrfFormSaved & { form?: EcrfForm | null })
         .form;
       if (
@@ -1329,6 +1382,9 @@ export function useEcrfForm(
       } else {
         lastHydratedSave.value = null;
         await loadInternal(current.form_id, false);
+        if (isScopeStale(scopeEpoch, scopeSignal)) {
+          return;
+        }
       }
       outcome.value = {
         kind: "saved",
@@ -1338,6 +1394,9 @@ export function useEcrfForm(
     } catch (error) {
       const status = error instanceof ApiError ? error.status : null;
       if (status !== null) pendingSave = null;
+      if (isScopeStale(scopeEpoch, scopeSignal)) {
+        return;
+      }
       if (status === null && pendingSave) {
         outcome.value = {
           kind: "uncertain",
@@ -1368,6 +1427,9 @@ export function useEcrfForm(
         }));
         clearDraft(current.form_id);
         await load(current.form_id);
+        if (isScopeStale(scopeEpoch, scopeSignal)) {
+          return;
+        }
         outcome.value = {
           kind: "locked",
           message: "This form is locked; nothing was saved.",
@@ -1515,6 +1577,8 @@ export function useEcrfForm(
     if (!current || !contentHash || signing.value || dirty.value) return null;
     signOutcome.value = null;
 
+    const scopeEpoch = getWorkspaceScopeEpoch();
+    const scopeSignal = getWorkspaceScopeSignal();
     const sent = JSON.stringify({
       form: current.form_id,
       meaning,
@@ -1534,11 +1598,20 @@ export function useEcrfForm(
         pendingSign.key
       );
       pendingSign = null;
+      if (isScopeStale(scopeEpoch, scopeSignal)) {
+        return null;
+      }
       await load(current.form_id);
+      if (isScopeStale(scopeEpoch, scopeSignal)) {
+        return null;
+      }
       signOutcome.value = { kind: "signed", meaning };
     } catch (error) {
       const status = error instanceof ApiError ? error.status : null;
       if (status !== null) pendingSign = null;
+      if (isScopeStale(scopeEpoch, scopeSignal)) {
+        return null;
+      }
       const code = formErrorCode(error);
       if (status === null) throw error;
       if (status === 401) {
