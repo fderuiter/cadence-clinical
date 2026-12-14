@@ -493,6 +493,79 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
     }
 
     [Fact]
+    public void QualificationWorkflow_PrereleaseNotes_PinSignerWorkflowAndSourceRef()
+    {
+        string repoRoot = FindRepoRoot();
+        string qualWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "qualify-release-candidate.yml"));
+
+        int publishStepIdx = qualWorkflow.IndexOf("- name: Publish Immutable Qualification Prerelease", StringComparison.Ordinal);
+        publishStepIdx.Should().BeGreaterThan(0);
+        string publishStep = qualWorkflow[publishStepIdx..];
+
+        Match notesBlockMatch = Regex.Match(
+            publishStep,
+            @"PROVENANCE_DOC=""\$RUNNER_TEMP/QUALIFICATION_PROVENANCE\.md""[\s\S]*?\}\s*>\s*""\$PROVENANCE_DOC""",
+            RegexOptions.CultureInvariant);
+        notesBlockMatch.Success.Should().BeTrue("qualification publish step must generate QUALIFICATION_PROVENANCE.md");
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-qual-notes-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string tmpQualification = Path.Combine(tempDir, "tmp_qualification");
+        Directory.CreateDirectory(tmpQualification);
+
+        try
+        {
+            string gatewayRef = "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('1', 64);
+            string kernelRef = "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('2', 64);
+            File.WriteAllText(
+                Path.Combine(tmpQualification, "GHCR_IMAGE_DIGESTS.txt"),
+                $"{gatewayRef}\n{kernelRef}\n");
+            File.WriteAllText(
+                Path.Combine(tmpQualification, "SHA256SUMS"),
+                $"{new string('a', 64)}  GHCR_IMAGE_DIGESTS.txt\n{new string('b', 64)}  RELEASE_ENVELOPE_MANIFEST.json\n");
+
+            var psi = new ProcessStartInfo("bash")
+            {
+                WorkingDirectory = tempDir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("set -euo pipefail\n" + notesBlockMatch.Value);
+            psi.Environment["RUNNER_TEMP"] = tempDir;
+            psi.Environment["REPO"] = "fderuiter/cadence-clinical";
+            psi.Environment["QUALIFICATION_TAG"] = "qualification-v2.4.0";
+            psi.Environment["TARGET_RELEASE_TAG"] = "v2.4.0";
+            psi.Environment["COMMIT_SHA"] = new string('a', 40);
+            psi.Environment["ATTESTATION_ID"] = "att-123";
+            psi.Environment["ATTESTATION_URL"] = "https://github.com/fderuiter/cadence-clinical/attestations/123";
+
+            using var proc = Process.Start(psi)
+                ?? throw new InvalidOperationException("Failed to start bash for qualification notes dry-run.");
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
+            proc.ExitCode.Should().Be(0, $"qualification notes dry-run must succeed: {stdout}{stderr}");
+
+            string notes = File.ReadAllText(Path.Combine(tempDir, "QUALIFICATION_PROVENANCE.md"));
+            string expectedFlags = "--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-v2.4.0\"";
+
+            notes.Should().Contain($"gh attestation verify RELEASE_ENVELOPE_MANIFEST.json {expectedFlags}")
+                .And.Contain($"gh attestation verify GHCR_IMAGE_DIGESTS.txt {expectedFlags}")
+                .And.Contain($"gh attestation verify oci://{gatewayRef} {expectedFlags}")
+                .And.Contain($"gh attestation verify oci://{kernelRef} {expectedFlags}");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void ProductionPipeline_RunsPreflightBeforeContainerPromotion_AndPromotesVerifiedDigestsWithoutRebuild()
     {
         string repoRoot = FindRepoRoot();
