@@ -215,6 +215,7 @@ public static class CiPlan
         ["classify"] = "classifies changed paths on pull requests and merge-group runs and labels same-repository pull requests through the GitHub API",
         ["release-and-archive"] = "calls the production pipeline on pushes or ref-guarded dispatches to main, release/* and v* tags",
         ["deploy-docs"] = "deploys the documentation portal to GitHub Pages on pushes or ref-guarded dispatches to main",
+        ["qualify-release-candidate"] = "calls the qualification producer workflow on pushes or ref-guarded dispatches to qualification-v* tags",
     };
 
     /// <summary>Active 2+8 runtime container targets scanned by <c>.github/workflows/ci.yml</c> on pushes and default runs.</summary>

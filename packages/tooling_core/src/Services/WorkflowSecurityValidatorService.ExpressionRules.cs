@@ -151,7 +151,9 @@ public static partial class WorkflowSecurityValidatorService
             or "startsWith(github.ref, 'refs/heads/release/')"
             or "startsWith(github.ref, \"refs/heads/release/\")"
             or "startsWith(github.ref, 'refs/tags/v')"
-            or "startsWith(github.ref, \"refs/tags/v\")";
+            or "startsWith(github.ref, \"refs/tags/v\")"
+            or "startsWith(github.ref, 'refs/tags/qualification-v')"
+            or "startsWith(github.ref, \"refs/tags/qualification-v\")";
     }
 
     private static bool HasApprovedBotActorGate(string jobIf)

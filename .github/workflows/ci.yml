@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main, release/*]
-    tags: ["v*"]
+    tags: ["v*", "qualification-v*"]
   pull_request:
     branches: [main, release/*]
   merge_group:
@@ -11,13 +11,14 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Downstream workflow caller to run after all CI gates succeed on main, release/*, or v*"
+        description: "Downstream workflow caller to run after all CI gates succeed on main, release/*, v*, or qualification-v*"
         required: false
         default: "all"
         type: choice
         options:
           - all
           - release-and-archive
+          - qualify-release-candidate
           - deploy-docs
           - validate-only
 
@@ -38,7 +39,8 @@ jobs:
         github.event_name != 'workflow_dispatch' ||
         github.ref == 'refs/heads/main' ||
         startsWith(github.ref, 'refs/heads/release/') ||
-        startsWith(github.ref, 'refs/tags/v')
+        startsWith(github.ref, 'refs/tags/v') ||
+        startsWith(github.ref, 'refs/tags/qualification-v')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -134,7 +136,8 @@ jobs:
       github.event_name != 'workflow_dispatch' ||
       github.ref == 'refs/heads/main' ||
       startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      startsWith(github.ref, 'refs/tags/v') ||
+      startsWith(github.ref, 'refs/tags/qualification-v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -220,7 +223,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
@@ -269,7 +273,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
@@ -313,7 +318,8 @@ jobs:
       github.event_name != 'workflow_dispatch' ||
       github.ref == 'refs/heads/main' ||
       startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      startsWith(github.ref, 'refs/tags/v') ||
+      startsWith(github.ref, 'refs/tags/qualification-v')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -362,7 +368,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.docs == 'true' ||
@@ -422,7 +429,8 @@ jobs:
       github.event_name != 'workflow_dispatch' ||
       github.ref == 'refs/heads/main' ||
       startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/tags/v')
+      startsWith(github.ref, 'refs/tags/v') ||
+      startsWith(github.ref, 'refs/tags/qualification-v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -518,7 +526,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         (github.event_name == 'merge_group' && needs.classify.outputs.container_scan == 'true') ||
         (github.event_name == 'pull_request' && (
@@ -591,7 +600,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.frontend == 'true' ||
@@ -647,7 +657,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
@@ -738,7 +749,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
@@ -843,7 +855,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.docs == 'true' ||
@@ -953,7 +966,8 @@ jobs:
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
           startsWith(github.ref, 'refs/heads/release/') ||
-          startsWith(github.ref, 'refs/tags/v')
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
@@ -1091,7 +1105,8 @@ jobs:
             (github.event_name == 'workflow_dispatch' && (
               github.ref == 'refs/heads/main' ||
               startsWith(github.ref, 'refs/heads/release/') ||
-              startsWith(github.ref, 'refs/tags/v')
+              startsWith(github.ref, 'refs/tags/v') ||
+              startsWith(github.ref, 'refs/tags/qualification-v')
             ))
           ) &&
           needs.unit-tests.outputs.test_outcome == 'success' &&
@@ -1309,9 +1324,9 @@ jobs:
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo "Manual dispatch requested for target='${DISPATCH_TARGET:-all}' on ref='${REF_NAME}'"
             case "$REF_NAME" in
-              refs/heads/main|refs/heads/release/*|refs/tags/v*) ;;
+              refs/heads/main|refs/heads/release/*|refs/tags/v*|refs/tags/qualification-v*) ;;
               *)
-                echo "::error::Manual workflow_dispatch is restricted to refs/heads/main, refs/heads/release/*, and refs/tags/v* (got '$REF_NAME')."
+                echo "::error::Manual workflow_dispatch is restricted to refs/heads/main, refs/heads/release/*, refs/tags/v*, and refs/tags/qualification-v* (got '$REF_NAME')."
                 exit 1
                 ;;
             esac
@@ -1813,3 +1828,61 @@ jobs:
     uses: ./.github/workflows/deploy-docs.yml
     with:
       docs_artifact_name: ${{ needs.docs-build.outputs.docs_artifact_name }}
+
+  qualify-release-candidate:
+    name: Call Qualification Workflow
+    needs:
+      [
+        static-and-lint,
+        repo-quality,
+        dotnet-build,
+        dotnet-quality,
+        native-aot-build,
+        docs-build,
+        security,
+        container-security,
+        unit-tests,
+        dotnet-test-unit,
+        dotnet-test-postgres,
+        e2e-static-a11y,
+        e2e-live-stack,
+        compliance,
+      ]
+    if: >-
+      always() &&
+      !cancelled() &&
+      (
+        github.event_name == 'push' ||
+        (
+          github.event_name == 'workflow_dispatch' &&
+          (inputs.target == 'all' || inputs.target == 'qualify-release-candidate')
+        )
+      ) &&
+      startsWith(github.ref, 'refs/tags/qualification-v') &&
+      needs.static-and-lint.result == 'success' &&
+      needs.repo-quality.result == 'success' &&
+      needs.dotnet-build.result == 'success' &&
+      needs.dotnet-quality.result == 'success' &&
+      needs.native-aot-build.result == 'success' &&
+      needs.docs-build.result == 'success' &&
+      needs.security.result == 'success' &&
+      needs.container-security.result == 'success' &&
+      needs.unit-tests.result == 'success' &&
+      needs.dotnet-test-unit.result == 'success' &&
+      needs.dotnet-test-postgres.result == 'success' &&
+      needs.e2e-static-a11y.result == 'success' &&
+      needs.e2e-live-stack.result == 'success' &&
+      needs.compliance.result == 'success'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/qualify-release-candidate.yml
+    with:
+      config_revision_id: ${{ vars.CONFIG_REVISION_ID }}
+      config_revision_sha256: ${{ vars.CONFIG_REVISION_SHA256 }}
+      release_predecessor_version: ${{ vars.RELEASE_PREDECESSOR_VERSION }}
+      release_min_compatible_reader_version: ${{ vars.RELEASE_MIN_COMPATIBLE_READER_VERSION }}
+      release_max_writer_version: ${{ vars.RELEASE_MAX_WRITER_VERSION }}
+      release_accepted_state_format: ${{ vars.RELEASE_ACCEPTED_STATE_FORMAT }}
