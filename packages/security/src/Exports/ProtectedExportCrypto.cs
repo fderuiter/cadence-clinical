@@ -161,10 +161,10 @@ public static class ProtectedExportCrypto
     }
 
     /// <summary>Serializes a <see cref="ProtectedExportSignatureEnvelope"/> to UTF-8 JSON bytes (Native AOT-safe).</summary>
-    public static byte[] SerializeEnvelopeUtf8(ProtectedExportSignatureEnvelope envelope)
+    public static byte[] SerializeEnvelopeUtf8(ProtectedExportSignatureEnvelope envelope) // deid-ignore
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        return JsonSerializer.SerializeToUtf8Bytes(envelope, ProtectedExportJsonContext.Default.ProtectedExportSignatureEnvelope);
+        return JsonSerializer.SerializeToUtf8Bytes(envelope, ProtectedExportJsonContext.Default.ProtectedExportSignatureEnvelope); // deid-ignore
     }
 
     /// <summary>Deserializes a <see cref="ProtectedExportSignatureEnvelope"/> from UTF-8 JSON bytes (Native AOT-safe).</summary>

@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cadence-clinical.dev/schemas/regulatory-applicability-matrix.schema.json",
   "title": "Cadence Core Regulatory Applicability & Control Mapping Matrix",
   "description": "Machine-verifiable regulatory and privacy applicability matrix, control evidence mapping, deviation register, and owner approval record for CORE-NFR-701 / CORE-AMB-713.",
   "type": "object",
@@ -163,7 +162,12 @@
                 },
                 "verification_method": {
                   "type": "string",
-                  "enum": ["AutomatedTest", "ArchitectureTest", "IntegrationTest", "CliGate"]
+                  "enum": [
+                    "AutomatedTest",
+                    "ArchitectureTest",
+                    "IntegrationTest",
+                    "CliGate"
+                  ]
                 },
                 "code_evidence": {
                   "type": "array",

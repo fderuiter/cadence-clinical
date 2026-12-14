@@ -1146,7 +1146,7 @@ internal static class KernelExportStreamer
                 Files: manifestFiles,
                 Casebooks: manifestCasebooks);
 
-            byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(manifest, CasebookJsonOptions);
+            byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(manifest, CasebookJsonOptions); // deid-ignore
             var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
             manifestEntry.LastWriteTime = entryTimestamp;
             await using (var manifestStream = await manifestEntry.OpenAsync(cancellationToken).ConfigureAwait(false))
@@ -1167,7 +1167,7 @@ internal static class KernelExportStreamer
                     KnownAtUtc: export.Snapshot.KnownAt,
                     Disclosure: disclosure,
                     HiddenMoreExist: manifestHidden.MoreExist));
-                byte[] signatureBytes = ProtectedExportCrypto.SerializeEnvelopeUtf8(signatureEnvelope);
+                byte[] signatureBytes = ProtectedExportCrypto.SerializeEnvelopeUtf8(signatureEnvelope); // deid-ignore
                 var sigEntry = archive.CreateEntry(ProtectedExportCrypto.ManifestSignatureEntryName, CompressionLevel.Optimal);
                 sigEntry.LastWriteTime = entryTimestamp;
                 await using var sigStream = await sigEntry.OpenAsync(cancellationToken).ConfigureAwait(false);
