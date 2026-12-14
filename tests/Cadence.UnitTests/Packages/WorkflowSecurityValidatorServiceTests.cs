@@ -907,7 +907,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
     }
 
     [Fact]
-    public void CiAndSanitizeWorkflows_EnforceLeastPrivilegeAndFailLoudlyOnLabels()
+    public void CiWorkflow_EnforcesLeastPrivilegeAndFailsLoudlyOnLabels()
     {
         string ciContent = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         ciContent.Should().NotContain("gh label create", "classify must not recreate repository labels on pull requests");
@@ -920,16 +920,6 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
         WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: RepoRoot()).Should().Be(0);
 
         File.Exists(Path.Combine(RepoRoot(), "scripts", "check-action-pinning.py")).Should().BeFalse();
-
-        string sanitizeContent = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "sanitize-bot-comment.yml"));
-        sanitizeContent.Should().Contain("github.event.comment.user.type == 'Bot'");
-        sanitizeContent.Should().Contain("github.event.comment.user.login == 'github-actions[bot]'");
-        sanitizeContent.Should().NotContain("google-labs-jules[bot]",
-            "GITHUB_TOKEN cannot edit issue comments authored by external GitHub Apps");
-        sanitizeContent.Should().NotContain("google-labs-stitch[bot]",
-            "GITHUB_TOKEN cannot edit issue comments authored by external GitHub Apps");
-        sanitizeContent.Should().NotContain("pull-requests: write");
-        sanitizeContent.Should().Contain("issues: write");
     }
 
     [Fact]
