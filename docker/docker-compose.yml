@@ -318,6 +318,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
       BEACON_INTERNAL_URL: http://platform-host:8080
+      BeaconPortal__SigTokenStoreEndpoint: http://platform-host:8080/internal/v1/beacon/participant/sig-tokens/consume
       BEACON_EDGE_INTERNAL_KEY: cadence-local-dev-beacon-edge-internal-key-01 # pragma: allowlist secret
       BEACON_PORTAL_SIGNATURE_SECRET: cadence-local-dev-beacon-portal-sig-secret-01 # pragma: allowlist secret
       OIDC_AUTHORITY: http://keycloak:8080/realms/cadence

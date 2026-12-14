@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -40,6 +41,11 @@ public interface IGxPSingleUseTokenStore
     Task<bool> TryRecordFirstUseAsync(
         string tokenId,
         DateTimeOffset retainUntil,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Atomically records the first use of a batch of single-use token IDs; returns false if any token was already consumed.</summary>
+    Task<bool> TryRecordFirstUseBatchAsync(
+        IReadOnlyList<(string TokenId, DateTimeOffset RetainUntil)> uses,
         CancellationToken cancellationToken = default);
 }
 
@@ -104,6 +110,12 @@ public sealed class SigTokenUseStoreGxPAdapter(ISigTokenUseStore inner) : IGxPSi
         DateTimeOffset retainUntil,
         CancellationToken cancellationToken = default) =>
         _inner.TryRecordFirstUseAsync(tokenId, retainUntil, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> TryRecordFirstUseBatchAsync(
+        IReadOnlyList<(string TokenId, DateTimeOffset RetainUntil)> uses,
+        CancellationToken cancellationToken = default) =>
+        _inner.TryRecordFirstUseBatchAsync(uses, cancellationToken);
 }
 
 /// <summary>Adapter delegating <see cref="IGxPBiometricLivenessVerifier"/> to <see cref="BiometricLivenessTokenService"/>.</summary>
