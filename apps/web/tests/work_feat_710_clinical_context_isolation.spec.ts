@@ -8,9 +8,15 @@ import { ecrfFormsApi, type EcrfForm } from "../src/api/ecrfFormsApi";
 import { ecrfQueriesApi } from "../src/api/ecrfQueriesApi";
 import { executionApi } from "../src/api/executionApi";
 import { kernelApi } from "../src/api/kernelApi";
-import { clearKernelStudyCache } from "../src/canvas/kernelStudy";
+import {
+  clearKernelStudyCache,
+  findEnrollmentScheduleOptions,
+  findKernelEnrollmentRef,
+} from "../src/canvas/kernelStudy";
 import { fetchSubjectPeek } from "../src/canvas/peek/fetchSubjectPeek";
+import CanvasFormWorkspace from "../src/components/canvas/CanvasFormWorkspace.vue";
 import { useParticipantCasebook } from "../src/components/canvas/useParticipantCasebook";
+import EcrfFormPanel from "../src/components/ecrf/EcrfFormPanel.vue";
 import { useEcrfForm } from "../src/composables/useEcrfForm";
 import {
   clearEntityPeekQueryCache,
@@ -21,6 +27,8 @@ import {
   createScopeBoundRunner,
   runInActiveClinicalScope,
 } from "../src/composables/useScopeBoundAsync";
+import { useAuthStore } from "../src/stores/auth";
+import { clearActiveStudyScope } from "../src/composables/useActiveStudyScope";
 import { useClinicalScopeStore } from "../src/stores/clinicalScope";
 import { useStudyCanvasStore } from "../src/stores/studyCanvas";
 import { useToastStore } from "../src/stores/toasts.js";
@@ -34,6 +42,8 @@ import {
   syncWorkspaceScope,
   useWorkspaceScopeEpochRef,
 } from "../src/stores/workspaceScope";
+import { scopedKey } from "../src/utils/userScopedStorage.js";
+import EcrfView from "../src/views/EcrfView.vue";
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -77,7 +87,10 @@ function makeForm(
     status: "open",
     content_hash: `hash-${formId}-v${version}`,
     can_record: true,
+    collected_at: "2027-03-14T09:00:00Z",
     locks: [],
+    signatures: [],
+    assertions: [],
     items: [
       {
         item_id: "item-hr",
@@ -1018,6 +1031,438 @@ describe("WORK-FEAT-710: Composable Scope-Bound Async Guard & TanStack Query Epo
           throw forbidden;
         })
       ).rejects.toBe(forbidden);
+    });
+  });
+
+  describe("PR #6574 verification follow-up regressions", () => {
+    it("standalone eCRF participant switch advances scope epoch, aborts prior signal, and clears stale URL query params", async () => {
+      vi.stubEnv("VITE_DEMO_MODE", "false");
+      try {
+        localStorage.clear();
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        const router = createRouter({
+          history: createMemoryHistory(),
+          routes: [
+            {
+              path: "/ecrf",
+              name: "ecrf",
+              component: defineComponent({ render: () => h("div") }),
+            },
+          ],
+        });
+        await router.push({
+          path: "/ecrf",
+          query: {
+            studyId: "STUDY-A",
+            siteId: "SITE-01",
+            subjectId: "SUBJ-101-001",
+            enrollmentId: "0192f3c4-0000-7000-8000-00000000e001",
+            visitId: "VISIT-1",
+            plannedActivityId: "ACT-1",
+            collectionSpecId: "VS",
+            formId: "0192f3c4-5e6a-7b8c-9d0e-00000000f001",
+          },
+        });
+        await router.isReady();
+
+        vi.spyOn(executionApi, "listSubjects").mockResolvedValue({
+          items: [
+            {
+              id: "s-1",
+              subject_id: "SUBJ-101-001",
+              study_id: "STUDY-A",
+              site_id: "SITE-01",
+              status: "ENROLLED",
+            },
+            {
+              id: "s-2",
+              subject_id: "SUBJ-101-002",
+              study_id: "STUDY-A",
+              site_id: "SITE-01",
+              status: "ENROLLED",
+            },
+          ],
+          total: 2,
+          limit: 200,
+          offset: 0,
+        } as never);
+        vi.spyOn(ecrfFormsApi, "getForm").mockResolvedValue(
+          makeForm(
+            "0192f3c4-5e6a-7b8c-9d0e-00000000f001",
+            "0192f3c4-0000-7000-8000-00000000e001",
+            "120",
+            1
+          ) as never
+        );
+        vi.spyOn(ecrfQueriesApi, "listForForm").mockResolvedValue([] as never);
+        vi.spyOn(kernelApi, "lookupEnrollment").mockResolvedValue({
+          enrollment_ref: "enrollment:0192f3c4-0000-7000-8000-00000000e002@1",
+          study_ref: "study:s-a@1",
+          study_site_ref: "study_site:st-1@1",
+          site_code: "SITE-01",
+          study_code: "STUDY-A",
+        } as never);
+        vi.spyOn(ecrfFormsApi, "listForEnrollment").mockResolvedValue(
+          [] as never
+        );
+        vi.spyOn(kernelApi, "getEnrollmentSchedule").mockResolvedValue({
+          expected_visits: [],
+        } as never);
+
+        const wrapper = mount(EcrfView, {
+          global: {
+            plugins: [pinia, router],
+            mocks: { $t: (key: string) => key },
+            stubs: { EcrfFormPanel: true },
+          },
+        });
+        await flushPromises();
+
+        const epochBefore = getWorkspaceScopeEpoch(pinia);
+        const signalBefore = getWorkspaceScopeSignal(pinia);
+
+        await wrapper.find("#ecrf-subject-selector").setValue("SUBJ-101-002");
+        await flushPromises();
+
+        expect(getWorkspaceScopeEpoch(pinia)).toBeGreaterThan(epochBefore);
+        expect(signalBefore.aborted).toBe(true);
+        expect(router.currentRoute.value.query.subjectId).toBe("SUBJ-101-002");
+        expect(router.currentRoute.value.query.visitId).toBeUndefined();
+        expect(
+          router.currentRoute.value.query.plannedActivityId
+        ).toBeUndefined();
+        expect(
+          router.currentRoute.value.query.collectionSpecId
+        ).toBeUndefined();
+        expect(router.currentRoute.value.query.formId).toBeUndefined();
+        expect(router.currentRoute.value.query.enrollmentId).toBeUndefined();
+        wrapper.unmount();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("CanvasFormWorkspace and EcrfFormPanel enforce enrollmentContext.enrollmentId fail-closed guard", async () => {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const router = createTestRouter();
+      await router.push("/studies/STUDY-A");
+      await router.isReady();
+
+      const mismatchedFormId = "0192f3c4-5e6a-7b8c-9d0e-00000000f099";
+      const mismatchedForm = makeForm(
+        mismatchedFormId,
+        "11111111-1111-1111-1111-111111111111",
+        "SECRET-VALUE",
+        1
+      );
+      vi.spyOn(ecrfFormsApi, "getForm").mockResolvedValue(
+        mismatchedForm as never
+      );
+      vi.spyOn(ecrfQueriesApi, "listForForm").mockResolvedValue([] as never);
+
+      // 1. CanvasFormWorkspace passes :enrollment-id and :enrollment-context to EcrfFormPanel
+      const canvasWrapper = mount(CanvasFormWorkspace, {
+        props: {
+          studyCode: "STUDY-A",
+          participant: {
+            id: "sub-2",
+            subject_id: "SUBJ-002",
+            study_id: "STUDY-A",
+            site_id: "SITE-01",
+            status: "ENROLLED",
+          } as never,
+          enrollmentId: "22222222-2222-2222-2222-222222222222",
+          formId: mismatchedFormId,
+          canManageQueries: false,
+          backLocation: "/studies/STUDY-A",
+          backLabel: "Back",
+          formLocation: () => "/studies/STUDY-A",
+          observationLocation: () => "/studies/STUDY-A",
+        },
+        global: { plugins: [pinia, router] },
+      });
+      await flushPromises();
+
+      const panel = canvasWrapper.findComponent(EcrfFormPanel);
+      expect(panel.props("enrollmentId")).toBe(
+        "22222222-2222-2222-2222-222222222222"
+      );
+      expect(canvasWrapper.find('[data-testid="ecrf-form-id"]').exists()).toBe(
+        false
+      );
+      expect(canvasWrapper.text()).toContain("does not belong");
+      canvasWrapper.unmount();
+
+      // 2. EcrfFormPanel with only enrollmentContext (no enrollmentId prop) also fails closed
+      const panelWrapper = mount(EcrfFormPanel, {
+        props: {
+          formId: mismatchedFormId,
+          enrollmentContext: {
+            enrollmentId: "22222222-2222-2222-2222-222222222222",
+            subjectCode: "SUBJ-002",
+          },
+        },
+        global: { plugins: [pinia, router] },
+      });
+      await flushPromises();
+
+      expect(panelWrapper.find('[data-testid="ecrf-form-id"]').exists()).toBe(
+        false
+      );
+      expect(panelWrapper.text()).toContain("does not belong");
+      panelWrapper.unmount();
+    });
+
+    it("findKernelEnrollmentRef and findEnrollmentScheduleOptions do not poison callers with a superseded caller's aborted promise", async () => {
+      clearKernelStudyCache();
+
+      const deferredLookup1 = createDeferred<unknown>();
+      const deferredLookup2 = createDeferred<unknown>();
+      let lookupCalls = 0;
+      vi.spyOn(kernelApi, "lookupEnrollment").mockImplementation(
+        (_params, opts) => {
+          lookupCalls += 1;
+          const deferred =
+            lookupCalls === 1 ? deferredLookup1 : deferredLookup2;
+          opts?.signal?.addEventListener("abort", () => {
+            deferred.reject(new DOMException("Aborted", "AbortError"));
+          });
+          return deferred.promise as never;
+        }
+      );
+
+      const c1 = new AbortController();
+      const c2 = new AbortController();
+      const firstLookup = findKernelEnrollmentRef(
+        "STUDY-A",
+        "SITE-01",
+        "SUBJ-1",
+        { signal: c1.signal }
+      );
+      c1.abort();
+      const secondLookup = findKernelEnrollmentRef(
+        "STUDY-A",
+        "SITE-01",
+        "SUBJ-1",
+        { signal: c2.signal }
+      );
+
+      deferredLookup2.resolve({
+        enrollment_ref: "enrollment:0192f3c4-0000-7000-8000-00000000e111@1",
+        study_ref: "study:s-a@1",
+        study_site_ref: "study_site:st-1@1",
+        site_code: "SITE-01",
+        study_code: "STUDY-A",
+      });
+
+      await expect(firstLookup).rejects.toMatchObject({ name: "AbortError" });
+      await expect(secondLookup).resolves.toMatchObject({
+        kind: "enrollment",
+        id: "0192f3c4-0000-7000-8000-00000000e111",
+      });
+
+      const deferredSched1 = createDeferred<unknown>();
+      const deferredSched2 = createDeferred<unknown>();
+      let schedCalls = 0;
+      vi.spyOn(kernelApi, "getEnrollmentSchedule").mockImplementation(
+        (_ref, opts) => {
+          schedCalls += 1;
+          const deferred = schedCalls === 1 ? deferredSched1 : deferredSched2;
+          opts?.signal?.addEventListener("abort", () => {
+            deferred.reject(new DOMException("Aborted", "AbortError"));
+          });
+          return deferred.promise as never;
+        }
+      );
+
+      const s1 = new AbortController();
+      const s2 = new AbortController();
+      const firstSched = findEnrollmentScheduleOptions(
+        "0192f3c4-0000-7000-8000-00000000e111",
+        { signal: s1.signal }
+      );
+      s1.abort();
+      const secondSched = findEnrollmentScheduleOptions(
+        "0192f3c4-0000-7000-8000-00000000e111",
+        { signal: s2.signal }
+      );
+
+      deferredSched2.resolve({
+        governance_status: "Governed",
+        schedule: { activities: [], collection_specs: [] },
+        expected_visits: [],
+        site_code: "SITE-01",
+      });
+
+      await expect(firstSched).resolves.toBeNull();
+      const resolvedSched = await secondSched;
+      expect(resolvedSched).not.toBeNull();
+      expect(resolvedSched?.siteCode).toBe("SITE-01");
+    });
+
+    it("syncWorkspaceScope preserves valid deep-linked visit/form/enrollment params when hydrating an initially empty store", async () => {
+      localStorage.clear();
+      clearActiveStudyScope();
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const router = createTestRouter();
+      await router.push({
+        path: "/ecrf",
+        query: {
+          studyId: "STUDY-A",
+          siteId: "SITE-01",
+          subjectId: "SUBJ-1",
+          visitId: "VISIT-1",
+          plannedActivityId: "ACT-1",
+          collectionSpecId: "VS",
+          formId: "form-deep-1",
+          enrollmentId: "enr-deep-1",
+        },
+      });
+      await router.isReady();
+
+      const scopeStore = useClinicalScopeStore(pinia);
+      scopeStore.activeStudyId = "";
+      scopeStore.activeSiteId = "";
+      scopeStore.activeSubjectId = "";
+      scopeStore.activeVisitId = "";
+
+      syncWorkspaceScope({
+        studyId: "STUDY-A",
+        siteId: "SITE-01",
+        subjectId: "SUBJ-1",
+        visitId: "VISIT-1",
+        router,
+        route: router.currentRoute.value,
+        syncRouteQuery: true,
+      });
+      await flushPromises();
+
+      expect(router.currentRoute.value.query).toMatchObject({
+        studyId: "STUDY-A",
+        siteId: "SITE-01",
+        subjectId: "SUBJ-1",
+        visitId: "VISIT-1",
+        plannedActivityId: "ACT-1",
+        collectionSpecId: "VS",
+        formId: "form-deep-1",
+        enrollmentId: "enr-deep-1",
+      });
+    });
+
+    it("stale useEcrfForm.save removes only Form A's draft key without cancelling Form B's active draft timer", async () => {
+      vi.useFakeTimers();
+      try {
+        localStorage.clear();
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        const authStore = useAuthStore(pinia);
+        authStore.$patch({
+          isAuthenticated: true,
+          user: { id: "crc-1", tenantId: "tenant-1", username: "crc-1" },
+        } as never);
+
+        const formA = makeForm("form-a", "enr-a", "120", 1);
+        const formB = makeForm("form-b", "enr-b", "110", 1);
+        vi.spyOn(ecrfFormsApi, "getForm").mockImplementation(async (id) =>
+          id === "form-a" ? formA : formB
+        );
+        const deferredSaveA = createDeferred<unknown>();
+        vi.spyOn(ecrfFormsApi, "saveValues").mockReturnValue(
+          deferredSaveA.promise as never
+        );
+
+        const ecrf = useEcrfForm();
+        await ecrf.load("form-a");
+        ecrf.entries["item-hr"].text = "125";
+        await nextTick();
+        vi.advanceTimersByTime(600);
+
+        const keyA = scopedKey(
+          { tenantId: "tenant-1", userId: "crc-1" },
+          "ecrf_form_draft",
+          "form-a"
+        );
+        const keyB = scopedKey(
+          { tenantId: "tenant-1", userId: "crc-1" },
+          "ecrf_form_draft",
+          "form-b"
+        );
+        expect(keyA && localStorage.getItem(keyA)).toBeTruthy();
+
+        const savePromise = ecrf.save("Updated systolic reading");
+        advanceWorkspaceScopeEpoch(pinia);
+        await ecrf.load("form-b");
+        await nextTick();
+        ecrf.entries["item-hr"].text = "132";
+        await nextTick();
+
+        // Form A's save resolves while Form B's debounced draft timer is still pending
+        deferredSaveA.resolve({
+          form_id: "form-a",
+          version: 2,
+          values: [{ item_id: "item-hr", changed: true }],
+        });
+        await savePromise;
+
+        // Form A's storage key was cleaned up, while Form B's draft timer still fires and persists
+        expect(keyA ? localStorage.getItem(keyA) : null).toBeNull();
+        vi.advanceTimersByTime(600);
+        expect(keyB && localStorage.getItem(keyB)).toContain("132");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("fetchSubjectPeek rejects with AbortError and skips supplemental fetches when aborted", async () => {
+      const subjectRef = "enrollment:11111111-2222-3333-4444-555555555555@1";
+      const detailSpy = vi
+        .spyOn(executionApi, "getSubjectDetail")
+        .mockResolvedValue(null as never);
+      const queriesSpy = vi
+        .spyOn(ecrfQueriesApi, "listForStudy")
+        .mockResolvedValue([] as never);
+      const sitesSpy = vi
+        .spyOn(kernelApi, "listStudySites")
+        .mockResolvedValue([] as never);
+
+      // 1. Aborted during primary fetches -> never calls supplemental fetches
+      const ac1 = new AbortController();
+      vi.spyOn(kernelApi, "getNode").mockImplementation(async () => {
+        ac1.abort();
+        throw new DOMException("Aborted", "AbortError");
+      });
+      vi.spyOn(kernelApi, "getZoomPath").mockResolvedValue([] as never);
+      vi.spyOn(kernelApi, "getEnrollmentSchedule").mockResolvedValue({
+        expected_visits: [],
+      } as never);
+
+      await expect(
+        fetchSubjectPeek(subjectRef, "STUDY-A", "SUBJ-A", ac1.signal)
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(detailSpy).not.toHaveBeenCalled();
+      expect(queriesSpy).not.toHaveBeenCalled();
+      expect(sitesSpy).not.toHaveBeenCalled();
+
+      // 2. Aborted during supplemental fetches -> rejects with AbortError instead of returning partial data
+      const ac2 = new AbortController();
+      vi.spyOn(kernelApi, "getNode").mockResolvedValue({
+        ref: subjectRef,
+        kind: "enrollment",
+        code: "SUBJ-A",
+        title: "SUBJ-A",
+        status: "ACTIVE",
+      } as never);
+      detailSpy.mockImplementationOnce(async () => {
+        ac2.abort();
+        throw new DOMException("Aborted", "AbortError");
+      });
+
+      await expect(
+        fetchSubjectPeek(subjectRef, "STUDY-A", "SUBJ-A", ac2.signal)
+      ).rejects.toMatchObject({ name: "AbortError" });
     });
   });
 });

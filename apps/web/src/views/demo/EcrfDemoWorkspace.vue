@@ -239,9 +239,10 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
-import { useRoute } from "vue-router";
 import { validateField, debounce } from "ui";
+import { resolveRouteAndRouter } from "../../composables/useRouteScopeSync";
 import { useClinicalStore } from "../../stores/clinical";
+import { activateWorkspaceScope } from "../../stores/workspaceScope";
 import { useAuthStore } from "../../stores/auth";
 import { useToastStore } from "../../stores/toasts.js";
 import { evaluateAST } from "../../evaluator.js";
@@ -270,7 +271,7 @@ const emit = defineEmits([
 const store = useClinicalStore();
 const authStore = useAuthStore();
 const toastStore = useToastStore();
-const route = useRoute();
+const { route, router } = resolveRouteAndRouter();
 const { activeStudyCode, setActiveStudyCode } = useActiveStudyScope();
 
 const showEhrReconciliationDrawer = ref(false);
@@ -289,9 +290,17 @@ function onFormClosed() {
 const selectedSubjectId = ref(store.activeSubjectId || "SUBJ-001");
 const selectedVisitId = ref("Screening");
 
-watch(selectedSubjectId, (next) => {
+watch(selectedSubjectId, async (next) => {
   if (next && next !== store.activeSubjectId) {
-    store.activeSubjectId = next;
+    const res = await activateWorkspaceScope({
+      subjectId: next,
+      router,
+      route,
+      syncRouteQuery: Boolean(router && route),
+    });
+    if (res.rolledBack) {
+      selectedSubjectId.value = store.activeSubjectId || "";
+    }
   }
 });
 

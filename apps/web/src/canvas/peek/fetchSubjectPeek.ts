@@ -243,15 +243,20 @@ function resolveSubjectZoomMeta(
   };
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted)
+    throw signal.reason ?? new DOMException("Aborted", "AbortError");
+}
+
 export async function fetchSubjectPeek(
   nodeRef: string,
   fallbackStudyCode: string,
   fallbackLabel: string,
   signal?: AbortSignal
 ): Promise<SubjectPeekData> {
-  if (nodeRef.startsWith("masked:")) {
+  throwIfAborted(signal);
+  if (nodeRef.startsWith("masked:"))
     return restrictedSubject("masked", fallbackStudyCode);
-  }
 
   const readOptions = { signal };
   const primaryResults = await Promise.allSettled([
@@ -259,19 +264,16 @@ export async function fetchSubjectPeek(
     kernelApi.getZoomPath(nodeRef, readOptions),
     kernelApi.getEnrollmentSchedule(nodeRef, readOptions),
   ]);
+  throwIfAborted(signal);
   const [nodeResult, zoomResult, scheduleResult] = primaryResults;
 
-  if (anyAccessDenied(primaryResults)) {
+  if (anyAccessDenied(primaryResults))
     return restrictedSubject("unauthorized", fallbackStudyCode);
-  }
-  if (nodeResult.status === "rejected" && zoomResult.status === "rejected") {
+  if (nodeResult.status === "rejected" && zoomResult.status === "rejected")
     throw nodeResult.reason;
-  }
 
   const node = settledValue(nodeResult, null);
-  if (node?.mask) {
-    return restrictedSubject("masked", fallbackStudyCode);
-  }
+  if (node?.mask) return restrictedSubject("masked", fallbackStudyCode);
 
   const schedule = settledValue(scheduleResult, null);
   const meta = resolveSubjectZoomMeta(
@@ -286,10 +288,10 @@ export async function fetchSubjectPeek(
     nodeRef,
     signal
   );
+  throwIfAborted(signal);
 
-  if (supplemental.unauthorized) {
+  if (supplemental.unauthorized)
     return restrictedSubject("unauthorized", fallbackStudyCode);
-  }
 
   return buildSubjectPeekData({ node, schedule, ...supplemental, ...meta });
 }

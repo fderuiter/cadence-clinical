@@ -354,7 +354,9 @@ const { workspaceScope, scopedWorkflowPath } = useScopedNavigation();
 const trainingAvailable = computed(() => isScreenAvailable("training"));
 const rawForm = useEcrfForm(undefined, {
   expectedEnrollmentId: computed(() =>
-    props.enrollmentContext ? (props.enrollmentId ?? null) : null
+    props.enrollmentContext
+      ? props.enrollmentId || props.enrollmentContext.enrollmentId || null
+      : null
   ),
 });
 const { form, dirty, lastHydratedSave } = rawForm;

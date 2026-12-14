@@ -1402,8 +1402,9 @@ export function useEcrfForm(
         idempotencyKey: pendingSave.key,
       });
       pendingSave = null;
-      clearDraft(current.form_id);
       if (isScopeStale(scopeEpoch, scopeSignal)) {
+        const staleDraftKey = getDraftStorageKey(current.form_id);
+        if (staleDraftKey) removeDraftKey(staleDraftKey);
         pushBackgroundFormNotice(
           "success",
           `Saved ${targetLabel}`,
@@ -1411,6 +1412,7 @@ export function useEcrfForm(
         );
         return;
       }
+      clearDraft(current.form_id);
       staleDraftItems.value = [];
       const hydratedForm = (saved as EcrfFormSaved & { form?: EcrfForm | null })
         .form;

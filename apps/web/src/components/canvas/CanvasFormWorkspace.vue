@@ -119,6 +119,7 @@
         :form-id="formId"
         :study-code="studyCode"
         :site-code="participant?.site_id ?? null"
+        :enrollment-id="enrollmentId"
         :collection-spec-id="collectionSpecId"
         :planned-activity-id="plannedActivityId"
         :enrollment-context="enrollmentContext"

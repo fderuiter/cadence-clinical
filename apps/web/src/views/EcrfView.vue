@@ -139,13 +139,31 @@ watch(activeStudyCode, (next) => {
 watchStandaloneScopeStore({
   scopeStore,
   readRouteScope: () => readRouteScopeQuery(route),
-  onSync: ({ studyId: nextStudy, siteId: nextSite, subjectId }) => {
+  onSync: ({
+    studyId: nextStudy,
+    siteId: nextSite,
+    subjectId,
+    prevSubjectId,
+  }) => {
     if (nextStudy) setActiveStudyCode(nextStudy);
+    const currentRouteSubject = readRouteScopeQuery(route).subjectId;
+    const subjectChanged =
+      !subjectId ||
+      (Boolean(prevSubjectId) && subjectId !== prevSubjectId) ||
+      (Boolean(currentRouteSubject) && subjectId !== currentRouteSubject);
     void replaceRouteQueryParams(router, route, {
       studyId: nextStudy || null,
       siteId: nextSite || null,
       subjectId: subjectId || null,
-      ...(!subjectId ? { enrollmentId: null } : {}),
+      ...(subjectChanged
+        ? {
+            enrollmentId: null,
+            visitId: null,
+            plannedActivityId: null,
+            collectionSpecId: null,
+            formId: null,
+          }
+        : {}),
     });
   },
 });

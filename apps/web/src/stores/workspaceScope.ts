@@ -125,6 +125,38 @@ interface WorkspaceScopeSnapshot {
   explicitFlags: ExplicitWorkspaceScopeFlags | null;
 }
 
+const routeSyncInFlightByPinia = new WeakMap<Pinia, number>();
+let standaloneRouteSyncInFlight = 0;
+
+function beginWorkspaceRouteSync(pinia: Pinia | undefined): void {
+  if (!pinia) {
+    standaloneRouteSyncInFlight += 1;
+    return;
+  }
+  routeSyncInFlightByPinia.set(
+    pinia,
+    (routeSyncInFlightByPinia.get(pinia) ?? 0) + 1
+  );
+}
+
+function endWorkspaceRouteSync(pinia: Pinia | undefined): void {
+  if (!pinia) {
+    standaloneRouteSyncInFlight = Math.max(0, standaloneRouteSyncInFlight - 1);
+    return;
+  }
+  const next = (routeSyncInFlightByPinia.get(pinia) ?? 0) - 1;
+  if (next <= 0) {
+    routeSyncInFlightByPinia.delete(pinia);
+  } else {
+    routeSyncInFlightByPinia.set(pinia, next);
+  }
+}
+
+function isWorkspaceRouteSyncInFlight(pinia: Pinia | undefined): boolean {
+  if (!pinia) return standaloneRouteSyncInFlight > 0;
+  return (routeSyncInFlightByPinia.get(pinia) ?? 0) > 0;
+}
+
 /**
  * Vue Router 4 returns a NavigationFailure (bitmask: aborted=4, cancelled=8, duplicated=16)
  * instead of rejecting when a navigation guard blocks a transition.
@@ -448,7 +480,12 @@ function applyWorkspaceScopeMutation(options: SyncWorkspaceScopeOptions): {
       (hasExplicitSubject &&
         Boolean(currentSubjectQuery) &&
         currentSubjectQuery !== nextSubject) ||
-      subjectChanged;
+      (Boolean(prevSubject) && subjectChanged);
+    const routeVisitSwitched =
+      (hasExplicitVisit &&
+        Boolean(currentVisitQuery) &&
+        currentVisitQuery !== nextVisit) ||
+      (Boolean(prevVisit) && visitChanged);
     const shouldStripStaleVisitFormParams =
       routeStudyChanged ||
       routeSiteChanged ||
@@ -457,7 +494,7 @@ function applyWorkspaceScopeMutation(options: SyncWorkspaceScopeOptions): {
       (hasExplicitVisit && !nextVisit);
     const shouldUpdateRouteVisit = hasExplicitVisit
       ? currentVisitQuery !== nextVisit ||
-        (visitChanged && hasStaleVisitOrFormQuery)
+        (routeVisitSwitched && hasStaleVisitOrFormQuery)
       : shouldStripStaleVisitFormParams && hasStaleVisitOrFormQuery;
 
     if (
@@ -465,6 +502,7 @@ function applyWorkspaceScopeMutation(options: SyncWorkspaceScopeOptions): {
       (isCanvasRoute && Boolean(currentQuery.studyId)) ||
       cleanScopeString(currentQuery[siteKey]) !== nextSite ||
       shouldUpdateRouteSubject ||
+      (routeSubjectSwitched && Boolean(currentEnrollmentQuery)) ||
       shouldUpdateRouteVisit
     ) {
       const candidateQuery: LocationQueryRaw = {
@@ -502,9 +540,12 @@ function applyWorkspaceScopeMutation(options: SyncWorkspaceScopeOptions): {
         }
         candidateQuery[subjectQueryKey] = nextSubject;
       }
+      if (routeSubjectSwitched) {
+        delete candidateQuery.enrollmentId;
+      }
       if (
         shouldStripStaleVisitFormParams ||
-        (hasExplicitVisit && visitChanged)
+        (hasExplicitVisit && routeVisitSwitched)
       ) {
         delete candidateQuery.visitId;
         delete candidateQuery.plannedActivityId;
@@ -534,6 +575,7 @@ export async function activateWorkspaceScope(
     applyWorkspaceScopeMutation(options);
 
   if (nextQuery && typeof options.router?.replace === "function") {
+    beginWorkspaceRouteSync(pinia);
     try {
       const navResult = await options.router.replace({ query: nextQuery });
       if (isRouteNavigationCancelled(navResult)) {
@@ -559,6 +601,8 @@ export async function activateWorkspaceScope(
         studyId: snapshot.clinicalScope.activeStudyId,
         siteId: snapshot.clinicalScope.activeSiteId,
       };
+    } finally {
+      endWorkspaceRouteSync(pinia);
     }
   }
 
@@ -586,31 +630,40 @@ export function syncWorkspaceScope(options: SyncWorkspaceScopeOptions): {
     applyWorkspaceScopeMutation(options);
 
   if (nextQuery && typeof options.router?.replace === "function") {
+    beginWorkspaceRouteSync(pinia);
     try {
       const result = options.router.replace({ query: nextQuery });
       if (result && typeof result.then === "function") {
-        void result.then(
-          (navResult) => {
-            if (
-              isRouteNavigationCancelled(navResult) &&
-              isScopeEpochCurrent(epoch, pinia)
-            ) {
-              restoreWorkspaceScopeSnapshot(pinia, snapshot);
+        void result
+          .then(
+            (navResult) => {
+              if (
+                isRouteNavigationCancelled(navResult) &&
+                isScopeEpochCurrent(epoch, pinia)
+              ) {
+                restoreWorkspaceScopeSnapshot(pinia, snapshot);
+              }
+            },
+            () => {
+              if (isScopeEpochCurrent(epoch, pinia)) {
+                restoreWorkspaceScopeSnapshot(pinia, snapshot);
+              }
             }
-          },
-          () => {
-            if (isScopeEpochCurrent(epoch, pinia)) {
-              restoreWorkspaceScopeSnapshot(pinia, snapshot);
-            }
-          }
-        );
-      } else if (
-        isRouteNavigationCancelled(result) &&
-        isScopeEpochCurrent(epoch, pinia)
-      ) {
-        restoreWorkspaceScopeSnapshot(pinia, snapshot);
+          )
+          .finally(() => {
+            endWorkspaceRouteSync(pinia);
+          });
+      } else {
+        endWorkspaceRouteSync(pinia);
+        if (
+          isRouteNavigationCancelled(result) &&
+          isScopeEpochCurrent(epoch, pinia)
+        ) {
+          restoreWorkspaceScopeSnapshot(pinia, snapshot);
+        }
       }
     } catch {
+      endWorkspaceRouteSync(pinia);
       if (isScopeEpochCurrent(epoch, pinia)) {
         restoreWorkspaceScopeSnapshot(pinia, snapshot);
       }
@@ -889,6 +942,7 @@ export function watchStandaloneScopeStore(options: {
     studyId: string;
     siteId: string;
     subjectId: string;
+    prevSubjectId?: string;
   }) => void;
 }): WatchStopHandle {
   return watch(
@@ -901,6 +955,9 @@ export function watchStandaloneScopeStore(options: {
       [nextStudy, nextSite, nextSubject],
       [prevStudy, prevSite, prevSubject]
     ) => {
+      if (isWorkspaceRouteSyncInFlight(getActivePinia())) {
+        return;
+      }
       const subjectId = reconcileWatchedSubjectScope({
         nextStudy,
         nextSite,
@@ -915,6 +972,7 @@ export function watchStandaloneScopeStore(options: {
         studyId: cleanScopeString(nextStudy),
         siteId: cleanScopeString(nextSite),
         subjectId,
+        prevSubjectId: cleanScopeString(prevSubject),
       });
     }
   );

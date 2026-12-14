@@ -535,7 +535,11 @@ describe("EcrfFormPanel: a kernel form instance saved a page at a time (ADR-2622
   it("reports a form that can't be loaded and retries the read even when enrollmentContext hides #ecrf-form-load", async () => {
     vi.mocked(ecrfFormsApi.getForm)
       .mockRejectedValueOnce(new ApiError("Form service unavailable.", 503))
-      .mockResolvedValueOnce(form() as never);
+      .mockResolvedValueOnce(
+        form({
+          enrollment_id: "0192f3c4-5e6a-7b8c-9d0e-00000000e001",
+        }) as never
+      );
     const view = await mountWith({
       formId: FORM_ID,
       enrollmentContext: {

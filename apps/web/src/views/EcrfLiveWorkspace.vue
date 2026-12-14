@@ -183,6 +183,7 @@ import { useAuthStore } from "../stores/auth";
 import { useStudyCanvasStore } from "../stores/studyCanvas";
 import { useActiveStudyScope } from "../composables/useActiveStudyScope";
 import {
+  activateWorkspaceScope,
   resolveHydratedWorkspaceScope,
   syncWorkspaceScope,
 } from "../stores/workspaceScope";
@@ -654,11 +655,34 @@ watch(
     () => selectedSubject.value?.siteId ?? "",
   ],
   ([nextStudy, nextSubject, nextSubjectSite], [prevStudy, prevSubject]) => {
-    if (nextSubject !== scopeStore.activeSubjectId) {
-      scopeStore.activeSubjectId = nextSubject;
+    const subjectSwitched =
+      prevSubject !== undefined && nextSubject !== prevSubject;
+    if (subjectSwitched) {
+      selectedCasebookFormId.value = null;
+      hasCellSelectionOverride.value = false;
+      selectedCellSpecId.value = null;
+      selectedCellActivityId.value = null;
     }
-    if (nextSubjectSite && nextSubjectSite !== scopeStore.activeSiteId) {
-      scopeStore.activeSiteId = nextSubjectSite;
+    if (nextSubject !== scopeStore.activeSubjectId) {
+      void activateWorkspaceScope({
+        ...(nextSubjectSite ? { siteId: nextSubjectSite } : {}),
+        subjectId: nextSubject,
+        router,
+        route,
+        syncRouteQuery: Boolean(router && route),
+      }).then((res) => {
+        if (
+          res.rolledBack &&
+          scopeStore.activeSubjectId !== selectedSubjectId.value
+        ) {
+          selectedSubjectId.value = scopeStore.activeSubjectId;
+        }
+      });
+    } else if (nextSubjectSite && nextSubjectSite !== scopeStore.activeSiteId) {
+      syncWorkspaceScope({
+        siteId: nextSubjectSite,
+        subjectId: nextSubject,
+      });
     }
     if (
       prevStudy !== undefined &&
