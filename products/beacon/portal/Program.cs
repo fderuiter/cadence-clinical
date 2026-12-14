@@ -12,11 +12,13 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Services.TryAddSingleton<IClock>(SystemClock.Instance);
+builder.Services.AddHttpContextAccessor();
 
 // Configure OIDC and optional explicit HMAC participant token authentication (fail-closed if neither is configured).
 builder.Services.AddOptions<BeaconPortalAuthOptions>()
@@ -82,9 +84,19 @@ builder.Services.AddHttpClient<BeaconInternalParticipantClient>((sp, client) =>
 
 // Isolated participant step-up signature verification & DB-free mediated single-use token store.
 builder.Services.AddParticipantSignatureVerification(builder.Configuration, builder.Environment);
-builder.Services.Configure<MediatedSigTokenUseStoreOptions>(
-    builder.Configuration.GetSection(MediatedSigTokenUseStoreOptions.SectionName));
-builder.Services.AddHttpClient(MediatedSigTokenUseStore.HttpClientName);
+bool isDevelopment = builder.Environment.IsDevelopment();
+builder.Services.AddOptions<MediatedSigTokenUseStoreOptions>()
+    .Bind(builder.Configuration.GetSection(MediatedSigTokenUseStoreOptions.SectionName))
+    .Validate(
+        options => isDevelopment || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.SigTokenStoreEndpoint),
+        "Cadence.Beacon.Portal requires BeaconPortal:SigTokenStoreEndpoint (absolute http/https URI) outside Development.")
+    .Validate(
+        options => string.IsNullOrWhiteSpace(options.SigTokenStoreEndpoint)
+            || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.SigTokenStoreEndpoint),
+        "BeaconPortal:SigTokenStoreEndpoint must be an absolute http or https URI when configured.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient(MediatedSigTokenUseStore.HttpClientName, static client =>
+    client.Timeout = MediatedSigTokenUseStore.DefaultTimeout);
 builder.Services.TryAddSingleton<MediatedSigTokenUseStore>();
 builder.Services.TryAddSingleton<IDurableParticipantSigTokenUseStore>(sp => sp.GetRequiredService<MediatedSigTokenUseStore>());
 builder.Services.TryAddSingleton<IParticipantSigTokenUseStore>(sp => sp.GetRequiredService<IDurableParticipantSigTokenUseStore>());

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Cadence.Beacon.Edge.Contracts;
 
@@ -365,3 +366,15 @@ public sealed record EdgeEproSubmissionSummary(
     DateTimeOffset ServerTimestampUtc,
     string AnswersJson,
     string SyncStatus);
+
+/// <summary>Single participant step-up signature token use record sent to the internal durable replay store.</summary>
+/// <param name="TokenId">Single-use signature token identifier (<c>jti</c>).</param>
+/// <param name="RetainUntil">UTC timestamp until which replay protection must retain this token identifier.</param>
+public sealed record EdgeSigTokenConsumeItem(
+    [property: JsonPropertyName("token_id")] string TokenId,
+    [property: JsonPropertyName("retain_until")] DateTimeOffset RetainUntil);
+
+/// <summary>Atomic batch request to record first use of one or more participant signature tokens.</summary>
+/// <param name="Uses">Non-empty bounded list of signature token uses to record atomically.</param>
+public sealed record EdgeSigTokenConsumeRequest(
+    [property: JsonPropertyName("uses")] IReadOnlyList<EdgeSigTokenConsumeItem> Uses);

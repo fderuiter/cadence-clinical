@@ -376,8 +376,7 @@ public static partial class ParticipantSignatureVerificationEndpoints
                 $"{ParticipantSignatureSigningOptions.ConfigurationKey} must be cryptographically distinct from staff GATEWAY_SECRET, {BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable}, and BEACON_COMPREHENSION_TOKEN_KEY.")
             .ValidateOnStart();
 
-        services.TryAddSingleton<InMemoryParticipantCredentialVerifier>();
-        services.TryAddSingleton<IParticipantCredentialVerifier>(sp => sp.GetRequiredService<InMemoryParticipantCredentialVerifier>());
+        services.AddParticipantCredentialVerification(configuration, environment);
         services.TryAddSingleton<ParticipantSigTokenVerifier>();
 
         return services;
@@ -433,7 +432,8 @@ public static partial class ParticipantSignatureVerificationEndpoints
 
         if (!string.IsNullOrWhiteSpace(request.Username)
             && !string.Equals(request.Username.Trim(), caller.ParticipantSubject, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(request.Username.Trim(), caller.DisplayName, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(request.Username.Trim(), caller.DisplayName, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(request.Username.Trim(), caller.PreferredUsername, StringComparison.OrdinalIgnoreCase))
         {
             return Problem(StatusCodes.Status403Forbidden, "SIGNER_MISMATCH", "An electronic signature can only be applied by the signed-in participant.");
         }
