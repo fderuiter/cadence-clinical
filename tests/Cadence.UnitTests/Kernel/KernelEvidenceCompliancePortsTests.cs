@@ -125,6 +125,204 @@ public sealed class KernelEvidenceCompliancePortsTests
         extra.FailedEntryPath.Should().Be("unlisted.txt");
     }
 
+    [Fact(DisplayName = "CORE-NFR-710: Protected export ZIP verifier rejects duplicate member names including case and separator variants")]
+    public void ProtectedExportZipArchive_RejectsDuplicateMembersIncludingNormalizedVariants()
+    {
+        (string privatePem, string publicPem) = GenerateKeyPair();
+        var signer = new AsymmetricProtectedExportSigner(privatePem, "export-dup-key-1");
+        var verifier = AsymmetricProtectedExportVerifier.Instance;
+
+        byte[] cleanZip = BuildSignedArchiveZip(signer, "listings/ae.csv", "subject,term\nS1,Headache\n");
+
+        // 1. Exact duplicate member appended with altered content
+        byte[] exactDupZip = AddZipEntry(cleanZip, "listings/ae.csv", Encoding.UTF8.GetBytes("subject,term\nS1,ALTERED\n"));
+        using (var dupStream = new MemoryStream(exactDupZip, writable: false))
+        {
+            ExportIntegrityVerificationResult res = verifier.VerifyZipArchive(dupStream, publicPem);
+            res.IsValid.Should().BeFalse();
+            res.FailureCode.Should().Be("duplicate_archive_member");
+            res.FailedEntryPath.Should().Be("listings/ae.csv");
+        }
+
+        // 2. Case and backslash separator variant duplicate
+        byte[] normalizedDupZip = AddZipEntry(cleanZip, @"LISTINGS\AE.CSV", Encoding.UTF8.GetBytes("subject,term\nS1,ALTERED\n"));
+        using (var normStream = new MemoryStream(normalizedDupZip, writable: false))
+        {
+            ExportIntegrityVerificationResult res = verifier.VerifyZipArchive(normStream, publicPem);
+            res.IsValid.Should().BeFalse();
+            res.FailureCode.Should().Be("duplicate_archive_member");
+            res.FailedEntryPath.Should().Be(@"LISTINGS\AE.CSV");
+        }
+
+        // 3. Duplicate manifest.json member
+        byte[] dupManifestZip = AddZipEntry(cleanZip, ProtectedExportCrypto.ManifestEntryName, Encoding.UTF8.GetBytes("{}"));
+        using (var manifestDupStream = new MemoryStream(dupManifestZip, writable: false))
+        {
+            ExportIntegrityVerificationResult res = verifier.VerifyZipArchive(manifestDupStream, publicPem);
+            res.IsValid.Should().BeFalse();
+            res.FailureCode.Should().Be("duplicate_archive_member");
+            res.FailedEntryPath.Should().Be(ProtectedExportCrypto.ManifestEntryName);
+        }
+    }
+
+    [Fact(DisplayName = "CORE-NFR-710: Protected export ZIP verifier rejects oversized compressed member without allocating full payload")]
+    public void ProtectedExportZipArchive_RejectsOversizedMemberWithoutFullAllocation()
+    {
+        (string privatePem, string publicPem) = GenerateKeyPair();
+        var signer = new AsymmetricProtectedExportSigner(privatePem, "export-bomb-key-1");
+        var verifier = AsymmetricProtectedExportVerifier.Instance;
+
+        // Build a valid signed archive whose manifest declares data.bin = 16 bytes
+        byte[] cleanZip = BuildSignedArchiveZip(signer, "data.bin", "0123456789abcdef");
+
+        // Replace data.bin with a 32 MiB stream of zeros (compresses to ~32 KiB) without re-signing manifest
+        const long oversizedBytes = 32L * 1024L * 1024L;
+        byte[] bombZip;
+        using (var input = new MemoryStream(cleanZip, writable: false))
+        using (var output = new MemoryStream())
+        {
+            using (var inZip = new ZipArchive(input, ZipArchiveMode.Read))
+            using (var outZip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (ZipArchiveEntry entry in inZip.Entries)
+                {
+                    if (string.Equals(entry.FullName, "data.bin", StringComparison.Ordinal))
+                    {
+                        ZipArchiveEntry bombEntry = outZip.CreateEntry("data.bin", CompressionLevel.SmallestSize);
+                        using Stream s = bombEntry.Open();
+                        byte[] chunk = new byte[64 * 1024];
+                        for (long written = 0; written < oversizedBytes; written += chunk.Length)
+                        {
+                            s.Write(chunk, 0, chunk.Length);
+                        }
+                    }
+                    else
+                    {
+                        using var buf = new MemoryStream();
+                        using (Stream s = entry.Open())
+                        {
+                            s.CopyTo(buf);
+                        }
+
+                        WriteZipEntry(outZip, entry.FullName, buf.ToArray());
+                    }
+                }
+            }
+
+            bombZip = output.ToArray();
+        }
+
+        // Compressed archive should stay tiny while uncompressed member is 32 MiB
+        bombZip.Length.Should().BeLessThan(256 * 1024);
+
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        using var bombStream = new MemoryStream(bombZip, writable: false);
+        ExportIntegrityVerificationResult result = verifier.VerifyZipArchive(bombStream, publicPem);
+        long allocatedDelta = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+        result.IsValid.Should().BeFalse();
+        result.FailureCode.Should().Be("member_length_mismatch");
+        result.FailedEntryPath.Should().Be("data.bin");
+        allocatedDelta.Should().BeLessThan(4L * 1024L * 1024L, "verifier must reject oversized member before allocating 32 MiB");
+    }
+
+    [Fact(DisplayName = "CORE-NFR-710: Host export verification key ring verifies archives and detached payloads signed by retired keys after rotation")]
+    public void KernelExportVerificationEndpoint_VerifiesRetiredKeyAfterRotation()
+    {
+        (string keyAPriv, string keyAPub) = GenerateKeyPair();
+        (string keyBPriv, _) = GenerateKeyPair();
+        (string keyCPriv, _) = GenerateKeyPair();
+
+        // Sign archive & detached payload with Key A before rotation
+        var signerA = new AsymmetricProtectedExportSigner(keyAPriv, "export-key-a");
+        byte[] zipSignedByA = BuildSignedArchiveZip(signerA, "study.json", "{\"study\":\"ROTATION-1\"}");
+        byte[] detachedPayload = Encoding.UTF8.GetBytes("{\"study\":\"ROTATION-DETACHED\"}");
+        ProtectedExportSignatureEnvelope detachedEnvA = signerA.Sign(
+            CreateMetadata(detachedPayload, "application/json", "study:rotation"));
+
+        // Rotate host signer to Key B while keeping Key A in the retired verification key ring (via JSON config helper)
+        string retiredJson = JsonSerializer.Serialize(new Dictionary<string, string> { ["export-key-a"] = keyAPub });
+        IReadOnlyDictionary<string, string>? parsedRetired = ProtectedExportSignerOptions.ParseRetiredPublicKeysJson(retiredJson);
+        var signerB = new AsymmetricProtectedExportSigner(keyBPriv, "export-key-b", parsedRetired);
+
+        var services = new ServiceCollection()
+            .AddSingleton<IProtectedExportSigner>(signerB)
+            .AddSingleton<IProtectedExportVerifier>(AsymmetricProtectedExportVerifier.Instance)
+            .BuildServiceProvider();
+        var httpContext = new DefaultHttpContext { RequestServices = services };
+        var actor = new StubCurrentActor(new Actor(ActorKind.Person, "inspector-1"));
+
+        // 1. Key A-signed ZIP verifies against Key B host via retired key ring
+        var zipRes = KernelExportVerificationEndpoints.VerifyAsync(
+            new KernelVerifyProtectedExportRequest(Convert.ToBase64String(zipSignedByA), null, null, null),
+            httpContext,
+            actor);
+        var zipBody = zipRes.Result.Should().BeOfType<Ok<KernelProtectedExportVerificationResponse>>().Subject.Value!;
+        zipBody.IsValid.Should().BeTrue(zipBody.FailureReason);
+        zipBody.VerifiedAgainstHostKey.Should().BeTrue();
+        zipBody.VerificationScope.Should().Be(KernelExportVerificationEndpoints.HostConfiguredKeyScope);
+
+        // 2. Key A-signed detached payload verifies against Key B host via retired key ring
+        var detachedRes = KernelExportVerificationEndpoints.VerifyAsync(
+            new KernelVerifyProtectedExportRequest(
+                null,
+                Convert.ToBase64String(detachedPayload),
+                KernelProtectedExportSignatureEnvelopeDto.From(detachedEnvA),
+                null),
+            httpContext,
+            actor);
+        var detachedBody = detachedRes.Result.Should().BeOfType<Ok<KernelProtectedExportVerificationResponse>>().Subject.Value!;
+        detachedBody.IsValid.Should().BeTrue(detachedBody.FailureReason);
+        detachedBody.VerifiedAgainstHostKey.Should().BeTrue();
+        detachedBody.VerificationScope.Should().Be(KernelExportVerificationEndpoints.HostConfiguredKeyScope);
+
+        // 3. Unknown Key C is rejected with unknown_key_id for both ZIP and detached payloads
+        var signerC = new AsymmetricProtectedExportSigner(keyCPriv, "export-key-c");
+        byte[] zipSignedByC = BuildSignedArchiveZip(signerC, "study.json", "{\"study\":\"UNKNOWN\"}");
+        var unknownZipRes = KernelExportVerificationEndpoints.VerifyAsync(
+            new KernelVerifyProtectedExportRequest(Convert.ToBase64String(zipSignedByC), null, null, null),
+            httpContext,
+            actor);
+        var unknownZipBody = unknownZipRes.Result.Should().BeOfType<Ok<KernelProtectedExportVerificationResponse>>().Subject.Value!;
+        unknownZipBody.IsValid.Should().BeFalse();
+        unknownZipBody.FailureCode.Should().Be("unknown_key_id");
+        unknownZipBody.VerifiedAgainstHostKey.Should().BeFalse();
+    }
+
+    [Fact(DisplayName = "CORE-NFR-704: Default IRecoverySchemaParticipant.ReconcileWriteReceiptsAsync fails closed when receipts exist for an unimplemented participant")]
+    public async Task RecoverySchemaParticipantDefault_FailsClosedWhenReceiptsUnimplemented()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TenantId tenant = TenantId.FromGuid(Guid.CreateVersion7());
+        var caller = new RecoveryCallerContext(
+            Actor.Person("recovery-operator"),
+            new HashSet<string>(StringComparer.Ordinal) { RecoveryCapabilities.ReconcileCandidate },
+            new HashSet<TenantId> { tenant },
+            CanAccessBlindedScope: false);
+
+        IRecoverySchemaParticipant unimplemented = new UnimplementedReceiptParticipant("core", requiresBlindingAuthority: false);
+        IRecoverySchemaParticipant blindedUnimplemented = new UnimplementedReceiptParticipant("allocate", requiresBlindingAuthority: true);
+
+        var receipts = new List<ProductWriteReceipt>
+        {
+            new(tenant, "core", "Study", "S-1", 1, "Updated", "hash-1"),
+            new(tenant, "allocate", "TreatmentArm", "ARM-SECRET", 2, "Assigned", "hash-2"),
+        };
+
+        IReadOnlyList<ProductWriteReceiptReconciliationEntry> coreEntries =
+            await unimplemented.ReconcileWriteReceiptsAsync(caller, tenant, receipts, [], ct);
+        coreEntries.Should().ContainSingle();
+        coreEntries[0].HasMatchingAuditTransition.Should().BeFalse();
+        coreEntries[0].Discrepancy.Should().Contain("does not implement");
+
+        IReadOnlyList<ProductWriteReceiptReconciliationEntry> blindedEntries =
+            await blindedUnimplemented.ReconcileWriteReceiptsAsync(caller, tenant, receipts, [], ct);
+        blindedEntries.Should().ContainSingle();
+        blindedEntries[0].HasMatchingAuditTransition.Should().BeFalse();
+        blindedEntries[0].EntityName.Should().Be("[REDACTED]");
+        blindedEntries[0].EntityId.Should().Be("[REDACTED]");
+    }
+
     [Fact(DisplayName = "CORE-NFR-710: Offline CliExportVerifier verifies ZIP and detached files without DB and rejects 1-byte tamper")]
     public void CliExportVerifier_VerifiesOfflineAndDetectsTamper()
     {
@@ -614,5 +812,30 @@ public sealed class KernelEvidenceCompliancePortsTests
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } =
             new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
+
+    private sealed class UnimplementedReceiptParticipant(string schemaName, bool requiresBlindingAuthority)
+        : IRecoverySchemaParticipant
+    {
+        public string SchemaName => schemaName;
+
+        public bool RequiresBlindingAuthority => requiresBlindingAuthority;
+
+        public Task<SchemaAuditWatermark> CaptureWatermarkAsync(
+            System.Data.Common.DbConnection connection,
+            System.Data.Common.DbTransaction transaction,
+            RecoveryCallerContext caller,
+            TenantId tenantId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<RecoverySchemaReconciliationResult> ReconcileSchemaAsync(
+            RecoveryCallerContext caller,
+            TenantId tenantId,
+            SchemaAuditWatermark? expectedWatermark,
+            SignatureReceiptWatermark? expectedSignatureWatermark,
+            IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditReferences,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }

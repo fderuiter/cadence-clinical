@@ -334,7 +334,9 @@ public static class CadenceSecurityServiceCollectionExtensions
             var cfg = configuration ?? sp.GetService<IConfiguration>();
             string? privateKeyPem = cfg?[ProtectedExportSignerOptions.PrivateKeyPemEnvironmentVariable];
             string? keyId = cfg?[ProtectedExportSignerOptions.KeyIdEnvironmentVariable];
-            return new AsymmetricProtectedExportSigner(privateKeyPem, keyId);
+            IReadOnlyDictionary<string, string>? retiredPublicKeys = ProtectedExportSignerOptions.ParseRetiredPublicKeysJson(
+                cfg?[ProtectedExportSignerOptions.RetiredPublicKeysJsonEnvironmentVariable]);
+            return new AsymmetricProtectedExportSigner(privateKeyPem, keyId, retiredPublicKeys);
         });
         services.TryAddSingleton<IProtectedExportSigner>(sp => sp.GetRequiredService<AsymmetricProtectedExportSigner>());
         services.TryAddSingleton<IProtectedExportVerifier>(AsymmetricProtectedExportVerifier.Instance);

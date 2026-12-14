@@ -73,7 +73,7 @@ public static class KernelExportVerificationEndpoints
         IProtectedExportSigner? hostSigner = context.RequestServices.GetService<IProtectedExportSigner>();
 
         bool callerSuppliedKey = !string.IsNullOrWhiteSpace(request.PublicKeyPem);
-        string effectivePublicKeyPem;
+        string? effectivePublicKeyPem = null;
         bool verifiedAgainstHostKey;
         string verificationScope;
 
@@ -92,15 +92,15 @@ public static class KernelExportVerificationEndpoints
                     VerificationScope: HostConfiguredKeyScope));
             }
 
-            effectivePublicKeyPem = hostSigner.PublicKeyPem;
             verifiedAgainstHostKey = true;
             verificationScope = HostConfiguredKeyScope;
         }
         else
         {
             effectivePublicKeyPem = request.PublicKeyPem!.Trim();
+            string normalizedCallerPem = NormalizePem(effectivePublicKeyPem);
             verifiedAgainstHostKey = hostSigner is not null
-                && string.Equals(NormalizePem(effectivePublicKeyPem), NormalizePem(hostSigner.PublicKeyPem), StringComparison.Ordinal);
+                && IsTrustedHostPublicKey(hostSigner, normalizedCallerPem);
             verificationScope = verifiedAgainstHostKey ? HostConfiguredKeyScope : CallerSuppliedKeyOnlyScope;
         }
 
@@ -112,7 +112,9 @@ public static class KernelExportVerificationEndpoints
             }
 
             using var stream = new MemoryStream(zipBytes!, writable: false);
-            ExportIntegrityVerificationResult zipResult = verifier.VerifyZipArchive(stream, effectivePublicKeyPem);
+            ExportIntegrityVerificationResult zipResult = callerSuppliedKey
+                ? verifier.VerifyZipArchive(stream, effectivePublicKeyPem!)
+                : verifier.VerifyZipArchive(stream, hostSigner!.VerificationPublicKeys);
             return TypedResults.Ok(KernelProtectedExportVerificationResponse.From(
                 zipResult,
                 verifiedAgainstHostKey && zipResult.IsValid,
@@ -125,24 +127,39 @@ public static class KernelExportVerificationEndpoints
         }
 
         ProtectedExportSignatureEnvelope envelope = request.Envelope!.ToEnvelope();
-        if (!callerSuppliedKey && hostSigner is not null && !string.Equals(envelope.KeyId, hostSigner.KeyId, StringComparison.Ordinal))
+        if (!callerSuppliedKey
+            && (!hostSigner!.TryGetVerificationPublicKey(envelope.KeyId, out effectivePublicKeyPem)
+                || string.IsNullOrWhiteSpace(effectivePublicKeyPem)))
         {
             return TypedResults.Ok(new KernelProtectedExportVerificationResponse(
                 IsValid: false,
                 VerifiedFileCount: 0,
                 FailedEntryPath: null,
                 FailureCode: "unknown_key_id",
-                FailureReason: $"Export signature key id '{envelope.KeyId}' does not match this host's configured key id '{hostSigner.KeyId}'.",
+                FailureReason: $"Export signature key id '{envelope.KeyId}' is not in this host's trusted verification key ring.",
                 PayloadSha256: null,
                 VerifiedAgainstHostKey: false,
                 VerificationScope: HostConfiguredKeyScope));
         }
 
-        ExportIntegrityVerificationResult result = verifier.VerifyDetached(payloadBytes!, envelope, effectivePublicKeyPem);
+        ExportIntegrityVerificationResult result = verifier.VerifyDetached(payloadBytes!, envelope, effectivePublicKeyPem!);
         return TypedResults.Ok(KernelProtectedExportVerificationResponse.From(
             result,
             verifiedAgainstHostKey && result.IsValid,
             verificationScope));
+    }
+
+    private static bool IsTrustedHostPublicKey(IProtectedExportSigner hostSigner, string normalizedPem)
+    {
+        foreach (string keyPem in hostSigner.VerificationPublicKeys.Values)
+        {
+            if (string.Equals(NormalizePem(keyPem), normalizedPem, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool TryDecodeBoundedBase64(string base64, out byte[]? bytes, out ProblemHttpResult? error)

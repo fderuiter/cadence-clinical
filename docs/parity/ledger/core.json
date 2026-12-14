@@ -3338,13 +3338,13 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Implemented",
-    "assertions_passed": 3,
+    "parity_status": "Partial",
+    "assertions_passed": 2,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Verified-Complete",
-    "priority": null,
-    "priority_score": null,
+    "disposition": "Unassessed",
+    "priority": "P0",
+    "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
@@ -3370,7 +3370,7 @@
     "amb_refs": [
       "CORE-AMB-710"
     ],
-    "gap_summary": "Verified: Post-migration KF001 recovery fencing triggers installed across all 11 governed tables, deterministic commit-stage fault injection proves RPO=0 across kernel/core/folio/allocate with 100% receipt-to-audit reconciliation and allocate blinding redaction.",
+    "gap_summary": "Post-migration KF001 trigger installation and verification run in KernelMigrationHostedService, and commit-stage fault injection + in-memory receipt-to-audit reconciliation are proven in live PostgreSQL 18 qualification tests. Remaining: persist durable product write receipts during live host writes and invoke receipt reconciliation inside the production recovery/post-restore gate.",
     "pr_ref": null,
     "last_verified_sha": "d0a6e17170f3"
   },

@@ -184,9 +184,38 @@ public sealed class ProtectedExportSignerOptions
     /// <summary>Optional explicit key identifier (<c>kid</c>) embedded into signed export envelopes and headers.</summary>
     public const string KeyIdEnvironmentVariable = "CADENCE_EXPORT_SIGNING_KEY_ID";
 
+    /// <summary>Optional JSON object mapping retired <c>kid</c> values to SubjectPublicKeyInfo ECDSA P-256 PEM keys for verification after rotation.</summary>
+    public const string RetiredPublicKeysJsonEnvironmentVariable = "CADENCE_EXPORT_SIGNING_RETIRED_PUBLIC_KEYS_JSON";
+
     public string? PrivateKeyPem { get; set; }
 
     public string? KeyId { get; set; }
+
+    public string? RetiredPublicKeysJson { get; set; }
+
+    /// <summary>Parses a JSON object mapping retired <c>kid</c> values to SubjectPublicKeyInfo ECDSA P-256 PEM strings.</summary>
+    public static IReadOnlyDictionary<string, string>? ParseRetiredPublicKeysJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        Dictionary<string, string>? parsed;
+        try
+        {
+            parsed = JsonSerializer.Deserialize(json, ProtectedExportJsonContext.Default.DictionaryStringString);
+        }
+        catch (JsonException ex)
+        {
+            throw new ArgumentException(
+                $"Invalid JSON in {RetiredPublicKeysJsonEnvironmentVariable}: {ex.Message}",
+                nameof(json),
+                ex);
+        }
+
+        return parsed;
+    }
 }
 
 /// <summary>
@@ -197,8 +226,12 @@ public sealed class AsymmetricProtectedExportSigner : IProtectedExportSigner
     private const int MaxCachedSignatures = 4096;
     private readonly string _privateKeyPem;
     private readonly ConcurrentDictionary<string, string> _signatureCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _verificationPublicKeys = new(StringComparer.Ordinal);
 
-    public AsymmetricProtectedExportSigner(string? privateKeyPem = null, string? keyId = null)
+    public AsymmetricProtectedExportSigner(
+        string? privateKeyPem = null,
+        string? keyId = null,
+        IReadOnlyDictionary<string, string>? retiredPublicKeys = null)
     {
         if (string.IsNullOrWhiteSpace(privateKeyPem))
         {
@@ -219,6 +252,31 @@ public sealed class AsymmetricProtectedExportSigner : IProtectedExportSigner
         EnvelopeVersion = ProtectedExportCrypto.EnvelopeVersionV1;
         string thumbprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(PublicKeyPem)))[..12];
         KeyId = string.IsNullOrWhiteSpace(keyId) ? $"export-sig-{thumbprint}" : keyId.Trim();
+
+        if (retiredPublicKeys is not null)
+        {
+            foreach (KeyValuePair<string, string> entry in retiredPublicKeys)
+            {
+                if (string.IsNullOrWhiteSpace(entry.Key))
+                {
+                    throw new ArgumentException("Retired protected export verification key id cannot be empty.", nameof(retiredPublicKeys));
+                }
+
+                if (!AuditCheckpointCrypto.TryImportNistP256PublicKey(entry.Value, out ECDsa? retiredKey, out string? failureReason))
+                {
+                    throw new ArgumentException(
+                        $"Retired protected export verification key '{entry.Key}' is invalid: {failureReason}",
+                        nameof(retiredPublicKeys));
+                }
+
+                using (retiredKey)
+                {
+                    _verificationPublicKeys[entry.Key.Trim()] = entry.Value.Trim();
+                }
+            }
+        }
+
+        _verificationPublicKeys[KeyId] = PublicKeyPem;
     }
 
     /// <inheritdoc />
@@ -235,6 +293,21 @@ public sealed class AsymmetricProtectedExportSigner : IProtectedExportSigner
 
     /// <inheritdoc />
     public bool IsExplicitlyConfigured { get; }
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, string> VerificationPublicKeys => _verificationPublicKeys;
+
+    /// <inheritdoc />
+    public bool TryGetVerificationPublicKey(string keyId, out string? publicKeyPem)
+    {
+        if (string.IsNullOrWhiteSpace(keyId))
+        {
+            publicKeyPem = null;
+            return false;
+        }
+
+        return _verificationPublicKeys.TryGetValue(keyId.Trim(), out publicKeyPem);
+    }
 
     /// <inheritdoc />
     public ProtectedExportSignatureEnvelope Sign(ProtectedExportMetadata metadata)
@@ -316,6 +389,12 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
         return ExportIntegrityVerificationResult.Valid(1, actualSha256);
     }
 
+    /// <summary>Maximum uncompressed byte length allowed for <c>manifest.json</c> (10 MiB).</summary>
+    public const int MaxManifestBytes = 10 * 1024 * 1024;
+
+    /// <summary>Maximum uncompressed byte length allowed for <c>manifest.signature.json</c> (64 KiB).</summary>
+    public const int MaxSignatureEnvelopeBytes = 64 * 1024;
+
     /// <inheritdoc />
     public ExportIntegrityVerificationResult VerifyZipArchive(Stream zipStream, string publicKeyPem)
     {
@@ -328,11 +407,66 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                 "Protected export verification public key PEM is required.");
         }
 
+        return VerifyZipArchiveCore(zipStream, _ => (publicKeyPem, null, null));
+    }
+
+    /// <inheritdoc />
+    public ExportIntegrityVerificationResult VerifyZipArchive(
+        Stream zipStream,
+        IReadOnlyDictionary<string, string> publicKeysByKeyId)
+    {
+        ArgumentNullException.ThrowIfNull(zipStream);
+        ArgumentNullException.ThrowIfNull(publicKeysByKeyId);
+
+        if (publicKeysByKeyId.Count == 0)
+        {
+            return ExportIntegrityVerificationResult.Invalid(
+                "missing_public_key",
+                "Protected export verification key ring is empty.");
+        }
+
+        return VerifyZipArchiveCore(
+            zipStream,
+            keyId =>
+            {
+                if (!string.IsNullOrWhiteSpace(keyId)
+                    && publicKeysByKeyId.TryGetValue(keyId.Trim(), out string? pem)
+                    && !string.IsNullOrWhiteSpace(pem))
+                {
+                    return (pem, null, null);
+                }
+
+                return (
+                    null,
+                    "unknown_key_id",
+                    $"Export signature key id '{keyId}' is not in the host's trusted verification key ring.");
+            });
+    }
+
+    private ExportIntegrityVerificationResult VerifyZipArchiveCore(
+        Stream zipStream,
+        Func<string, (string? PublicKeyPem, string? FailureCode, string? FailureReason)> resolvePublicKey)
+    {
         try
         {
             using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true);
-            ZipArchiveEntry? manifestEntry = archive.GetEntry(ProtectedExportCrypto.ManifestEntryName);
-            if (manifestEntry is null)
+
+            // Reject duplicate member names (normalized for case and path separators) before reading any entry.
+            var entriesByNormalizedPath = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (ZipArchiveEntry entry in archive.Entries)
+            {
+                string normalizedPath = NormalizeArchiveEntryPath(entry.FullName);
+                if (!entriesByNormalizedPath.TryAdd(normalizedPath, entry))
+                {
+                    return ExportIntegrityVerificationResult.Invalid(
+                        "duplicate_archive_member",
+                        $"Archive contains duplicate member '{entry.FullName}'.",
+                        entry.FullName);
+                }
+            }
+
+            if (!entriesByNormalizedPath.TryGetValue(ProtectedExportCrypto.ManifestEntryName, out ZipArchiveEntry? manifestEntry)
+                || !string.Equals(NormalizeArchiveEntryPath(manifestEntry.FullName), ProtectedExportCrypto.ManifestEntryName, StringComparison.Ordinal))
             {
                 return ExportIntegrityVerificationResult.Invalid(
                     "missing_manifest",
@@ -340,8 +474,8 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                     ProtectedExportCrypto.ManifestEntryName);
             }
 
-            ZipArchiveEntry? sigEntry = archive.GetEntry(ProtectedExportCrypto.ManifestSignatureEntryName);
-            if (sigEntry is null)
+            if (!entriesByNormalizedPath.TryGetValue(ProtectedExportCrypto.ManifestSignatureEntryName, out ZipArchiveEntry? sigEntry)
+                || !string.Equals(NormalizeArchiveEntryPath(sigEntry.FullName), ProtectedExportCrypto.ManifestSignatureEntryName, StringComparison.Ordinal))
             {
                 return ExportIntegrityVerificationResult.Invalid(
                     "missing_manifest_signature",
@@ -349,13 +483,26 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                     ProtectedExportCrypto.ManifestSignatureEntryName);
             }
 
-            byte[] manifestBytes = ReadAllEntryBytes(manifestEntry);
-            byte[] sigBytes = ReadAllEntryBytes(sigEntry);
+            if (!TryReadBoundedEntryBytes(manifestEntry, MaxManifestBytes, out byte[]? manifestBytes))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "manifest_too_large",
+                    $"'{ProtectedExportCrypto.ManifestEntryName}' exceeds the maximum allowed size of {MaxManifestBytes} bytes.",
+                    ProtectedExportCrypto.ManifestEntryName);
+            }
+
+            if (!TryReadBoundedEntryBytes(sigEntry, MaxSignatureEnvelopeBytes, out byte[]? sigBytes))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    "manifest_signature_too_large",
+                    $"'{ProtectedExportCrypto.ManifestSignatureEntryName}' exceeds the maximum allowed size of {MaxSignatureEnvelopeBytes} bytes.",
+                    ProtectedExportCrypto.ManifestSignatureEntryName);
+            }
 
             ProtectedExportSignatureEnvelope? envelope;
             try
             {
-                envelope = ProtectedExportCrypto.DeserializeEnvelope(sigBytes);
+                envelope = ProtectedExportCrypto.DeserializeEnvelope(sigBytes!);
             }
             catch (JsonException ex)
             {
@@ -373,7 +520,16 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                     ProtectedExportCrypto.ManifestSignatureEntryName);
             }
 
-            ExportIntegrityVerificationResult manifestCheck = VerifyDetached(manifestBytes, envelope, publicKeyPem);
+            (string? resolvedPublicKeyPem, string? keyFailureCode, string? keyFailureReason) = resolvePublicKey(envelope.KeyId);
+            if (string.IsNullOrWhiteSpace(resolvedPublicKeyPem))
+            {
+                return ExportIntegrityVerificationResult.Invalid(
+                    keyFailureCode ?? "missing_public_key",
+                    keyFailureReason ?? "Protected export verification public key PEM is required.",
+                    ProtectedExportCrypto.ManifestSignatureEntryName);
+            }
+
+            ExportIntegrityVerificationResult manifestCheck = VerifyDetached(manifestBytes!, envelope, resolvedPublicKeyPem);
             if (!manifestCheck.IsValid)
             {
                 return manifestCheck with { FailedEntryPath = ProtectedExportCrypto.ManifestEntryName };
@@ -383,7 +539,7 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
             try
             {
                 manifestDoc = JsonSerializer.Deserialize(
-                    manifestBytes,
+                    manifestBytes!,
                     ProtectedExportJsonContext.Default.ExportArchiveManifestDocument);
             }
             catch (JsonException ex)
@@ -404,7 +560,7 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                     payloadSha256: manifestCheck.PayloadSha256);
             }
 
-            var expectedPaths = new HashSet<string>(StringComparer.Ordinal)
+            var expectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 ProtectedExportCrypto.ManifestEntryName,
                 ProtectedExportCrypto.ManifestSignatureEntryName,
@@ -413,19 +569,29 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
             int verifiedFiles = 0;
             foreach (ExportArchiveManifestFile file in manifestDoc.Files)
             {
-                if (string.IsNullOrWhiteSpace(file.Path) || string.IsNullOrWhiteSpace(file.Sha256))
+                if (string.IsNullOrWhiteSpace(file.Path) || string.IsNullOrWhiteSpace(file.Sha256) || file.ByteLength < 0)
                 {
                     return ExportIntegrityVerificationResult.Invalid(
                         "invalid_manifest_entry",
-                        "Manifest contains a file entry missing path or sha256.",
+                        "Manifest contains a file entry missing path, sha256, or valid byte_length.",
                         file.Path,
                         verifiedFiles,
                         manifestCheck.PayloadSha256);
                 }
 
-                expectedPaths.Add(file.Path);
-                ZipArchiveEntry? member = archive.GetEntry(file.Path);
-                if (member is null)
+                string normalizedFilePath = NormalizeArchiveEntryPath(file.Path);
+                if (!expectedPaths.Add(normalizedFilePath))
+                {
+                    return ExportIntegrityVerificationResult.Invalid(
+                        "duplicate_manifest_entry",
+                        $"Manifest lists duplicate file entry '{file.Path}'.",
+                        file.Path,
+                        verifiedFiles,
+                        manifestCheck.PayloadSha256);
+                }
+
+                if (!entriesByNormalizedPath.TryGetValue(normalizedFilePath, out ZipArchiveEntry? member)
+                    || !string.Equals(NormalizeArchiveEntryPath(member.FullName), normalizedFilePath, StringComparison.Ordinal))
                 {
                     return ExportIntegrityVerificationResult.Invalid(
                         "missing_archive_member",
@@ -435,18 +601,28 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
                         manifestCheck.PayloadSha256);
                 }
 
-                byte[] memberBytes = ReadAllEntryBytes(member);
-                if (memberBytes.LongLength != file.ByteLength)
+                // Compare declared uncompressed length against manifest before opening the member stream.
+                if (member.Length != file.ByteLength)
                 {
                     return ExportIntegrityVerificationResult.Invalid(
                         "member_length_mismatch",
-                        $"Archive member '{file.Path}' byte length mismatch (expected {file.ByteLength}, actual {memberBytes.LongLength}).",
+                        $"Archive member '{file.Path}' byte length mismatch (expected {file.ByteLength}, declared {member.Length}).",
                         file.Path,
                         verifiedFiles,
                         manifestCheck.PayloadSha256);
                 }
 
-                string memberSha = Convert.ToHexStringLower(SHA256.HashData(memberBytes));
+                // Stream-hash with a hard read ceiling so a spoofed ZIP header cannot exhaust memory.
+                if (!TryComputeBoundedEntrySha256(member, file.ByteLength, out string? memberSha, out long actualBytesRead))
+                {
+                    return ExportIntegrityVerificationResult.Invalid(
+                        "member_length_mismatch",
+                        $"Archive member '{file.Path}' byte length mismatch (expected {file.ByteLength}, read {actualBytesRead}).",
+                        file.Path,
+                        verifiedFiles,
+                        manifestCheck.PayloadSha256);
+                }
+
                 if (!string.Equals(memberSha, file.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     return ExportIntegrityVerificationResult.Invalid(
@@ -462,7 +638,7 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
 
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
-                if (!expectedPaths.Contains(entry.FullName))
+                if (!expectedPaths.Contains(NormalizeArchiveEntryPath(entry.FullName)))
                 {
                     return ExportIntegrityVerificationResult.Invalid(
                         "unlisted_archive_member",
@@ -483,12 +659,78 @@ public sealed class AsymmetricProtectedExportVerifier : IProtectedExportVerifier
         }
     }
 
-    private static byte[] ReadAllEntryBytes(ZipArchiveEntry entry)
+    private static string NormalizeArchiveEntryPath(string path) =>
+        path.Replace('\\', '/');
+
+    private static bool TryReadBoundedEntryBytes(ZipArchiveEntry entry, int maxBytes, out byte[]? bytes)
     {
+        bytes = null;
+        if (entry.Length < 0 || entry.Length > maxBytes)
+        {
+            return false;
+        }
+
         using Stream stream = entry.Open();
-        using var ms = new MemoryStream();
-        stream.CopyTo(ms);
-        return ms.ToArray();
+        using var ms = new MemoryStream(capacity: (int)Math.Min(entry.Length, 4096));
+        byte[] buffer = new byte[8192];
+        int totalRead = 0;
+        while (true)
+        {
+            int read = stream.Read(buffer, 0, buffer.Length);
+            if (read == 0)
+            {
+                break;
+            }
+
+            totalRead += read;
+            if (totalRead > maxBytes)
+            {
+                return false;
+            }
+
+            ms.Write(buffer, 0, read);
+        }
+
+        bytes = ms.ToArray();
+        return true;
+    }
+
+    private static bool TryComputeBoundedEntrySha256(
+        ZipArchiveEntry entry,
+        long expectedLength,
+        out string? sha256Hex,
+        out long totalBytesRead)
+    {
+        sha256Hex = null;
+        totalBytesRead = 0;
+
+        using Stream stream = entry.Open();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[80 * 1024];
+        while (true)
+        {
+            int read = stream.Read(buffer, 0, buffer.Length);
+            if (read == 0)
+            {
+                break;
+            }
+
+            totalBytesRead += read;
+            if (totalBytesRead > expectedLength)
+            {
+                return false;
+            }
+
+            hash.AppendData(buffer, 0, read);
+        }
+
+        if (totalBytesRead != expectedLength)
+        {
+            return false;
+        }
+
+        sha256Hex = Convert.ToHexStringLower(hash.GetHashAndReset());
+        return true;
     }
 }
 
@@ -546,4 +788,5 @@ internal sealed record ExportArchiveManifestFile(
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, WriteIndented = true)]
 [JsonSerializable(typeof(ProtectedExportSignatureEnvelope))]
 [JsonSerializable(typeof(ExportArchiveManifestDocument))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class ProtectedExportJsonContext : JsonSerializerContext;

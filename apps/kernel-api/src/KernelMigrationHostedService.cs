@@ -57,6 +57,16 @@ internal sealed partial class KernelMigrationHostedService(
         LogInstallingFencingTriggers(logger);
         await MultiSchemaRecoveryFencingSql.EnsureInstalledAsync(connectionString, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
+        FencingTriggerVerificationResult fencing = await MultiSchemaRecoveryFencingSql
+            .VerifyInstalledAsync(connectionString, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        if (!fencing.AllPresentTablesFenced)
+        {
+            throw new InvalidOperationException(
+                $"Post-migration KF001 write-authority fencing trigger verification failed; missing triggers on: {string.Join(", ", fencing.MissingTables)}.");
+        }
+
+        LogVerifiedFencingTriggers(logger, fencing.FencedTables.Count);
     }
 
     internal static void EnsureNoRoutineDestructiveResetRequested(IConfiguration configuration) =>
@@ -133,6 +143,9 @@ internal sealed partial class KernelMigrationHostedService(
 
     [LoggerMessage(EventId = 2550, Level = LogLevel.Information, Message = "Ensuring KF001 multi-schema write-authority fencing triggers are installed across governed tables")]
     private static partial void LogInstallingFencingTriggers(ILogger logger);
+
+    [LoggerMessage(EventId = 2551, Level = LogLevel.Information, Message = "Verified KF001 write-authority fencing triggers on {FencedTableCount} present governed table(s)")]
+    private static partial void LogVerifiedFencingTriggers(ILogger logger, int fencedTableCount);
 
     [LoggerMessage(EventId = 2541, Level = LogLevel.Information, Message = "The kernel and module migrations are up to date; stopping because Database:MigrateOnly is set")]
     private static partial void LogMigrateOnlyComplete(ILogger logger);

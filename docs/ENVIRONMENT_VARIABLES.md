@@ -303,6 +303,7 @@ Vite inlines `VITE_*` values at build time. Put overrides in `apps/<app>/.env.lo
 - `CADENCE_EXPORT_SIGNING_PRIVATE_KEY_PEM`: Asymmetric PKCS#8 ECDSA P-256 private key PEM (`packages/security/src/Exports/ProtectedExportCrypto.cs`) used to sign protected kernel exports and archive manifests (`ECDSA-P256-SHA256`). Required outside `Development` (fail-closed via `ProtectedExportKeyStartupCheck`).
 - `CADENCE_EXPORT_SIGNING_PUBLIC_KEY_PEM`: Public-key-only SubjectPublicKeyInfo PEM (`packages/security/src/Exports/ProtectedExportCrypto.cs`) distributed to independent verifiers (`cadence gxp export verify`) for DB-free offline export verification.
 - `CADENCE_EXPORT_SIGNING_KEY_ID`: Key identifier (`kid`) embedded in signed protected export headers and `manifest.signature.json` envelopes (`packages/security/src/Exports/ProtectedExportCrypto.cs`).
+- `CADENCE_EXPORT_SIGNING_RETIRED_PUBLIC_KEYS_JSON`: Optional JSON object mapping retired key identifiers (`kid`) to SubjectPublicKeyInfo ECDSA P-256 public key PEM strings (`packages/security/src/Exports/ProtectedExportCrypto.cs`) retained for online verification of exports signed prior to key rotation (`POST /api/v1/kernel/exports/verify`).
 
 ### Runtime Governance & Release Compatibility Envelope (`CORE-FEAT-750`–`CORE-FEAT-758`, `CORE-NFR-707`)
 

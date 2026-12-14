@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 using Cadence.Kernel.Commands;
@@ -97,6 +98,25 @@ public interface IProtectedExportSigner
     /// <summary>True when backed by an explicitly configured PEM private key (required outside Development).</summary>
     bool IsExplicitlyConfigured { get; }
 
+    /// <summary>
+    /// All trusted verification public keys keyed by <c>kid</c>, including the active signing key and any retired
+    /// verification-only public keys retained for previously issued exports (<c>CORE-NFR-710</c>).
+    /// </summary>
+    IReadOnlyDictionary<string, string> VerificationPublicKeys =>
+        new Dictionary<string, string>(StringComparer.Ordinal) { [KeyId] = PublicKeyPem };
+
+    /// <summary>Resolves a trusted verification public key PEM by <c>kid</c> (active or retired).</summary>
+    bool TryGetVerificationPublicKey(string keyId, out string? publicKeyPem)
+    {
+        if (string.IsNullOrWhiteSpace(keyId))
+        {
+            publicKeyPem = null;
+            return false;
+        }
+
+        return VerificationPublicKeys.TryGetValue(keyId.Trim(), out publicKeyPem);
+    }
+
     /// <summary>Signs canonical export metadata with the host's ECDSA P-256 private key.</summary>
     ProtectedExportSignatureEnvelope Sign(ProtectedExportMetadata metadata);
 }
@@ -116,4 +136,12 @@ public interface IProtectedExportVerifier
     ExportIntegrityVerificationResult VerifyZipArchive(
         Stream zipStream,
         string publicKeyPem);
+
+    /// <summary>
+    /// Verifies a protected ZIP export archive by resolving the public key for the <c>kid</c> declared in
+    /// <c>manifest.signature.json</c> from <paramref name="publicKeysByKeyId"/> (supporting key rotation).
+    /// </summary>
+    ExportIntegrityVerificationResult VerifyZipArchive(
+        Stream zipStream,
+        IReadOnlyDictionary<string, string> publicKeysByKeyId);
 }
