@@ -287,6 +287,7 @@ jobs:
           REPO: ${{ github.repository }}
           REPO_OWNER: ${{ github.repository_owner }}
           TAG_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
           CONFIG_REVISION_ID: ${{ inputs.config_revision_id }}
           CONFIG_REVISION_SHA256: ${{ inputs.config_revision_sha256 }}
           RELEASE_PREDECESSOR_VERSION: ${{ inputs.release_predecessor_version }}
@@ -332,7 +333,10 @@ jobs:
             exit 1
           fi
 
-          gh attestation verify "$QUALIFIED_FILE" --repo "$REPO"
+          gh attestation verify "$QUALIFIED_FILE" \
+            --repo "$REPO" \
+            --signer-workflow "${REPO}/.github/workflows/qualify-release-candidate.yml" \
+            --source-ref "refs/tags/${QUALIFICATION_TAG}"
 
           OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
           OWNER_LC="$OWNER_LC" QUALIFIED_FILE="$QUALIFIED_FILE" CANDIDATE_FILE="$CANDIDATE_FILE" node <<'NODE'
@@ -351,6 +355,7 @@ jobs:
             }
             const candidate = {
               release_tag: process.env.TAG_NAME,
+              source_commit: process.env.COMMIT_SHA,
               predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
               image_digests: digests,
               config_revision_id: process.env.CONFIG_REVISION_ID,
@@ -458,7 +463,11 @@ jobs:
             exit 1
           fi
 
-          gh attestation verify "oci://${QUALIFIED_REF}" --repo "$REPO"
+          QUALIFICATION_TAG="qualification-${TAG_NAME}"
+          gh attestation verify "oci://${QUALIFIED_REF}" \
+            --repo "$REPO" \
+            --signer-workflow "${REPO}/.github/workflows/qualify-release-candidate.yml" \
+            --source-ref "refs/tags/${QUALIFICATION_TAG}"
 
           docker buildx imagetools create \
             --tag "${IMAGE_REPO}:${TAG_NAME}" \
@@ -550,7 +559,10 @@ jobs:
             echo "::error::Downloaded qualification envelope '${QUALIFIED_FILE}' is missing or empty."
             exit 1
           fi
-          gh attestation verify "$QUALIFIED_FILE" --repo "$REPO"
+          gh attestation verify "$QUALIFIED_FILE" \
+            --repo "$REPO" \
+            --signer-workflow "${REPO}/.github/workflows/qualify-release-candidate.yml" \
+            --source-ref "refs/tags/${QUALIFICATION_TAG}"
 
       - name: Assemble Release Bundle and Checksum Manifest
         id: bundle
@@ -619,6 +631,7 @@ jobs:
             const digests = fs.readFileSync("tmp_etmf/GHCR_IMAGE_DIGESTS.txt", "utf8").trim().split(/\r?\n/).filter(Boolean);
             const manifest = {
               release_tag: process.env.TAG_NAME,
+              source_commit: process.env.EXPECTED_SHA,
               predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
               image_digests: digests,
               config_revision_id: process.env.CONFIG_REVISION_ID,
