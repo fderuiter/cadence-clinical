@@ -12,9 +12,11 @@ import { isDemoBuild } from "../utils/demoMode.js";
 import { scopedKey, storageScopeOf } from "../utils/userScopedStorage.js";
 import { executionApi, type SubjectSummary } from "../api/executionApi";
 import { createScopeBoundRunner } from "../composables/useScopeBoundAsync";
+import { getWorkspaceScopeSignal } from "./workspaceScopeEpoch";
 import type { NormalizedUsdm } from "./normalization";
 
 const subjectsLoaderRunner = createScopeBoundRunner();
+let subjectsLoadRequest = 0;
 
 export interface ClinicalFieldOption {
   value: string;
@@ -168,6 +170,8 @@ export interface ClinicalScopeState {
   subjects: SubjectFixture[];
   /** Subjects in the active study on the server; the list holds the first page (#4828). */
   subjectsTotal: number;
+  /** Study code the current `subjects` list was loaded for. */
+  subjectsStudyId: string;
   subjectsLoading: boolean;
   subjectsError: string | null;
   activeStudyId: string;
@@ -311,6 +315,7 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
     return {
       subjects: [],
       subjectsTotal: 0,
+      subjectsStudyId: "",
       subjectsLoading: false,
       subjectsError: null,
       activeStudyId:
@@ -392,17 +397,33 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
       if (isDemoBuild()) return true;
       const study = studyId.trim();
       if (!study) {
+        subjectsLoadRequest++;
         subjectsLoaderRunner.cancel();
         this.subjects = [];
         this.subjectsTotal = 0;
+        this.subjectsStudyId = "";
         this.subjectsError = null;
         this.subjectsLoading = false;
         return false;
       }
+      const loadedStudy = this.subjectsStudyId.trim();
       const prevStudy = this.activeStudyId.trim();
-      const switchingStudies = Boolean(prevStudy) && prevStudy !== study;
+      const switchingStudies =
+        (Boolean(loadedStudy) && loadedStudy !== study) ||
+        (Boolean(prevStudy) && prevStudy !== study);
       this.activeStudyId = study;
       syncActiveStudyScope(study);
+      const requestId = ++subjectsLoadRequest;
+      const scopeSignal = getWorkspaceScopeSignal();
+      const onScopeAbort = () => {
+        if (requestId === subjectsLoadRequest) {
+          if (this.subjectsStudyId.trim() !== study) {
+            this.subjectsStudyId = "";
+          }
+          this.subjectsLoading = false;
+        }
+      };
+      scopeSignal.addEventListener("abort", onScopeAbort, { once: true });
       let stillCurrent = () => this.activeStudyId.trim() === study;
       try {
         const result = await subjectsLoaderRunner.run(
@@ -411,6 +432,7 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
               if (switchingStudies) {
                 this.subjects = [];
                 this.subjectsTotal = 0;
+                this.subjectsStudyId = "";
               }
               this.subjectsLoading = true;
               this.subjectsError = null;
@@ -428,6 +450,7 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
         if (!result.committed) return false;
         this.subjects = result.value.items.map(subjectFromExecution);
         this.subjectsTotal = Number(result.value.total);
+        this.subjectsStudyId = study;
         return true;
       } catch (err) {
         if (!stillCurrent()) return false;
@@ -436,7 +459,8 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
         useToastStore().apiError("Couldn't load the study's subjects", err);
         return false;
       } finally {
-        if (stillCurrent()) {
+        scopeSignal.removeEventListener("abort", onScopeAbort);
+        if (requestId === subjectsLoadRequest) {
           this.subjectsLoading = false;
         }
       }

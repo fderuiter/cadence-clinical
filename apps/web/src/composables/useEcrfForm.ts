@@ -35,8 +35,10 @@ import {
   type KernelObservationValue,
 } from "../api/observationValue";
 import { MINIMUM_CHANGE_REASON_LENGTH, registerDraftSource } from "ui";
+import { getActivePinia } from "pinia";
 import { canSignForms } from "../canvas/authority";
 import { useAuthStore } from "../stores/auth.js";
+import { useToastStore } from "../stores/toasts.js";
 import {
   getWorkspaceScopeEpoch,
   getWorkspaceScopeSignal,
@@ -1004,6 +1006,51 @@ export function useEcrfForm(
     return signal.aborted || !isScopeEpochCurrent(epoch);
   }
 
+  function captureActiveSubjectLabel(): string {
+    try {
+      const pinia = getActivePinia() as
+        { _s?: Map<string, { activeSubjectId?: unknown }> } | undefined;
+      const active = pinia?._s?.get("clinicalScope")?.activeSubjectId;
+      return typeof active === "string" ? active.trim() : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function formatBackgroundFormTarget(
+    targetForm: EcrfForm,
+    subjectLabel: string
+  ): string {
+    const formLabel =
+      (typeof targetForm.collection_title === "string" &&
+        targetForm.collection_title.trim()) ||
+      targetForm.collection_spec_id?.trim() ||
+      targetForm.form_id;
+    const participantLabel =
+      subjectLabel ||
+      targetForm.participant_id?.trim() ||
+      targetForm.enrollment_id?.trim() ||
+      "";
+    return participantLabel ? `${formLabel}, ${participantLabel}` : formLabel;
+  }
+
+  function pushBackgroundFormNotice(
+    tone: "success" | "error",
+    title: string,
+    message: string
+  ): void {
+    try {
+      useToastStore().push({
+        tone,
+        title,
+        message,
+        ...(tone === "error" ? { timeoutMs: 0 } : {}),
+      });
+    } catch {
+      // Pinia may not be initialized in minimal unit harnesses.
+    }
+  }
+
   function isEnrollmentMismatch(loaded: EcrfForm): boolean {
     const expected = normalizeEnrollmentIdForComparison(
       unref(options?.expectedEnrollmentId)
@@ -1342,6 +1389,10 @@ export function useEcrfForm(
     }
     const scopeEpoch = getWorkspaceScopeEpoch();
     const scopeSignal = getWorkspaceScopeSignal();
+    const targetLabel = formatBackgroundFormTarget(
+      current,
+      captureActiveSubjectLabel()
+    );
     saving.value = true;
     try {
       const saved = await ecrfFormsApi.saveValues({
@@ -1353,6 +1404,11 @@ export function useEcrfForm(
       pendingSave = null;
       clearDraft(current.form_id);
       if (isScopeStale(scopeEpoch, scopeSignal)) {
+        pushBackgroundFormNotice(
+          "success",
+          `Saved ${targetLabel}`,
+          `Values for ${targetLabel} were recorded (v${saved.version}).`
+        );
         return;
       }
       staleDraftItems.value = [];
@@ -1383,6 +1439,11 @@ export function useEcrfForm(
         lastHydratedSave.value = null;
         await loadInternal(current.form_id, false);
         if (isScopeStale(scopeEpoch, scopeSignal)) {
+          pushBackgroundFormNotice(
+            "success",
+            `Saved ${targetLabel}`,
+            `Values for ${targetLabel} were recorded (v${saved.version}).`
+          );
           return;
         }
       }
@@ -1395,6 +1456,31 @@ export function useEcrfForm(
       const status = error instanceof ApiError ? error.status : null;
       if (status !== null) pendingSave = null;
       if (isScopeStale(scopeEpoch, scopeSignal)) {
+        if (status === null) {
+          pushBackgroundFormNotice(
+            "error",
+            `Save status for ${targetLabel} is uncertain`,
+            `Connection dropped before server confirmation; return to ${targetLabel} to verify or retry.`
+          );
+        } else if (status === 409 || formErrorCode(error) === REVISION_STALE) {
+          pushBackgroundFormNotice(
+            "error",
+            `Save for ${targetLabel} did not complete`,
+            "Another save updated this form first; your unsaved draft was kept."
+          );
+        } else if (status === 423) {
+          pushBackgroundFormNotice(
+            "error",
+            `Save for ${targetLabel} did not complete`,
+            "This form is locked; nothing was saved."
+          );
+        } else {
+          pushBackgroundFormNotice(
+            "error",
+            `Save for ${targetLabel} did not complete`,
+            `${messageOf(error)} Your unsaved draft was kept.`
+          );
+        }
         return;
       }
       if (status === null && pendingSave) {
@@ -1428,6 +1514,11 @@ export function useEcrfForm(
         clearDraft(current.form_id);
         await load(current.form_id);
         if (isScopeStale(scopeEpoch, scopeSignal)) {
+          pushBackgroundFormNotice(
+            "error",
+            `Save for ${targetLabel} did not complete`,
+            "This form is locked; nothing was saved."
+          );
           return;
         }
         outcome.value = {
@@ -1579,6 +1670,10 @@ export function useEcrfForm(
 
     const scopeEpoch = getWorkspaceScopeEpoch();
     const scopeSignal = getWorkspaceScopeSignal();
+    const targetLabel = formatBackgroundFormTarget(
+      current,
+      captureActiveSubjectLabel()
+    );
     const sent = JSON.stringify({
       form: current.form_id,
       meaning,
@@ -1599,10 +1694,20 @@ export function useEcrfForm(
       );
       pendingSign = null;
       if (isScopeStale(scopeEpoch, scopeSignal)) {
+        pushBackgroundFormNotice(
+          "success",
+          `Signed ${targetLabel}`,
+          `Signature (${meaning}) for ${targetLabel} was recorded by the server.`
+        );
         return null;
       }
       await load(current.form_id);
       if (isScopeStale(scopeEpoch, scopeSignal)) {
+        pushBackgroundFormNotice(
+          "success",
+          `Signed ${targetLabel}`,
+          `Signature (${meaning}) for ${targetLabel} was recorded by the server.`
+        );
         return null;
       }
       signOutcome.value = { kind: "signed", meaning };
@@ -1610,6 +1715,19 @@ export function useEcrfForm(
       const status = error instanceof ApiError ? error.status : null;
       if (status !== null) pendingSign = null;
       if (isScopeStale(scopeEpoch, scopeSignal)) {
+        if (status === null) {
+          pushBackgroundFormNotice(
+            "error",
+            `Signature status for ${targetLabel} is uncertain`,
+            `Connection dropped before server confirmation; return to ${targetLabel} to verify.`
+          );
+        } else {
+          pushBackgroundFormNotice(
+            "error",
+            `Signature for ${targetLabel} did not complete`,
+            messageOf(error)
+          );
+        }
         return null;
       }
       const code = formErrorCode(error);

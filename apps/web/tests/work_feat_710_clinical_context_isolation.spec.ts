@@ -23,6 +23,7 @@ import {
 } from "../src/composables/useScopeBoundAsync";
 import { useClinicalScopeStore } from "../src/stores/clinicalScope";
 import { useStudyCanvasStore } from "../src/stores/studyCanvas";
+import { useToastStore } from "../src/stores/toasts.js";
 import {
   activateWorkspaceScope,
   advanceWorkspaceScopeEpoch,
@@ -81,9 +82,9 @@ function makeForm(
       {
         item_id: "item-hr",
         label: "Heart Rate",
-        data_type: "string",
+        data_type: "text",
         revision: version,
-        value: { type: "string", value },
+        value: { type: "text", value },
       },
     ],
   } as unknown as EcrfForm;
@@ -323,6 +324,143 @@ describe("WORK-FEAT-710: Composable Scope-Bound Async Guard & TanStack Query Epo
       expect(scopeStore.subjects.map((s) => s.id)).toEqual(["SUBJ-C-001"]);
     });
 
+    it("clinicalScope.loadSubjects clears prior study subjects when study switches via activateWorkspaceScope before loadSubjects", async () => {
+      const scopeStore = useClinicalScopeStore();
+      vi.spyOn(executionApi, "listSubjects").mockResolvedValueOnce({
+        items: [
+          {
+            id: "uuid-a1",
+            subject_id: "SUBJ-A-001",
+            study_id: "STUDY-A",
+            site_id: "SITE-01",
+            status: "ACTIVE",
+            active_protocol_version: "1.0",
+            enrollment_index: 1,
+          },
+        ],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      });
+
+      expect(await scopeStore.loadSubjects("STUDY-A")).toBe(true);
+      expect(scopeStore.subjects.map((s) => s.id)).toEqual(["SUBJ-A-001"]);
+      expect(scopeStore.subjectsStudyId).toBe("STUDY-A");
+
+      const activation = await activateWorkspaceScope({
+        studyId: "STUDY-B",
+        siteId: "",
+        subjectId: "",
+      });
+      expect(activation.committed).toBe(true);
+      expect(scopeStore.activeStudyId).toBe("STUDY-B");
+
+      const deferredB = createDeferred<{
+        items: Array<{
+          id: string;
+          subject_id: string;
+          study_id: string;
+          site_id: string | null;
+          status: string;
+          active_protocol_version: string;
+          enrollment_index: number;
+        }>;
+        total: number;
+        limit: number;
+        offset: number;
+      }>();
+      vi.spyOn(executionApi, "listSubjects").mockReturnValueOnce(
+        deferredB.promise
+      );
+
+      const loadB = scopeStore.loadSubjects("STUDY-B");
+      // Must be cleared immediately even though activeStudyId was already STUDY-B
+      expect(scopeStore.subjects).toEqual([]);
+      expect(scopeStore.subjectsTotal).toBe(0);
+      expect(scopeStore.subjectsStudyId).toBe("");
+
+      deferredB.resolve({
+        items: [
+          {
+            id: "uuid-b1",
+            subject_id: "SUBJ-B-001",
+            study_id: "STUDY-B",
+            site_id: "SITE-02",
+            status: "ACTIVE",
+            active_protocol_version: "2.0",
+            enrollment_index: 1,
+          },
+        ],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      });
+      expect(await loadB).toBe(true);
+      expect(scopeStore.subjects.map((s) => s.id)).toEqual(["SUBJ-B-001"]);
+      expect(scopeStore.subjectsStudyId).toBe("STUDY-B");
+    });
+
+    it("clinicalScope.loadSubjects resets subjectsLoading when aborted by a site or visit change via syncWorkspaceScope", async () => {
+      const scopeStore = useClinicalScopeStore();
+      syncWorkspaceScope({
+        studyId: "STUDY-B",
+        siteId: "SITE-01",
+        visitId: "VISIT-1",
+      });
+
+      const deferredB = createDeferred<{
+        items: Array<{
+          id: string;
+          subject_id: string;
+          study_id: string;
+          site_id: string | null;
+          status: string;
+          active_protocol_version: string;
+          enrollment_index: number;
+        }>;
+        total: number;
+        limit: number;
+        offset: number;
+      }>();
+      let capturedSignal: AbortSignal | undefined;
+      vi.spyOn(executionApi, "listSubjects").mockImplementationOnce(
+        (_query, opts) => {
+          capturedSignal = opts?.signal;
+          return deferredB.promise;
+        }
+      );
+
+      const loadB = scopeStore.loadSubjects("STUDY-B");
+      expect(scopeStore.subjectsLoading).toBe(true);
+      expect(capturedSignal?.aborted).toBe(false);
+
+      // Site/visit change advances the epoch without changing the study
+      syncWorkspaceScope({ siteId: "SITE-02", visitId: "VISIT-2" });
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(scopeStore.subjectsLoading).toBe(false);
+
+      deferredB.resolve({
+        items: [
+          {
+            id: "uuid-b1",
+            subject_id: "SUBJ-B-STALE",
+            study_id: "STUDY-B",
+            site_id: "SITE-01",
+            status: "ACTIVE",
+            active_protocol_version: "1.0",
+            enrollment_index: 1,
+          },
+        ],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      });
+      expect(await loadB).toBe(false);
+      expect(scopeStore.subjectsLoading).toBe(false);
+      expect(scopeStore.subjects).toEqual([]);
+      expect(scopeStore.subjectsStudyId).toBe("");
+    });
+
     it("useParticipantCasebook eagerly clears forms on enrollment switch, aborts Patient A signal, and drops delayed Patient A forms", async () => {
       const deferredA =
         createDeferred<
@@ -543,6 +681,91 @@ describe("WORK-FEAT-710: Composable Scope-Bound Async Guard & TanStack Query Epo
       const signResult = await signPromise;
       expect(signResult).toBeNull();
       expect(ecrf.signOutcome.value).toBeNull();
+    });
+
+    it("useEcrfForm emits scope-independent toast notices when save fails (status null or 409) or sign completes after a scope switch", async () => {
+      const scopeStore = useClinicalScopeStore();
+      scopeStore.activeSubjectId = "SUBJ-001";
+      const toastStore = useToastStore();
+      toastStore.clear();
+
+      const vitalsForm = {
+        ...makeForm("form-vitals-1", "enr-1", "72", 1),
+        collection_title: "Vitals",
+      } as EcrfForm;
+      vi.spyOn(ecrfFormsApi, "getForm").mockResolvedValue(vitalsForm);
+
+      const ecrf = useEcrfForm();
+      await ecrf.load("form-vitals-1");
+
+      // 1) Network drop (status === null) after scope switch -> uncertain save toast
+      ecrf.entries["item-hr"].text = "75";
+      const deferredNetErr = createDeferred<unknown>();
+      vi.spyOn(ecrfFormsApi, "saveValues").mockReturnValueOnce(
+        deferredNetErr.promise as never
+      );
+      const saveNetPromise = ecrf.save("Updated vitals reading");
+      advanceWorkspaceScopeEpoch();
+      deferredNetErr.reject(new ApiError("Network dropped", null, null));
+      await saveNetPromise;
+
+      expect(ecrf.outcome.value).toBeNull();
+      expect(toastStore.toasts).toContainEqual(
+        expect.objectContaining({
+          tone: "error",
+          title: "Save status for Vitals, SUBJ-001 is uncertain",
+          timeoutMs: 0,
+        })
+      );
+
+      // 2) 409 conflict after scope switch -> failed save toast
+      toastStore.clear();
+      ecrf.entries["item-hr"].text = "76";
+      const deferred409 = createDeferred<unknown>();
+      vi.spyOn(ecrfFormsApi, "saveValues").mockReturnValueOnce(
+        deferred409.promise as never
+      );
+      const save409Promise = ecrf.save("Updated vitals reading again");
+      advanceWorkspaceScopeEpoch();
+      deferred409.reject(
+        new ApiError("Revision stale", 409, "Conflict", {
+          code: "K.Collection.RevisionStale",
+        })
+      );
+      await save409Promise;
+
+      expect(ecrf.outcome.value).toBeNull();
+      expect(toastStore.toasts).toContainEqual(
+        expect.objectContaining({
+          tone: "error",
+          title: "Save for Vitals, SUBJ-001 did not complete",
+          timeoutMs: 0,
+        })
+      );
+
+      // 3) Signature accepted after scope switch -> signed confirmation toast
+      toastStore.clear();
+      ecrf.entries["item-hr"].text = "72";
+      const deferredSign = createDeferred<unknown>();
+      const signSpy = vi
+        .spyOn(ecrfFormsApi, "signForm")
+        .mockReturnValueOnce(deferredSign.promise as never);
+      const signPromise = ecrf.sign(
+        "approved",
+        "sig-token-2",
+        "Verified vitals"
+      );
+      advanceWorkspaceScopeEpoch();
+      deferredSign.resolve({ signature_id: "sig-2" });
+      expect(await signPromise).toBeNull();
+      expect(signSpy).toHaveBeenCalledTimes(1);
+      expect(ecrf.signOutcome.value).toBeNull();
+      expect(toastStore.toasts).toContainEqual(
+        expect.objectContaining({
+          tone: "success",
+          title: "Signed Vitals, SUBJ-001",
+        })
+      );
     });
 
     it("useEntityPeekQuery keys by workspaceScopeEpoch, forwards TanStack Query signal, and cancels/purges cache on epoch change", async () => {
