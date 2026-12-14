@@ -181,7 +181,7 @@ public static class CiPlan
 
     private const string Cli = "packages/cli/src/Cadence.Cli.csproj";
     private const string NativeAotPublish = "native-aot-build/Publish the CLI as Native AOT";
-    private const string QualitySentinels = "dotnet-quality/Run Cadence quality sentinels";
+    private const string QualitySentinels = "repo-quality/Run repository quality sentinels";
     private const string StyleNodeInstall = "static-and-lint/Set up Node.js and pnpm";
     private const string StyleFrontendBuild = "static-and-lint/Build frontend workspace";
     private const string E2eStaticA11yJob = "e2e-static-a11y"; // deid-ignore: the ci.yml job key, not an account number
@@ -269,6 +269,7 @@ public static class CiPlan
         "global.json",
         ".editorconfig",
         "BannedSymbols.txt",
+        "tests/architecture/BannedSymbols.Http.txt",
         "Directory.Build.props",
         "Directory.Build.targets",
         "Directory.Packages.props",
@@ -323,6 +324,7 @@ public static class CiPlan
                 or "global.json"
                 or ".editorconfig"
                 or "BannedSymbols.txt"
+                or "tests/architecture/BannedSymbols.Http.txt"
                 or "Directory.Build.props"
                 or "Directory.Build.targets"
                 or "Directory.Packages.props"
@@ -341,10 +343,7 @@ public static class CiPlan
 
     /// <summary><c>dotnet run --no-build --configuration Release --project packages/cli/... -- args</c>, as <c>dotnet-quality</c> calls the CLI.</summary>
     private static CiCommand CadenceCliNoBuild(params string[] args) =>
-        Dotnet(["run", "--no-build", "--configuration", "Release", "--project", Cli, "--", .. args]) with
-        {
-            ForwardsBaseRef = args.FirstOrDefault() == "check",
-        };
+        Dotnet(["run", "--no-build", "--configuration", "Release", "--project", Cli, "--", .. args]);
 
     /// <summary><c>node scripts/run-cli.js args</c>, as the Node-equipped CI steps call the CLI.</summary>
     private static CiCommand NodeCli(params string[] args) =>
@@ -442,6 +441,37 @@ public static class CiPlan
             Needs = ["classify", "native-aot-build"],
         };
 
+        var repoQuality = new CiJob("repo-quality", "Repository Quality & Sentinel Checks",
+        [
+            new("repo-quality", "Run repository quality sentinels")
+            {
+                EnvironmentIfPassed = NativeAotCacheHit,
+                Commands =
+                [
+                    NodeCli(
+                        "check",
+                        "--exclude", "prettier",
+                        "--exclude", "eslint",
+                        "--exclude", "typecheck",
+                        "--exclude", "actionlint",
+                        "--exclude", "hadolint",
+                        "--exclude", "shellcheck",
+                        "--exclude", "api-clients",
+                        "--exclude", "vulnerabilities",
+                        "--exclude", "public-bundle",
+                        "--exclude", "architecture-tests",
+                        "--exclude", "unit-tests",
+                        "--exclude", "dotnet-format",
+                        "--exclude", "dotnet-format-style",
+                        "--exclude", "openapi",
+                        "--exclude", "schema-doc") with { ForwardsBaseRef = true },
+                ],
+            },
+        ])
+        {
+            Needs = ["native-aot-build"],
+        };
+
         var dotnetBuild = new CiJob("dotnet-build", ".NET 11 Solution Build",
         [
             new("dotnet-build", "Restore NuGet Packages") { Commands = [Dotnet("restore", "Cadence.sln")] },
@@ -453,9 +483,15 @@ public static class CiPlan
 
         var dotnetQuality = new CiJob("dotnet-quality", ".NET Quality & Sentinel Checks",
         [
-            new("dotnet-quality", "Run Cadence quality sentinels")
+            new("dotnet-quality", "Run .NET quality sentinels")
             {
-                Commands = [CadenceCliNoBuild("check", "--exclude", "prettier", "--exclude", "eslint", "--exclude", "typecheck", "--exclude", "actionlint", "--exclude", "hadolint", "--exclude", "shellcheck", "--exclude", "api-clients", "--exclude", "vulnerabilities", "--exclude", "public-bundle", "--exclude", "architecture-tests", "--exclude", "unit-tests")],
+                Commands =
+                [
+                    CadenceCliNoBuild("check", "dotnet-format"),
+                    CadenceCliNoBuild("check", "dotnet-format-style"),
+                    CadenceCliNoBuild("check", "openapi"),
+                    CadenceCliNoBuild("check", "schema-doc"),
+                ],
             },
         ])
         {
@@ -885,7 +921,7 @@ public static class CiPlan
             },
         };
 
-        return [nativeAotBuild, staticAndLint, dotnetBuild, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTestUnit, dotnetTestPostgres, e2eStaticA11y, e2eLiveStack, compliance];
+        return [nativeAotBuild, staticAndLint, repoQuality, dotnetBuild, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTestUnit, dotnetTestPostgres, e2eStaticA11y, e2eLiveStack, compliance];
     }
 
     /// <summary>
