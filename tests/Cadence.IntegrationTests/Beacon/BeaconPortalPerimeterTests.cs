@@ -688,12 +688,14 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         const string consumeEndpoint = "http://platform-host:8080/internal/v1/beacon/participant/sig-tokens/consume";
+        const string signingClientSecret = "prod-participant-esignature-client-secret-01"; // pragma: allowlist secret
 
         // 1. Production boot MUST FAIL when BeaconPortal:SigTokenStoreEndpoint is unset, even though MediatedSigTokenUseStore is registered.
         using var missingStoreEndpointFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
             .UseEnvironment("Production")
             .UseTestBeaconPortalKeys()
-            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer));
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret));
         missingStoreEndpointFactory.ValidateStartup()
             .Should().BeOfType<OptionsValidationException>()
             .Which.Message.Should().Contain("BeaconPortal:SigTokenStoreEndpoint");
@@ -703,6 +705,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             .UseEnvironment("Production")
             .UseTestBeaconPortalKeys()
             .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
             .UseSetting("BeaconPortal:SigTokenStoreEndpoint", "not-a-valid-uri"));
         malformedStoreEndpointFactory.ValidateStartup()
             .Should().BeOfType<OptionsValidationException>()
@@ -712,17 +715,39 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         using var missingOidcFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
             .UseEnvironment("Production")
             .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
             .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
         missingOidcFactory.ValidateStartup()
             .Should().BeOfType<OptionsValidationException>()
             .Which.Message.Should().Contain("OIDC_TOKEN_ENDPOINT");
 
-        // 4. Production boot SUCCEEDS when SigTokenStoreEndpoint, BEACON_EDGE_INTERNAL_KEY, and OIDC authority are all configured.
+        // 4. Production boot MUST FAIL when OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET is missing or whitespace.
+        using var missingClientSecretFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
+        missingClientSecretFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET");
+
+        using var blankClientSecretFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", "   ")
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
+        blankClientSecretFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET");
+
+        // 5. Production boot SUCCEEDS when SigTokenStoreEndpoint, BEACON_EDGE_INTERNAL_KEY, OIDC authority, and confidential client secret are all configured.
         using WebApplicationFactory<BeaconPortalEntryPoint> prodFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
             .WithWebHostBuilder(builder => builder
                 .UseEnvironment("Production")
                 .UseTestBeaconPortalKeys()
                 .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+                .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
                 .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
         using HttpClient client = prodFactory.CreateClient();
         HttpResponseMessage ready = await client.GetAsync("/healthz/ready", ct);
@@ -730,11 +755,12 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         prodFactory.Services.GetRequiredService<IParticipantCredentialVerifier>()
             .Should().BeOfType<KeycloakParticipantCredentialVerifier>();
 
-        // 5. Replacing IParticipantSigTokenUseStore with non-durable InMemoryParticipantSigTokenReplayCache must fail fast in Production.
+        // 6. Replacing IParticipantSigTokenUseStore with non-durable InMemoryParticipantSigTokenReplayCache must fail fast in Production.
         using var nonDurableFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
             .UseEnvironment("Production")
             .UseTestBeaconPortalKeys()
             .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
             .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint)
             .ConfigureTestServices(services =>
             {

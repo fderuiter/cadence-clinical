@@ -48,11 +48,11 @@ public sealed class ParticipantSignatureCredentialOptions
     /// <summary>Hierarchical configuration key for the dedicated participant e-signature client ID.</summary>
     public const string ClientIdConfigurationKey = "BeaconPortal:ParticipantSignatureClientId";
 
-    /// <summary>Optional environment variable for a confidential participant e-signature client secret.</summary>
+    /// <summary>Environment variable for the confidential participant e-signature client secret (required outside Development/Test).</summary>
     public const string ClientSecretEnvironmentVariable = "OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET"; // pragma: allowlist secret
 
-    /// <summary>Optional hierarchical configuration key for a confidential participant e-signature client secret.</summary>
-    public const string ClientSecretConfigurationKey = "BeaconPortal:ParticipantSignatureClientSecret";
+    /// <summary>Hierarchical configuration key for the confidential participant e-signature client secret (required outside Development/Test).</summary>
+    public const string ClientSecretConfigurationKey = "BeaconPortal:ParticipantSignatureClientSecret"; // pragma: allowlist secret
 
     private const string DiscoveryDocumentSuffix = "/.well-known/openid-configuration";
 
@@ -62,7 +62,7 @@ public sealed class ParticipantSignatureCredentialOptions
     /// <summary>Dedicated Keycloak direct-access-grant client identifier for participant step-up signing.</summary>
     public string ClientId { get; set; } = DefaultClientId;
 
-    /// <summary>Optional confidential client secret.</summary>
+    /// <summary>Confidential client secret (required outside Development/Test; optional only for the local Development public realm client).</summary>
     public string? ClientSecret { get; set; }
 
     /// <summary>
@@ -414,6 +414,9 @@ public static class ParticipantCredentialVerificationRegistration
             .Validate(
                 options => isDevOrTest || !string.IsNullOrWhiteSpace(options.ClientId),
                 $"{ParticipantSignatureCredentialOptions.ClientIdEnvironmentVariable} must not be empty or whitespace outside Development/Test.")
+            .Validate(
+                options => isDevOrTest || !string.IsNullOrWhiteSpace(options.ClientSecret),
+                $"{ParticipantSignatureCredentialOptions.ClientSecretEnvironmentVariable} must be configured outside Development/Test for the confidential participant e-signature Keycloak client.")
             .ValidateOnStart();
 
         services.AddHttpClient<KeycloakParticipantCredentialVerifier>(static client =>
