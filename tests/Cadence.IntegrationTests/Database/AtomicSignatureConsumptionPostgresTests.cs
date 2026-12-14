@@ -45,7 +45,7 @@ namespace Cadence.IntegrationTests.Database;
 public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDatabase database) : IClassFixture<ThrowawayPostgresDatabase>
 {
     private static readonly byte[] SigSecretBytes = Encoding.UTF8.GetBytes("atomic-sig-token-postgres-test-secret-0123456789abcdef");
-    private const string HmacKey = "gxp-esign-postgres-hmac-key-v1-0123456789abcdef0123456789";
+    private const string HmacKey = "gxp-esign-postgres-hmac-key-v1-0123456789abcdef0123456789"; // pragma: allowlist secret
 
     private static readonly FakeClock Clock = new(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
     private static readonly FakeGxPClock GxPClock = new(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
