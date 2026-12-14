@@ -299,7 +299,7 @@ public sealed class KernelDestructiveDispositionGuardTests
         first.DispositionDecisionId.Should().Be(KernelDestructiveDispositionGuard.ApprovalDecisionId(tenantId, authId));
         replayed.Permitted.Should().BeFalse();
         replayed.Code.Should().Be("K.Disposition.AuthorizationAlreadyUsed");
-        replayed.DispositionDecisionId.Should().NotBe(first.DispositionDecisionId);
+        replayed.DispositionDecisionId.Should().NotBe(first.DispositionDecisionId!.Value);
         replayedBySecondary.Permitted.Should().BeFalse();
         replayedBySecondary.Code.Should().Be("K.Disposition.AuthorizationAlreadyUsed");
 
