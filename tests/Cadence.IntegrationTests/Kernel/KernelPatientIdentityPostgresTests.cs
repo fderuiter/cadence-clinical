@@ -6,11 +6,18 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Application.Authorization;
+using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Domain.Entities;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.Identity;
 using Cadence.Testing;
 
 using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Npgsql;
 
@@ -320,6 +327,7 @@ public sealed class KernelPatientIdentityPostgresTests(KernelPostgresFixture fix
         consolidated.IsSuccess.Should().BeTrue();
         consolidated.Value!.SurvivorId.Should().Be(survivor);
         consolidated.Value.DuplicateId.Should().Be(duplicate);
+        consolidated.Value.MovedLinkCount.Should().Be(1);
 
         // Superseded duplicate must be excluded from active search
         var afterConsolidation = await fixture.PatientIdentityReadStore.SearchActivePatientsAsync(
@@ -333,10 +341,271 @@ public sealed class KernelPatientIdentityPostgresTests(KernelPostgresFixture fix
         afterConsolidation.Should().Contain(survivor);
         afterConsolidation.Should().NotContain(duplicate);
 
+        // Duplicate's MRN was moved to survivor in the same transaction -> searching duplicate's MRN finds survivor
+        var dupMrnHash = fixture.IdentitySealer.IdentifierBlindIndex(tenant, mrnTypeId, mrnDup);
+        var byDuplicateMrn = await fixture.PatientIdentityReadStore.SearchActivePatientsAsync(
+            tenant,
+            [],
+            [dupMrnHash],
+            mrnTypeId,
+            null,
+            25,
+            ct);
+        byDuplicateMrn.Should().ContainSingle().Which.Should().Be(survivor);
+
+        // Re-registering the moved MRN returns typed DuplicateIdentifier (409), matching the unique index
+        var dupRegAfterConsolidation = await fixture.Sender.SendAsync(
+            new RegisterPatient(
+                tenant,
+                ParticipantId.New(),
+                new IdentityDetails { GivenName = "Pierre", FamilyName = uniqueSurname },
+                [new PatientIdentifierInput(mrnTypeId, mrnDup, null, IsPreferred: true)],
+                Key(),
+                Reason),
+            cancellationToken: ct);
+        dupRegAfterConsolidation.IsSuccess.Should().BeFalse();
+        dupRegAfterConsolidation.Error!.Code.Should().Be(PatientIdentityErrors.DuplicateIdentifier.Code);
+
+        // Moved link resolves duplicate -> survivor
+        var resolvedCanonical = await fixture.PatientIdentityReadStore.ResolveCanonicalParticipantAsync(tenant, duplicate, ct);
+        resolvedCanonical.Should().Be(survivor);
+
+        // Reverse consolidation (survivor into already-voided duplicate) must be refused with SurvivorNotActive
+        var reverseConsolidation = await fixture.Sender.SendAsync(
+            new ConsolidateDuplicatePatients(tenant, duplicate, survivor, Key(), "Attempt reverse consolidation"),
+            cancellationToken: ct);
+        reverseConsolidation.IsSuccess.Should().BeFalse();
+        reverseConsolidation.Error!.Code.Should().Be(PatientIdentityErrors.SurvivorNotActive.Code);
+
+        // Survivor remains active and searchable after refused reverse consolidation
+        var survivorState = await fixture.PatientIdentityReadStore.GetStewardshipStateAsync(tenant, survivor, ct);
+        survivorState.Should().NotBeNull();
+        survivorState!.IsVoided.Should().BeFalse();
+        survivorState.SupersededByParticipantId.Should().BeNull();
+
         var stewardship = await fixture.PatientIdentityReadStore.GetStewardshipStateAsync(tenant, duplicate, ct);
         stewardship.Should().NotBeNull();
         stewardship!.IsVoided.Should().BeTrue();
         stewardship.SupersededByParticipantId.Should().Be(survivor);
+    }
+
+    [Fact(DisplayName = "ConsolidateDuplicatePatients_RefusesWith403_WhenCallerHoldsAuthorityOnlyOnSurvivorSite")]
+    [GxPRequirement("PRD-SYS-001")]
+    [KernelRule("K-AUTH-1")]
+    public async Task ConsolidateDuplicatePatientsRefusesWith403WhenCallerHoldsAuthorityOnlyOnSurvivorSite()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, study) = await _scenario.NewStudyAsync(ct);
+
+        var mrnTypeId = Guid.CreateVersion7();
+        (await fixture.Sender.SendAsync(
+            new ConfigureIdentifierType(tenant, mrnTypeId, "MRN", "MRN", null, CheckDigitAlgorithm.None, IdentifierUniquenessScope.Global, 3, false, true, Key(), Reason),
+            cancellationToken: ct)).IsSuccess.Should().BeTrue();
+
+        var siteA = await AddStudySiteAsync(tenant, study, ct);
+        var siteB = await AddStudySiteAsync(tenant, study, ct);
+
+        var survivor = ParticipantId.New();
+        var duplicate = ParticipantId.New();
+        (await fixture.Sender.SendAsync(
+            new RegisterPatient(
+                tenant,
+                survivor,
+                new IdentityDetails { GivenName = "Rosalind", FamilyName = "Franklin" },
+                [new PatientIdentifierInput(mrnTypeId, $"MRN-A-{Guid.NewGuid():N}"[..14].ToUpperInvariant(), null, IsPreferred: true)],
+                Key(),
+                Reason),
+            cancellationToken: ct)).IsSuccess.Should().BeTrue();
+        (await fixture.Sender.SendAsync(
+            new RegisterPatient(
+                tenant,
+                duplicate,
+                new IdentityDetails { GivenName = "Rosalind", FamilyName = "Franklin" },
+                [new PatientIdentifierInput(mrnTypeId, $"MRN-B-{Guid.NewGuid():N}"[..14].ToUpperInvariant(), null, IsPreferred: true)],
+                Key(),
+                Reason),
+            cancellationToken: ct)).IsSuccess.Should().BeTrue();
+
+        SubjectCode.TryFrom("SITEA-001", out var codeA);
+        SubjectCode.TryFrom("SITEB-001", out var codeB);
+        await _scenario.OkAsync(new ScreenParticipant(tenant, EnrollmentId.New(), survivor, siteA, codeA, fixture.Clock.UtcNow, Key(), Reason), ct);
+        await _scenario.OkAsync(new ScreenParticipant(tenant, EnrollmentId.New(), duplicate, siteB, codeB, fixture.Clock.UtcNow, Key(), Reason), ct);
+
+        var coordinator = Actor.Person($"crc-site-a-{Guid.NewGuid():N}"[..24]);
+        var platform = Actor.ServiceAccount("platform-admin");
+        UseProductionAuthorization(platform);
+
+        // Grant patient.consolidate ONLY on Site A (survivor's site), NOT on Site B (duplicate's site)
+        fixture.CurrentActor.Actor = platform;
+        await _scenario.OkAsync(
+            new IssueGrant(tenant, GrantId.New(), coordinator, PatientIdentityCapabilities.ConsolidatePatients, null, AuthorityScope.StudySite(siteA), fixture.Clock.UtcNow, null, false, Key(), "Site A coordinator"),
+            ct);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+
+        fixture.CurrentActor.Actor = coordinator;
+        var denied = await fixture.Sender.SendAsync(
+            new ConsolidateDuplicatePatients(tenant, survivor, duplicate, Key(), "Cross-site consolidation attempt"),
+            cancellationToken: ct);
+        denied.IsSuccess.Should().BeFalse();
+        denied.Error!.Code.Should().Be(KernelErrors.AuthorizationDenied.Code);
+        denied.Error.HttpStatus.Should().Be(403);
+
+        // Duplicate must remain active after refused cross-site attempt
+        var dupStateAfterDeny = await fixture.PatientIdentityReadStore.GetStewardshipStateAsync(tenant, duplicate, ct);
+        dupStateAfterDeny!.IsVoided.Should().BeFalse();
+
+        // Once granted on Site B as well, consolidation succeeds
+        fixture.CurrentActor.Actor = platform;
+        await _scenario.OkAsync(
+            new IssueGrant(tenant, GrantId.New(), coordinator, PatientIdentityCapabilities.ConsolidatePatients, null, AuthorityScope.StudySite(siteB), fixture.Clock.UtcNow, null, false, Key(), "Site B coordinator"),
+            ct);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+
+        fixture.CurrentActor.Actor = coordinator;
+        var permitted = await fixture.Sender.SendAsync(
+            new ConsolidateDuplicatePatients(tenant, survivor, duplicate, Key(), "Authorized dual-site consolidation"),
+            cancellationToken: ct);
+        permitted.IsSuccess.Should().BeTrue(permitted.Error?.Message);
+    }
+
+    [Fact(DisplayName = "RevealPatientIdentity_WritesDurableAuditEntry_AndRejectsUnauthorized")]
+    [GxPRequirement("PRD-SYS-001")]
+    [KernelRule("K-IDN-1")]
+    public async Task RevealPatientIdentityWritesDurableAuditEntryAndRejectsUnauthorized()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, _) = await _scenario.NewStudyAsync(ct);
+
+        var mrnTypeId = Guid.CreateVersion7();
+        (await fixture.Sender.SendAsync(
+            new ConfigureIdentifierType(tenant, mrnTypeId, "MRN", "MRN", null, CheckDigitAlgorithm.None, IdentifierUniquenessScope.Global, 3, false, true, Key(), Reason),
+            cancellationToken: ct)).IsSuccess.Should().BeTrue();
+
+        var participantId = ParticipantId.New();
+        (await fixture.Sender.SendAsync(
+            new RegisterPatient(
+                tenant,
+                participantId,
+                new IdentityDetails { GivenName = "Clara", FamilyName = "Barton" },
+                [new PatientIdentifierInput(mrnTypeId, $"MRN-R-{Guid.NewGuid():N}"[..14].ToUpperInvariant(), null, IsPreferred: true)],
+                Key(),
+                Reason),
+            cancellationToken: ct)).IsSuccess.Should().BeTrue();
+
+        var revealReason = "Clinical safety follow-up identity check";
+        var revealKey = Key();
+        var revealed = await fixture.Sender.SendAsync(
+            new RevealPatientIdentity(tenant, participantId, revealKey, revealReason),
+            cancellationToken: ct);
+        revealed.IsSuccess.Should().BeTrue();
+        revealed.Replayed.Should().BeFalse();
+
+        // Replay must be detected so endpoint refuses unsealing on replay
+        var replayed = await fixture.Sender.SendAsync(
+            new RevealPatientIdentity(tenant, participantId, revealKey, revealReason),
+            cancellationToken: ct);
+        replayed.IsSuccess.Should().BeTrue();
+        replayed.Replayed.Should().BeTrue();
+
+        // Durable audit entry must exist in kernel.audit_entries
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            var audit = await db.AuditEntries
+                .AsNoTracking()
+                .Where(a => a.TenantId == tenant && a.ReasonForChange == revealReason && a.Outcome == "Committed")
+                .ToListAsync(ct);
+            audit.Should().ContainSingle();
+        }
+
+        // Caller lacking identity.person.reveal must be refused with 403
+        var platform = Actor.ServiceAccount("platform-admin");
+        UseProductionAuthorization(platform);
+        fixture.CurrentActor.Actor = Actor.Person($"no-reveal-{Guid.NewGuid():N}"[..24]);
+        var denied = await fixture.Sender.SendAsync(
+            new RevealPatientIdentity(tenant, participantId, Key(), "Unauthorized reveal"),
+            cancellationToken: ct);
+        denied.IsSuccess.Should().BeFalse();
+        denied.Error!.Code.Should().Be(KernelErrors.AuthorizationDenied.Code);
+        denied.Error.HttpStatus.Should().Be(403);
+    }
+
+    [Fact(DisplayName = "MultiWordNameSearch_IntersectsAllTokens_AndReturnsExactMatchOnPageOne")]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task MultiWordNameSearchIntersectsAllTokensAndReturnsExactMatchOnPageOne()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (tenant, _) = await _scenario.NewStudyAsync(ct);
+
+        var mrnTypeId = Guid.CreateVersion7();
+        (await fixture.Sender.SendAsync(
+            new ConfigureIdentifierType(tenant, mrnTypeId, "MRN", "MRN", null, CheckDigitAlgorithm.None, IdentifierUniquenessScope.Global, 3, false, true, Key(), Reason),
+            cancellationToken: ct)).IsSuccess.Should().BeTrue();
+
+        var sharedFirst = $"Maria{Guid.NewGuid():N}"[..10];
+        var targetSurname = $"Lopez{Guid.NewGuid():N}"[..10];
+
+        // Register 12 earlier patients sharing the same first name
+        for (var i = 0; i < 12; i++)
+        {
+            var distractor = ParticipantId.New();
+            (await fixture.Sender.SendAsync(
+                new RegisterPatient(
+                    tenant,
+                    distractor,
+                    new IdentityDetails { GivenName = sharedFirst, FamilyName = $"Distractor{i:D2}" },
+                    [new PatientIdentifierInput(mrnTypeId, $"MRN-D{i:D2}-{Guid.NewGuid():N}"[..16].ToUpperInvariant(), null, IsPreferred: true)],
+                    Key(),
+                    Reason),
+                cancellationToken: ct)).IsSuccess.Should().BeTrue();
+        }
+
+        // Register the target patient AFTER all 12 distractors
+        var target = ParticipantId.New();
+        (await fixture.Sender.SendAsync(
+            new RegisterPatient(
+                tenant,
+                target,
+                new IdentityDetails { GivenName = sharedFirst, FamilyName = targetSurname },
+                [new PatientIdentifierInput(mrnTypeId, $"MRN-TGT-{Guid.NewGuid():N}"[..16].ToUpperInvariant(), null, IsPreferred: true)],
+                Key(),
+                Reason),
+            cancellationToken: ct)).IsSuccess.Should().BeTrue();
+
+        // Multi-word search ("<sharedFirst> <targetSurname>") with page limit 5 must return ONLY the exact match on page 1
+        var firstHash = fixture.IdentitySealer.NameTokenBlindIndex(tenant, sharedFirst);
+        var lastHash = fixture.IdentitySealer.NameTokenBlindIndex(tenant, targetSurname);
+        var matches = await fixture.PatientIdentityReadStore.SearchActivePatientsAsync(
+            tenant,
+            [firstHash, lastHash],
+            [],
+            null,
+            null,
+            limit: 5,
+            ct);
+
+        matches.Should().ContainSingle().Which.Should().Be(target);
+    }
+
+    private void UseProductionAuthorization(Actor platform) =>
+        fixture.Authorizer.Inner = new KernelAuthorization(
+            new AuthorityEvaluator(fixture.AuthorityStore, new KernelAuthorityOptions(new HashSet<string>([platform.Id]))),
+            fixture.CurrentActor,
+            KernelCommandCatalog.Kernel,
+            fixture.Clock,
+            NullLogger<KernelAuthorization>.Instance);
+
+    private async Task<StudySiteId> AddStudySiteAsync(TenantId tenant, StudyId study, CancellationToken ct)
+    {
+        await using var db = fixture.CreateContext(tenant);
+        var sponsor = await db.Studies.AsNoTracking().Where(s => s.Id == study).Select(s => s.SponsorId).SingleAsync(ct);
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var site = new Site(SiteId.New(), tenant, sponsor, $"SITE-{suffix}", "Clinical Site", "US", KernelPostgresFixture.ActorId, Reason);
+        var studySite = new StudySite(StudySiteId.New(), tenant, study, site.Id, "Selected", KernelPostgresFixture.ActorId, Reason);
+        await fixture.SeedAsync(site, studySite);
+        return studySite.Id;
     }
 
     private static string Key() => $"pid-{Guid.NewGuid():N}";

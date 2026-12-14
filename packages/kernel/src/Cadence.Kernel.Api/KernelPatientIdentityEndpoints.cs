@@ -12,20 +12,20 @@ using Cadence.Kernel.Commands;
 using Cadence.Kernel.Identity;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Time;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Logging;
 
 namespace Cadence.Kernel.Api;
 
 /// <summary>
 /// Vault-backed patient identity stewardship endpoints (<c>WORK-FEAT-739..745</c>, <c>WORK-AMB-716</c>).
-/// Every mutation runs through <see cref="IKernelCommandSender"/>; search requires <c>patient.search</c>,
-/// applies <see cref="INodeVisibility"/> before counting/pagination, and reveals display names only when
-/// the caller holds <c>identity.person.reveal</c>.
+/// Every mutation and identity reveal runs through <see cref="IKernelCommandSender"/> so 21 CFR Part 11 audit
+/// records are committed in the same transaction; search requires <c>patient.search</c>, applies
+/// <see cref="INodeVisibility"/> before counting/pagination, and returns strictly pseudonymous candidates.
 /// </summary>
 public static class KernelPatientIdentityEndpoints
 {
@@ -38,7 +38,6 @@ public static class KernelPatientIdentityEndpoints
     private const int DefaultMinSearchLength = 2;
 
     private static readonly Capability PatientSearchCapability = new("patient.search", VerbClass.Read);
-    private static readonly Capability PersonRevealCapability = new("identity.person.reveal", VerbClass.Read);
 
     /// <summary>Maps patient identity stewardship routes on the kernel route group.</summary>
     public static RouteGroupBuilder MapKernelPatientIdentity(this RouteGroupBuilder kernel)
@@ -88,9 +87,16 @@ public static class KernelPatientIdentityEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesKernelCommand<ConsolidateDuplicatePatients>();
 
+        patientsGroup.MapPost("/{participantId:guid}/reveal", RevealPatientIdentityAsync)
+            .WithName("KernelRevealPatientIdentity")
+            .WithSummary("Audits and reveals a single patient's direct display name and active identifier values (identity.person.reveal).")
+            .Produces<KernelRevealedPatientIdentityResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesKernelCommand<RevealPatientIdentity>();
+
         patientsGroup.MapGet("/search", SearchPatientsAsync)
             .WithName("KernelSearchPatients")
-            .WithSummary("Searches active patients by blind-indexed name tokens or identifier values with INodeVisibility filtering before counting/pagination (patient.search).")
+            .WithSummary("Searches active patients by blind-indexed name tokens or identifier values with INodeVisibility filtering before counting/pagination and returns pseudonymous candidates (patient.search).")
             .Produces<KernelPatientSearchResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden);
@@ -322,6 +328,88 @@ public static class KernelPatientIdentityEndpoints
             : KernelErrorEndpoints.Problem(result.Error!);
     }
 
+    internal static async Task<Results<Ok<KernelRevealedPatientIdentityResponse>, ProblemHttpResult>> RevealPatientIdentityAsync(
+        Guid participantId,
+        KernelRevealPatientIdentityRequest? request,
+        HttpContext context,
+        IKernelCommandSender sender,
+        IKernelChangeReason changeReason,
+        IPatientIdentityReadStore readStore,
+        IIdentityVaultStore vaultStore,
+        IdentitySealer sealer,
+        IClock clock,
+        CancellationToken cancellationToken)
+    {
+        if (participantId == Guid.Empty)
+        {
+            return KernelProblems.BadRequest("Invalid participant", "Specify a non-empty participantId.");
+        }
+
+        var key = ReadIdempotencyKey(context);
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return KernelErrorEndpoints.Problem(KernelErrors.IdempotencyKeyRequired);
+        }
+
+        var reason = ReadReason(context, changeReason, request?.Reason);
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return KernelErrorEndpoints.Problem(KernelErrors.ReasonForChangeRequired);
+        }
+
+        var tenant = KernelRequestTenant.Get(context);
+        var pid = ParticipantId.FromGuid(participantId);
+        var receipt = await sender.SendAsync(
+            new RevealPatientIdentity(tenant, pid, key, reason),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!receipt.IsSuccess || receipt.Value is null)
+        {
+            return KernelErrorEndpoints.Problem(receipt.Error!);
+        }
+
+        if (receipt.Replayed)
+        {
+            return KernelErrorEndpoints.Problem(IdentityVaultErrors.RevealReplayed);
+        }
+
+        var displayName = await TryRevealDisplayNameAsync(tenant, pid, vaultStore, sealer, cancellationToken)
+            .ConfigureAwait(false);
+        var activeTypes = await readStore.ListIdentifierTypesAsync(tenant, cancellationToken).ConfigureAwait(false);
+        var typeById = activeTypes.ToDictionary(t => t.Id);
+        var storedIdentifiers = await readStore.ListIdentifiersForPatientAsync(tenant, pid, cancellationToken).ConfigureAwait(false);
+
+        var revealedIdentifiers = new List<KernelPatientIdentifierSummary>();
+        foreach (var stored in storedIdentifiers.Where(i => !i.IsVoided && i.ErasedAt is null))
+        {
+            typeById.TryGetValue(stored.IdentifierTypeId, out var policy);
+            string? unsealedValue = stored.KeyId is not null
+                && stored.WrappedDataKey is not null
+                && stored.Ciphertext is not null
+                ? sealer.UnsealPatientIdentifier(
+                    tenant,
+                    stored.IdentifierId,
+                    stored.KeyId,
+                    stored.WrappedDataKey,
+                    stored.Ciphertext)
+                : null;
+            revealedIdentifiers.Add(new KernelPatientIdentifierSummary(
+                stored.IdentifierId,
+                stored.IdentifierTypeId,
+                policy?.Code ?? "UNKNOWN",
+                policy?.DisplayName ?? "Identifier",
+                stored.LocationId,
+                stored.IsPreferred,
+                unsealedValue));
+        }
+
+        return TypedResults.Ok(new KernelRevealedPatientIdentityResponse(
+            pid.Value,
+            NodeRef.For(pid).ToString(),
+            displayName,
+            revealedIdentifiers,
+            clock.UtcNow));
+    }
+
     internal static async Task<Results<Ok<KernelPatientSearchResponse>, ProblemHttpResult>> SearchPatientsAsync(
         string? q,
         string? identifierType,
@@ -332,9 +420,7 @@ public static class KernelPatientIdentityEndpoints
         INodeVisibility visibility,
         ICurrentActor actor,
         IPatientIdentityReadStore readStore,
-        IIdentityVaultStore vaultStore,
         IdentitySealer sealer,
-        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var tenant = KernelRequestTenant.Get(context);
@@ -410,13 +496,7 @@ public static class KernelPatientIdentityEndpoints
         var totalDistinctPatients = visibleIds.Count;
         var pagedIds = visibleIds.Take(effectiveLimit).ToList();
 
-        var revealDecision = await probe
-            .CanIAsync(tenant, PersonRevealCapability, NodeRef.For(tenant), cancellationToken)
-            .ConfigureAwait(false);
-        var canReveal = revealDecision.Permitted;
-
         var items = new List<KernelPatientSearchCandidate>(pagedIds.Count);
-        var logger = loggerFactory.CreateLogger("Cadence.Kernel.Api.PatientIdentitySearch");
 
         foreach (var pid in pagedIds)
         {
@@ -428,34 +508,10 @@ public static class KernelPatientIdentityEndpoints
             var preferred = activeIdentifiers.FirstOrDefault(i => i.IsPreferred)
                 ?? activeIdentifiers.FirstOrDefault();
 
-            string? displayName = null;
-            if (canReveal)
-            {
-                displayName = await TryRevealDisplayNameAsync(tenant, pid, vaultStore, sealer, cancellationToken)
-                    .ConfigureAwait(false);
-                logger.LogInformation(
-                    "Audited identity.person.reveal disclosure during patient search for participant {ParticipantId} in tenant {TenantId} by actor {Actor}.",
-                    pid.Value,
-                    tenant.Value,
-                    actor.Actor?.ToString() ?? "unknown");
-            }
-
             KernelPatientIdentifierSummary? preferredSummary = null;
             if (preferred is not null)
             {
                 typeById.TryGetValue(preferred.IdentifierTypeId, out var policy);
-                string? revealedValue = canReveal
-                    && preferred.KeyId is not null
-                    && preferred.WrappedDataKey is not null
-                    && preferred.Ciphertext is not null
-                    ? sealer.UnsealPatientIdentifier(
-                        tenant,
-                        preferred.IdentifierId,
-                        preferred.KeyId,
-                        preferred.WrappedDataKey,
-                        preferred.Ciphertext)
-                    : null;
-
                 preferredSummary = new KernelPatientIdentifierSummary(
                     preferred.IdentifierId,
                     preferred.IdentifierTypeId,
@@ -463,13 +519,13 @@ public static class KernelPatientIdentityEndpoints
                     policy?.DisplayName ?? "Identifier",
                     preferred.LocationId,
                     preferred.IsPreferred,
-                    revealedValue);
+                    Value: null);
             }
 
             items.Add(new KernelPatientSearchCandidate(
                 pid.Value,
                 NodeRef.For(pid).ToString(),
-                displayName,
+                DisplayName: null,
                 preferredSummary,
                 activeIdentifiers.Count));
         }
@@ -478,7 +534,7 @@ public static class KernelPatientIdentityEndpoints
             items,
             totalDistinctPatients,
             effectiveLimit,
-            canReveal));
+            IdentityRevealed: false));
     }
 
     private static IReadOnlyList<byte[]> ComputeNameQueryHashes(IdentitySealer sealer, TenantId tenant, string query)

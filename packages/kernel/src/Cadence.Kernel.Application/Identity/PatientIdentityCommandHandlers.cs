@@ -363,6 +363,8 @@ internal sealed class WithdrawPatientIdentifierHandler(IPatientIdentityReadStore
 internal sealed class ConsolidateDuplicatePatientsHandler(IPatientIdentityReadStore readStore)
     : ICommandHandler<ConsolidateDuplicatePatients, PatientConsolidationResult>
 {
+    private const int MaxSupersessionChainDepth = 16;
+
     public async Task<CommandResult<PatientConsolidationResult>> HandleAsync(
         ConsolidateDuplicatePatients command,
         ICommandContext context,
@@ -390,9 +392,37 @@ internal sealed class ConsolidateDuplicatePatientsHandler(IPatientIdentityReadSt
             context.TenantId,
             command.DuplicateParticipantId,
             cancellationToken).ConfigureAwait(false);
-        if (duplicateState is { IsVoided: true })
+        if (duplicateState is { IsVoided: true } or { SupersededByParticipantId: not null })
         {
             return PatientIdentityErrors.DuplicateAlreadyVoided;
+        }
+
+        var survivorState = await readStore.GetStewardshipStateAsync(
+            context.TenantId,
+            command.SurvivorParticipantId,
+            cancellationToken).ConfigureAwait(false);
+        if (survivorState is { IsVoided: true } or { SupersededByParticipantId: not null })
+        {
+            return PatientIdentityErrors.SurvivorNotActive;
+        }
+
+        var cursor = command.SurvivorParticipantId;
+        for (var hop = 0; hop < MaxSupersessionChainDepth; hop++)
+        {
+            var state = hop == 0
+                ? survivorState
+                : await readStore.GetStewardshipStateAsync(context.TenantId, cursor, cancellationToken).ConfigureAwait(false);
+            if (state?.SupersededByParticipantId is not { } next)
+            {
+                break;
+            }
+
+            if (next == command.DuplicateParticipantId)
+            {
+                return PatientIdentityErrors.ConsolidationCycleForbidden;
+            }
+
+            cursor = next;
         }
 
         var movedLink = PatientMovedLink.Record(
@@ -406,6 +436,8 @@ internal sealed class ConsolidateDuplicatePatientsHandler(IPatientIdentityReadSt
             context.RecordedAt);
         context.Work.Add(movedLink);
 
+        const int movedLinkCount = 1;
+
         context.Work.StageVaultWrite(new PutPatientStewardshipState(
             command.DuplicateParticipantId,
             IsVoided: true,
@@ -416,9 +448,48 @@ internal sealed class ConsolidateDuplicatePatientsHandler(IPatientIdentityReadSt
             context.TenantId,
             command.SurvivorParticipantId,
             command.DuplicateParticipantId,
-            MovedLinkCount: 1));
+            movedLinkCount));
 
         return CommandResult<PatientConsolidationResult>.Success(
-            new PatientConsolidationResult(command.SurvivorParticipantId, command.DuplicateParticipantId, MovedLinkCount: 1));
+            new PatientConsolidationResult(command.SurvivorParticipantId, command.DuplicateParticipantId, movedLinkCount));
+    }
+}
+
+/// <summary>
+/// Handles <see cref="RevealPatientIdentity"/> (<c>WORK-AMB-716</c>, 21 CFR Part 11): verifies the patient and
+/// vault record exist, raises <see cref="PatientIdentityRevealed"/>, and commits an immutable audit entry before
+/// the API endpoint unseals the patient's direct identity.
+/// </summary>
+internal sealed class RevealPatientIdentityHandler(IIdentityVaultStore vaultStore)
+    : ICommandHandler<RevealPatientIdentity, IdentityRevealReceipt>
+{
+    public async Task<CommandResult<IdentityRevealReceipt>> HandleAsync(
+        RevealPatientIdentity command,
+        ICommandContext context,
+        CancellationToken cancellationToken)
+    {
+        if (!await context.Work.ExistsAsync<Participant>(command.ParticipantId, cancellationToken).ConfigureAwait(false))
+        {
+            return PatientIdentityErrors.PatientNotFound;
+        }
+
+        var stored = await vaultStore.FindAsync(
+            context.TenantId,
+            IdentityLayer.Person,
+            command.ParticipantId.Value,
+            cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return IdentityVaultErrors.NotRecorded;
+        }
+
+        if (stored.IsErased)
+        {
+            return IdentityVaultErrors.Erased;
+        }
+
+        context.Work.Raise(new PatientIdentityRevealed(context.TenantId, command.ParticipantId));
+        return CommandResult<IdentityRevealReceipt>.Success(
+            new IdentityRevealReceipt(IdentityLayer.Person, command.ParticipantId.Value));
     }
 }

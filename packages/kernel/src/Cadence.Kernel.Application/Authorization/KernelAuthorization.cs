@@ -91,6 +91,34 @@ public sealed partial class KernelAuthorization(
             return atomicDecision.Permitted ? atomicDecision : studyRegisterDecision;
         }
 
+        if (command is ConsolidateDuplicatePatients consolidate)
+        {
+            var survivorDecision = await DecideAsync(
+                actor,
+                command.TenantId,
+                entry.Capability,
+                NodeRef.For(consolidate.SurvivorParticipantId),
+                cancellationToken).ConfigureAwait(false);
+            if (!survivorDecision.Permitted)
+            {
+                return survivorDecision;
+            }
+
+            if (consolidate.DuplicateParticipantId.IsEmpty)
+            {
+                return AuthorizationDecision.Deny(
+                    $"{commandName} names no duplicate participant.",
+                    EvaluatedCondition.Unsatisfied(ResourceNamedCondition, "Name the duplicate participant to consolidate"));
+            }
+
+            return await DecideAsync(
+                actor,
+                command.TenantId,
+                entry.Capability,
+                NodeRef.For(consolidate.DuplicateParticipantId),
+                cancellationToken).ConfigureAwait(false);
+        }
+
         if (command is WithdrawStudy)
         {
             var protocolWithdrawDecision = await DecideAsync(

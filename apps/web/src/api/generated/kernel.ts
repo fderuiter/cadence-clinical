@@ -1999,6 +1999,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/patients/{participantId}/reveal": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Audits and reveals a single patient's direct display name and active identifier values (identity.person.reveal). */
+    post: operations["KernelRevealPatientIdentity"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/patients/search": {
     parameters: {
       query?: never;
@@ -2006,7 +2023,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Searches active patients by blind-indexed name tokens or identifier values with INodeVisibility filtering before counting/pagination (patient.search). */
+    /** Searches active patients by blind-indexed name tokens or identifier values with INodeVisibility filtering before counting/pagination and returns pseudonymous candidates (patient.search). */
     get: operations["KernelSearchPatients"];
     put?: never;
     post?: never;
@@ -3740,6 +3757,18 @@ export interface components {
       enrollment_ref: string;
       /** Format: uuid */
       assertion_id?: null | string;
+    };
+    Kernel_KernelRevealedPatientIdentityResponse: {
+      /** Format: uuid */
+      participant_id: string;
+      participant_ref: string;
+      display_name: null | string;
+      identifiers: components["schemas"]["Kernel_KernelPatientIdentifierSummary"][];
+      /** Format: date-time */
+      revealed_at: string;
+    };
+    Kernel_KernelRevealPatientIdentityRequest: {
+      reason: null | string;
     };
     Kernel_KernelReviewArtifactVersionRequest: {
       meaning?: null | string;
@@ -12437,7 +12466,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.PatientIdentity.DuplicateAlreadyVoided`, `K.Recovery.WriteAuthorityFenced`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.PatientIdentity.ConsolidationCycleForbidden`, `K.PatientIdentity.DuplicateAlreadyVoided`, `K.PatientIdentity.SurvivorNotActive`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -12447,6 +12476,88 @@ export interface operations {
         };
       };
       /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.PatientIdentity.SelfConsolidationForbidden`, `K.PatientIdentity.WithdrawalReasonRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelRevealPatientIdentity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        participantId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelRevealPatientIdentityRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelRevealedPatientIdentityResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.IdentityVault.NotRecorded`, `K.PatientIdentity.PatientNotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.Erased`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
       422: {
         headers: {
           [name: string]: unknown;

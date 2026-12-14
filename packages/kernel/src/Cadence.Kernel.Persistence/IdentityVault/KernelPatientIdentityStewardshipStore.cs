@@ -152,6 +152,36 @@ internal sealed class KernelPatientIdentityStewardshipStore(
             row.VoidedAt);
     }
 
+    public async Task<ParticipantId> ResolveCanonicalParticipantAsync(
+        TenantId tenant,
+        ParticipantId participantId,
+        CancellationToken cancellationToken)
+    {
+        await using var db = contexts.Create(tenant);
+        var current = participantId;
+        var visited = new HashSet<ParticipantId> { current };
+
+        for (var hop = 0; hop < 16; hop++)
+        {
+            var next = await db.PatientMovedLinks
+                .AsNoTracking()
+                .Where(l => l.RecordKind == "ParticipantIdentity" && l.FromParticipantId == current)
+                .OrderByDescending(l => l.MovedAt)
+                .Select(l => (ParticipantId?)l.ToParticipantId)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (next is not { } target || !visited.Add(target))
+            {
+                break;
+            }
+
+            current = target;
+        }
+
+        return current;
+    }
+
     public async Task<IReadOnlyList<ParticipantId>> SearchActivePatientsAsync(
         TenantId tenant,
         IReadOnlyList<byte[]> nameTokenHashes,

@@ -153,6 +153,11 @@ public interface IPatientIdentityReadStore
         ParticipantId participantId,
         CancellationToken cancellationToken);
 
+    Task<ParticipantId> ResolveCanonicalParticipantAsync(
+        TenantId tenant,
+        ParticipantId participantId,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ParticipantId>> SearchActivePatientsAsync(
         TenantId tenant,
         IReadOnlyList<byte[]> nameTokenHashes,

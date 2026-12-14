@@ -194,6 +194,25 @@ internal static class PatientIdentityVaultSql
                 UPDATE identity_vault.patient_name_tokens
                     SET is_active = false
                     WHERE tenant_id = t AND participant_id = p_participant;
+                IF p_superseded_by IS NOT NULL THEN
+                    UPDATE identity_vault.patient_identifiers
+                        SET participant_id = p_superseded_by,
+                            is_preferred = false
+                        WHERE tenant_id = t
+                          AND participant_id = p_participant
+                          AND is_voided = false
+                          AND erased_at IS NULL;
+                ELSE
+                    UPDATE identity_vault.patient_identifiers
+                        SET is_voided = true,
+                            is_preferred = false,
+                            void_reason = COALESCE(void_reason, p_void_reason),
+                            voided_at = COALESCE(voided_at, p_voided_at)
+                        WHERE tenant_id = t
+                          AND participant_id = p_participant
+                          AND is_voided = false
+                          AND erased_at IS NULL;
+                END IF;
             END IF;
         END
         $fn$;
@@ -244,15 +263,11 @@ internal static class PatientIdentityVaultSql
         LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
             SELECT i.participant_id
             FROM identity_vault.patient_identifiers i
-            LEFT JOIN identity_vault.patient_stewardship_state s
-                ON s.tenant_id = i.tenant_id AND s.participant_id = i.participant_id
             WHERE i.tenant_id = identity_vault.require_tenant()
               AND i.identifier_type_id = p_identifier_type_id
               AND i.value_blind_index = p_value_blind_index
               AND i.is_voided = false
               AND i.erased_at IS NULL
-              AND COALESCE(s.is_voided, false) = false
-              AND s.superseded_by_participant_id IS NULL
               AND (p_uniqueness_scope = 'global' OR (p_uniqueness_scope = 'location' AND i.location_id = p_location_id))
             LIMIT 1
         $fn$;
@@ -263,7 +278,7 @@ internal static class PatientIdentityVaultSql
         LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
             WITH t AS (SELECT identity_vault.require_tenant() AS tenant_id),
             id_matches AS (
-                SELECT DISTINCT i.participant_id
+                SELECT DISTINCT i.participant_id, 1000000 AS match_rank
                 FROM identity_vault.patient_identifiers i, t
                 WHERE i.tenant_id = t.tenant_id
                   AND p_identifier_hashes IS NOT NULL
@@ -274,12 +289,17 @@ internal static class PatientIdentityVaultSql
                   AND (p_identifier_type_id IS NULL OR i.identifier_type_id = p_identifier_type_id)
                   AND (p_location_id IS NULL OR i.location_id = p_location_id)
             ),
+            required_tokens AS (
+                SELECT COUNT(DISTINCT h)::integer AS token_count
+                FROM unnest(COALESCE(p_name_token_hashes, ARRAY[]::bytea[])) AS h
+            ),
             name_matches AS (
-                SELECT DISTINCT n.participant_id
-                FROM identity_vault.patient_name_tokens n, t
+                SELECT n.participant_id, COUNT(DISTINCT n.token_blind_index)::integer AS match_rank
+                FROM identity_vault.patient_name_tokens n
+                CROSS JOIN t
+                CROSS JOIN required_tokens rt
                 WHERE n.tenant_id = t.tenant_id
-                  AND p_name_token_hashes IS NOT NULL
-                  AND array_length(p_name_token_hashes, 1) > 0
+                  AND rt.token_count > 0
                   AND p_identifier_type_id IS NULL
                   AND n.is_active = true
                   AND n.token_blind_index = ANY(p_name_token_hashes)
@@ -291,20 +311,27 @@ internal static class PatientIdentityVaultSql
                         AND li.is_voided = false
                         AND li.erased_at IS NULL
                   ))
+                GROUP BY n.participant_id, rt.token_count
+                HAVING COUNT(DISTINCT n.token_blind_index) = rt.token_count
             ),
             combined AS (
-                SELECT participant_id FROM id_matches
-                UNION
-                SELECT participant_id FROM name_matches
+                SELECT participant_id, match_rank FROM id_matches
+                UNION ALL
+                SELECT participant_id, match_rank FROM name_matches
+            ),
+            ranked AS (
+                SELECT participant_id, MAX(match_rank) AS match_rank
+                FROM combined
+                GROUP BY participant_id
             )
-            SELECT DISTINCT c.participant_id
-            FROM combined c
+            SELECT r.participant_id
+            FROM ranked r
             CROSS JOIN t
             LEFT JOIN identity_vault.patient_stewardship_state s
-                ON s.tenant_id = t.tenant_id AND s.participant_id = c.participant_id
+                ON s.tenant_id = t.tenant_id AND s.participant_id = r.participant_id
             WHERE COALESCE(s.is_voided, false) = false
               AND s.superseded_by_participant_id IS NULL
-            ORDER BY c.participant_id
+            ORDER BY r.match_rank DESC, r.participant_id ASC
             LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 100), 1000))
         $fn$;
 

@@ -100,13 +100,35 @@ public sealed record WithdrawPatientIdentifier(
     nameof(PatientIdentityErrors.SelfConsolidationForbidden),
     nameof(PatientIdentityErrors.WithdrawalReasonRequired),
     nameof(PatientIdentityErrors.PatientNotFound),
-    nameof(PatientIdentityErrors.DuplicateAlreadyVoided))]
+    nameof(PatientIdentityErrors.DuplicateAlreadyVoided),
+    nameof(PatientIdentityErrors.SurvivorNotActive),
+    nameof(PatientIdentityErrors.ConsolidationCycleForbidden))]
 public sealed record ConsolidateDuplicatePatients(
     TenantId TenantId,
     ParticipantId SurvivorParticipantId,
     ParticipantId DuplicateParticipantId,
     string IdempotencyKey,
     string ReasonForChange) : ICommand<PatientConsolidationResult>;
+
+/// <summary>
+/// Audits the explicit single-participant disclosure of a patient's direct name and active identifiers
+/// (<c>WORK-AMB-716</c>, 21 CFR Part 11). Writes an immutable audit record in the command transaction
+/// before the caller unseals vault ciphertext.
+/// </summary>
+[KernelCapability(PatientIdentityCapabilities.RevealPersonName, VerbClass.Execute, Resource = nameof(ParticipantId))]
+[NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
+[RaisesKernelErrors(
+    typeof(PatientIdentityErrors),
+    nameof(PatientIdentityErrors.PatientNotFound))]
+[RaisesKernelErrors(
+    typeof(IdentityVaultErrors),
+    nameof(IdentityVaultErrors.NotRecorded),
+    nameof(IdentityVaultErrors.Erased))]
+public sealed record RevealPatientIdentity(
+    TenantId TenantId,
+    ParticipantId ParticipantId,
+    string IdempotencyKey,
+    string ReasonForChange) : ICommand<IdentityRevealReceipt>;
 
 /// <summary>Pseudonymous domain event emitted when a tenant identifier type policy is configured.</summary>
 [KernelEvent("IdentifierTypeConfigured", 1)]
@@ -131,3 +153,7 @@ public sealed record DuplicatePatientsConsolidated(
     ParticipantId SurvivorParticipantId,
     ParticipantId DuplicateParticipantId,
     int MovedLinkCount);
+
+/// <summary>Pseudonymous domain event emitted when a patient's direct identity is explicitly revealed.</summary>
+[KernelEvent("PatientIdentityRevealed", 1)]
+public sealed record PatientIdentityRevealed(TenantId TenantId, ParticipantId ParticipantId);

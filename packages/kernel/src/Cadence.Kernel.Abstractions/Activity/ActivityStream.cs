@@ -104,6 +104,7 @@ public static class KernelEventFamilies
         ["PreferredPatientIdentifierUpdated"] = EventFamily.Trust,
         ["PatientIdentifierWithdrawn"] = EventFamily.Trust,
         ["DuplicatePatientsConsolidated"] = EventFamily.Trust,
+        ["PatientIdentityRevealed"] = EventFamily.Trust,
         ["ValidationRunCompleted"] = EventFamily.Quality,
         ["FindingInvestigationStarted"] = EventFamily.Quality,
         ["FindingClassified"] = EventFamily.Quality,

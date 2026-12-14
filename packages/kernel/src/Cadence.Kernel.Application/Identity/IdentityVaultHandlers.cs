@@ -361,6 +361,7 @@ public static class IdentityVaultServiceCollectionExtensions
         services.AddTransient<ICommandHandler<SetPreferredPatientIdentifier, RegisteredPatientIdentifier>, SetPreferredPatientIdentifierHandler>();
         services.AddTransient<ICommandHandler<WithdrawPatientIdentifier, RegisteredPatientIdentifier>, WithdrawPatientIdentifierHandler>();
         services.AddTransient<ICommandHandler<ConsolidateDuplicatePatients, PatientConsolidationResult>, ConsolidateDuplicatePatientsHandler>();
+        services.AddTransient<ICommandHandler<RevealPatientIdentity, IdentityRevealReceipt>, RevealPatientIdentityHandler>();
         return services;
     }
 }

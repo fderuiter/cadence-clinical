@@ -79,6 +79,12 @@ public static class PatientIdentityErrors
     public static readonly KernelError DuplicateAlreadyVoided =
         new("K.PatientIdentity.DuplicateAlreadyVoided", 409, "The duplicate patient identity is already voided.");
 
+    public static readonly KernelError SurvivorNotActive =
+        new("K.PatientIdentity.SurvivorNotActive", 409, "The surviving patient identity is voided or superseded and cannot receive consolidated records.");
+
+    public static readonly KernelError ConsolidationCycleForbidden =
+        new("K.PatientIdentity.ConsolidationCycleForbidden", 409, "Consolidation would create a cycle in patient supersession links.");
+
     public static readonly KernelError SearchQueryTooShort =
         new("K.PatientIdentity.SearchQueryTooShort", 422, "Search query does not meet the configured minimum search length.");
 

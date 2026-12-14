@@ -79,3 +79,15 @@ public sealed record KernelPatientSearchResponse(
     int TotalDistinctPatients,
     int Limit,
     bool IdentityRevealed);
+
+/// <summary>Request body for audited single-participant direct identity reveal.</summary>
+public sealed record KernelRevealPatientIdentityRequest(
+    string? Reason);
+
+/// <summary>Response body for audited single-participant direct identity reveal.</summary>
+public sealed record KernelRevealedPatientIdentityResponse(
+    Guid ParticipantId,
+    string ParticipantRef,
+    string? DisplayName,
+    IReadOnlyList<KernelPatientIdentifierSummary> Identifiers,
+    DateTimeOffset RevealedAt);
