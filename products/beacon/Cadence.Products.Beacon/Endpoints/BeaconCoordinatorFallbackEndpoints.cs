@@ -1,0 +1,103 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Security;
+using Cadence.Products.Beacon.Contracts;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+
+namespace Cadence.Products.Beacon.Endpoints;
+
+/// <summary>
+/// Staff-authenticated coordinator fallback liveness endpoint under <c>/api/v1/beacon</c>.
+/// </summary>
+public static class BeaconCoordinatorFallbackEndpoints
+{
+    /// <summary>Request payload for staff coordinator liveness fallback issuance.</summary>
+    public sealed record CoordinatorFallbackBody(
+        Guid SiteKey,
+        string Reason,
+        Guid? TenantKey = null);
+
+    /// <summary>Maps coordinator liveness fallback routes onto the Beacon staff route group.</summary>
+    public static RouteGroupBuilder MapBeaconCoordinatorFallbackRoutes(this RouteGroupBuilder staff)
+    {
+        ArgumentNullException.ThrowIfNull(staff);
+
+        staff.MapPost(
+                "/studies/{studyKey:guid}/participants/{participantKey:guid}/consent/liveness-fallback",
+                IssueCoordinatorLivenessFallbackAsync)
+            .RequireGxPCapability("beacon.consent.manage")
+            .Produces<ParticipantLivenessVerificationOutcome>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        return staff;
+    }
+
+    private static async Task<IResult> IssueCoordinatorLivenessFallbackAsync(
+        Guid studyKey,
+        Guid participantKey,
+        [FromBody] CoordinatorFallbackBody body,
+        [FromServices] IBeaconConsentService consentService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (caller.IsParticipant)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "BEACON.SCOPE_DENIED",
+                detail: "Participant callers cannot issue coordinator liveness fallback tokens.");
+        }
+
+        if (body.SiteKey == Guid.Empty)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "BEACON.LIVENESS_FALLBACK_INVALID",
+                detail: "A valid non-empty site_key is required for coordinator liveness fallback.");
+        }
+
+        if (body.TenantKey.HasValue
+            && body.TenantKey.Value != Guid.Empty
+            && body.TenantKey.Value != caller.TenantId.Value)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "BEACON.SCOPE_DENIED",
+                detail: "Requested tenant_key does not match the authenticated staff tenant.");
+        }
+
+        if (!scopeGuard.CanAccessStudy(caller, studyKey.ToString("D"))
+            || !scopeGuard.CanAccessSite(caller, body.SiteKey.ToString("D")))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "BEACON.SCOPE_DENIED",
+                detail: "Staff caller is not authorized for the requested study or site scope.");
+        }
+
+        var request = new CoordinatorLivenessFallbackRequest(
+            caller.TenantId,
+            new ClinicalStudyId(studyKey),
+            new ClinicalSiteId(body.SiteKey),
+            new ClinicalParticipantId(participantKey),
+            body.Reason);
+
+        ParticipantLivenessVerificationOutcome outcome = await consentService
+            .IssueCoordinatorLivenessFallbackAsync(caller, request, cancellationToken)
+            .ConfigureAwait(false);
+
+        return BeaconParticipantConsentEndpoints.MapLivenessResult(outcome);
+    }
+}

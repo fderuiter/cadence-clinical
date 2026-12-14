@@ -1,42 +1,30 @@
 // Participant-edge eConsent normalization, localized demo fixtures, stepper helpers, and IANA receipt formatting.
-import { DEFAULT_DEMO_SITE, DEMO_STUDY } from "demo-fixtures";
 import { handoffFocus } from "ui";
 import {
   MOCK_APPROVED_CONTENT,
   MOCK_COMPREHENSION_CHECK,
 } from "../data/mock-data.js";
 import { state } from "../stores/state.js";
-import { isDemoModeActive } from "../utils/demoMode.js";
+import {
+  ensureLiveParticipantScope,
+  hydrateParticipantContextFromEdge,
+  resolveConsentSiteKey,
+  resolveConsentStudyKey,
+  resolveConsentTenantKey,
+  resolveLiveParticipantScope,
+  resolveTemplateScope,
+} from "./participant-scope.js";
 
-const DEFAULT_FALLBACK_UUID = "00000000-0000-0000-0000-000000000001";
+export {
+  ensureLiveParticipantScope,
+  hydrateParticipantContextFromEdge,
+  resolveConsentSiteKey,
+  resolveConsentStudyKey,
+  resolveConsentTenantKey,
+  resolveLiveParticipantScope,
+};
 
 export const BEACON_CONSENT_SEMANTIC_ACTION = "beacon.consent.capture";
-
-export function resolveConsentStudyKey() {
-  return (
-    state.consentContent?.study_id ||
-    state.session?.studyId ||
-    (isDemoModeActive() ? DEMO_STUDY?.code : null) ||
-    DEFAULT_FALLBACK_UUID
-  );
-}
-
-export function resolveConsentSiteKey() {
-  return (
-    state.consentContent?.site_id ||
-    state.session?.siteId ||
-    (isDemoModeActive() ? DEFAULT_DEMO_SITE?.code : null) ||
-    DEFAULT_FALLBACK_UUID
-  );
-}
-
-export function resolveConsentTenantKey() {
-  return (
-    state.session?.tenantId ||
-    state.consentContent?.tenant_id ||
-    DEFAULT_FALLBACK_UUID
-  );
-}
 
 export function normalizeLocaleCode(locale) {
   const raw = String(locale || "en")
@@ -144,6 +132,8 @@ export function normalizeParticipantTemplateResponse(
   const questions = extractRawQuestions(raw).map(normalizeTemplateQuestion);
   const supportedLocales = normalizeSupportedLocales(raw);
 
+  const scope = resolveTemplateScope(raw, fallbackStudyId);
+
   const consentContent = {
     template_id: templateCode,
     template_code: templateCode,
@@ -154,8 +144,9 @@ export function normalizeParticipantTemplateResponse(
     protocol_version: protocolVersion,
     language_code: locale,
     locale,
-    study_id: pickFirst(raw.study_id, fallbackStudyId, state.session?.studyId),
-    site_id: pickFirst(raw.site_id, state.session?.siteId),
+    tenant_id: scope.tenantId,
+    study_id: scope.studyId,
+    site_id: scope.siteId,
     digest_sha256: digestSha256,
     document_digest_sha256: digestSha256,
     minimum_comprehension_score: minScore,

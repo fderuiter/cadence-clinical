@@ -291,6 +291,10 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
   it("Req 2 & Req 4: isolates valid surveys via POST epro/submit when multi-item sync fails validation, highlights quarantined badge, and hides raw JSON/PII", async () => {
     sessionStorage.setItem("mock_user_id", "subject_001");
     sessionStorage.setItem("mock_token", "jwt_valid_subject_token"); // pragma: allowlist secret
+    sessionStorage.setItem(
+      "mock_study_id",
+      "11111111-1111-4111-8111-111111111111"
+    );
 
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,

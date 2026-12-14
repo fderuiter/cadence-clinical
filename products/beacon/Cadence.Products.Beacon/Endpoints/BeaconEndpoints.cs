@@ -64,6 +64,7 @@ public static class BeaconEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        staff.MapBeaconCoordinatorFallbackRoutes();
         staff.MapBeaconSubjectRoutes();
         staff.MapBeaconStaffEproRoutes();
         staff.MapBeaconDisclosureAuditRoutes();

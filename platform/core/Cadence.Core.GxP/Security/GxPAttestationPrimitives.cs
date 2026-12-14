@@ -24,6 +24,12 @@ public static class GxPAttestationConstants
     /// <summary>Minimum anti-spoof confidence score required for biometric liveness acceptance.</summary>
     public const decimal MinimumLivenessAntiSpoofScore = BiometricLivenessTokenService.MinimumAntiSpoofScore;
 
+    /// <summary>Biometric liveness token mode for live camera anti-spoof verification.</summary>
+    public const string CameraLivenessMode = BiometricLivenessTokenService.CameraMode;
+
+    /// <summary>Biometric liveness token mode for authorized staff coordinator fallback attestation.</summary>
+    public const string CoordinatorFallbackLivenessMode = BiometricLivenessTokenService.CoordinatorFallbackMode;
+
     /// <summary>Allowed clock skew for single-use attestation tokens.</summary>
     public static readonly TimeSpan ClockSkew = SigTokenVerifier.ClockSkew;
 
@@ -96,7 +102,8 @@ public interface IGxPBiometricLivenessIssuer
         string siteId,
         DateTimeOffset now,
         out GxPBiometricLivenessIssuedToken? issuedToken,
-        out string? error);
+        out string? error,
+        string mode = GxPAttestationConstants.CameraLivenessMode);
 }
 
 /// <summary>Adapter delegating <see cref="IGxPSingleUseTokenStore"/> to <see cref="ISigTokenUseStore"/>.</summary>
@@ -193,7 +200,8 @@ public sealed class BiometricLivenessGxPIssuer(IOptions<BiometricLivenessOptions
         string siteId,
         DateTimeOffset now,
         out GxPBiometricLivenessIssuedToken? issuedToken,
-        out string? error)
+        out string? error,
+        string mode = GxPAttestationConstants.CameraLivenessMode)
     {
         issuedToken = null;
         byte[] secret = _options.Value.DecodeKey();
@@ -203,12 +211,22 @@ public sealed class BiometricLivenessGxPIssuer(IOptions<BiometricLivenessOptions
             return false;
         }
 
+        string normalizedMode = string.IsNullOrWhiteSpace(mode)
+            ? BiometricLivenessTokenService.CameraMode
+            : mode.Trim();
+        if (!string.Equals(normalizedMode, BiometricLivenessTokenService.CameraMode, StringComparison.Ordinal)
+            && !string.Equals(normalizedMode, BiometricLivenessTokenService.CoordinatorFallbackMode, StringComparison.Ordinal))
+        {
+            error = $"Unsupported biometric liveness mode '{normalizedMode}'.";
+            return false;
+        }
+
         DateTimeOffset expiresAt = now.Add(BiometricLivenessTokenService.MaxLifetime);
         string token = BiometricLivenessTokenService.IssueToken(
             subjectPseudonym: subjectPseudonym,
             antiSpoofScore: antiSpoofScore,
             isLive: true,
-            mode: BiometricLivenessTokenService.CameraMode,
+            mode: normalizedMode,
             secret: secret,
             now: now,
             lifetime: BiometricLivenessTokenService.MaxLifetime,

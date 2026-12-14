@@ -747,4 +747,102 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     });
     expect(portal.state.consentSignedReceipt.timeZone).toBeTruthy();
   });
+
+  it("hydrates canonical tenant/study/site GUIDs from /api/v1/participant/context and never falls back to DEFAULT_FALLBACK_UUID", async () => {
+    const portal = await import("../src/index.js");
+    const consentEdge = await import("../src/features/consent-edge.js");
+    const auth = await import("../src/features/auth.js");
+    await portal.initializeApp();
+
+    const tenantGuid = "aaaaaaaa-1111-4111-8111-111111111111";
+    const studyGuid = "bbbbbbbb-2222-4222-8222-222222222222";
+    const siteGuid = "cccccccc-3333-4333-8333-333333333333";
+    const participantGuid = "dddddddd-4444-4444-8444-444444444444";
+
+    // 1. Claims hydration populates tenantId and logout clears it
+    const claimsResult = auth.hydrateSessionScopeFromClaims({
+      tenant_id: tenantGuid,
+      assigned_studies: [studyGuid],
+      site_ids: [siteGuid],
+    });
+    expect(claimsResult).toEqual({
+      tenantId: tenantGuid,
+      studyId: studyGuid,
+      siteId: siteGuid,
+    });
+    expect(portal.state.session.tenantId).toBe(tenantGuid);
+
+    // 2. When live session lacks study/site/tenant, ensureLiveParticipantScope hydrates from /api/v1/participant/context
+    portal.state.session.isDemoMode = false;
+    portal.state.session.userId = participantGuid;
+    portal.state.session.tenantId = null;
+    portal.state.session.studyId = null;
+    portal.state.session.siteId = null;
+    portal.state.consentContent = null;
+
+    const apiCalls = [];
+    const mockDispatch = vi.fn(async (endpoint) => {
+      apiCalls.push(endpoint);
+      if (endpoint === "api/v1/participant/context") {
+        return {
+          tenant_id: tenantGuid,
+          participant_id: participantGuid,
+          assigned_studies: [studyGuid],
+          assigned_sites: [siteGuid],
+        };
+      }
+      return {};
+    });
+
+    const hydratedScope = await consentEdge.ensureLiveParticipantScope(
+      mockDispatch,
+      { requireSite: true }
+    );
+    expect(apiCalls).toEqual(["api/v1/participant/context"]);
+    expect(hydratedScope.ok).toBe(true);
+    expect(hydratedScope.tenantKey).toBe(tenantGuid);
+    expect(hydratedScope.studyKey).toBe(studyGuid);
+    expect(hydratedScope.siteKey).toBe(siteGuid);
+    expect(hydratedScope.participantKey).toBe(participantGuid);
+    expect(portal.state.session.tenantId).toBe(tenantGuid);
+    expect(portal.state.session.studyId).toBe(studyGuid);
+    expect(portal.state.session.siteId).toBe(siteGuid);
+
+    // 3. If /context cannot supply missing scope, fails fast with guidance and never fabricates 00000000-...-000000000001
+    portal.state.session.tenantId = null;
+    portal.state.session.studyId = null;
+    portal.state.session.siteId = null;
+    const emptyDispatch = vi.fn(async () => ({
+      assigned_studies: [],
+      assigned_sites: [],
+    }));
+    const missingScope = await consentEdge.ensureLiveParticipantScope(
+      emptyDispatch,
+      { requireSite: true }
+    );
+    expect(missingScope.ok).toBe(false);
+    expect(missingScope.studyKey).toBeNull();
+    expect(missingScope.siteKey).toBeNull();
+    expect(missingScope.tenantKey).toBeNull();
+    expect(missingScope.message).toContain("Study scope is incomplete");
+    expect(JSON.stringify(missingScope)).not.toContain(
+      "00000000-0000-0000-0000-000000000001"
+    );
+
+    // 4. normalizeParticipantTemplateResponse hydrates canonical scope GUIDs from server template
+    const normalized = consentEdge.normalizeParticipantTemplateResponse({
+      template_code: "ICF-MAIN",
+      tenant_id: tenantGuid,
+      study_id: studyGuid,
+      site_id: siteGuid,
+      clauses: [],
+      comprehension_questions: [],
+    });
+    expect(normalized.consentContent.tenant_id).toBe(tenantGuid);
+    expect(normalized.consentContent.study_id).toBe(studyGuid);
+    expect(normalized.consentContent.site_id).toBe(siteGuid);
+    expect(portal.state.session.tenantId).toBe(tenantGuid);
+    expect(portal.state.session.studyId).toBe(studyGuid);
+    expect(portal.state.session.siteId).toBe(siteGuid);
+  });
 });

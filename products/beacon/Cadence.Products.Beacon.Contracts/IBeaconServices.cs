@@ -129,6 +129,19 @@ public interface IBeaconConsentService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Issues a 15-minute, single-use, scope-bound biometric liveness attestation token in <c>coordinator_fallback</c>
+    /// mode on behalf of an authorized staff coordinator after verifying participant eligibility and consent state.
+    /// </summary>
+    /// <param name="caller">Authenticated staff caller context.</param>
+    /// <param name="request">Coordinator fallback issuance request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Liveness attestation outcome carrying a signed <c>coordinator_fallback</c> token or rejection metadata.</returns>
+    Task<ParticipantLivenessVerificationOutcome> IssueCoordinatorLivenessFallbackAsync(
+        GxPCallerContext caller,
+        CoordinatorLivenessFallbackRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Grades participant comprehension quiz answers against the pinned template's server-held answer key
     /// and mints a short-lived, single-use signed comprehension attestation token when the threshold is met.
     /// </summary>

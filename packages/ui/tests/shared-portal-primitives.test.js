@@ -11,7 +11,9 @@ import {
   extractAssignedStudies,
   extractPrimarySiteId,
   extractPrimaryStudyId,
+  extractTenantId,
   formatScopeForbiddenGuidance,
+  isCanonicalGuid,
   isForbiddenScopeError,
   parseClaimStringList,
 } from "../index.js";
@@ -54,6 +56,28 @@ describe("packages/ui shared portal & callerScope primitives", () => {
     expect(decodeJwtPayloadClaims("not-a-jwt")).toBeNull();
     expect(extractPrimaryStudyId(null)).toBeNull();
     expect(extractPrimarySiteId({})).toBeNull();
+
+    const tenantGuid = "11111111-2222-3333-4444-555555555555";
+    expect(isCanonicalGuid(tenantGuid)).toBe(true);
+    expect(isCanonicalGuid(` ${tenantGuid.toUpperCase()} `)).toBe(true);
+    expect(isCanonicalGuid("00000000-0000-0000-0000-000000000000")).toBe(false);
+    expect(isCanonicalGuid("STUDY-01")).toBe(false);
+    expect(isCanonicalGuid(null)).toBe(false);
+
+    const tenantToken = `${encodeBase64Url({ alg: "HS256" })}.${encodeBase64Url(
+      {
+        sub: "subject_001",
+        tenant_id: tenantGuid,
+      }
+    )}.sig`;
+    expect(extractTenantId(tenantToken)).toBe(tenantGuid);
+    expect(extractTenantId({ tenantId: tenantGuid })).toBe(tenantGuid);
+    expect(extractTenantId({ tid: tenantGuid })).toBe(tenantGuid);
+    expect(
+      extractTenantId({ tenant_id: "00000000-0000-0000-0000-000000000000" })
+    ).toBeNull();
+    expect(extractTenantId({ tenant_id: "not-a-guid" })).toBeNull();
+    expect(extractTenantId(null)).toBeNull();
 
     expect(
       isForbiddenScopeError({ status: 403, data: { code: "FORBIDDEN_SCOPE" } })

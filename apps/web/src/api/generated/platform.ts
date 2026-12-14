@@ -1942,6 +1942,84 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/beacon/studies/{studyKey}/participants/{participantKey}/consent/liveness-fallback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          studyKey: string;
+          participantKey: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["Platform_CoordinatorFallbackBody"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Platform_ParticipantLivenessVerificationOutcome"];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/beacon/subjects": {
     parameters: {
       query?: never;
@@ -3469,6 +3547,13 @@ export interface components {
         null | components["schemas"]["Platform_ConsentComprehensionQuestion"][];
       change_summary?: null | string;
     };
+    Platform_CoordinatorFallbackBody: {
+      /** Format: uuid */
+      site_key: string;
+      reason: string;
+      /** Format: uuid */
+      tenant_key?: null | string;
+    };
     Platform_CoreAuditIntegrityResponse: {
       verified: boolean;
       status: string;
@@ -4574,6 +4659,17 @@ export interface components {
       pending_reconsent_revisions: string[];
       /** Format: int32 */
       prior_signed_evidence_count: number | string;
+    };
+    Platform_ParticipantLivenessVerificationOutcome: {
+      is_live: boolean;
+      /** Format: double */
+      anti_spoof_score: number | string;
+      liveness_token: null | string;
+      /** Format: date-time */
+      expires_at_utc: null | string;
+      status: string;
+      failure_code?: null | string;
+      failure_detail?: null | string;
     };
     Platform_ProblemDetails: {
       type?: null | string;

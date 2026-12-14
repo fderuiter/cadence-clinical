@@ -75,6 +75,7 @@ describe("Session CryptoKey, IndexedDB handle, and submission projection caching
 
     state.session.userId = "subj_cache_01";
     state.session.token = "jwt_portal_valid"; // pragma: allowlist secret
+    state.session.studyId = "11111111-1111-4111-8111-111111111111";
     state.session.isDemoMode = false;
     state.session.isOfflineMode = false;
     state.isOnline = true;
