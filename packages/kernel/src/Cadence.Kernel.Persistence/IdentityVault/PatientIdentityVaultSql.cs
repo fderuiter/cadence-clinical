@@ -278,7 +278,7 @@ internal static class PatientIdentityVaultSql
         LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
             WITH t AS (SELECT identity_vault.require_tenant() AS tenant_id),
             id_matches AS (
-                SELECT DISTINCT i.participant_id, 1000000 AS match_rank
+                SELECT DISTINCT i.participant_id, 10000 AS match_rank
                 FROM identity_vault.patient_identifiers i, t
                 WHERE i.tenant_id = t.tenant_id
                   AND p_identifier_hashes IS NOT NULL
