@@ -60,6 +60,8 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.Property(e => e.ConsentRevision).HasMaxLength(64).IsRequired();
             entity.Property(e => e.Locale).HasMaxLength(32).IsRequired();
             entity.Ignore(e => e.LivenessScore);
+            entity.Ignore(e => e.LivenessMode);
+            entity.Ignore(e => e.LivenessAttestedBy);
             entity.Property(e => e.LivenessTokenHash).HasMaxLength(128).IsRequired();
             entity.Property(e => e.DocumentDigestSha256).HasMaxLength(128).IsRequired();
             entity.Property(e => e.SignatureReceiptId).HasMaxLength(128).IsRequired();

@@ -15,6 +15,7 @@ using Cadence.Core.GxP.Time;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Cadence.Products.Beacon.Consent;
@@ -33,7 +34,8 @@ public sealed partial class BeaconConsentService(
     IGxPBiometricLivenessVerifier biometricLivenessVerifier,
     IOptions<BeaconComprehensionOptions> comprehensionOptions,
     IGxPBiometricLivenessIssuer? biometricLivenessIssuer = null,
-    IBeaconBiometricLivenessEvaluator? biometricLivenessEvaluator = null) : IBeaconConsentService
+    IBeaconBiometricLivenessEvaluator? biometricLivenessEvaluator = null,
+    IServiceScopeFactory? serviceScopeFactory = null) : IBeaconConsentService
 {
     private readonly BeaconWorkflowStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -44,6 +46,7 @@ public sealed partial class BeaconConsentService(
     private readonly IOptions<BeaconComprehensionOptions> _comprehensionOptions = comprehensionOptions ?? throw new ArgumentNullException(nameof(comprehensionOptions));
     private readonly IGxPBiometricLivenessIssuer? _biometricLivenessIssuer = biometricLivenessIssuer;
     private readonly IBeaconBiometricLivenessEvaluator? _biometricLivenessEvaluator = biometricLivenessEvaluator;
+    private readonly IServiceScopeFactory? _serviceScopeFactory = serviceScopeFactory;
 
     public async Task<ConsentTemplateSummary> PinTemplateAsync(
         GxPCallerContext caller,
@@ -199,6 +202,25 @@ public sealed partial class BeaconConsentService(
                 "Valid biometric liveness attestation meeting anti-spoof threshold and scope bindings is required.", false);
         }
 
+        string recordedLivenessMode = string.IsNullOrWhiteSpace(livenessData.Mode)
+            ? GxPAttestationConstants.CameraLivenessMode
+            : livenessData.Mode.Trim();
+        bool isCoordinatorFallback = string.Equals(
+            recordedLivenessMode,
+            GxPAttestationConstants.CoordinatorFallbackLivenessMode,
+            StringComparison.OrdinalIgnoreCase);
+        string? livenessAttestedBy = isCoordinatorFallback && !string.IsNullOrWhiteSpace(livenessData.IssuerId)
+            ? livenessData.IssuerId.Trim()
+            : null;
+        if (isCoordinatorFallback && livenessAttestedBy is null)
+        {
+            return new ParticipantConsentCaptureOutcome(
+                false, null, "BEACON.LIVENESS_FAILED",
+                "Coordinator liveness fallback attestation must identify the issuing coordinator.", false);
+        }
+
+        decimal? recordedLivenessScore = isCoordinatorFallback ? null : livenessData.AntiSpoofScore;
+
         DateTimeOffset comprehensionRetainUntil = DateTimeOffset.FromUnixTimeSeconds(comprehensionData.ExpiresAtUnix) + ConsentComprehensionTokenService.ClockSkew;
         string comprehensionUseKey = $"{ConsentComprehensionTokenService.UseStoreKeyPrefix}{comprehensionData.Jti}";
         if (!await _singleUseTokenStore.TryRecordFirstUseAsync(comprehensionUseKey, comprehensionRetainUntil, cancellationToken).ConfigureAwait(false))
@@ -251,7 +273,9 @@ public sealed partial class BeaconConsentService(
                 signature_id = signatureReceipt.SignatureId,
                 signer_display_name = verifiedSignerDisplayName,
                 comprehension_score = comprehensionData.Score,
-                liveness_score = livenessData.AntiSpoofScore,
+                liveness_score = recordedLivenessScore,
+                liveness_mode = recordedLivenessMode,
+                liveness_attested_by = livenessAttestedBy,
                 liveness_jti = livenessData.Jti,
             }),
             now), cancellationToken).ConfigureAwait(false);
@@ -267,7 +291,9 @@ public sealed partial class BeaconConsentService(
             ConsentRevision = pinned.ConsentRevision,
             Locale = pinned.Locale,
             ComprehensionScore = comprehensionData.Score,
-            LivenessScore = livenessData.AntiSpoofScore,
+            LivenessScore = recordedLivenessScore,
+            LivenessMode = recordedLivenessMode,
+            LivenessAttestedBy = livenessAttestedBy,
             LivenessTokenHash = livenessHash,
             DocumentDigestSha256 = pinned.DocumentDigestSha256,
             SignatureReceiptId = signatureReceipt.SignatureId.ToString("D"),

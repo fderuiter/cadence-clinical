@@ -28,7 +28,11 @@ public sealed class BeaconConsentRecord : IGxPAuditable
 
     public int ComprehensionScore { get; init; }
 
-    public decimal LivenessScore { get; init; }
+    public decimal? LivenessScore { get; init; }
+
+    public string LivenessMode { get; init; } = "camera";
+
+    public string? LivenessAttestedBy { get; init; }
 
     public string LivenessTokenHash { get; init; } = string.Empty;
 

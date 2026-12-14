@@ -63,7 +63,9 @@ public sealed record GxPBiometricLivenessClaims(
     string? StudyScope,
     string? SiteScope,
     string Jti,
-    long ExpiresAtUnix);
+    long ExpiresAtUnix,
+    string Mode = GxPAttestationConstants.CameraLivenessMode,
+    string IssuerId = "");
 
 /// <summary>Issued biometric liveness attestation token with expiry timestamp.</summary>
 public sealed record GxPBiometricLivenessIssuedToken(
@@ -179,7 +181,9 @@ public sealed class BiometricLivenessGxPVerifier(IOptions<BiometricLivenessOptio
             data.StudyScope,
             data.SiteScope,
             data.Jti,
-            data.ExpiresAtUnix);
+            data.ExpiresAtUnix,
+            data.Mode,
+            data.IssuerId);
         error = null;
         return true;
     }

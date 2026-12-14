@@ -110,6 +110,7 @@ internal static class BeaconParticipantConsentEndpoints
         int statusCode = outcome.FailureCode switch
         {
             "BEACON.SCOPE_DENIED" or "BEACON.CONSENT_WITHDRAWN" or "BEACON.PARTICIPANT_INELIGIBLE" => StatusCodes.Status403Forbidden,
+            "BEACON.PARTICIPANT_NOT_ENROLLED" => StatusCodes.Status404NotFound,
             "BEACON.LIVENESS_UNAVAILABLE" => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status400BadRequest,
         };
