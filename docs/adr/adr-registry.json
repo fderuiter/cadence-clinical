@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 648,
-    "active": 426,
+    "total": 649,
+    "active": 427,
     "byStatus": {
-      "Accepted": 168,
+      "Accepted": 169,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 296,
+    "activeWithConcreteEnforcement": 297,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.48
+    "enforcementCoveragePercent": 69.56
   },
   "adrs": [
     {
@@ -14422,6 +14422,37 @@
       ],
       "enforcedBy": [
         "Scheduled: Phase 5"
+      ]
+    },
+    {
+      "id": "ADR-COMPLIANCE-20261213-core-regulatory-applicability-control-mapping-and-pre-deployment-gate",
+      "title": "Core Regulatory Applicability Matrix, Control Mapping, and Pre-Deployment Verification Gate",
+      "category": "compliance",
+      "path": "docs/adr/compliance/2026-12-13-core-regulatory-applicability-control-mapping-and-pre-deployment-gate.md",
+      "date": "2026-12-13",
+      "lastRevised": "2026-12-13",
+      "status": "Accepted",
+      "scope": [
+        "Core"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-098",
+        "ADR-2490",
+        "ADR-COMPLIANCE-20261209-atlas-retention-legal-hold-and-regulatory-applicability",
+        "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation",
+        "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+      ],
+      "enforcedBy": [
+        "tests/architecture/RegulatoryComplianceMappingTests.cs",
+        "packages/cli/src/Commands/GxPComplianceCommands.cs"
       ]
     },
     {

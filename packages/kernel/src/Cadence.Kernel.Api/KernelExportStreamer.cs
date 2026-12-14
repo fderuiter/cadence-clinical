@@ -14,9 +14,11 @@ using System.Xml;
 using System.Xml.Linq;
 
 using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Exports;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Time;
+using Cadence.Security.Exports;
 
 namespace Cadence.Kernel.Api;
 
@@ -947,7 +949,9 @@ internal static class KernelExportStreamer
         StudyExportFormat format,
         string requestedBy,
         IReadOnlyList<KernelCasebookResponse> archiveCasebooks,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IProtectedExportSigner? exportSigner = null,
+        string disclosure = "blinded")
     {
         var entryTimestamp = NormalizeZipTimestamp(export.GeneratedAt);
         var manifestFiles = new List<BundleManifestFileEntry>();
@@ -1142,11 +1146,34 @@ internal static class KernelExportStreamer
                 Files: manifestFiles,
                 Casebooks: manifestCasebooks);
 
+            byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(manifest, CasebookJsonOptions);
             var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
             manifestEntry.LastWriteTime = entryTimestamp;
-            await using var manifestStream = await manifestEntry.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await JsonSerializer.SerializeAsync(manifestStream, manifest, CasebookJsonOptions, cancellationToken).ConfigureAwait(false);
-            await manifestStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await using (var manifestStream = await manifestEntry.OpenAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await manifestStream.WriteAsync(manifestBytes, cancellationToken).ConfigureAwait(false);
+                await manifestStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (exportSigner is not null)
+            {
+                string manifestSha256 = Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
+                ProtectedExportSignatureEnvelope signatureEnvelope = exportSigner.Sign(new ProtectedExportMetadata(
+                    PayloadSha256: manifestSha256,
+                    ContentType: "application/json; charset=utf-8",
+                    SubjectRef: manifest.StudyRef,
+                    GeneratedAtUtc: export.GeneratedAt,
+                    ValidAtUtc: export.Snapshot.ValidAt,
+                    KnownAtUtc: export.Snapshot.KnownAt,
+                    Disclosure: disclosure,
+                    HiddenMoreExist: manifestHidden.MoreExist));
+                byte[] signatureBytes = ProtectedExportCrypto.SerializeEnvelopeUtf8(signatureEnvelope);
+                var sigEntry = archive.CreateEntry(ProtectedExportCrypto.ManifestSignatureEntryName, CompressionLevel.Optimal);
+                sigEntry.LastWriteTime = entryTimestamp;
+                await using var sigStream = await sigEntry.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await sigStream.WriteAsync(signatureBytes, cancellationToken).ConfigureAwait(false);
+                await sigStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         await destination.FlushAsync(cancellationToken).ConfigureAwait(false);

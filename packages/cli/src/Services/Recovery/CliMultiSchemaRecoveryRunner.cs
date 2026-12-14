@@ -271,6 +271,53 @@ public static partial class CliMultiSchemaRecoveryRunner
         return (summaries, totalEntries);
     }
 
+    /// <summary>
+    /// Correlates acknowledged product-schema write receipts against verified single-schema <c>audit_log_entries</c>
+    /// in application memory with zero cross-schema SQL joins while preserving <c>allocate</c> blinding redaction (<c>CORE-NFR-704</c>).
+    /// </summary>
+    public static IReadOnlyList<ProductWriteReceiptReconciliationEntry> ReconcileProductWriteReceipts(
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        IReadOnlyList<ProductWriteReceipt> expectedReceipts,
+        IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditRefs)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(expectedReceipts);
+        ArgumentNullException.ThrowIfNull(verifiedAuditRefs);
+
+        var verifiedLookup = verifiedAuditRefs
+            .Select(static a => (a.SchemaName, a.EntityName, a.EntityId, a.VersionIndex, a.Action, a.BlockHash))
+            .ToHashSet();
+
+        var outcomes = new List<ProductWriteReceiptReconciliationEntry>();
+        foreach (var receipt in expectedReceipts.Where(r => r.TenantId == tenantId))
+        {
+            bool isBlinded = string.Equals(receipt.SchemaName, AllocateSchemaName, StringComparison.Ordinal);
+            if (isBlinded && !caller.CanAccessBlindedScope)
+            {
+                outcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                    tenantId, receipt.SchemaName, "[REDACTED]", "[REDACTED]", 0, false, RedactedBlindingAuthorityRequired));
+                continue;
+            }
+
+            bool matched = verifiedLookup.Contains((
+                receipt.SchemaName, receipt.EntityName, receipt.EntityId, receipt.VersionIndex, receipt.Action, receipt.BlockHash));
+            string entityName = isBlinded ? "[REDACTED]" : receipt.EntityName;
+            string entityId = isBlinded ? "[REDACTED]" : receipt.EntityId;
+            string? discrepancy = null;
+            if (!matched)
+            {
+                discrepancy = isBlinded
+                    ? RedactedBlindingFailure
+                    : $"Acknowledged write receipt for '{receipt.SchemaName}.{receipt.EntityName}:{receipt.EntityId}@v{receipt.VersionIndex}' has no matching verified audit transition.";
+            }
+            outcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                tenantId, receipt.SchemaName, entityName, entityId, receipt.VersionIndex, matched, discrepancy));
+        }
+
+        return outcomes;
+    }
+
     private static async Task<SignatureReceiptWatermark?> CaptureSignatureWatermarkAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,

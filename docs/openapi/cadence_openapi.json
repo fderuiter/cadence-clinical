@@ -11636,6 +11636,88 @@
         }
       }
     },
+    "/api/v1/kernel/exports/verify": {
+      "post": {
+        "tags": [
+          "Kernel"
+        ],
+        "summary": "Verifies a protected clinical export ZIP archive or detached payload against an ECDSA-P256-SHA256 signature envelope.",
+        "description": "Verifies either a Base64-encoded StudyArchive/SasBundle/RBundle ZIP archive (manifest.json \u002B manifest.signature.json \u002B every file SHA-256) or a detached payload \u002B signature envelope using the host\u0027s configured export signing key or an explicitly supplied SubjectPublicKeyInfo PEM (CORE-NFR-710).",
+        "operationId": "KernelVerifyProtectedExport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelVerifyProtectedExportRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelProtectedExportVerificationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Kernel errors: \u0060K.ProtectedExport.VerificationRequestInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.ProtectedExport.VerifierAccountabilityRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large. Kernel errors: \u0060K.ProtectedExport.VerificationPayloadTooLarge\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.ProtectedExport.VerificationRequestInvalid",
+            "status": 400
+          },
+          {
+            "code": "K.ProtectedExport.VerifierAccountabilityRequired",
+            "status": 403
+          },
+          {
+            "code": "K.ProtectedExport.VerificationPayloadTooLarge",
+            "status": 413
+          }
+        ]
+      }
+    },
     "/api/v1/kernel/simulation/simulate": {
       "post": {
         "tags": [
@@ -51948,6 +52030,120 @@
           }
         }
       },
+      "Kernel_KernelProtectedExportSignatureEnvelopeDto": {
+        "required": [
+          "payload_sha256",
+          "content_type",
+          "subject_ref",
+          "generated_at_utc",
+          "valid_at_utc",
+          "known_at_utc",
+          "disclosure",
+          "hidden_more_exist",
+          "key_id",
+          "algorithm",
+          "envelope_version",
+          "signature_base64"
+        ],
+        "type": "object",
+        "properties": {
+          "payload_sha256": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "subject_ref": {
+            "type": "string"
+          },
+          "generated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "known_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disclosure": {
+            "type": "string"
+          },
+          "hidden_more_exist": {
+            "type": "boolean"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "envelope_version": {
+            "type": "string"
+          },
+          "signature_base64": {
+            "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelProtectedExportVerificationResponse": {
+        "required": [
+          "is_valid",
+          "verified_file_count",
+          "failed_entry_path",
+          "failure_code",
+          "failure_reason",
+          "payload_sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "is_valid": {
+            "type": "boolean"
+          },
+          "verified_file_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "failed_entry_path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failure_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failure_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "payload_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "verified_against_host_key": {
+            "type": "boolean",
+            "default": false
+          },
+          "verification_scope": {
+            "type": "string",
+            "default": "caller_supplied_key_only"
+          }
+        }
+      },
       "Kernel_KernelProtocolAmendmentResponse": {
         "required": [
           "intent",
@@ -55472,6 +55668,39 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "Kernel_KernelVerifyProtectedExportRequest": {
+        "type": "object",
+        "properties": {
+          "zip_archive_base64": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "payload_base64": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "envelope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_KernelProtectedExportSignatureEnvelopeDto"
+              }
+            ]
+          },
+          "public_key_pem": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

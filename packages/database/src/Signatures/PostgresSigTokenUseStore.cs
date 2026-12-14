@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 
 using Cadence.Kernel;
 using Cadence.Kernel.Governance;
+using Cadence.Kernel.Security;
 using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
@@ -40,7 +41,8 @@ public sealed partial class PostgresSigTokenUseStore<TContext>(
     ILegalHoldGuard? legalHoldGuard = null,
     IOptions<SigTokenRetentionOptions>? retentionOptions = null,
     ITenantDirectory? tenantDirectory = null,
-    ILogger<PostgresSigTokenUseStore<TContext>>? logger = null) : IDurableSigTokenUseStore, ISigTokenPruneStatus
+    ILogger<PostgresSigTokenUseStore<TContext>>? logger = null,
+    ISigTokenRetentionGuard? retentionGuard = null) : IDurableSigTokenUseStore, ISigTokenPruneStatus
     where TContext : DbContext
 {
     private volatile string? _cachedQuotedTableName;
@@ -49,6 +51,12 @@ public sealed partial class PostgresSigTokenUseStore<TContext>(
     /// <summary>Effective audit-retention floor bound from <see cref="SigTokenRetentionOptions"/>.</summary>
     public TimeSpan? AuditRetentionFloor => retentionOptions?.Value.AuditRetentionFloor;
 
+    /// <summary>Effective lower bound for <see cref="AuditRetentionFloor"/>.</summary>
+    public TimeSpan MinimumAuditRetentionFloor =>
+        retentionOptions?.Value.MinimumAuditRetentionFloor is { } min && min > TimeSpan.Zero
+            ? min
+            : SigTokenRetentionOptions.DefaultMinimumAuditRetentionFloor;
+
     /// <inheritdoc />
     public bool HasLegalHoldGuard => legalHoldGuard is not null;
 
@@ -56,7 +64,15 @@ public sealed partial class PostgresSigTokenUseStore<TContext>(
     public bool HasTenantDirectory => tenantDirectory is not null;
 
     /// <inheritdoc />
-    public bool IsBackgroundPruningEnabled => legalHoldGuard is not null && tenantDirectory is not null;
+    public bool HasRetentionGuard => retentionGuard is not null && retentionGuard is not FailClosedSigTokenRetentionGuard;
+
+    /// <inheritdoc />
+    public bool HasAuditRetentionFloor =>
+        AuditRetentionFloor is { } floor && floor >= MinimumAuditRetentionFloor;
+
+    /// <inheritdoc />
+    public bool IsBackgroundPruningEnabled =>
+        HasLegalHoldGuard && HasTenantDirectory && HasRetentionGuard && HasAuditRetentionFloor;
 
     /// <inheritdoc />
     public async Task<bool> IsConsumedAsync(string tokenId, CancellationToken cancellationToken)
@@ -294,9 +310,12 @@ public sealed partial class PostgresSigTokenUseStore<TContext>(
     /// Prunes expired <see cref="ConsumedSignatureToken"/> rows past both their replay window (<c>RetainUntil</c>) and
     /// the configured <see cref="AuditRetentionFloor"/>. Because <c>consumed_signature_tokens</c> is shared across
     /// tenants, pruning is executed off the signing hot path and checks <see cref="ILegalHoldGuard"/> across every
-    /// active tenant (failing closed if tenant scope cannot be confirmed or any tenant holds the record class).
+    /// active tenant, enforces a non-null <see cref="AuditRetentionFloor"/> at or above
+    /// <see cref="MinimumAuditRetentionFloor"/>, and consults <see cref="ISigTokenRetentionGuard"/> (defaulting to
+    /// <see cref="FailClosedSigTokenRetentionGuard.Instance"/>) so tokens still referenced by retained electronic
+    /// signature receipts are never physically deleted (<c>PLAT-FEAT-703</c> Req 8, <c>CORE-NFR-710</c>).
     /// </summary>
-    /// <returns>Number of pruned rows, or <c>0</c> when blocked by legal holds or retention floor.</returns>
+    /// <returns>Number of pruned rows, or <c>0</c> when blocked by legal holds, retention floor, or receipt guards.</returns>
     public async Task<int> PruneExpiredTokensAsync(
         CancellationToken cancellationToken,
         IReadOnlyCollection<TenantId>? tenantsToVerify = null)
@@ -306,26 +325,52 @@ public sealed partial class PostgresSigTokenUseStore<TContext>(
             return 0;
         }
 
+        if (!HasAuditRetentionFloor)
+        {
+            return 0;
+        }
+
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TContext>();
         var tokens = db.Set<ConsumedSignatureToken>();
         DateTimeOffset now = clock.UtcNow;
-        DateTimeOffset? consumedCutoff = AuditRetentionFloor is { } floor && floor > TimeSpan.Zero
-            ? now - floor
-            : null;
+        DateTimeOffset consumedCutoff = now - AuditRetentionFloor!.Value;
 
         if (!db.Database.IsRelational())
         {
             return 0;
         }
 
-        IQueryable<ConsumedSignatureToken> expiredQuery = tokens.Where(t => t.RetainUntil < now);
-        if (consumedCutoff is { } cutoff)
+        List<string> candidateTokenIds = await tokens
+            .AsNoTracking()
+            .Where(t => t.RetainUntil < now && t.ConsumedAt <= consumedCutoff)
+            .Select(t => t.TokenId)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (candidateTokenIds.Count == 0)
         {
-            expiredQuery = expiredQuery.Where(t => t.ConsumedAt <= cutoff);
+            return 0;
         }
 
-        return await expiredQuery.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        ISigTokenRetentionGuard effectiveGuard = retentionGuard ?? FailClosedSigTokenRetentionGuard.Instance;
+        IReadOnlySet<string> protectedTokenIds = await effectiveGuard
+            .GetProtectedTokenIdsAsync(candidateTokenIds, cancellationToken)
+            .ConfigureAwait(false);
+
+        List<string> prunableTokenIds = candidateTokenIds
+            .Where(id => !protectedTokenIds.Contains(id))
+            .ToList();
+
+        if (prunableTokenIds.Count == 0)
+        {
+            return 0;
+        }
+
+        return await tokens
+            .Where(t => prunableTokenIds.Contains(t.TokenId))
+            .ExecuteDeleteAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private TContext? TryResolveCleanRequestDbContext()

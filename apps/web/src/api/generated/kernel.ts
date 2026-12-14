@@ -675,6 +675,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/exports/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verifies a protected clinical export ZIP archive or detached payload against an ECDSA-P256-SHA256 signature envelope.
+     * @description Verifies either a Base64-encoded StudyArchive/SasBundle/RBundle ZIP archive (manifest.json + manifest.signature.json + every file SHA-256) or a detached payload + signature envelope using the host's configured export signing key or an explicitly supplied SubjectPublicKeyInfo PEM (CORE-NFR-710).
+     */
+    post: operations["KernelVerifyProtectedExport"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/simulation/simulate": {
     parameters: {
       query?: never;
@@ -3523,6 +3543,36 @@ export interface components {
       decided_at: null | string;
       decided_by: null | string;
     };
+    Kernel_KernelProtectedExportSignatureEnvelopeDto: {
+      payload_sha256: string;
+      content_type: string;
+      subject_ref: string;
+      /** Format: date-time */
+      generated_at_utc: string;
+      /** Format: date-time */
+      valid_at_utc: string;
+      /** Format: date-time */
+      known_at_utc: string;
+      disclosure: string;
+      hidden_more_exist: boolean;
+      key_id: string;
+      algorithm: string;
+      envelope_version: string;
+      signature_base64: string;
+    };
+    Kernel_KernelProtectedExportVerificationResponse: {
+      is_valid: boolean;
+      /** Format: int32 */
+      verified_file_count: number | string;
+      failed_entry_path: null | string;
+      failure_code: null | string;
+      failure_reason: null | string;
+      payload_sha256: null | string;
+      /** @default false */
+      verified_against_host_key: boolean;
+      /** @default caller_supplied_key_only */
+      verification_scope: string;
+    };
     Kernel_KernelProtocolAmendmentResponse: {
       intent: string;
       rationale: string;
@@ -4310,6 +4360,14 @@ export interface components {
       revision: number | string;
       /** Format: uuid */
       assertion_id?: null | string;
+    };
+    Kernel_KernelVerifyProtectedExportRequest: {
+      zip_archive_base64?: null | string;
+      payload_base64?: null | string;
+      envelope?:
+        | null
+        | components["schemas"]["Kernel_KernelProtectedExportSignatureEnvelopeDto"];
+      public_key_pem?: null | string;
     };
     Kernel_KernelWithdrawIdentifierRequest: {
       reason: null | string;
@@ -6472,6 +6530,59 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelVerifyProtectedExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelVerifyProtectedExportRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelProtectedExportVerificationResponse"];
+        };
+      };
+      /** @description Bad Request. Kernel errors: `K.ProtectedExport.VerificationRequestInvalid`. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.ProtectedExport.VerifierAccountabilityRequired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Payload Too Large. Kernel errors: `K.ProtectedExport.VerificationPayloadTooLarge`. */
+      413: {
         headers: {
           [name: string]: unknown;
         };

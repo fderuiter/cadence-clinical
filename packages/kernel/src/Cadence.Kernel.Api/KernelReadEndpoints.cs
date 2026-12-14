@@ -177,6 +177,7 @@ public static class KernelReadEndpoints
         KernelNotificationSubscriptionEndpoints.Map(reads);
         KernelSimulationEndpoints.MapSimulationEndpoints(reads);
         KernelExportEndpoints.Map(reads);
+        KernelExportVerificationEndpoints.Map(reads);
         return kernel;
     }
 

@@ -1,0 +1,306 @@
+{
+  "schema_version": "1.0.0",
+  "matrix_id": "CADENCE-CORE-REG-MATRIX-2026-12-13",
+  "adr_ref": "ADR-COMPLIANCE-20261213-core-regulatory-applicability-control-mapping-and-pre-deployment-gate",
+  "effective_date_utc": "2026-12-13T00:00:00Z",
+  "platform_intended_use": "Unified GxP clinical research platform (Cadence Core Kernel, Core GxP services, and governed clinical trial product modules) managing regulated electronic clinical records, electronic signatures, blinded randomization, identity vaults, and submission-ready exports.",
+  "accountable_owner": "Quality & Privacy Engineering (@fderuiter)",
+  "approval_status": "Approved",
+  "approved_by": "@fderuiter",
+  "approved_at_utc": "2026-12-13T00:00:00Z",
+  "frameworks": [
+    {
+      "framework_id": "21-CFR-PART-11",
+      "framework_name": "FDA 21 CFR Part 11",
+      "controlling_revision": "21 CFR Part 11 (Electronic Records; Electronic Signatures, 2024)",
+      "applicability": "Applicable",
+      "intended_use_scope": "Applies to all US FDA-regulated clinical trial electronic records, hash-chained audit trails, single-use step-up electronic signatures, and signed regulatory exports produced by Cadence Core.",
+      "jurisdictions": ["United States (FDA)"],
+      "accountable_owner": "Quality & Regulatory Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-13T00:00:00Z",
+      "review_cadence": "Annual and upon major release",
+      "controls": [
+        {
+          "control_id": "P11-11.10-E",
+          "requirement": "Secure, computer-generated, time-stamped audit trails recording operator entries and actions without obscuring previously recorded information.",
+          "technical_control": "Atomic command transaction persistence with per-tenant SHA-256 hash-chained audit ledger, sequence continuity verification, and asymmetric ECDSA-P256-SHA256 audit checkpoints.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+            "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
+            "packages/security/src/Audit/AuditCheckpointCrypto.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
+            "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs"
+          ]
+        },
+        {
+          "control_id": "P11-11.50-200",
+          "requirement": "Electronic signature manifestation (printed name, date/time, meaning) permanently linked to signed records with single-use step-up re-authentication and receipt-guarded retention.",
+          "technical_control": "Keyed HMAC-SHA256 signature receipts persisted in core.electronic_signature_receipts, transaction-enlisted single-use X-Sig-Token replay prevention, and fail-closed ISigTokenRetentionGuard.",
+          "verification_method": "AutomatedTest",
+          "code_evidence": [
+            "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs",
+            "platform/core/Cadence.Core.GxP/Signatures/CoreSignatureReceiptRetentionGuard.cs",
+            "packages/database/src/Signatures/PostgresSigTokenUseStore.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
+            "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs"
+          ]
+        },
+        {
+          "control_id": "P11-11.10-B",
+          "requirement": "Ability to generate accurate and complete copies of records in human-readable and electronic form suitable for inspection with cryptographic tamper evidence.",
+          "technical_control": "Asymmetric ECDSA-P256-SHA256 protected export signing across streaming JSON/NDJSON/CSV/ZIP archives, online verification endpoint, and DB-free offline CLI verifier.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/security/src/Exports/ProtectedExportCrypto.cs",
+            "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs",
+            "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
+            "packages/kernel/src/Cadence.Kernel.Api/KernelExportVerificationEndpoints.cs",
+            "packages/cli/src/Services/Exports/CliExportVerifier.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Kernel/KernelLockAndExportHostPostgresTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs"
+          ]
+        }
+      ],
+      "deviations": [],
+      "residual_gaps": []
+    },
+    {
+      "framework_id": "EU-ANNEX-11",
+      "framework_name": "EMA EudraLex Volume 4, Annex 11",
+      "controlling_revision": "EudraLex Volume 4, Annex 11: Computerised Systems (2011 / 2025 revision alignment)",
+      "applicability": "Applicable",
+      "intended_use_scope": "Applies to all EU/EEA clinical trial computerised systems lifecycle controls, backup/restore verification, recovery epoch fencing, and audit trail review.",
+      "jurisdictions": ["European Union (EMA)", "United Kingdom (MHRA)"],
+      "accountable_owner": "Quality & Regulatory Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-13T00:00:00Z",
+      "review_cadence": "Annual and upon major release",
+      "controls": [
+        {
+          "control_id": "ANN11-7.2-BACKUP-RESTORE",
+          "requirement": "Regular backups of all relevant data with periodic integrity and restore checks guaranteeing zero committed data loss (RPO = 0) and write-epoch fencing.",
+          "technical_control": "Post-migration KF001 recovery epoch fencing trigger installation across all 11 governed tables, isolated candidate restore reconciliation, and receipt-to-audit verification.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/RecoveryEpochSql.cs",
+            "apps/kernel-api/src/KernelMigrationHostedService.cs",
+            "platform/core/Cadence.Core.GxP/Recovery/PostgresGxPRecoverySchemaParticipant.cs",
+            "packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs"
+          ]
+        }
+      ],
+      "deviations": [],
+      "residual_gaps": []
+    },
+    {
+      "framework_id": "ALCOA-PLUS",
+      "framework_name": "ALCOA+ Data Integrity Principles",
+      "controlling_revision": "WHO TRS 1033 Annex 4 / FDA Data Integrity Guidance (2018) / EMA Q&A",
+      "applicability": "Applicable",
+      "intended_use_scope": "Applies to all regulated clinical data lifecycle operations guaranteeing Attributable, Legible, Contemporaneous, Original, Accurate, Complete, Consistent, Enduring, and Available records.",
+      "jurisdictions": ["Global (FDA, EMA, PMDA, MHRA)"],
+      "accountable_owner": "Quality & Data Integrity Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-13T00:00:00Z",
+      "review_cadence": "Annual and upon major release",
+      "controls": [
+        {
+          "control_id": "ALCOA-COMPLETE-ENDURING",
+          "requirement": "Complete, enduring, tamper-evident history with 1-byte tamper detection across export, retention, and disaster recovery.",
+          "technical_control": "Atomic audit+command commit, fail-closed signature token retention guard, asymmetric export verification, and multi-schema recovery reconciliation.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+            "packages/security/src/Exports/ProtectedExportCrypto.cs",
+            "packages/database/src/Signatures/PostgresSigTokenUseStore.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs"
+          ]
+        }
+      ],
+      "deviations": [],
+      "residual_gaps": []
+    },
+    {
+      "framework_id": "ICH-E6-R3",
+      "framework_name": "ICH E6(R3) Good Clinical Practice",
+      "controlling_revision": "ICH E6(R3) Step 4 Final Guideline (January 2025)",
+      "applicability": "Applicable",
+      "intended_use_scope": "Applies to sponsor/investigator clinical trial data governance, protocol version immutability, blinding preservation during audit/recovery, and essential record retention.",
+      "jurisdictions": ["ICH Regions (US, EU, Japan, UK, Canada, Switzerland)"],
+      "accountable_owner": "Clinical Quality Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-13T00:00:00Z",
+      "review_cadence": "Annual and upon major release",
+      "controls": [
+        {
+          "control_id": "ICH-E6R3-DATA-GOV",
+          "requirement": "Immutable published protocol versions, blinded randomization audit redaction, and controlled study lock/export governance.",
+          "technical_control": "Kernel protocol version sealing, allocate blinding redaction during write-receipt reconciliation, and locked study export gates.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs",
+            "platform/core/Cadence.Core.GxP/Recovery/PostgresGxPRecoverySchemaParticipant.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs"
+          ]
+        }
+      ],
+      "deviations": [],
+      "residual_gaps": []
+    },
+    {
+      "framework_id": "FDA-CSA",
+      "framework_name": "FDA Computer Software Assurance (CSA)",
+      "controlling_revision": "FDA Computer Software Assurance for Production and Quality System Software Final Guidance (2025)",
+      "applicability": "Applicable",
+      "intended_use_scope": "Applies to risk-based assurance of high-risk Core GxP features, automated architecture sentinels, and scripted PostgreSQL qualification suites.",
+      "jurisdictions": ["United States (FDA)"],
+      "accountable_owner": "Quality & Validation Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-13T00:00:00Z",
+      "review_cadence": "Per release",
+      "controls": [
+        {
+          "control_id": "CSA-HIGH-RISK-ASSURANCE",
+          "requirement": "High-risk GxP requirements backed by automated scripted qualification tests, architecture boundary enforcement, and machine-verified compliance gates.",
+          "technical_control": "Automated xUnit architecture tests, live PostgreSQL 18 qualification tests, and offline CLI compliance verification gate.",
+          "verification_method": "ArchitectureTest",
+          "code_evidence": [
+            "packages/cli/src/Services/Compliance/CliComplianceMatrixVerifier.cs",
+            "packages/cli/src/Commands/GxPComplianceCommands.cs"
+          ],
+          "test_evidence": [
+            "tests/architecture/RegulatoryComplianceMappingTests.cs",
+            "tests/architecture/ParityLedgerGovernanceTests.cs"
+          ]
+        }
+      ],
+      "deviations": [],
+      "residual_gaps": []
+    },
+    {
+      "framework_id": "GDPR",
+      "framework_name": "EU General Data Protection Regulation (GDPR)",
+      "controlling_revision": "Regulation (EU) 2016/679",
+      "applicability": "Conditional",
+      "intended_use_scope": "Applies to deployments processing personal data of EU/EEA data subjects; enforced technically via pseudonymized Identity Vault isolation and tenant-scoped encryption boundaries.",
+      "jurisdictions": ["European Union / EEA"],
+      "accountable_owner": "Privacy & Security Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-13T00:00:00Z",
+      "review_cadence": "Annual and upon jurisdictional expansion",
+      "controls": [
+        {
+          "control_id": "GDPR-ART-25-32-PSEUDONYMIZATION",
+          "requirement": "Data protection by design and default with strict separation of directly identifying participant PII from clinical observation records.",
+          "technical_control": "Dedicated kernel identity vault schema isolating participant PII with tenant-scoped access controls and pseudonymized subject tokens.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/IdentityVaultSql.cs",
+            "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelIdentityVaultStore.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs"
+          ]
+        }
+      ],
+      "deviations": [
+        {
+          "deviation_id": "DEV-GDPR-ART17-GXP-RETENTION",
+          "description": "Clinical trial audit trails and regulatory records are retained under statutory GxP retention obligations rather than erased on Article 17 request.",
+          "rationale": "GDPR Article 17(3)(b) and (c) exempt personal data processing required for compliance with Union/Member State clinical trial law (EU CTR 536/2014 25-year retention).",
+          "compensating_control": "Direct PII is isolated in KernelIdentityVaultStore so clinical tables store only pseudonymized identifiers while preserving GxP audit integrity.",
+          "approved_by": "@fderuiter",
+          "review_due_utc": "2027-12-13T00:00:00Z"
+        }
+      ],
+      "residual_gaps": []
+    },
+    {
+      "framework_id": "HIPAA",
+      "framework_name": "HIPAA Privacy & Security Rules",
+      "controlling_revision": "45 CFR Parts 160 and 164",
+      "applicability": "Conditional",
+      "intended_use_scope": "Applies when deployed by or on behalf of US Covered Entities or Business Associates handling electronic Protected Health Information (ePHI).",
+      "jurisdictions": ["United States (HHS/OCR)"],
+      "accountable_owner": "Privacy & Security Engineering (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-13T00:00:00Z",
+      "review_cadence": "Annual and upon US covered-entity onboarding",
+      "controls": [
+        {
+          "control_id": "HIPAA-164.312-AUDIT-ACCESS",
+          "requirement": "Technical safeguards for ePHI access control, audit controls, integrity controls, and transmission/export authentication.",
+          "technical_control": "Isolated Identity Vault for ePHI, strict tenant isolation, authenticated caller attribution on export verification, and cryptographic export integrity signing.",
+          "verification_method": "IntegrationTest",
+          "code_evidence": [
+            "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelIdentityVaultStore.cs",
+            "packages/kernel/src/Cadence.Kernel.Api/KernelExportVerificationEndpoints.cs"
+          ],
+          "test_evidence": [
+            "tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/KernelLockAndExportHostPostgresTests.cs"
+          ]
+        }
+      ],
+      "deviations": [],
+      "residual_gaps": []
+    },
+    {
+      "framework_id": "SOC-2",
+      "framework_name": "AICPA SOC 2 Trust Services Criteria",
+      "controlling_revision": "AICPA Trust Services Criteria (2017 with 2022 Revised Points of Focus)",
+      "applicability": "Conditional",
+      "intended_use_scope": "Applies to managed SaaS/cloud hosted deployments of Cadence Core for Security, Availability, Processing Integrity, and Confidentiality trust criteria.",
+      "jurisdictions": ["Global (Managed Cloud Deployments)"],
+      "accountable_owner": "Platform Security & Operations (@fderuiter)",
+      "approval_status": "Approved",
+      "approved_by": "@fderuiter",
+      "approved_at_utc": "2026-12-13T00:00:00Z",
+      "review_cadence": "Annual",
+      "controls": [
+        {
+          "control_id": "SOC2-CC6-CC7-PI1",
+          "requirement": "Logical access controls, fail-closed startup key validation, change/migration governance, and processing integrity across multi-schema commits.",
+          "technical_control": "Fail-closed startup key checks for audit checkpoints and protected exports, post-migration fencing trigger installation, and pre-deployment compliance gate.",
+          "verification_method": "CliGate",
+          "code_evidence": [
+            "packages/security/src/Exports/ProtectedExportCrypto.cs",
+            "apps/kernel-api/src/KernelMigrationHostedService.cs",
+            "packages/cli/src/Services/Compliance/CliComplianceMatrixVerifier.cs"
+          ],
+          "test_evidence": [
+            "tests/architecture/RegulatoryComplianceMappingTests.cs",
+            "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs"
+          ]
+        }
+      ],
+      "deviations": [],
+      "residual_gaps": []
+    }
+  ]
+}

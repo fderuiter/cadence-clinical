@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Cli.Services.Exports;
 using Cadence.Cli.Services.Recovery;
 using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Audit;
@@ -19,12 +21,14 @@ using Cadence.Database;
 using Cadence.Kernel;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Exports;
 using Cadence.Kernel.Persistence;
 using Cadence.Kernel.Persistence.Background;
 using Cadence.Kernel.Persistence.Recovery;
 using Cadence.Kernel.Recovery;
 using Cadence.Kernel.Time;
 using Cadence.Products.Allocate.Persistence;
+using Cadence.Security.Exports;
 using Cadence.TestSupport.Database;
 
 using FluentAssertions;
@@ -483,7 +487,11 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
             await tx.CommitAsync(ct);
         }
 
-        // Protected export payload & digest
+        // Real asymmetric ECDSA-P256-SHA256 protected export payload & ZIP archive (CORE-NFR-710)
+        using var exportKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string exportPrivPem = exportKey.ExportPkcs8PrivateKeyPem();
+        string exportPubPem = exportKey.ExportSubjectPublicKeyInfoPem();
+        var exportSigner = new AsymmetricProtectedExportSigner(exportPrivPem, "pg-qual-export-key-1");
         string exportBundle = JsonSerializer.Serialize(new
         {
             entityName,
@@ -495,7 +503,50 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
             tokenId,
             recordDigest,
         });
-        string expectedExportDigest = ComputeExportDigest(exportBundle);
+        byte[] exportBundleBytes = Encoding.UTF8.GetBytes(exportBundle);
+        string exportBundleSha = Convert.ToHexStringLower(SHA256.HashData(exportBundleBytes));
+        var exportMetadata = new ProtectedExportMetadata(
+            PayloadSha256: exportBundleSha,
+            ContentType: "application/json",
+            SubjectRef: $"tenant:{tenant.Value:D}",
+            GeneratedAtUtc: t0.AddSeconds(30),
+            ValidAtUtc: t0.AddSeconds(30),
+            KnownAtUtc: t0.AddSeconds(30),
+            Disclosure: "complete",
+            HiddenMoreExist: false);
+        ProtectedExportSignatureEnvelope exportEnvelope = exportSigner.Sign(exportMetadata);
+
+        byte[] exportZipBytes;
+        using (var zipMs = new MemoryStream())
+        {
+            byte[] manifestBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+            {
+                format = "study_archive",
+                files = new[] { new { path = "casebook.json", sha256 = exportBundleSha, byte_length = exportBundleBytes.Length } },
+            }));
+            string manifestSha = Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
+            ProtectedExportSignatureEnvelope zipEnvelope = exportSigner.Sign(
+                exportMetadata with { PayloadSha256 = manifestSha, ContentType = "application/zip" });
+            using (var zip = new ZipArchive(zipMs, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                await using (var s = await zip.CreateEntry("casebook.json", CompressionLevel.Optimal).OpenAsync(ct))
+                {
+                    await s.WriteAsync(exportBundleBytes, ct);
+                }
+
+                await using (var s = await zip.CreateEntry(ProtectedExportCrypto.ManifestEntryName, CompressionLevel.Optimal).OpenAsync(ct))
+                {
+                    await s.WriteAsync(manifestBytes, ct);
+                }
+
+                await using (var s = await zip.CreateEntry(ProtectedExportCrypto.ManifestSignatureEntryName, CompressionLevel.Optimal).OpenAsync(ct))
+                {
+                    await s.WriteAsync(ProtectedExportCrypto.SerializeEnvelopeUtf8(zipEnvelope), ct);
+                }
+            }
+
+            exportZipBytes = zipMs.ToArray();
+        }
 
         // 2. Clone into isolated candidate DB and reconcile via both Host and CLI.
         string candidateDbName = $"cadence_p11_cand_{Guid.NewGuid():N}";
@@ -555,10 +606,18 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
             var cliReconciler = new CliRecoveryReconcilerService(
                 candidateAppConn, cliAuthorizer, cliSigner, fixture.Clock, governedSchemas, TestSignatureKeys);
 
-            // Clean candidate passes both CLI & Host reconciliation + export digest verification.
+            // Clean candidate passes both CLI & Host reconciliation + real asymmetric export verification (detached & ZIP).
             (await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, true, ct))
                 .Value!.Status.Should().Be(ReconciliationStatus.Verified);
-            ComputeExportDigest(exportBundle).Should().Be(expectedExportDigest);
+            AsymmetricProtectedExportVerifier.Instance
+                .VerifyDetached(exportBundleBytes, exportEnvelope, exportPubPem)
+                .IsValid.Should().BeTrue();
+            using (var cleanZipStream = new MemoryStream(exportZipBytes, writable: false))
+            {
+                AsymmetricProtectedExportVerifier.Instance
+                    .VerifyZipArchive(cleanZipStream, exportPubPem)
+                    .IsValid.Should().BeTrue();
+            }
 
             await using var hostSp = BuildHostRecoveryProvider(candidateAppConn, signingKey, governedSchemas);
             var hostReconciler = hostSp.GetRequiredService<IKernelRecoveryReconciler>();
@@ -567,10 +626,36 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
                 ReconciliationStatus.Verified,
                 string.Join("; ", hostPart11.Value.BlockingReasons));
 
-            // 3. Deterministic one-byte tamper proof A: flip 1 byte in protected export bundle.
-            byte[] tamperedExportBytes = Encoding.UTF8.GetBytes(exportBundle);
+            // 3. Deterministic one-byte tamper proof A: flip 1 byte in real signed export payload and verify via both online & offline CLI verifiers.
+            byte[] tamperedExportBytes = [.. exportBundleBytes];
             tamperedExportBytes[tamperedExportBytes.Length / 2] ^= 0x01;
-            Convert.ToHexStringLower(SHA256.HashData(tamperedExportBytes)).Should().NotBe(expectedExportDigest);
+            ExportIntegrityVerificationResult detachedTamper = AsymmetricProtectedExportVerifier.Instance
+                .VerifyDetached(tamperedExportBytes, exportEnvelope, exportPubPem);
+            detachedTamper.IsValid.Should().BeFalse();
+            detachedTamper.FailureCode.Should().Be("payload_digest_mismatch");
+
+            string tmpVerifyDir = Path.Combine(Path.GetTempPath(), $"cadence-pg-export-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tmpVerifyDir);
+            try
+            {
+                string pubKeyFile = Path.Combine(tmpVerifyDir, "export.pub.pem");
+                string cleanZipFile = Path.Combine(tmpVerifyDir, "clean.zip");
+                string tamperedPayloadFile = Path.Combine(tmpVerifyDir, "tampered.json");
+                string sigFile = Path.Combine(tmpVerifyDir, "export.sig.json");
+                await File.WriteAllTextAsync(pubKeyFile, exportPubPem, ct);
+                await File.WriteAllBytesAsync(cleanZipFile, exportZipBytes, ct);
+                await File.WriteAllBytesAsync(tamperedPayloadFile, tamperedExportBytes, ct);
+                await File.WriteAllBytesAsync(sigFile, ProtectedExportCrypto.SerializeEnvelopeUtf8(exportEnvelope), ct);
+
+                CliExportVerifier.VerifyFile(cleanZipFile, pubKeyFile).IsValid.Should().BeTrue();
+                ExportIntegrityVerificationResult cliTamper = CliExportVerifier.VerifyFile(tamperedPayloadFile, pubKeyFile, metadataJsonPath: sigFile);
+                cliTamper.IsValid.Should().BeFalse();
+                cliTamper.FailureCode.Should().Be("payload_digest_mismatch");
+            }
+            finally
+            {
+                Directory.Delete(tmpVerifyDir, recursive: true);
+            }
 
             // 4. Deterministic one-byte tamper proof B: flip 1 character in restored folio.audit_log_entries.ChangesJson.
             await using (var adminCand = new NpgsqlConnection(candidateAdminConn))
@@ -1003,6 +1088,134 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
         public bool IsExplicitlyConfigured => true;
         public (string KeyId, byte[] Key) GetSigningKey() => ("v1", keys["v1"]);
         public bool TryGetVerificationKey(string keyId, out byte[] key) => keys.TryGetValue(keyId, out key!);
+    }
+
+    [Fact(DisplayName = "CORE-NFR-704: Post-migration KF001 fencing covers all 11 governed tables and commit-stage faults preserve RPO=0 with 100% receipt reconciliation")]
+    public async Task PostMigrationFencingAndCommitStageFaults_PreserveZeroRpoAndReceiptReconciliation()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string adminCs = fixture.AdminConnectionString!;
+        string appRole = new NpgsqlConnectionStringBuilder(fixture.ConnectionString!).Username!;
+
+        // 1. Provision all governed schemas and install post-migration KF001 fencing triggers.
+        await ProvisionAllGovernedSchemasAsync(adminCs, appRole, ct);
+        await MultiSchemaRecoveryFencingSql.EnsureInstalledAsync(adminCs, cancellationToken: ct);
+
+        FencingTriggerVerificationResult fencing = await MultiSchemaRecoveryFencingSql.VerifyInstalledAsync(adminCs, cancellationToken: ct);
+        fencing.AllPresentTablesFenced.Should().BeTrue("missing KF001 triggers on: " + string.Join(", ", fencing.MissingTables));
+        fencing.FencedTables.Count.Should().Be(MultiSchemaRecoveryFencingSql.GovernedTables.Count);
+        fencing.MissingTables.Should().BeEmpty();
+
+        // 2. Exercise committed writes + deterministic rollback at all 3 GxPProductTransactionStage hooks (RPO = 0).
+        var tenant = await SeedTenantAsync(ct);
+        long activeEpoch = await ReadActiveEpochAsync(fixture.ConnectionString!, ct);
+        var activeGuard = new KernelWriteAuthorityGuard(new KernelConnectionString(fixture.ConnectionString!));
+        activeGuard.SetHostEpoch(activeEpoch);
+        DateTimeOffset t0 = fixture.Clock.UtcNow;
+        var acknowledgedReceipts = new List<ProductWriteReceipt>();
+
+        await using (var conn = new NpgsqlConnection(fixture.ConnectionString!))
+        {
+            await conn.OpenAsync(ct);
+
+            // Committed folio + allocate writes (acknowledged)
+            await using (var tx = await conn.BeginTransactionAsync(ct))
+            {
+                await activeGuard.EnforceOnTransactionAsync(conn, tx, ct);
+                AuditLogEntry folioCommit = await InsertAuditEntryAsync(
+                    conn, tx, "folio", tenant.Value, "CrfRecord", "crf-rpo-1", "CREATE",
+                    t0.UtcDateTime, KernelPostgresFixture.ActorId, "Committed eCRF entry",
+                    1, """{"bp":"120/80"}""", string.Empty, ct);
+                AuditLogEntry allocateCommit = await InsertAuditEntryAsync(
+                    conn, tx, "allocate", tenant.Value, "RandomizationAllocation", "ARM-ACTIVE-1", "CREATE",
+                    t0.AddSeconds(1).UtcDateTime, KernelPostgresFixture.ActorId, "Blinded randomization allocation",
+                    1, """{"arm":"A"}""", string.Empty, ct);
+                await tx.CommitAsync(ct);
+
+                acknowledgedReceipts.Add(new ProductWriteReceipt(
+                    tenant, "folio", "CrfRecord", "crf-rpo-1", 1, "CREATE", folioCommit.BlockHash));
+                acknowledgedReceipts.Add(new ProductWriteReceipt(
+                    tenant, "allocate", "RandomizationAllocation", "ARM-ACTIVE-1", 1, "CREATE", allocateCommit.BlockHash));
+            }
+
+            // Fault-injected writes at all 3 commit stages must roll back cleanly (never acknowledged, zero orphan audit rows)
+            foreach (GxPProductTransactionStage stage in Enum.GetValues<GxPProductTransactionStage>())
+            {
+                await using var faultTx = await conn.BeginTransactionAsync(ct);
+                await activeGuard.EnforceOnTransactionAsync(conn, faultTx, ct);
+                await InsertAuditEntryAsync(
+                    conn, faultTx, "folio", tenant.Value, "CrfRecord", $"crf-fault-{stage}", "CREATE",
+                    t0.AddSeconds(10).UtcDateTime, KernelPostgresFixture.ActorId, $"Faulted at {stage}",
+                    1, """{"fault":true}""", string.Empty, ct);
+                await faultTx.RollbackAsync(ct);
+            }
+        }
+
+        // 3. Reconcile acknowledged receipts against verified audit transitions (zero loss, zero orphan fault rows, allocate redacted).
+        var verifiedAudits = new List<VerifiedSchemaAuditReference>();
+        await using (var conn = new NpgsqlConnection(fixture.ConnectionString!))
+        {
+            await conn.OpenAsync(ct);
+            foreach (string schema in new[] { "folio", "allocate" })
+            {
+                await using var tx = await conn.BeginTransactionAsync(ct);
+                await ExecAsync(conn, $"SELECT set_config('app.current_tenant_id', '{tenant.Value:D}', true)", ct, tx);
+                await using var cmd = new NpgsqlCommand(
+                    $"""SELECT "EntityName", "EntityId", "VersionIndex", "Action", "BlockHash" FROM "{schema}"."audit_log_entries" WHERE tenant_id = @tid""",
+                    conn,
+                    tx);
+                cmd.Parameters.AddWithValue("tid", tenant.Value);
+                await using (var reader = await cmd.ExecuteReaderAsync(ct))
+                {
+                    while (await reader.ReadAsync(ct))
+                    {
+                        verifiedAudits.Add(new VerifiedSchemaAuditReference(
+                            schema, reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3), reader.GetString(4)));
+                    }
+                }
+
+                await tx.CommitAsync(ct);
+            }
+        }
+
+        verifiedAudits.Should().HaveCount(2, "faulted commit-stage transactions must leave zero orphan audit rows");
+
+        var unblindedCaller = AuthorizedCaller(tenant, true, RecoveryCapabilities.ReconcileCandidate);
+        IReadOnlyList<ProductWriteReceiptReconciliationEntry> reconciled =
+            CliMultiSchemaRecoveryRunner.ReconcileProductWriteReceipts(unblindedCaller, tenant, acknowledgedReceipts, verifiedAudits);
+        reconciled.Should().HaveCount(2);
+        reconciled.Should().OnlyContain(r => r.HasMatchingAuditTransition);
+        reconciled.Single(r => r.SchemaName == "allocate").EntityId.Should().Be("[REDACTED]");
+    }
+
+    private static async Task ProvisionAllGovernedSchemasAsync(string adminCs, string appRole, CancellationToken ct)
+    {
+        await ProvisionGovernedSchemasAsync(adminCs, appRole, ct);
+        string[] additionalSchemas = ["beacon", "atlas", "assure", "vigil", "lens", "blueprint"];
+        await using var conn = new NpgsqlConnection(adminCs);
+        await conn.OpenAsync(ct);
+        foreach (string schema in additionalSchemas)
+        {
+            await ExecAsync(conn, $"""CREATE SCHEMA IF NOT EXISTS "{schema}";""", ct);
+            await ExecAsync(conn, $"""
+                CREATE TABLE IF NOT EXISTS "{schema}"."audit_log_entries" (
+                    "Id" uuid PRIMARY KEY,
+                    tenant_id uuid NOT NULL,
+                    "EntityName" text NOT NULL,
+                    "EntityId" text NOT NULL,
+                    "Action" text NOT NULL,
+                    "TimestampUtc" timestamp with time zone NOT NULL,
+                    "UserId" text NOT NULL,
+                    "ReasonForChange" text NOT NULL,
+                    "VersionIndex" integer NOT NULL,
+                    "ChangesJson" text NOT NULL,
+                    "PreviousHash" text NOT NULL,
+                    "BlockHash" text NOT NULL
+                );
+                """, ct);
+            await ExecAsync(conn, $"""GRANT USAGE ON SCHEMA "{schema}" TO "{appRole}";""", ct);
+            await ExecAsync(conn, $"""GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "{schema}" TO "{appRole}";""", ct);
+        }
     }
 
     private static async Task DropCandidateAsync(

@@ -546,6 +546,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseTestAuditCheckpointKey()
+            .UseTestExportSigningKey()
             .UseTestIdentityVaultMasterKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
             .UseSetting(AuditCheckpointSignerOptions.KeyIdEnvironmentVariable, "kernel-host-di-test"));
@@ -567,6 +568,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
+            .UseTestExportSigningKey()
             .UseTestIdentityVaultMasterKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString));
 

@@ -151,6 +151,7 @@ public sealed class ValidationReadinessProbeTests
                     .UseTestGatewaySecret()
                     .UseTestBiometricLivenessKey()
                     .UseTestAuditCheckpointKey()
+                    .UseTestExportSigningKey()
                     .UseTestBeaconComprehensionKey());
 
         ClinicalTenantId tenantId = ClinicalTenantId.New();

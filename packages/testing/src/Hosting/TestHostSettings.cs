@@ -62,6 +62,7 @@ public static class TestHostSettings
             .UseSetting("ConnectionStrings:cadence", connectionString)
             .UseTestBiometricLivenessKey()
             .UseTestAuditCheckpointKey()
+            .UseTestExportSigningKey()
             .UseTestBeaconComprehensionKey()
             .ConfigureServices((context, services) =>
             {

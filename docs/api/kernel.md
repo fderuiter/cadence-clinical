@@ -22,6 +22,7 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `GET` | `/api/v1/kernel/evidence/audit` | KernelAuditEvidence | Reads hash-chained change evidence within an authorized scope and time window. |
 | `GET` | `/api/v1/kernel/evidence/audit/checkpoints/latest` | KernelAuditCheckpointLatest | Returns the latest asymmetrically signed audit checkpoint envelope for the caller's tenant. |
 | `POST` | `/api/v1/kernel/evidence/audit/checkpoints/verify` | KernelAuditCheckpointVerify | Verifies an exported audit stream against a signed checkpoint envelope using either the host's configured public key (default) or an explicitly supplied public PEM key (scoped as caller_supplied_key_only unless it matches the host key). |
+| `POST` | `/api/v1/kernel/exports/verify` | KernelVerifyProtectedExport | Verifies a protected clinical export ZIP archive or detached payload against an ECDSA-P256-SHA256 signature envelope. |
 | `GET` | `/api/v1/kernel/governance/disposition-decisions` | KernelListDispositionDecisions | Lists retained disposition decisions evaluated against the legal-hold guard. |
 | `GET` | `/api/v1/kernel/governance/legal-holds` | KernelListLegalHolds | Lists active or historical legal holds for the caller's tenant. |
 | `POST` | `/api/v1/kernel/governance/legal-holds` | KernelPlaceLegalHold | Places an audited legal hold over a tenant, study, subject, or record class. |

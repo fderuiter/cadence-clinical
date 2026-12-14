@@ -30,21 +30,32 @@ public sealed class SigTokenRetentionOptions
     /// <summary>Environment variable configuring the minimum audit-retention floor in days for consumed signature tokens.</summary>
     public const string AuditRetentionFloorDaysEnvironmentVariable = "CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS";
 
+    /// <summary>Default minimum allowed audit-retention floor (30 days); values below this fail closed.</summary>
+    public static readonly TimeSpan DefaultMinimumAuditRetentionFloor = TimeSpan.FromDays(30);
+
     /// <summary>
     /// Minimum retention floor for consumed signature token rows (<c>Audit retention &gt;= subject record retention</c>).
-    /// When set, rows consumed more recently than <c>now - AuditRetentionFloor</c> are never pruned even after their
-    /// short replay window (<c>RetainUntil</c>) expires.
+    /// Must be explicitly configured and at least <see cref="MinimumAuditRetentionFloor"/>; when <see langword="null"/>
+    /// or below <see cref="MinimumAuditRetentionFloor"/>, background pruning fails closed and deletes zero rows.
     /// </summary>
     public TimeSpan? AuditRetentionFloor { get; set; }
+
+    /// <summary>
+    /// Lower bound below which <see cref="AuditRetentionFloor"/> is rejected (fail-closed). Defaults to 30 days.
+    /// </summary>
+    public TimeSpan MinimumAuditRetentionFloor { get; set; } = DefaultMinimumAuditRetentionFloor;
 
     /// <summary>Interval between background prune passes (defaults to 1 hour).</summary>
     public TimeSpan PruneInterval { get; set; } = TimeSpan.FromHours(1);
 }
 
 /// <summary>
-/// Exposes whether durable signature-token pruning is enabled. Pruning requires an <see cref="ILegalHoldGuard"/>
-/// (and an <see cref="ITenantDirectory"/> for background sweeps) so expired rows are never physically deleted
-/// without confirming no active legal hold covers <see cref="ConsumedSignatureToken"/> (<c>PLAT-FEAT-703</c> Req 8).
+/// Exposes whether durable signature-token pruning is enabled. Pruning requires an <see cref="ILegalHoldGuard"/>,
+/// an <see cref="ITenantDirectory"/>, a receipt-backed <see cref="Cadence.Kernel.Security.ISigTokenRetentionGuard"/>,
+/// and a configured <see cref="SigTokenRetentionOptions.AuditRetentionFloor"/> at or above
+/// <see cref="SigTokenRetentionOptions.MinimumAuditRetentionFloor"/> so expired rows are never physically deleted
+/// without confirming no active legal hold or retained signature receipt covers them (<c>PLAT-FEAT-703</c> Req 8,
+/// <c>CORE-NFR-710</c>).
 /// </summary>
 public interface ISigTokenPruneStatus
 {
@@ -54,7 +65,13 @@ public interface ISigTokenPruneStatus
     /// <summary><c>true</c> when an <see cref="ITenantDirectory"/> is configured for cross-tenant pruning.</summary>
     bool HasTenantDirectory { get; }
 
-    /// <summary><c>true</c> when background pruning has both <see cref="ILegalHoldGuard"/> and <see cref="ITenantDirectory"/>.</summary>
+    /// <summary><c>true</c> when a receipt-backed <see cref="Cadence.Kernel.Security.ISigTokenRetentionGuard"/> is configured.</summary>
+    bool HasRetentionGuard { get; }
+
+    /// <summary><c>true</c> when <see cref="SigTokenRetentionOptions.AuditRetentionFloor"/> is configured and meets the minimum floor.</summary>
+    bool HasAuditRetentionFloor { get; }
+
+    /// <summary><c>true</c> when background pruning has all required fail-closed guards and retention floor configured.</summary>
     bool IsBackgroundPruningEnabled { get; }
 }
 
@@ -81,7 +98,9 @@ internal sealed partial class SigTokenPruneBackgroundService<TContext>(
                 logger,
                 typeof(TContext).Name,
                 durableStore.HasLegalHoldGuard,
-                durableStore.HasTenantDirectory);
+                durableStore.HasTenantDirectory,
+                durableStore.HasRetentionGuard,
+                durableStore.HasAuditRetentionFloor);
             return;
         }
 
@@ -109,12 +128,14 @@ internal sealed partial class SigTokenPruneBackgroundService<TContext>(
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Background prune of consumed signature tokens for {ContextName} is disabled (fail-closed): HasLegalHoldGuard={HasLegalHoldGuard}, HasTenantDirectory={HasTenantDirectory}.")]
+        Message = "Background prune of consumed signature tokens for {ContextName} is disabled (fail-closed): HasLegalHoldGuard={HasLegalHoldGuard}, HasTenantDirectory={HasTenantDirectory}, HasRetentionGuard={HasRetentionGuard}, HasAuditRetentionFloor={HasAuditRetentionFloor}.")]
     private static partial void LogPruneDisabledFailClosed(
         ILogger logger,
         string contextName,
         bool hasLegalHoldGuard,
-        bool hasTenantDirectory);
+        bool hasTenantDirectory,
+        bool hasRetentionGuard,
+        bool hasAuditRetentionFloor);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Background prune of consumed signature tokens for {ContextName} failed; will retry on next interval.")]
     private static partial void LogPruneFailed(ILogger logger, string contextName, Exception exception);

@@ -2,6 +2,8 @@
 
 > [!WARNING]
 > **Status: baseline, pre-kernel.** **Neo4j is retired** ([ADR-2245](../adr/2026-09-29-native-postgresql-protocolversion-snapshots-and-neo4j-retirement.md)); statements about a Neo4j designer store, its encryption or its backups no longer apply. Current security controls: [SECURITY.md](../../SECURITY.md) and the service READMEs.
+>
+> **Authoritative Regulatory Applicability & Control Mapping (`CORE-NFR-701`, `CORE-AMB-713`):** See [regulatory-applicability-matrix.json](../compliance/regulatory-applicability-matrix.json) (governed by [ADR-COMPLIANCE-20261213-core-regulatory-applicability-control-mapping-and-pre-deployment-gate](../adr/compliance/2026-12-13-core-regulatory-applicability-control-mapping-and-pre-deployment-gate.md)) and verify pre-deployment via `cadence gxp compliance verify`.
 
 ---
 

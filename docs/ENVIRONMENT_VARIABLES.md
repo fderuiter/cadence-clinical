@@ -296,7 +296,13 @@ Vite inlines `VITE_*` values at build time. Put overrides in `apps/<app>/.env.lo
 - `CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM`: Asymmetric PKCS#8 ECDSA P-256 private key PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) used to sign externalizable `AuditCheckpointEnvelope` records. Required outside `Development` (fail-closed via `AuditCheckpointKeyStartupCheck`).
 - `CADENCE_AUDIT_CHECKPOINT_PUBLIC_KEY_PEM`: Public-key-only SubjectPublicKeyInfo PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) distributed to independent verifiers for DB-free offline audit stream verification.
 - `CADENCE_AUDIT_CHECKPOINT_KEY_ID`: Key identifier (`kid`) embedded in signed `AuditCheckpointEnvelope` records (`packages/security/src/Audit/AuditCheckpointCrypto.cs`).
-- `CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS`: Minimum audit-retention floor in days (`packages/database/src/Signatures/PostgresSigTokenUseStore.cs`) enforced before background pruning deletes expired `ConsumedSignatureToken` rows (`Audit retention >= subject record retention`).
+- `CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS`: Minimum audit-retention floor in days (`packages/database/src/Signatures/SigTokenPruneBackgroundService.cs`, `packages/database/src/Signatures/PostgresSigTokenUseStore.cs`) enforced before background pruning deletes expired `ConsumedSignatureToken` rows (`Audit retention >= subject record retention`, default `.env.example` value `9125` days / 25 years; unset or below minimum floor fails closed).
+
+### Protected Exports (`CORE-NFR-710`)
+
+- `CADENCE_EXPORT_SIGNING_PRIVATE_KEY_PEM`: Asymmetric PKCS#8 ECDSA P-256 private key PEM (`packages/security/src/Exports/ProtectedExportCrypto.cs`) used to sign protected kernel exports and archive manifests (`ECDSA-P256-SHA256`). Required outside `Development` (fail-closed via `ProtectedExportKeyStartupCheck`).
+- `CADENCE_EXPORT_SIGNING_PUBLIC_KEY_PEM`: Public-key-only SubjectPublicKeyInfo PEM (`packages/security/src/Exports/ProtectedExportCrypto.cs`) distributed to independent verifiers (`cadence gxp export verify`) for DB-free offline export verification.
+- `CADENCE_EXPORT_SIGNING_KEY_ID`: Key identifier (`kid`) embedded in signed protected export headers and `manifest.signature.json` envelopes (`packages/security/src/Exports/ProtectedExportCrypto.cs`).
 
 ### Runtime Governance & Release Compatibility Envelope (`CORE-FEAT-750`–`CORE-FEAT-758`, `CORE-NFR-707`)
 

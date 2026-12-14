@@ -355,6 +355,26 @@ public interface IKernelWriteAuthorityGuard
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Acknowledged product-schema write receipt correlated against verified single-schema <c>audit_log_entries</c> (<c>CORE-NFR-704</c>).</summary>
+public sealed record ProductWriteReceipt(
+    TenantId TenantId,
+    string SchemaName,
+    string EntityName,
+    string EntityId,
+    long VersionIndex,
+    string Action,
+    string BlockHash);
+
+/// <summary>Per-receipt reconciliation outcome for an acknowledged product-schema write (<c>CORE-NFR-704</c>).</summary>
+public sealed record ProductWriteReceiptReconciliationEntry(
+    TenantId TenantId,
+    string SchemaName,
+    string EntityName,
+    string EntityId,
+    long VersionIndex,
+    bool HasMatchingAuditTransition,
+    string? Discrepancy);
+
 /// <summary>
 /// Self-registering single-schema participant for multi-schema backup watermark capture and candidate
 /// reconciliation (<c>CORE-NFR-704</c>, <c>CORE-NFR-710</c>) with zero cross-schema SQL joins.
@@ -395,4 +415,16 @@ public interface IRecoverySchemaParticipant
         SignatureReceiptWatermark? expectedSignatureWatermark,
         IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditReferences,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Correlates acknowledged product-schema write receipts against verified single-schema <c>audit_log_entries</c>
+    /// in application memory with zero cross-schema SQL joins while preserving blinding redaction (<c>CORE-NFR-704</c>).
+    /// </summary>
+    Task<IReadOnlyList<ProductWriteReceiptReconciliationEntry>> ReconcileWriteReceiptsAsync(
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        IReadOnlyList<ProductWriteReceipt> expectedReceipts,
+        IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditReferences,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ProductWriteReceiptReconciliationEntry>>([]);
 }

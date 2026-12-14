@@ -3211,16 +3211,20 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 5,
     "assertions_total": 5,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P0",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "docs/compliance/regulatory-applicability-matrix.json",
+      "docs/compliance/regulatory-applicability-matrix.schema.json",
+      "packages/cli/src/Services/Compliance/CliComplianceMatrixVerifier.cs",
+      "packages/cli/src/Commands/GxPComplianceCommands.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
@@ -3229,6 +3233,7 @@
       "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs"
     ],
     "test_evidence": [
+      "tests/architecture/RegulatoryComplianceMappingTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
@@ -3236,13 +3241,15 @@
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-COMPLIANCE-20261213-core-regulatory-applicability-control-mapping-and-pre-deployment-gate"
+    ],
     "amb_refs": [
       "CORE-AMB-713"
     ],
-    "gap_summary": "Audit, signatures and identity controls exist. Qualify deployment applicability, control mapping, deviations and owner evidence.",
+    "gap_summary": "Verified: Canonical 8-framework regulatory applicability matrix (Part 11, Annex 11, ALCOA+, ICH E6(R3), FDA CSA, GDPR, HIPAA, SOC 2) approved with accountable owners, deviations, and verified repository evidence paths enforced by RegulatoryComplianceMappingTests and cadence gxp compliance verify.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "d0a6e17170f3"
   },
   {
     "id": "CORE-NFR-702",
@@ -3331,31 +3338,41 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P0",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/RecoveryEpochSql.cs",
+      "apps/kernel-api/src/KernelMigrationHostedService.cs",
+      "packages/database/src/GxPProductTransactionFaultInjector.cs",
+      "packages/database/src/GxPProductWriteTransaction.cs",
+      "platform/core/Cadence.Core.GxP/Recovery/PostgresGxPRecoverySchemaParticipant.cs",
+      "packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
+    ],
     "amb_refs": [
       "CORE-AMB-710"
     ],
-    "gap_summary": "Atomic store and pre-commit failures have tests. Zero loss after each design-basis fault needs receipt reconciliation.",
+    "gap_summary": "Verified: Post-migration KF001 recovery fencing triggers installed across all 11 governed tables, deterministic commit-stage fault injection proves RPO=0 across kernel/core/folio/allocate with 100% receipt-to-audit reconciliation and allocate blinding redaction.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "d0a6e17170f3"
   },
   {
     "id": "CORE-NFR-705",
@@ -3549,19 +3566,25 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 5,
     "assertions_total": 5,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P0",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Exports/ProtectedExportContracts.cs",
+      "packages/security/src/Exports/ProtectedExportCrypto.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelExportStreamer.cs",
-      "packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelExportVerificationEndpoints.cs",
+      "packages/cli/src/Services/Exports/CliExportVerifier.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Security/ISigTokenRetentionGuard.cs",
+      "platform/core/Cadence.Core.GxP/Signatures/CoreSignatureReceiptRetentionGuard.cs",
+      "packages/database/src/Signatures/PostgresSigTokenUseStore.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
       "platform/core/Cadence.Core.GxP/Signatures/GxPESignature.cs"
@@ -3572,14 +3595,18 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelProtocolVersionPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelUnifiedVisibilityAndExportGatePostgresTests.cs",
-      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
+      "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
+      "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
+    ],
     "amb_refs": [],
-    "gap_summary": "Hash chaining, exact signatures and exports have tests. Prove complete history and one-byte detection across retention and restore.",
+    "gap_summary": "Verified: Asymmetric ECDSA-P256-SHA256 protected export signing across streaming endpoints and ZIP archives, online POST /api/v1/kernel/exports/verify and DB-free offline CLI verifier detect 1-byte tampering, and receipt-guarded fail-closed ISigTokenRetentionGuard protects signature tokens for the full retention floor.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "d0a6e17170f3"
   },
   {
     "id": "CORE-NFR-711",

@@ -280,6 +280,61 @@ public sealed class PostgresGxPRecoverySchemaParticipant<TContext>(
         return new RecoverySchemaReconciliationResult(summary, blockingReasons, auditRefs);
     }
 
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ProductWriteReceiptReconciliationEntry>> ReconcileWriteReceiptsAsync(
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        IReadOnlyList<ProductWriteReceipt> expectedReceipts,
+        IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditReferences,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(expectedReceipts);
+        ArgumentNullException.ThrowIfNull(verifiedAuditReferences);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var schemaReceipts = expectedReceipts
+            .Where(r => r.TenantId == tenantId && string.Equals(r.SchemaName, SchemaName, StringComparison.Ordinal))
+            .ToList();
+        if (schemaReceipts.Count == 0)
+        {
+            return Task.FromResult<IReadOnlyList<ProductWriteReceiptReconciliationEntry>>([]);
+        }
+
+        if (RequiresBlindingAuthority && !caller.CanAccessBlindedScope)
+        {
+            return Task.FromResult<IReadOnlyList<ProductWriteReceiptReconciliationEntry>>(
+            [
+                new ProductWriteReceiptReconciliationEntry(
+                    tenantId, SchemaName, "[REDACTED]", "[REDACTED]", 0, false, RedactedBlindingAuthorityRequired),
+            ]);
+        }
+
+        var verifiedLookup = verifiedAuditReferences
+            .Where(a => string.Equals(a.SchemaName, SchemaName, StringComparison.Ordinal))
+            .Select(static a => (a.EntityName, a.EntityId, a.VersionIndex, a.Action, a.BlockHash))
+            .ToHashSet();
+
+        var outcomes = new List<ProductWriteReceiptReconciliationEntry>(schemaReceipts.Count);
+        foreach (var receipt in schemaReceipts)
+        {
+            bool matched = verifiedLookup.Contains((receipt.EntityName, receipt.EntityId, receipt.VersionIndex, receipt.Action, receipt.BlockHash));
+            string entityName = RequiresBlindingAuthority ? "[REDACTED]" : receipt.EntityName;
+            string entityId = RequiresBlindingAuthority ? "[REDACTED]" : receipt.EntityId;
+            string? discrepancy = null;
+            if (!matched)
+            {
+                discrepancy = RequiresBlindingAuthority
+                    ? RedactedBlindingFailure
+                    : $"Acknowledged write receipt for '{receipt.SchemaName}.{receipt.EntityName}:{receipt.EntityId}@v{receipt.VersionIndex}' has no matching verified audit transition.";
+            }
+            outcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                tenantId, SchemaName, entityName, entityId, receipt.VersionIndex, matched, discrepancy));
+        }
+
+        return Task.FromResult<IReadOnlyList<ProductWriteReceiptReconciliationEntry>>(outcomes);
+    }
+
     internal static bool MatchesSignedCheckpointPrefix(
         IReadOnlyList<string> orderedBlockHashes,
         int expectedEntryCount,
