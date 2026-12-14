@@ -54,6 +54,8 @@ public static class KernelAuthorityFreshnessEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ExcludeFromDescription();
 
+        kernel.MapKernelAuthorityControl();
+
         return kernel;
     }
 
@@ -88,6 +90,8 @@ public static class KernelAuthorityFreshnessEndpoints
     internal static async Task<Results<Ok<KernelAuthorityFreshnessResponse>, ProblemHttpResult>> GetFreshnessAsync(
         [FromQuery(Name = "actor_id")] string? actorId,
         [FromQuery(Name = "study_id")] string? studyId,
+        [FromQuery(Name = "session_id")] string? sessionId,
+        [FromQuery(Name = "authenticated_at")] DateTimeOffset? authenticatedAt,
         HttpContext context,
         IClock clock,
         CancellationToken cancellationToken)
@@ -118,6 +122,23 @@ public static class KernelAuthorityFreshnessEndpoints
         var now = clock.UtcNow;
         string normalizedActorId = actorId.Trim();
 
+        bool isRevoked = false;
+        string? revocationReason = null;
+        DateTimeOffset? controlPlaneRevokedAt = null;
+        var controlPlane = context.RequestServices.GetService<IKernelAuthorityControlPlane>();
+        if (controlPlane is not null)
+        {
+            var revocation = await controlPlane
+                .CheckRevocationAsync(tenant, normalizedActorId, sessionId, now, authenticatedAt, cancellationToken)
+                .ConfigureAwait(false);
+            if (revocation.IsRevoked)
+            {
+                isRevoked = true;
+                revocationReason = revocation.Reason;
+                controlPlaneRevokedAt = revocation.RevokedAt;
+            }
+        }
+
         var grants = await reader.ListGrantsAsync(
             tenant,
             new KernelGrantQuery(
@@ -138,6 +159,11 @@ public static class KernelAuthorityFreshnessEndpoints
             .Select(static g => g.ValidTo)
             .Max();
 
+        if (controlPlaneRevokedAt.HasValue && (!latestRevokedAt.HasValue || controlPlaneRevokedAt.Value > latestRevokedAt.Value))
+        {
+            latestRevokedAt = controlPlaneRevokedAt;
+        }
+
         var activeGrantRefs = activeGrants
             .Select(static g => NodeRef.For(g.GrantId, g.VersionIndex).ToString())
             .ToArray();
@@ -145,11 +171,13 @@ public static class KernelAuthorityFreshnessEndpoints
         return TypedResults.Ok(new KernelAuthorityFreshnessResponse(
             ActorId: normalizedActorId,
             TenantId: tenant.ToString(),
-            HasActiveGrant: activeGrants.Count > 0,
-            ActiveGrantCount: activeGrants.Count,
-            ActiveGrantRefs: activeGrantRefs,
+            HasActiveGrant: !isRevoked && activeGrants.Count > 0,
+            ActiveGrantCount: isRevoked ? 0 : activeGrants.Count,
+            ActiveGrantRefs: isRevoked ? Array.Empty<string>() : activeGrantRefs,
             LatestRevokedAt: latestRevokedAt,
-            EvaluatedAt: now));
+            EvaluatedAt: now,
+            IsRevoked: isRevoked,
+            RevocationReason: revocationReason));
     }
 
     private static bool CoversStudy(KernelGrantReadModel grant, string studyKey)
@@ -188,4 +216,6 @@ public sealed record KernelAuthorityFreshnessResponse(
     [property: JsonPropertyName("active_grant_count")] int ActiveGrantCount,
     [property: JsonPropertyName("active_grant_refs")] IReadOnlyList<string> ActiveGrantRefs,
     [property: JsonPropertyName("latest_revoked_at")] DateTimeOffset? LatestRevokedAt,
-    [property: JsonPropertyName("evaluated_at")] DateTimeOffset EvaluatedAt);
+    [property: JsonPropertyName("evaluated_at")] DateTimeOffset EvaluatedAt,
+    [property: JsonPropertyName("is_revoked")] bool IsRevoked = false,
+    [property: JsonPropertyName("revocation_reason")] string? RevocationReason = null);

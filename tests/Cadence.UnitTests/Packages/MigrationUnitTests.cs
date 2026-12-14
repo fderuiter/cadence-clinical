@@ -105,6 +105,29 @@ public class MigrationUnitTests
             "CoreAuditDbContext has model changes missing from CoreAuditMigrations snapshot");
     }
 
+    /// <summary>
+    /// Core-owned <see cref="CoreAuthorityDbContext"/> must match its checked-in migration snapshot
+    /// with <c>PendingModelChangesWarning</c> enabled (CORE-NFR-703).
+    /// </summary>
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    public void CoreAuthorityDbContext_HasNoModelChangesMissingAMigration()
+    {
+        var options = new DbContextOptionsBuilder<CoreAuthorityDbContext>()
+            .UseNpgsql(
+                TestHostSettings.PostgresConnectionString,
+                npgsql => npgsql.MigrationsHistoryTable(
+                    CoreAuthorityDbContext.MigrationsHistoryTableName,
+                    CoreAuthorityDbContext.CoreSchemaName))
+            .Options;
+
+        using var context = new CoreAuthorityDbContext(options);
+
+        context.Database.GetMigrations().Should().NotBeEmpty();
+        context.Database.HasPendingModelChanges().Should().BeFalse(
+            "CoreAuthorityDbContext has model changes missing from CoreAuthorityMigrations snapshot");
+    }
+
     [Fact]
     public void PersistenceModuleCatalog_DefinesAllEighteenModules_WithExistingProjectsAndMigrationsDirectories()
     {

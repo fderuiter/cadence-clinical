@@ -73,6 +73,23 @@ public interface IAuthorityFreshnessService
     /// </summary>
     void RecordRevocation(string tenantId, string actorId, string? sessionId, DateTimeOffset revokedAt, string reason);
 
+    /// <summary>
+    /// Records a revocation both locally and durably in the Clinical Kernel control plane so every gateway
+    /// replica and downstream host enforces it within the 1-second freshness bound.
+    /// </summary>
+    ValueTask<bool> PersistRevocationAsync(
+        string tenantId,
+        string actorId,
+        string? sessionId,
+        DateTimeOffset revokedAt,
+        string reason,
+        string? revokedBy = null,
+        CancellationToken cancellationToken = default)
+    {
+        RecordRevocation(tenantId, actorId, sessionId, revokedAt, reason);
+        return ValueTask.FromResult(true);
+    }
+
     /// <summary>Evicts cached positive authority state for <paramref name="tenantId"/> and <paramref name="actorId"/>.</summary>
     void Evict(string tenantId, string actorId);
 }
@@ -168,7 +185,7 @@ public sealed class GatewayAuthorityFreshnessService(
                 FailureDetail: "Authority or session has been revoked.");
         }
 
-        string key = CacheKey(normalizedTenant, normalizedActor, normalizedStudy);
+        string key = CacheKey(normalizedTenant, normalizedActor, normalizedStudy, sessionId);
         if (_cache.TryGetValue(key, out var cached)
             && now >= cached.EvaluatedAt
             && (now - cached.EvaluatedAt) < PositiveCacheTtl)
@@ -185,9 +202,22 @@ public sealed class GatewayAuthorityFreshnessService(
         try
         {
             var client = httpClientFactory.CreateClient(HttpClientName);
-            string url = normalizedStudy is null
-                ? $"{FreshnessEndpointPath}?actor_id={Uri.EscapeDataString(normalizedActor)}"
-                : $"{FreshnessEndpointPath}?actor_id={Uri.EscapeDataString(normalizedActor)}&study_id={Uri.EscapeDataString(normalizedStudy)}";
+            string url = $"{FreshnessEndpointPath}?actor_id={Uri.EscapeDataString(normalizedActor)}";
+            if (normalizedStudy is not null)
+            {
+                url += $"&study_id={Uri.EscapeDataString(normalizedStudy)}";
+            }
+
+            if (!string.IsNullOrWhiteSpace(sessionId))
+            {
+                url += $"&session_id={Uri.EscapeDataString(sessionId.Trim())}";
+            }
+
+            if (authenticatedAt.HasValue)
+            {
+                url += $"&authenticated_at={Uri.EscapeDataString(authenticatedAt.Value.ToUniversalTime().ToString("O"))}";
+            }
+
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
 
             var probeIdentity = new GatewayIdentity(
@@ -319,6 +349,62 @@ public sealed class GatewayAuthorityFreshnessService(
         }
     }
 
+    public async ValueTask<bool> PersistRevocationAsync(
+        string tenantId,
+        string actorId,
+        string? sessionId,
+        DateTimeOffset revokedAt,
+        string reason,
+        string? revokedBy = null,
+        CancellationToken cancellationToken = default)
+    {
+        RecordRevocation(tenantId, actorId, sessionId, revokedAt, reason);
+        if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(actorId))
+        {
+            return false;
+        }
+
+        byte[] secretBytes = signingOptions.Value.GetSecretBytes();
+        if (secretBytes.Length == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            HttpClient client = httpClientFactory.CreateClient(HttpClientName);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/kernel/authority/revocations")
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new
+                {
+                    actor_id = actorId.Trim(),
+                    session_id = string.IsNullOrWhiteSpace(sessionId) ? null : sessionId.Trim(),
+                    revoked_at = revokedAt.ToUniversalTime(),
+                    reason = string.IsNullOrWhiteSpace(reason) ? "REVOKED" : reason.Trim(),
+                    revoked_by = string.IsNullOrWhiteSpace(revokedBy) ? actorId.Trim() : revokedBy.Trim(),
+                }),
+            };
+            KernelSessionActivityTracker.SignProbeRequest(request, tenantId.Trim(), clock.UtcNow, secretBytes);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(FreshnessBound);
+
+            using HttpResponseMessage response = await client
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token)
+                .ConfigureAwait(false);
+            return response.IsSuccessStatusCode;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "Durable Kernel revocation write failed.");
+            return false;
+        }
+    }
+
     public void Evict(string tenantId, string actorId)
     {
         if (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(actorId))
@@ -339,8 +425,8 @@ public sealed class GatewayAuthorityFreshnessService(
     private static string ActorKey(string tenantId, string actorId) =>
         $"{tenantId.Trim()}|{actorId.Trim()}";
 
-    private static string CacheKey(string tenantId, string actorId, string? studyId) =>
-        $"{ActorKey(tenantId, actorId)}|{studyId ?? string.Empty}";
+    private static string CacheKey(string tenantId, string actorId, string? studyId, string? sessionId) =>
+        $"{ActorKey(tenantId, actorId)}|{studyId ?? string.Empty}|{sessionId?.Trim() ?? string.Empty}";
 
     private static AuthorityFreshnessDecision FailClosed(
         DateTimeOffset evaluatedAt,

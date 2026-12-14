@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Time;
@@ -27,6 +28,35 @@ public interface ISessionActivityTracker
     bool TryGetLastActivity(string sessionKey, out DateTimeOffset lastActivityAt);
     void RecordActivity(string sessionKey, DateTimeOffset at);
     void Clear(string sessionKey);
+
+    ValueTask<SessionActivityLookupResult> GetLastActivityAsync(
+        string tenantId,
+        string sessionKey,
+        CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(new SessionActivityLookupResult(
+            true,
+            TryGetLastActivity(sessionKey, out DateTimeOffset last) ? last : null));
+
+    ValueTask<bool> RecordActivityAsync(
+        string tenantId,
+        string sessionKey,
+        string actorId,
+        DateTimeOffset at,
+        CancellationToken cancellationToken = default)
+    {
+        RecordActivity(sessionKey, at);
+        return ValueTask.FromResult(true);
+    }
+
+    ValueTask<bool> ClearAsync(
+        string tenantId,
+        string sessionKey,
+        DateTimeOffset clearedAt,
+        CancellationToken cancellationToken = default)
+    {
+        Clear(sessionKey);
+        return ValueTask.FromResult(true);
+    }
 }
 
 public sealed class InMemorySessionActivityTracker : ISessionActivityTracker
@@ -181,7 +211,8 @@ public static class GatewaySessionPolicyMiddleware
             }
 
             // 3. Privileged session ceilings (MFA, 8-hour absolute ceiling, 15-minute inactivity cut-off).
-            if (isPrivileged && EvaluatePrivilegedSession(context, identity, activityTracker, options, now) is { } sessionFailure)
+            if (isPrivileged
+                && await EvaluatePrivilegedSessionAsync(context, identity, activityTracker, options, now).ConfigureAwait(false) is { } sessionFailure)
             {
                 await WriteProblemAsync(context, sessionFailure.StatusCode, sessionFailure.Code, sessionFailure.Title, sessionFailure.Detail)
                     .ConfigureAwait(false);
@@ -190,7 +221,7 @@ public static class GatewaySessionPolicyMiddleware
 
             // 4. Cross-host Kernel authority freshness within 1-second bound (fail closed).
             if (!string.IsNullOrWhiteSpace(identity.TenantId)
-                && RequiresAuthorityFreshnessCheck(context.Request, identity, options))
+                && RequiresAuthorityFreshnessCheck(context.Request, identity, isPrivileged, options))
             {
                 if (freshnessService is null)
                 {
@@ -228,14 +259,27 @@ public static class GatewaySessionPolicyMiddleware
                 context.Items[ResolvedAuthorityCheckedAtItemKey] = decision.EvaluatedAt;
             }
 
-            if (isPrivileged && activityTracker is not null)
+            if (isPrivileged && activityTracker is not null && !string.IsNullOrWhiteSpace(identity.TenantId))
             {
                 string sessionKey = BuildSessionKey(
                     identity.TenantId,
                     identity.UserId,
                     identity.SmartLaunch?.SessionId,
                     identity.SmartLaunch?.AuthenticatedAt);
-                activityTracker.RecordActivity(sessionKey, now);
+                bool recorded = await activityTracker
+                    .RecordActivityAsync(identity.TenantId, sessionKey, identity.UserId, now, context.RequestAborted)
+                    .ConfigureAwait(false);
+                if (!recorded)
+                {
+                    await WriteProblemAsync(
+                        context,
+                        StatusCodes.Status503ServiceUnavailable,
+                        "K.Authority.SessionControlUnavailable",
+                        "Session control plane unavailable",
+                        "Durable privileged session activity could not be confirmed within the 1-second bound.")
+                        .ConfigureAwait(false);
+                    return;
+                }
             }
 
             await next(context).ConfigureAwait(false);
@@ -277,7 +321,7 @@ public static class GatewaySessionPolicyMiddleware
         return null;
     }
 
-    private static PolicyFailure? EvaluatePrivilegedSession(
+    private static async ValueTask<PolicyFailure?> EvaluatePrivilegedSessionAsync(
         HttpContext context,
         GatewayIdentity identity,
         ISessionActivityTracker? tracker,
@@ -327,18 +371,37 @@ public static class GatewaySessionPolicyMiddleware
 
         // 15-minute inactivity cut-off for privileged sessions (keyed by sid, or tenant+subject+auth_time).
         string sessionKey = BuildSessionKey(identity.TenantId, identity.UserId, smart.SessionId, authTime);
-        if (tracker is not null && tracker.TryGetLastActivity(sessionKey, out var lastActivity))
+        if (tracker is not null && !string.IsNullOrWhiteSpace(identity.TenantId))
         {
-            if ((now - lastActivity) >= MaxPrivilegedInactivity)
+            SessionActivityLookupResult lookup = await tracker
+                .GetLastActivityAsync(identity.TenantId, sessionKey, context.RequestAborted)
+                .ConfigureAwait(false);
+            if (!lookup.IsAvailable)
             {
                 return new PolicyFailure(
-                    StatusCodes.Status401Unauthorized,
-                    "SESSION_INACTIVITY_TIMEOUT",
-                    "Privileged session inactive",
-                    "Privileged session exceeded the 15-minute inactivity cut-off; new authentication is required.");
+                    StatusCodes.Status503ServiceUnavailable,
+                    "K.Authority.SessionControlUnavailable",
+                    "Session control plane unavailable",
+                    "Durable privileged session activity could not be confirmed within the 1-second bound.");
+            }
+
+            if (lookup.LastActivityAt is { } lastActivity)
+            {
+                if ((now - lastActivity) >= MaxPrivilegedInactivity)
+                {
+                    await tracker.ClearAsync(identity.TenantId, sessionKey, now, context.RequestAborted).ConfigureAwait(false);
+                    return new PolicyFailure(
+                        StatusCodes.Status401Unauthorized,
+                        "SESSION_INACTIVITY_TIMEOUT",
+                        "Privileged session inactive",
+                        "Privileged session exceeded the 15-minute inactivity cut-off; new authentication is required.");
+                }
+
+                return null;
             }
         }
-        else if ((now - authTime) >= MaxPrivilegedInactivity
+
+        if ((now - authTime) >= MaxPrivilegedInactivity
             && IsMutatingMethod(context.Request.Method))
         {
             // If no prior activity was recorded and auth_time itself is >= 15 minutes old on a privileged change,
@@ -390,6 +453,7 @@ public static class GatewaySessionPolicyMiddleware
     private static bool RequiresAuthorityFreshnessCheck(
         HttpRequest request,
         GatewayIdentity identity,
+        bool isPrivileged,
         GatewayAuthorityFreshnessOptions options)
     {
         if (request.Path.StartsWithSegments("/api/v1/signatures", StringComparison.OrdinalIgnoreCase)
@@ -399,7 +463,7 @@ public static class GatewaySessionPolicyMiddleware
             return false;
         }
 
-        if (options.EnforceAllTenantRoutes)
+        if (isPrivileged || options.EnforceAllTenantRoutes)
         {
             return true;
         }

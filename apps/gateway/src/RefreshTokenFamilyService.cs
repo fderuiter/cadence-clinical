@@ -51,16 +51,31 @@ public interface IRefreshTokenFamilyService
 {
     RefreshTokenPair IssueFamily(RefreshTokenFamilyIssueRequest request);
 
+    ValueTask<RefreshTokenPair> IssueFamilyAsync(RefreshTokenFamilyIssueRequest request, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(IssueFamily(request));
+
     ValueTask<RefreshTokenRotationResult> RotateAsync(string refreshToken, CancellationToken cancellationToken = default);
 
     bool RevokeFamily(string familyId, string reason);
 
+    ValueTask<bool> RevokeFamilyAsync(string familyId, string reason, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(RevokeFamily(familyId, reason));
+
     /// <summary>Revokes <paramref name="familyId"/> only if it belongs to <paramref name="tenantId"/> and <paramref name="actorId"/>.</summary>
     bool RevokeFamilyForCaller(string familyId, string tenantId, string actorId, string reason);
 
+    ValueTask<bool> RevokeFamilyForCallerAsync(string familyId, string tenantId, string actorId, string reason, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(RevokeFamilyForCaller(familyId, tenantId, actorId, reason));
+
     int RevokeActor(string tenantId, string actorId, string reason);
 
+    ValueTask<int> RevokeActorAsync(string tenantId, string actorId, string reason, string? sessionId = null, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(RevokeActor(tenantId, actorId, reason));
+
     bool IsFamilyRevoked(string familyId);
+
+    ValueTask<bool> IsFamilyRevokedAsync(string familyId, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(IsFamilyRevoked(familyId));
 }
 
 public sealed class RefreshTokenFamilyService(

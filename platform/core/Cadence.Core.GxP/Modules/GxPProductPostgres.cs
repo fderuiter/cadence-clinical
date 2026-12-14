@@ -3,8 +3,10 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
+using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Recovery;
+using Cadence.Core.GxP.Security;
 using Cadence.Database;
 using Cadence.Kernel.Recovery;
 
@@ -78,6 +80,36 @@ public static class GxPProductPostgres
             CoreAuditDbContext.CoreSchemaName);
 
         services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService, CoreGxPMerkleAuditBridge>());
+        return services;
+    }
+
+    /// <summary>
+    /// Registers Core's dedicated <see cref="CoreAuthorityDbContext"/> (<c>core.authority_grants</c>,
+    /// <c>core.enrollments</c>, <c>core.study_enrollment_sequences</c>) and binds <see cref="IGxPAuthorityStore"/>
+    /// and <see cref="IGxPEnrollmentService"/> to PostgreSQL-backed implementations when PostgreSQL is configured.
+    /// Falls back to process-local in-memory stores only for database-free unit tests (CORE-NFR-703).
+    /// </summary>
+    public static IServiceCollection AddCoreGxPDurableAuthority(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        string? configuredConnectionString = configuration.GetConnectionString("cadence")
+            ?? configuration["POSTGRES_CONNECTION_STRING"];
+        if (string.IsNullOrWhiteSpace(configuredConnectionString))
+        {
+            return services;
+        }
+
+        services.RegisterCadencePostgresDbContext<CoreAuthorityDbContext>(
+            configuration,
+            environment: null,
+            schema: CoreAuthorityDbContext.CoreSchemaName);
+
+        services.Replace(ServiceDescriptor.Singleton<IGxPAuthorityStore, PostgresGxPAuthorityStore>());
+        services.Replace(ServiceDescriptor.Singleton<IGxPEnrollmentService, PostgresGxPEnrollmentService>());
         return services;
     }
 

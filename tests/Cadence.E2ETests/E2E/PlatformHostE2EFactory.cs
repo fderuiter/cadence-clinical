@@ -139,6 +139,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
                 ConfigurePostgresContext<AtlasDbContext>(services, AtlasDbContext.AtlasSchemaName);
                 ConfigurePostgresContext<BeaconDbContext>(services, BeaconDbContext.BeaconSchemaName);
                 ConfigurePostgresContext<CoreAuditDbContext>(services, CoreAuditDbContext.CoreSchemaName, CoreAuditDbContext.MigrationsHistoryTableName);
+                ConfigurePostgresContext<CoreAuthorityDbContext>(services, CoreAuthorityDbContext.CoreSchemaName, CoreAuthorityDbContext.MigrationsHistoryTableName);
             }
             else
             {
@@ -179,6 +180,8 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
             beaconDb.Database.Migrate();
             coreAuditDb.Database.ExecuteSqlRaw($"CREATE SCHEMA IF NOT EXISTS \"{CoreAuditDbContext.CoreSchemaName}\"");
             coreAuditDb.Database.Migrate();
+            var coreAuthorityDb = scope.ServiceProvider.GetRequiredService<CoreAuthorityDbContext>();
+            coreAuthorityDb.Database.Migrate();
         }
         else
         {

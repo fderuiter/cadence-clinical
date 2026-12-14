@@ -242,6 +242,9 @@ public class KernelPostgresFixture : IAsyncLifetime
     /// <summary>The grant and role reads behind the authority evaluator.</summary>
     public IAuthorityStore AuthorityStore => Scope().GetRequiredService<IAuthorityStore>();
 
+    public Cadence.Kernel.Trust.IKernelAuthorityControlPlane AuthorityControlPlane =>
+        Scope().GetRequiredService<Cadence.Kernel.Trust.IKernelAuthorityControlPlane>();
+
     /// <summary>The protocol version read port, as a host gets it.</summary>
     public IProtocolVersionReader ProtocolVersions => Scope().GetRequiredService<IProtocolVersionReader>();
 

@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 649,
-    "active": 427,
+    "total": 650,
+    "active": 428,
     "byStatus": {
-      "Accepted": 169,
+      "Accepted": 170,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 297,
+    "activeWithConcreteEnforcement": 298,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.56
+    "enforcementCoveragePercent": 69.63
   },
   "adrs": [
     {
@@ -16077,6 +16077,42 @@
         "tests/Cadence.IntegrationTests/Beacon/BeaconLivenessAndContextIntegrationTests.cs",
         "packages/ui/tests/shared-portal-primitives.test.js",
         "apps/subject-portal/tests/portal_econsent.test.js"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261214-kernel-mediated-durable-authority-session-and-revocation-control-plane",
+      "title": "Kernel-Mediated Durable Authority, Session, and Revocation Control Plane",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-14-kernel-mediated-durable-authority-session-and-revocation-control-plane.md",
+      "date": "2026-12-14",
+      "lastRevised": "2026-12-14",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-SECURITY-20261211-smart-launch-scope-intersection-and-authority-freshness"
+      ],
+      "relatedAdrs": [
+        "ADR-2455",
+        "ADR-2515",
+        "ADR-2516",
+        "ADR-PLATFORM-20261210-per-schema-typed-merkle-audit-and-multi-schema-verifier",
+        "ADR-SECURITY-20261211-smart-launch-scope-intersection-and-authority-freshness"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Core/CoreAuthorityFreshnessTests.cs",
+        "tests/Cadence.UnitTests/Gateway/GatewayDurableControlPlaneTests.cs",
+        "tests/Cadence.UnitTests/Packages/MigrationUnitTests.cs",
+        "tests/Cadence.IntegrationTests/PlatformHost/CoreDurableAuthorityPostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelDurableSessionControlPlanePostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityFreshnessPostgresTests.cs"
       ]
     },
     {
