@@ -188,7 +188,11 @@ export const kernelStudiesApi = {
    */
   getEnrollmentSchedule(
     enrollmentRef: string,
-    options: { asOf?: string | null; timeZone?: string | null } = {}
+    options: {
+      asOf?: string | null;
+      timeZone?: string | null;
+      signal?: AbortSignal;
+    } = {}
   ): Promise<KernelEnrollmentSchedule> {
     return unwrapResponse(
       kernelClient.GET("/api/v1/kernel/enrollments/{enrollmentRef}/schedule", {
@@ -199,6 +203,7 @@ export const kernelStudiesApi = {
             time_zone: options.timeZone || undefined,
           },
         },
+        ...(options.signal ? { signal: options.signal } : {}),
       })
     );
   },

@@ -266,9 +266,12 @@ describe("Clinical Canvas (StudyCanvasView)", () => {
 
     // One grouped counts request for the study instead of 10 per-state listSubjects calls.
     expect(executionApi.getSubjectCounts).toHaveBeenCalledTimes(1);
-    expect(executionApi.getSubjectCounts).toHaveBeenCalledWith({
-      studyId: "CAD-101",
-    });
+    expect(executionApi.getSubjectCounts).toHaveBeenCalledWith(
+      {
+        studyId: "CAD-101",
+      },
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(executionApi.listSubjects).not.toHaveBeenCalled();
     expect(wrapper.find("#pulse-total").text()).toContain("3");
     expect(wrapper.find("#pulse-active").text()).toContain("1");
@@ -823,9 +826,12 @@ describe("Clinical Canvas (StudyCanvasView)", () => {
         await flushPromises();
 
         expect(router.currentRoute.value.fullPath).toBe("/studies/onc-401");
-        expect(executionApi.getSubjectCounts).toHaveBeenCalledWith({
-          studyId: "onc-401",
-        });
+        expect(executionApi.getSubjectCounts).toHaveBeenCalledWith(
+          {
+            studyId: "onc-401",
+          },
+          expect.objectContaining({ signal: expect.any(AbortSignal) })
+        );
       } finally {
         vi.useRealTimers();
       }
@@ -1104,11 +1110,14 @@ describe("Clinical Canvas (StudyCanvasView)", () => {
       );
 
       expect(kernelApi.lookupEnrollment).toHaveBeenCalledTimes(1);
-      expect(kernelApi.lookupEnrollment).toHaveBeenCalledWith({
-        studyCode: "CAD-101",
-        subjectCode: "018-0001",
-        siteCode: null,
-      });
+      expect(kernelApi.lookupEnrollment).toHaveBeenCalledWith(
+        {
+          studyCode: "CAD-101",
+          subjectCode: "018-0001",
+          siteCode: null,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
       expect(kernelApi.getChildren).not.toHaveBeenCalled();
       expect(kernelApi.search).not.toHaveBeenCalled();
 

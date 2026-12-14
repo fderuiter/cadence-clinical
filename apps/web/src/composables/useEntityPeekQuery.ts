@@ -13,6 +13,10 @@ import {
 import type { EntityPeekPayload } from "../canvas/entityPeekFormatters";
 import type { EntityPeekCategory } from "../canvas/entityPeekResolver";
 import { registerEntityPeekCachePurger } from "./useEntityPeekDrawer";
+import {
+  onWorkspaceScopeEpochChange,
+  useWorkspaceScopeEpochRef,
+} from "../stores/workspaceScopeEpoch";
 
 export {
   formatClinicalTimestampWithZone,
@@ -53,6 +57,12 @@ registerLogoutCleanup(clearEntityPeekQueryCache);
 registerSessionCacheClearHandler(() => {
   clearEntityPeekQueryCache();
 });
+onWorkspaceScopeEpochChange(() => {
+  void entityPeekQueryClient.cancelQueries({
+    queryKey: [ENTITY_PEEK_QUERY_KEY_PREFIX],
+  });
+  clearEntityPeekQueryCache();
+});
 
 export function useEntityPeekQuery(options: {
   nodeRef: Ref<string>;
@@ -62,16 +72,19 @@ export function useEntityPeekQuery(options: {
   kindLabel: Ref<string>;
   enabled: Ref<boolean>;
 }) {
+  const scopeEpoch = useWorkspaceScopeEpochRef();
+
   return useQuery<EntityPeekPayload>(
     computed(() => ({
       queryKey: [
         ENTITY_PEEK_QUERY_KEY_PREFIX,
+        scopeEpoch.value,
         options.category.value,
         options.nodeRef.value,
         options.studyCode.value,
       ] as const,
       enabled: Boolean(options.enabled.value && options.nodeRef.value),
-      queryFn: async (): Promise<EntityPeekPayload> => {
+      queryFn: async ({ signal }): Promise<EntityPeekPayload> => {
         const refValue = options.nodeRef.value;
         const study = options.studyCode.value;
         const label = options.fallbackLabel.value;
@@ -79,17 +92,17 @@ export function useEntityPeekQuery(options: {
           case "subject":
             return {
               category: "subject",
-              data: await fetchSubjectPeek(refValue, study, label),
+              data: await fetchSubjectPeek(refValue, study, label, signal),
             };
           case "site":
             return {
               category: "site",
-              data: await fetchSitePeek(refValue, study, label),
+              data: await fetchSitePeek(refValue, study, label, signal),
             };
           case "protocol":
             return {
               category: "protocol",
-              data: await fetchProtocolPeek(refValue, study, label),
+              data: await fetchProtocolPeek(refValue, study, label, signal),
             };
           default:
             return {
@@ -98,7 +111,8 @@ export function useEntityPeekQuery(options: {
                 refValue,
                 study,
                 label,
-                options.kindLabel.value
+                options.kindLabel.value,
+                signal
               ),
             };
         }

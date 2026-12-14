@@ -152,9 +152,16 @@ const rtsmDelegates = Object.fromEntries(
   ])
 ) as CompleteRtsmApi;
 
+export interface ExecutionReadOptions {
+  signal?: AbortSignal;
+}
+
 export const executionApi = {
   /** One page of a study's subjects in enrollment order (GET /api/v1/beacon/subjects). */
-  listSubjects(query: ListSubjectsQuery): Promise<SubjectList> {
+  listSubjects(
+    query: ListSubjectsQuery,
+    options?: ExecutionReadOptions
+  ): Promise<SubjectList> {
     return unwrapResponse(
       client.GET("/api/v1/beacon/subjects", {
         params: {
@@ -167,12 +174,16 @@ export const executionApi = {
             offset: query.offset,
           },
         },
+        ...(options?.signal ? { signal: options.signal } : {}),
       })
     ) as unknown as Promise<SubjectList>;
   },
 
   /** Counts a study's subjects grouped by lifecycle status (GET /api/v1/beacon/subjects/counts). */
-  getSubjectCounts(query: GetSubjectCountsQuery): Promise<SubjectCounts> {
+  getSubjectCounts(
+    query: GetSubjectCountsQuery,
+    options?: ExecutionReadOptions
+  ): Promise<SubjectCounts> {
     return unwrapResponse(
       client.GET("/api/v1/beacon/subjects/counts", {
         params: {
@@ -181,17 +192,22 @@ export const executionApi = {
             site_id: query.siteId,
           },
         },
+        ...(options?.signal ? { signal: options.signal } : {}),
       })
     ) as unknown as Promise<SubjectCounts>;
   },
 
   /** Full detail for a participant by surrogate UUID or subject code (GET /api/v1/beacon/subjects/{subjectId}). */
-  getSubjectDetail(subjectId: string): Promise<SubjectDetail> {
+  getSubjectDetail(
+    subjectId: string,
+    options?: ExecutionReadOptions
+  ): Promise<SubjectDetail> {
     return unwrapResponse(
       client.GET("/api/v1/beacon/subjects/{subjectId}", {
         params: {
           path: { subjectId },
         },
+        ...(options?.signal ? { signal: options.signal } : {}),
       })
     ) as unknown as Promise<SubjectDetail>;
   },
