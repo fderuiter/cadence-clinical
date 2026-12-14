@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 647,
-    "active": 425,
+    "total": 648,
+    "active": 426,
     "byStatus": {
-      "Accepted": 167,
+      "Accepted": 168,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 295,
+    "activeWithConcreteEnforcement": 296,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.41
+    "enforcementCoveragePercent": 69.48
   },
   "adrs": [
     {
@@ -16017,6 +16017,35 @@
         "tests/Cadence.UnitTests/Kernel/PatientIdentityCommandTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/KernelPatientIdentityPostgresTests.cs",
         "apps/web/tests/patient_identity_stewardship.spec.ts"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261214-beacon-in-deployment-http-liveness-evaluator-and-server-derived-participant-scope-hydration",
+      "title": "Beacon In-Deployment HTTP Liveness Evaluator and Server-Derived Participant Scope Hydration",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-14-beacon-in-deployment-http-liveness-evaluator-and-server-derived-participant-scope-hydration.md",
+      "date": "2026-12-14",
+      "lastRevised": "2026-12-14",
+      "status": "Accepted",
+      "scope": [
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-SECURITY-20261128-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Beacon/HttpBeaconBiometricLivenessEvaluatorTests.cs",
+        "tests/Cadence.IntegrationTests/Beacon/BeaconLivenessAndContextIntegrationTests.cs",
+        "packages/ui/tests/shared-portal-primitives.test.js",
+        "apps/subject-portal/tests/portal_econsent.test.js"
       ]
     },
     {

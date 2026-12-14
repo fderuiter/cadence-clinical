@@ -225,8 +225,7 @@ public sealed class BeaconWorkflowStore
                 .OrderByDescending(static row => row.SignedAtUtc)
                 .ThenByDescending(static row => row.Id)
                 .FirstOrDefault();
-            string[] pending = GetPendingReconsents(tenantKey, studyKey, participantKey)
-                .Select(static row => row.RequiredRevision).ToArray();
+            string[] pending = [.. GetPendingReconsents(tenantKey, studyKey, participantKey).Select(static row => row.RequiredRevision)];
             return new ParticipantEligibilityStatus(participantKey, !IsIneligible(tenantKey, studyKey, participantKey),
                 latestActive is not null && !isWithdrawn, isWithdrawn, latestActive?.ConsentRevision, pending, records.Count);
         });
@@ -266,6 +265,62 @@ public sealed class BeaconWorkflowStore
             .Select(kv => kv.Value)
             .OrderBy(r => r.ConfirmedAtUtc)
             .ToArray();
+    }
+
+    public (IReadOnlyList<Guid> Studies, IReadOnlyList<Guid> Sites) ResolveParticipantContextScopes(
+        ClinicalTenantId tenantKey,
+        ClinicalParticipantId participantKey)
+    {
+        var studies = new HashSet<Guid>();
+        var sites = new HashSet<Guid>();
+        string tenantPrefix = $"{tenantKey.Value:D}|";
+
+        foreach (KeyValuePair<string, List<BeaconConsentRecord>> entry in _consentRecords)
+        {
+            if (!entry.Key.StartsWith(tenantPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            object gate = _locks.GetOrAdd(entry.Key, static _ => new object());
+            lock (gate)
+            {
+                foreach (BeaconConsentRecord record in entry.Value)
+                {
+                    if (record.ParticipantKey == participantKey)
+                    {
+                        if (!record.StudyKey.IsEmpty)
+                        {
+                            studies.Add(record.StudyKey.Value);
+                        }
+
+                        if (!record.SiteKey.IsEmpty)
+                        {
+                            sites.Add(record.SiteKey.Value);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (studies.Count == 0)
+        {
+            foreach (string key in _templates.Keys)
+            {
+                if (!key.StartsWith(tenantPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string[] parts = key.Split('|');
+                if (parts.Length >= 2 && Guid.TryParse(parts[1], out Guid studyGuid) && studyGuid != Guid.Empty)
+                {
+                    studies.Add(studyGuid);
+                }
+            }
+        }
+
+        return (studies.OrderBy(static g => g).ToArray(), sites.OrderBy(static g => g).ToArray());
     }
 
     private static string TemplateKey(

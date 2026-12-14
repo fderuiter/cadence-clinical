@@ -127,6 +127,90 @@ jobs:
       - name: Validate web API clients against OpenAPI types
         run: node scripts/run-cli.js check api-clients
 
+  repo-quality:
+    name: Repository Quality & Sentinel Checks
+    needs: [native-aot-build]
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/heads/release/') ||
+      startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RTM_DRAFT: "true"
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Fetch Cadence CLI
+        uses: ./.github/actions/fetch-cadence-cli
+        with:
+          artifact-name: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
+
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+        with:
+          install-dependencies: "false"
+
+      - name: Run repository quality sentinels
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref || 'main' }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_USER_LOGIN: ${{ github.event.pull_request.user.login }}
+        run: |
+          unset CADENCE_GXP_SNAPSHOT
+          echo "Scoping repository quality sentinels at ${HEAD_SHA} (event=${EVENT_NAME}, ref=${REF_NAME})"
+          SNAPSHOT_RANGE=""
+          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
+            BASE_BRANCH="${BASE_REF#refs/heads/}"
+            git fetch --no-tags origin "$BASE_BRANCH"
+            SCOPE_ARGS=(--base "origin/$BASE_BRANCH")
+            if [ "$EVENT_NAME" = "merge_group" ]; then
+              SNAPSHOT_RANGE="origin/${BASE_BRANCH}..HEAD"
+            elif [ -n "$REPO_FULL_NAME" ] && [ -n "$REPO_OWNER" ] && [ "$PR_HEAD_REPO" = "$REPO_FULL_NAME" ] && [ "$PR_USER_LOGIN" = "$REPO_OWNER" ]; then
+              SNAPSHOT_RANGE="origin/${BASE_BRANCH}..HEAD"
+            fi
+          elif [ -n "$BEFORE_SHA" ]; then
+            if [[ "$REF_NAME" == refs/heads/release/* ]] && [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+              git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null || git fetch --no-tags origin main
+              MERGE_BASE="$(git merge-base origin/main HEAD)"
+              SNAPSHOT_RANGE="${MERGE_BASE}..HEAD"
+            elif [[ "$REF_NAME" == "refs/heads/main" || "$REF_NAME" == refs/heads/release/* ]] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$BEFORE_SHA" HEAD; then
+              SNAPSHOT_RANGE="${BEFORE_SHA}..HEAD"
+            fi
+            SCOPE_ARGS=(--push-before "$BEFORE_SHA")
+          else
+            SCOPE_ARGS=()
+          fi
+          if [ -n "$SNAPSHOT_RANGE" ] && git log --format='%(trailers:key=Gxp-Snapshot,valueonly,unfold)' "$SNAPSHOT_RANGE" | grep -qx 'refreshed'; then
+            echo "Verified GxP snapshot provenance and 'Gxp-Snapshot: refreshed' trailer in ${SNAPSHOT_RANGE}; enabling CADENCE_GXP_SNAPSHOT=1."
+            export CADENCE_GXP_SNAPSHOT="1"
+            if [ -n "${GITHUB_ENV:-}" ]; then
+              echo "CADENCE_GXP_SNAPSHOT=1" >> "$GITHUB_ENV"
+            fi
+          fi
+          node scripts/run-cli.js check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests --exclude dotnet-format --exclude dotnet-format-style --exclude openapi --exclude schema-doc "${SCOPE_ARGS[@]}"
+
+      - name: Upload Duplication Summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: duplication-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: duplication_summary.json
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
+
   dotnet-build:
     name: .NET 11 Solution Build
     needs: [classify]
@@ -195,7 +279,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      RTM_DRAFT: "true"
       MSBUILDDISABLENODEREUSE: "1"
       UseSharedCompilation: "false"
       DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
@@ -217,58 +300,12 @@ jobs:
           mode: download
           artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
 
-      - name: Run Cadence quality sentinels
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref }}
-          BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref || 'main' }}
-          BEFORE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-          REPO_FULL_NAME: ${{ github.repository }}
-          REPO_OWNER: ${{ github.repository_owner }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_USER_LOGIN: ${{ github.event.pull_request.user.login }}
+      - name: Run .NET quality sentinels
         run: |
-          unset CADENCE_GXP_SNAPSHOT
-          echo "Scoping quality sentinels at ${HEAD_SHA} (event=${EVENT_NAME}, ref=${REF_NAME})"
-          SNAPSHOT_RANGE=""
-          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
-            BASE_BRANCH="${BASE_REF#refs/heads/}"
-            git fetch --no-tags origin "$BASE_BRANCH"
-            SCOPE_ARGS=(--base "origin/$BASE_BRANCH")
-            if [ "$EVENT_NAME" = "merge_group" ]; then
-              SNAPSHOT_RANGE="origin/${BASE_BRANCH}..HEAD"
-            elif [ -n "$REPO_FULL_NAME" ] && [ -n "$REPO_OWNER" ] && [ "$PR_HEAD_REPO" = "$REPO_FULL_NAME" ] && [ "$PR_USER_LOGIN" = "$REPO_OWNER" ]; then
-              SNAPSHOT_RANGE="origin/${BASE_BRANCH}..HEAD"
-            fi
-          elif [ -n "$BEFORE_SHA" ]; then
-            if [[ "$REF_NAME" == refs/heads/release/* ]] && [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
-              git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null || git fetch --no-tags origin main
-              MERGE_BASE="$(git merge-base origin/main HEAD)"
-              SNAPSHOT_RANGE="${MERGE_BASE}..HEAD"
-            elif [[ "$REF_NAME" == "refs/heads/main" || "$REF_NAME" == refs/heads/release/* ]] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$BEFORE_SHA" HEAD; then
-              SNAPSHOT_RANGE="${BEFORE_SHA}..HEAD"
-            fi
-            SCOPE_ARGS=(--push-before "$BEFORE_SHA")
-          else
-            SCOPE_ARGS=()
-          fi
-          if [ -n "$SNAPSHOT_RANGE" ] && git log --format='%(trailers:key=Gxp-Snapshot,valueonly,unfold)' "$SNAPSHOT_RANGE" | grep -qx 'refreshed'; then
-            echo "Verified GxP snapshot provenance and 'Gxp-Snapshot: refreshed' trailer in ${SNAPSHOT_RANGE}; enabling CADENCE_GXP_SNAPSHOT=1."
-            export CADENCE_GXP_SNAPSHOT="1"
-            if [ -n "${GITHUB_ENV:-}" ]; then
-              echo "CADENCE_GXP_SNAPSHOT=1" >> "$GITHUB_ENV"
-            fi
-          fi
-          dotnet run --no-build --configuration Release --project packages/cli/src/Cadence.Cli.csproj -- check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests "${SCOPE_ARGS[@]}"
-
-      - name: Upload Duplication Summary
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: duplication-summary-${{ github.run_id }}-${{ github.run_attempt }}
-          path: duplication_summary.json
-          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
+          dotnet run --no-build --configuration Release --project packages/cli/src/Cadence.Cli.csproj -- check dotnet-format
+          dotnet run --no-build --configuration Release --project packages/cli/src/Cadence.Cli.csproj -- check dotnet-format-style
+          dotnet run --no-build --configuration Release --project packages/cli/src/Cadence.Cli.csproj -- check openapi
+          dotnet run --no-build --configuration Release --project packages/cli/src/Cadence.Cli.csproj -- check schema-doc
 
   native-aot-build:
     name: Native AOT Compilation
@@ -1219,6 +1256,7 @@ jobs:
       [
         classify,
         static-and-lint,
+        repo-quality,
         dotnet-build,
         dotnet-quality,
         native-aot-build,
@@ -1250,6 +1288,7 @@ jobs:
           CLASSIFY_CONTAINER_SCAN: ${{ needs.classify.outputs.container_scan }}
           PR_DEPENDENCY_FORCE: ${{ github.event_name == 'pull_request' && (github.actor == 'dependabot[bot]' || contains(github.event.pull_request.labels.*.name, 'dependencies')) }}
           STATIC_AND_LINT_RESULT: ${{ needs.static-and-lint.result }}
+          REPO_QUALITY_RESULT: ${{ needs.repo-quality.result }}
           DOTNET_BUILD_RESULT: ${{ needs.dotnet-build.result }}
           DOTNET_QUALITY_RESULT: ${{ needs.dotnet-quality.result }}
           NATIVE_AOT_BUILD_RESULT: ${{ needs.native-aot-build.result }}
@@ -1367,6 +1406,7 @@ jobs:
           fi
 
           check_required "static-and-lint" "$STATIC_AND_LINT_RESULT"
+          check_required "repo-quality" "$REPO_QUALITY_RESULT"
           check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
           check_required "security" "$SECURITY_RESULT"
 
@@ -1522,13 +1562,13 @@ jobs:
             fi
 
             case "$file" in
-              .github/workflows/*|.github/actions/*|.github/rulesets/*|.github/dependabot.yml)
+              .github/workflows/*|.github/actions/*|.github/rulesets/*|.github/dependabot.yml|.github/CODEOWNERS)
                 WORKFLOWS=true
                 ;;
             esac
 
             case "$file" in
-              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
                 FRONTEND=true
                 ;;
             esac
@@ -1542,13 +1582,13 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/openapi/*)
+              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/openapi/*|docs/schema/*)
                 DOTNET=true
                 ;;
             esac
 
             case "$file" in
-              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)
@@ -1557,7 +1597,7 @@ jobs:
                   docker/sce/r/*)
                     add_target "sce-r"
                     ;;
-                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
+                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
                     add_active_dotnet_targets
                     ;;
                   platform/host/Cadence.Platform.Host/*)
@@ -1568,6 +1608,10 @@ jobs:
                     add_target "beacon-portal"
                     ;;
                   products/beacon/portal/*)
+                    add_target "beacon-portal"
+                    ;;
+                  products/beacon/Cadence.Beacon.Edge.Contracts/*)
+                    add_target "platform-host"
                     add_target "beacon-portal"
                     ;;
                   products/*)
@@ -1654,6 +1698,7 @@ jobs:
     needs:
       [
         static-and-lint,
+        repo-quality,
         dotnet-build,
         dotnet-quality,
         native-aot-build,
@@ -1683,6 +1728,7 @@ jobs:
         startsWith(github.ref, 'refs/tags/v')
       ) &&
       needs.static-and-lint.result == 'success' &&
+      needs.repo-quality.result == 'success' &&
       needs.dotnet-build.result == 'success' &&
       needs.dotnet-quality.result == 'success' &&
       needs.native-aot-build.result == 'success' &&
@@ -1720,6 +1766,7 @@ jobs:
     needs:
       [
         static-and-lint,
+        repo-quality,
         dotnet-build,
         dotnet-quality,
         native-aot-build,
@@ -1745,6 +1792,7 @@ jobs:
       ) &&
       github.ref == 'refs/heads/main' &&
       needs.static-and-lint.result == 'success' &&
+      needs.repo-quality.result == 'success' &&
       needs.dotnet-build.result == 'success' &&
       needs.dotnet-quality.result == 'success' &&
       needs.native-aot-build.result == 'success' &&

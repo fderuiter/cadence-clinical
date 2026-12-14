@@ -90,6 +90,7 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/defeated` |  |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/quarantined` |  |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/epro/submissions` |  |  |
+| `POST` | `/api/v1/beacon/studies/{studyKey}/participants/{participantKey}/consent/liveness-fallback` |  |  |
 | `GET` | `/api/v1/beacon/studies/{studyKey}/participants/{participantKey}/eligibility` |  |  |
 | `POST` | `/api/v1/beacon/studies/{studyKey}/participants/{participantKey}/reconsent` |  |  |
 | `POST` | `/api/v1/beacon/studies/{studyKey}/participants/{participantKey}/revoke-eligibility` |  |  |

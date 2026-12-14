@@ -644,8 +644,14 @@
     "scorecard_link": null,
     "code_evidence": [
       "products/beacon/Cadence.Products.Beacon.Contracts/BeaconContracts.cs",
+      "products/beacon/Cadence.Beacon.Edge.Contracts/EdgeContracts.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.ParticipantEdge.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconInternalParticipantEndpoints.cs",
       "products/beacon/portal/BeaconPortalBffEndpoints.cs",
+      "products/beacon/portal/ParticipantPortalAuth.cs",
+      "packages/ui/callerScope.js",
+      "apps/subject-portal/src/stores/session.js",
+      "apps/subject-portal/src/features/auth.js",
       "apps/subject-portal/src/router/availability.js",
       "apps/subject-portal/src/features/consent-edge.js",
       "apps/subject-portal/src/features/consent.js",
@@ -653,6 +659,7 @@
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs",
+      "tests/Cadence.UnitTests/Beacon/HttpBeaconBiometricLivenessEvaluatorTests.cs",
       "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
       "apps/subject-portal/tests/portal_econsent.test.js",
       "apps/subject-portal/tests/portal-guards-and-pin-security.test.js"
@@ -660,7 +667,7 @@
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Verified: Participant-edge GET /api/v1/participant/studies/{studyKey}/consent/template?locale={en|es|nl|fr} delivers localized clauses, protocol version, SHA-256 digest, supported locales, and answer-key-free comprehension questions, presented in the ungated 4-step guided mobile consent flow.",
+    "gap_summary": "Verified: Participant-edge GET /api/v1/participant/context and GET /api/v1/participant/studies/{studyKey}/consent/template?locale={en|es|nl|fr} deliver server-derived canonical tenant/study/site GUIDs, localized clauses, protocol version, SHA-256 digest, supported locales, and answer-key-free comprehension questions with zero synthetic fallback UUIDs.",
     "pr_ref": null,
     "last_verified_sha": null
   },
@@ -686,11 +693,16 @@
     "code_evidence": [
       "platform/core/Cadence.Core.GxP/Security/GxPAttestationPrimitives.cs",
       "products/beacon/Cadence.Products.Beacon.Contracts/BeaconContracts.cs",
+      "products/beacon/Cadence.Products.Beacon/BeaconModule.cs",
+      "products/beacon/Cadence.Products.Beacon/Consent/HttpBeaconBiometricLivenessEvaluator.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.cs",
+      "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.CoordinatorFallback.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.Comprehension.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/BeaconConsentService.ParticipantEdge.cs",
       "products/beacon/Cadence.Products.Beacon/Consent/ConsentComprehensionTokenService.cs",
       "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEndpoints.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconCoordinatorFallbackEndpoints.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconInternalParticipantEndpoints.cs",
       "products/beacon/portal/BeaconPortalBffEndpoints.cs",
       "products/beacon/portal/ParticipantPortalAuth.cs",
       "products/beacon/portal/ParticipantSignatureVerification.cs",
@@ -702,6 +714,7 @@
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs",
+      "tests/Cadence.UnitTests/Beacon/HttpBeaconBiometricLivenessEvaluatorTests.cs",
       "apps/subject-portal/tests/portal_econsent.test.js",
       "apps/subject-portal/tests/offline-shell-pin-sync-signatures.test.js"
     ],

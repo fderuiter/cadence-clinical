@@ -75,6 +75,29 @@ public sealed class BeaconInternalParticipantClient(
         return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<TResponse?> FetchInternalAsync<TResponse>(
+        ParticipantCallerIdentity caller,
+        string internalSubPath,
+        CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = BuildSignedRequest(
+            HttpMethod.Get,
+            caller,
+            internalSubPath,
+            verifiedDisplayNameOverride: null,
+            verifiedSigTokenId: null);
+
+        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return default;
+        }
+
+        return await response.Content
+            .ReadFromJsonAsync<TResponse>(PlatformHostJsonOptions, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task<IResult> ForwardPostAsync<TRequest, TResponse>(
         ParticipantCallerIdentity caller,
         string internalSubPath,

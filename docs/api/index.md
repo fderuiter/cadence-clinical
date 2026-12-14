@@ -21,7 +21,7 @@ Each page lists the operations a .NET service serves. The specs come from the se
 | [notifications](notifications.md) | 3 |
 | [org](org.md) | 2 |
 | [payments](payments.md) | 38 |
-| [platform](platform.md) | 153 |
+| [platform](platform.md) | 154 |
 | [quality](quality.md) | 2 |
 | [safety](safety.md) | 13 |
 | [tickets](tickets.md) | 11 |

@@ -308,6 +308,8 @@ describe("Portal Availability Guards and PIN Security", () => {
     // 2. Authenticated consent signing sends gateway-compliant step-up payload and refuses if persistence fails
     state.session.userId = "subject_guard_01";
     state.session.token = "live_jwt_token"; // pragma: allowlist secret
+    state.session.studyId = "11111111-1111-4111-8111-111111111111";
+    state.session.siteId = "22222222-2222-4222-8222-222222222222";
     state.consentLivenessToken = "live_liveness_token";
     await settle();
 

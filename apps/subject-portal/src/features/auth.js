@@ -9,6 +9,8 @@ import {
   createOidcSessionCoordinator,
   extractPrimarySiteId,
   extractPrimaryStudyId,
+  extractTenantId,
+  isCanonicalGuid,
   resolveOidcRedirectUri,
 } from "ui";
 import { watch } from "vue";
@@ -210,34 +212,37 @@ export function hydrateSessionScopeFromClaims(
   claimsSource = null,
   fallbackToken = null
 ) {
+  const claimTenantId =
+    extractTenantId(claimsSource) || extractTenantId(fallbackToken);
   const claimStudyId =
     extractPrimaryStudyId(claimsSource) || extractPrimaryStudyId(fallbackToken);
   const claimSiteId =
     extractPrimarySiteId(claimsSource) || extractPrimarySiteId(fallbackToken);
   const urlScope = readScopeFromCurrentUrl();
 
-  let storedStudyId;
-  let storedSiteId;
+  let storedTenantId = null;
+  let storedStudyId = null;
+  let storedSiteId = null;
   try {
-    storedStudyId =
-      (typeof sessionStorage !== "undefined" &&
-        sessionStorage.getItem("mock_study_id")) ||
+    const readKey = (k1, k2) =>
+      (typeof sessionStorage !== "undefined" && sessionStorage.getItem(k1)) ||
       (typeof localStorage !== "undefined" &&
-        (localStorage.getItem("mock_study_id") ||
-          localStorage.getItem("oidc_study_id"))) ||
+        (localStorage.getItem(k1) || (k2 && localStorage.getItem(k2)))) ||
       null;
-    storedSiteId =
-      (typeof sessionStorage !== "undefined" &&
-        sessionStorage.getItem("mock_site_id")) ||
-      (typeof localStorage !== "undefined" &&
-        (localStorage.getItem("mock_site_id") ||
-          localStorage.getItem("oidc_site_id"))) ||
-      null;
+    storedTenantId = readKey("mock_tenant_id", "oidc_tenant_id");
+    storedStudyId = readKey("mock_study_id", "oidc_study_id");
+    storedSiteId = readKey("mock_site_id", "oidc_site_id");
   } catch {
-    storedStudyId = null;
-    storedSiteId = null;
+    // Ignore storage read errors in restricted environments.
   }
 
+  const nextTenantId =
+    (isCanonicalGuid(claimTenantId) ? claimTenantId : null) ||
+    (isCanonicalGuid(storedTenantId) ? storedTenantId.trim() : null) ||
+    (isCanonicalGuid(state.session.tenantId)
+      ? state.session.tenantId.trim()
+      : null) ||
+    null;
   const nextStudyId =
     claimStudyId ||
     urlScope.studyId ||
@@ -251,11 +256,15 @@ export function hydrateSessionScopeFromClaims(
     state.session.siteId ||
     null;
 
+  state.session.tenantId = nextTenantId;
   state.session.studyId = nextStudyId;
   state.session.siteId = nextSiteId;
 
   try {
     if (typeof localStorage !== "undefined") {
+      if (isCanonicalGuid(claimTenantId)) {
+        localStorage.setItem("oidc_tenant_id", claimTenantId);
+      }
       if (claimStudyId) {
         localStorage.setItem("oidc_study_id", claimStudyId);
       }
@@ -267,7 +276,9 @@ export function hydrateSessionScopeFromClaims(
     // Ignore storage write errors in restricted environments.
   }
 
-  return { studyId: nextStudyId, siteId: nextSiteId };
+  return nextTenantId
+    ? { tenantId: nextTenantId, studyId: nextStudyId, siteId: nextSiteId }
+    : { studyId: nextStudyId, siteId: nextSiteId };
 }
 
 export const portalSessionCoordinator = createOidcSessionCoordinator({
@@ -728,9 +739,12 @@ export async function logout(options = {}) {
     localStorage.removeItem("mock_token");
     localStorage.removeItem("mock_study_id");
     localStorage.removeItem("mock_site_id");
+    localStorage.removeItem("mock_tenant_id");
+    localStorage.removeItem("oidc_tenant_id");
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.removeItem("mock_user_id");
       sessionStorage.removeItem("mock_token");
+      sessionStorage.removeItem("mock_tenant_id");
       sessionStorage.removeItem("mock_study_id");
       sessionStorage.removeItem("mock_site_id");
       sessionStorage.removeItem("oidc_pending_pin_reset");
@@ -763,6 +777,7 @@ export async function logout(options = {}) {
   if (wasDemo) {
     const demoUserId = DEFAULT_DEMO_PARTICIPANT?.subjectCode || null;
     state.session.userId = demoUserId;
+    state.session.tenantId = null;
     state.session.studyId = DEMO_STUDY?.code || null;
     state.session.siteId = DEFAULT_DEMO_SITE?.code || null;
     state.session.sponsorCode = DEMO_SPONSOR?.code || null;
@@ -772,6 +787,7 @@ export async function logout(options = {}) {
     setActiveUserId(demoUserId);
   } else {
     state.session.userId = null;
+    state.session.tenantId = null;
     state.session.studyId = null;
     state.session.siteId = null;
     state.session.sponsorCode = null;

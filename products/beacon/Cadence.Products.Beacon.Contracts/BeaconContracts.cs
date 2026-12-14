@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 using Cadence.Core.GxP.Identity;
+using Cadence.Kernel;
 
 namespace Cadence.Products.Beacon.Contracts;
 
@@ -76,6 +78,9 @@ public sealed record ConsentTemplateSummary(
 /// <param name="Clauses">Localized consent clauses.</param>
 /// <param name="Questions">Localized comprehension questions (answer keys excluded).</param>
 /// <param name="ChangeSummary">Optional plain-language summary of amendment changes.</param>
+/// <param name="TenantKey">Authoritative server-derived tenant GUID.</param>
+/// <param name="StudyKey">Authoritative server-derived study GUID.</param>
+/// <param name="SiteKey">Optional authoritative server-derived site GUID when resolved from participant scope or enrollment.</param>
 public sealed record ParticipantConsentTemplate(
     string TemplateCode,
     string TemplateTitle,
@@ -89,7 +94,26 @@ public sealed record ParticipantConsentTemplate(
     IReadOnlyList<string> SupportedLocales,
     IReadOnlyList<ConsentClause> Clauses,
     IReadOnlyList<ConsentComprehensionQuestion> Questions,
-    string? ChangeSummary = null);
+    string? ChangeSummary = null,
+    [property: JsonPropertyName("tenant_id")] TenantId? TenantKey = null,
+    [property: JsonPropertyName("study_id")] StudyId? StudyKey = null,
+    [property: JsonPropertyName("site_id")] SiteId? SiteKey = null);
+
+/// <summary>
+/// Request payload for an authorized staff coordinator to issue a single-use, 15-minute scope-bound
+/// biometric liveness fallback token when a participant cannot complete live camera verification.
+/// </summary>
+/// <param name="TenantKey">Authoritative staff caller tenant identifier.</param>
+/// <param name="StudyKey">Typed study identifier.</param>
+/// <param name="SiteKey">Typed site identifier.</param>
+/// <param name="ParticipantKey">Typed participant identifier.</param>
+/// <param name="Reason">Mandatory regulatory reason documented for coordinator fallback issuance.</param>
+public sealed record CoordinatorLivenessFallbackRequest(
+    ClinicalTenantId TenantKey,
+    ClinicalStudyId StudyKey,
+    ClinicalSiteId SiteKey,
+    ClinicalParticipantId ParticipantKey,
+    string Reason);
 
 /// <summary>
 /// Request payload for participant-scoped camera liveness verification on the isolated participant edge.

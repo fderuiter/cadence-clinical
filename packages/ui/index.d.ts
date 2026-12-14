@@ -1390,6 +1390,7 @@ export interface CallerScopeGuidanceContext {
   hasAllStudiesScope?: boolean;
 }
 
+export function isCanonicalGuid(value: unknown): value is string;
 export function parseClaimStringList(raw: unknown): string[];
 export function decodeJwtPayloadClaims(
   token: string | null | undefined
@@ -1407,6 +1408,9 @@ export function extractPrimaryStudyId(
   claimsOrToken?: Record<string, unknown> | string | null
 ): string | null;
 export function extractPrimarySiteId(
+  claimsOrToken?: Record<string, unknown> | string | null
+): string | null;
+export function extractTenantId(
   claimsOrToken?: Record<string, unknown> | string | null
 ): string | null;
 export function isForbiddenScopeError(err: unknown): boolean;

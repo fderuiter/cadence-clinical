@@ -6,6 +6,17 @@
 const SCOPE_DETAIL_PATTERN =
   /not authorized for (?:study|site|unscoped)|not assigned to (?:study|site)|no assigned (?:study|site|studies|sites)|caller scope/i;
 
+const CANONICAL_GUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NIL_GUID = "00000000-0000-0000-0000-000000000000";
+
+export function isCanonicalGuid(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === NIL_GUID) return false;
+  return CANONICAL_GUID_PATTERN.test(trimmed);
+}
+
 export function parseClaimStringList(raw) {
   if (raw == null) return [];
   const items = [];
@@ -124,6 +135,20 @@ export function extractPrimaryStudyId(claimsOrToken = {}) {
 export function extractPrimarySiteId(claimsOrToken = {}) {
   const sites = extractAssignedSites(claimsOrToken);
   return sites[0] ?? null;
+}
+
+export function extractTenantId(claimsOrToken = {}) {
+  const claims = resolveClaimsRecord(claimsOrToken);
+  const candidates = [claims.tenant_id, claims.tenantId, claims.tid];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string") {
+      const trimmed = candidate.trim();
+      if (isCanonicalGuid(trimmed)) {
+        return trimmed;
+      }
+    }
+  }
+  return null;
 }
 
 export function isForbiddenScopeError(err) {
