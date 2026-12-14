@@ -38,6 +38,15 @@ public static class BeaconInternalEdgeProtocol
     /// <summary>Maximum permitted clock skew between edge proxy and internal backend.</summary>
     public static readonly TimeSpan MaxClockSkew = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// Maximum allowed retention horizon for consumed single-use participant signature tokens
+    /// (60s token lifetime + 5s token skew + <see cref="MaxClockSkew"/> internal channel skew).
+    /// </summary>
+    public static readonly TimeSpan SigTokenMaxRetention = TimeSpan.FromSeconds(65) + MaxClockSkew;
+
+    /// <summary>Lowercase hex SHA-256 digest of an empty request body.</summary>
+    public static readonly string EmptyBodySha256Hex = ComputeBodySha256Hex(ReadOnlySpan<byte>.Empty);
+
     /// <summary>Forwarded participant tenant GUID header.</summary>
     public const string TenantIdHeader = "X-Participant-Tenant-Id";
 
@@ -59,8 +68,17 @@ public static class BeaconInternalEdgeProtocol
     /// <summary>Lowercase hex HMAC-SHA256 signature header computed with <see cref="InternalKeyEnvironmentVariable"/>.</summary>
     public const string SignatureHeader = "X-Beacon-Edge-Signature";
 
+    /// <summary>Computes the lowercase hex SHA-256 digest of raw request body bytes.</summary>
+    public static string ComputeBodySha256Hex(ReadOnlySpan<byte> bodyBytes)
+    {
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(bodyBytes, digest);
+        return Convert.ToHexStringLower(digest);
+    }
+
     /// <summary>
-    /// Computes the lowercase hex HMAC-SHA256 signature over the canonical internal edge request envelope.
+    /// Computes the lowercase hex HMAC-SHA256 signature over the canonical internal edge request envelope,
+    /// including the SHA-256 digest of the raw request body.
     /// </summary>
     /// <param name="keyBytes">UTF-8 bytes of the shared internal edge secret.</param>
     /// <param name="httpMethod">HTTP method (e.g. GET, POST).</param>
@@ -71,6 +89,7 @@ public static class BeaconInternalEdgeProtocol
     /// <param name="studies">Comma-separated assigned studies.</param>
     /// <param name="displayName">Verified participant display name.</param>
     /// <param name="verifiedSigTokenId">Optional verified single-use signature token ID.</param>
+    /// <param name="bodySha256Hex">Optional lowercase hex SHA-256 digest of the raw request body (defaults to <see cref="EmptyBodySha256Hex"/>).</param>
     /// <returns>Lowercase hexadecimal HMAC-SHA256 digest.</returns>
     public static string ComputeSignature(
         byte[] keyBytes,
@@ -81,13 +100,18 @@ public static class BeaconInternalEdgeProtocol
         string participantSubject,
         string studies,
         string displayName,
-        string? verifiedSigTokenId = null)
+        string? verifiedSigTokenId = null,
+        string? bodySha256Hex = null)
     {
         ArgumentNullException.ThrowIfNull(keyBytes);
         if (keyBytes.Length == 0)
         {
             throw new ArgumentException("Internal edge key must be non-empty.", nameof(keyBytes));
         }
+
+        string normalizedBodyHash = string.IsNullOrWhiteSpace(bodySha256Hex)
+            ? EmptyBodySha256Hex
+            : bodySha256Hex.Trim().ToLowerInvariant();
 
         string canonical = string.Join(
             '\n',
@@ -98,7 +122,8 @@ public static class BeaconInternalEdgeProtocol
             (participantSubject ?? string.Empty).Trim(),
             (studies ?? string.Empty).Trim(),
             (displayName ?? string.Empty).Trim(),
-            (verifiedSigTokenId ?? string.Empty).Trim());
+            (verifiedSigTokenId ?? string.Empty).Trim(),
+            normalizedBodyHash);
 
         byte[] mac = HMACSHA256.HashData(keyBytes, Encoding.UTF8.GetBytes(canonical));
         return Convert.ToHexStringLower(mac);
@@ -118,6 +143,7 @@ public static class BeaconInternalEdgeProtocol
     /// <param name="studies">Forwarded studies.</param>
     /// <param name="displayName">Forwarded display name.</param>
     /// <param name="verifiedSigTokenId">Optional forwarded verified signature token ID.</param>
+    /// <param name="bodySha256Hex">Optional lowercase hex SHA-256 digest of the raw request body (defaults to <see cref="EmptyBodySha256Hex"/>).</param>
     /// <returns>True when the timestamp is within <see cref="MaxClockSkew"/> and the HMAC matches.</returns>
     public static bool VerifySignature(
         byte[] keyBytes,
@@ -130,7 +156,8 @@ public static class BeaconInternalEdgeProtocol
         string participantSubject,
         string studies,
         string displayName,
-        string? verifiedSigTokenId = null)
+        string? verifiedSigTokenId = null,
+        string? bodySha256Hex = null)
     {
         if (keyBytes is null || keyBytes.Length == 0
             || string.IsNullOrWhiteSpace(rawTimestamp)
@@ -155,7 +182,8 @@ public static class BeaconInternalEdgeProtocol
             participantSubject,
             studies,
             displayName,
-            verifiedSigTokenId);
+            verifiedSigTokenId,
+            bodySha256Hex);
 
         byte[] expectedBytes = Encoding.UTF8.GetBytes(expected);
         byte[] actualBytes = Encoding.UTF8.GetBytes(providedSignature.Trim().ToLowerInvariant());

@@ -96,6 +96,11 @@ public sealed class ParticipantSignatureCredentialOptions
         uri is { IsAbsoluteUri: true }
         && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
+    /// <summary>True when <paramref name="uri"/> is an absolute <c>https</c> URI.</summary>
+    public static bool IsValidHttpsUri(Uri? uri) =>
+        uri is { IsAbsoluteUri: true }
+        && uri.Scheme == Uri.UriSchemeHttps;
+
     private static bool TryParseHttpUri(string candidate, out Uri? parsed)
     {
         if (Uri.TryCreate(candidate.Trim(), UriKind.Absolute, out Uri? uri) && IsValidHttpUri(uri))
@@ -409,8 +414,10 @@ public static class ParticipantCredentialVerificationRegistration
                     ?? cfg[ParticipantSignatureCredentialOptions.ClientSecretConfigurationKey];
             })
             .Validate(
-                options => isDevOrTest || ParticipantSignatureCredentialOptions.IsValidHttpUri(options.TokenEndpoint),
-                "Cadence.Beacon.Portal requires OIDC_TOKEN_ENDPOINT or OIDC_AUTHORITY (absolute http/https URI) outside Development/Test for participant step-up credential verification.")
+                options => isDevOrTest
+                    ? options.TokenEndpoint is null || ParticipantSignatureCredentialOptions.IsValidHttpUri(options.TokenEndpoint)
+                    : ParticipantSignatureCredentialOptions.IsValidHttpsUri(options.TokenEndpoint),
+                "Cadence.Beacon.Portal requires OIDC_TOKEN_ENDPOINT or OIDC_AUTHORITY to resolve to an absolute https URI outside Development/Test for participant step-up credential verification.")
             .Validate(
                 options => isDevOrTest || !string.IsNullOrWhiteSpace(options.ClientId),
                 $"{ParticipantSignatureCredentialOptions.ClientIdEnvironmentVariable} must not be empty or whitespace outside Development/Test.")

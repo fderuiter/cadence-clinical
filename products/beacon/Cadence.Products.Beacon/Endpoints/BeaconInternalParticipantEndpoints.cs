@@ -8,6 +8,7 @@ using Cadence.Beacon.Edge.Contracts;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Kernel;
+using Cadence.Kernel.Time;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Security;
@@ -425,6 +426,7 @@ public static class BeaconInternalParticipantEndpoints
     private static async Task<IResult> ConsumeSigTokensAsync(
         [FromBody] EdgeSigTokenConsumeRequest request,
         [FromServices] IGxPSingleUseTokenStore sigTokenUseStore,
+        [FromServices] IClock clock,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -441,6 +443,8 @@ public static class BeaconInternalParticipantEndpoints
                 detail: $"Signature token consumption requires between 1 and {MaxSigTokenBatchSize} token entries.");
         }
 
+        DateTimeOffset now = clock.UtcNow;
+        DateTimeOffset maxRetainUntil = now + BeaconInternalEdgeProtocol.SigTokenMaxRetention;
         var prefixedUses = new List<(string TokenId, DateTimeOffset RetainUntil)>(request.Uses.Count);
         foreach (EdgeSigTokenConsumeItem item in request.Uses)
         {
@@ -459,6 +463,14 @@ public static class BeaconInternalParticipantEndpoints
                     statusCode: StatusCodes.Status400BadRequest,
                     title: "INVALID_SIG_TOKEN_ID",
                     detail: $"Signature token identifier must not exceed {MaxSigTokenIdLength} characters.");
+            }
+
+            if (item.RetainUntil <= now || item.RetainUntil > maxRetainUntil)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "INVALID_SIG_TOKEN_RETENTION",
+                    detail: $"Signature token retain_until must be in the future and no more than {(int)BeaconInternalEdgeProtocol.SigTokenMaxRetention.TotalSeconds} seconds ahead.");
             }
 
             prefixedUses.Add((ParticipantSigTokenPrefix + trimmedTokenId, item.RetainUntil));

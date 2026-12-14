@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -67,7 +68,8 @@ public sealed class BeaconInternalParticipantClient(
             caller,
             internalSubPath,
             verifiedDisplayNameOverride: null,
-            verifiedSigTokenId: null);
+            verifiedSigTokenId: null,
+            bodySha256Hex: BeaconInternalEdgeProtocol.EmptyBodySha256Hex);
 
         using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
@@ -83,7 +85,8 @@ public sealed class BeaconInternalParticipantClient(
             caller,
             internalSubPath,
             verifiedDisplayNameOverride: null,
-            verifiedSigTokenId: null);
+            verifiedSigTokenId: null,
+            bodySha256Hex: BeaconInternalEdgeProtocol.EmptyBodySha256Hex);
 
         using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
@@ -104,14 +107,20 @@ public sealed class BeaconInternalParticipantClient(
         string? verifiedSigTokenId,
         CancellationToken cancellationToken)
     {
+        byte[] bodyBytes = JsonSerializer.SerializeToUtf8Bytes(body, PlatformHostJsonOptions); // deid-ignore
+        string bodySha256Hex = BeaconInternalEdgeProtocol.ComputeBodySha256Hex(bodyBytes);
+
         using HttpRequestMessage request = BuildSignedRequest(
             HttpMethod.Post,
             caller,
             internalSubPath,
             verifiedDisplayNameOverride,
-            verifiedSigTokenId);
+            verifiedSigTokenId,
+            bodySha256Hex);
 
-        request.Content = JsonContent.Create(body, options: PlatformHostJsonOptions);
+        var content = new ByteArrayContent(bodyBytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        request.Content = content;
 
         using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
@@ -122,7 +131,8 @@ public sealed class BeaconInternalParticipantClient(
         ParticipantCallerIdentity caller,
         string internalSubPath,
         string? verifiedDisplayNameOverride,
-        string? verifiedSigTokenId)
+        string? verifiedSigTokenId,
+        string bodySha256Hex)
     {
         byte[] keyBytes = options.Value.GetKeyBytes();
         if (keyBytes.Length < BeaconInternalEdgeProtocol.MinimumKeyLength)
@@ -151,7 +161,8 @@ public sealed class BeaconInternalParticipantClient(
             subject,
             studies,
             displayName,
-            verifiedSigTokenId);
+            verifiedSigTokenId,
+            bodySha256Hex);
 
         var request = new HttpRequestMessage(method, fullPathAndQuery);
         request.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);

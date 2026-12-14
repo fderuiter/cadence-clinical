@@ -5,7 +5,8 @@ using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Json;
+using System.Net.Http.Headers;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -100,7 +101,7 @@ public sealed class InMemoryParticipantSigTokenReplayCache(IClock? clock = null)
 }
 
 /// <summary>
-/// Fails fast outside Development when <see cref="IParticipantSigTokenUseStore"/> is backed only by process memory
+/// Fails fast outside Development/Test when <see cref="IParticipantSigTokenUseStore"/> is backed only by process memory
 /// or when the mediated remote endpoint / <c>BEACON_EDGE_INTERNAL_KEY</c> is missing or malformed.
 /// </summary>
 public sealed class ParticipantSigTokenUseStoreStartupCheck(
@@ -111,7 +112,7 @@ public sealed class ParticipantSigTokenUseStoreStartupCheck(
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        if (environment.IsDevelopment())
+        if (environment.IsDevelopment() || environment.IsEnvironment("Test"))
         {
             return Task.CompletedTask;
         }
@@ -119,21 +120,21 @@ public sealed class ParticipantSigTokenUseStoreStartupCheck(
         if (store is not IDurableParticipantSigTokenUseStore)
         {
             throw new InvalidOperationException(
-                "Cadence.Beacon.Portal cannot run outside Development with a non-durable signature token store backed only by process memory.");
+                "Cadence.Beacon.Portal cannot run outside Development/Test with a non-durable signature token store backed only by process memory.");
         }
 
         if (store is MediatedSigTokenUseStore)
         {
-            if (!MediatedSigTokenUseStoreOptions.IsValidEndpoint(storeOptions.Value.SigTokenStoreEndpoint))
+            if (!MediatedSigTokenUseStoreOptions.IsValidEndpoint(storeOptions.Value.SigTokenStoreEndpoint, requireHttps: true))
             {
                 throw new InvalidOperationException(
-                    "Cadence.Beacon.Portal cannot run outside Development without a valid absolute HTTP(S) BeaconPortal:SigTokenStoreEndpoint.");
+                    "Cadence.Beacon.Portal cannot run outside Development/Test without a valid absolute HTTPS BeaconPortal:SigTokenStoreEndpoint.");
             }
 
             if (internalClientOptions.Value.GetKeyBytes().Length < BeaconInternalEdgeProtocol.MinimumKeyLength)
             {
                 throw new InvalidOperationException(
-                    $"Cadence.Beacon.Portal requires {BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} (at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters) outside Development for HMAC-signed signature token consumption.");
+                    $"Cadence.Beacon.Portal requires {BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} (at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters) outside Development/Test for HMAC-signed signature token consumption.");
             }
         }
 
@@ -154,16 +155,16 @@ public sealed class MediatedSigTokenUseStoreOptions
     public const string SectionName = "BeaconPortal";
 
     /// <summary>
-    /// Absolute HTTP(S) endpoint for the internal Beacon consumed-token service
-    /// (required outside Development; targets <see cref="BeaconInternalEdgeProtocol.SigTokenConsumePath"/> on the internal host).
+    /// Absolute HTTPS endpoint (HTTP allowed only in Development/Test) for the internal Beacon consumed-token service
+    /// (required outside Development/Test; targets <see cref="BeaconInternalEdgeProtocol.SigTokenConsumePath"/> on the internal host).
     /// </summary>
     public string? SigTokenStoreEndpoint { get; set; }
 
-    /// <summary>True when <paramref name="endpoint"/> is an absolute <c>http</c> or <c>https</c> URI.</summary>
-    public static bool IsValidEndpoint(string? endpoint) =>
+    /// <summary>True when <paramref name="endpoint"/> is an absolute HTTP(S) URI (or strictly HTTPS when <paramref name="requireHttps"/> is true).</summary>
+    public static bool IsValidEndpoint(string? endpoint, bool requireHttps = false) =>
         !string.IsNullOrWhiteSpace(endpoint)
         && Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out Uri? uri)
-        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        && (uri.Scheme == Uri.UriSchemeHttps || (!requireHttps && uri.Scheme == Uri.UriSchemeHttp));
 }
 
 /// <summary>
@@ -212,22 +213,24 @@ public sealed class MediatedSigTokenUseStore(
             return false;
         }
 
+        bool isDevOrTest = _environment.IsDevelopment() || _environment.IsEnvironment("Test");
         string? endpoint = _options.Value.SigTokenStoreEndpoint;
         if (string.IsNullOrWhiteSpace(endpoint))
         {
-            if (!_environment.IsDevelopment())
+            if (!isDevOrTest)
             {
                 throw new InvalidOperationException(
-                    "BeaconPortal:SigTokenStoreEndpoint is required outside Development; process-local fallback is forbidden.");
+                    "BeaconPortal:SigTokenStoreEndpoint is required outside Development/Test; process-local fallback is forbidden.");
             }
 
             return await _localFallback.TryRecordFirstUseBatchAsync(uses, cancellationToken).ConfigureAwait(false);
         }
 
         if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out Uri? uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            || (uri.Scheme != Uri.UriSchemeHttps && (!isDevOrTest || uri.Scheme != Uri.UriSchemeHttp)))
         {
-            throw new InvalidOperationException($"BeaconPortal:SigTokenStoreEndpoint must be an absolute HTTP(S) URI (was '{endpoint}').");
+            string expectedScheme = isDevOrTest ? "HTTP(S)" : "HTTPS";
+            throw new InvalidOperationException($"BeaconPortal:SigTokenStoreEndpoint must be an absolute {expectedScheme} URI (was '{endpoint}').");
         }
 
         byte[] keyBytes = _internalClientOptions.Value.GetKeyBytes();
@@ -244,6 +247,11 @@ public sealed class MediatedSigTokenUseStore(
         string studies = string.Join(',', caller.AssignedStudies);
         string displayName = caller.DisplayName;
 
+        var payload = new EdgeSigTokenConsumeRequest(
+            uses.Select(static u => new EdgeSigTokenConsumeItem(u.TokenId, u.RetainUntil)).ToArray());
+        byte[] bodyBytes = JsonSerializer.SerializeToUtf8Bytes(payload); // deid-ignore
+        string bodySha256Hex = BeaconInternalEdgeProtocol.ComputeBodySha256Hex(bodyBytes);
+
         string signature = BeaconInternalEdgeProtocol.ComputeSignature(
             keyBytes,
             HttpMethod.Post.Method,
@@ -253,14 +261,15 @@ public sealed class MediatedSigTokenUseStore(
             subject,
             studies,
             displayName,
-            verifiedSigTokenId: null);
+            verifiedSigTokenId: null,
+            bodySha256Hex: bodySha256Hex);
 
-        var payload = new EdgeSigTokenConsumeRequest(
-            uses.Select(static u => new EdgeSigTokenConsumeItem(u.TokenId, u.RetainUntil)).ToArray());
+        var content = new ByteArrayContent(bodyBytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, uri)
         {
-            Content = JsonContent.Create(payload),
+            Content = content,
         };
         request.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);
         request.Headers.Add(BeaconInternalEdgeProtocol.SubjectHeader, subject);

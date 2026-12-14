@@ -62,38 +62,59 @@ builder.Services.AddSingleton<IParticipantTokenValidator>(sp =>
     return new CompositeParticipantTokenValidator(oidcValidator, hmacValidator);
 });
 
+bool isDevOrTest = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test");
+
 // Mediated HTTP forwarding to Cadence.Platform.Host internal participant endpoints.
 builder.Services.AddOptions<BeaconInternalClientOptions>()
     .Configure<IConfiguration>((options, cfg) =>
     {
         options.InternalBackendUrl ??= cfg[BeaconInternalEdgeProtocol.InternalUrlEnvironmentVariable]
             ?? cfg[BeaconInternalEdgeProtocol.InternalUrlConfigurationKey]
-            ?? "http://localhost:8020";
+            ?? (isDevOrTest ? "http://localhost:8020" : null);
         options.InternalEdgeKey ??= cfg[BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable]
             ?? cfg[BeaconInternalEdgeProtocol.InternalKeyConfigurationKey];
-    });
+    })
+    .Validate(
+        options => isDevOrTest || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.InternalBackendUrl, requireHttps: true),
+        $"Cadence.Beacon.Portal requires {BeaconInternalEdgeProtocol.InternalUrlEnvironmentVariable} (or {BeaconInternalEdgeProtocol.InternalUrlConfigurationKey}) as an absolute https URI outside Development/Test.")
+    .Validate(
+        options => string.IsNullOrWhiteSpace(options.InternalBackendUrl)
+            || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.InternalBackendUrl, requireHttps: !isDevOrTest),
+        $"{BeaconInternalEdgeProtocol.InternalUrlEnvironmentVariable} (or {BeaconInternalEdgeProtocol.InternalUrlConfigurationKey}) must be an absolute https URI outside Development/Test (or http/https in Development/Test).")
+    .ValidateOnStart();
 
 builder.Services.AddHttpClient<BeaconInternalParticipantClient>((sp, client) =>
 {
     BeaconInternalClientOptions clientOptions = sp.GetRequiredService<IOptions<BeaconInternalClientOptions>>().Value;
-    string target = string.IsNullOrWhiteSpace(clientOptions.InternalBackendUrl)
-        ? "http://localhost:8020"
-        : clientOptions.InternalBackendUrl.Trim();
+    string target;
+    if (!string.IsNullOrWhiteSpace(clientOptions.InternalBackendUrl))
+    {
+        target = clientOptions.InternalBackendUrl.Trim();
+    }
+    else if (isDevOrTest)
+    {
+        target = "http://localhost:8020";
+    }
+    else
+    {
+        throw new InvalidOperationException(
+            $"{BeaconInternalEdgeProtocol.InternalUrlEnvironmentVariable} is required outside Development/Test.");
+    }
+
     client.BaseAddress = new Uri(target, UriKind.Absolute);
 });
 
 // Isolated participant step-up signature verification & DB-free mediated single-use token store.
 builder.Services.AddParticipantSignatureVerification(builder.Configuration, builder.Environment);
-bool isDevelopment = builder.Environment.IsDevelopment();
 builder.Services.AddOptions<MediatedSigTokenUseStoreOptions>()
     .Bind(builder.Configuration.GetSection(MediatedSigTokenUseStoreOptions.SectionName))
     .Validate(
-        options => isDevelopment || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.SigTokenStoreEndpoint),
-        "Cadence.Beacon.Portal requires BeaconPortal:SigTokenStoreEndpoint (absolute http/https URI) outside Development.")
+        options => isDevOrTest || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.SigTokenStoreEndpoint, requireHttps: true),
+        "Cadence.Beacon.Portal requires BeaconPortal:SigTokenStoreEndpoint (absolute https URI) outside Development/Test.")
     .Validate(
         options => string.IsNullOrWhiteSpace(options.SigTokenStoreEndpoint)
-            || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.SigTokenStoreEndpoint),
-        "BeaconPortal:SigTokenStoreEndpoint must be an absolute http or https URI when configured.")
+            || MediatedSigTokenUseStoreOptions.IsValidEndpoint(options.SigTokenStoreEndpoint, requireHttps: !isDevOrTest),
+        "BeaconPortal:SigTokenStoreEndpoint must be an absolute https URI outside Development/Test (or http/https in Development/Test).")
     .ValidateOnStart();
 builder.Services.AddHttpClient(MediatedSigTokenUseStore.HttpClientName, static client =>
     client.Timeout = MediatedSigTokenUseStore.DefaultTimeout);
