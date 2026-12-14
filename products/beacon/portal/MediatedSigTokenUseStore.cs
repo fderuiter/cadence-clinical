@@ -155,7 +155,7 @@ public sealed class MediatedSigTokenUseStoreOptions
 
     /// <summary>
     /// Absolute HTTP(S) endpoint for the internal Beacon consumed-token service
-    /// (required outside Development; e.g. <c>http://platform-host:8080/internal/v1/beacon/participant/sig-tokens/consume</c>).
+    /// (required outside Development; targets <see cref="BeaconInternalEdgeProtocol.SigTokenConsumePath"/> on the internal host).
     /// </summary>
     public string? SigTokenStoreEndpoint { get; set; }
 

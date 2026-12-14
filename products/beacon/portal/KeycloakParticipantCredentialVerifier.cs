@@ -272,7 +272,7 @@ public sealed class KeycloakParticipantCredentialVerifier(
 
         try
         {
-            // Back-channel token issued directly by the configured token endpoint (OIDC Core §3.1.3.7).
+            // Back-channel token issued directly by the configured OIDC token endpoint.
             var jwt = new JsonWebToken(rawAccessToken);
             return string.IsNullOrWhiteSpace(jwt.Subject) ? null : jwt.Subject.Trim();
         }
