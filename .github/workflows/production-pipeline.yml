@@ -335,7 +335,7 @@ jobs:
           gh attestation verify "$QUALIFIED_FILE" --repo "$REPO"
 
           OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
-          OWNER_LC="$OWNER_LC" QUALIFIED_FILE="$QUALIFIED_FILE" CANDIDATE_FILE="$CANDIDATE_FILE" node -e '
+          OWNER_LC="$OWNER_LC" QUALIFIED_FILE="$QUALIFIED_FILE" CANDIDATE_FILE="$CANDIDATE_FILE" node <<'NODE'
             const fs = require("node:fs");
             const qualified = JSON.parse(fs.readFileSync(process.env.QUALIFIED_FILE, "utf8"));
             const digests = Array.isArray(qualified.image_digests) ? qualified.image_digests : [];
@@ -345,7 +345,7 @@ jobs:
               const pattern = new RegExp(`^ghcr\\.io/${owner}/cadence-${target}@sha256:[0-9a-f]{64}$`);
               const matches = digests.filter((entry) => typeof entry === "string" && pattern.test(entry));
               if (matches.length !== 1) {
-                console.error(`::error::Qualification envelope must contain exactly one digest-pinned reference for target \x27${target}\x27 under ghcr.io/${owner}/ (found ${matches.length}).`);
+                console.error(`::error::Qualification envelope must contain exactly one digest-pinned reference for target '${target}' under ghcr.io/${owner}/ (found ${matches.length}).`);
                 process.exit(1);
               }
             }
@@ -363,7 +363,7 @@ jobs:
               }
             };
             fs.writeFileSync(process.env.CANDIDATE_FILE, JSON.stringify(candidate, null, 2) + "\n");
-          '
+          NODE
 
           node scripts/verify-release-envelope.mjs --self-test
           node scripts/verify-release-envelope.mjs \
@@ -436,7 +436,8 @@ jobs:
           IMAGE_REPO="ghcr.io/${OWNER_LC}/cadence-${TARGET}"
           QUALIFIED_FILE="qualified-envelope/RELEASE_ENVELOPE_MANIFEST.json"
 
-          QUALIFIED_REF="$(IMAGE_REPO="$IMAGE_REPO" QUALIFIED_FILE="$QUALIFIED_FILE" node -e '
+          QUALIFIED_REF="$(
+            IMAGE_REPO="$IMAGE_REPO" QUALIFIED_FILE="$QUALIFIED_FILE" node <<'NODE'
             const fs = require("node:fs");
             const manifest = JSON.parse(fs.readFileSync(process.env.QUALIFIED_FILE, "utf8"));
             const prefix = `${process.env.IMAGE_REPO}@sha256:`;
@@ -448,7 +449,8 @@ jobs:
               process.exit(1);
             }
             process.stdout.write(matches[0]);
-          ')"
+          NODE
+          )"
 
           EXPECTED_DIGEST="sha256:${QUALIFIED_REF#*@sha256:}"
           if [[ ! "$EXPECTED_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then

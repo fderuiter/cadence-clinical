@@ -106,7 +106,7 @@ jobs:
           fi
 
           node scripts/verify-release-envelope.mjs --self-test
-          TARGET_RELEASE_TAG="$TARGET_RELEASE_TAG" node -e '
+          TARGET_RELEASE_TAG="$TARGET_RELEASE_TAG" node <<'NODE'
             const fs = require("node:fs");
             const placeholderDigest = "0".repeat(64);
             const manifest = {
@@ -125,7 +125,7 @@ jobs:
               }
             };
             fs.writeFileSync("/tmp/preflight-qualification-envelope.json", JSON.stringify(manifest, null, 2) + "\n");
-          '
+          NODE
           node scripts/verify-release-envelope.mjs \
             --manifest /tmp/preflight-qualification-envelope.json \
             --qualified /tmp/preflight-qualification-envelope.json
