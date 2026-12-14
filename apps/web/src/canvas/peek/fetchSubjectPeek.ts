@@ -87,39 +87,58 @@ function buildSubjectAttention(openQueries: FormQueryResponse[]): {
   return { count, summary: `${count} open data ${noun}${lead}`, items };
 }
 
+function anyAccessDenied(results: PromiseSettledResult<unknown>[]): boolean {
+  return results.some(
+    (result) =>
+      result.status === "rejected" && isAccessDeniedError(result.reason)
+  );
+}
+
 async function fetchSubjectSupplemental(
   studyCode: string,
   subjectCode: string,
-  nodeRef: string
+  nodeRef: string,
+  signal?: AbortSignal
 ) {
   // Strictly omit treatment_group, randomization_seed, and investigational_product_id (Allocate blinding).
   const lookupKey = !isRawIdentifier(subjectCode)
     ? subjectCode
     : stripVersion(nodeRef).replace(/^[^:]+:/, "");
+  const readOptions = { signal };
 
-  const [detailResult, queriesResult, studySitesResult] =
-    await Promise.allSettled([
-      lookupKey && typeof executionApi.getSubjectDetail === "function"
-        ? executionApi.getSubjectDetail(lookupKey)
-        : Promise.resolve(null),
-      studyCode &&
-      typeof ecrfQueriesApi.listForStudy === "function" &&
-      !isRawIdentifier(subjectCode)
-        ? ecrfQueriesApi.listForStudy(studyCode, {
-            status: "open",
-            participant: subjectCode,
-            limit: 5,
-          })
-        : Promise.resolve([] as FormQueryResponse[]),
-      studyCode && typeof kernelApi.listStudySites === "function"
-        ? kernelApi.listStudySites(studyCode)
-        : Promise.resolve([] as KernelStudySiteSummary[]),
-    ]);
+  const settled = await Promise.allSettled([
+    lookupKey && typeof executionApi.getSubjectDetail === "function"
+      ? executionApi.getSubjectDetail(lookupKey, readOptions)
+      : Promise.resolve(null),
+    studyCode &&
+    typeof ecrfQueriesApi.listForStudy === "function" &&
+    !isRawIdentifier(subjectCode)
+      ? ecrfQueriesApi.listForStudy(
+          studyCode,
+          { status: "open", participant: subjectCode, limit: 5 },
+          readOptions
+        )
+      : Promise.resolve([] as FormQueryResponse[]),
+    studyCode && typeof kernelApi.listStudySites === "function"
+      ? kernelApi.listStudySites(studyCode, readOptions)
+      : Promise.resolve([] as KernelStudySiteSummary[]),
+  ]);
 
+  if (anyAccessDenied(settled)) {
+    return {
+      unauthorized: true as const,
+      detail: null,
+      openQueries: [] as FormQueryResponse[],
+      studySites: [] as KernelStudySiteSummary[],
+    };
+  }
+
+  const [detailResult, queriesResult, studySitesResult] = settled;
   const openQueries = settledArray(queriesResult).filter(
     (q) => !q.status || q.status === "open" || q.status === "answered"
   );
   return {
+    unauthorized: false as const,
     detail: settledValue(detailResult, null),
     openQueries,
     studySites: settledArray(studySitesResult),
@@ -224,35 +243,37 @@ function resolveSubjectZoomMeta(
   };
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted)
+    throw signal.reason ?? new DOMException("Aborted", "AbortError");
+}
+
 export async function fetchSubjectPeek(
   nodeRef: string,
   fallbackStudyCode: string,
-  fallbackLabel: string
+  fallbackLabel: string,
+  signal?: AbortSignal
 ): Promise<SubjectPeekData> {
-  if (nodeRef.startsWith("masked:")) {
+  throwIfAborted(signal);
+  if (nodeRef.startsWith("masked:"))
     return restrictedSubject("masked", fallbackStudyCode);
-  }
 
-  const [nodeResult, zoomResult, scheduleResult] = await Promise.allSettled([
-    kernelApi.getNode(nodeRef),
-    kernelApi.getZoomPath(nodeRef),
-    kernelApi.getEnrollmentSchedule(nodeRef),
+  const readOptions = { signal };
+  const primaryResults = await Promise.allSettled([
+    kernelApi.getNode(nodeRef, readOptions),
+    kernelApi.getZoomPath(nodeRef, readOptions),
+    kernelApi.getEnrollmentSchedule(nodeRef, readOptions),
   ]);
+  throwIfAborted(signal);
+  const [nodeResult, zoomResult, scheduleResult] = primaryResults;
 
-  if (
-    nodeResult.status === "rejected" &&
-    isAccessDeniedError(nodeResult.reason)
-  ) {
+  if (anyAccessDenied(primaryResults))
     return restrictedSubject("unauthorized", fallbackStudyCode);
-  }
-  if (nodeResult.status === "rejected" && zoomResult.status === "rejected") {
+  if (nodeResult.status === "rejected" && zoomResult.status === "rejected")
     throw nodeResult.reason;
-  }
 
   const node = settledValue(nodeResult, null);
-  if (node?.mask) {
-    return restrictedSubject("masked", fallbackStudyCode);
-  }
+  if (node?.mask) return restrictedSubject("masked", fallbackStudyCode);
 
   const schedule = settledValue(scheduleResult, null);
   const meta = resolveSubjectZoomMeta(
@@ -264,8 +285,13 @@ export async function fetchSubjectPeek(
   const supplemental = await fetchSubjectSupplemental(
     meta.studyCode,
     meta.subjectCode,
-    nodeRef
+    nodeRef,
+    signal
   );
+  throwIfAborted(signal);
+
+  if (supplemental.unauthorized)
+    return restrictedSubject("unauthorized", fallbackStudyCode);
 
   return buildSubjectPeekData({ node, schedule, ...supplemental, ...meta });
 }

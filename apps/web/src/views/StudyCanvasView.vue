@@ -3371,10 +3371,18 @@ watch([hasOpenForm, openObservationRef], ([formOpen, obsRef]) => {
 // Open a participant's data once the canvas knows which participant it is.
 watch(
   [studyCode, () => recordParticipant.value?.subject_id],
-  ([, code]) => {
+  ([study, code]) => {
     const participant = recordParticipant.value;
-    if (participant && code && canvas.record.subjectCode !== code)
+    if (participant && code && canvas.record.subjectCode !== code) {
+      if (study && !authStore.isLoggingOut && !authStore.sessionExpired) {
+        syncWorkspaceScope({
+          studyId: study,
+          siteId: siteFilter.value || participant.site_id || "",
+          subjectId: code,
+        });
+      }
       canvas.loadRecord(participant);
+    }
   },
   { immediate: true }
 );

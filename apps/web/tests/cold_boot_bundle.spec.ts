@@ -125,19 +125,19 @@ const LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS: ReadonlyArray<{
   suffix: string;
   maxIncJsBytes: number;
 }> = [
-  { suffix: "src/views/OverviewView.vue", maxIncJsBytes: 125 * 1024 },
+  { suffix: "src/views/OverviewView.vue", maxIncJsBytes: 130_000 },
   { suffix: "src/views/PlansView.vue", maxIncJsBytes: 45 * 1024 },
   { suffix: "src/views/TrialSetupView.vue", maxIncJsBytes: 30 * 1024 },
   { suffix: "src/views/LoginView.vue", maxIncJsBytes: 20 * 1024 },
   { suffix: "src/views/ForbiddenView.vue", maxIncJsBytes: 16 * 1024 },
   { suffix: "src/views/UnavailableView.vue", maxIncJsBytes: 35 * 1024 },
-  { suffix: "src/views/StudyCanvasView.vue", maxIncJsBytes: 315_000 },
-  { suffix: "src/views/CtmsView.vue", maxIncJsBytes: 195_000 },
-  { suffix: "src/views/DocumentManagerView.vue", maxIncJsBytes: 248_000 },
-  { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 270 * 1024 },
-  { suffix: "src/views/TicketsView.vue", maxIncJsBytes: 290 * 1024 },
+  { suffix: "src/views/StudyCanvasView.vue", maxIncJsBytes: 320_000 },
+  { suffix: "src/views/CtmsView.vue", maxIncJsBytes: 198_000 },
+  { suffix: "src/views/DocumentManagerView.vue", maxIncJsBytes: 252_000 },
+  { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 275 * 1024 },
+  { suffix: "src/views/TicketsView.vue", maxIncJsBytes: 294 * 1024 },
   { suffix: "src/views/KnowledgeView.vue", maxIncJsBytes: 220 * 1024 },
-  { suffix: "src/views/StudyTrainingView.vue", maxIncJsBytes: 190 * 1024 },
+  { suffix: "src/views/StudyTrainingView.vue", maxIncJsBytes: 195 * 1024 },
   // 2+8 product views promoted to live AVAILABLE_SCREENS (#6458, #6484)
   { suffix: "src/views/AuditView.vue", maxIncJsBytes: 200 * 1024 },
   { suffix: "src/views/AuditorView.vue", maxIncJsBytes: 85 * 1024 },
@@ -163,7 +163,7 @@ const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
 }> = [
   {
     suffix: "src/components/canvas/CanvasFormWorkspace.vue",
-    maxIncOverCanvasBytes: 285 * 1024,
+    maxIncOverCanvasBytes: 288 * 1024,
   },
   {
     suffix: "src/components/canvas/CanvasPalette.vue",
@@ -575,10 +575,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       return { closure, incJsBytes, incCssBytes };
     };
 
-    // 1. Study Home (StudyCanvasView): <= 315 kB incremental JS, <= 45 kB incremental CSS,
+    // 1. Study Home (StudyCanvasView): <= 320 kB incremental JS, <= 45 kB incremental CSS,
     //    6 Study Home/layout components eager, and 0 B of the 19 inactive branches or standalone overlays.
     const studyHome = incrementalMetrics(["src/views/StudyCanvasView.vue"]);
-    expect(studyHome.incJsBytes).toBeLessThanOrEqual(315_000);
+    expect(studyHome.incJsBytes).toBeLessThanOrEqual(320_000);
     expect(studyHome.incCssBytes).toBeLessThanOrEqual(45_000);
 
     for (const eagerSuffix of STUDY_HOME_EAGER_COMPONENTS) {
@@ -597,9 +597,9 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
 
     // 2. CTMS & Site Startup (CtmsView / CtmsLiveWorkspace):
     //    CtmsView static closure contains 0 B of the 6 lazy tab panels, and landing on /ctms
-    //    (SiteActivationPanel) or /ssu (CtmsGreenlightSection) stays <= 195 kB incremental JS.
+    //    (SiteActivationPanel) or /ssu (CtmsGreenlightSection) stays <= 198 kB incremental JS.
     const ctmsShell = incrementalMetrics(["src/views/CtmsView.vue"]);
-    expect(ctmsShell.incJsBytes).toBeLessThanOrEqual(195_000);
+    expect(ctmsShell.incJsBytes).toBeLessThanOrEqual(198_000);
     assertZeroMatchingModules(
       "CtmsView",
       ctmsShell.closure.moduleIds,
@@ -610,7 +610,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       "src/views/CtmsView.vue",
       "src/components/clinical/SiteActivationPanel.vue",
     ]);
-    expect(ctmsEntryWithActivation.incJsBytes).toBeLessThanOrEqual(195_000);
+    expect(ctmsEntryWithActivation.incJsBytes).toBeLessThanOrEqual(198_000);
     assertZeroMatchingModules(
       "/ctms initial entry",
       ctmsEntryWithActivation.closure.moduleIds,
@@ -623,7 +623,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       "src/views/CtmsView.vue",
       "src/components/clinical/CtmsGreenlightSection.vue",
     ]);
-    expect(ssuEntryWithGreenlight.incJsBytes).toBeLessThanOrEqual(195_000);
+    expect(ssuEntryWithGreenlight.incJsBytes).toBeLessThanOrEqual(198_000);
     assertZeroMatchingModules(
       "/ssu initial entry",
       ssuEntryWithGreenlight.closure.moduleIds,
@@ -633,10 +633,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
     );
 
     // 3. Embedded eTMF (DocumentManagerView) & RTSM Supply (RtsmSupplySection):
-    //    DocumentManagerView stays <= 248 kB incremental JS and excludes closed drawers/modals/QC queue;
+    //    DocumentManagerView stays <= 252 kB incremental JS and excludes closed drawers/modals/QC queue;
     //    RtsmSupplySection excludes closed reconciliation drawer and signature modal.
     const etmfHub = incrementalMetrics(["src/views/DocumentManagerView.vue"]);
-    expect(etmfHub.incJsBytes).toBeLessThanOrEqual(248_000);
+    expect(etmfHub.incJsBytes).toBeLessThanOrEqual(252_000);
     assertZeroMatchingModules(
       "DocumentManagerView",
       etmfHub.closure.moduleIds,

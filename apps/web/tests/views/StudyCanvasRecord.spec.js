@@ -233,9 +233,13 @@ describe("Clinical Canvas: a participant's data", () => {
     expect(findKernelEnrollmentRef).toHaveBeenCalledWith(
       "CAD-101",
       "017",
-      "017-0001"
+      "017-0001",
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
-    expect(ecrfFormsApi.listForEnrollment).toHaveBeenCalledWith(ENROLLMENT_ID);
+    expect(ecrfFormsApi.listForEnrollment).toHaveBeenCalledWith(
+      ENROLLMENT_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(ecrfQueriesApi.listForEnrollment).toHaveBeenCalledWith(
       ENROLLMENT_ID
     );
@@ -330,7 +334,8 @@ describe("Clinical Canvas: a participant's data", () => {
     expect(findKernelEnrollmentRef).toHaveBeenCalledWith(
       "CAD-101",
       "017",
-      "017-0001"
+      "017-0001",
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
     expect(wrapper.find("#participant-record-title").text()).toBe("017-0001");
     expect(wrapper.find("#canvas-inspector-title").text()).toBe("017-0001");
@@ -1394,14 +1399,17 @@ describe("Clinical Canvas: a participant's data", () => {
         section: "participants",
         q: "SUBJ-02",
       });
-      expect(executionApi.listSubjects).toHaveBeenLastCalledWith({
-        studyId: "CAD-101",
-        status: undefined,
-        siteId: undefined,
-        q: "SUBJ-02",
-        limit: 50,
-        offset: 0,
-      });
+      expect(executionApi.listSubjects).toHaveBeenLastCalledWith(
+        {
+          studyId: "CAD-101",
+          status: undefined,
+          siteId: undefined,
+          q: "SUBJ-02",
+          limit: 50,
+          offset: 0,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
 
       const siteSelect = wrapper.find("#participants-site");
       await router.push(
@@ -1467,7 +1475,10 @@ describe("Clinical Canvas: a participant's data", () => {
     resolveEnrollment({ kind: "enrollment", id: ENROLLMENT_ID, version: 1 });
     await flushPromises();
 
-    expect(ecrfFormsApi.listForEnrollment).toHaveBeenCalledWith(ENROLLMENT_ID);
+    expect(ecrfFormsApi.listForEnrollment).toHaveBeenCalledWith(
+      ENROLLMENT_ID,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(ecrfQueriesApi.listForEnrollment).toHaveBeenCalledWith(
       ENROLLMENT_ID
     );

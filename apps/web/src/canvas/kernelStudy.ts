@@ -320,16 +320,28 @@ export function findKernelStudyRef(code: string): Promise<string | null> {
  * for the active caller session; `404` responses and transient errors are not cached so newly screened participants
  * resolve on demand.
  */
+function canLookupEnrollment(
+  trimmedStudy: string,
+  trimmedSubject: string,
+  signal?: AbortSignal
+): boolean {
+  return (
+    Boolean(trimmedStudy && trimmedSubject) &&
+    typeof kernelApi.lookupEnrollment === "function" &&
+    !signal?.aborted
+  );
+}
+
 export function findKernelEnrollmentRef(
   studyCode: string,
   siteCode: string | null,
-  subjectCode: string
+  subjectCode: string,
+  options: { signal?: AbortSignal } = {}
 ): Promise<NodeRef | null> {
   const trimmedStudy = studyCode.trim();
   const trimmedSubject = subjectCode.trim();
-  const trimmedSite = siteCode?.trim() ? siteCode.trim() : null;
-  if (!trimmedStudy || !trimmedSubject) return Promise.resolve(null);
-  if (typeof kernelApi.lookupEnrollment !== "function") {
+  const trimmedSite = siteCode?.trim() || null;
+  if (!canLookupEnrollment(trimmedStudy, trimmedSubject, options.signal)) {
     return Promise.resolve(null);
   }
 
@@ -347,8 +359,11 @@ export function findKernelEnrollmentRef(
   const cached = bucket.enrollments.get(key);
   if (cached) return Promise.resolve({ ...cached });
 
-  const pending = bucket.enrollmentInFlight.get(key);
-  if (pending) return pending;
+  const hasCallerSignal = Boolean(options.signal);
+  if (!hasCallerSignal) {
+    const pending = bucket.enrollmentInFlight.get(key);
+    if (pending) return pending;
+  }
 
   const sKey = studyKey(scope, normalizedStudy);
   let resolveStudyHint = (_studyRef: string | null): void => {};
@@ -368,17 +383,23 @@ export function findKernelEnrollmentRef(
   const lookup: Promise<NodeRef | null> =
     (async (): Promise<NodeRef | null> => {
       try {
-        const found = await kernelApi.lookupEnrollment({
+        const lookupParams = {
           studyCode: trimmedStudy,
           subjectCode: trimmedSubject,
           siteCode: trimmedSite,
-        });
+        };
+        const found = options.signal
+          ? await kernelApi.lookupEnrollment(lookupParams, {
+              signal: options.signal,
+            })
+          : await kernelApi.lookupEnrollment(lookupParams);
         const parsed = parseNodeRef(found.enrollment_ref);
         const resolved = parsed?.kind === "enrollment" ? parsed : null;
         const resolvedStudyRef = found.study_ref?.trim() || null;
         const resolvedSiteRef = found.study_site_ref?.trim() || null;
         if (
           resolved &&
+          !options.signal?.aborted &&
           bucket.epoch === epochAtStart &&
           getKernelStudyCallerScopeKey() === scope
         ) {
@@ -435,13 +456,18 @@ export function findKernelEnrollmentRef(
         ) {
           bucket.enrollmentStudyInFlight.delete(sKey);
         }
-        if (bucket.enrollmentInFlight.get(key) === inFlight.promise) {
+        if (
+          !hasCallerSignal &&
+          bucket.enrollmentInFlight.get(key) === inFlight.promise
+        ) {
           bucket.enrollmentInFlight.delete(key);
         }
       }
     })();
-  inFlight.promise = lookup;
-  bucket.enrollmentInFlight.set(key, lookup);
+  if (!hasCallerSignal) {
+    inFlight.promise = lookup;
+    bucket.enrollmentInFlight.set(key, lookup);
+  }
   return lookup;
 }
 
@@ -1153,35 +1179,56 @@ export function findStudyScheduleOptions(
  * including site-governing `ProtocolVersion`, `ExpectedSchedule.Compute` target dates and window statuses (`NotYetOpen`, `Open`, `Closed`),
  * `Repeating` flags, or `"NoEffectiveVersion"` governance guidance when no version is effective at the site yet.
  */
+function resolveScheduleLookupInput(
+  enrollmentId: string,
+  options: {
+    asOf?: string | null;
+    timeZone?: string | null;
+    force?: boolean;
+    signal?: AbortSignal;
+  }
+): { enrollmentRef: string; asOf: string; timeZone: string } | null {
+  if (
+    !canInvokeEndpoint(kernelApi.getEnrollmentSchedule) ||
+    options.signal?.aborted
+  ) {
+    return null;
+  }
+  const trimmed = enrollmentId.trim();
+  if (!trimmed) return null;
+  return {
+    enrollmentRef: trimmed.includes(":") ? trimmed : `enrollment:${trimmed}`,
+    asOf: options.asOf?.trim() || "",
+    timeZone: options.timeZone?.trim() || "",
+  };
+}
+
 export function findEnrollmentScheduleOptions(
   enrollmentId: string,
   options: {
     asOf?: string | null;
     timeZone?: string | null;
     force?: boolean;
+    signal?: AbortSignal;
   } = {}
 ): Promise<StudyScheduleOptions | null> {
-  if (!canInvokeEndpoint(kernelApi.getEnrollmentSchedule)) {
-    return Promise.resolve(null);
-  }
-  const trimmed = enrollmentId.trim();
-  if (!trimmed) return Promise.resolve(null);
-  const enrollmentRef = trimmed.includes(":")
-    ? trimmed
-    : `enrollment:${trimmed}`;
-  const asOf = options.asOf?.trim() || "";
-  const timeZone = options.timeZone?.trim() || "";
+  const input = resolveScheduleLookupInput(enrollmentId, options);
+  if (!input) return Promise.resolve(null);
+  const { enrollmentRef, asOf, timeZone } = input;
 
   const bucket = getBucket();
   const scope = getKernelStudyCallerScopeKey();
   const key = enrollmentScheduleKey(scope, enrollmentRef, asOf, timeZone);
 
+  const hasCallerSignal = Boolean(options.signal);
   if (!options.force) {
     const cached = bucket.enrollmentSchedules.get(key);
     if (cached) return Promise.resolve(cached);
 
-    const pending = bucket.enrollmentSchedulesInFlight.get(key);
-    if (pending) return pending;
+    if (!hasCallerSignal) {
+      const pending = bucket.enrollmentSchedulesInFlight.get(key);
+      if (pending) return pending;
+    }
   }
 
   const epochAtStart = bucket.epoch;
@@ -1191,6 +1238,7 @@ export function findEnrollmentScheduleOptions(
       const resp = await kernelApi.getEnrollmentSchedule(enrollmentRef, {
         asOf: asOf || undefined,
         timeZone: timeZone || undefined,
+        signal: options.signal,
       });
       const resolved =
         resp.governance_status === "NoEffectiveVersion" || !resp.schedule
@@ -1219,6 +1267,7 @@ export function findEnrollmentScheduleOptions(
               }
             );
       if (
+        !options.signal?.aborted &&
         bucket.epoch === epochAtStart &&
         getKernelStudyCallerScopeKey() === scope
       ) {
@@ -1233,13 +1282,18 @@ export function findEnrollmentScheduleOptions(
       // Unmocked relative fetch in standalone unit test environments falls back cleanly.
       return null;
     } finally {
-      if (bucket.enrollmentSchedulesInFlight.get(key) === inFlight.promise) {
+      if (
+        !hasCallerSignal &&
+        bucket.enrollmentSchedulesInFlight.get(key) === inFlight.promise
+      ) {
         bucket.enrollmentSchedulesInFlight.delete(key);
       }
     }
   })();
-  inFlight.promise = lookup;
-  bucket.enrollmentSchedulesInFlight.set(key, lookup);
+  if (!hasCallerSignal) {
+    inFlight.promise = lookup;
+    bucket.enrollmentSchedulesInFlight.set(key, lookup);
+  }
   return lookup;
 }
 

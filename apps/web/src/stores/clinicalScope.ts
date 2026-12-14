@@ -11,7 +11,12 @@ import { refuseUnbackedAction } from "../utils/unbackedActions.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { scopedKey, storageScopeOf } from "../utils/userScopedStorage.js";
 import { executionApi, type SubjectSummary } from "../api/executionApi";
+import { createScopeBoundRunner } from "../composables/useScopeBoundAsync";
+import { getWorkspaceScopeSignal } from "./workspaceScopeEpoch";
 import type { NormalizedUsdm } from "./normalization";
+
+const subjectsLoaderRunner = createScopeBoundRunner();
+let subjectsLoadRequest = 0;
 
 export interface ClinicalFieldOption {
   value: string;
@@ -165,6 +170,8 @@ export interface ClinicalScopeState {
   subjects: SubjectFixture[];
   /** Subjects in the active study on the server; the list holds the first page (#4828). */
   subjectsTotal: number;
+  /** Study code the current `subjects` list was loaded for. */
+  subjectsStudyId: string;
   subjectsLoading: boolean;
   subjectsError: string | null;
   activeStudyId: string;
@@ -308,6 +315,7 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
     return {
       subjects: [],
       subjectsTotal: 0,
+      subjectsStudyId: "",
       subjectsLoading: false,
       subjectsError: null,
       activeStudyId:
@@ -389,27 +397,72 @@ export const useClinicalScopeStore = defineStore("clinicalScope", {
       if (isDemoBuild()) return true;
       const study = studyId.trim();
       if (!study) {
+        subjectsLoadRequest++;
+        subjectsLoaderRunner.cancel();
         this.subjects = [];
         this.subjectsTotal = 0;
+        this.subjectsStudyId = "";
         this.subjectsError = null;
+        this.subjectsLoading = false;
         return false;
       }
+      const loadedStudy = this.subjectsStudyId.trim();
+      const prevStudy = this.activeStudyId.trim();
+      const switchingStudies =
+        (Boolean(loadedStudy) && loadedStudy !== study) ||
+        (Boolean(prevStudy) && prevStudy !== study);
       this.activeStudyId = study;
       syncActiveStudyScope(study);
-      this.subjectsLoading = true;
-      this.subjectsError = null;
+      const requestId = ++subjectsLoadRequest;
+      const scopeSignal = getWorkspaceScopeSignal();
+      const onScopeAbort = () => {
+        if (requestId === subjectsLoadRequest) {
+          if (this.subjectsStudyId.trim() !== study) {
+            this.subjectsStudyId = "";
+          }
+          this.subjectsLoading = false;
+        }
+      };
+      scopeSignal.addEventListener("abort", onScopeAbort, { once: true });
+      let stillCurrent = () => this.activeStudyId.trim() === study;
       try {
-        const page = await executionApi.listSubjects({ studyId: study, limit });
-        this.subjects = page.items.map(subjectFromExecution);
-        this.subjectsTotal = Number(page.total);
+        const result = await subjectsLoaderRunner.run(
+          {
+            beforeAwait: () => {
+              if (switchingStudies) {
+                this.subjects = [];
+                this.subjectsTotal = 0;
+                this.subjectsStudyId = "";
+              }
+              this.subjectsLoading = true;
+              this.subjectsError = null;
+            },
+            isStillValid: () => this.activeStudyId.trim() === study,
+          },
+          async ({ signal, isCurrent }) => {
+            stillCurrent = isCurrent;
+            return executionApi.listSubjects(
+              { studyId: study, limit },
+              { signal }
+            );
+          }
+        );
+        if (!result.committed) return false;
+        this.subjects = result.value.items.map(subjectFromExecution);
+        this.subjectsTotal = Number(result.value.total);
+        this.subjectsStudyId = study;
         return true;
       } catch (err) {
+        if (!stillCurrent()) return false;
         this.subjectsError =
           err instanceof Error ? err.message : "Could not load subjects.";
         useToastStore().apiError("Couldn't load the study's subjects", err);
         return false;
       } finally {
-        this.subjectsLoading = false;
+        scopeSignal.removeEventListener("abort", onScopeAbort);
+        if (requestId === subjectsLoadRequest) {
+          this.subjectsLoading = false;
+        }
       }
     },
     /**

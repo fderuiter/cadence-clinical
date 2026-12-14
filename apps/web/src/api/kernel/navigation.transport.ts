@@ -11,10 +11,14 @@ import type {
 } from "./navigation";
 import { kernelClient, windowQuery, type KernelLineageWindow } from "./shared";
 
-export function executeGetZoomPath(nodeRef: string): Promise<KernelZoomStep[]> {
+export function executeGetZoomPath(
+  nodeRef: string,
+  options?: { signal?: AbortSignal }
+): Promise<KernelZoomStep[]> {
   return unwrapResponse(
     kernelClient.GET("/api/v1/kernel/nodes/{nodeRef}/path", {
       params: { path: { nodeRef } },
+      ...(options?.signal ? { signal: options.signal } : {}),
     })
   );
 }
