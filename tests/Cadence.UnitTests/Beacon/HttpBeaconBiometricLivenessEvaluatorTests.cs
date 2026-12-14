@@ -178,7 +178,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
     [InlineData("https://8.8.8.8/evaluate", false)]
     [InlineData("https://api.example.com/liveness", false)]
     [InlineData("ftp://127.0.0.1:8000/liveness", false)]
-    [InlineData("http://user:pass@localhost:8000/liveness", false)]
+    [InlineData("http://user:pass@localhost:8000/liveness", false)] // pragma: allowlist secret
     public void BeaconInDeploymentEndpoint_EnforcesInDeploymentAllowlist(string endpoint, bool expectedValid)
     {
         string? problem = BeaconInDeploymentEndpoint.Problem(new Uri(endpoint));

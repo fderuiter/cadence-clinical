@@ -22,9 +22,6 @@ import {
   BEACON_CONSENT_SEMANTIC_ACTION,
   ensureLiveParticipantScope,
   formatLocalReceiptTimestamp,
-  resolveConsentSiteKey,
-  resolveConsentStudyKey,
-  resolveConsentTenantKey,
 } from "./consent-edge.js";
 import {
   createNonExtractableCryptoKey,
@@ -476,9 +473,6 @@ export async function verifyAndSubmitSignature() {
     const templateCode = tpl?.template_code || tpl?.template_id || "ICF-MAIN";
     const versionIndex = tpl?.version_index ?? 1;
     const consentRevision = tpl?.consent_revision || `v${versionIndex}.0`;
-    let studyKey = resolveConsentStudyKey();
-    let siteKey = resolveConsentSiteKey();
-    let tenantKey = resolveConsentTenantKey();
     const locale =
       tpl?.locale || tpl?.language_code || state.consentLanguage || "en";
 
@@ -493,9 +487,7 @@ export async function verifyAndSubmitSignature() {
         );
         return;
       }
-      studyKey = scope.studyKey;
-      siteKey = scope.siteKey;
-      tenantKey = scope.tenantKey;
+      const { studyKey, siteKey, tenantKey } = scope;
       const captureActionPath = `/api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent`;
 
       const isDisallowedSyntheticLivenessToken = () =>
