@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -174,6 +175,197 @@ public sealed class CoreDurableAuthorityPostgresTests(PlatformHostPostgresFixtur
             GxPSchemaAuditVerificationResult verification = await coreVerifier.VerifySchemaAsync(tenantA, cancellationToken: Ct);
             verification.Verified.Should().BeTrue($"core schema Merkle audit chain must verify cleanly (status={verification.Status}, reason={verification.FailureReason})");
             verification.VerifiedCount.Should().BeGreaterThanOrEqualTo(4);
+        }
+    }
+
+    [Fact]
+    [GxPRequirement("CORE-NFR-703")]
+    [KernelRule("K-PROV-1")]
+    public async Task PostgresGxPEnrollmentService_ConcurrentEnrolledTransitions_ProduceSingleAuditEntryAndGapFreeNumbering()
+    {
+        fixture.SkipIfUnavailable();
+        string conn = fixture.ConnectionString!;
+        await MigrateCoreSchemasAsync(conn, Ct);
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId studyId = ClinicalStudyId.New();
+        ClinicalSiteId siteId = ClinicalSiteId.New();
+        GxPCallerContext caller = CreateCaller(tenant, "crc-concurrent-01");
+
+        await using WebApplicationFactory<Cadence.Platform.Host.Program> host = CreateHostFactory(conn);
+        using IServiceScope scope = host.Services.CreateScope();
+        IGxPEnrollmentService enrollmentService = scope.ServiceProvider.GetRequiredService<IGxPEnrollmentService>();
+
+        GxPEnrollmentRecord subject1 = await enrollmentService.ScreenAsync(
+            caller,
+            new GxPScreenEnrollmentRequest(tenant, studyId, siteId, ClinicalParticipantId.New(), "CONC-001", "Screen subject 1"),
+            Ct);
+        GxPEnrollmentRecord subject2 = await enrollmentService.ScreenAsync(
+            caller,
+            new GxPScreenEnrollmentRequest(tenant, studyId, siteId, ClinicalParticipantId.New(), "CONC-002", "Screen subject 2"),
+            Ct);
+
+        // Fire two concurrent Enrolled transitions for the same subject.
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<ResultOrError> taskA = RunTransitionAsync(gate, enrollmentService, caller, tenant, subject1.EnrollmentId, "Coordinator A enrolls");
+        Task<ResultOrError> taskB = RunTransitionAsync(gate, enrollmentService, caller, tenant, subject1.EnrollmentId, "Coordinator B enrolls");
+        gate.SetResult();
+
+        ResultOrError[] outcomes = await Task.WhenAll(taskA, taskB);
+        outcomes.Count(static o => o.Record is not null).Should().Be(1, "exactly one concurrent Enrolled transition must succeed");
+        outcomes.Count(static o => o.Error is not null).Should().Be(1, "the losing concurrent Enrolled transition must fail");
+        outcomes.Single(static o => o.Record is not null).Record!.EnrollmentNumber.Should().Be(1);
+
+        // Enrolling subject 2 next must receive number 2 with zero gap.
+        GxPEnrollmentRecord enrolled2 = await enrollmentService.ChangeStatusAsync(
+            caller,
+            new GxPChangeEnrollmentStatusRequest(tenant, subject2.EnrollmentId, GxPEnrollmentStatus.Enrolled, "Enroll second subject"),
+            Ct);
+        enrolled2.EnrollmentNumber.Should().Be(2, "lost race must not leak a sequence number or create a gap");
+
+        // Verify exactly one CHANGE_ENROLLMENT_STATUS audit entry for subject 1 and an intact Merkle chain.
+        using IDisposable tenantBinding = host.Services.GetRequiredService<ITenantScope>().Bind(tenant.Value);
+        IGxPMerkleAuditService auditService = scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService>();
+        IReadOnlyList<GxPAuditChainEntry> chain = await auditService.GetChainAsync(tenant, "GxPEnrollment", Ct);
+        chain.Count(e => e.Action == "CHANGE_ENROLLMENT_STATUS" && e.EntityKey == subject1.EnrollmentId.ToString("D"))
+            .Should().Be(1, "failed concurrent enrollment must not leave an orphaned audit entry");
+        (await auditService.VerifyChainAsync(tenant, "GxPEnrollment", Ct)).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    [GxPRequirement("CORE-NFR-703")]
+    [KernelRule("K-PROV-1")]
+    public async Task PostgresGxPEnrollmentService_ConcurrentDuplicateScreens_ProduceSingleAuditEntryAndSingleRow()
+    {
+        fixture.SkipIfUnavailable();
+        string conn = fixture.ConnectionString!;
+        await MigrateCoreSchemasAsync(conn, Ct);
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId studyId = ClinicalStudyId.New();
+        ClinicalSiteId siteId = ClinicalSiteId.New();
+        GxPCallerContext caller = CreateCaller(tenant, "crc-dup-screen-01");
+
+        await using WebApplicationFactory<Cadence.Platform.Host.Program> host = CreateHostFactory(conn);
+        using IServiceScope scope = host.Services.CreateScope();
+        IGxPEnrollmentService enrollmentService = scope.ServiceProvider.GetRequiredService<IGxPEnrollmentService>();
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<ResultOrError> taskA = RunScreenAsync(gate, enrollmentService, caller, tenant, studyId, siteId, "DUP-SUBJ-001");
+        Task<ResultOrError> taskB = RunScreenAsync(gate, enrollmentService, caller, tenant, studyId, siteId, "DUP-SUBJ-001");
+        gate.SetResult();
+
+        ResultOrError[] outcomes = await Task.WhenAll(taskA, taskB);
+        outcomes.Count(static o => o.Record is not null).Should().Be(1, "exactly one duplicate screen must succeed");
+        outcomes.Count(static o => o.Error is InvalidOperationException).Should().Be(1, "the second duplicate screen must fail with InvalidOperationException");
+
+        IReadOnlyList<GxPEnrollmentRecord> rows = await enrollmentService.ListByStudyAsync(tenant, studyId, Ct);
+        rows.Should().ContainSingle(r => r.SubjectCode == "DUP-SUBJ-001");
+
+        using IDisposable tenantBinding = host.Services.GetRequiredService<ITenantScope>().Bind(tenant.Value);
+        IGxPMerkleAuditService auditService = scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService>();
+        IReadOnlyList<GxPAuditChainEntry> chain = await auditService.GetChainAsync(tenant, "GxPEnrollment", Ct);
+        chain.Count(e => e.Action == "SCREEN_ENROLLMENT")
+            .Should().Be(1, "rejected duplicate screen must not leave an orphaned SCREEN_ENROLLMENT audit entry");
+        (await auditService.VerifyChainAsync(tenant, "GxPEnrollment", Ct)).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    [GxPRequirement("CORE-NFR-703")]
+    public async Task CoreAuthorityDbContext_MigrateOnStartup_RecordsInDedicatedMigrationsHistoryTable()
+    {
+        fixture.SkipIfUnavailable();
+        string conn = fixture.ConnectionString!;
+
+        await using WebApplicationFactory<Cadence.Platform.Host.Program> host = new WebApplicationFactory<Cadence.Platform.Host.Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Development")
+                    .UseTestPlatformHostSettings()
+                    .UseTestDemographicsKey()
+                    .UseTestRandomizationKey()
+                    .UseTestCgtBarcodeKey()
+                    .UseTestBiometricLivenessKey()
+                    .UseTestBeaconComprehensionKey()
+                    .UseSetting("PlatformHost:EnableKernelPersistence", "false")
+                    .UseSetting("Database:MigrateOnStartup", "true")
+                    .UseSetting("ConnectionStrings:cadence", conn)
+                    .UseSetting("GATEWAY_SECRET", TestSecurityContext.GatewaySecret)
+                    .UseSetting("AUDIT_LOG_SECRET_KEY", TestSecurityContext.AuditLogSecretKey);
+                builder.ConfigureTestServices(services =>
+                {
+                    List<ServiceDescriptor> nonMigrationHosted = services
+                        .Where(d => d.ServiceType == typeof(IHostedService)
+                            && d.ImplementationType != typeof(CadenceMigrationHostedService<CoreAuthorityDbContext>)
+                            && d.ImplementationType != typeof(CadenceMigrationHostedService<CoreAuditDbContext>))
+                        .ToList();
+                    foreach (ServiceDescriptor descriptor in nonMigrationHosted)
+                    {
+                        services.Remove(descriptor);
+                    }
+                });
+            });
+
+        // Booting the host triggers CadenceMigrationHostedService<CoreAuthorityDbContext> and <CoreAuditDbContext>.
+        using HttpClient _ = host.CreateClient();
+
+        using IServiceScope scope = host.Services.CreateScope();
+        CoreAuthorityDbContext authorityDb = scope.ServiceProvider.GetRequiredService<CoreAuthorityDbContext>();
+        List<string> appliedAuthority = (await authorityDb.Database.GetAppliedMigrationsAsync(Ct)).ToList();
+        appliedAuthority.Should().Contain(m => m.Contains("InitialCoreAuthoritySchema", StringComparison.Ordinal));
+
+        List<int> historyRows = await authorityDb.Database
+            .SqlQueryRaw<int>($"""SELECT COUNT(*)::int AS "Value" FROM core."{CoreAuthorityDbContext.MigrationsHistoryTableName}" """)
+            .ToListAsync(Ct);
+        historyRows.Single().Should().BeGreaterThanOrEqualTo(1, "runtime startup migrations must record into core.__EFMigrationsHistory_CoreAuthority");
+    }
+
+    private sealed record ResultOrError(GxPEnrollmentRecord? Record, Exception? Error);
+
+    private static async Task<ResultOrError> RunTransitionAsync(
+        TaskCompletionSource gate,
+        IGxPEnrollmentService service,
+        GxPCallerContext caller,
+        ClinicalTenantId tenant,
+        Guid enrollmentId,
+        string reason)
+    {
+        await gate.Task.ConfigureAwait(false);
+        try
+        {
+            GxPEnrollmentRecord rec = await service.ChangeStatusAsync(
+                caller,
+                new GxPChangeEnrollmentStatusRequest(tenant, enrollmentId, GxPEnrollmentStatus.Enrolled, reason),
+                Ct).ConfigureAwait(false);
+            return new ResultOrError(rec, null);
+        }
+        catch (Exception ex)
+        {
+            return new ResultOrError(null, ex);
+        }
+    }
+
+    private static async Task<ResultOrError> RunScreenAsync(
+        TaskCompletionSource gate,
+        IGxPEnrollmentService service,
+        GxPCallerContext caller,
+        ClinicalTenantId tenant,
+        ClinicalStudyId studyId,
+        ClinicalSiteId siteId,
+        string subjectCode)
+    {
+        await gate.Task.ConfigureAwait(false);
+        try
+        {
+            GxPEnrollmentRecord rec = await service.ScreenAsync(
+                caller,
+                new GxPScreenEnrollmentRequest(tenant, studyId, siteId, ClinicalParticipantId.New(), subjectCode, "Concurrent screen"),
+                Ct).ConfigureAwait(false);
+            return new ResultOrError(rec, null);
+        }
+        catch (Exception ex)
+        {
+            return new ResultOrError(null, ex);
         }
     }
 

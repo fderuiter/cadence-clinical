@@ -14,6 +14,8 @@ namespace Cadence.Kernel.Persistence.Trust;
 
 internal sealed partial class KernelAuthorityControlPlane
 {
+    internal static readonly TimeSpan RotationRetryGraceWindow = TimeSpan.FromSeconds(5);
+
     public async Task<KernelRefreshFamilyIssueResult> IssueRefreshFamilyAsync(
         TenantId tenantId,
         KernelIssueRefreshFamilyRequest request,
@@ -101,6 +103,43 @@ internal sealed partial class KernelAuthorityControlPlane
         if (family is null)
         {
             return Denied(401, "INVALID_REFRESH_TOKEN", "Refresh token family is unknown or invalid.");
+        }
+
+        if (tokenRecord.IsConsumed && !family.IsRevoked
+            && tokenRecord.Generation == family.CurrentGeneration - 1
+            && tokenRecord.ConsumedAt is { } consumedAt
+            && utcNow >= consumedAt
+            && (utcNow - consumedAt) <= RotationRetryGraceWindow)
+        {
+            RefreshTokenGenerationRecord? currentGen = await db.RefreshTokenGenerations
+                .FromSql($"SELECT * FROM kernel.refresh_token_generations WHERE tenant_id = {tenantId.Value} AND family_id = {family.FamilyId} AND generation = {family.CurrentGeneration} FOR UPDATE")
+                .AsNoTracking()
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (currentGen is not null
+                && !currentGen.IsConsumed
+                && string.Equals(currentGen.TokenHash, nextHash, StringComparison.Ordinal)
+                && utcNow < family.ExpiresAt
+                && utcNow < currentGen.ExpiresAt)
+            {
+                KernelRevocationCheckResult graceRevocation = await CheckRevocationCoreAsync(
+                    db, tenantId, family.ActorId, family.SessionId, utcNow, family.AuthenticatedAt, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!graceRevocation.IsRevoked)
+                {
+                    return new KernelRefreshRotationResult(
+                        Succeeded: true,
+                        StatusCode: 200,
+                        FamilyId: family.FamilyId,
+                        ActorId: family.ActorId,
+                        ClientId: family.ClientId,
+                        SessionId: family.SessionId,
+                        Generation: family.CurrentGeneration,
+                        AccessTokenExpiresAt: ComputeAccessExpiresAt(family, utcNow),
+                        RefreshTokenExpiresAt: family.ExpiresAt);
+                }
+            }
         }
 
         if (tokenRecord.IsConsumed || family.IsRevoked)
@@ -232,15 +271,7 @@ internal sealed partial class KernelAuthorityControlPlane
             """,
             cancellationToken).ConfigureAwait(false);
 
-        DateTimeOffset accessExpiresAt = utcNow.Add(MaxAccessTokenLifetime);
-        if (family.IsPrivileged)
-        {
-            DateTimeOffset absoluteCeiling = family.AuthenticatedAt.Add(MaxPrivilegedSessionDuration);
-            if (absoluteCeiling < accessExpiresAt)
-            {
-                accessExpiresAt = absoluteCeiling;
-            }
-        }
+        DateTimeOffset accessExpiresAt = ComputeAccessExpiresAt(family, utcNow);
 
         await UpsertSessionActivityInTxAsync(db, tenantId, $"sid:{family.SessionId}", family.ActorId, utcNow, utcNow, cancellationToken)
             .ConfigureAwait(false);
@@ -431,5 +462,20 @@ internal sealed partial class KernelAuthorityControlPlane
 
         await ClearSessionActivityInTxAsync(db, tenantId, $"sid:{family.SessionId}", utcNow, cancellationToken).ConfigureAwait(false);
         return audit;
+    }
+
+    private static DateTimeOffset ComputeAccessExpiresAt(RefreshTokenFamilyRecord family, DateTimeOffset utcNow)
+    {
+        DateTimeOffset accessExpiresAt = utcNow.Add(MaxAccessTokenLifetime);
+        if (family.IsPrivileged)
+        {
+            DateTimeOffset absoluteCeiling = family.AuthenticatedAt.Add(MaxPrivilegedSessionDuration);
+            if (absoluteCeiling < accessExpiresAt)
+            {
+                accessExpiresAt = absoluteCeiling;
+            }
+        }
+
+        return accessExpiresAt;
     }
 }

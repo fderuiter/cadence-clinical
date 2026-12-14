@@ -144,7 +144,7 @@ public sealed class KernelRefreshTokenFamilyService(
 
         DateTimeOffset now = clock.UtcNow;
         string presentedHash = HmacSigner.ComputeSha256Hash(trimmed);
-        string replacementToken = MintRawToken(tenant);
+        string replacementToken = DeriveReplacementToken(tenant, trimmed, secretBytes);
         string replacementHash = HmacSigner.ComputeSha256Hash(replacementToken);
 
         try
@@ -415,6 +415,14 @@ public sealed class KernelRefreshTokenFamilyService(
         string encodedTenant = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(tenantId.Trim()));
         string entropy = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         return $"{TokenPrefix}{encodedTenant}.{entropy}";
+    }
+
+    internal static string DeriveReplacementToken(string tenantId, string presentedToken, byte[] secretBytes)
+    {
+        string encodedTenant = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(tenantId.Trim()));
+        byte[] input = Encoding.UTF8.GetBytes($"cadence:rt-rotate:v1:{presentedToken}");
+        byte[] mac = HMACSHA256.HashData(secretBytes, input);
+        return $"{TokenPrefix}{encodedTenant}.{Convert.ToHexStringLower(mac)}";
     }
 
     internal static string EncodeFamilyId(string tenantId)

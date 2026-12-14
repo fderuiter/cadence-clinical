@@ -147,6 +147,93 @@ public sealed class GatewayDurableControlPlaneTests
 
     [Fact]
     [Trait("Category", "GxP_OQ")]
+    public async Task KernelRefreshTokenFamilyService_RetryAfterTimeoutAfterKernelCommit_SendsSameReplacementHashAndSucceeds()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var clock = new FixedClock(BaseTime);
+        string? committedPresentedHash = null;
+        string? committedReplacementHash = null;
+        int rotateAttempts = 0;
+
+        var handler = new DelegateHandler(async req =>
+        {
+            string body = req.Content is null ? string.Empty : await req.Content.ReadAsStringAsync(ct);
+            if (req.RequestUri!.AbsolutePath.EndsWith("/refresh-families", StringComparison.Ordinal))
+            {
+                return JsonResponse(HttpStatusCode.OK, new
+                {
+                    family_id = "rfam.retry",
+                    generation = 1,
+                    access_token_expires_at = BaseTime.AddMinutes(5),
+                    refresh_token_expires_at = BaseTime.AddHours(8),
+                });
+            }
+
+            if (req.RequestUri.AbsolutePath.EndsWith("/refresh-families/rotate", StringComparison.Ordinal))
+            {
+                rotateAttempts++;
+                using JsonDocument doc = JsonDocument.Parse(body);
+                string presented = doc.RootElement.GetProperty("presented_token_hash").GetString()!;
+                string replacement = doc.RootElement.GetProperty("replacement_token_hash").GetString()!;
+
+                if (rotateAttempts == 1)
+                {
+                    // Kernel commits the rotation, then gateway times out waiting for the HTTP response.
+                    committedPresentedHash = presented;
+                    committedReplacementHash = replacement;
+                    throw new TaskCanceledException("Simulated 1-second gateway timeout after Kernel commit.");
+                }
+
+                // On retry, Kernel sees the same presented & replacement hash within the grace window.
+                presented.Should().Be(committedPresentedHash);
+                replacement.Should().Be(committedReplacementHash, "stateless gateway retry must derive the identical replacement token hash");
+                return JsonResponse(HttpStatusCode.OK, new
+                {
+                    succeeded = true,
+                    status_code = 200,
+                    family_id = "rfam.retry",
+                    actor_id = "pi-user",
+                    client_id = "cadence-web",
+                    session_id = "sess-retry-1",
+                    generation = 2,
+                    access_token_expires_at = BaseTime.AddMinutes(5),
+                    refresh_token_expires_at = BaseTime.AddHours(8),
+                });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var clientFactory = new StubHttpClientFactory(handler);
+        var signingOptions = Options.Create(new GatewaySigningOptions { Secret = SigningSecret });
+        var service = new KernelRefreshTokenFamilyService(clientFactory, signingOptions, new StubFreshnessService(), clock);
+
+        RefreshTokenPair issued = await service.IssueFamilyAsync(
+            new RefreshTokenFamilyIssueRequest(
+                ActorId: "pi-user",
+                TenantCode: "tenant-alpha",
+                ClientId: "cadence-web",
+                SessionId: "sess-retry-1",
+                IsPrivileged: true,
+                HasMfa: true,
+                AuthenticatedAt: BaseTime),
+            ct);
+
+        // Attempt 1: Kernel commits, gateway times out -> 503 to caller.
+        RefreshTokenRotationResult first = await service.RotateAsync(issued.RefreshToken, ct);
+        first.Succeeded.Should().BeFalse();
+        first.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+
+        // Attempt 2: Client retries with the old token -> succeeds idempotently with generation 2 and matching replacement token.
+        RefreshTokenRotationResult retry = await service.RotateAsync(issued.RefreshToken, ct);
+        retry.Succeeded.Should().BeTrue();
+        retry.StatusCode.Should().Be(StatusCodes.Status200OK);
+        retry.Pair!.Generation.Should().Be(2);
+        HmacSigner.ComputeSha256Hash(retry.Pair.RefreshToken).Should().Be(committedReplacementHash);
+    }
+
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
     public async Task KeycloakOidcSessionBroker_ExchangesRefreshTokenAndPropagatesLogout()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

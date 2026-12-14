@@ -33,7 +33,8 @@ public static class GxPProductPostgres
         this IServiceCollection services,
         IConfiguration configuration,
         string schema,
-        Action<DbContextOptionsBuilder>? configureOptions = null)
+        Action<DbContextOptionsBuilder>? configureOptions = null,
+        string? migrationsHistoryTable = null)
         where TContext : GxPModuleDbContext
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -45,7 +46,8 @@ public static class GxPProductPostgres
             configuration,
             environment: null,
             schema: normalizedSchema,
-            configureOptions: (_, options) => configureOptions?.Invoke(options));
+            configureOptions: (_, options) => configureOptions?.Invoke(options),
+            migrationsHistoryTable: migrationsHistoryTable);
 
         services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService<TContext>, PostgresGxPMerkleAuditService<TContext>>());
         services.TryAddSingleton(new GxPProductAuditSchema<TContext>(normalizedSchema));
@@ -77,7 +79,8 @@ public static class GxPProductPostgres
 
         services.AddGxPProductPostgres<CoreAuditDbContext>(
             configuration,
-            CoreAuditDbContext.CoreSchemaName);
+            CoreAuditDbContext.CoreSchemaName,
+            migrationsHistoryTable: CoreAuditDbContext.MigrationsHistoryTableName);
 
         services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService, CoreGxPMerkleAuditBridge>());
         return services;
@@ -106,7 +109,8 @@ public static class GxPProductPostgres
         services.RegisterCadencePostgresDbContext<CoreAuthorityDbContext>(
             configuration,
             environment: null,
-            schema: CoreAuthorityDbContext.CoreSchemaName);
+            schema: CoreAuthorityDbContext.CoreSchemaName,
+            migrationsHistoryTable: CoreAuthorityDbContext.MigrationsHistoryTableName);
 
         services.Replace(ServiceDescriptor.Singleton<IGxPAuthorityStore, PostgresGxPAuthorityStore>());
         services.Replace(ServiceDescriptor.Singleton<IGxPEnrollmentService, PostgresGxPEnrollmentService>());

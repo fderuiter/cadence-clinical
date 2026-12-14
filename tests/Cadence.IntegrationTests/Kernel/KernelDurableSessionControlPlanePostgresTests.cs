@@ -152,9 +152,18 @@ public sealed class KernelDurableSessionControlPlanePostgresTests(KernelPostgres
         rotated.FamilyId.Should().Be(familyId);
         rotated.Generation.Should().Be(2);
 
-        // Reusing gen 1 tokenHash1 must detect replay and revoke the entire family!
+        // Retrying gen 1 with the same deterministic replacement hash within the 5-second grace window
+        // (simulating a gateway 1s timeout after Kernel commit) succeeds idempotently without revoking the family.
+        KernelRefreshRotationResult idempotentRetry = await fixture.AuthorityControlPlane.RotateRefreshTokenAsync(
+            tenantA, tokenHash1, tokenHash2, t0.AddSeconds(12), ct);
+        idempotentRetry.Succeeded.Should().BeTrue("retry within grace window after gateway timeout must not trigger false reuse alarm");
+        idempotentRetry.FamilyId.Should().Be(familyId);
+        idempotentRetry.Generation.Should().Be(2);
+        (await fixture.AuthorityControlPlane.IsRefreshFamilyRevokedAsync(tenantA, familyId, ct)).Should().BeFalse();
+
+        // Reusing gen 1 tokenHash1 after the grace window (or with a different replacement hash) must detect replay and revoke the entire family!
         KernelRefreshRotationResult replayed = await fixture.AuthorityControlPlane.RotateRefreshTokenAsync(
-            tenantA, tokenHash1, tokenHash3, t0.AddSeconds(15), ct);
+            tenantA, tokenHash1, tokenHash3, t0.AddSeconds(16), ct);
         replayed.Succeeded.Should().BeFalse();
         replayed.ErrorCode.Should().Be("REFRESH_FAMILY_REVOKED");
         replayed.FamilyId.Should().Be(familyId);
