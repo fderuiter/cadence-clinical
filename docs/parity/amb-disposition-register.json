@@ -1252,7 +1252,7 @@
       "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation",
       "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
     ],
-    "rationale": "Startup validation, multi-schema write-authority/recovery design-basis failure handling (CORE-NFR-704 verified 3/3 with post-migration KF001 fencing triggers and write-receipt reconciliation, CORE-NFR-710 verified 5/5 with asymmetric ECDSA-P256-SHA256 export signing and receipt-guarded signature retention), and per-operation-family readiness gating with latched requalification (CORE-FEAT-750) are decided in ADR-2490, ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation, and ADR-PLATFORM-20261212-unified-kernel-runtime-governance. Pilot workload latency/throughput measurements (CORE-NFR-706, CORE-NFR-708) remain open."
+    "rationale": "Startup validation, multi-schema write-authority/recovery design-basis failure handling (CORE-NFR-704 partial 2/3 with post-migration KF001 fencing trigger installation/verification and fail-closed write-receipt reconciliation contract; live host write-receipt persistence and production post-restore reconciliation gate remain open; CORE-NFR-710 verified 5/5 with asymmetric ECDSA-P256-SHA256 export signing and receipt-guarded signature retention), and per-operation-family readiness gating with latched requalification (CORE-FEAT-750) are decided in ADR-2490, ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation, and ADR-PLATFORM-20261212-unified-kernel-runtime-governance. Pilot workload latency/throughput measurements (CORE-NFR-706, CORE-NFR-708) remain open."
   },
   {
     "id": "CORE-AMB-711",
