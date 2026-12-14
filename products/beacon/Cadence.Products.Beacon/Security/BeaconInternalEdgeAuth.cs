@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Security.Claims;
 using System.Text;
@@ -63,27 +64,27 @@ public sealed class BeaconInternalEdgeAuthenticationHandler(
     IConfiguration configuration,
     IClock clock) : AuthenticationHandler<BeaconInternalEdgeOptions>(options, logger, encoder)
 {
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         // Strictly reject any request carrying staff gateway signature headers on the internal participant channel.
         if (Request.Headers.ContainsKey("X-Gateway-Signature")
             || Request.Headers.ContainsKey("X-Gateway-Timestamp"))
         {
-            return Task.FromResult(AuthenticateResult.Fail("Staff gateway credentials are forbidden on internal participant routes."));
+            return AuthenticateResult.Fail("Staff gateway credentials are forbidden on internal participant routes.");
         }
 
         string? configuredKey = Options.InternalKey;
         if (string.IsNullOrWhiteSpace(configuredKey)
             || configuredKey.Trim().Length < BeaconInternalEdgeProtocol.MinimumKeyLength)
         {
-            return Task.FromResult(AuthenticateResult.Fail("BEACON_EDGE_INTERNAL_KEY is not configured."));
+            return AuthenticateResult.Fail("BEACON_EDGE_INTERNAL_KEY is not configured.");
         }
 
         string? staffGatewaySecret = configuration["GATEWAY_SECRET"];
         if (!string.IsNullOrWhiteSpace(staffGatewaySecret)
             && string.Equals(configuredKey.Trim(), staffGatewaySecret.Trim(), StringComparison.Ordinal))
         {
-            return Task.FromResult(AuthenticateResult.Fail("BEACON_EDGE_INTERNAL_KEY must be cryptographically distinct from GATEWAY_SECRET."));
+            return AuthenticateResult.Fail("BEACON_EDGE_INTERNAL_KEY must be cryptographically distinct from GATEWAY_SECRET.");
         }
 
         string tenantRaw = Request.Headers[BeaconInternalEdgeProtocol.TenantIdHeader].ToString().Trim();
@@ -97,8 +98,22 @@ public sealed class BeaconInternalEdgeAuthenticationHandler(
         if (!Guid.TryParse(tenantRaw, out Guid tenantGuid) || tenantGuid == Guid.Empty
             || !Guid.TryParse(subjectRaw, out Guid participantGuid) || participantGuid == Guid.Empty)
         {
-            return Task.FromResult(AuthenticateResult.Fail("Missing or invalid forwarded participant identity headers."));
+            return AuthenticateResult.Fail("Missing or invalid forwarded participant identity headers.");
         }
+
+        Request.EnableBuffering();
+        using var bodyBuffer = new MemoryStream();
+        if (Request.Body.CanSeek)
+        {
+            Request.Body.Position = 0;
+        }
+
+        await Request.Body.CopyToAsync(bodyBuffer, Context.RequestAborted).ConfigureAwait(false);
+        Request.Body.Position = 0;
+        string bodySha256Hex = BeaconInternalEdgeProtocol.ComputeBodySha256Hex(
+            bodyBuffer.TryGetBuffer(out ArraySegment<byte> segment)
+                ? segment.AsSpan()
+                : bodyBuffer.ToArray());
 
         string path = Request.Path.Value ?? string.Empty;
         bool valid = BeaconInternalEdgeProtocol.VerifySignature(
@@ -112,11 +127,12 @@ public sealed class BeaconInternalEdgeAuthenticationHandler(
             subjectRaw,
             studiesRaw,
             displayNameRaw,
-            verifiedSigTokenId);
+            verifiedSigTokenId,
+            bodySha256Hex);
 
         if (!valid)
         {
-            return Task.FromResult(AuthenticateResult.Fail("Invalid or expired internal edge HMAC signature."));
+            return AuthenticateResult.Fail("Invalid or expired internal edge HMAC signature.");
         }
 
         string subjectId = participantGuid.ToString("D");
@@ -156,7 +172,7 @@ public sealed class BeaconInternalEdgeAuthenticationHandler(
 
         var identity = new ClaimsIdentity(claims, BeaconInternalEdgeDefaults.Scheme, "sub", ClaimTypes.Role);
         var principal = new ClaimsPrincipal(identity);
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, BeaconInternalEdgeDefaults.Scheme)));
+        return AuthenticateResult.Success(new AuthenticationTicket(principal, BeaconInternalEdgeDefaults.Scheme));
     }
 }
 

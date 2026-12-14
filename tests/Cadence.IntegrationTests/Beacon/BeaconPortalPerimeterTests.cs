@@ -687,7 +687,9 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
     public async Task BeaconPortal_ProductionBoot_PassesWithMediatedDurableStore_AndFailsWithNonDurableReplayCache()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        const string consumeEndpoint = "http://platform-host:8080/internal/v1/beacon/participant/sig-tokens/consume";
+        const string consumeEndpoint = "https://platform-host:8443/internal/v1/beacon/participant/sig-tokens/consume";
+        const string plainHttpConsumeEndpoint = "http://platform-host:8080/internal/v1/beacon/participant/sig-tokens/consume";
+        const string plainHttpTokenEndpoint = "http://auth.cadence.test/realms/cadence/protocol/openid-connect/token";
         const string signingClientSecret = "prod-participant-esignature-client-secret-01"; // pragma: allowlist secret
 
         // 1. Production boot MUST FAIL when BeaconPortal:SigTokenStoreEndpoint is unset, even though MediatedSigTokenUseStore is registered.
@@ -700,7 +702,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             .Should().BeOfType<OptionsValidationException>()
             .Which.Message.Should().Contain("BeaconPortal:SigTokenStoreEndpoint");
 
-        // 2. Production boot MUST FAIL when BeaconPortal:SigTokenStoreEndpoint is malformed.
+        // 2. Production boot MUST FAIL when BeaconPortal:SigTokenStoreEndpoint is malformed or plain HTTP.
         using var malformedStoreEndpointFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
             .UseEnvironment("Production")
             .UseTestBeaconPortalKeys()
@@ -711,7 +713,17 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             .Should().BeOfType<OptionsValidationException>()
             .Which.Message.Should().Contain("BeaconPortal:SigTokenStoreEndpoint");
 
-        // 3. Production boot MUST FAIL when OIDC_AUTHORITY / OIDC_TOKEN_ENDPOINT is missing.
+        using var plainHttpStoreEndpointFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", plainHttpConsumeEndpoint));
+        plainHttpStoreEndpointFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("https");
+
+        // 3. Production boot MUST FAIL when OIDC_AUTHORITY / OIDC_TOKEN_ENDPOINT is missing or plain HTTP.
         using var missingOidcFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
             .UseEnvironment("Production")
             .UseTestBeaconPortalKeys()
@@ -720,6 +732,17 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         missingOidcFactory.ValidateStartup()
             .Should().BeOfType<OptionsValidationException>()
             .Which.Message.Should().Contain("OIDC_TOKEN_ENDPOINT");
+
+        using var plainHttpTokenEndpointFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
+            .UseEnvironment("Production")
+            .UseTestBeaconPortalKeys()
+            .UseSetting("OIDC_AUTHORITY", TestOidcIssuer)
+            .UseSetting("OIDC_TOKEN_ENDPOINT", plainHttpTokenEndpoint)
+            .UseSetting("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET", signingClientSecret)
+            .UseSetting("BeaconPortal:SigTokenStoreEndpoint", consumeEndpoint));
+        plainHttpTokenEndpointFactory.ValidateStartup()
+            .Should().BeOfType<OptionsValidationException>()
+            .Which.Message.Should().Contain("https");
 
         // 4. Production boot MUST FAIL when OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET is missing or whitespace.
         using var missingClientSecretFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
@@ -741,7 +764,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             .Should().BeOfType<OptionsValidationException>()
             .Which.Message.Should().Contain("OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET");
 
-        // 5. Production boot SUCCEEDS when SigTokenStoreEndpoint, BEACON_EDGE_INTERNAL_KEY, OIDC authority, and confidential client secret are all configured.
+        // 5. Production boot SUCCEEDS when HTTPS SigTokenStoreEndpoint, BEACON_EDGE_INTERNAL_KEY, HTTPS OIDC authority, and confidential client secret are all configured.
         using WebApplicationFactory<BeaconPortalEntryPoint> prodFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
             .WithWebHostBuilder(builder => builder
                 .UseEnvironment("Production")
@@ -755,7 +778,21 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         prodFactory.Services.GetRequiredService<IParticipantCredentialVerifier>()
             .Should().BeOfType<KeycloakParticipantCredentialVerifier>();
 
-        // 6. Replacing IParticipantSigTokenUseStore with non-durable InMemoryParticipantSigTokenReplayCache must fail fast in Production.
+        // 6. Test environment boots consistently without BeaconPortal:SigTokenStoreEndpoint (matching verifier Test handling).
+        using WebApplicationFactory<BeaconPortalEntryPoint> testEnvFactory = new WebApplicationFactory<BeaconPortalEntryPoint>()
+            .WithWebHostBuilder(builder => builder
+                .UseEnvironment("Test")
+                .UseTestBeaconPortalKeys());
+        using HttpClient testEnvClient = testEnvFactory.CreateClient();
+        HttpResponseMessage testReady = await testEnvClient.GetAsync("/healthz/ready", ct);
+        testReady.StatusCode.Should().Be(HttpStatusCode.OK);
+        IParticipantSigTokenUseStore testStore = testEnvFactory.Services.GetRequiredService<IParticipantSigTokenUseStore>();
+        bool firstUse = await testStore.TryRecordFirstUseAsync("test-env-fallback-jti", SystemClock.Instance.UtcNow.AddSeconds(30), ct);
+        firstUse.Should().BeTrue();
+        bool replayUse = await testStore.TryRecordFirstUseAsync("test-env-fallback-jti", SystemClock.Instance.UtcNow.AddSeconds(30), ct);
+        replayUse.Should().BeFalse();
+
+        // 7. Replacing IParticipantSigTokenUseStore with non-durable InMemoryParticipantSigTokenReplayCache must fail fast in Production.
         using var nonDurableFactory = new StartupValidationFactory<BeaconPortalEntryPoint>(builder => builder
             .UseEnvironment("Production")
             .UseTestBeaconPortalKeys()
@@ -949,6 +986,76 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         using HttpClient staffClient = _platformFactory.CreateSignedClient();
         HttpResponseMessage staffResponse = await staffClient.PostAsJsonAsync(BeaconInternalEdgeProtocol.SigTokenConsumePath, payload, ct);
         staffResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // 3. Validly HMAC-signed POST with tampered body (altered token_id) -> 401 Unauthorized.
+        byte[] keyBytes = Encoding.UTF8.GetBytes(TestSecurityContext.BeaconEdgeInternalKey);
+        string tenantId = ClinicalTenantId.New().ToString();
+        string participantId = ClinicalParticipantId.New().ToString();
+        long ts = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
+        byte[] signedBodyBytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+        string validSig = BeaconInternalEdgeProtocol.ComputeSignature(
+            keyBytes,
+            HttpMethod.Post.Method,
+            BeaconInternalEdgeProtocol.SigTokenConsumePath,
+            ts,
+            tenantId,
+            participantId,
+            string.Empty,
+            "Signed Participant",
+            verifiedSigTokenId: null,
+            bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(signedBodyBytes));
+
+        var tamperedPayload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-tampered-999", SystemClock.Instance.UtcNow.AddMinutes(1))]);
+        byte[] tamperedBytes = JsonSerializer.SerializeToUtf8Bytes(tamperedPayload);
+        using HttpRequestMessage tamperedReq = CreateSignedConsumeRequest(tamperedBytes, tenantId, participantId, ts, validSig);
+        HttpResponseMessage tamperedResponse = await anonClient.SendAsync(tamperedReq, ct);
+        tamperedResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // 4. Validly HMAC-signed POST with retain_until in the past -> 400 Bad Request (INVALID_SIG_TOKEN_RETENTION).
+        var pastPayload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-past-1", SystemClock.Instance.UtcNow.AddSeconds(-5))]);
+        byte[] pastBytes = JsonSerializer.SerializeToUtf8Bytes(pastPayload);
+        string pastSig = BeaconInternalEdgeProtocol.ComputeSignature(
+            keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts,
+            tenantId, participantId, string.Empty, "Signed Participant", verifiedSigTokenId: null,
+            bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(pastBytes));
+        using HttpRequestMessage pastReq = CreateSignedConsumeRequest(pastBytes, tenantId, participantId, ts, pastSig);
+        HttpResponseMessage pastResponse = await anonClient.SendAsync(pastReq, ct);
+        pastResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await pastResponse.Content.ReadAsStringAsync(ct)).Should().Contain("INVALID_SIG_TOKEN_RETENTION");
+
+        // 5. Validly HMAC-signed POST with retain_until beyond max token lifetime + skew -> 400 Bad Request (INVALID_SIG_TOKEN_RETENTION).
+        var farFuturePayload = new EdgeSigTokenConsumeRequest([new EdgeSigTokenConsumeItem("jti-far-1", SystemClock.Instance.UtcNow.AddMinutes(10))]);
+        byte[] farFutureBytes = JsonSerializer.SerializeToUtf8Bytes(farFuturePayload);
+        string farFutureSig = BeaconInternalEdgeProtocol.ComputeSignature(
+            keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts,
+            tenantId, participantId, string.Empty, "Signed Participant", verifiedSigTokenId: null,
+            bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(farFutureBytes));
+        using HttpRequestMessage farFutureReq = CreateSignedConsumeRequest(farFutureBytes, tenantId, participantId, ts, farFutureSig);
+        HttpResponseMessage farFutureResponse = await anonClient.SendAsync(farFutureReq, ct);
+        farFutureResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await farFutureResponse.Content.ReadAsStringAsync(ct)).Should().Contain("INVALID_SIG_TOKEN_RETENTION");
+    }
+
+    private static HttpRequestMessage CreateSignedConsumeRequest(
+        byte[] bodyBytes,
+        string tenantId,
+        string participantId,
+        long timestamp,
+        string signature)
+    {
+        var content = new ByteArrayContent(bodyBytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        var request = new HttpRequestMessage(HttpMethod.Post, BeaconInternalEdgeProtocol.SigTokenConsumePath)
+        {
+            Content = content,
+        };
+        request.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);
+        request.Headers.Add(BeaconInternalEdgeProtocol.SubjectHeader, participantId);
+        request.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, string.Empty);
+        request.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, "Signed Participant");
+        request.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, timestamp.ToString());
+        request.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, signature);
+        return request;
     }
 
     private sealed class MockKeycloakHandler(
