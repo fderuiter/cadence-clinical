@@ -1,0 +1,92 @@
+.register-patient-drawer,
+.register-patient-form,
+.register-patient-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.register-patient-section-header,
+.register-patient-row-meta,
+.register-patient-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+.register-patient-footer {
+  justify-content: flex-end;
+}
+
+.register-patient-heading {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--semantic-color-text);
+}
+
+.register-patient-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--spacing-sm);
+}
+
+.register-patient-id-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: var(--radius-md);
+  background: var(--semantic-color-surface-subtle);
+}
+
+.register-patient-row-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.register-patient-note {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--semantic-color-text-secondary);
+}
+
+.register-patient-add-btn,
+.register-patient-remove-btn,
+.register-patient-cancel-btn,
+.register-patient-submit-btn {
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.register-patient-add-btn,
+.register-patient-cancel-btn {
+  border: 1px solid var(--semantic-color-border-control);
+  background: var(--semantic-color-surface);
+  color: var(--semantic-color-text);
+}
+
+.register-patient-remove-btn {
+  border: 1px solid var(--semantic-color-error-border);
+  background: transparent;
+  color: var(--semantic-color-error-text-dark);
+}
+
+.register-patient-submit-btn {
+  border: 1px solid var(--semantic-color-interactive-primary);
+  background: var(--semantic-color-interactive-primary);
+  color: var(--semantic-color-text-on-solid);
+}
+
+.register-patient-submit-btn:disabled,
+.register-patient-add-btn:disabled,
+.register-patient-remove-btn:disabled,
+.register-patient-cancel-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

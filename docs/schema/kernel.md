@@ -872,6 +872,36 @@ Entity: `IdempotencyRecord`
 | `request_hash` | `character varying(64)` | no |  |  |
 | `result_json` | `text` | no |  |  |
 
+## kernel.identifier_types
+
+Entity: `IdentifierTypePolicy`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no |  | PK |
+| `check_digit_algorithm` | `character varying(32)` | no |  |  |
+| `code` | `character varying(64)` | no |  |  |
+| `created_at` | `timestamp with time zone` | no |  |  |
+| `created_by` | `character varying(255)` | no |  |  |
+| `display_name` | `character varying(200)` | no |  |  |
+| `is_active` | `boolean` | no | `True` |  |
+| `is_required_for_registration` | `boolean` | no | `False` |  |
+| `min_search_length` | `integer` | no | `3` |  |
+| `reason_for_change` | `character varying(1000)` | no |  |  |
+| `regex_pattern` | `character varying(512)` | yes |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `uniqueness_scope` | `character varying(32)` | no |  |  |
+| `version_index` | `bigint` | no |  |  |
+
+Foreign keys:
+
+- `FK_identifier_types_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
+
+Indexes:
+
+- `AK_identifier_types_tenant_id_id`: unique constraint (`tenant_id`, `id`)
+- `IX_identifier_types_tenant_id_code`: unique (`tenant_id`, `code`)
+
 ## kernel.legal_holds
 
 Entity: `LegalHoldEventRecord`
@@ -1216,6 +1246,34 @@ Foreign keys:
 Indexes:
 
 - `AK_participants_tenant_id_id`: unique constraint (`tenant_id`, `id`)
+
+## kernel.patient_moved_links
+
+Entity: `PatientMovedLink`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no |  | PK |
+| `created_at` | `timestamp with time zone` | no |  |  |
+| `created_by` | `character varying(255)` | no |  |  |
+| `from_participant_id` | `uuid` | no |  |  |
+| `moved_at` | `timestamp with time zone` | no |  |  |
+| `moved_by` | `character varying(256)` | no |  |  |
+| `reason_for_change` | `character varying(1000)` | no |  |  |
+| `record_id` | `uuid` | no |  |  |
+| `record_kind` | `character varying(64)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `to_participant_id` | `uuid` | no |  |  |
+| `version_index` | `bigint` | no |  |  |
+
+Foreign keys:
+
+- `FK_patient_moved_links_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
+
+Indexes:
+
+- `IX_patient_moved_links_tenant_id_from_participant_id`: (`tenant_id`, `from_participant_id`)
+- `IX_patient_moved_links_tenant_id_to_participant_id`: (`tenant_id`, `to_participant_id`)
 
 ## kernel.people
 

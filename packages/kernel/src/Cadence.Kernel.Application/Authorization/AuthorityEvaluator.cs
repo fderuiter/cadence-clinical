@@ -877,6 +877,49 @@ public sealed partial class AuthorityEvaluator(IAuthorityStore store, KernelAuth
             }
         }
 
+        if (request.Resource.Kind == NodeKinds.Participant && path == ScopePath.TenantWide && carrying.Count > 0)
+        {
+            var enrollmentPaths = await store.StudySitePathsAsync(request.Tenant, request.Resource, cancellationToken).ConfigureAwait(false);
+            if (enrollmentPaths.Count > 0)
+            {
+                AuthorizationDecision? lastPermit = null;
+                var allCovered = true;
+                foreach (var enrollmentPath in enrollmentPaths)
+                {
+                    AuthorizationDecision? pathDecision = null;
+                    foreach (var grant in carrying.Where(g => g.Scope.Covers(enrollmentPath)))
+                    {
+                        if (await InEffectAsync(request, grant, cancellationToken).ConfigureAwait(false))
+                        {
+                            pathDecision = await PermitIfQualifiedAsync(request, actorLabel, token, grant, enrollmentPath, qualified, unblindConditions, cancellationToken).ConfigureAwait(false);
+                            if (pathDecision.Permitted)
+                            {
+                                break;
+                            }
+                        }
+                    }
+
+                    if (pathDecision is not { Permitted: true })
+                    {
+                        if (pathDecision is not null)
+                        {
+                            return pathDecision;
+                        }
+
+                        allCovered = false;
+                        break;
+                    }
+
+                    lastPermit = pathDecision;
+                }
+
+                if (allCovered && lastPermit is not null)
+                {
+                    return lastPermit;
+                }
+            }
+        }
+
         return DenyMissingGrant(request.Actor, token, request.Resource, carrying);
     }
 

@@ -29,7 +29,12 @@ internal static class IdentityVaultSql
     public const string LinkConflictSqlState = "KV002";
 
     /// <summary>The vault's tables.</summary>
-    public static readonly string[] Tables = ["identity_records", "participant_links"];
+    public static readonly string[] Tables =
+    [
+        "identity_records",
+        "participant_links",
+        .. PatientIdentityVaultSql.Tables,
+    ];
 
     /// <summary>Every vault function with its argument types, as <c>GRANT EXECUTE</c> names them.</summary>
     public static readonly string[] Functions =
@@ -40,6 +45,7 @@ internal static class IdentityVaultSql
         "put_link(uuid, uuid, timestamptz)",
         "linked_person(uuid)",
         "linked_participants(uuid)",
+        .. PatientIdentityVaultSql.Functions,
     ];
 
     private const string CurrentTenant = "kernel.current_tenant_id()";
@@ -208,20 +214,58 @@ internal static class IdentityVaultSql
         + string.Concat(Array.ConvertAll(Functions, f => $"GRANT EXECUTE ON FUNCTION {Schema}.{f} TO {quotedRole};\n"));
 
     /// <summary>Applies one staged write through the vault functions, on <paramref name="db"/>'s connection and transaction.</summary>
-    public static Task ApplyAsync(KernelDbContext db, IIdentityVaultWrite write, DateTimeOffset recordedAt, CancellationToken cancellationToken) =>
-        write switch
+    public static async Task ApplyAsync(KernelDbContext db, IIdentityVaultWrite write, DateTimeOffset recordedAt, CancellationToken cancellationToken)
+    {
+        switch (write)
         {
-            PutIdentityRecord put => db.Database.ExecuteSqlAsync(
-                $"SELECT identity_vault.put_record({IdentitySealer.LayerToken(put.Layer)}, {put.SubjectId}, {put.Sealed.KeyId}, {put.Sealed.WrappedDataKey}, {put.Sealed.Ciphertext}, {put.Sealed.BlindIndex}, {recordedAt})",
-                cancellationToken),
-            ShredIdentityRecord shred => db.Database.ExecuteSqlAsync(
-                $"SELECT identity_vault.shred_record({IdentitySealer.LayerToken(shred.Layer)}, {shred.SubjectId}, {recordedAt})",
-                cancellationToken),
-            PutParticipantLink link => db.Database.ExecuteSqlAsync(
-                $"SELECT identity_vault.put_link({link.ParticipantId.Value}, {link.PersonId.Value}, {recordedAt})",
-                cancellationToken),
-            _ => throw new ArgumentOutOfRangeException(nameof(write), write, "Unknown identity vault write."),
-        };
+            case PutIdentityRecord put:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.put_record({IdentitySealer.LayerToken(put.Layer)}, {put.SubjectId}, {put.Sealed.KeyId}, {put.Sealed.WrappedDataKey}, {put.Sealed.Ciphertext}, {put.Sealed.BlindIndex}, {recordedAt})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case ShredIdentityRecord shred:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.shred_record({IdentitySealer.LayerToken(shred.Layer)}, {shred.SubjectId}, {recordedAt})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case PutParticipantLink link:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.put_link({link.ParticipantId.Value}, {link.PersonId.Value}, {recordedAt})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case PutPatientIdentifier idWrite:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.put_patient_identifier({idWrite.IdentifierId}, {idWrite.ParticipantId.Value}, {idWrite.IdentifierTypeId}, {idWrite.LocationId}, {idWrite.UniquenessScope}, {idWrite.Sealed.KeyId}, {idWrite.Sealed.WrappedDataKey}, {idWrite.Sealed.Ciphertext}, {idWrite.Sealed.ValueBlindIndex}, {idWrite.IsPreferred}, {recordedAt})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case PutPatientNameTokens nameTokens:
+                foreach (var hash in nameTokens.TokenBlindIndexes)
+                {
+                    await db.Database.ExecuteSqlAsync(
+                        $"SELECT identity_vault.put_patient_name_token({nameTokens.ParticipantId.Value}, {nameTokens.NameVersion}, {hash})",
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                break;
+            case SetPreferredPatientIdentifierWrite setPreferred:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.set_preferred_patient_identifier({setPreferred.ParticipantId.Value}, {setPreferred.IdentifierId})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case WithdrawPatientIdentifierWrite withdraw:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.withdraw_patient_identifier({withdraw.IdentifierId}, {withdraw.Reason}, {withdraw.VoidedBy}, {withdraw.VoidedAt})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case PutPatientStewardshipState stewardship:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.put_patient_stewardship_state({stewardship.ParticipantId.Value}, {stewardship.IsVoided}, {stewardship.SupersededByParticipantId?.Value}, {stewardship.VoidReason}, {stewardship.VoidedAt})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(write), write, "Unknown identity vault write.");
+        }
+    }
 }
 
 /// <summary>Migration helpers for <see cref="IdentityVaultSql"/>.</summary>

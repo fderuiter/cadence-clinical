@@ -54,6 +54,120 @@ public sealed record ShredIdentityRecord(IdentityLayer Layer, Guid SubjectId) : 
 /// <summary>Links a participant to a person (K-IDN-2).</summary>
 public sealed record PutParticipantLink(ParticipantId ParticipantId, PersonId PersonId) : IIdentityVaultWrite;
 
+/// <summary>Sealed patient identifier value with its HMAC-SHA256 blind index.</summary>
+public sealed record SealedPatientIdentifier(
+    string KeyId,
+    byte[] WrappedDataKey,
+    byte[] Ciphertext,
+    byte[] ValueBlindIndex);
+
+/// <summary>Stores a sealed, blind-indexed patient identifier in <c>identity_vault.patient_identifiers</c>.</summary>
+public sealed record PutPatientIdentifier(
+    Guid IdentifierId,
+    ParticipantId ParticipantId,
+    Guid IdentifierTypeId,
+    Guid? LocationId,
+    string UniquenessScope,
+    SealedPatientIdentifier Sealed,
+    bool IsPreferred) : IIdentityVaultWrite;
+
+/// <summary>Stores HMAC-SHA256 blind-index tokens for one name version in <c>identity_vault.patient_name_tokens</c>.</summary>
+public sealed record PutPatientNameTokens(
+    ParticipantId ParticipantId,
+    int NameVersion,
+    IReadOnlyList<byte[]> TokenBlindIndexes) : IIdentityVaultWrite;
+
+/// <summary>Updates the single active preferred identifier for a participant.</summary>
+public sealed record SetPreferredPatientIdentifierWrite(
+    ParticipantId ParticipantId,
+    Guid IdentifierId) : IIdentityVaultWrite;
+
+/// <summary>Voids an active patient identifier with a mandatory reason.</summary>
+public sealed record WithdrawPatientIdentifierWrite(
+    Guid IdentifierId,
+    string Reason,
+    string VoidedBy,
+    DateTimeOffset VoidedAt) : IIdentityVaultWrite;
+
+/// <summary>Upserts patient stewardship status (active or superseded/voided) in <c>identity_vault.patient_stewardship_state</c>.</summary>
+public sealed record PutPatientStewardshipState(
+    ParticipantId ParticipantId,
+    bool IsVoided,
+    ParticipantId? SupersededByParticipantId,
+    string? VoidReason,
+    DateTimeOffset? VoidedAt) : IIdentityVaultWrite;
+
+/// <summary>Metadata row returned from <c>identity_vault.patient_identifiers</c>.</summary>
+public sealed record StoredPatientIdentifier(
+    Guid IdentifierId,
+    ParticipantId ParticipantId,
+    Guid IdentifierTypeId,
+    Guid? LocationId,
+    string UniquenessScope,
+    string? KeyId,
+    byte[]? WrappedDataKey,
+    byte[]? Ciphertext,
+    bool IsPreferred,
+    bool IsVoided,
+    string? VoidReason,
+    string? VoidedBy,
+    DateTimeOffset? VoidedAt,
+    DateTimeOffset RecordedAt,
+    DateTimeOffset? ErasedAt);
+
+/// <summary>Stewardship status row returned from <c>identity_vault.patient_stewardship_state</c>.</summary>
+public sealed record StoredPatientStewardshipState(
+    ParticipantId ParticipantId,
+    bool IsVoided,
+    ParticipantId? SupersededByParticipantId,
+    string? VoidReason,
+    DateTimeOffset? VoidedAt);
+
+/// <summary>
+/// Read port for configurable identifier types, vault-backed patient identifiers, and deduplicated candidate search
+/// (<c>WORK-FEAT-739..743</c>). Zero cross-schema SQL joins: kernel tables and vault functions are queried separately.
+/// </summary>
+public interface IPatientIdentityReadStore
+{
+    Task<IReadOnlyList<IdentifierTypePolicyView>> ListIdentifierTypesAsync(TenantId tenant, CancellationToken cancellationToken);
+
+    Task<IdentifierTypePolicyView?> FindIdentifierTypeByCodeAsync(TenantId tenant, string code, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<StoredPatientIdentifier>> ListIdentifiersForPatientAsync(
+        TenantId tenant,
+        ParticipantId participantId,
+        CancellationToken cancellationToken);
+
+    Task<StoredPatientIdentifier?> FindIdentifierAsync(TenantId tenant, Guid identifierId, CancellationToken cancellationToken);
+
+    Task<ParticipantId?> FindActiveDuplicateIdentifierAsync(
+        TenantId tenant,
+        Guid identifierTypeId,
+        IdentifierUniquenessScope scope,
+        Guid? locationId,
+        byte[] valueBlindIndex,
+        CancellationToken cancellationToken);
+
+    Task<StoredPatientStewardshipState?> GetStewardshipStateAsync(
+        TenantId tenant,
+        ParticipantId participantId,
+        CancellationToken cancellationToken);
+
+    Task<ParticipantId> ResolveCanonicalParticipantAsync(
+        TenantId tenant,
+        ParticipantId participantId,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ParticipantId>> SearchActivePatientsAsync(
+        TenantId tenant,
+        IReadOnlyList<byte[]> nameTokenHashes,
+        IReadOnlyList<byte[]> identifierHashes,
+        Guid? identifierTypeId,
+        Guid? locationId,
+        int limit,
+        CancellationToken cancellationToken);
+}
+
 /// <summary>A vault record as stored: the sealed details, or null once erased.</summary>
 public sealed record StoredIdentity(SealedIdentity? Sealed, DateTimeOffset RecordedAt, DateTimeOffset? ErasedAt)
 {

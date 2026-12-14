@@ -30,6 +30,8 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/grants` | KernelIssueGrant | Issues a canonical bitemporal grant to an actor within a scope (grant.issue). |
 | `POST` | `/api/v1/kernel/grants/{grantRef}/delegate` | KernelDelegateGrant | Delegates authority bounded by a parent grant carrying withGrantOption (grant.delegate). |
 | `POST` | `/api/v1/kernel/grants/{grantRef}/revoke` | KernelRevokeGrant | Ends a grant or delegation's bitemporal validity at effective_at without erasing prior periods (grant.revoke). |
+| `GET` | `/api/v1/kernel/identifier-types` | KernelListIdentifierTypes | Lists active configurable patient identifier types for the caller's tenant. |
+| `POST` | `/api/v1/kernel/identifier-types` | KernelConfigureIdentifierType | Configures or updates a tenant-scoped patient identifier type validation and uniqueness policy (identifier_type.configure). |
 | `POST` | `/api/v1/kernel/library-items/{itemRef}/approve` | KernelApproveLibraryItem | Approves a draft library item version with an Approved attestation (library_item.approve). |
 | `POST` | `/api/v1/kernel/locks` | KernelApplyLock | Applies a Frozen or Locked assertion to a study, study site, enrollment, form instance or observation (lock.apply). |
 | `GET` | `/api/v1/kernel/locks/in-force` | KernelGetScopeWriteLock | Checks whether any active write-denying lock (Frozen or Locked) covers a study, study site, or enrollment scope. |
@@ -59,6 +61,12 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/operations/requalify` | KernelRequalifyCoreOperationFamily | Triggers fresh readiness requalification for a degraded operation family on the Kernel API host. |
 | `GET` | `/api/v1/kernel/organizations` | KernelListOrganizations | Lists visible organizations in the caller's tenant. |
 | `POST` | `/api/v1/kernel/organizations` | KernelCreateOrganization | Registers an organization such as a site institution or sponsor in the caller's tenant (organization.register). |
+| `POST` | `/api/v1/kernel/patients` | KernelRegisterPatient | Registers a new patient with vault-sealed direct identifiers and blind-indexed search tokens (patient.register). |
+| `POST` | `/api/v1/kernel/patients/consolidate` | KernelConsolidateDuplicatePatients | Consolidates a duplicate patient record into a surviving patient record while preserving moved-record provenance (patient.consolidate). |
+| `GET` | `/api/v1/kernel/patients/search` | KernelSearchPatients | Searches active patients by blind-indexed name tokens or identifier values with INodeVisibility filtering before counting/pagination and returns pseudonymous candidates (patient.search). |
+| `POST` | `/api/v1/kernel/patients/{participantId}/identifiers/{identifierId}/withdraw` | KernelWithdrawPatientIdentifier | Withdraws (voids) an active patient identifier with an audited reason, releasing its uniqueness slot (patient.identifier.withdraw). |
+| `PUT` | `/api/v1/kernel/patients/{participantId}/preferred-identifier` | KernelSetPreferredPatientIdentifier | Promotes one active patient identifier to preferred while demoting any prior preferred identifier (patient.identifier.manage). |
+| `POST` | `/api/v1/kernel/patients/{participantId}/reveal` | KernelRevealPatientIdentity | Audits and reveals a single patient's direct display name and active identifier values (identity.person.reveal). |
 | `GET` | `/api/v1/kernel/proposals/{proposalRef}` | KernelGetProposal | One proposal with its intent, plan, affected objects, requested capabilities, model, content hash and decision. |
 | `POST` | `/api/v1/kernel/proposals/{proposalRef}/approval` | KernelApproveProposal | Records a 21 CFR Part 11 Approved attestation by the signer over the proposal's content hash and approves the open proposal (proposal.approve). Approval does not execute it. |
 | `POST` | `/api/v1/kernel/proposals/{proposalRef}/rejection` | KernelRejectProposal | Rejects an open proposal; the signed reason for change is the rejection reason (proposal.reject). |

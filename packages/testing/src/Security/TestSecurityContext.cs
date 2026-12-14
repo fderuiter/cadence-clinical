@@ -102,6 +102,9 @@ public static class TestSecurityContext
     /// <summary>Test-only biometric liveness HMAC key (base64 of 32 ASCII bytes) shared by kernel and econsent (ADR-2660).</summary>
     public const string BiometricLivenessKeyBase64 = "Y2FkZW5jZS10ZXN0LWxpdmVuZXNzLWhtYWMta2V5LTA="; // pragma: allowlist secret
 
+    /// <summary>Test-only IdentityVault master key (base64 of 32 ASCII bytes) so kernel and platform host startup validation passes outside Development.</summary>
+    public const string IdentityVaultMasterKeyBase64 = "Y2FkZW5jZS10ZXN0LWlkZW50aXR5LXZhdWx0LWtleTA="; // pragma: allowlist secret
+
     /// <summary>Decoded 32-byte test biometric liveness HMAC key.</summary>
     public static byte[] BiometricLivenessKeyBytes => Convert.FromBase64String(BiometricLivenessKeyBase64);
 
@@ -351,6 +354,10 @@ public static class SignedClientExtensions
     /// <summary>Supplies an ephemeral test ECDSA P-256 private key PEM (<c>CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM</c>) so kernel and platform host startup validation passes outside Development.</summary>
     public static IWebHostBuilder UseTestAuditCheckpointKey(this IWebHostBuilder builder) =>
         builder.UseSetting(AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable, TestSecurityContext.AuditCheckpointPrivateKeyPem);
+
+    /// <summary>Supplies the test IdentityVault master key (<c>IDENTITY_VAULT_MASTER_KEY_BASE64</c>) so kernel and platform host startup validation passes outside Development.</summary>
+    public static IWebHostBuilder UseTestIdentityVaultMasterKey(this IWebHostBuilder builder) =>
+        builder.UseSetting("IDENTITY_VAULT_MASTER_KEY_BASE64", TestSecurityContext.IdentityVaultMasterKeyBase64);
 
     /// <summary>Supplies the test Beacon comprehension attestation key (<c>BEACON_COMPREHENSION_TOKEN_KEY</c>) so Beacon startup validation passes.</summary>
     public static IWebHostBuilder UseTestBeaconComprehensionKey(this IWebHostBuilder builder) =>

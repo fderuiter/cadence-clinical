@@ -583,6 +583,11 @@ internal sealed class KernelCommandTransaction(
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             return CommitOutcome.ConcurrencyConflict;
         }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            return CommitOutcome.UniqueConflict;
+        }
         catch (DbUpdateConcurrencyException)
         {
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);

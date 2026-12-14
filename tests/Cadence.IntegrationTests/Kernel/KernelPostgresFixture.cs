@@ -190,7 +190,8 @@ public class KernelPostgresFixture : IAsyncLifetime
             .AddCadenceStandards()
             .AddSingleton<IProtocolFormCompiler, ProtocolFormCompiler>()
             .AddKernelIdentityVault()
-            .AddKernelIdentityVaultPersistence(VaultMasterKey, VaultRegion);
+            .AddKernelIdentityVaultPersistence(VaultMasterKey, VaultRegion)
+            .AddKernelPatientIdentityStewardship();
         Cadence.Security.DependencyInjection.CadenceSecurityServiceCollectionExtensions.AddKernelLockCertificateSigner(services);
         Cadence.Security.DependencyInjection.CadenceSecurityServiceCollectionExtensions.AddAuditCheckpointSigning(services);
         ConfigureServices(services);
@@ -216,6 +217,12 @@ public class KernelPostgresFixture : IAsyncLifetime
     /// for fixtures that add test-only objects.
     /// </summary>
     protected virtual ValueTask OnMigratedAsync(string connectionString) => ValueTask.CompletedTask;
+
+    /// <summary>The read store for configurable identifier types and blind-indexed patient search.</summary>
+    public IPatientIdentityReadStore PatientIdentityReadStore => Scope().GetRequiredService<IPatientIdentityReadStore>();
+
+    /// <summary>The IdentityVault sealer configured for this fixture.</summary>
+    public IdentitySealer IdentitySealer => Scope().GetRequiredService<IdentitySealer>();
 
     /// <summary>A command sender resolved from a fresh scope, as a request would get one.</summary>
     public IKernelCommandSender Sender => Scope().GetRequiredService<IKernelCommandSender>();

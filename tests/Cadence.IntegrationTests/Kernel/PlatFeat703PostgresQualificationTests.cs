@@ -546,6 +546,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseTestAuditCheckpointKey()
+            .UseTestIdentityVaultMasterKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
             .UseSetting(AuditCheckpointSignerOptions.KeyIdEnvironmentVariable, "kernel-host-di-test"));
 
@@ -566,6 +567,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
+            .UseTestIdentityVaultMasterKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString));
 
         Action startWithoutKey = () => _ = unconfiguredHost.Services;

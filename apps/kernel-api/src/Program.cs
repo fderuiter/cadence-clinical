@@ -1,3 +1,5 @@
+using System;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 using Cadence.Database;
@@ -8,6 +10,7 @@ using Cadence.Kernel.Application.Activity;
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Application.Events;
+using Cadence.Kernel.Application.Identity;
 using Cadence.Kernel.Application.Navigation;
 using Cadence.Kernel.Application.Search;
 using Cadence.Kernel.Application.Simulation;
@@ -46,6 +49,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddCadenceWebDefaults();
@@ -96,6 +100,23 @@ builder.Services.AddSingleton<InMemoryScopeLockEventSink>();
 builder.Services.AddSingleton<IScopeLockEventSink>(sp => sp.GetRequiredService<InMemoryScopeLockEventSink>());
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddHttpContextAccessor();
+string vaultMasterKeyBase64 = builder.Configuration["IDENTITY_VAULT_MASTER_KEY_BASE64"]
+    ?? string.Empty;
+if (string.IsNullOrWhiteSpace(vaultMasterKeyBase64))
+{
+    if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
+    {
+        vaultMasterKeyBase64 = Convert.ToBase64String(SHA256.HashData("cadence-dev-identity-vault-master-key-v1"u8));
+    }
+    else
+    {
+        throw new InvalidOperationException(
+            "IDENTITY_VAULT_MASTER_KEY_BASE64 must be configured in non-Development environments to enable the IdentityVault.");
+    }
+}
+
+string? vaultRegion = builder.Configuration["IDENTITY_VAULT_REGION"];
+
 builder.Services
     .AddKernelPersistence(connectionString)
     .AddKernelScopeGraph()
@@ -107,6 +128,9 @@ builder.Services
     // Decisions come from the caller's grants, roles and delegations (ADR-2455). Platform operators are host-scoped
     // service accounts (development bootstrap when configured, plus self-service trial onboarding); callers never act as them.
     .AddKernelAuthorityEvaluator(platformOperators)
+    .AddKernelIdentityVault()
+    .AddKernelIdentityVaultPersistence(vaultMasterKeyBase64.Trim(), vaultRegion)
+    .AddKernelPatientIdentityStewardship()
 
     // The activity stream (ADR-2485). This is the one host with kernel persistence, so it also runs the projector
     // that copies committed events into the stream (ADR-2540 §4.7).
@@ -214,6 +238,7 @@ app.MapKernelApi()
     .MapKernelValidation()
     .MapKernelWorkQueues()
     .MapKernelEntitlements()
+    .MapKernelPatientIdentity()
     .MapTrialOnboarding();
 app.MapIntelligenceModule();
 app.MapFolioEcrfModule();

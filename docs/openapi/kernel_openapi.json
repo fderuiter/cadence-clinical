@@ -13746,6 +13746,1046 @@
         ]
       }
     },
+    "/api/v1/kernel/identifier-types": {
+      "post": {
+        "tags": [
+          "Kernel patient identity"
+        ],
+        "summary": "Configures or updates a tenant-scoped patient identifier type validation and uniqueness policy (identifier_type.configure).",
+        "operationId": "KernelConfigureIdentifierType",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelConfigureIdentifierTypeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_IdentifierTypePolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.PatientIdentity.IdentifierTypeCodeRequired\u0060, \u0060K.PatientIdentity.IdentifierTypeMinSearchLengthInvalid\u0060, \u0060K.PatientIdentity.IdentifierTypeNameRequired\u0060, \u0060K.PatientIdentity.IdentifierTypeRegexInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierTypeCodeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierTypeMinSearchLengthInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierTypeNameRequired",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierTypeRegexInvalid",
+            "status": 422
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Kernel patient identity"
+        ],
+        "summary": "Lists active configurable patient identifier types for the caller\u0027s tenant.",
+        "operationId": "KernelListIdentifierTypes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelIdentifierTypeListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/patients": {
+      "post": {
+        "tags": [
+          "Kernel patient identity"
+        ],
+        "summary": "Registers a new patient with vault-sealed direct identifiers and blind-indexed search tokens (patient.register).",
+        "operationId": "KernelRegisterPatient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelRegisterPatientRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_RegisteredPatientIdentity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.IdentityVault.ResidencyMismatch\u0060, \u0060K.PatientIdentity.DuplicateIdentifier\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.IdentityVault.DetailsInvalid\u0060, \u0060K.IdentityVault.DetailsRequired\u0060, \u0060K.PatientIdentity.IdentifierRequired\u0060, \u0060K.PatientIdentity.IdentifierTypeUnknown\u0060, \u0060K.PatientIdentity.IdentifierValueInvalid\u0060, \u0060K.PatientIdentity.LocationRequiredForScopedIdentifier\u0060, \u0060K.PatientIdentity.MultiplePreferredIdentifiers\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.IdentityVault.ResidencyMismatch",
+            "status": 409
+          },
+          {
+            "code": "K.PatientIdentity.DuplicateIdentifier",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.IdentityVault.DetailsInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.IdentityVault.DetailsRequired",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierRequired",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierTypeUnknown",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierValueInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.LocationRequiredForScopedIdentifier",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.MultiplePreferredIdentifiers",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/patients/{participantId}/preferred-identifier": {
+      "put": {
+        "tags": [
+          "Kernel patient identity"
+        ],
+        "summary": "Promotes one active patient identifier to preferred while demoting any prior preferred identifier (patient.identifier.manage).",
+        "operationId": "KernelSetPreferredPatientIdentifier",
+        "parameters": [
+          {
+            "name": "participantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelSetPreferredIdentifierRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_RegisteredPatientIdentifier"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.PatientIdentity.IdentifierNotFound\u0060, \u0060K.PatientIdentity.PatientNotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierNotFound",
+            "status": 404
+          },
+          {
+            "code": "K.PatientIdentity.PatientNotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/patients/{participantId}/identifiers/{identifierId}/withdraw": {
+      "post": {
+        "tags": [
+          "Kernel patient identity"
+        ],
+        "summary": "Withdraws (voids) an active patient identifier with an audited reason, releasing its uniqueness slot (patient.identifier.withdraw).",
+        "operationId": "KernelWithdrawPatientIdentifier",
+        "parameters": [
+          {
+            "name": "participantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "identifierId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelWithdrawIdentifierRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_RegisteredPatientIdentifier"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.PatientIdentity.IdentifierNotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.PatientIdentity.WithdrawalReasonRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.PatientIdentity.IdentifierNotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.WithdrawalReasonRequired",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/patients/consolidate": {
+      "post": {
+        "tags": [
+          "Kernel patient identity"
+        ],
+        "summary": "Consolidates a duplicate patient record into a surviving patient record while preserving moved-record provenance (patient.consolidate).",
+        "operationId": "KernelConsolidateDuplicatePatients",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelConsolidatePatientsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_PatientConsolidationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.PatientIdentity.PatientNotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.PatientIdentity.ConsolidationCycleForbidden\u0060, \u0060K.PatientIdentity.DuplicateAlreadyVoided\u0060, \u0060K.PatientIdentity.SurvivorNotActive\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.PatientIdentity.SelfConsolidationForbidden\u0060, \u0060K.PatientIdentity.WithdrawalReasonRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.PatientIdentity.PatientNotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.PatientIdentity.ConsolidationCycleForbidden",
+            "status": 409
+          },
+          {
+            "code": "K.PatientIdentity.DuplicateAlreadyVoided",
+            "status": 409
+          },
+          {
+            "code": "K.PatientIdentity.SurvivorNotActive",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.SelfConsolidationForbidden",
+            "status": 422
+          },
+          {
+            "code": "K.PatientIdentity.WithdrawalReasonRequired",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/patients/{participantId}/reveal": {
+      "post": {
+        "tags": [
+          "Kernel patient identity"
+        ],
+        "summary": "Audits and reveals a single patient\u0027s direct display name and active identifier values (identity.person.reveal).",
+        "operationId": "KernelRevealPatientIdentity",
+        "parameters": [
+          {
+            "name": "participantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Kernel_KernelRevealPatientIdentityRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelRevealedPatientIdentityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.IdentityVault.NotRecorded\u0060, \u0060K.PatientIdentity.PatientNotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.IdentityVault.Erased\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.IdentityVault.NotRecorded",
+            "status": 404
+          },
+          {
+            "code": "K.PatientIdentity.PatientNotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.IdentityVault.Erased",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/patients/search": {
+      "get": {
+        "tags": [
+          "Kernel patient identity"
+        ],
+        "summary": "Searches active patients by blind-indexed name tokens or identifier values with INodeVisibility filtering before counting/pagination and returns pseudonymous candidates (patient.search).",
+        "operationId": "KernelSearchPatients",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifierType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelPatientSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kernel/onboarding/trial": {
       "post": {
         "tags": [
@@ -14113,6 +15153,9 @@
       "Kernel_AttestationId": {
         "type": "string"
       },
+      "Kernel_CheckDigitAlgorithm": {
+        "type": "integer"
+      },
       "Kernel_CodelistOptionView": {
         "required": [
           "code",
@@ -14432,6 +15475,65 @@
             }
           }
         }
+      },
+      "Kernel_IdentifierTypePolicyView": {
+        "required": [
+          "id",
+          "tenant_id",
+          "code",
+          "display_name",
+          "regex_pattern",
+          "check_digit_algorithm",
+          "uniqueness_scope",
+          "min_search_length",
+          "is_required_for_registration",
+          "is_active"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/Kernel_TenantId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "regex_pattern": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "check_digit_algorithm": {
+            "$ref": "#/components/schemas/Kernel_CheckDigitAlgorithm"
+          },
+          "uniqueness_scope": {
+            "$ref": "#/components/schemas/Kernel_IdentifierUniquenessScope"
+          },
+          "min_search_length": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "is_required_for_registration": {
+            "type": "boolean"
+          },
+          "is_active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Kernel_IdentifierUniquenessScope": {
+        "type": "integer"
       },
       "Kernel_KernelAcceptFindingRequest": {
         "required": [
@@ -16188,6 +17290,81 @@
           }
         }
       },
+      "Kernel_KernelConfigureIdentifierTypeRequest": {
+        "required": [
+          "identifier_type_id",
+          "code",
+          "display_name",
+          "regex_pattern",
+          "check_digit_algorithm",
+          "uniqueness_scope",
+          "min_search_length",
+          "is_required_for_registration",
+          "is_active",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "identifier_type_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "regex_pattern": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "check_digit_algorithm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "uniqueness_scope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "min_search_length": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "is_required_for_registration": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelConformanceContextResponse": {
         "required": [
           "model_release",
@@ -16233,6 +17410,30 @@
             "type": "string"
           },
           "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelConsolidatePatientsRequest": {
+        "required": [
+          "surviving_participant_id",
+          "duplicate_participant_id",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "surviving_participant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "duplicate_participant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
             "type": [
               "null",
               "string"
@@ -18041,6 +19242,20 @@
           }
         }
       },
+      "Kernel_KernelIdentifierTypeListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_IdentifierTypePolicyView"
+            }
+          }
+        }
+      },
       "Kernel_KernelImportedRulePackSummaryResponse": {
         "required": [
           "ref",
@@ -19450,6 +20665,157 @@
             "items": {
               "$ref": "#/components/schemas/Kernel_KernelParticipantScheduleShiftResponse"
             }
+          }
+        }
+      },
+      "Kernel_KernelPatientIdentifierRequest": {
+        "required": [
+          "identifier_type_id",
+          "value",
+          "location_id",
+          "is_preferred"
+        ],
+        "type": "object",
+        "properties": {
+          "identifier_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "value": {
+            "type": "string"
+          },
+          "location_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "is_preferred": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Kernel_KernelPatientIdentifierSummary": {
+        "required": [
+          "identifier_id",
+          "identifier_type_id",
+          "identifier_type_code",
+          "identifier_type_name",
+          "location_id",
+          "is_preferred",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "identifier_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "identifier_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "identifier_type_code": {
+            "type": "string"
+          },
+          "identifier_type_name": {
+            "type": "string"
+          },
+          "location_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "is_preferred": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelPatientSearchCandidate": {
+        "required": [
+          "participant_id",
+          "participant_ref",
+          "display_name",
+          "preferred_identifier",
+          "active_identifier_count"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_ref": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "preferred_identifier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_KernelPatientIdentifierSummary"
+              }
+            ]
+          },
+          "active_identifier_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "Kernel_KernelPatientSearchResponse": {
+        "required": [
+          "items",
+          "total_distinct_patients",
+          "limit",
+          "identity_revealed"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelPatientSearchCandidate"
+            }
+          },
+          "total_distinct_patients": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "limit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "identity_revealed": {
+            "type": "boolean"
           }
         }
       },
@@ -20870,6 +22236,65 @@
           }
         }
       },
+      "Kernel_KernelRegisterPatientRequest": {
+        "required": [
+          "participant_id",
+          "given_name",
+          "family_name",
+          "birth_date",
+          "email",
+          "phone",
+          "identifiers",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "given_name": {
+            "type": "string"
+          },
+          "family_name": {
+            "type": "string"
+          },
+          "birth_date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelPatientIdentifierRequest"
+            }
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelReleaseLegalHoldRequest": {
         "type": "object",
         "properties": {
@@ -21001,6 +22426,55 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "Kernel_KernelRevealedPatientIdentityResponse": {
+        "required": [
+          "participant_id",
+          "participant_ref",
+          "display_name",
+          "identifiers",
+          "revealed_at"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_ref": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_KernelPatientIdentifierSummary"
+            }
+          },
+          "revealed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Kernel_KernelRevealPatientIdentityRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -21539,6 +23013,25 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "Kernel_KernelSetPreferredIdentifierRequest": {
+        "required": [
+          "identifier_id",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "identifier_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -23374,6 +24867,20 @@
           }
         }
       },
+      "Kernel_KernelWithdrawIdentifierRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Kernel_KernelWithdrawParticipantRequest": {
         "required": [
           "kind",
@@ -24108,6 +25615,33 @@
           }
         }
       },
+      "Kernel_ParticipantId": {
+        "type": "string"
+      },
+      "Kernel_PatientConsolidationResult": {
+        "required": [
+          "survivor_id",
+          "duplicate_id",
+          "moved_link_count"
+        ],
+        "type": "object",
+        "properties": {
+          "survivor_id": {
+            "$ref": "#/components/schemas/Kernel_ParticipantId"
+          },
+          "duplicate_id": {
+            "$ref": "#/components/schemas/Kernel_ParticipantId"
+          },
+          "moved_link_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "Kernel_ProblemDetails": {
         "type": "object",
         "properties": {
@@ -24166,6 +25700,69 @@
           "\u003E=",
           null
         ]
+      },
+      "Kernel_RegisteredPatientIdentifier": {
+        "required": [
+          "identifier_id",
+          "identifier_type_id",
+          "identifier_type_code",
+          "location_id",
+          "is_preferred",
+          "is_voided"
+        ],
+        "type": "object",
+        "properties": {
+          "identifier_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "identifier_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "identifier_type_code": {
+            "type": "string"
+          },
+          "location_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "is_preferred": {
+            "type": "boolean"
+          },
+          "is_voided": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Kernel_RegisteredPatientIdentity": {
+        "required": [
+          "participant_id",
+          "preferred_identifier_id",
+          "identifiers"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_id": {
+            "$ref": "#/components/schemas/Kernel_ParticipantId"
+          },
+          "preferred_identifier_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_RegisteredPatientIdentifier"
+            }
+          }
+        }
       },
       "Kernel_ReleasePromotionRequest": {
         "required": [
@@ -24443,6 +26040,9 @@
     },
     {
       "name": "Kernel observations"
+    },
+    {
+      "name": "Kernel patient identity"
     },
     {
       "name": "Kernel proposals"
