@@ -237,7 +237,7 @@ public sealed class KernelRefreshTokenFamilyService(
 
         RevokeResponseDto? dto = await PostRevokeFamilyAsync(tenant, familyId, expectedActorId: null, reason, revokedBy: "gateway", cancellationToken)
             .ConfigureAwait(false);
-        return dto?.Revoked == true;
+        return dto is { Revoked: true };
     }
 
     public bool RevokeFamilyForCaller(string familyId, string tenantId, string actorId, string reason) =>
@@ -257,7 +257,7 @@ public sealed class KernelRefreshTokenFamilyService(
 
         RevokeResponseDto? dto = await PostRevokeFamilyAsync(tenantId.Trim(), familyId.Trim(), actorId.Trim(), reason, actorId.Trim(), cancellationToken)
             .ConfigureAwait(false);
-        if (dto?.Revoked == true)
+        if (dto is { Revoked: true })
         {
             authorityFreshness.Evict(tenantId, actorId);
             return true;
@@ -402,7 +402,7 @@ public sealed class KernelRefreshTokenFamilyService(
         RevokeResponseDto? dto = await response.Content
             .ReadFromJsonAsync<RevokeResponseDto>(cancellationToken: timeoutCts.Token)
             .ConfigureAwait(false);
-        if (dto?.Revoked == true && !string.IsNullOrWhiteSpace(dto.ActorId))
+        if (dto is { Revoked: true } && !string.IsNullOrWhiteSpace(dto.ActorId))
         {
             authorityFreshness.RecordRevocation(tenant, dto.ActorId, dto.SessionId, now, reason);
         }

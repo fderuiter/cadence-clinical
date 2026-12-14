@@ -239,6 +239,30 @@ Indexes:
 - `IX_audit_entries_tenant_id_recorded_at_sequence`: (`tenant_id`, `recorded_at`, `sequence`)
 - `IX_audit_entries_tenant_id_sequence`: unique (`tenant_id`, `sequence`)
 
+## kernel.authority_revocations
+
+Entity: `AuthorityRevocationRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `audit_entry_id` | `uuid` | no |  |  |
+| `reason` | `character varying(512)` | no |  |  |
+| `revoked_at` | `timestamp with time zone` | no |  |  |
+| `revoked_by` | `character varying(256)` | no |  |  |
+| `session_id` | `character varying(256)` | yes |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Foreign keys:
+
+- `FK_authority_revocations_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
+
+Indexes:
+
+- `IX_authority_revocations_tenant_id_actor_id_revoked_at`: (`tenant_id`, `actor_id`, `revoked_at`)
+- `IX_authority_revocations_tenant_id_session_id`: (`tenant_id`, `session_id`)
+
 ## kernel.biostat_export_audit_logs
 
 Entity: `BiostatExportAuditLog`
@@ -1288,6 +1312,27 @@ Entity: `Person`
 | `reason_for_change` | `character varying(1000)` | no |  |  |
 | `version_index` | `bigint` | no |  |  |
 
+## kernel.privileged_session_activities
+
+Entity: `PrivilegedSessionActivityRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `session_key` | `character varying(256)` | no |  | PK |
+| `tenant_id` | `uuid` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `cleared_at` | `timestamp with time zone` | yes |  |  |
+| `last_activity_at` | `timestamp with time zone` | no |  |  |
+| `updated_at` | `timestamp with time zone` | no |  |  |
+
+Foreign keys:
+
+- `FK_privileged_session_activities_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
+
+Indexes:
+
+- `IX_privileged_session_activities_tenant_id_actor_id`: (`tenant_id`, `actor_id`)
+
 ## kernel.product_entitlements
 
 Entity: `ProductEntitlement`
@@ -1592,6 +1637,61 @@ Indexes:
 
 - `IX_recovery_epochs_backup_id`: (`backup_id`)
 - `IX_recovery_epochs_certificate_id`: unique (`certificate_id`)
+
+## kernel.refresh_token_families
+
+Entity: `RefreshTokenFamilyRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `family_id` | `character varying(128)` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `authenticated_at` | `timestamp with time zone` | no |  |  |
+| `client_id` | `character varying(256)` | no |  |  |
+| `current_generation` | `integer` | no |  |  |
+| `expires_at` | `timestamp with time zone` | no |  |  |
+| `has_mfa` | `boolean` | no |  |  |
+| `is_privileged` | `boolean` | no |  |  |
+| `is_revoked` | `boolean` | no |  |  |
+| `last_activity_at` | `timestamp with time zone` | no |  |  |
+| `revocation_reason` | `character varying(512)` | yes |  |  |
+| `revoked_at` | `timestamp with time zone` | yes |  |  |
+| `session_id` | `character varying(256)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Foreign keys:
+
+- `FK_refresh_token_families_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
+
+Indexes:
+
+- `IX_refresh_token_families_tenant_id_actor_id`: (`tenant_id`, `actor_id`)
+- `IX_refresh_token_families_tenant_id_session_id`: (`tenant_id`, `session_id`)
+
+## kernel.refresh_token_generations
+
+Entity: `RefreshTokenGenerationRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `token_hash` | `character varying(128)` | no |  | PK |
+| `consumed_at` | `timestamp with time zone` | yes |  |  |
+| `created_at` | `timestamp with time zone` | no |  |  |
+| `expires_at` | `timestamp with time zone` | no |  |  |
+| `family_id` | `character varying(128)` | no |  |  |
+| `generation` | `integer` | no |  |  |
+| `is_consumed` | `boolean` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Foreign keys:
+
+- `FK_refresh_token_generations_refresh_token_families_family_id`: (`family_id`) references `kernel.refresh_token_families` (`family_id`), on delete restrict
+- `FK_refresh_token_generations_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
+
+Indexes:
+
+- `IX_refresh_token_generations_family_id`: (`family_id`)
+- `IX_refresh_token_generations_tenant_id_family_id_generation`: (`tenant_id`, `family_id`, `generation`)
 
 ## kernel.release_promotions
 

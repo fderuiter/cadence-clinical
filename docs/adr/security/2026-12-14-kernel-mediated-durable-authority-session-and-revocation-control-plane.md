@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-`ADR-SECURITY-20261211-smart-launch-scope-intersection-and-authority-freshness` established HMAC-signed SMART launch context headers, the `GET /api/v1/kernel/authority/freshness` probe, and gateway edge session/refresh ceilings. However, under `CORE-NFR-703` (*Identity — Privileged human sessions*) and multi-replica / host-restart GxP resilience requirements, five durability and enforcement gaps remained:
+`ADR-SECURITY-20261211-smart-launch-scope-intersection-and-authority-freshness` established HMAC-signed SMART launch context headers, the `GET /api/v1/kernel/authority/freshness` probe, and gateway edge session/refresh ceilings. However, under `PRD-SYS-001`, `CORE-NFR-703` (_Identity — Privileged human sessions_), and multi-replica / host-restart GxP resilience requirements, five durability and enforcement gaps remained:
 
 1. **In-Memory Authority & Enrollment State in `Cadence.Core.GxP`:** `InMemoryGxPAuthorityStore` and `InMemoryGxPEnrollmentService` held Delegation of Authority capability grants/revocations and gap-free study enrollment sequences exclusively in process memory (`ConcurrentDictionary`), losing state on `Cadence.Platform.Host` restart or across replicas.
 2. **Missing 1-Second Freshness Guard in `DefaultGxPAuthorityEvaluator`:** `DefaultGxPAuthorityEvaluator.IsAuthorizedAsync` did not enforce the `<= 1s` freshness bound on `X-Authority-Checked-At` via `IGxPClock` or consult durable Kernel actor/session revocations.
@@ -64,8 +64,20 @@
 - **Chosen Option:** Option 2
 - **Justification:** Option 2 satisfies all `CORE-NFR-703` assertions (privileged MFA, 15-minute idle ceiling, 8-hour absolute ceiling, `<= 1s` cross-host revocation and logout propagation, durable refresh-token rotation with reuse-triggered full-family revocation, and durable Core authority/enrollment persistence) while keeping `apps/gateway` strictly DB-free and passing all architecture and live PostgreSQL 18 integration gates.
 
-## 5. Consequences & Compliance Verification
+## 5. Consequences & Trade-offs
 
-- **Positive:** `CORE-NFR-703` graduates from `Partial` (`0/4`) to `Implemented` (`4/4`, `Verified-Complete`). Multi-host restarts preserve Core grants, revocations, gap-free study enrollment numbers, session activity watermarks, refresh-token families, and 21 CFR Part 11 audit chains.
-- **Operational:** Deployments running `Cadence.Platform.Host` and `Cadence.Kernel.Host` must apply `CoreAuthorityDbContext` (`20261214183940_InitialCoreAuthoritySchema`) and `KernelDbContext` (`20261214180640_AddDurableAuthorityControlPlane`) migrations during rollout.
-- **Verification:** Enforced by unit tests (`CoreAuthorityFreshnessTests`, `GatewayDurableControlPlaneTests`, `MigrationUnitTests`), architecture gates (`Cadence.ArchitectureTests`, `Cadence.Architecture.Tests`), and live PostgreSQL 18 integration tests (`CoreDurableAuthorityPostgresTests`, `KernelDurableSessionControlPlanePostgresTests`, `KernelAuthorityFreshnessPostgresTests`).
+- **Positive Impact:** `CORE-NFR-703` graduates from `Partial` (`0/4`) to `Implemented` (`4/4`, `Verified-Complete`). Multi-host restarts preserve Core grants, revocations, gap-free study enrollment numbers, session activity watermarks, refresh-token families, and 21 CFR Part 11 audit chains.
+- **Negative Impact / Technical Debt:** Adds sub-millisecond internal HTTP calls between `apps/gateway` and `Cadence.Kernel.Api` on uncached freshness checks and refresh/logout mutations, and requires deployments running `Cadence.Platform.Host` and `Cadence.Kernel.Host` to apply `CoreAuthorityDbContext` (`20261214183940_InitialCoreAuthoritySchema`) and `KernelDbContext` (`20261214180640_AddDurableAuthorityControlPlane`) migrations during rollout.
+- **Mitigation Strategy:** Positive freshness results are bounded to `<= 500ms` cache TTLs, internal HTTP calls are capped at `<= 1s` timeouts with fail-closed `503` semantics, and refresh-token rotation supports a deterministic 5-second retry grace window to absorb gateway timeouts after Kernel commit without false reuse revocations.
+
+## 6. Implementation & Verification
+
+- **Affected Repositories / Services:**
+  - `platform/core/Cadence.Core.GxP` (`CoreAuthorityDbContext`, `PostgresGxPAuthorityStore`, `PostgresGxPEnrollmentService`, `DefaultGxPAuthorityEvaluator`, `GxPProductPostgres`)
+  - `platform/host/Cadence.Platform.Host` (`Program.cs`)
+  - `packages/kernel/src/Cadence.Kernel.Abstractions`, `Cadence.Kernel.Persistence`, `Cadence.Kernel.Api` (`IKernelAuthorityControlPlane`, `KernelAuthorityControlPlane`, `KernelAuthorityControlEndpoints`, `KernelAuthorityFreshnessEndpoints`)
+  - `apps/gateway` (`KernelSessionActivityTracker`, `KernelRefreshTokenFamilyService`, `GatewayAuthorityFreshnessService`, `GatewaySessionPolicyMiddleware`, `OidcSessionBroker`, `RefreshTokenEndpoints`, `Program.cs`)
+- **Verification Plan:**
+  - Unit tests: `CoreAuthorityFreshnessTests`, `GatewayDurableControlPlaneTests`, `GatewaySmartLaunchAndSessionPolicyTests`, `MigrationUnitTests`.
+  - Architecture & ratchet gates: `Cadence.ArchitectureTests`, `Cadence.Architecture.Tests`.
+  - Live PostgreSQL 18 integration tests: `CoreDurableAuthorityPostgresTests`, `KernelDurableSessionControlPlanePostgresTests`, `KernelAuthorityFreshnessPostgresTests`, `PerSchemaMerkleAuditPostgresTests`.

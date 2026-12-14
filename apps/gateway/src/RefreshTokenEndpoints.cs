@@ -221,7 +221,7 @@ public static class RefreshTokenEndpoints
                 detail: "An authenticated tenant-scoped token is required to log out.");
         }
 
-        string? sessionId = request?.AllSessions == true
+        string? sessionId = request is { AllSessions: true }
             ? null
             : httpContext.User.FindFirst("sid")?.Value;
         string reason = string.IsNullOrWhiteSpace(request?.Reason) ? "USER_LOGOUT" : request.Reason.Trim();

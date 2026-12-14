@@ -25,7 +25,7 @@ namespace Cadence.UnitTests.Gateway;
 public sealed class GatewayDurableControlPlaneTests
 {
     private static readonly DateTimeOffset BaseTime = new(2026, 12, 14, 18, 0, 0, TimeSpan.Zero);
-    private const string SigningSecret = "unit-test-gateway-control-plane-signing-secret-32b";
+    private const string SigningSecret = "unit-test-gateway-control-plane-signing-secret-32b"; // pragma: allowlist secret
 
     [Fact]
     [Trait("Category", "GxP_OQ")]
@@ -270,7 +270,7 @@ public sealed class GatewayDurableControlPlaneTests
             {
                 TokenEndpoint = new Uri("https://idp.test/realms/cadence/protocol/openid-connect/token"),
                 ClientId = "cadence-web",
-                ClientSecret = "secret-value",
+                ClientSecret = "secret-value", // pragma: allowlist secret
             }));
 
         OidcRefreshBrokerResult refresh = await broker.RefreshAsync("idp-rt-1", ct);

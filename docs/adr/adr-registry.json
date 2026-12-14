@@ -15666,7 +15666,7 @@
       "category": "platform",
       "path": "docs/adr/platform/2026-12-12-unified-kernel-runtime-governance.md",
       "date": "2026-12-12",
-      "lastRevised": "2026-12-12",
+      "lastRevised": "2026-12-14",
       "status": "Accepted",
       "scope": [
         "Cross-Cutting"
@@ -15689,6 +15689,7 @@
       ],
       "enforcedBy": [
         "tests/Cadence.UnitTests/Runtime/VersionOverlapEnvelopeValidatorTests.cs",
+        "tests/Cadence.UnitTests/Runtime/ProductionReleaseEnvelopeWorkflowTests.cs",
         "tests/Cadence.UnitTests/Packages/AlertPayloadRedactorTests.cs",
         "tests/Cadence.IntegrationTests/Core/RuntimeGovernanceHostIntegrationTests.cs",
         "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs",
