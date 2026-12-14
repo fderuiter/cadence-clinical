@@ -5637,6 +5637,8 @@ partial class AddDurableAuthorityControlPlane
 
                 b.HasKey("FamilyId");
 
+                b.HasAlternateKey("TenantId", "FamilyId");
+
                 b.HasIndex("TenantId", "ActorId");
 
                 b.HasIndex("TenantId", "SessionId");
@@ -5682,8 +5684,6 @@ partial class AddDurableAuthorityControlPlane
                     .HasColumnName("tenant_id");
 
                 b.HasKey("TokenHash");
-
-                b.HasIndex("FamilyId");
 
                 b.HasIndex("TenantId", "FamilyId", "Generation");
 
@@ -6588,15 +6588,16 @@ partial class AddDurableAuthorityControlPlane
 
         modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.RefreshTokenGenerationRecord", b =>
             {
-                b.HasOne("Cadence.Kernel.Persistence.Trust.RefreshTokenFamilyRecord", null)
-                    .WithMany()
-                    .HasForeignKey("FamilyId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
                 b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
                     .WithMany()
                     .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Cadence.Kernel.Persistence.Trust.RefreshTokenFamilyRecord", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "FamilyId")
+                    .HasPrincipalKey("TenantId", "FamilyId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

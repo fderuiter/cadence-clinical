@@ -1665,6 +1665,7 @@ Foreign keys:
 
 Indexes:
 
+- `AK_refresh_token_families_tenant_id_family_id`: unique constraint (`tenant_id`, `family_id`)
 - `IX_refresh_token_families_tenant_id_actor_id`: (`tenant_id`, `actor_id`)
 - `IX_refresh_token_families_tenant_id_session_id`: (`tenant_id`, `session_id`)
 
@@ -1685,12 +1686,11 @@ Entity: `RefreshTokenGenerationRecord`
 
 Foreign keys:
 
-- `FK_refresh_token_generations_refresh_token_families_family_id`: (`family_id`) references `kernel.refresh_token_families` (`family_id`), on delete restrict
+- `FK_refresh_token_generations_refresh_token_families_tenant_id_~`: (`tenant_id`, `family_id`) references `kernel.refresh_token_families` (`tenant_id`, `family_id`), on delete restrict
 - `FK_refresh_token_generations_tenants_tenant_id`: (`tenant_id`) references `kernel.tenants` (`id`), on delete restrict
 
 Indexes:
 
-- `IX_refresh_token_generations_family_id`: (`family_id`)
 - `IX_refresh_token_generations_tenant_id_family_id_generation`: (`tenant_id`, `family_id`, `generation`)
 
 ## kernel.release_promotions

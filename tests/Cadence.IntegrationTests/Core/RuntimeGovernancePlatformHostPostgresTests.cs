@@ -74,6 +74,7 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
             ct);
 
         var writeProbe = new ControllablePlatformWriteProbe();
+        await EnsureCoreAuthoritySchemaMigratedAsync(fixture.ConnectionString!, ct);
         await using WebApplicationFactory<Cadence.Platform.Host.Program> platformHost =
             CreatePlatformHostFactory(clinicalTenantId.Value, writeProbe);
 
@@ -218,6 +219,7 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
                 "Unknown prefix incident that must never leak.", "custom:INTERNAL", fixture.Clock.Advance(TimeSpan.FromSeconds(1))),
             ct);
 
+        await EnsureCoreAuthoritySchemaMigratedAsync(fixture.ConnectionString!, ct);
         await using WebApplicationFactory<Cadence.Platform.Host.Program> platformHost =
             CreatePlatformHostFactory(clinicalTenantId.Value);
 
@@ -294,6 +296,19 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
                     });
                 });
             });
+
+    private static async Task EnsureCoreAuthoritySchemaMigratedAsync(string connectionString, CancellationToken ct)
+    {
+        DbContextOptions<CoreAuthorityDbContext> options = new DbContextOptionsBuilder<CoreAuthorityDbContext>()
+            .UseNpgsql(
+                connectionString,
+                npgsql => npgsql.MigrationsHistoryTable(
+                    CoreAuthorityDbContext.MigrationsHistoryTableName,
+                    CoreAuthorityDbContext.CoreSchemaName))
+            .Options;
+        await using var db = new CoreAuthorityDbContext(options);
+        await db.Database.MigrateAsync(ct).ConfigureAwait(false);
+    }
 
     private sealed class ControllablePlatformWriteProbe : IOperationFamilyReadinessDependency
     {

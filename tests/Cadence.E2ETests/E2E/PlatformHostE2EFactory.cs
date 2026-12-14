@@ -150,6 +150,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
                 ConfigureInMemoryContext<AtlasDbContext>(services, inMemoryServices, $"{_inMemoryPrefix}-atlas");
                 ConfigureInMemoryContext<BeaconDbContext>(services, inMemoryServices, $"{_inMemoryPrefix}-beacon");
                 ConfigureInMemoryContext<CoreAuditDbContext>(services, inMemoryServices, $"{_inMemoryPrefix}-core-audit");
+                ConfigureInMemoryContext<CoreAuthorityDbContext>(services, inMemoryServices, $"{_inMemoryPrefix}-core-authority");
 
                 services.AddLogging(logging =>
                 {
@@ -188,6 +189,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
             atlasDb.Database.EnsureCreated();
             beaconDb.Database.EnsureCreated();
             coreAuditDb.Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<CoreAuthorityDbContext>().Database.EnsureCreated();
         }
 
         IGxPAuthorityStore? authorityStore = scope.ServiceProvider.GetService<IGxPAuthorityStore>();

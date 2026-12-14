@@ -148,6 +148,7 @@ public sealed class ValidationReadinessProbeTests
                     .UseEnvironment("Development")
                     .UseSetting("PlatformHost:EnableKernelPersistence", "false")
                     .UseSetting("ConnectionStrings:cadence", TestHostSettings.PostgresConnectionString)
+                    .UseTestInMemoryCoreAuthority()
                     .UseTestGatewaySecret()
                     .UseTestBiometricLivenessKey()
                     .UseTestAuditCheckpointKey()

@@ -60,6 +60,7 @@ internal sealed class RefreshTokenFamilyConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.RevocationReason).HasMaxLength(512);
         builder.HasIndex(x => new { x.TenantId, x.ActorId });
         builder.HasIndex(x => new { x.TenantId, x.SessionId });
+        builder.HasAlternateKey(x => new { x.TenantId, x.FamilyId });
         builder.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -81,7 +82,8 @@ internal sealed class RefreshTokenGenerationConfiguration : IEntityTypeConfigura
         builder.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<RefreshTokenFamilyRecord>()
             .WithMany()
-            .HasForeignKey(x => x.FamilyId)
+            .HasForeignKey(x => new { x.TenantId, x.FamilyId })
+            .HasPrincipalKey(x => new { x.TenantId, x.FamilyId })
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

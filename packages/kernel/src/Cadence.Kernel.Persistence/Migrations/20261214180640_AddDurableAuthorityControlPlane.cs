@@ -87,6 +87,7 @@ public partial class AddDurableAuthorityControlPlane : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_refresh_token_families", x => x.family_id);
+                table.UniqueConstraint("AK_refresh_token_families_tenant_id_family_id", x => new { x.tenant_id, x.family_id });
                 table.ForeignKey(
                     name: "FK_refresh_token_families_tenants_tenant_id",
                     column: x => x.tenant_id,
@@ -114,11 +115,11 @@ public partial class AddDurableAuthorityControlPlane : Migration
             {
                 table.PrimaryKey("PK_refresh_token_generations", x => x.token_hash);
                 table.ForeignKey(
-                    name: "FK_refresh_token_generations_refresh_token_families_family_id",
-                    column: x => x.family_id,
+                    name: "FK_refresh_token_generations_refresh_token_families_tenant_id_~",
+                    columns: x => new { x.tenant_id, x.family_id },
                     principalSchema: "kernel",
                     principalTable: "refresh_token_families",
-                    principalColumn: "family_id",
+                    principalColumns: new[] { "tenant_id", "family_id" },
                     onDelete: ReferentialAction.Restrict);
                 table.ForeignKey(
                     name: "FK_refresh_token_generations_tenants_tenant_id",
@@ -158,12 +159,6 @@ public partial class AddDurableAuthorityControlPlane : Migration
             schema: "kernel",
             table: "refresh_token_families",
             columns: new[] { "tenant_id", "session_id" });
-
-        migrationBuilder.CreateIndex(
-            name: "IX_refresh_token_generations_family_id",
-            schema: "kernel",
-            table: "refresh_token_generations",
-            column: "family_id");
 
         migrationBuilder.CreateIndex(
             name: "IX_refresh_token_generations_tenant_id_family_id_generation",

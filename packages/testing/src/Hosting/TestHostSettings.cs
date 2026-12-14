@@ -5,6 +5,7 @@ using Cadence.Kernel.Runtime;
 using Cadence.Testing.Security;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Testing.Hosting;
@@ -25,7 +26,7 @@ public static class TestHostSettings
     public static IWebHostBuilder UseTestPostgresConnectionString(this IWebHostBuilder builder) =>
         builder
             .UseSetting("POSTGRES_CONNECTION_STRING", PostgresConnectionString)
-            .ConfigureServices(services =>
+            .ConfigureServices((context, services) =>
             {
                 // The dummy connection string is never opened in unit-test hosts; remove the live
                 // PostgreSQL readiness probes (by type name so Cadence.Testing stays decoupled from
@@ -41,6 +42,8 @@ public static class TestHostSettings
                         services.RemoveAt(i);
                     }
                 }
+
+                ReplaceDurableAuthorityWithInMemoryIfUsingDummyConnection(context.Configuration, services);
             });
 
     /// <summary>Supplies an isolated filesystem <c>Storage</c> configuration so <c>AddCadenceStorage</c> startup validation passes in every environment.</summary>
@@ -84,5 +87,51 @@ public static class TestHostSettings
                         }
                     }
                 }
+
+                ReplaceDurableAuthorityWithInMemoryIfUsingDummyConnection(context.Configuration, services);
             });
+
+    /// <summary>
+    /// Restores the in-memory Core GxP authority and enrollment stores when the host is configured with the
+    /// dummy <see cref="PostgresConnectionString"/>, without removing validation readiness probes.
+    /// </summary>
+    public static IWebHostBuilder UseTestInMemoryCoreAuthority(this IWebHostBuilder builder) =>
+        builder.ConfigureServices((context, services) =>
+            ReplaceDurableAuthorityWithInMemoryIfUsingDummyConnection(context.Configuration, services));
+
+    private static void ReplaceDurableAuthorityWithInMemoryIfUsingDummyConnection(
+        IConfiguration configuration,
+        IServiceCollection services)
+    {
+        string? effectiveConnection = configuration.GetConnectionString("cadence")
+            ?? configuration["POSTGRES_CONNECTION_STRING"];
+        if (!string.Equals(effectiveConnection, PostgresConnectionString, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        // The dummy connection string is never opened in database-free test hosts; restore the
+        // in-memory Core GxP authority and enrollment stores (by type name so Cadence.Testing
+        // stays decoupled from Cadence.Core.GxP) unless a real PostgreSQL connection was supplied.
+        for (int i = 0; i < services.Count; i++)
+        {
+            ServiceDescriptor descriptor = services[i];
+            if (descriptor.ImplementationType?.FullName == "Cadence.Core.GxP.Security.PostgresGxPAuthorityStore")
+            {
+                Type? inMemoryType = descriptor.ImplementationType.Assembly.GetType("Cadence.Core.GxP.Security.InMemoryGxPAuthorityStore");
+                if (inMemoryType is not null)
+                {
+                    services[i] = ServiceDescriptor.Singleton(descriptor.ServiceType, inMemoryType);
+                }
+            }
+            else if (descriptor.ImplementationType?.FullName == "Cadence.Core.GxP.Execution.PostgresGxPEnrollmentService")
+            {
+                Type? inMemoryType = descriptor.ImplementationType.Assembly.GetType("Cadence.Core.GxP.Execution.InMemoryGxPEnrollmentService");
+                if (inMemoryType is not null)
+                {
+                    services[i] = ServiceDescriptor.Singleton(descriptor.ServiceType, inMemoryType);
+                }
+            }
+        }
+    }
 }
