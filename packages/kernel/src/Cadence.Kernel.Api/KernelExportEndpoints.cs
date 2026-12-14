@@ -13,6 +13,7 @@ using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Exports;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Navigation;
 using Cadence.Kernel.Protocol;
@@ -24,6 +25,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Kernel.Api;
 
@@ -36,6 +38,27 @@ public static class KernelExportEndpoints
 {
     /// <summary>Response header carrying the lowercase hexadecimal SHA-256 digest of a streamed export response.</summary>
     public const string ContentSha256Header = "X-Content-Sha256";
+
+    /// <summary>Response header carrying the Base64-encoded <c>ECDSA-P256-SHA256</c> signature over the canonical export envelope (<c>CORE-NFR-710</c>).</summary>
+    public const string ExportSignatureHeader = "X-Export-Signature";
+
+    /// <summary>Response header carrying the signing key identifier (<c>kid</c>) for protected export verification (<c>CORE-NFR-710</c>).</summary>
+    public const string ExportKeyIdHeader = "X-Export-Key-Id";
+
+    /// <summary>Response header carrying the asymmetric signature algorithm (<c>ECDSA-P256-SHA256</c>, <c>CORE-NFR-710</c>).</summary>
+    public const string ExportSignatureAlgHeader = "X-Export-Signature-Alg";
+
+    /// <summary>Response header carrying the canonical protected export signature envelope version (<c>CORE-NFR-710</c>).</summary>
+    public const string ExportEnvelopeVersionHeader = "X-Export-Envelope-Version";
+
+    /// <summary>Response header carrying the signed bitemporal <c>valid_at</c> UTC timestamp (<c>CORE-NFR-710</c>).</summary>
+    public const string ExportValidAtHeader = "X-Export-Valid-At";
+
+    /// <summary>Response header carrying the signed bitemporal <c>known_at</c> UTC timestamp (<c>CORE-NFR-710</c>).</summary>
+    public const string ExportKnownAtHeader = "X-Export-Known-At";
+
+    /// <summary>Response header carrying the signed export disclosure level (<c>blinded</c>, <c>unblinded</c>, or <c>masked</c>, <c>CORE-NFR-710</c>).</summary>
+    public const string ExportDisclosureHeader = "X-Export-Disclosure";
 
     /// <summary>Response header carrying the wall-clock UTC timestamp when the export response was generated.</summary>
     public const string GeneratedAtHeader = "X-Generated-At";
@@ -216,6 +239,13 @@ public static class KernelExportEndpoints
 
         var safeCode = SanitizeFileName(snapshot.StudyCode);
         var effectiveHidden = projected.Hidden;
+        bool includesUnblinded = filteredObservations.Any(o =>
+            o.IsBlindedTreatment
+            && visibilityMap.Masks.For(NodeRef.For(o.EnrollmentId)) is null
+            && visibilityMap.Masks.For(NodeRef.For(o.StudySiteId)) is null
+            && visibilityMap.UnblindedEnrollments.Contains(o.EnrollmentId));
+        var disclosure = includesUnblinded ? "unblinded" : "blinded";
+        IProtectedExportSigner? exportSigner = context.RequestServices?.GetService<IProtectedExportSigner>();
 
         await using var buffer = new MemoryStream();
         switch (exportFormat)
@@ -258,7 +288,9 @@ public static class KernelExportEndpoints
                         exportFormat,
                         callerId,
                         archiveCasebooks,
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken,
+                        exportSigner,
+                        disclosure).ConfigureAwait(false);
                     break;
                 }
         }
@@ -266,12 +298,6 @@ public static class KernelExportEndpoints
         var payloadBytes = buffer.ToArray();
         var wireSha256 = Convert.ToHexString(SHA256.HashData(payloadBytes)).ToLowerInvariant();
         var contentHash = ContentHash.OfBytes(payloadBytes);
-        bool includesUnblinded = filteredObservations.Any(o =>
-            o.IsBlindedTreatment
-            && visibilityMap.Masks.For(NodeRef.For(o.EnrollmentId)) is null
-            && visibilityMap.Masks.For(NodeRef.For(o.StudySiteId)) is null
-            && visibilityMap.UnblindedEnrollments.Contains(o.EnrollmentId));
-        var disclosure = includesUnblinded ? "unblinded" : "blinded";
         var artifactId = ArtifactId.New(generatedAt);
         var versionId = ArtifactVersionId.New(generatedAt);
         var idempotencyKey = ReadOrCreateIdempotencyKey(context, generatedAt);
@@ -301,7 +327,24 @@ public static class KernelExportEndpoints
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = contentType;
         context.Response.Headers[ContentSha256Header] = wireSha256;
+        if (exportSigner is not null)
+        {
+            ProtectedExportSignatureEnvelope signatureEnvelope = exportSigner.Sign(new ProtectedExportMetadata(
+                PayloadSha256: wireSha256,
+                ContentType: contentType,
+                SubjectRef: studyNode.ToString(),
+                GeneratedAtUtc: generatedAt,
+                ValidAtUtc: effectiveValidAt,
+                KnownAtUtc: effectiveKnownAt,
+                Disclosure: disclosure,
+                HiddenMoreExist: effectiveHidden.MoreExist));
+            ApplyExportSignatureHeaders(context.Response.Headers, signatureEnvelope);
+        }
+
         context.Response.Headers[GeneratedAtHeader] = generatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportValidAtHeader] = effectiveValidAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportKnownAtHeader] = effectiveKnownAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportDisclosureHeader] = disclosure;
         context.Response.Headers[HiddenMoreExistHeader] = effectiveHidden.MoreExist ? "true" : "false";
         if (effectiveHidden.MoreExist)
         {
@@ -503,7 +546,26 @@ public static class KernelExportEndpoints
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = contentType;
         context.Response.Headers[ContentSha256Header] = wireSha256;
+        IProtectedExportSigner? casebookSigner = context.RequestServices?.GetService<IProtectedExportSigner>();
+        if (casebookSigner is not null)
+        {
+            ProtectedExportSignatureEnvelope signatureEnvelope = casebookSigner.Sign(new ProtectedExportMetadata(
+                PayloadSha256: wireSha256,
+                ContentType: contentType,
+                SubjectRef: enrollmentNode.ToString(),
+                GeneratedAtUtc: requestNow,
+                ValidAtUtc: effectiveValidAt,
+                KnownAtUtc: effectiveKnownAt,
+                Disclosure: disclosure,
+                HiddenMoreExist: projected.Masked));
+            ApplyExportSignatureHeaders(context.Response.Headers, signatureEnvelope);
+        }
+
         context.Response.Headers[GeneratedAtHeader] = requestNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportValidAtHeader] = effectiveValidAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportKnownAtHeader] = effectiveKnownAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        context.Response.Headers[ExportDisclosureHeader] = disclosure;
+        context.Response.Headers[HiddenMoreExistHeader] = projected.Masked ? "true" : "false";
         context.Response.Headers[HiddenScopesHeader] = projected.Masked
             ? $"more_exist=true;reasons={projected.Mask ?? "NotPermitted"}"
             : "more_exist=false";
@@ -511,6 +573,20 @@ public static class KernelExportEndpoints
         context.Response.Headers.ContentDisposition = $"attachment; filename=\"{SanitizeFileName(snapshot.StudyCode)}-{fileLabel}.{extension}\"";
         await context.Response.Body.WriteAsync(payloadBytes, cancellationToken).ConfigureAwait(false);
         return Results.Empty;
+    }
+
+    private static void ApplyExportSignatureHeaders(
+        IHeaderDictionary headers,
+        ProtectedExportSignatureEnvelope envelope)
+    {
+        headers[ExportSignatureHeader] = envelope.SignatureBase64;
+        headers[ExportKeyIdHeader] = envelope.KeyId;
+        headers[ExportSignatureAlgHeader] = envelope.Algorithm;
+        headers[ExportEnvelopeVersionHeader] = envelope.EnvelopeVersion;
+        headers[ExportValidAtHeader] = envelope.ValidAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        headers[ExportKnownAtHeader] = envelope.KnownAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        headers[ExportDisclosureHeader] = envelope.Disclosure;
+        headers[HiddenMoreExistHeader] = envelope.HiddenMoreExist ? "true" : "false";
     }
 
     private static Task<IReadOnlyList<KernelCasebookResponse>> BuildStudyArchiveCasebooksAsync(

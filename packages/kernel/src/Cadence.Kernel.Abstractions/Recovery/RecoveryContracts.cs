@@ -355,6 +355,26 @@ public interface IKernelWriteAuthorityGuard
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Acknowledged product-schema write receipt correlated against verified single-schema <c>audit_log_entries</c> (<c>CORE-NFR-704</c>).</summary>
+public sealed record ProductWriteReceipt(
+    TenantId TenantId,
+    string SchemaName,
+    string EntityName,
+    string EntityId,
+    long VersionIndex,
+    string Action,
+    string BlockHash);
+
+/// <summary>Per-receipt reconciliation outcome for an acknowledged product-schema write (<c>CORE-NFR-704</c>).</summary>
+public sealed record ProductWriteReceiptReconciliationEntry(
+    TenantId TenantId,
+    string SchemaName,
+    string EntityName,
+    string EntityId,
+    long VersionIndex,
+    bool HasMatchingAuditTransition,
+    string? Discrepancy);
+
 /// <summary>
 /// Self-registering single-schema participant for multi-schema backup watermark capture and candidate
 /// reconciliation (<c>CORE-NFR-704</c>, <c>CORE-NFR-710</c>) with zero cross-schema SQL joins.
@@ -395,4 +415,44 @@ public interface IRecoverySchemaParticipant
         SignatureReceiptWatermark? expectedSignatureWatermark,
         IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditReferences,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Correlates acknowledged product-schema write receipts against verified single-schema <c>audit_log_entries</c>
+    /// in application memory with zero cross-schema SQL joins while preserving blinding redaction (<c>CORE-NFR-704</c>).
+    /// Fails closed if receipts exist for <see cref="SchemaName"/> and the participant has not implemented receipt reconciliation.
+    /// </summary>
+    Task<IReadOnlyList<ProductWriteReceiptReconciliationEntry>> ReconcileWriteReceiptsAsync(
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        IReadOnlyList<ProductWriteReceipt> expectedReceipts,
+        IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditReferences,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expectedReceipts);
+        var unmatched = new List<ProductWriteReceiptReconciliationEntry>();
+        foreach (ProductWriteReceipt receipt in expectedReceipts)
+        {
+            if (receipt.TenantId != tenantId
+                || !string.Equals(receipt.SchemaName, SchemaName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string entityName = RequiresBlindingAuthority ? "[REDACTED]" : receipt.EntityName;
+            string entityId = RequiresBlindingAuthority ? "[REDACTED]" : receipt.EntityId;
+            string discrepancy = RequiresBlindingAuthority
+                ? "Write-receipt reconciliation is not implemented for blinded schema (details redacted)."
+                : $"Recovery participant '{SchemaName}' does not implement product write-receipt reconciliation.";
+            unmatched.Add(new ProductWriteReceiptReconciliationEntry(
+                tenantId,
+                receipt.SchemaName,
+                entityName,
+                entityId,
+                receipt.VersionIndex,
+                HasMatchingAuditTransition: false,
+                Discrepancy: discrepancy));
+        }
+
+        return Task.FromResult<IReadOnlyList<ProductWriteReceiptReconciliationEntry>>(unmatched);
+    }
 }

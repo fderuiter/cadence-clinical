@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 
 using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Exports;
 using Cadence.Kernel.Time;
 using Cadence.Security.Audit;
 using Cadence.Security.Authentication;
 using Cadence.Security.DataProtection;
+using Cadence.Security.Exports;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Authorization;
@@ -314,6 +316,31 @@ public static class CadenceSecurityServiceCollectionExtensions
         services.TryAddSingleton<IAuditCheckpointSigner>(sp => sp.GetRequiredService<AsymmetricAuditCheckpointSigner>());
         services.TryAddSingleton<IAuditCheckpointVerifier>(AuditCheckpointVerifier.Instance);
         services.AddHostedService<AuditCheckpointKeyStartupCheck>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the asymmetric <see cref="IProtectedExportSigner"/> (<c>ECDSA-P256-SHA256</c>), DB-free
+    /// <see cref="IProtectedExportVerifier"/>, and fail-closed <see cref="ProtectedExportKeyStartupCheck"/>
+    /// (<c>CORE-NFR-710</c>).
+    /// </summary>
+    public static IServiceCollection AddProtectedExportSigning(
+        this IServiceCollection services,
+        IConfiguration? configuration = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<AsymmetricProtectedExportSigner>(sp =>
+        {
+            var cfg = configuration ?? sp.GetService<IConfiguration>();
+            string? privateKeyPem = cfg?[ProtectedExportSignerOptions.PrivateKeyPemEnvironmentVariable];
+            string? keyId = cfg?[ProtectedExportSignerOptions.KeyIdEnvironmentVariable];
+            IReadOnlyDictionary<string, string>? retiredPublicKeys = ProtectedExportSignerOptions.ParseRetiredPublicKeysJson(
+                cfg?[ProtectedExportSignerOptions.RetiredPublicKeysJsonEnvironmentVariable]);
+            return new AsymmetricProtectedExportSigner(privateKeyPem, keyId, retiredPublicKeys);
+        });
+        services.TryAddSingleton<IProtectedExportSigner>(sp => sp.GetRequiredService<AsymmetricProtectedExportSigner>());
+        services.TryAddSingleton<IProtectedExportVerifier>(AsymmetricProtectedExportVerifier.Instance);
+        services.AddHostedService<ProtectedExportKeyStartupCheck>();
         return services;
     }
 

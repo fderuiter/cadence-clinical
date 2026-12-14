@@ -26,7 +26,7 @@ namespace Cadence.Core.GxP.Recovery;
 /// (<c>CORE-NFR-704</c>, <c>CORE-NFR-710</c>). Executes single-schema queries only (zero cross-schema SQL joins) and
 /// preserves <c>allocate</c>'s <c>RESTRICTIVE</c> blinding isolation barrier (<c>PLAT-UNIQUE-002</c>).
 /// </summary>
-public sealed class PostgresGxPRecoverySchemaParticipant<TContext>(
+public sealed partial class PostgresGxPRecoverySchemaParticipant<TContext>(
     IServiceScopeFactory scopeFactory,
     GxPProductAuditSchema<TContext> schema) : IRecoverySchemaParticipant
     where TContext : GxPModuleDbContext

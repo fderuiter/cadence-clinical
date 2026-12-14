@@ -271,6 +271,114 @@ public static partial class CliMultiSchemaRecoveryRunner
         return (summaries, totalEntries);
     }
 
+    /// <summary>
+    /// Correlates acknowledged product-schema write receipts against verified single-schema <c>audit_log_entries</c>
+    /// in application memory with zero cross-schema SQL joins while preserving <c>allocate</c> blinding redaction (<c>CORE-NFR-704</c>).
+    /// </summary>
+    public static IReadOnlyList<ProductWriteReceiptReconciliationEntry> ReconcileProductWriteReceipts(
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        IReadOnlyList<ProductWriteReceipt> expectedReceipts,
+        IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditRefs)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(expectedReceipts);
+        ArgumentNullException.ThrowIfNull(verifiedAuditRefs);
+
+        var verifiedLookup = verifiedAuditRefs
+            .Select(static a => (a.SchemaName, a.EntityName, a.EntityId, a.VersionIndex, a.Action, a.BlockHash))
+            .ToHashSet();
+
+        var outcomes = new List<ProductWriteReceiptReconciliationEntry>();
+        foreach (var receipt in expectedReceipts.Where(r => r.TenantId == tenantId))
+        {
+            bool isBlinded = string.Equals(receipt.SchemaName, AllocateSchemaName, StringComparison.Ordinal);
+            if (isBlinded && !caller.CanAccessBlindedScope)
+            {
+                outcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                    tenantId, receipt.SchemaName, "[REDACTED]", "[REDACTED]", 0, false, RedactedBlindingAuthorityRequired));
+                continue;
+            }
+
+            bool matched = verifiedLookup.Contains((
+                receipt.SchemaName, receipt.EntityName, receipt.EntityId, receipt.VersionIndex, receipt.Action, receipt.BlockHash));
+            string entityName = isBlinded ? "[REDACTED]" : receipt.EntityName;
+            string entityId = isBlinded ? "[REDACTED]" : receipt.EntityId;
+            string? discrepancy = null;
+            if (!matched)
+            {
+                discrepancy = isBlinded
+                    ? RedactedBlindingFailure
+                    : $"Acknowledged write receipt for '{receipt.SchemaName}.{receipt.EntityName}:{receipt.EntityId}@v{receipt.VersionIndex}' has no matching verified audit transition.";
+            }
+            outcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                tenantId, receipt.SchemaName, entityName, entityId, receipt.VersionIndex, matched, discrepancy));
+        }
+
+        return outcomes;
+    }
+
+    /// <summary>
+    /// Correlates acknowledged product-schema write receipts against verified single-schema <c>audit_log_entries</c>,
+    /// querying <c>allocate.audit_log_entries</c> directly when <paramref name="caller"/> holds blinding authority
+    /// (since <see cref="ReconcileTenantAsync"/> omits blinded refs from cross-schema <paramref name="verifiedAuditRefs"/>)
+    /// while keeping returned <c>allocate</c> identifiers redacted as <c>[REDACTED]</c> (<c>CORE-NFR-704</c>).
+    /// </summary>
+    public static async Task<IReadOnlyList<ProductWriteReceiptReconciliationEntry>> ReconcileProductWriteReceiptsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        IReadOnlyList<ProductWriteReceipt> expectedReceipts,
+        IReadOnlyList<VerifiedSchemaAuditReference> verifiedAuditRefs,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(expectedReceipts);
+        ArgumentNullException.ThrowIfNull(verifiedAuditRefs);
+
+        bool hasBlindedReceipts = expectedReceipts.Any(r =>
+            r.TenantId == tenantId && string.Equals(r.SchemaName, AllocateSchemaName, StringComparison.Ordinal));
+        if (!hasBlindedReceipts || !caller.CanAccessBlindedScope)
+        {
+            return ReconcileProductWriteReceipts(caller, tenantId, expectedReceipts, verifiedAuditRefs);
+        }
+
+        var combinedRefs = new List<VerifiedSchemaAuditReference>(verifiedAuditRefs);
+        await SetLocalSettingAsync(connection, transaction, CliKernelAuditVerifier.TenantSetting, tenantId.Value.ToString("D"), cancellationToken)
+            .ConfigureAwait(false);
+        await SetLocalSettingAsync(connection, transaction, BlindingScopeSetting, AllocateSchemaName, cancellationToken)
+            .ConfigureAwait(false);
+        try
+        {
+            List<AuditRow>? allocateRows = await ReadAuditRowsOrNullAsync(connection, transaction, AllocateSchemaName, tenantId, cancellationToken)
+                .ConfigureAwait(false);
+            if (allocateRows is not null && allocateRows.Count > 0)
+            {
+                var (isValid, _, _) = VerifyAuditRows(allocateRows);
+                if (isValid)
+                {
+                    foreach (AuditRow row in allocateRows)
+                    {
+                        combinedRefs.Add(new VerifiedSchemaAuditReference(
+                            AllocateSchemaName, row.EntityName, row.EntityId, row.VersionIndex, row.Action, row.BlockHash));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            await SetLocalSettingAsync(connection, transaction, BlindingScopeSetting, string.Empty, cancellationToken)
+                .ConfigureAwait(false);
+            await SetLocalSettingAsync(connection, transaction, CliKernelAuditVerifier.TenantSetting, string.Empty, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return ReconcileProductWriteReceipts(caller, tenantId, expectedReceipts, combinedRefs);
+    }
+
     private static async Task<SignatureReceiptWatermark?> CaptureSignatureWatermarkAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,

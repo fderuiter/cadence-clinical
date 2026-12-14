@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,8 +14,12 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Database;
+using Cadence.Database.Signatures;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel;
+using Cadence.Kernel.Governance;
 using Cadence.Kernel.Security;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
@@ -24,6 +30,8 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+
+using Npgsql;
 
 using Xunit;
 
@@ -37,7 +45,7 @@ namespace Cadence.IntegrationTests.Database;
 public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDatabase database) : IClassFixture<ThrowawayPostgresDatabase>
 {
     private static readonly byte[] SigSecretBytes = Encoding.UTF8.GetBytes("atomic-sig-token-postgres-test-secret-0123456789abcdef");
-    private const string HmacKey = "gxp-esign-postgres-hmac-key-v1-0123456789abcdef0123456789";
+    private const string HmacKey = "gxp-esign-postgres-hmac-key-v1-0123456789abcdef0123456789"; // pragma: allowlist secret
 
     private static readonly FakeClock Clock = new(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
     private static readonly FakeGxPClock GxPClock = new(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
@@ -311,6 +319,99 @@ public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDat
             .Should().BeFalse("forced PostgreSQL tenant RLS must hide receipts from other tenants");
     }
 
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task BackgroundPruningWithoutAmbientTenantScope_PreservesReceiptReferencedTokensUnderForcedRls()
+    {
+        database.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connection = database.ConnectionString!;
+        await EnsureCoreSchemaMigratedAsync(connection, ct);
+
+        // Verify the test connection runs as a NOSUPERUSER NOBYPASSRLS role so PostgreSQL FORCE ROW LEVEL SECURITY is strictly enforced.
+        await using (var checkConn = new NpgsqlConnection(connection))
+        {
+            await checkConn.OpenAsync(ct);
+            await using var cmd = new NpgsqlCommand(
+                "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;",
+                checkConn);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            (await reader.ReadAsync(ct)).Should().BeTrue();
+            reader.GetBoolean(0).Should().BeFalse("test role must be NOSUPERUSER so Forced RLS is enforced");
+            reader.GetBoolean(1).Should().BeFalse("test role must be NOBYPASSRLS so Forced RLS is enforced");
+        }
+
+        var tenantA = TenantId.FromGuid(Guid.CreateVersion7());
+        var tenantB = TenantId.FromGuid(Guid.CreateVersion7());
+        var testClock = new FakeClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
+        var testGxPClock = new FakeGxPClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
+
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = connection,
+                ["GXP_ESIGN_HMAC_KEY_ID"] = "pg-v1",
+                ["GXP_ESIGN_HMAC_KEY"] = HmacKey,
+                [SigTokenRetentionOptions.AuditRetentionFloorDaysEnvironmentVariable] = "30",
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddSingleton<IClock>(testClock);
+        services.AddSingleton<IGxPClock>(testGxPClock);
+        services.AddSingleton<ILegalHoldGuard>(new AlwaysClearLegalHoldGuard());
+        services.AddSingleton<ITenantDirectory>(new StaticTenantDirectory([tenantA, tenantB]));
+        services.AddCadenceCoreGxP();
+        services.AddCoreGxPDurableSignatureTokens(config);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+
+        string tokA = $"jti-rls-a-{Guid.NewGuid():N}";
+        string tokB = $"jti-rls-b-{Guid.NewGuid():N}";
+        string tokUnreferenced = $"jti-rls-orphan-{Guid.NewGuid():N}";
+
+        var store = (PostgresSigTokenUseStore<CoreSignatureTokenDbContext>)provider.GetRequiredService<ISigTokenUseStore>();
+        (await store.TryRecordFirstUseAsync(tokA, testClock.UtcNow.AddMinutes(5), ct)).Should().BeTrue();
+        (await store.TryRecordFirstUseAsync(tokB, testClock.UtcNow.AddMinutes(5), ct)).Should().BeTrue();
+        (await store.TryRecordFirstUseAsync(tokUnreferenced, testClock.UtcNow.AddMinutes(5), ct)).Should().BeTrue();
+
+        // Persist receipts under tenantA and tenantB respectively.
+        using (provider.GetRequiredService<ITenantScope>().Bind(tenantA.Value))
+        {
+            using IServiceScope scope = provider.CreateScope();
+            scope.ServiceProvider.GetRequiredService<IGxPESignatureService>().Sign(new GxPSignatureRequest(
+                new ClinicalTenantId(tenantA.Value),
+                "pi-a", "Dr. Tenant A", "APPROVE", "CrfRecord", "crf-a", 1,
+                "sha256:a", "Tenant A sign-off", SignatureTokenId: tokA));
+        }
+
+        using (provider.GetRequiredService<ITenantScope>().Bind(tenantB.Value))
+        {
+            using IServiceScope scope = provider.CreateScope();
+            scope.ServiceProvider.GetRequiredService<IGxPESignatureService>().Sign(new GxPSignatureRequest(
+                new ClinicalTenantId(tenantB.Value),
+                "pi-b", "Dr. Tenant B", "APPROVE", "CrfRecord", "crf-b", 1,
+                "sha256:b", "Tenant B sign-off", SignatureTokenId: tokB));
+        }
+
+        // Advance past the 30-day audit retention floor and prune with NO ambient HTTP tenant scope.
+        testClock.Advance(TimeSpan.FromDays(45));
+        int pruned = await store.PruneExpiredTokensAsync(ct);
+        pruned.Should().BeGreaterThanOrEqualTo(
+            1,
+            "the unreferenced expired token must be pruned while Forced RLS receipts protect tokA and tokB");
+
+        using IServiceScope verifyScope = provider.CreateScope();
+        CoreSignatureTokenDbContext verifyDb = verifyScope.ServiceProvider.GetRequiredService<CoreSignatureTokenDbContext>();
+        List<string> remaining = await verifyDb.ConsumedSignatureTokens
+            .AsNoTracking()
+            .Where(t => t.TokenId == tokA || t.TokenId == tokB || t.TokenId == tokUnreferenced)
+            .Select(t => t.TokenId)
+            .ToListAsync(ct);
+        remaining.Should().BeEquivalentTo(tokA, tokB);
+    }
+
     private static async Task EnsureCoreSchemaMigratedAsync(string connection, CancellationToken ct)
     {
         var options = new DbContextOptionsBuilder<CoreSignatureTokenDbContext>()
@@ -358,5 +459,23 @@ public sealed class AtomicSignatureConsumptionPostgresTests(ThrowawayPostgresDat
             verifier.ConsumeInTransactionAsync(verified, connection, transaction, cancellationToken);
 
         public void MarkCommitted() => IsCommitted = true;
+    }
+
+    private sealed class AlwaysClearLegalHoldGuard : ILegalHoldGuard
+    {
+        public Task<LegalHoldEvaluation> EvaluateAsync(LegalHoldCheckRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LegalHoldEvaluation(LegalHoldDecision.Clear, "clear", [], [], HoldStateConfirmed: true));
+
+        public Task<DispositionDecisionRecord> RecordDispositionDecisionAsync(DispositionDecisionRecord record, CancellationToken cancellationToken = default) =>
+            Task.FromResult(record);
+    }
+
+    private sealed class StaticTenantDirectory(IReadOnlyList<TenantId> tenants) : ITenantDirectory
+    {
+        public Task<IReadOnlyList<TenantId>> ListActiveAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(tenants);
+
+        public Task<TenantId?> FindActiveByCodeAsync(string code, CancellationToken cancellationToken) =>
+            Task.FromResult<TenantId?>(tenants.FirstOrDefault());
     }
 }

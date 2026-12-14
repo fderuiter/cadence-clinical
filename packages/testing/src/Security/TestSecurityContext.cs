@@ -11,6 +11,7 @@ using Cadence.Security;
 using Cadence.Security.Audit;
 using Cadence.Security.Authentication;
 using Cadence.Security.DataProtection;
+using Cadence.Security.Exports;
 using Cadence.Security.Rbac;
 
 using Microsoft.AspNetCore.Hosting;
@@ -57,6 +58,9 @@ public static class TestSecurityContext
 
     /// <summary>Ephemeral test-only ECDSA P-256 PKCS#8 private key PEM for <c>AuditCheckpointKeyStartupCheck</c> outside Development.</summary>
     public static string AuditCheckpointPrivateKeyPem { get; } = CreateTestEcdsaPrivateKeyPem();
+
+    /// <summary>Ephemeral test-only ECDSA P-256 PKCS#8 private key PEM for <c>ProtectedExportKeyStartupCheck</c> outside Development.</summary>
+    public static string ExportSigningPrivateKeyPem { get; } = CreateTestEcdsaPrivateKeyPem();
 
     /// <summary>Shared test-only asymmetric kernel lock certificate signer; interop hosts receive only <see cref="KernelLockCertPublicKeyPem"/>.</summary>
     public static KernelLockCertificateSigner TestLockCertificateSigner { get; } = new(s_testLockCertPrivateKeyPem, keyId: "kernel-lock-test");
@@ -354,6 +358,10 @@ public static class SignedClientExtensions
     /// <summary>Supplies an ephemeral test ECDSA P-256 private key PEM (<c>CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM</c>) so kernel and platform host startup validation passes outside Development.</summary>
     public static IWebHostBuilder UseTestAuditCheckpointKey(this IWebHostBuilder builder) =>
         builder.UseSetting(AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable, TestSecurityContext.AuditCheckpointPrivateKeyPem);
+
+    /// <summary>Supplies an ephemeral test ECDSA P-256 private key PEM (<c>CADENCE_EXPORT_SIGNING_PRIVATE_KEY_PEM</c>) so protected export signing startup validation passes outside Development.</summary>
+    public static IWebHostBuilder UseTestExportSigningKey(this IWebHostBuilder builder) =>
+        builder.UseSetting(ProtectedExportSignerOptions.PrivateKeyPemEnvironmentVariable, TestSecurityContext.ExportSigningPrivateKeyPem);
 
     /// <summary>Supplies the test IdentityVault master key (<c>IDENTITY_VAULT_MASTER_KEY_BASE64</c>) so kernel and platform host startup validation passes outside Development.</summary>
     public static IWebHostBuilder UseTestIdentityVaultMasterKey(this IWebHostBuilder builder) =>

@@ -96,6 +96,7 @@ builder.Services.AddOptions<CommercialQuoteOptions>()
     .ValidateOnStart();
 builder.Services.AddKernelLockCertificateSigner(builder.Configuration);
 builder.Services.AddAuditCheckpointSigning(builder.Configuration);
+builder.Services.AddProtectedExportSigning(builder.Configuration);
 builder.Services.AddSingleton<InMemoryScopeLockEventSink>();
 builder.Services.AddSingleton<IScopeLockEventSink>(sp => sp.GetRequiredService<InMemoryScopeLockEventSink>());
 builder.Services.AddSingleton<IClock>(SystemClock.Instance);

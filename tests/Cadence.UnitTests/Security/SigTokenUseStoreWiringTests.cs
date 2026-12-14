@@ -111,6 +111,7 @@ public sealed class SigTokenUseStoreWiringTests
             .UseTestDemographicsKey().UseTestRandomizationKey().UseTestCgtBarcodeKey()
             .UseTestBiometricLivenessKey().UseTestBeaconComprehensionKey()
             .UseTestPostgresConnectionString()
+            .UseSetting(SigTokenRetentionOptions.AuditRetentionFloorDaysEnvironmentVariable, "9125")
             .ConfigureTestServices(services => services.RemoveBackgroundHostedServices()));
 
         ISigTokenUseStore store = host.Services.GetRequiredService<ISigTokenUseStore>();
@@ -122,8 +123,12 @@ public sealed class SigTokenUseStoreWiringTests
             "Platform Host registers AddKernelPersistence and therefore resolves ILegalHoldGuard");
         host.Services.GetService<ITenantDirectory>().Should().NotBeNull(
             "Platform Host registers AddKernelPersistence and therefore resolves ITenantDirectory");
+        host.Services.GetService<Cadence.Kernel.Security.ISigTokenRetentionGuard>().Should().NotBeNull(
+            "Platform Host registers AddCoreGxPDurableSignatureTokens and therefore resolves CoreSignatureReceiptRetentionGuard");
         ISigTokenPruneStatus pruneStatus = store.Should().BeAssignableTo<ISigTokenPruneStatus>().Subject;
         pruneStatus.HasLegalHoldGuard.Should().BeTrue();
+        pruneStatus.HasRetentionGuard.Should().BeTrue();
+        pruneStatus.HasAuditRetentionFloor.Should().BeTrue();
         pruneStatus.IsBackgroundPruningEnabled.Should().BeTrue();
     }
 

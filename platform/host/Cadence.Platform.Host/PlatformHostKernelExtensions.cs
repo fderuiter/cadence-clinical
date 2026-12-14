@@ -60,6 +60,7 @@ internal static class PlatformHostKernelExtensions
         ArgumentNullException.ThrowIfNull(environment);
         services.AddHttpContextAccessor();
         services.AddAuditCheckpointSigning();
+        services.AddProtectedExportSigning(configuration);
         string masterKeyBase64 = ResolveVaultMasterKey(configuration, environment);
         string? region = configuration["IDENTITY_VAULT_REGION"];
         services

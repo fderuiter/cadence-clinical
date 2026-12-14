@@ -8,6 +8,7 @@ using Cadence.Core.GxP.Signatures;
 using Cadence.Database;
 using Cadence.Database.Signatures;
 using Cadence.Kernel.Recovery;
+using Cadence.Kernel.Security;
 using Cadence.Security.Authentication;
 
 using Microsoft.AspNetCore.Builder;
@@ -54,6 +55,7 @@ public static class GxPProductSignatures
 
         services.RemoveAll<IGxPSignatureReceiptStore>();
         services.AddSingleton<IGxPSignatureReceiptStore, PostgresGxPSignatureReceiptStore>();
+        services.TryAddSingleton<ISigTokenRetentionGuard, CoreSignatureReceiptRetentionGuard>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRecoverySchemaParticipant, CoreSignatureRecoveryParticipant>());
         return services.AddCadenceDurableSigTokenStore<CoreSignatureTokenDbContext>();
     }

@@ -96,6 +96,12 @@ public static class Program
         AddCommand(recovery, "reconcile", "Restores into an isolated candidate database, verifies audit chains and receipts, and issues a signed certificate", GxPRecoveryCommands.ConfigureReconcile);
         AddCommand(recovery, "activate", "Validates reconciliation certificate, advances kernel.recovery_epochs, and fences prior write epochs", GxPRecoveryCommands.ConfigureActivate);
 
+        var export = AddBranch(gxp, "export", "Offline DB-free cryptographic verification of protected clinical exports (CORE-NFR-710)");
+        AddCommand(export, "verify", "Verifies ECDSA-P256-SHA256 signatures and SHA-256 digests on detached export files or ZIP archives without database access", GxPExportCommands.ConfigureVerify);
+
+        var compliance = AddBranch(gxp, "compliance", "Pre-deployment regulatory applicability matrix and control-evidence verification (CORE-NFR-701)");
+        AddCommand(compliance, "verify", "Validates the 8-framework regulatory applicability matrix, owner approvals, deviations, and repository evidence paths offline", GxPComplianceCommands.ConfigureVerify);
+
         var db = AddBranch(root, "db", "Database management and migrations");
         AddCommand(db, "reset", "Resets the local PostgreSQL database and applies all migrations", DbCommands.Reset);
         AddCommand(db, "migrate", "Applies pending EF Core migrations across all PostgreSQL schemas", DbCommands.Migrate);

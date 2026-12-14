@@ -298,7 +298,111 @@ public static class MultiSchemaRecoveryFencingSql
         cmd.CommandText = BuildInstallAllTriggersSql(controlSchema);
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Verifies via <c>pg_trigger</c> that every present governed table has its <c>KF001</c> write-authority fencing trigger installed.</summary>
+    public static async Task<FencingTriggerVerificationResult> VerifyInstalledAsync(
+        string connectionString,
+        string controlSchema = "kernel",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        return await VerifyInstalledAsync(connection, controlSchema, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Verifies via <c>pg_trigger</c> on an open connection that every present governed table has its <c>KF001</c> trigger installed.</summary>
+    public static async Task<FencingTriggerVerificationResult> VerifyInstalledAsync(
+        DbConnection connection,
+        string controlSchema = "kernel",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentException.ThrowIfNullOrWhiteSpace(controlSchema);
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var presentTables = new List<string>();
+        var fencedTables = new List<string>();
+        var missingTables = new List<string>();
+
+        foreach (var (schema, table) in GovernedTables)
+        {
+            string qualifiedName = $"{schema}.{table}";
+            string regclass = $"{SqlIdentifier.Quote(schema)}.{SqlIdentifier.Quote(table)}";
+            string triggerName = $"tr_{table}_write_authority_epoch";
+
+            await using DbCommand cmd = connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT
+                    to_regclass(@regclass) IS NOT NULL AS table_present,
+                    EXISTS (
+                        SELECT 1
+                        FROM pg_catalog.pg_trigger t
+                        INNER JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+                        INNER JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                        INNER JOIN pg_catalog.pg_proc p ON p.oid = t.tgfoid
+                        INNER JOIN pg_catalog.pg_namespace pn ON pn.oid = p.pronamespace
+                        WHERE n.nspname = @schema
+                          AND c.relname = @table
+                          AND t.tgname = @triggerName
+                          AND NOT t.tgisinternal
+                          AND t.tgenabled <> 'D'
+                          AND pn.nspname = @controlSchema
+                          AND p.proname = @functionName
+                    ) AS trigger_present
+                """;
+            AddParam(cmd, "regclass", regclass);
+            AddParam(cmd, "schema", schema);
+            AddParam(cmd, "table", table);
+            AddParam(cmd, "triggerName", triggerName);
+            AddParam(cmd, "controlSchema", controlSchema.Trim());
+            AddParam(cmd, "functionName", RecoveryEpochSql.FencingFunctionName);
+
+            await using DbDataReader reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                bool tablePresent = reader.GetBoolean(0);
+                bool triggerPresent = reader.GetBoolean(1);
+                if (tablePresent)
+                {
+                    presentTables.Add(qualifiedName);
+                    if (triggerPresent)
+                    {
+                        fencedTables.Add(qualifiedName);
+                    }
+                    else
+                    {
+                        missingTables.Add(qualifiedName);
+                    }
+                }
+            }
+        }
+
+        return new FencingTriggerVerificationResult(
+            AllPresentTablesFenced: missingTables.Count == 0,
+            PresentTables: presentTables,
+            FencedTables: fencedTables,
+            MissingTables: missingTables);
+    }
+
+    private static void AddParam(DbCommand cmd, string name, object value)
+    {
+        DbParameter param = cmd.CreateParameter();
+        param.ParameterName = name;
+        param.Value = value;
+        cmd.Parameters.Add(param);
+    }
 }
+
+/// <summary>Result of verifying <c>KF001</c> write-authority fencing trigger installation across governed tables (<c>CORE-NFR-704</c>).</summary>
+public sealed record FencingTriggerVerificationResult(
+    bool AllPresentTablesFenced,
+    IReadOnlyList<string> PresentTables,
+    IReadOnlyList<string> FencedTables,
+    IReadOnlyList<string> MissingTables);
 
 internal static class RecoveryEpochMigrationBuilderExtensions
 {

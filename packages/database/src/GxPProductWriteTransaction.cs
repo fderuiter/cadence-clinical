@@ -41,6 +41,8 @@ public static class GxPProductWriteTransaction
 
         ISigTokenTransactionParticipant? sigToken = SigTokenTransactionAmbient.Current;
         IKernelWriteAuthorityGuard? writeAuthorityGuard = WriteAuthorityGuardAmbient.Current ?? db.TryGetWriteAuthorityGuard();
+        IGxPProductTransactionFaultInjector faultInjector = GxPProductTransactionFaultInjectorAmbient.Current
+            ?? NoOpGxPProductTransactionFaultInjector.Instance;
         bool enlistedSigToken = false;
         TransactionWriteEnlistmentScope? committedScope = null;
 
@@ -69,7 +71,9 @@ public static class GxPProductWriteTransaction
                     }
 
                     TResult stagedResult = await stageChanges(ct).ConfigureAwait(false);
+                    await faultInjector.OnStageAsync(GxPProductTransactionStage.BeforeSave, ct).ConfigureAwait(false);
                     await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                    await faultInjector.OnStageAsync(GxPProductTransactionStage.AfterSaveBeforeSigEnlist, ct).ConfigureAwait(false);
 
                     if (relationalConnection is not null && relationalTransaction is not null)
                     {
@@ -81,6 +85,8 @@ public static class GxPProductWriteTransaction
 
                         await enlistmentScope.FlushBeforeCommitAsync(relationalConnection, relationalTransaction, ct).ConfigureAwait(false);
                     }
+
+                    await faultInjector.OnStageAsync(GxPProductTransactionStage.AfterSigEnlistBeforeCommit, ct).ConfigureAwait(false);
 
                     committedScope = enlistmentScope;
                     return stagedResult;

@@ -475,7 +475,7 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
             tokens.Should().Contain("jti-expired-held", "an active legal hold on ANY tenant must block global table pruning");
         }
 
-        // 2. Clear holds across all tenants + 30-day retention floor retains recent expired tokens and prunes older ones.
+        // 2. Clear holds across all tenants + 30-day retention floor + clear receipt guard retains recent expired tokens and prunes older ones.
         var floorClock = new FakeClock(BaseUtc);
         await using var floorConn = new SqliteConnection("DataSource=:memory:");
         await floorConn.OpenAsync(ct);
@@ -486,6 +486,7 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
             .AddSingleton<IClock>(floorClock)
             .AddSingleton<ILegalHoldGuard>(clearGuard)
             .AddSingleton<Cadence.Kernel.Tenancy.ITenantDirectory>(clearDirectory)
+            .AddSingleton<Cadence.Kernel.Security.ISigTokenRetentionGuard>(new ClearSigTokenRetentionGuard())
             .AddDbContext<SigTokenTestDbContext>(o => o.UseSqlite(floorConn))
             .AddCadenceDurableSigTokenStore<SigTokenTestDbContext>()
             .BuildServiceProvider())
@@ -1152,5 +1153,13 @@ public sealed class PlatFeat703AuditAndSignaturesQualificationTests
                 b.Property(t => t.ConsumedAt).HasConversion(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.DateTimeOffsetToBinaryConverter());
             });
         }
+    }
+
+    private sealed class ClearSigTokenRetentionGuard : Cadence.Kernel.Security.ISigTokenRetentionGuard
+    {
+        public Task<IReadOnlySet<string>> GetProtectedTokenIdsAsync(
+            IReadOnlyCollection<string> candidateTokenIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlySet<string>>(new HashSet<string>(StringComparer.Ordinal));
     }
 }
