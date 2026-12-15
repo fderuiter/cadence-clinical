@@ -148,6 +148,27 @@ public enum DsarDispositionStatus
     RefusedJurisdiction,
 }
 
+/// <summary>
+/// Distinguishes whether a terminal DSAR disposition receipt attests automated vault execution
+/// (e.g., crypto-shredding) or privacy-officer-attested out-of-band fulfillment performed outside
+/// the IdentityVault (e.g., delivering an access/portability export or rectifying records).
+/// </summary>
+public enum DsarFulfillmentMode
+{
+    /// <summary>The Kernel executed automated cryptographic erasure inside <c>identity_vault</c>.</summary>
+    AutomatedVaultErasure,
+
+    /// <summary>
+    /// Records an accountable privacy officer's attestation that fulfillment (access export,
+    /// rectification, restriction, or portability transfer) was performed out-of-band; this receipt
+    /// does not prove automated export or mutation by the Kernel.
+    /// </summary>
+    AttestedExternalFulfillment,
+
+    /// <summary>The disposition was refused (legal hold or jurisdictional residency); no fulfillment occurred.</summary>
+    Refused,
+}
+
 /// <summary>A tenant-scoped GDPR/HIPAA personal-field inventory entry stored in <c>identity_vault.personal_field_inventory</c>.</summary>
 public sealed record PersonalFieldInventoryEntry(
     Guid Id,
@@ -172,7 +193,8 @@ public sealed record PrivacyDispositionReceipt(
     DateTimeOffset CompletedAtUtc,
     string CompletedBy,
     string LinkedAuditEventId,
-    string? OutcomeNotes);
+    string? OutcomeNotes,
+    DsarFulfillmentMode FulfillmentMode);
 
 /// <summary>A tenant-scoped DSAR disposition record stored in <c>identity_vault.privacy_dispositions</c>.</summary>
 public sealed record PrivacyDispositionRecord(
@@ -234,4 +256,8 @@ public static class PrivacyGovernanceErrors
     /// <summary>The DSAR disposition has already reached a terminal state and cannot be modified.</summary>
     public static readonly KernelError DispositionAlreadyTerminal =
         new("K.Privacy.DispositionAlreadyTerminal", 409, "The privacy disposition has already reached a terminal state.");
+
+    /// <summary>A DSAR disposition with this identifier already exists in this tenant.</summary>
+    public static readonly KernelError DispositionAlreadyExists =
+        new("K.Privacy.DispositionAlreadyExists", 409, "A privacy disposition with this identifier already exists in this tenant.");
 }

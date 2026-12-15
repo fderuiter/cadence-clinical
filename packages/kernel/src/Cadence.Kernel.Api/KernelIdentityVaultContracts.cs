@@ -67,3 +67,11 @@ public sealed record KernelCompletePrivacyDispositionRequest(
     string OutcomeStatus,
     string? OutcomeNotes = null,
     string? Reason = null);
+
+/// <summary>Response evaluating whether the caller's tenant residency is served by the active IdentityVault region.</summary>
+public sealed record KernelIdentityResidencyResponse(
+    Guid TenantId,
+    string? TenantResidency,
+    string? VaultRegion,
+    bool IsAllowed,
+    string? Reason);

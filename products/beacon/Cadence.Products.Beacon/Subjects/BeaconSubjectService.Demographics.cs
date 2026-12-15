@@ -88,11 +88,8 @@ public sealed partial class BeaconSubjectService
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
             }
 
-            if (await EnsureDemographicsResidencyAsync(caller.TenantId, token).ConfigureAwait(false) is { } residencyError)
-            {
-                return residencyError;
-            }
-
+            // Clearing demographics intentionally bypasses the residency mismatch check (no encryption or decryption
+            // occurs) so out-of-region personal data can always be remediated/erased, consistent with Kernel DSAR erasure.
             Result<bool> clearResult = subject.ClearDemographics();
             if (clearResult.IsFailure)
             {

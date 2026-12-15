@@ -77,7 +77,7 @@ internal sealed class KernelPrivacyGovernanceStore(KernelTenantDbContextFactory 
                        requested_by AS "RequestedBy", requested_at AS "RequestedAt",
                        completed_by AS "CompletedBy", completed_at AS "CompletedAt",
                        verification_digest AS "VerificationDigest", linked_audit_event_id AS "LinkedAuditEventId",
-                       outcome_notes AS "OutcomeNotes"
+                       outcome_notes AS "OutcomeNotes", fulfillment_mode AS "FulfillmentMode"
                 FROM identity_vault.get_privacy_disposition({dispositionId})
                 """)
             .SingleOrDefaultAsync(cancellationToken)
@@ -101,7 +101,7 @@ internal sealed class KernelPrivacyGovernanceStore(KernelTenantDbContextFactory 
                        requested_by AS "RequestedBy", requested_at AS "RequestedAt",
                        completed_by AS "CompletedBy", completed_at AS "CompletedAt",
                        verification_digest AS "VerificationDigest", linked_audit_event_id AS "LinkedAuditEventId",
-                       outcome_notes AS "OutcomeNotes"
+                       outcome_notes AS "OutcomeNotes", fulfillment_mode AS "FulfillmentMode"
                 FROM identity_vault.list_privacy_dispositions({statusToken})
                 """)
             .ToListAsync(cancellationToken)
@@ -129,6 +129,10 @@ internal sealed class KernelPrivacyGovernanceStore(KernelTenantDbContextFactory 
 
     private static PrivacyDispositionRecord ToDisposition(TenantId tenant, DispositionRow row)
     {
+        DsarRequestType requestType = Enum.Parse<DsarRequestType>(row.RequestType, ignoreCase: false);
+        DsarDispositionStatus status = Enum.Parse<DsarDispositionStatus>(row.Status, ignoreCase: false);
+        DsarFulfillmentMode fulfillmentMode = ResolveFulfillmentMode(row.FulfillmentMode, status, requestType);
+
         PrivacyDispositionReceipt? receipt = row.VerificationDigest is not null
             && row.CompletedAt is { } completedAt
             && row.CompletedBy is not null
@@ -138,21 +142,42 @@ internal sealed class KernelPrivacyGovernanceStore(KernelTenantDbContextFactory 
                 completedAt,
                 row.CompletedBy,
                 row.LinkedAuditEventId,
-                row.OutcomeNotes)
+                row.OutcomeNotes,
+                fulfillmentMode)
             : null;
 
         return new PrivacyDispositionRecord(
             row.Id,
             tenant,
-            Enum.Parse<DsarRequestType>(row.RequestType, ignoreCase: false),
+            requestType,
             Enum.Parse<DsarSubjectKind>(row.SubjectKind, ignoreCase: false),
             row.SubjectId,
             Enum.Parse<DsarJurisdictionalFramework>(row.JurisdictionalFramework, ignoreCase: false),
             Enum.Parse<DsarLegalHoldStatus>(row.LegalHoldStatus, ignoreCase: false),
-            Enum.Parse<DsarDispositionStatus>(row.Status, ignoreCase: false),
+            status,
             row.RequestedBy,
             row.RequestedAt,
             receipt);
+    }
+
+    private static DsarFulfillmentMode ResolveFulfillmentMode(
+        string? storedValue,
+        DsarDispositionStatus status,
+        DsarRequestType requestType)
+    {
+        if (!string.IsNullOrWhiteSpace(storedValue))
+        {
+            return Enum.Parse<DsarFulfillmentMode>(storedValue, ignoreCase: false);
+        }
+
+        if (status != DsarDispositionStatus.Completed)
+        {
+            return DsarFulfillmentMode.Refused;
+        }
+
+        return requestType == DsarRequestType.Erasure
+            ? DsarFulfillmentMode.AutomatedVaultErasure
+            : DsarFulfillmentMode.AttestedExternalFulfillment;
     }
 
     private sealed record InventoryRow(
@@ -185,5 +210,6 @@ internal sealed class KernelPrivacyGovernanceStore(KernelTenantDbContextFactory 
         DateTimeOffset? CompletedAt,
         string? VerificationDigest,
         string? LinkedAuditEventId,
-        string? OutcomeNotes);
+        string? OutcomeNotes,
+        string? FulfillmentMode);
 }

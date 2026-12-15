@@ -28,6 +28,9 @@ internal static class IdentityVaultSql
     /// <summary>SQLSTATE raised when a participant is linked to a second person.</summary>
     public const string LinkConflictSqlState = "KV002";
 
+    /// <summary>SQLSTATE raised when a DSAR disposition completion targets a missing or already-terminal record.</summary>
+    public const string DispositionTerminalSqlState = "KV004";
+
     /// <summary>The vault's tables.</summary>
     public static readonly string[] Tables =
     [
@@ -269,9 +272,14 @@ internal static class IdentityVaultSql
                     $"SELECT identity_vault.put_personal_field_inventory({inventory.EntryId}, {inventory.FieldKey}, {inventory.DataDomain}, {inventory.ProcessingPurpose}, {inventory.RegulatoryRegime}, {inventory.GdprLawfulBasis}, {inventory.HipaaAuthorizationRef}, {inventory.RetentionPeriod}, {inventory.RetentionTrigger}, {inventory.RequiredAccessCapability}, {inventory.DispositionMethod}, {inventory.RecordedBy}, {inventory.RecordedAtUtc})",
                     cancellationToken).ConfigureAwait(false);
                 break;
-            case PutPrivacyDispositionWrite disposition:
+            case InsertPrivacyDispositionWrite insertDisposition:
                 await db.Database.ExecuteSqlAsync(
-                    $"SELECT identity_vault.put_privacy_disposition({disposition.DispositionId}, {disposition.RequestType}, {disposition.SubjectKind}, {disposition.SubjectId}, {disposition.JurisdictionalFramework}, {disposition.LegalHoldStatus}, {disposition.Status}, {disposition.RequestedBy}, {disposition.RequestedAtUtc}, {disposition.CompletedBy}, {disposition.CompletedAtUtc}, {disposition.VerificationDigest}, {disposition.LinkedAuditEventId}, {disposition.OutcomeNotes})",
+                    $"SELECT identity_vault.insert_privacy_disposition({insertDisposition.DispositionId}, {insertDisposition.RequestType}, {insertDisposition.SubjectKind}, {insertDisposition.SubjectId}, {insertDisposition.JurisdictionalFramework}, {insertDisposition.LegalHoldStatus}, {insertDisposition.Status}, {insertDisposition.RequestedBy}, {insertDisposition.RequestedAtUtc})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case CompletePrivacyDispositionWrite completeDisposition:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.complete_privacy_disposition({completeDisposition.DispositionId}, {completeDisposition.LegalHoldStatus}, {completeDisposition.Status}, {completeDisposition.CompletedBy}, {completeDisposition.CompletedAtUtc}, {completeDisposition.VerificationDigest}, {completeDisposition.LinkedAuditEventId}, {completeDisposition.OutcomeNotes}, {completeDisposition.FulfillmentMode})",
                     cancellationToken).ConfigureAwait(false);
                 break;
             default:

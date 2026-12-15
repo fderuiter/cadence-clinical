@@ -39,7 +39,8 @@ public sealed record RegisterPersonalFieldInventory(
 [KernelCapability("privacy.disposition.manage", VerbClass.Execute)]
 [RaisesKernelErrors(
     typeof(PrivacyGovernanceErrors),
-    nameof(PrivacyGovernanceErrors.DispositionInvalid))]
+    nameof(PrivacyGovernanceErrors.DispositionInvalid),
+    nameof(PrivacyGovernanceErrors.DispositionAlreadyExists))]
 [RaisesKernelErrors(
     typeof(IdentityVaultErrors),
     nameof(IdentityVaultErrors.SubjectUnknown))]

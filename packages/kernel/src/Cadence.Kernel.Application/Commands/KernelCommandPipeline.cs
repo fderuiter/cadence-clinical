@@ -153,7 +153,7 @@ public sealed class KernelCommandPipeline(
             return refused;
         }
 
-        var context = new CommandContext(actor, command.TenantId, execution.RecordedAt, transaction.Work);
+        var context = new CommandContext(actor, command.TenantId, execution.RecordedAt, transaction.Work, execution.ActivityId);
         var result = await invoker.InvokeAsync(handler, command, context, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -711,7 +711,7 @@ public sealed class KernelCommandPipeline(
             ((ICommandHandler<TCommand, TResult>)handler).HandleAsync((TCommand)command, context, cancellationToken);
     }
 
-    private sealed record CommandContext(Actor Actor, TenantId TenantId, DateTimeOffset RecordedAt, IKernelUnitOfWork Work)
+    private sealed record CommandContext(Actor Actor, TenantId TenantId, DateTimeOffset RecordedAt, IKernelUnitOfWork Work, Guid ActivityId)
         : ICommandContext;
 }
 
