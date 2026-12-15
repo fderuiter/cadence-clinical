@@ -191,6 +191,11 @@ export interface components {
       /** Format: date */
       until: null | string;
     };
+    /**
+     * @description The thing a finding is about (spec §10.3). string FindingTarget.Dataset is the dataset, domain or record type the rule
+     *     checked; string FindingTarget.Key identifies the record in it (a row key for FindingTargetKind.DatasetRecord, a
+     *     NodeRef without a version for the other kinds, so the finding follows the object across its versions); string? FindingTarget.Variable narrows the target to one variable when the caller knows it.
+     */
     Designer_FindingTarget: {
       kind: components["schemas"]["Designer_FindingTargetKind"];
       dataset: string;
@@ -198,8 +203,21 @@ export interface components {
       variable?: null | string;
       node?: null | components["schemas"]["Designer_NodeRef"];
     };
+    /** @description What a finding is about. */
     Designer_FindingTargetKind: number;
+    /**
+     * @description The public reference to any kernel object (ADR-2481, spec §3.4): `kind:id` or `kind:id@version`, for
+     *                 example `study_site:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d6e@3`. The same string is used in URLs, the command
+     *                 palette, trace links and event envelopes.
+     *                 * kind is a registered NodeKinds value.
+     *     * id is the object's UUID in lower-case hyphenated form (never empty).
+     *     * version is the object's positive version index. Without it the reference means "the object as of
+     *                 the read's (valid_at, known_at)".
+     *                 Each reference has exactly one string form: parsing rejects upper case, braces, leading zeros and unregistered
+     *                 kinds, so two different strings never name the same object version.
+     */
     Designer_NodeRef: unknown;
+    /** @description A variable's value as the rule read it, as invariant text; null when the record had no value. */
     Designer_ObservedVariable: {
       variable: string;
       value: null | string;
@@ -250,7 +268,12 @@ export interface components {
       section: null | string;
       uri: null | string;
     };
+    /** @description Strongly-typed UUIDv7 identifier for a Study (clinical protocol definition owned by a Sponsor Organization). */
     Designer_StudyId: string;
+    /**
+     * @description One problem a run detected (spec §10.3): which rule of which pack, at what severity, about which target, what it
+     *     expected and what it observed. The run's rule packs must include string ValidationDetection.PackKey.
+     */
     Designer_ValidationDetection: {
       packKey: string;
       ruleId: string;
@@ -262,7 +285,9 @@ export interface components {
       expected: null | string;
       observed: components["schemas"]["Designer_ObservedVariable"][];
     };
+    /** @description How serious a rule violation is (spec §10.1). */
     Designer_ValidationSeverity: number;
+    /** @description The lifecycle stage a rule validates and a run evaluates (spec §10.2). Each stage has its own blocking effect. */
     Designer_ValidationStage: number;
     Designer_ValidationTimingMetrics: {
       /** Format: date-time */

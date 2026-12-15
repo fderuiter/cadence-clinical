@@ -1216,6 +1216,8 @@ Entity: `OutboxMessageRecord`
 | `quarantined_at` | `timestamp with time zone` | yes |  |  |
 | `stream_key` | `character varying(256)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
+| `trace_parent` | `character varying(128)` | yes |  |  |
+| `trace_state` | `character varying(512)` | yes |  |  |
 | `type` | `character varying(200)` | no |  |  |
 
 Indexes:
@@ -1243,6 +1245,8 @@ Entity: `OutboxQuarantineMessageRecord`
 | `reason` | `character varying(128)` | no |  |  |
 | `stream_key` | `character varying(256)` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
+| `trace_parent` | `character varying(128)` | yes |  |  |
+| `trace_state` | `character varying(512)` | yes |  |  |
 | `type` | `character varying(200)` | no |  |  |
 
 Indexes:

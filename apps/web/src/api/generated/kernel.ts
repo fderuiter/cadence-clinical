@@ -2218,9 +2218,21 @@ export interface components {
       status: null | string;
       service: null | string;
     };
+    /**
+     * @description Strongly-typed UUIDv7 identifier for one immutable version of an Artifact (spec §8.3). Evidence references and
+     *     attestations name a version, never the artifact alone.
+     */
     Kernel_ArtifactVersionId: string;
+    /**
+     * @description Strongly-typed identifier for an Assertion (spec §8.2): a statement by an actor with authority about an observation,
+     *     another assertion or a lock scope, such as Verified, Queried or Locked (ADR-2621).
+     */
     Kernel_AssertionId: string;
-    /** @enum {unknown} */
+    /**
+     * @description What an Assertion states (spec §8.2). Assertions are append-only: a later assertion of the same kind retracts an
+     *     earlier one, and nothing about the observation changes (ADR-2621).
+     * @enum {unknown}
+     */
     Kernel_AssertionKind:
       | "Verified"
       | "Reviewed"
@@ -2230,6 +2242,7 @@ export interface components {
       | "Adjudicated"
       | "Frozen"
       | "Locked";
+    /** @description One assertion about an observation, or about another assertion about it (spec §8.2). */
     Kernel_AssertionView: {
       assertion_id: components["schemas"]["Kernel_AssertionId"];
       kind: components["schemas"]["Kernel_AssertionKind"];
@@ -2247,21 +2260,36 @@ export interface components {
       /** @default false */
       masked: boolean;
     };
+    /** @description Strongly-typed UUIDv7 identifier for an Attestation (21 CFR Part 11 electronic signature ceremony and audit manifest). */
     Kernel_AttestationId: string;
+    /** @description Check-digit verification algorithm configured on an identifier type policy (`WORK-FEAT-740`). */
     Kernel_CheckDigitAlgorithm: number;
+    /** @description One option in a collection item's governed codelist. */
     Kernel_CodelistOptionView: {
+      /** @description The code recorded in string CodedValue.Code. */
       code: string;
+      /** @description Human-readable label for the code. */
       display: string;
+      /** @description Optional standards submission value (for example CDISC CT submission value). */
       submission_value?: null | string;
     };
+    /** @description Strongly-typed UUIDv7 identifier for an immutable, checksum-verified release of a code system in the Concept Registry. */
     Kernel_CodeSystemVersionId: string;
+    /** @description Candidate configuration revision submitted for controlled activation (`CORE-FEAT-751`). */
     Kernel_ConfigurationRevisionCandidate: {
+      /** @description Unique immutable revision identifier (e.g., `cfg-2026.12.12-001`). */
       revision_id: string;
+      /** @description Target runtime environment (e.g., `production`, `staging`). */
       environment_name: string;
+      /** @description Declared configuration schema version checked for compatibility. */
       schema_version: string;
+      /** @description Hex-encoded SHA-256 digest of the canonical configuration document. */
       content_sha256: string;
+      /** @description Secret/environment references that must resolve before activation. */
       secret_bindings: components["schemas"]["Kernel_SecretBindingReference"][];
+      /** @description Authenticated actor submitting the activation request. */
       submitted_by: string;
+      /** @description Auditable reason for the configuration change. */
       change_reason: string;
     };
     Kernel_CreateClinicalNotificationSubscriptionRequest: {
@@ -2275,62 +2303,130 @@ export interface components {
     /** @enum {unknown} */
     Kernel_DateTimePrecision:
       "Year" | "Month" | "Day" | "Minute" | "Second" | null;
+    /**
+     * @description Independent dual-authorized, 21 CFR Part 11 e-signed authorization backing a regulated destructive disposition.
+     *     Each approver signs the same disposition manifest with their own recorded attestation, so dual control rests on
+     *     two signatures rather than one signature and a second name.
+     */
     Kernel_DestructiveDispositionAuthorization: {
-      /** Format: uuid */
+      /**
+       * Format: uuid
+       * @description Unique disposition workflow identifier. Single use: once it has produced an approved decision, any further
+       *     evaluation of it is refused with `K.Disposition.AuthorizationAlreadyUsed`, and because both attestations are
+       *     bound to it, neither signature can approve another disposition.
+       */
       authorization_id: string;
+      /** @description Target tenant identifier. */
       tenant_id: components["schemas"]["Kernel_TenantId"];
+      /** @description Target scope identifier (e.g., tenant or study scope key). */
       target_scope: string;
+      /** @description Explicit non-regulated entity set eligible for disposition. */
       entity_set: string;
+      /** @description Authenticated primary custodian approver ID. */
       primary_approver_id: string;
+      /** @description Distinct authenticated secondary approver ID (dual control). */
       secondary_approver_id: string;
+      /** @description Recorded Part 11 attestation in which the primary approver signed the manifest. */
       signature_token_id: string;
+      /**
+       * @description Distinct recorded Part 11 attestation in which the secondary approver signed the same manifest for the same
+       *     authorization.
+       */
       secondary_signature_token_id: string;
+      /** @description SHA-256 hash of the signed Part 11 disposition manifest. */
       signature_manifest_hash: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description UTC timestamp when dual authorization completed.
+       */
       approved_at_utc: string;
+      /** @description Auditable reason for disposition. */
       reason: string;
     };
+    /** @description Request evaluated by IDestructiveDispositionGuard. */
     Kernel_DestructiveDispositionRequest: {
+      /** @description Owning tenant identifier. */
       tenant_id: components["schemas"]["Kernel_TenantId"];
+      /** @description Lifecycle context of the request. */
       context: components["schemas"]["Kernel_DestructiveResetContext"];
+      /** @description Scope of the requested destructive operation. */
       target_scope: string;
+      /** @description Target entity set or store. */
       entity_set: string;
+      /** @description Authenticated operator requesting the operation. */
       requested_by: string;
       authorization?:
         | null
         | components["schemas"]["Kernel_DestructiveDispositionAuthorization"];
+      /** @description Optional study identifier evaluated against active legal holds. */
       study_id?: null | string;
     };
+    /** @description Operational lifecycle context in which a destructive reset or purge is requested (`CORE-FEAT-752`). */
     Kernel_DestructiveResetContext: number;
+    /** @description Lifecycle state machine for a DSAR disposition. */
     Kernel_DsarDispositionStatus: number;
+    /** @description Jurisdictional framework governing a DSAR disposition. */
     Kernel_DsarJurisdictionalFramework: number;
+    /** @description Legal-hold evaluation status recorded on a DSAR disposition. */
     Kernel_DsarLegalHoldStatus: number;
+    /** @description DSAR request types supported by `identity_vault.privacy_dispositions`. */
     Kernel_DsarRequestType: number;
+    /** @description Subject reference kind for a DSAR disposition. */
     Kernel_DsarSubjectKind: number;
+    /**
+     * @description A condition a rule evaluated, whether it was met, and the evidence it was decided on (K-AUTH-6). Unmet conditions
+     *     name what is missing; met conditions let the UI show a checklist rather than only the failure.
+     */
     Kernel_EvaluatedCondition: {
+      /** @description Stable machine code for the condition (for example `qualification.current`), for localisation and tests. */
       code: string;
+      /** @description What the condition requires, in words a user can act on. */
       description: string;
+      /** @description Whether the condition held. */
       met: boolean;
+      /** @description The objects the decision rests on: the grant, the training record, the lock. Empty when the evidence is absent. */
       evidence: unknown[];
     };
+    /**
+     * @description Why something holds: why an action is permitted or denied, why an object is in its state, why a finding was raised
+     *     or why a metric has its value (ADR-2482, spec §5.5, Canvas D3). The component that owns the rule produces it;
+     *     applications and the UI render it and never compose one themselves (K-EXP-1).
+     */
     Kernel_Explanation: {
       subject: null | components["schemas"]["Kernel_NodeRef"];
+      /** @description The conclusion, as one sentence ("Signing eligibility for 017-004 is not permitted"). */
       claim: string;
+      /** @description The component and rule version that produced it (for example `kernel.authorization`). */
       producer: string;
+      /** @description The chain of reasoning, each claim with the evidence behind it. */
       steps: components["schemas"]["Kernel_ExplanationStep"][];
+      /** @description Every condition the producer evaluated, met and unmet, each with its evidence. */
       conditions: components["schemas"]["Kernel_EvaluatedCondition"][];
+      /** @description What would change the outcome, when the producer knows. */
       next_actions: components["schemas"]["Kernel_NextAction"][];
+      /** @description The conditions that were not met; empty when the outcome is not blocked by any. */
       unmet_conditions?: components["schemas"]["Kernel_EvaluatedCondition"][];
     };
+    /** @description One claim in an explanation's chain, with the objects that support it. */
     Kernel_ExplanationStep: {
+      /** @description What this step establishes. */
       claim: string;
+      /** @description Objects the reader can open to check the claim. */
       evidence: unknown[];
     };
+    /**
+     * @description Strongly-typed UUIDv7 identifier for a Grant: an actor's authority to exercise a capability, or a role's
+     *     capabilities, within a scope for a period (spec §9.3). A delegation is a grant issued under another grant.
+     */
     Kernel_GrantId: string;
+    /** @description Signals whether additional restricted objects exist outside the reader's visible scope, and why (ADR-2590). */
     Kernel_HiddenObjects: {
+      /** @description True when at least one object was omitted from counts or listings due to visibility or blinding. */
       more_exist: boolean;
+      /** @description Distinct mask reasons explaining why objects were omitted, in deterministic order. */
       reasons: components["schemas"]["Kernel_MaskReason"][];
     };
+    /** @description Read model of a configured tenant identifier type policy. */
     Kernel_IdentifierTypePolicyView: {
       /** Format: uuid */
       id: string;
@@ -2345,6 +2441,7 @@ export interface components {
       is_required_for_registration: boolean;
       is_active: boolean;
     };
+    /** @description Uniqueness enforcement scope for active values of an identifier type (`WORK-FEAT-741`). */
     Kernel_IdentifierUniquenessScope: number;
     Kernel_KernelAcceptFindingRequest: {
       rationale: string;
@@ -3914,6 +4011,10 @@ export interface components {
       observed_at: string;
       observed_time_zone?: null | string;
     };
+    /**
+     * @description Shared typed wire request for `POST /api/v1/kernel/qualifications` (RecordQualification).
+     *     Use KernelRecordQualificationContract KernelRecordQualificationContract.ForProtocolTraining(string holderId, string studyCode, int protocolVersionNumber, string evidenceRef, DateTimeOffset validFrom, string code = "protocol_training", string holderKind = "Person", DateTimeOffset? validTo = null, QualificationId? qualificationId = null) to construct protocol-version-bound training qualifications safely.
+     */
     Kernel_KernelRecordQualificationContract: {
       holder_id: null | string;
       holder_kind?: null | string;
@@ -4044,6 +4145,10 @@ export interface components {
       /** Format: date-time */
       effective_at?: null | string;
     };
+    /**
+     * @description Shared typed wire request for `POST /api/v1/kernel/qualifications/{qualificationRef}/revoke`
+     *     (RevokeQualification).
+     */
     Kernel_KernelRevokeQualificationContract: {
       /** Format: date-time */
       effective_at?: null | string;
@@ -4346,35 +4451,75 @@ export interface components {
       rule_packs: components["schemas"]["Kernel_KernelRulePackResponse"][];
     };
     Kernel_KernelStudySdvAlertResponse: {
-      /** Format: uuid */
+      /**
+       * Format: uuid
+       * @description Unique identifier of the recorded alert episode.
+       */
       alert_id: string;
-      /** Format: uuid */
+      /**
+       * Format: uuid
+       * @description Kernel study UUID.
+       */
       study_id: string;
-      /** Format: uuid */
+      /**
+       * Format: uuid
+       * @description Optional kernel study-site UUID.
+       */
       study_site_id: null | string;
-      /** Format: uuid */
+      /**
+       * Format: uuid
+       * @description Kernel enrollment UUID.
+       */
       enrollment_id: string;
-      /** Format: uuid */
+      /**
+       * Format: uuid
+       * @description Optional kernel form (collection instance) UUID.
+       */
       form_id: null | string;
-      /** Format: uuid */
+      /**
+       * Format: uuid
+       * @description Kernel observation UUID.
+       */
       observation_id: string;
+      /** @description Resolved study code. */
       study_code: null | string;
+      /** @description Resolved site code. */
       site_code: null | string;
+      /** @description Resolved participant/subject code. */
       subject_code: null | string;
+      /** @description Protocol collection specification identifier. */
       collection_spec_id: null | string;
+      /** @description Protocol planned activity (visit) identifier. */
       planned_activity_id: null | string;
+      /** @description Protocol form item identifier. */
       item_id: null | string;
-      /** Format: int32 */
+      /**
+       * Format: int32
+       * @description Revision number that previously carried an active `Verified` assertion.
+       */
       superseded_revision: number | string;
-      /** Format: int32 */
+      /**
+       * Format: int32
+       * @description Latest observation revision number awaiting re-verification.
+       */
       current_revision: number | string;
+      /** @description Actor who verified int StudySdvAlertPayload.SupersededRevision. */
       verified_by: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description UTC timestamp when int StudySdvAlertPayload.SupersededRevision was verified.
+       */
       verified_at: string;
+      /** @description Actor who recorded int StudySdvAlertPayload.CurrentRevision. */
       modified_by: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description UTC timestamp when int StudySdvAlertPayload.CurrentRevision was recorded.
+       */
       modified_at: string;
+      /** @description Reason for change recorded on int StudySdvAlertPayload.CurrentRevision. */
       reason_for_change: string;
+      /** @description Formatted monitor-facing alert summary. */
       message: string;
     };
     Kernel_KernelStudySiteResponse: {
@@ -4660,8 +4805,12 @@ export interface components {
       ref: null | string;
       mask: null | string;
     };
-    /** @enum {unknown} */
+    /**
+     * @description The two kinds of lock (spec §10.5).
+     * @enum {unknown}
+     */
     Kernel_LockKind: "Frozen" | "Locked";
+    /** @description A lock in force (spec §10.5). */
     Kernel_LockView: {
       lock_id: components["schemas"]["Kernel_AssertionId"];
       kind: components["schemas"]["Kernel_LockKind"];
@@ -4674,17 +4823,40 @@ export interface components {
       /** @default false */
       masked: boolean;
     };
+    /**
+     * @description Why a kernel read returned an object as `Masked(kind, reason)` instead of its reference (ADR-2471, Canvas
+     *     PX-20). Every kernel read that can reach blinded or identity-layer content uses this shape: the object stays in
+     *     the result, so a path, count or trace never looks shorter than it is, but nothing identifies it.
+     */
     Kernel_MaskReason: number;
     Kernel_MatrixGapCheckRequest: {
       protocol_content: string;
     };
+    /** @description Something the reader can do to change the outcome. */
     Kernel_NextAction: {
+      /** @description The action in words ("Complete protocol v3 training"). */
       description: string;
+      /** @description The capability the action needs, when it is a kernel command. */
       capability?: null | string;
+      /** @description The object the action applies to, when there is one. */
       target?: unknown;
     };
+    /**
+     * @description The public reference to any kernel object (ADR-2481, spec §3.4): `kind:id` or `kind:id@version`, for
+     *                 example `study_site:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d6e@3`. The same string is used in URLs, the command
+     *                 palette, trace links and event envelopes.
+     *                 * kind is a registered NodeKinds value.
+     *     * id is the object's UUID in lower-case hyphenated form (never empty).
+     *     * version is the object's positive version index. Without it the reference means "the object as of
+     *                 the read's (valid_at, known_at)".
+     *                 Each reference has exactly one string form: parsing rejects upper case, braces, leading zeros and unregistered
+     *                 kinds, so two different strings never name the same object version.
+     */
     Kernel_NodeRef: unknown;
-    /** @enum {unknown} */
+    /**
+     * @description Why a value is missing (HL7 null flavors, narrowed to the ones clinical data collection uses).
+     * @enum {unknown}
+     */
     Kernel_NullFlavor:
       | "NotDone"
       | "Unknown"
@@ -4692,6 +4864,7 @@ export interface components {
       | "NotAsked"
       | "NotApplicable"
       | "Masked";
+    /** @description One kernel audit-chain entry about an observation or an assertion covering it. */
     Kernel_ObservationAuditView: {
       /** Format: int64 */
       sequence: number | string;
@@ -4704,6 +4877,7 @@ export interface components {
       version: null | number | string;
       reason_for_change: string;
     };
+    /** @description One revision of an observation's value. */
     Kernel_ObservationRevisionView: {
       /** Format: int32 */
       number: number | string;
@@ -4718,6 +4892,12 @@ export interface components {
       recorded_at_offset_minutes?: null | number | string;
       recorded_at_time_zone?: null | string;
     };
+    /**
+     * @description The value of a recorded clinical fact (spec §8.1, K-FACT-2, K-FACT-3, ADR-2623): exactly one of a quantity with its
+     *     UCUM unit, a code from a pinned code-system version, text, a boolean, an ISO 8601 date or time at the precision it was
+     *     known, or a reasoned absence. It is the value <em>as entered</em>: a normalised unit, a standardised result or a
+     *     decoded label is a derivation of it, never a replacement (K-FACT-2).
+     */
     Kernel_ObservationValue:
       | components["schemas"]["Kernel_ObservationValueQuantityValue"]
       | components["schemas"]["Kernel_ObservationValueCodedValue"]
@@ -4725,50 +4905,86 @@ export interface components {
       | components["schemas"]["Kernel_ObservationValueBooleanValue"]
       | components["schemas"]["Kernel_ObservationValueDateTimeValue"]
       | components["schemas"]["Kernel_ObservationValueMissingValue"];
+    /** @description A yes or no answer. */
     Kernel_ObservationValueBooleanValue: {
       /** @enum {string} */
       type?: "boolean";
+      /** @description The answer. */
       value: boolean;
     };
+    /**
+     * @description A code from one pinned code-system version (spec §6.1), such as an NCI CT submission value in CDISC CT 2025-09-26 or
+     *     a LOINC answer code. The version is part of the value, so the same code read years later still means what it meant.
+     */
     Kernel_ObservationValueCodedValue: {
       /** @enum {string} */
       type?: "coded";
+      /** @description The code-system version the code was chosen from. */
       code_system_version_id: components["schemas"]["Kernel_CodeSystemVersionId"];
+      /** @description The code, exactly as the code system writes it. */
       code: string;
     };
+    /**
+     * @description An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): `2026`,
+     *     `2026-03`, `2026-03-14`, `2026-03-14T09:30` or `2026-03-14T09:30:15`. A time may carry <!-- deid-ignore: ISO 8601 format examples, not PHI -->`Z` or an offset; without one it is the local time where it was observed. An optional IANA TimeZone
+     *     qualifies the local time and enforces DST gap rejection, fall-back fold disambiguation, and historic offset agreement
+     *     (`CORE-NFR-713`, `PLAT-NFR-708`). A partial date is never padded to a full one.
+     */
     Kernel_ObservationValueDateTimeValue: {
       /** @enum {string} */
       type?: "dateTime";
+      /** @description The ISO 8601 text. */
       value: string;
+      /** @description Optional IANA timezone identifier (e.g. `America/New_York`). */
       time_zone?: null | string;
       precision?: null | components["schemas"]["Kernel_DateTimePrecision"];
     };
+    /**
+     * @description A value that was not obtained, with why (K-FACT-3): the test was not done, the answer is unknown, the question does
+     *     not apply, and so on. It is a recorded fact in its own right, corrected like any other value.
+     */
     Kernel_ObservationValueMissingValue: {
       /** @enum {string} */
       type?: "missing";
+      /** @description Why there is no value. */
       reason: components["schemas"]["Kernel_NullFlavor"];
+      /** @description More about why, such as the reason a test was not done (SDTM `--REASND`); optional. */
       detail?: null | string;
     };
+    /**
+     * @description A measured amount in the UCUM unit it was entered in (K-FACT-2), such as 120 `mm[Hg]`, with an optional
+     *     comparator for a bound such as &lt;0.5 `mg/dL`. The decimal keeps the precision it was entered with (1.50 stays
+     *     1.50).
+     */
     Kernel_ObservationValueQuantityValue: {
       /** @enum {string} */
       type?: "quantity";
-      /** Format: double */
+      /**
+       * Format: double
+       * @description The amount as entered.
+       */
       value: number | string;
+      /** @description The UCUM unit expression, case-sensitive; `1` for a dimensionless quantity. */
       unit: string;
       comparator?: null | components["schemas"]["Kernel_QuantityComparator"];
     };
+    /** @description Free text as entered, such as a verbatim adverse event term. */
     Kernel_ObservationValueTextValue: {
       /** @enum {string} */
       type?: "text";
+      /** @description The text. */
       value: string;
     };
+    /** @description Strongly-typed UUIDv7 identifier for a Participant (pseudonymous clinical trial subject across EDC, eCOA, RTSM). */
     Kernel_ParticipantId: string;
+    /** @description Outcome of consolidating a duplicate patient into a survivor via the kernel command pipeline. */
     Kernel_PatientConsolidationResult: {
       survivor_id: components["schemas"]["Kernel_ParticipantId"];
       duplicate_id: components["schemas"]["Kernel_ParticipantId"];
       /** Format: int32 */
       moved_link_count: number | string;
     };
+    /** @description A tenant-scoped GDPR/HIPAA personal-field inventory entry stored in `identity_vault.personal_field_inventory`. */
     Kernel_PersonalFieldInventoryEntry: {
       /** Format: uuid */
       id: string;
@@ -4789,6 +5005,7 @@ export interface components {
       /** Format: date-time */
       recorded_at_utc: string;
     };
+    /** @description Immutable tamper-evident receipt emitted when a DSAR disposition reaches a terminal state. */
     Kernel_PrivacyDispositionReceipt: {
       verification_digest: string;
       /** Format: date-time */
@@ -4797,6 +5014,7 @@ export interface components {
       linked_audit_event_id: string;
       outcome_notes: null | string;
     };
+    /** @description A tenant-scoped DSAR disposition record stored in `identity_vault.privacy_dispositions`. */
     Kernel_PrivacyDispositionRecord: {
       /** Format: uuid */
       id: string;
@@ -4822,10 +5040,19 @@ export interface components {
       instance?: null | string;
     };
     Kernel_ProtocolVersionId: null | string;
+    /**
+     * @description Strongly-typed UUIDv7 identifier for a Qualification: evidence about an actor, such as completed training, a
+     *     credential or a certificate, with its validity period and evidence artifact (spec §9.3, K-AUTH-5).
+     */
     Kernel_QualificationId: string;
+    /**
+     * @description Strongly-typed UUIDv7 identifier for a QualificationRequirement: a rule that exercising a capability within a scope
+     *     needs a current qualification of a given code (spec §9.3, K-AUTH-5).
+     */
     Kernel_QualificationRequirementId: string;
     /** @enum {unknown} */
     Kernel_QuantityComparator: "<" | "<=" | ">" | ">=" | null;
+    /** @description Metadata of a registered patient identifier returned to authorized callers. */
     Kernel_RegisteredPatientIdentifier: {
       /** Format: uuid */
       identifier_id: string;
@@ -4837,33 +5064,58 @@ export interface components {
       is_preferred: boolean;
       is_voided: boolean;
     };
+    /** @description Result of registering a new patient identity (`WORK-FEAT-739`). */
     Kernel_RegisteredPatientIdentity: {
       participant_id: components["schemas"]["Kernel_ParticipantId"];
       /** Format: uuid */
       preferred_identifier_id: null | string;
       identifiers: components["schemas"]["Kernel_RegisteredPatientIdentifier"][];
     };
+    /** @description Request to promote an identified release into a target environment (`CORE-FEAT-756`). */
     Kernel_ReleasePromotionRequest: {
+      /** @description Release version tag (e.g., `2.4.0`). */
       release_tag: string;
+      /** @description Digest-pinned container image digest to deploy. */
       image_digest_sha256: string;
+      /** @description Target configuration revision identifier to bind. */
       config_revision_id: string;
+      /** @description SHA-256 digest of the target configuration revision. */
       config_revision_sha256: string;
+      /** @description Target environment name. */
       target_environment: string;
+      /** @description Declared compatibility envelope for the release. */
       envelope: components["schemas"]["Kernel_VersionCompatibilityEnvelope"];
+      /** @description Authenticated release approver actor ID. */
       promoted_by: string;
+      /** @description Qualification decision that must match every pinned artifact verbatim. */
       qualification: components["schemas"]["Kernel_ReleaseQualificationEvidence"];
     };
+    /** @description Pinned qualification decision binding release image digest, configuration revision, and compatibility envelope. */
     Kernel_ReleaseQualificationEvidence: {
+      /** @description Immutable qualification run identifier. */
       qualification_id: string;
+      /** @description Digest-pinned container image reference (`sha256:...`). */
       image_digest_sha256: string;
+      /** @description Qualified target configuration revision identifier. */
       config_revision_id: string;
+      /** @description SHA-256 digest of the qualified configuration revision. */
       config_revision_sha256: string;
+      /** @description Target environment for which qualification passed. */
       target_environment: string;
+      /** @description Qualified version-overlap compatibility envelope. */
       envelope: components["schemas"]["Kernel_VersionCompatibilityEnvelope"];
+      /** @description Actor or CI pipeline identity that issued the qualification decision. */
       qualified_by: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description UTC timestamp when qualification completed.
+       */
       qualified_at_utc: string;
     };
+    /**
+     * @description Strongly-typed UUIDv7 identifier for a Role: a tenant's named bundle of capabilities, an administrative
+     *     convenience for issuing grants (spec §9.3).
+     */
     Kernel_RoleId: string;
     Kernel_SaveSimulationReportRequest: {
       title: null | string;
@@ -4873,11 +5125,18 @@ export interface components {
       /** Format: uuid */
       artifact_version_id?: null | string;
     };
+    /** @description Reference to a secret or environment binding required by a candidate configuration revision. */
     Kernel_SecretBindingReference: {
+      /** @description Logical configuration key (e.g., `Security:GatewaySecret`). */
       key: string;
+      /** @description Secret provider name (e.g., `env`, `keyvault`, `kms`). */
       provider: string;
+      /** @description Provider-specific reference identifier; never contains raw secret material. */
       reference_uri: string;
-      /** @default true */
+      /**
+       * @description True when the binding is mandatory for activation.
+       * @default true
+       */
       required: boolean;
     };
     Kernel_SimulateProtocolRequest: {
@@ -4897,10 +5156,18 @@ export interface components {
     Kernel_SiteId: null | string;
     Kernel_StudyId: null | string;
     Kernel_StudySiteId: null | string;
+    /** @description Strongly-typed UUIDv7 identifier for a Tenant (isolation and customer contractual boundary). */
     Kernel_TenantId: string;
+    /**
+     * @description Declared compatibility envelope governing concurrent predecessor/candidate operation and rollback readability
+     *     (`CORE-FEAT-757`, `CORE-NFR-707`).
+     */
     Kernel_VersionCompatibilityEnvelope: {
+      /** @description Minimum semantic version capable of reading state accepted under this envelope. */
       min_compatible_reader_version: string;
+      /** @description Maximum semantic version permitted to write under this envelope. */
       max_writer_version: string;
+      /** @description Canonical identifier of the persisted schema/state format accepted during overlap. */
       accepted_state_format: string;
     };
   };

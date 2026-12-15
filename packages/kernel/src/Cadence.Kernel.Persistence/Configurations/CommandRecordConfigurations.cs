@@ -93,6 +93,8 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         builder.Property(x => x.Type).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Envelope).HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.LastError).HasMaxLength(2000);
+        builder.Property(x => x.TraceParent).HasMaxLength(128);
+        builder.Property(x => x.TraceState).HasMaxLength(512);
         builder.HasIndex(x => x.EnqueuedAt).HasFilter("dispatched_at IS NULL");
 
         // Serves the relay's per-tenant and per-stream ordering checks over undelivered messages.
@@ -118,6 +120,8 @@ internal sealed class OutboxQuarantineMessageConfiguration : IEntityTypeConfigur
         builder.Property(x => x.Envelope).HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(128).IsRequired();
         builder.Property(x => x.LastError).HasMaxLength(2000);
+        builder.Property(x => x.TraceParent).HasMaxLength(128);
+        builder.Property(x => x.TraceState).HasMaxLength(512);
     }
 }
 

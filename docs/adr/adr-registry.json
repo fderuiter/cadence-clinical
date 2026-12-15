@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 650,
-    "active": 428,
+    "total": 651,
+    "active": 429,
     "byStatus": {
-      "Accepted": 170,
+      "Accepted": 171,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 298,
+    "activeWithConcreteEnforcement": 299,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.63
+    "enforcementCoveragePercent": 69.7
   },
   "adrs": [
     {
@@ -15658,6 +15658,33 @@
         "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
         "scripts/run-annex11-recovery-rehearsal.sh",
         "tests/architecture/Cadence.Architecture.Tests.csproj"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261211-privacy-safe-telemetry-allowlist-and-retention",
+      "title": "Privacy-Safe OpenTelemetry Allowlist, W3C Correlation, and Destination Retention",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-11-privacy-safe-telemetry-allowlist-and-retention.md",
+      "date": "2026-12-11",
+      "lastRevised": "2026-12-15",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Packages/TelemetryPrivacyUnitTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
       ]
     },
     {

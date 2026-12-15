@@ -350,6 +350,55 @@
         }
       }
     },
+    "/api/v1/core/telemetry/signals": {
+      "get": {
+        "tags": [
+          "Core Telemetry"
+        ],
+        "summary": "Returns authorized, tenant-scoped, post-sanitization operational telemetry correlation signals.",
+        "operationId": "GetCoreTelemetrySignals",
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signal_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CoreTelemetrySignalsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/allocate/schemes": {
       "post": {
         "tags": [
@@ -11279,6 +11328,51 @@
           }
         }
       },
+      "Platform_CoreTelemetrySignalsResponse": {
+        "required": [
+          "correlation_id",
+          "tenant_scope",
+          "trace_id_filter",
+          "signal_type_filter",
+          "count",
+          "signals"
+        ],
+        "type": "object",
+        "properties": {
+          "correlation_id": {
+            "type": "string"
+          },
+          "tenant_scope": {
+            "type": "string"
+          },
+          "trace_id_filter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signal_type_filter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_TelemetryCorrelationSignal"
+            }
+          }
+        }
+      },
       "Platform_CtqFactorRegistration": {
         "required": [
           "tenant_key",
@@ -11404,25 +11498,31 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Stable identifier of the probed dependency (e.g., \u0060postgres-connectivity\u0060)."
           },
           "is_healthy": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the fresh dependency probe succeeded."
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Human-readable operational summary free of secrets or PHI."
           },
           "checked_at_utc": {
             "type": "string",
+            "description": "UTC timestamp when the fresh probe completed.",
             "format": "date-time"
           },
           "detail": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Optional non-sensitive diagnostic detail (e.g., applied migration version)."
           }
-        }
+        },
+        "description": "Result of a fresh runtime dependency probe."
       },
       "Platform_DeviceDeficiencyCreateRequest": {
         "required": [
@@ -15380,7 +15480,8 @@
         }
       },
       "Platform_OperationFamily": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Logical operation family evaluated independently for readiness and request admission (\u0060CORE-FEAT-749\u0060, \u0060CORE-FEAT-750\u0060)."
       },
       "Platform_OperationFamilyReadiness": {
         "required": [
@@ -15394,34 +15495,43 @@
         "type": "object",
         "properties": {
           "family": {
+            "description": "The evaluated operation family.",
             "$ref": "#/components/schemas/Platform_OperationFamily"
           },
           "status": {
+            "description": "Current readiness and admission state.",
             "$ref": "#/components/schemas/Platform_OperationFamilyStatus"
           },
           "requires_requalification": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True when the family previously degraded and must pass an explicit fresh requalification pass before writes resume."
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Summary explaining the current readiness status."
           },
           "evaluated_at_utc": {
             "type": "string",
+            "description": "UTC timestamp of the evaluation.",
             "format": "date-time"
           },
           "dependencies": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Platform_DependencyProbeResult"
-            }
+            },
+            "description": "Fresh dependency probe results contributing to this family\u0027s status."
           },
           "is_admissible": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True only when the family is OperationFamilyStatus.Ready and does not require requalification."
           }
-        }
+        },
+        "description": "Readiness snapshot for a single OperationFamily."
       },
       "Platform_OperationFamilyStatus": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Current readiness state for a single OperationFamily."
       },
       "Platform_ParticipantEligibilityStatus": {
         "required": [
@@ -17246,6 +17356,72 @@
           }
         }
       },
+      "Platform_TelemetryCorrelationSignal": {
+        "required": [
+          "signal_id",
+          "tenant_id",
+          "trace_id",
+          "span_id",
+          "parent_span_id",
+          "signal_type",
+          "operation_name",
+          "service_name",
+          "status",
+          "recorded_at_utc",
+          "attributes"
+        ],
+        "type": "object",
+        "properties": {
+          "signal_id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/Platform_TenantId"
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "span_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parent_span_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signal_type": {
+            "type": "string"
+          },
+          "operation_name": {
+            "type": "string"
+          },
+          "service_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "recorded_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Post-sanitization operational telemetry correlation record exposed to authorized tenant-scoped queries."
+      },
+      "Platform_TenantId": {
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Tenant (isolation and customer contractual boundary)."
+      },
       "Platform_TreatmentArmDefinition": {
         "required": [
           "arm_code",
@@ -17388,6 +17564,9 @@
     },
     {
       "name": "Core Platform"
+    },
+    {
+      "name": "Core Telemetry"
     },
     {
       "name": "Folio"

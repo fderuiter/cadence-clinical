@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Events;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Diagnostics;
 using Cadence.Kernel.Events;
 using Cadence.Kernel.Persistence.Commands;
 using Cadence.Kernel.Persistence.Tenancy;
@@ -116,10 +118,23 @@ internal sealed partial class KernelOutboxRelay(
                 continue;
             }
 
+            System.Diagnostics.Activity? dispatchActivity = null;
             try
             {
                 var envelope = JsonSerializer.Deserialize<EventEnvelope>(message.Envelope, KernelCommandPipelineJson.Options)
                     ?? throw new JsonException("The stored envelope is null.");
+                string? traceParent = message.TraceParent ?? envelope.TraceParent;
+                string? traceState = message.TraceState ?? envelope.TraceState;
+                dispatchActivity = KernelTelemetryDiagnostics.StartRestoredActivity(
+                    "kernel.outbox.dispatch",
+                    ActivityKind.Producer,
+                    traceParent,
+                    traceState);
+                dispatchActivity?.SetTag("cadence.tenant_id", tenant.ToString());
+                dispatchActivity?.SetTag("cadence.event.id", message.EventId.ToString("D"));
+                dispatchActivity?.SetTag("cadence.event.type", message.Type);
+                dispatchActivity?.SetTag("cadence.event.stream_key", effectiveStreamKey);
+
                 await publisher.PublishAsync(envelope, cancellationToken).ConfigureAwait(false);
                 message.DispatchedAt = now;
                 message.NextAttemptAt = null;
@@ -129,8 +144,10 @@ internal sealed partial class KernelOutboxRelay(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 message.Attempts++;
-                var errorText = Truncate($"{ex.GetType().Name}: {ex.Message}");
+                var errorText = KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, MaxErrorLength);
                 message.LastError = errorText;
+                dispatchActivity?.SetTag("error.type", ex.GetType().Name);
+                dispatchActivity?.SetStatus(ActivityStatusCode.Error, errorText);
 
                 var poisonException = FindPoisonException(ex);
                 var isPoison = poisonException is not null
@@ -159,20 +176,22 @@ internal sealed partial class KernelOutboxRelay(
                         LastError = errorText,
                         EnqueuedAt = message.EnqueuedAt,
                         QuarantinedAt = now,
+                        TraceParent = message.TraceParent,
+                        TraceState = message.TraceState,
                     });
                     LogMessageQuarantined(
                         logger,
-                        ex,
                         message.EventId,
                         message.Type,
                         effectiveStreamKey,
                         message.Attempts,
-                        quarantineReason);
+                        quarantineReason,
+                        errorText);
                 }
                 else
                 {
                     message.NextAttemptAt = now + Backoff(message.Attempts);
-                    LogDeliveryFailed(logger, ex, message.EventId, message.Type, message.Attempts, message.NextAttemptAt.Value);
+                    LogDeliveryFailed(logger, message.EventId, message.Type, message.Attempts, message.NextAttemptAt.Value, errorText);
                 }
 
                 if (string.Equals(message.Type, TenantBootstrapEventType, StringComparison.Ordinal))
@@ -185,6 +204,10 @@ internal sealed partial class KernelOutboxRelay(
                 }
 
                 failed++;
+            }
+            finally
+            {
+                dispatchActivity?.Dispose();
             }
         }
 
@@ -218,11 +241,9 @@ internal sealed partial class KernelOutboxRelay(
         return exception.InnerException is { } child ? FindPoisonException(child) : null;
     }
 
-    private static string Truncate(string value) => value.Length <= MaxErrorLength ? value : value[..MaxErrorLength];
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Delivering kernel event {EventId} ({Type}) failed on attempt {Attempts}; retrying at {NextAttemptAt}. Error: {ErrorSummary}")]
+    private static partial void LogDeliveryFailed(ILogger logger, Guid eventId, string type, int attempts, DateTimeOffset nextAttemptAt, string errorSummary);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Delivering kernel event {EventId} ({Type}) failed on attempt {Attempts}; retrying at {NextAttemptAt}.")]
-    private static partial void LogDeliveryFailed(ILogger logger, Exception exception, Guid eventId, string type, int attempts, DateTimeOffset nextAttemptAt);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Quarantined poison kernel event {EventId} ({Type}) on stream {StreamKey} after {Attempts} attempt(s) ({Reason}).")]
-    private static partial void LogMessageQuarantined(ILogger logger, Exception exception, Guid eventId, string type, string streamKey, int attempts, string reason);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Quarantined poison kernel event {EventId} ({Type}) on stream {StreamKey} after {Attempts} attempt(s) ({Reason}). Error: {ErrorSummary}")]
+    private static partial void LogMessageQuarantined(ILogger logger, Guid eventId, string type, string streamKey, int attempts, string reason, string errorSummary);
 }
