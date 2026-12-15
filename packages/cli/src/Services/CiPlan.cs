@@ -444,6 +444,10 @@ public static class CiPlan
 
         var repoQuality = new CiJob("repo-quality", "Repository Quality & Sentinel Checks",
         [
+            new("repo-quality", "Guard against dirty derived governance artifacts")
+            {
+                NotRunLocally = "pull_request-only GitHub guard inspects github.base_ref and github.head_ref against derived governance outputs",
+            },
             new("repo-quality", "Run repository quality sentinels")
             {
                 EnvironmentIfPassed = NativeAotCacheHit,
