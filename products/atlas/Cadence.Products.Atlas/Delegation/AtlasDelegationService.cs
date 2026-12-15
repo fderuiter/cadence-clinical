@@ -17,6 +17,8 @@ using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Cadence.Products.Atlas.Delegation;
 
@@ -26,13 +28,16 @@ namespace Cadence.Products.Atlas.Delegation;
 /// enforcing <see cref="IGxPClinicalWriteLock"/>, delegator capability-subset checks, 21 CFR Part 11 e-signature
 /// revision binding (<c>TargetRevision == VersionIndex == 1</c>), and blinding isolation against <c>allocate.*</c>.
 /// </summary>
-public sealed class AtlasDelegationService(
+public sealed partial class AtlasDelegationService(
     AtlasDbContext db,
     IGxPAuthorityMutationPort authorityMutationPort,
     IGxPClinicalWriteLock writeLock,
     IGxPClock clock,
     IGxPMerkleAuditService<AtlasDbContext> auditService,
-    IGxPESignatureService signatureService) : IAtlasDelegationService
+    IGxPESignatureService signatureService,
+    IGxPAuthorityStore? legacyAuthorityStore = null,
+    IGxPAuthorityEvaluator? authorityEvaluator = null,
+    ILogger<AtlasDelegationService>? logger = null) : IAtlasDelegationService
 {
     private readonly AtlasDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPAuthorityMutationPort _authorityMutationPort = authorityMutationPort ?? throw new ArgumentNullException(nameof(authorityMutationPort));
@@ -40,6 +45,9 @@ public sealed class AtlasDelegationService(
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<AtlasDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IGxPESignatureService _signatureService = signatureService ?? throw new ArgumentNullException(nameof(signatureService));
+    private readonly IGxPAuthorityStore? _legacyAuthorityStore = legacyAuthorityStore;
+    private readonly IGxPAuthorityEvaluator? _authorityEvaluator = authorityEvaluator;
+    private readonly ILogger<AtlasDelegationService> _logger = logger ?? NullLogger<AtlasDelegationService>.Instance;
 
     /// <summary>
     /// Returns true when <paramref name="capability"/> targets blinding-sensitive <c>allocate.*</c> or treatment-arm scope.
@@ -90,26 +98,66 @@ public sealed class AtlasDelegationService(
                 $"Caller '{caller.ActorId}' does not hold delegable authority for capability '{capability}' at the target scope.");
         }
 
+        int revocationGeneration = await _db.DoaAssignmentRecords
+            .AsNoTracking()
+            .CountAsync(
+                r => r.TenantId == request.TenantKey
+                    && r.StudyKey == request.StudyKey
+                    && r.SiteKey == request.SiteKey
+                    && r.AssigneeActorId == assignee
+                    && r.Capability == capability
+                    && r.ScopeKey == scopeKey
+                    && r.Status == "Revoked",
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        string idempotencyKey = ComputeDeterministicGrantIdempotencyKey(
+            request.TenantKey,
+            request.StudyKey,
+            request.SiteKey,
+            assignee,
+            capability,
+            scopeKey,
+            revocationGeneration);
+        Guid plannedGrantId = DeriveDeterministicGuid(idempotencyKey);
+
         Guid recordId = Guid.CreateVersion7();
         DateTimeOffset recordedAtUtc = _clock.UtcNow;
         string digest = ComputeRecordDigest(recordId, request.TenantKey, request.StudyKey, request.SiteKey, assignee, capability, scopeKey, "Active");
 
-        GxPAuthorityMutationResult mutation = await _authorityMutationPort
-            .GrantAsync(
-                new GxPAuthorityGrantRequest(
-                    request.TenantKey,
-                    caller.ActorId,
-                    assignee,
-                    capability,
-                    request.StudyKey,
-                    request.SiteKey,
-                    scopeKey,
-                    reason,
-                    IdempotencyKey: $"atlas-doa-grant:{recordId:D}",
-                    WithGrantOption: false,
-                    ParentGrantId: delegatorCheck.ParentGrantId),
-                cancellationToken)
-            .ConfigureAwait(false);
+        GxPAuthorityMutationResult mutation;
+        try
+        {
+            mutation = await _authorityMutationPort
+                .GrantAsync(
+                    new GxPAuthorityGrantRequest(
+                        request.TenantKey,
+                        caller.ActorId,
+                        assignee,
+                        capability,
+                        request.StudyKey,
+                        request.SiteKey,
+                        scopeKey,
+                        reason,
+                        IdempotencyKey: idempotencyKey,
+                        WithGrantOption: false,
+                        ParentGrantId: delegatorCheck.ParentGrantId,
+                        PlannedGrantId: plannedGrantId),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not UnauthorizedAccessException and not ArgumentException and not KeyNotFoundException)
+        {
+            await TryCompensateFailedGrantAsync(
+                request,
+                caller.ActorId,
+                assignee,
+                capability,
+                scopeKey,
+                plannedGrantId,
+                "post-dispatch transport or cancellation failure").ConfigureAwait(false);
+            throw;
+        }
 
         try
         {
@@ -180,7 +228,14 @@ public sealed class AtlasDelegationService(
         }
         catch
         {
-            await TryCompensateFailedGrantAsync(request, caller.ActorId, assignee, capability, scopeKey, mutation.GrantId).ConfigureAwait(false);
+            await TryCompensateFailedGrantAsync(
+                request,
+                caller.ActorId,
+                assignee,
+                capability,
+                scopeKey,
+                mutation.GrantId,
+                "failed Atlas DoA persistence").ConfigureAwait(false);
             throw;
         }
     }
@@ -228,12 +283,10 @@ public sealed class AtlasDelegationService(
                 alreadyRevoked: false);
         }
 
-        if (!string.Equals(latestRecord.Status, "Active", StringComparison.OrdinalIgnoreCase)
-            || latestRecord.KernelGrantId is not { } activeKernelGrantId
-            || activeKernelGrantId == Guid.Empty)
+        if (!string.Equals(latestRecord.Status, "Active", StringComparison.OrdinalIgnoreCase))
         {
             throw new AtlasDoaGrantNotFoundException(
-                $"No active canonical KernelGrantId exists to revoke for actor '{assignee}' and capability '{capability}'.",
+                $"Delegation of Authority for actor '{assignee}' and capability '{capability}' is already revoked.",
                 alreadyRevoked: true);
         }
 
@@ -241,19 +294,41 @@ public sealed class AtlasDelegationService(
         DateTimeOffset recordedAtUtc = _clock.UtcNow;
         string digest = ComputeRecordDigest(recordId, request.TenantKey, request.StudyKey, request.SiteKey, assignee, capability, scopeKey, "Revoked");
 
-        GxPAuthorityMutationResult mutation = await _authorityMutationPort
-            .RevokeAsync(
-                new GxPAuthorityRevokeRequest(
-                    request.TenantKey,
-                    caller.ActorId,
-                    assignee,
-                    capability,
-                    activeKernelGrantId,
-                    scopeKey,
-                    reason,
-                    IdempotencyKey: $"atlas-doa-revoke:{activeKernelGrantId:D}"),
-                cancellationToken)
-            .ConfigureAwait(false);
+        Guid? revokedKernelGrantId;
+        bool effectiveImmediately;
+        double propagationLatencyMs;
+        bool legacyRevoked = false;
+
+        if (latestRecord.KernelGrantId is { } activeKernelGrantId && activeKernelGrantId != Guid.Empty)
+        {
+            GxPAuthorityMutationResult mutation = await _authorityMutationPort
+                .RevokeAsync(
+                    new GxPAuthorityRevokeRequest(
+                        request.TenantKey,
+                        caller.ActorId,
+                        assignee,
+                        capability,
+                        activeKernelGrantId,
+                        scopeKey,
+                        reason,
+                        IdempotencyKey: $"atlas-doa-revoke:{activeKernelGrantId:D}"),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            revokedKernelGrantId = activeKernelGrantId;
+            effectiveImmediately = mutation.EffectiveImmediately;
+            propagationLatencyMs = mutation.PropagationLatencyMs;
+        }
+        else
+        {
+            (effectiveImmediately, propagationLatencyMs) = await RevokeLegacyAuthorityAsync(
+                request.TenantKey,
+                assignee,
+                capability,
+                scopeKey,
+                cancellationToken).ConfigureAwait(false);
+            revokedKernelGrantId = null;
+            legacyRevoked = true;
+        }
 
         // Zero grant fabrication: never re-grant authority if Atlas persistence or audit fails after revocation.
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
@@ -273,15 +348,16 @@ public sealed class AtlasDelegationService(
             string payloadJson = JsonSerializer.Serialize(new
             {
                 assignment_record_id = recordId,
-                kernel_grant_id = activeKernelGrantId,
+                kernel_grant_id = revokedKernelGrantId,
+                legacy_authority_store_revoked = legacyRevoked,
                 study_key = request.StudyKey.Value,
                 site_key = request.SiteKey.Value,
                 assignee_actor_id = assignee,
                 capability,
                 scope_key = scopeKey,
                 status = "Revoked",
-                effective_immediately = mutation.EffectiveImmediately,
-                propagation_latency_ms = mutation.PropagationLatencyMs,
+                effective_immediately = effectiveImmediately,
+                propagation_latency_ms = propagationLatencyMs,
                 signature_receipt_id = signature.SignatureId,
                 signature_token_id = signature.SignatureTokenId,
             });
@@ -305,10 +381,10 @@ public sealed class AtlasDelegationService(
                 AssigneeActorId = assignee,
                 Capability = capability,
                 ScopeKey = scopeKey,
-                KernelGrantId = activeKernelGrantId,
+                KernelGrantId = revokedKernelGrantId,
                 Status = "Revoked",
-                EffectiveImmediately = mutation.EffectiveImmediately,
-                PropagationLatencyMs = mutation.PropagationLatencyMs,
+                EffectiveImmediately = effectiveImmediately,
+                PropagationLatencyMs = propagationLatencyMs,
                 SignatureReceiptId = signature.SignatureId.ToString("D"),
                 AuditBlockHash = audit.BlockHash,
                 RecordedAtUtc = recordedAtUtc,
@@ -357,41 +433,6 @@ public sealed class AtlasDelegationService(
         {
             throw new AtlasClinicalScopeLockedException(
                 $"Clinical scope for study '{studyKey}' / site '{siteKey}' is Frozen, Locked, or unavailable for Delegation of Authority mutations.");
-        }
-    }
-
-    private async Task TryCompensateFailedGrantAsync(
-        DoaAssignmentRequest request,
-        string callerActorId,
-        string assignee,
-        string capability,
-        string? scopeKey,
-        Guid kernelGrantId)
-    {
-        if (kernelGrantId == Guid.Empty)
-        {
-            return;
-        }
-
-        try
-        {
-            await _authorityMutationPort
-                .RevokeAsync(
-                    new GxPAuthorityRevokeRequest(
-                        request.TenantKey,
-                        callerActorId,
-                        assignee,
-                        capability,
-                        kernelGrantId,
-                        scopeKey,
-                        ReasonForChange: "Compensating revocation after failed Atlas DoA persistence",
-                        IdempotencyKey: $"atlas-doa-compensate-revoke:{kernelGrantId:D}"),
-                    CancellationToken.None)
-                .ConfigureAwait(false);
-        }
-        catch (Exception)
-        {
-            // Best-effort compensation: preserve the original persistence exception.
         }
     }
 
