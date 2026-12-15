@@ -460,7 +460,7 @@ internal sealed class ConsolidateDuplicatePatientsHandler(IPatientIdentityReadSt
 /// vault record exist, raises <see cref="PatientIdentityRevealed"/>, and commits an immutable audit entry before
 /// the API endpoint unseals the patient's direct identity.
 /// </summary>
-internal sealed class RevealPatientIdentityHandler(IIdentityVaultStore vaultStore)
+internal sealed class RevealPatientIdentityHandler(IdentitySealer sealer, IIdentityVaultStore vaultStore)
     : ICommandHandler<RevealPatientIdentity, IdentityRevealReceipt>
 {
     public async Task<CommandResult<IdentityRevealReceipt>> HandleAsync(
@@ -468,6 +468,11 @@ internal sealed class RevealPatientIdentityHandler(IIdentityVaultStore vaultStor
         ICommandContext context,
         CancellationToken cancellationToken)
     {
+        if (await VaultChecks.ResidencyAsync(context, sealer, cancellationToken).ConfigureAwait(false) is { } residencyError)
+        {
+            return residencyError;
+        }
+
         if (!await context.Work.ExistsAsync<Participant>(command.ParticipantId, cancellationToken).ConfigureAwait(false))
         {
             return PatientIdentityErrors.PatientNotFound;

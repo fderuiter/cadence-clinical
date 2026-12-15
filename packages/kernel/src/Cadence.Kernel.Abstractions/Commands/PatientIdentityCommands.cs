@@ -118,10 +118,14 @@ public sealed record ConsolidateDuplicatePatients(
 [KernelCapability(PatientIdentityCapabilities.RevealPersonName, VerbClass.Execute, Resource = nameof(ParticipantId))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [RaisesKernelErrors(
+    typeof(IdentityErrors),
+    nameof(IdentityErrors.TenantUnknown))]
+[RaisesKernelErrors(
     typeof(PatientIdentityErrors),
     nameof(PatientIdentityErrors.PatientNotFound))]
 [RaisesKernelErrors(
     typeof(IdentityVaultErrors),
+    nameof(IdentityVaultErrors.ResidencyMismatch),
     nameof(IdentityVaultErrors.NotRecorded),
     nameof(IdentityVaultErrors.Erased))]
 public sealed record RevealPatientIdentity(

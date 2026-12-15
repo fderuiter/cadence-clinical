@@ -236,6 +236,9 @@ public class KernelPostgresFixture : IAsyncLifetime
     /// <summary>The vault store the handlers read through, as the application role.</summary>
     internal IIdentityVaultStore IdentityVaultStore => Scope().GetRequiredService<IIdentityVaultStore>();
 
+    /// <summary>The privacy governance store reading personal-field inventory and DSAR dispositions via SECURITY DEFINER functions.</summary>
+    public IPrivacyGovernanceStore PrivacyGovernanceStore => Scope().GetRequiredService<IPrivacyGovernanceStore>();
+
     /// <summary>The enrollment read port the execution handlers use.</summary>
     public IEnrollmentDirectory Enrollments => Scope().GetRequiredService<IEnrollmentDirectory>();
 
