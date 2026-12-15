@@ -233,7 +233,9 @@ public sealed class TelemetryPrivacySanitizer(
             return TelemetryPrivacyValidationResult.Invalid("sensitive_log_message");
         }
 
-        if (logRecord.Exception is not null && ContainsSensitivePattern(logRecord.Exception.Message))
+        if (logRecord.Exception is not null
+            && (logRecord.Exception is not SanitizedTelemetryException
+                || ContainsSensitivePattern(logRecord.Exception.Message)))
         {
             return TelemetryPrivacyValidationResult.Invalid("sensitive_log_exception");
         }
