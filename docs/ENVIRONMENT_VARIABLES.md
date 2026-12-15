@@ -232,10 +232,13 @@ Authority freshness and privileged session policy enforcement, read by `apps/gat
 
 ## Observability
 
-| Key                           | Read by                                                                                                                                                                                     | Default                     | Required |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | -------- |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `packages/telemetry/src/CadenceTelemetryExtensions.cs` (enables OTLP export of traces, metrics and logs); the OpenTelemetry SDK also honours the other standard `OTEL_EXPORTER_OTLP_*` keys | unset: nothing exported     | no       |
-| `OTEL_SERVICE_NAME`           | `packages/telemetry/src/CadenceTelemetryExtensions.cs`                                                                                                                                      | the service's assembly name | no       |
+| Key                                   | Read by                                                                                                                                                                                     | Default                     | Required |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | -------- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`         | `packages/telemetry/src/CadenceTelemetryExtensions.cs` (enables OTLP export of traces, metrics and logs); the OpenTelemetry SDK also honours the other standard `OTEL_EXPORTER_OTLP_*` keys | unset: nothing exported     | no       |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`  | `packages/telemetry/src/CadenceTelemetryPrivacyWiring.cs` (optional per-signal OTLP trace endpoint override; takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`)                           | unset: uses base endpoint   | no       |
+| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`    | `packages/telemetry/src/CadenceTelemetryPrivacyWiring.cs` (optional per-signal OTLP log endpoint override; takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`)                             | unset: uses base endpoint   | no       |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | `packages/telemetry/src/CadenceTelemetryPrivacyWiring.cs` (optional per-signal OTLP metric endpoint override; takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`)                          | unset: uses base endpoint   | no       |
+| `OTEL_SERVICE_NAME`                   | `packages/telemetry/src/CadenceTelemetryExtensions.cs`                                                                                                                                      | the service's assembly name | no       |
 
 ## Tooling
 
