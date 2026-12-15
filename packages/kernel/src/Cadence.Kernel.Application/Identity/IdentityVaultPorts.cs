@@ -97,6 +97,39 @@ public sealed record PutPatientStewardshipState(
     string? VoidReason,
     DateTimeOffset? VoidedAt) : IIdentityVaultWrite;
 
+/// <summary>Upserts a GDPR/HIPAA personal-field inventory entry in <c>identity_vault.personal_field_inventory</c>.</summary>
+public sealed record PutPersonalFieldInventoryWrite(
+    Guid EntryId,
+    string FieldKey,
+    string DataDomain,
+    string ProcessingPurpose,
+    string RegulatoryRegime,
+    string? GdprLawfulBasis,
+    string? HipaaAuthorizationRef,
+    string RetentionPeriod,
+    string RetentionTrigger,
+    string RequiredAccessCapability,
+    string DispositionMethod,
+    string RecordedBy,
+    DateTimeOffset RecordedAtUtc) : IIdentityVaultWrite;
+
+/// <summary>Upserts a DSAR privacy disposition record in <c>identity_vault.privacy_dispositions</c>.</summary>
+public sealed record PutPrivacyDispositionWrite(
+    Guid DispositionId,
+    string RequestType,
+    string SubjectKind,
+    Guid SubjectId,
+    string JurisdictionalFramework,
+    string LegalHoldStatus,
+    string Status,
+    string RequestedBy,
+    DateTimeOffset RequestedAtUtc,
+    string? CompletedBy,
+    DateTimeOffset? CompletedAtUtc,
+    string? VerificationDigest,
+    string? LinkedAuditEventId,
+    string? OutcomeNotes) : IIdentityVaultWrite;
+
 /// <summary>Metadata row returned from <c>identity_vault.patient_identifiers</c>.</summary>
 public sealed record StoredPatientIdentifier(
     Guid IdentifierId,

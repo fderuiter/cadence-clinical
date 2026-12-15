@@ -34,6 +34,7 @@ internal static class IdentityVaultSql
         "identity_records",
         "participant_links",
         .. PatientIdentityVaultSql.Tables,
+        .. PrivacyGovernanceVaultSql.Tables,
     ];
 
     /// <summary>Every vault function with its argument types, as <c>GRANT EXECUTE</c> names them.</summary>
@@ -46,6 +47,7 @@ internal static class IdentityVaultSql
         "linked_person(uuid)",
         "linked_participants(uuid)",
         .. PatientIdentityVaultSql.Functions,
+        .. PrivacyGovernanceVaultSql.Functions,
     ];
 
     private const string CurrentTenant = "kernel.current_tenant_id()";
@@ -260,6 +262,16 @@ internal static class IdentityVaultSql
             case PutPatientStewardshipState stewardship:
                 await db.Database.ExecuteSqlAsync(
                     $"SELECT identity_vault.put_patient_stewardship_state({stewardship.ParticipantId.Value}, {stewardship.IsVoided}, {stewardship.SupersededByParticipantId?.Value}, {stewardship.VoidReason}, {stewardship.VoidedAt})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case PutPersonalFieldInventoryWrite inventory:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.put_personal_field_inventory({inventory.EntryId}, {inventory.FieldKey}, {inventory.DataDomain}, {inventory.ProcessingPurpose}, {inventory.RegulatoryRegime}, {inventory.GdprLawfulBasis}, {inventory.HipaaAuthorizationRef}, {inventory.RetentionPeriod}, {inventory.RetentionTrigger}, {inventory.RequiredAccessCapability}, {inventory.DispositionMethod}, {inventory.RecordedBy}, {inventory.RecordedAtUtc})",
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case PutPrivacyDispositionWrite disposition:
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT identity_vault.put_privacy_disposition({disposition.DispositionId}, {disposition.RequestType}, {disposition.SubjectKind}, {disposition.SubjectId}, {disposition.JurisdictionalFramework}, {disposition.LegalHoldStatus}, {disposition.Status}, {disposition.RequestedBy}, {disposition.RequestedAtUtc}, {disposition.CompletedBy}, {disposition.CompletedAtUtc}, {disposition.VerificationDigest}, {disposition.LinkedAuditEventId}, {disposition.OutcomeNotes})",
                     cancellationToken).ConfigureAwait(false);
                 break;
             default:

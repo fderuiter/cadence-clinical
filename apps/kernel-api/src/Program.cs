@@ -240,6 +240,7 @@ app.MapKernelApi()
     .MapKernelWorkQueues()
     .MapKernelEntitlements()
     .MapKernelPatientIdentity()
+    .MapKernelIdentityVault()
     .MapTrialOnboarding();
 app.MapIntelligenceModule();
 app.MapFolioEcrfModule();

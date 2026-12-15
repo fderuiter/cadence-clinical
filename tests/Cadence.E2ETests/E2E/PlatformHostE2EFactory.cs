@@ -132,6 +132,7 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
         builder.ConfigureServices(services =>
         {
             services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, WritableClinicalWriteLock>());
+            services.Replace(ServiceDescriptor.Singleton<IGxPIdentityResidencyPort, AlwaysInRegionResidencyPort>());
             if (_connectionString is not null)
             {
                 services.RemoveAll<ITenantCodeResolver>();
@@ -313,5 +314,13 @@ public class PlatformHostE2EFactory : WebApplicationFactory<Cadence.Platform.Hos
             string? subjectCode,
             System.Threading.CancellationToken cancellationToken) =>
             Task.FromResult(true);
+    }
+
+    private sealed class AlwaysInRegionResidencyPort : IGxPIdentityResidencyPort
+    {
+        public Task<GxPResidencyCheckResult> EnsureResidencyAsync(
+            Cadence.Core.GxP.Identity.ClinicalTenantId tenantId,
+            System.Threading.CancellationToken cancellationToken) =>
+            Task.FromResult(GxPResidencyCheckResult.Allowed("EU", "EU"));
     }
 }

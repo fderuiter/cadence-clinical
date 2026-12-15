@@ -34,7 +34,8 @@ public sealed partial class BeaconSubjectService(
     IDemographicsEncryptionService encryption,
     IGxPEnrollmentService? enrollmentService = null,
     IAtlasSiteComplianceService? atlasCompliance = null,
-    IGxPClinicalWriteLock? writeLock = null) : IBeaconSubjectService
+    IGxPClinicalWriteLock? writeLock = null,
+    IGxPIdentityResidencyPort? residencyPort = null) : IBeaconSubjectService
 {
     private const int MinimumClinicalJustificationLength = 50;
 

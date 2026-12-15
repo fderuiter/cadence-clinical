@@ -85,6 +85,7 @@ internal static class PlatformHostKernelExtensions
         services.TryAddScoped<ICurrentActor, PlatformHostCurrentActor>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());
         services.AddKernelGrantVisibility();
+        services.Replace(ServiceDescriptor.Singleton<IGxPIdentityResidencyPort, KernelIdentityResidencyPort>());
         bool hasRemoteKernel = Uri.TryCreate(configuration["KERNEL_SERVICE_URL"], UriKind.Absolute, out Uri? kernelAddress)
             && kernelAddress.Scheme is "http" or "https"
             && kernelAddress.UserInfo.Length == 0;

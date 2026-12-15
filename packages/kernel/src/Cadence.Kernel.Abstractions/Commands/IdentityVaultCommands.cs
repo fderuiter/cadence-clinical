@@ -129,6 +129,15 @@ public sealed record EraseSiteLocalIdentity(
 /// linking it again to the same person is a no-op.
 /// </summary>
 [KernelCapability("identity.link.cross_study", VerbClass.Execute, Resource = nameof(PersonId))]
+[RaisesKernelErrors(
+    typeof(IdentityErrors),
+    nameof(IdentityErrors.TenantUnknown))]
+[RaisesKernelErrors(
+    typeof(IdentityVaultErrors),
+    nameof(IdentityVaultErrors.ResidencyMismatch),
+    nameof(IdentityVaultErrors.SubjectUnknown),
+    nameof(IdentityVaultErrors.Erased),
+    nameof(IdentityVaultErrors.AlreadyLinked))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record LinkParticipantToPerson(
     TenantId TenantId,
@@ -142,6 +151,13 @@ public sealed record LinkParticipantToPerson(
 /// <see cref="IIdentityVault.RevealLinksAsync"/>, which reads the links only after it commits.
 /// </summary>
 [KernelCapability("identity.reveal.links", VerbClass.Execute, Resource = nameof(PersonId))]
+[RaisesKernelErrors(
+    typeof(IdentityErrors),
+    nameof(IdentityErrors.TenantUnknown))]
+[RaisesKernelErrors(
+    typeof(IdentityVaultErrors),
+    nameof(IdentityVaultErrors.ResidencyMismatch),
+    nameof(IdentityVaultErrors.SubjectUnknown))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [BaselineKernelCommand]
 public sealed record RevealPersonLinks(

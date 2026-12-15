@@ -41,6 +41,11 @@ public sealed partial class BeaconSubjectService
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
             }
 
+            if (await EnsureDemographicsResidencyAsync(caller.TenantId, token).ConfigureAwait(false) is { } residencyError)
+            {
+                return residencyError;
+            }
+
             string? encrypted = EncryptDemographicsPayload(caller.TenantId, subject.Id, request.Demographics);
             Result<bool> updateResult = subject.UpdateDemographics(encrypted, request.StratFactors);
             if (updateResult.IsFailure)
@@ -81,6 +86,11 @@ public sealed partial class BeaconSubjectService
                 && !await writeLock.IsWritableAsync(subject.StudyCode.Value, subject.SiteCode?.Value, subject.SubjectCode.Value, token).ConfigureAwait(false))
             {
                 return DomainError.Conflict("KERNEL_LOCK_ACTIVE", $"Clinical scope for study '{subject.StudyCode.Value}' is locked.");
+            }
+
+            if (await EnsureDemographicsResidencyAsync(caller.TenantId, token).ConfigureAwait(false) is { } residencyError)
+            {
+                return residencyError;
             }
 
             Result<bool> clearResult = subject.ClearDemographics();
@@ -125,6 +135,11 @@ public sealed partial class BeaconSubjectService
             if (subject.SiteCode is { } site && !CanAccessSite(caller, site.Value))
             {
                 return DomainError.Forbidden("BEACON.SCOPE_DENIED", "Caller does not hold scope for this subject's site.");
+            }
+
+            if (await EnsureDemographicsResidencyAsync(caller.TenantId, token).ConfigureAwait(false) is { } residencyError)
+            {
+                return residencyError;
             }
 
             if (string.IsNullOrEmpty(subject.EncryptedDemographics))
@@ -175,6 +190,23 @@ public sealed partial class BeaconSubjectService
                 disclosedFields,
                 now));
         }, ct).ConfigureAwait(false);
+    }
+
+    private async Task<DomainError?> EnsureDemographicsResidencyAsync(
+        ClinicalTenantId tenantId,
+        CancellationToken ct)
+    {
+        if (residencyPort is null)
+        {
+            return null;
+        }
+
+        GxPResidencyCheckResult check = await residencyPort.EnsureResidencyAsync(tenantId, ct).ConfigureAwait(false);
+        return check.IsAllowed
+            ? null
+            : DomainError.Conflict(
+                "BEACON.RESIDENCY_MISMATCH",
+                check.Reason ?? "Tenant data residency does not match the active deployment region.");
     }
 
     private string? EncryptDemographicsPayload(
