@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213213045_AddPatientIdentityStewardship";
+    public override string LastMigrationId => "20261214180640_AddDurableAuthorityControlPlane";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -5484,6 +5484,214 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("release_promotions", "kernel");
             });
 
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.AuthorityRevocationRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<Guid>("AuditEntryId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audit_entry_id");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("RevokedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_at");
+
+                b.Property<string>("RevokedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("revoked_by");
+
+                b.Property<string>("SessionId")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("session_id");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "SessionId");
+
+                b.HasIndex("TenantId", "ActorId", "RevokedAt");
+
+                b.ToTable("authority_revocations", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.PrivilegedSessionActivityRecord", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<string>("SessionKey")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("session_key");
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<DateTimeOffset?>("ClearedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cleared_at");
+
+                b.Property<DateTimeOffset>("LastActivityAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_activity_at");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("TenantId", "SessionKey");
+
+                b.HasIndex("TenantId", "ActorId");
+
+                b.ToTable("privileged_session_activities", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.RefreshTokenFamilyRecord", b =>
+            {
+                b.Property<string>("FamilyId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("family_id");
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<DateTimeOffset>("AuthenticatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("authenticated_at");
+
+                b.Property<string>("ClientId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("client_id");
+
+                b.Property<int>("CurrentGeneration")
+                    .HasColumnType("integer")
+                    .HasColumnName("current_generation");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<bool>("HasMfa")
+                    .HasColumnType("boolean")
+                    .HasColumnName("has_mfa");
+
+                b.Property<bool>("IsPrivileged")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_privileged");
+
+                b.Property<bool>("IsRevoked")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_revoked");
+
+                b.Property<DateTimeOffset>("LastActivityAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_activity_at");
+
+                b.Property<string>("RevocationReason")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("revocation_reason");
+
+                b.Property<DateTimeOffset?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_at");
+
+                b.Property<string>("SessionId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("session_id");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.HasKey("FamilyId");
+
+                b.HasAlternateKey("TenantId", "FamilyId");
+
+                b.HasIndex("TenantId", "ActorId");
+
+                b.HasIndex("TenantId", "SessionId");
+
+                b.ToTable("refresh_token_families", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.RefreshTokenGenerationRecord", b =>
+            {
+                b.Property<string>("TokenHash")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("token_hash");
+
+                b.Property<DateTimeOffset?>("ConsumedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("consumed_at");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<string>("FamilyId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("family_id");
+
+                b.Property<int>("Generation")
+                    .HasColumnType("integer")
+                    .HasColumnName("generation");
+
+                b.Property<bool>("IsConsumed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_consumed");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.HasKey("TokenHash");
+
+                b.HasIndex("TenantId", "FamilyId", "Generation");
+
+                b.ToTable("refresh_token_generations", "kernel");
+            });
+
         modelBuilder.Entity("Cadence.Kernel.Domain.Entities.Artifact", b =>
             {
                 b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
@@ -6349,6 +6557,49 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
                     .WithMany()
                     .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.AuthorityRevocationRecord", b =>
+            {
+                b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.PrivilegedSessionActivityRecord", b =>
+            {
+                b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.RefreshTokenFamilyRecord", b =>
+            {
+                b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Trust.RefreshTokenGenerationRecord", b =>
+            {
+                b.HasOne("Cadence.Kernel.Domain.Entities.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Cadence.Kernel.Persistence.Trust.RefreshTokenFamilyRecord", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "FamilyId")
+                    .HasPrincipalKey("TenantId", "FamilyId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

@@ -404,7 +404,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         var refreshService = harness.Gateway.Services.GetRequiredService<IRefreshTokenFamilyService>();
         var freshnessService = harness.Gateway.Services.GetRequiredService<IAuthorityFreshnessService>();
 
-        var issued = refreshService.IssueFamily(new RefreshTokenFamilyIssueRequest(
+        var issued = await refreshService.IssueFamilyAsync(new RefreshTokenFamilyIssueRequest(
             ActorId: "crc-01",
             TenantCode: "tenant-a",
             ClientId: "ehr-smart-app",
@@ -413,7 +413,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
             HasMfa: true,
             AuthenticatedAt: start,
             SmartPatient: "SUBJ-A",
-            SmartScopes: ["patient/Observation.read"]));
+            SmartScopes: ["patient/Observation.read"]), ct);
 
         issued.AccessTokenExpiresAt.Should().Be(start.AddMinutes(5));
         issued.RefreshTokenExpiresAt.Should().Be(start.AddHours(24));
@@ -432,7 +432,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         var replay = await refreshService.RotateAsync(issued.RefreshToken, ct);
         replay.Succeeded.Should().BeFalse();
         replay.ErrorCode.Should().Be("REFRESH_FAMILY_REVOKED");
-        refreshService.IsFamilyRevoked(issued.FamilyId).Should().BeTrue();
+        (await refreshService.IsFamilyRevokedAsync(issued.FamilyId, ct)).Should().BeTrue();
         freshnessService.IsKnownRevoked("tenant-a", "crc-01", "sess-refresh-1", clock.UtcNow).Should().BeTrue();
 
         // 3. Even the legitimately rotated newer token in the same family is now immediately rejected (< 1s).
@@ -442,7 +442,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         afterReuse.ErrorCode.Should().Be("REFRESH_FAMILY_REVOKED");
 
         // 4. Separate family hitting the 24-hour refresh lifetime ceiling is rejected.
-        var family2 = refreshService.IssueFamily(new RefreshTokenFamilyIssueRequest(
+        var family2 = await refreshService.IssueFamilyAsync(new RefreshTokenFamilyIssueRequest(
             ActorId: "crc-02",
             TenantCode: "tenant-a",
             ClientId: "ehr-smart-app",
@@ -451,7 +451,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
             HasMfa: true,
             AuthenticatedAt: clock.UtcNow,
             SmartPatient: "SUBJ-A",
-            SmartScopes: ["patient/Observation.read"]));
+            SmartScopes: ["patient/Observation.read"]), ct);
 
         clock.Advance(TimeSpan.FromHours(24));
         var expired = await refreshService.RotateAsync(family2.RefreshToken, ct);
@@ -472,26 +472,26 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         var refreshService = harness.Gateway.Services.GetRequiredService<IRefreshTokenFamilyService>();
         var freshnessService = harness.Gateway.Services.GetRequiredService<IAuthorityFreshnessService>();
 
-        var fam1 = refreshService.IssueFamily(new RefreshTokenFamilyIssueRequest(
+        var fam1 = await refreshService.IssueFamilyAsync(new RefreshTokenFamilyIssueRequest(
             ActorId: "crc-multi",
             TenantCode: "tenant-a",
             ClientId: "ehr-app",
             SessionId: "sess-1",
             IsPrivileged: false,
             HasMfa: true,
-            AuthenticatedAt: start));
+            AuthenticatedAt: start), ct);
 
-        var fam2 = refreshService.IssueFamily(new RefreshTokenFamilyIssueRequest(
+        var fam2 = await refreshService.IssueFamilyAsync(new RefreshTokenFamilyIssueRequest(
             ActorId: "crc-multi",
             TenantCode: "tenant-a",
             ClientId: "ehr-app",
             SessionId: "sess-2",
             IsPrivileged: false,
             HasMfa: true,
-            AuthenticatedAt: start));
+            AuthenticatedAt: start), ct);
 
         // Revoking fam1 revokes sess-1 ONLY; sess-2 and fresh logins for crc-multi remain active.
-        refreshService.RevokeFamily(fam1.FamilyId, "USER_LOGOUT").Should().BeTrue();
+        (await refreshService.RevokeFamilyAsync(fam1.FamilyId, "USER_LOGOUT", ct)).Should().BeTrue();
         freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-1", clock.UtcNow, start).Should().BeTrue();
         freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-2", clock.UtcNow, start).Should().BeFalse();
 
@@ -501,7 +501,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         // RevokeActor revokes sessions authenticated at/before RevokedAt, while allowing a fresh login after RevokedAt.
         clock.Advance(TimeSpan.FromSeconds(10));
         var revokedAt = clock.UtcNow;
-        refreshService.RevokeActor("tenant-a", "crc-multi", "ADMIN_REVOKE");
+        await refreshService.RevokeActorAsync("tenant-a", "crc-multi", "ADMIN_REVOKE", cancellationToken: ct);
 
         freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-2", clock.UtcNow, start).Should().BeTrue();
         freshnessService.IsKnownRevoked("tenant-a", "crc-multi", "sess-fresh-no-authtime", clock.UtcNow, null).Should().BeTrue();
@@ -514,7 +514,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
 
     [Fact]
     [Trait("Category", "GxP_OQ")]
-    public async Task RevokeEndpoint_EnforcesCallerOwnership_AndRefreshEndpointReturns501NotYetLive()
+    public async Task RevokeEndpoint_EnforcesCallerOwnership_AndRefreshEndpointIsLive()
     {
         var ct = TestContext.Current.CancellationToken;
         var now = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
@@ -525,23 +525,30 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
         using var client = harness.CreateClient();
         var refreshService = harness.Gateway.Services.GetRequiredService<IRefreshTokenFamilyService>();
 
-        // 1. POST /api/v1/auth/refresh is explicitly marked not yet live (501).
+        // 1. POST /api/v1/auth/refresh is live and rejects unknown tokens with 401 INVALID_REFRESH_TOKEN.
         using (var refreshResp = await client.PostAsJsonAsync(RefreshTokenEndpoints.RefreshPath, new { refresh_token = "any" }, ct))
         {
             string body = await refreshResp.Content.ReadAsStringAsync(ct);
-            refreshResp.StatusCode.Should().Be(HttpStatusCode.NotImplemented, body);
-            body.Should().Contain("REFRESH_ENDPOINT_NOT_LIVE");
+            refreshResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized, body);
+            body.Should().Contain("INVALID_REFRESH_TOKEN");
         }
 
-        // 2. Issue a family owned by user-a in tenant-a.
-        var userAFamily = refreshService.IssueFamily(new RefreshTokenFamilyIssueRequest(
+        // 2. Issue a family owned by user-a in tenant-a and verify live rotation via POST /api/v1/auth/refresh.
+        var userAFamily = await refreshService.IssueFamilyAsync(new RefreshTokenFamilyIssueRequest(
             ActorId: "user-a",
             TenantCode: "tenant-a",
             ClientId: "ehr-app",
             SessionId: "sess-user-a",
             IsPrivileged: false,
             HasMfa: true,
-            AuthenticatedAt: now));
+            AuthenticatedAt: now), ct);
+
+        using (var liveRefreshResp = await client.PostAsJsonAsync(RefreshTokenEndpoints.RefreshPath, new { refresh_token = userAFamily.RefreshToken }, ct))
+        {
+            string body = await liveRefreshResp.Content.ReadAsStringAsync(ct);
+            liveRefreshResp.StatusCode.Should().Be(HttpStatusCode.OK, body);
+            body.Should().Contain(userAFamily.FamilyId);
+        }
 
         // 3. user-b cannot revoke user-a's family_id (returns 404, family remains active).
         string userBToken = CreateSmartToken("user-b", ["CRA"], "tenant-a", now, TimeSpan.FromMinutes(5), authTime: now, amr: ["pwd", "mfa"], sid: "sess-user-b");
@@ -555,7 +562,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
             crossUserResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
         }
 
-        refreshService.IsFamilyRevoked(userAFamily.FamilyId).Should().BeFalse();
+        (await refreshService.IsFamilyRevokedAsync(userAFamily.FamilyId, ct)).Should().BeFalse();
 
         // 4. user-a revoking their own family_id succeeds with 204.
         string userAToken = CreateSmartToken("user-a", ["CRA"], "tenant-a", now, TimeSpan.FromMinutes(5), authTime: now, amr: ["pwd", "mfa"], sid: "sess-user-a");
@@ -569,7 +576,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
             ownResp.StatusCode.Should().Be(HttpStatusCode.NoContent);
         }
 
-        refreshService.IsFamilyRevoked(userAFamily.FamilyId).Should().BeTrue();
+        (await refreshService.IsFamilyRevokedAsync(userAFamily.FamilyId, ct)).Should().BeTrue();
     }
 
     [Fact]
@@ -796,6 +803,10 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
 
     private sealed class StubKernelFreshnessHandler(FakeClock clock) : HttpMessageHandler
     {
+        private readonly Dictionary<string, DateTimeOffset> _sessionActivity = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, StubFamily> _families = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, StubToken> _tokens = new(StringComparer.Ordinal);
+
         public int ActiveGrantCount { get; set; } = 1;
 
         public bool HasRevokedGrant { get; set; }
@@ -806,17 +817,149 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
 
         public string? LastRequestedStudyId { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.RequestUri?.AbsolutePath.Contains("entitlements/posture", StringComparison.OrdinalIgnoreCase) == true)
+            string path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path.Contains("entitlements/posture", StringComparison.OrdinalIgnoreCase))
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                return JsonOk("""{"is_read_only":false,"product_families":["Blueprint","Capture","Orbit","Engage","Allocate","Vigil","Lens","Assure"]}""");
+            }
+
+            if (path.EndsWith("/authority/sessions/activity", StringComparison.OrdinalIgnoreCase))
+            {
+                if (request.Method == HttpMethod.Get)
                 {
-                    Content = new StringContent(
-                        """{"is_read_only":false,"product_families":["Blueprint","Capture","Orbit","Engage","Allocate","Vigil","Lens","Assure"]}""",
-                        Encoding.UTF8,
-                        "application/json"),
-                });
+                    var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(request.RequestUri!.Query);
+                    string key = query["session_key"].ToString();
+                    DateTimeOffset? last = _sessionActivity.TryGetValue(key, out var at) ? at : null;
+                    return JsonOk(JsonSerializer.Serialize(new { session_key = key, last_activity_at = last }));
+                }
+
+                using var doc = await JsonDocument.ParseAsync(await request.Content!.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+                string postKey = doc.RootElement.GetProperty("session_key").GetString()!;
+                DateTimeOffset actAt = doc.RootElement.GetProperty("activity_at").GetDateTimeOffset();
+                _sessionActivity[postKey] = actAt;
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            if (path.EndsWith("/authority/sessions/activity/clear", StringComparison.OrdinalIgnoreCase))
+            {
+                using var doc = await JsonDocument.ParseAsync(await request.Content!.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+                _sessionActivity.Remove(doc.RootElement.GetProperty("session_key").GetString()!);
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            if (path.EndsWith("/authority/revocations", StringComparison.OrdinalIgnoreCase))
+            {
+                return JsonOk(JsonSerializer.Serialize(new { revocation_id = Guid.NewGuid(), audit_entry_id = Guid.NewGuid(), audit_hash = "stub", revoked_at = clock.UtcNow }));
+            }
+
+            if (path.EndsWith("/authority/refresh-families", StringComparison.OrdinalIgnoreCase) && request.Method == HttpMethod.Post)
+            {
+                using var doc = await JsonDocument.ParseAsync(await request.Content!.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+                var r = doc.RootElement;
+                var fam = new StubFamily(
+                    r.GetProperty("family_id").GetString()!,
+                    r.GetProperty("actor_id").GetString()!,
+                    r.GetProperty("session_id").GetString()!,
+                    r.GetProperty("is_privileged").GetBoolean(),
+                    r.GetProperty("has_mfa").GetBoolean(),
+                    r.GetProperty("authenticated_at").GetDateTimeOffset(),
+                    r.GetProperty("expires_at").GetDateTimeOffset());
+                _families[fam.FamilyId] = fam;
+                _tokens[r.GetProperty("initial_token_hash").GetString()!] = new StubToken(fam.FamilyId, 1, fam.ExpiresAt);
+                return JsonOk(JsonSerializer.Serialize(new
+                {
+                    family_id = fam.FamilyId,
+                    generation = 1,
+                    access_token_expires_at = r.GetProperty("access_token_expires_at").GetDateTimeOffset(),
+                    refresh_token_expires_at = fam.ExpiresAt,
+                }));
+            }
+
+            if (path.EndsWith("/authority/refresh-families/rotate", StringComparison.OrdinalIgnoreCase))
+            {
+                using var doc = await JsonDocument.ParseAsync(await request.Content!.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+                string presented = doc.RootElement.GetProperty("presented_token_hash").GetString()!;
+                string replacement = doc.RootElement.GetProperty("replacement_token_hash").GetString()!;
+                DateTimeOffset now = doc.RootElement.TryGetProperty("now", out var n) ? n.GetDateTimeOffset() : clock.UtcNow;
+
+                if (!_tokens.TryGetValue(presented, out var tok) || !_families.TryGetValue(tok.FamilyId, out var fam))
+                {
+                    return JsonOk(JsonSerializer.Serialize(new { succeeded = false, status_code = 401, error_code = "INVALID_REFRESH_TOKEN", error_detail = "Unknown token." }));
+                }
+
+                if (tok.IsConsumed || fam.IsRevoked)
+                {
+                    fam.IsRevoked = true;
+                    return JsonOk(JsonSerializer.Serialize(new
+                    {
+                        succeeded = false,
+                        status_code = 401,
+                        error_code = "REFRESH_FAMILY_REVOKED",
+                        error_detail = "Refresh reuse detected.",
+                        family_id = fam.FamilyId,
+                        actor_id = fam.ActorId,
+                        session_id = fam.SessionId,
+                    }));
+                }
+
+                if (now >= fam.ExpiresAt || now >= tok.ExpiresAt)
+                {
+                    return JsonOk(JsonSerializer.Serialize(new { succeeded = false, status_code = 401, error_code = "REFRESH_TOKEN_EXPIRED", error_detail = "Expired." }));
+                }
+
+                tok.IsConsumed = true;
+                fam.Generation++;
+                _tokens[replacement] = new StubToken(fam.FamilyId, fam.Generation, fam.ExpiresAt);
+                return JsonOk(JsonSerializer.Serialize(new
+                {
+                    succeeded = true,
+                    status_code = 200,
+                    family_id = fam.FamilyId,
+                    actor_id = fam.ActorId,
+                    session_id = fam.SessionId,
+                    generation = fam.Generation,
+                    access_token_expires_at = now.AddMinutes(5),
+                    refresh_token_expires_at = fam.ExpiresAt,
+                }));
+            }
+
+            if (path.EndsWith("/authority/refresh-families/revoke", StringComparison.OrdinalIgnoreCase))
+            {
+                using var doc = await JsonDocument.ParseAsync(await request.Content!.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+                string famId = doc.RootElement.GetProperty("family_id").GetString()!;
+                string? expectedActor = doc.RootElement.TryGetProperty("expected_actor_id", out var ea) && ea.ValueKind == JsonValueKind.String ? ea.GetString() : null;
+                if (!_families.TryGetValue(famId, out var fam)
+                    || (expectedActor is not null && !string.Equals(fam.ActorId, expectedActor, StringComparison.Ordinal)))
+                {
+                    return JsonOk(JsonSerializer.Serialize(new { revoked = false, revoked_family_count = 0, revoked_at = clock.UtcNow }));
+                }
+
+                fam.IsRevoked = true;
+                return JsonOk(JsonSerializer.Serialize(new { revoked = true, revoked_family_count = 1, revoked_at = clock.UtcNow, actor_id = fam.ActorId, session_id = fam.SessionId }));
+            }
+
+            if (path.EndsWith("/authority/refresh-families/revoke-actor", StringComparison.OrdinalIgnoreCase))
+            {
+                using var doc = await JsonDocument.ParseAsync(await request.Content!.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+                string actorId = doc.RootElement.GetProperty("actor_id").GetString()!;
+                int count = 0;
+                foreach (var f in _families.Values.Where(x => string.Equals(x.ActorId, actorId, StringComparison.Ordinal)))
+                {
+                    f.IsRevoked = true;
+                    count++;
+                }
+
+                return JsonOk(JsonSerializer.Serialize(new { revoked = true, revoked_family_count = count, revoked_at = clock.UtcNow }));
+            }
+
+            if (path.Contains("/authority/refresh-families/", StringComparison.OrdinalIgnoreCase) && path.EndsWith("/status", StringComparison.OrdinalIgnoreCase))
+            {
+                string prefix = "/api/v1/kernel/authority/refresh-families/";
+                string famId = Uri.UnescapeDataString(path[prefix.Length..^"/status".Length]);
+                bool isRevoked = _families.TryGetValue(famId, out var fam) && fam.IsRevoked;
+                return JsonOk(JsonSerializer.Serialize(new { family_id = famId, is_revoked = isRevoked }));
             }
 
             FreshnessProbeCount++;
@@ -828,7 +971,7 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
 
             if (OverrideStatus.HasValue)
             {
-                return Task.FromResult(new HttpResponseMessage(OverrideStatus.Value));
+                return new HttpResponseMessage(OverrideStatus.Value);
             }
 
             var payload = new
@@ -842,10 +985,31 @@ public sealed class GatewaySmartLaunchAndSessionPolicyTests
                 evaluated_at = clock.UtcNow,
             };
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
-            });
+            return JsonOk(JsonSerializer.Serialize(payload));
+        }
+
+        private static HttpResponseMessage JsonOk(string json) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+        private sealed class StubFamily(string familyId, string actorId, string sessionId, bool isPrivileged, bool hasMfa, DateTimeOffset authAt, DateTimeOffset expiresAt)
+        {
+            public string FamilyId { get; } = familyId;
+            public string ActorId { get; } = actorId;
+            public string SessionId { get; } = sessionId;
+            public bool IsPrivileged { get; } = isPrivileged;
+            public bool HasMfa { get; } = hasMfa;
+            public DateTimeOffset AuthenticatedAt { get; } = authAt;
+            public DateTimeOffset ExpiresAt { get; } = expiresAt;
+            public int Generation { get; set; } = 1;
+            public bool IsRevoked { get; set; }
+        }
+
+        private sealed class StubToken(string familyId, int generation, DateTimeOffset expiresAt)
+        {
+            public string FamilyId { get; } = familyId;
+            public int Generation { get; } = generation;
+            public DateTimeOffset ExpiresAt { get; } = expiresAt;
+            public bool IsConsumed { get; set; }
         }
     }
 

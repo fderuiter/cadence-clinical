@@ -739,6 +739,13 @@ public sealed class PerSchemaMerkleAuditPostgresTests(PlatformHostPostgresFixtur
             ct);
 
         await MigrateDbContextAsync(
+            new CoreAuthorityDbContext(
+                new DbContextOptionsBuilder<CoreAuthorityDbContext>()
+                    .UseNpgsql(conn, n => n.MigrationsHistoryTable(CoreAuthorityDbContext.MigrationsHistoryTableName, CoreAuthorityDbContext.CoreSchemaName))
+                    .Options),
+            ct);
+
+        await MigrateDbContextAsync(
             new AssureDbContext(
                 new DbContextOptionsBuilder<AssureDbContext>()
                     .UseNpgsql(conn, n => n.MigrationsHistoryTable("__EFMigrationsHistory", AssureDbContext.AssureSchemaName))

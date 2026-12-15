@@ -213,13 +213,15 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new Cadence.Testing.Time.FakeClock(SystemClock.Instance.UtcNow);
-        var kernelHandler = new StubKernelEntitlementsHandler { IsReadOnly = true };
+        var kernelHandler = new StubKernelEntitlementsHandler(clock) { IsReadOnly = true };
 
         using var gateway = fixture.Gateway.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<IClock>(clock);
                 services.AddHttpClient(Cadence.Apps.Gateway.GatewayTenantEntitlementCache.HttpClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => kernelHandler);
+                services.AddHttpClient(Cadence.Apps.Gateway.GatewayAuthorityFreshnessService.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => kernelHandler);
             }));
 
@@ -254,7 +256,8 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
                 tenantProductFamilies: headers1[GatewayHeaders.TenantProductFamilies],
                 authIssuer: headers1[GatewayHeaders.AuthIssuer],
                 authTime: headers1[GatewayHeaders.AuthTime],
-                authAmr: headers1[GatewayHeaders.AuthAmr]).Should().BeTrue();
+                authAmr: headers1[GatewayHeaders.AuthAmr],
+                authorityCheckedAt: headers1.GetValueOrDefault(GatewayHeaders.AuthorityCheckedAt)).Should().BeTrue();
         }
 
         // 2. Within the 30-second TTL, flip upstream IsReadOnly -> false; gateway serves cached value without re-querying.
@@ -297,7 +300,8 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
                 tenantProductFamilies: headersRefreshed[GatewayHeaders.TenantProductFamilies],
                 authIssuer: headersRefreshed[GatewayHeaders.AuthIssuer],
                 authTime: headersRefreshed[GatewayHeaders.AuthTime],
-                authAmr: headersRefreshed[GatewayHeaders.AuthAmr]).Should().BeTrue();
+                authAmr: headersRefreshed[GatewayHeaders.AuthAmr],
+                authorityCheckedAt: headersRefreshed.GetValueOrDefault(GatewayHeaders.AuthorityCheckedAt)).Should().BeTrue();
             kernelHandler.EntitlementLookupCount.Should().Be(2);
         }
 
@@ -373,7 +377,7 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
         body.Should().Contain("K.Commercial.EntitlementPostureUnavailable");
     }
 
-    private sealed class StubKernelEntitlementsHandler : HttpMessageHandler
+    private sealed class StubKernelEntitlementsHandler(IClock? clock = null) : HttpMessageHandler
     {
         public bool IsReadOnly { get; set; }
 
@@ -391,6 +395,43 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
             HttpRequestMessage request,
             System.Threading.CancellationToken cancellationToken)
         {
+            string path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path.EndsWith("/authority/freshness", StringComparison.OrdinalIgnoreCase))
+            {
+                DateTimeOffset now = (clock ?? SystemClock.Instance).UtcNow;
+                string payload = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    actor_id = "actor",
+                    tenant_id = "tenant",
+                    has_active_grant = true,
+                    active_grant_count = 1,
+                    active_grant_refs = new[] { "grant:1@v1" },
+                    evaluated_at = now,
+                });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(payload, Encoding.UTF8, "application/json"),
+                });
+            }
+
+            if (path.EndsWith("/authority/sessions/activity", StringComparison.OrdinalIgnoreCase))
+            {
+                if (request.Method == HttpMethod.Get)
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"session_key":"k","last_activity_at":null}""", Encoding.UTF8, "application/json"),
+                    });
+                }
+
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+
+            if (path.EndsWith("/authority/sessions/activity/clear", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+
             EntitlementLookupCount++;
             LastLookupPath = request.RequestUri?.AbsolutePath;
             LastLookupUserId = request.Headers.TryGetValues(GatewayHeaders.UserId, out var values) ? values.FirstOrDefault() : null;
@@ -466,6 +507,20 @@ public sealed class GatewayAuthenticationTests(GatewayAuthenticationTests.Gatewa
                 Results.Content(
                     """{"is_read_only":false,"product_families":["Blueprint","Capture","Orbit","Engage","Allocate","Vigil","Lens","Assure"]}""",
                     "application/json"));
+            _downstream.MapGet("/api/v1/kernel/authority/freshness", () =>
+                Results.Json(new
+                {
+                    actor_id = "actor",
+                    tenant_id = "tenant",
+                    has_active_grant = true,
+                    active_grant_count = 1,
+                    active_grant_refs = new[] { "grant:1@v1" },
+                    evaluated_at = SystemClock.Instance.UtcNow,
+                }));
+            _downstream.MapGet("/api/v1/kernel/authority/sessions/activity", (string session_key) =>
+                Results.Json(new { session_key, last_activity_at = (DateTimeOffset?)null }));
+            _downstream.MapPost("/api/v1/kernel/authority/sessions/activity", () => Results.NoContent());
+            _downstream.MapPost("/api/v1/kernel/authority/sessions/activity/clear", () => Results.NoContent());
             _downstream.Map("/{**path}", (HttpContext context) =>
                 TypedResults.Ok(context.Request.Headers.ToDictionary(h => h.Key, h => h.Value.ToString())));
             await _downstream.StartAsync();

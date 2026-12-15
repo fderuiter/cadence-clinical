@@ -545,6 +545,13 @@ public sealed class MultiHostLiveStackFixture : IAsyncLifetime, IJourneyArranger
             ct).ConfigureAwait(false);
 
         await MigrateAsync(
+            new CoreAuthorityDbContext(
+                new DbContextOptionsBuilder<CoreAuthorityDbContext>()
+                    .UseNpgsql(adminConn, n => n.MigrationsHistoryTable(CoreAuthorityDbContext.MigrationsHistoryTableName, CoreAuthorityDbContext.CoreSchemaName))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateAsync(
             new AllocateDbContext(
                 new DbContextOptionsBuilder<AllocateDbContext>()
                     .UseNpgsql(adminConn, n => n.MigrationsHistoryTable("__EFMigrationsHistory", AllocateDbContext.AllocateSchemaName))

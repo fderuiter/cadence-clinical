@@ -636,6 +636,13 @@ public sealed class AssureModuleIntegrationTests(ThrowawayPostgresDatabase datab
             ct).ConfigureAwait(false);
 
         await MigrateDbContextAsync(
+            new CoreAuthorityDbContext(
+                new DbContextOptionsBuilder<CoreAuthorityDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuthorityDbContext.MigrationsHistoryTableName, CoreAuthorityDbContext.CoreSchemaName))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
             new AllocateDbContext(
                 new DbContextOptionsBuilder<AllocateDbContext>()
                     .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", AllocateDbContext.AllocateSchemaName))

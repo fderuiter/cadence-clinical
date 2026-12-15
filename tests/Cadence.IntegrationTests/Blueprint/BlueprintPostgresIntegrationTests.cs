@@ -685,6 +685,15 @@ public sealed class BlueprintPostgresIntegrationTests(ThrowawayPostgresDatabase 
                 await coreContext.Database.MigrateAsync(ct).ConfigureAwait(false);
             }
 
+            DbContextOptions<CoreAuthorityDbContext> coreAuthorityOptions = new DbContextOptionsBuilder<CoreAuthorityDbContext>()
+                .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(CoreAuthorityDbContext.MigrationsHistoryTableName, CoreAuthorityDbContext.CoreSchemaName))
+                .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
+                .Options;
+            await using (var coreAuthorityContext = new CoreAuthorityDbContext(coreAuthorityOptions))
+            {
+                await coreAuthorityContext.Database.MigrateAsync(ct).ConfigureAwait(false);
+            }
+
             DbContextOptions<BlueprintDbContext> blueprintOptions = new DbContextOptionsBuilder<BlueprintDbContext>()
                 .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BlueprintDbContext.BlueprintSchemaName))
                 .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))

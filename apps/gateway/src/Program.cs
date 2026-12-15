@@ -156,7 +156,7 @@ builder.Services.AddOptions<GatewayAuthorityFreshnessOptions>()
     {
         options.EnforceAllTenantRoutes = builder.Configuration.GetValue(
             "GATEWAY_AUTHORITY_FRESHNESS_ENABLED",
-            false);
+            !builder.Environment.IsDevelopment());
         options.EnforceStrictPrivilegedSessions = builder.Configuration.GetValue(
             "GATEWAY_PRIVILEGED_SESSION_ENFORCEMENT",
             !builder.Environment.IsDevelopment());
@@ -166,9 +166,26 @@ builder.Services.AddHttpClient(GatewayAuthorityFreshnessService.HttpClientName, 
     client.BaseAddress = new Uri(kernelServiceUrl, UriKind.Absolute);
     client.Timeout = GatewayAuthorityFreshnessService.FreshnessBound;
 });
+builder.Services.AddOptions<OidcSessionBrokerOptions>()
+    .Configure(options =>
+    {
+        if (SignatureCredentialOptions.TryResolveTokenEndpoint(
+            builder.Configuration["OIDC_TOKEN_ENDPOINT"], oidcMetadataAddress, oidcAuthority, out var tokenEndpoint))
+        {
+            options.TokenEndpoint = tokenEndpoint;
+            options.LogoutEndpoint = OidcSessionBrokerOptions.DeriveSiblingEndpoint(tokenEndpoint, "logout");
+            options.RevocationEndpoint = OidcSessionBrokerOptions.DeriveSiblingEndpoint(tokenEndpoint, "revoke");
+        }
+
+        options.ClientId = builder.Configuration["OIDC_WEB_CLIENT_ID"] is { Length: > 0 } webClientId
+            ? webClientId
+            : OidcSessionBrokerOptions.DefaultClientId;
+        options.ClientSecret = builder.Configuration["OIDC_WEB_CLIENT_SECRET"];
+    });
+builder.Services.AddHttpClient<IOidcSessionBroker, KeycloakOidcSessionBroker>(client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.TryAddSingleton<IAuthorityFreshnessService, GatewayAuthorityFreshnessService>();
-builder.Services.TryAddSingleton<ISessionActivityTracker, InMemorySessionActivityTracker>();
-builder.Services.TryAddSingleton<IRefreshTokenFamilyService, RefreshTokenFamilyService>();
+builder.Services.TryAddSingleton<ISessionActivityTracker, KernelSessionActivityTracker>();
+builder.Services.TryAddSingleton<IRefreshTokenFamilyService, KernelRefreshTokenFamilyService>();
 
 builder.Services.AddGatewayRateLimiting(builder.Configuration);
 

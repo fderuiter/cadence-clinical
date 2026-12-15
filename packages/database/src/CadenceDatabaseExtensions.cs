@@ -92,16 +92,16 @@ public static partial class CadenceDatabaseExtensions
         IHostEnvironment? environment,
         string? schema = null,
         string connectionName = DefaultConnectionName,
-        Action<IServiceProvider, DbContextOptionsBuilder>? configureOptions = null)
+        Action<IServiceProvider, DbContextOptionsBuilder>? configureOptions = null,
+        string? migrationsHistoryTable = null)
         where TDbContext : DbContext
     {
         ArgumentNullException.ThrowIfNull(services);
         string applicationName = environment?.ApplicationName ?? typeof(TDbContext).Name;
         services.AddCadencePostgresOptions(configuration, applicationName, connectionName);
         string baseConnectionString = ResolvePostgresConnectionStringForApplication(configuration, applicationName, connectionName);
-        string connectionString = WithModuleSchema(
-            baseConnectionString,
-            schema ?? ModuleSchemaFor<TDbContext>());
+        string resolvedSchema = schema ?? ModuleSchemaFor<TDbContext>();
+        string connectionString = WithModuleSchema(baseConnectionString, resolvedSchema);
 
         bool isPlaceholderUnitTestConnection = string.Equals(
             baseConnectionString.Trim(),
@@ -140,11 +140,25 @@ public static partial class CadenceDatabaseExtensions
             var dataSource = sp.GetKeyedService<NpgsqlDataSource>(typeof(TDbContext));
             if (dataSource is not null)
             {
-                options.UseNpgsql(dataSource, npgsql => npgsql.EnableRetryOnFailure());
+                options.UseNpgsql(dataSource, npgsql =>
+                {
+                    npgsql.EnableRetryOnFailure();
+                    if (!string.IsNullOrWhiteSpace(migrationsHistoryTable))
+                    {
+                        npgsql.MigrationsHistoryTable(migrationsHistoryTable, resolvedSchema);
+                    }
+                });
             }
             else
             {
-                options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure());
+                options.UseNpgsql(connectionString, npgsql =>
+                {
+                    npgsql.EnableRetryOnFailure();
+                    if (!string.IsNullOrWhiteSpace(migrationsHistoryTable))
+                    {
+                        npgsql.MigrationsHistoryTable(migrationsHistoryTable, resolvedSchema);
+                    }
+                });
             }
 
             options.UseCadenceStandaloneTenancy(

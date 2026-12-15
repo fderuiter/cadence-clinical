@@ -69,6 +69,14 @@ public sealed class LensWorkflowPostgresTests(ThrowawayPostgresDatabase database
             await coreAuditDb.Database.MigrateAsync(ct);
         }
 
+        DbContextOptions<CoreAuthorityDbContext> coreAuthorityOptions = new DbContextOptionsBuilder<CoreAuthorityDbContext>()
+            .UseNpgsql(adminConnection, pg => pg.MigrationsHistoryTable(CoreAuthorityDbContext.MigrationsHistoryTableName, CoreAuthorityDbContext.CoreSchemaName))
+            .Options;
+        await using (var coreAuthorityDb = new CoreAuthorityDbContext(coreAuthorityOptions))
+        {
+            await coreAuthorityDb.Database.MigrateAsync(ct);
+        }
+
         await using var admin = new NpgsqlConnection(adminConnection);
         await admin.OpenAsync(ct);
         ClinicalTenantId tenant = ClinicalTenantId.New();

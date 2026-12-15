@@ -47,7 +47,12 @@ public static class AllocateBlindingIsolationSql
         sb.AppendLine("    WHERE rolname = current_user;");
         sb.AppendLine();
         sb.AppendLine($"    IF COALESCE(v_can_create_role, false) AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = '{AllocateRoleName}') THEN");
-        sb.AppendLine($"        CREATE ROLE \"{AllocateRoleName}\" NOLOGIN NOSUPERUSER NOBYPASSRLS;");
+        sb.AppendLine("        BEGIN");
+        sb.AppendLine($"            CREATE ROLE \"{AllocateRoleName}\" NOLOGIN NOSUPERUSER NOBYPASSRLS;");
+        sb.AppendLine("        EXCEPTION");
+        sb.AppendLine("            WHEN duplicate_object OR unique_violation THEN");
+        sb.AppendLine("                NULL;");
+        sb.AppendLine("        END;");
         sb.AppendLine("    END IF;");
         sb.AppendLine();
         sb.AppendLine("    REVOKE ALL ON SCHEMA \"allocate\" FROM PUBLIC;");

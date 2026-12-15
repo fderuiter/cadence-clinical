@@ -99,6 +99,7 @@ public static class KernelPersistenceServiceCollectionExtensions
         services.TryAddSingleton<IKernelAuditChainInspectionService, KernelAuditChainInspectionService>();
         services.TryAddSingleton<IAttestationVerifier, KernelAttestationVerifier>();
         services.TryAddSingleton<IKernelTrustReader, KernelTrustReader>();
+        services.TryAddSingleton<IKernelAuthorityControlPlane, KernelAuthorityControlPlane>();
         services.TryAddSingleton<IEnrollmentDirectory, KernelEnrollmentDirectory>();
         services.TryAddSingleton<IStudyDirectory, KernelStudyDirectory>();
         services.TryAddSingleton<IBlindedTreatmentClassifier>(BlindedTreatmentClassifier.Instance);
