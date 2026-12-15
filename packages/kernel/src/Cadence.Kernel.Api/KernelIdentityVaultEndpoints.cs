@@ -4,11 +4,14 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Identity;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Identity;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Time;
+using Cadence.Security.Authentication;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -36,6 +39,13 @@ public static class KernelIdentityVaultEndpoints
         var vaultGroup = kernel.MapGroup("/identity-vault")
             .AddEndpointFilter<KernelTenantFilter>()
             .WithTags("Kernel identity vault");
+
+        vaultGroup.MapGet("/residency", GetIdentityResidencyAsync)
+            .AllowBaselineProductFamily()
+            .WithName("KernelGetIdentityResidency")
+            .WithSummary("Evaluates whether the caller's tenant data residency matches this deployment's active IdentityVault region.")
+            .Produces<KernelIdentityResidencyResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         vaultGroup.MapPost("/persons/{personId:guid}/erase", ErasePersonIdentityAsync)
             .WithName("KernelErasePersonIdentity")
@@ -104,6 +114,45 @@ public static class KernelIdentityVaultEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         return kernel;
+    }
+
+    internal static async Task<Results<Ok<KernelIdentityResidencyResponse>, ProblemHttpResult>> GetIdentityResidencyAsync(
+        HttpContext context,
+        ICurrentActor currentActor,
+        ITenantResidencyReader residencyReader,
+        IdentitySealer sealer,
+        CancellationToken cancellationToken)
+    {
+        if (currentActor.Actor is null)
+        {
+            return TypedResults.Problem(
+                title: "No accountable reader",
+                detail: "Residency verification requires a named signed-in caller.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        TenantId tenant = KernelRequestTenant.Get(context);
+        TenantResidency? residency = await residencyReader.FindAsync(tenant, cancellationToken).ConfigureAwait(false);
+        if (residency is null)
+        {
+            return TypedResults.Ok(new KernelIdentityResidencyResponse(
+                tenant.Value,
+                TenantResidency: null,
+                VaultRegion: sealer.Region,
+                IsAllowed: false,
+                Reason: "Tenant residency could not be verified in the Clinical Kernel."));
+        }
+
+        bool allowed = sealer.Serves(residency.Region);
+        string? reason = allowed
+            ? null
+            : $"Tenant data residency '{residency.Region}' does not match this deployment's vault region '{sealer.Region ?? "unassigned"}'.";
+        return TypedResults.Ok(new KernelIdentityResidencyResponse(
+            tenant.Value,
+            residency.Region,
+            sealer.Region,
+            allowed,
+            reason));
     }
 
     internal static async Task<Results<Ok<KernelEraseIdentityResponse>, ProblemHttpResult>> ErasePersonIdentityAsync(

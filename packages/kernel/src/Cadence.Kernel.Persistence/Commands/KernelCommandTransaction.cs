@@ -576,10 +576,10 @@ internal sealed class KernelCommandTransaction(
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             return CommitOutcome.WriteAuthorityFenced;
         }
-        catch (PostgresException ex) when (ex.SqlState is IdentityVaultSql.ErasedSqlState or IdentityVaultSql.LinkConflictSqlState)
+        catch (PostgresException ex) when (ex.SqlState is IdentityVaultSql.ErasedSqlState or IdentityVaultSql.LinkConflictSqlState or IdentityVaultSql.DispositionTerminalSqlState)
         {
-            // Another command erased the record or linked the participant after this handler read the vault; a retry
-            // re-reads it and fails with the matching error.
+            // Another command erased the record, linked the participant, or terminated the privacy disposition after
+            // this handler read the vault; a retry re-reads it and fails with the matching error.
             await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             return CommitOutcome.ConcurrencyConflict;
         }

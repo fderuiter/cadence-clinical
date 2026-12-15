@@ -45,6 +45,7 @@ public sealed class KernelPrivacyGovernanceUnitTests
             .Should().Contain(PrivacyGovernanceErrors.FieldInventoryInvalid);
         RaisesKernelErrorsAttribute.Of(typeof(CreatePrivacyDisposition))
             .Should().Contain(PrivacyGovernanceErrors.DispositionInvalid)
+            .And.Contain(PrivacyGovernanceErrors.DispositionAlreadyExists)
             .And.Contain(IdentityVaultErrors.SubjectUnknown);
         RaisesKernelErrorsAttribute.Of(typeof(CompletePrivacyDisposition))
             .Should().Contain(PrivacyGovernanceErrors.DispositionNotFound)
@@ -72,14 +73,17 @@ public sealed class KernelPrivacyGovernanceUnitTests
         var completedAt = new DateTimeOffset(2026, 12, 15, 9, 30, 0, TimeSpan.Zero);
 
         string digestA = CompletePrivacyDispositionHandler.ComputeVerificationDigest(
-            tenant, record, DsarDispositionStatus.Completed, DsarLegalHoldStatus.Clear, "dpo@cadence.test", completedAt, "audit:1");
+            tenant, record, DsarDispositionStatus.Completed, DsarLegalHoldStatus.Clear, DsarFulfillmentMode.AutomatedVaultErasure, "dpo@cadence.test", completedAt, "audit:1");
         string digestB = CompletePrivacyDispositionHandler.ComputeVerificationDigest(
-            tenant, record, DsarDispositionStatus.Completed, DsarLegalHoldStatus.Clear, "dpo@cadence.test", completedAt, "audit:1");
+            tenant, record, DsarDispositionStatus.Completed, DsarLegalHoldStatus.Clear, DsarFulfillmentMode.AutomatedVaultErasure, "dpo@cadence.test", completedAt, "audit:1");
+        string digestDifferentMode = CompletePrivacyDispositionHandler.ComputeVerificationDigest(
+            tenant, record, DsarDispositionStatus.Completed, DsarLegalHoldStatus.Clear, DsarFulfillmentMode.AttestedExternalFulfillment, "dpo@cadence.test", completedAt, "audit:1");
         string digestDifferentStatus = CompletePrivacyDispositionHandler.ComputeVerificationDigest(
-            tenant, record, DsarDispositionStatus.RefusedLegalHold, DsarLegalHoldStatus.BlockedActive, "dpo@cadence.test", completedAt, "audit:1");
+            tenant, record, DsarDispositionStatus.RefusedLegalHold, DsarLegalHoldStatus.BlockedActive, DsarFulfillmentMode.Refused, "dpo@cadence.test", completedAt, "audit:1");
 
         digestA.Should().HaveLength(64).And.MatchRegex("^[0-9a-f]{64}$");
         digestA.Should().Be(digestB);
+        digestA.Should().NotBe(digestDifferentMode);
         digestA.Should().NotBe(digestDifferentStatus);
     }
 

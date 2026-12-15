@@ -112,7 +112,8 @@ internal sealed class RegisterPersonalFieldInventoryHandler(IPrivacyGovernanceSt
 }
 
 /// <summary>Handles <see cref="CreatePrivacyDisposition"/> (<c>CORE-NFR-714</c>).</summary>
-internal sealed class CreatePrivacyDispositionHandler : ICommandHandler<CreatePrivacyDisposition, PrivacyDispositionRecord>
+internal sealed class CreatePrivacyDispositionHandler(IPrivacyGovernanceStore privacyStore)
+    : ICommandHandler<CreatePrivacyDisposition, PrivacyDispositionRecord>
 {
     public async Task<CommandResult<PrivacyDispositionRecord>> HandleAsync(
         CreatePrivacyDisposition command,
@@ -134,7 +135,13 @@ internal sealed class CreatePrivacyDispositionHandler : ICommandHandler<CreatePr
         }
 
         Guid dispositionId = command.DispositionId == Guid.Empty ? Guid.CreateVersion7() : command.DispositionId;
-        context.Work.StageVaultWrite(new PutPrivacyDispositionWrite(
+        if (command.DispositionId != Guid.Empty
+            && await privacyStore.FindDispositionAsync(context.TenantId, dispositionId, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            return PrivacyGovernanceErrors.DispositionAlreadyExists;
+        }
+
+        context.Work.StageVaultWrite(new InsertPrivacyDispositionWrite(
             dispositionId,
             command.RequestType.ToString(),
             command.SubjectKind.ToString(),
@@ -143,12 +150,7 @@ internal sealed class CreatePrivacyDispositionHandler : ICommandHandler<CreatePr
             DsarLegalHoldStatus.Pending.ToString(),
             DsarDispositionStatus.Requested.ToString(),
             context.Actor.Id,
-            context.RecordedAt,
-            CompletedBy: null,
-            CompletedAtUtc: null,
-            VerificationDigest: null,
-            LinkedAuditEventId: null,
-            OutcomeNotes: null));
+            context.RecordedAt));
         context.Work.Raise(new PrivacyDispositionCreated(
             context.TenantId,
             dispositionId,
@@ -242,31 +244,29 @@ internal sealed class CompletePrivacyDispositionHandler(
             }
         }
 
-        string linkedAuditEventId = $"audit:{Guid.CreateVersion7():D}";
+        DsarFulfillmentMode fulfillmentMode = ResolveFulfillmentMode(command.OutcomeStatus, existing.RequestType);
+
+        string linkedAuditEventId = (context.ActivityId != Guid.Empty ? context.ActivityId : Guid.CreateVersion7()).ToString("D");
         string digest = ComputeVerificationDigest(
             context.TenantId,
             existing,
             command.OutcomeStatus,
             holdStatus,
+            fulfillmentMode,
             context.Actor.Id,
             context.RecordedAt,
             linkedAuditEventId);
 
-        context.Work.StageVaultWrite(new PutPrivacyDispositionWrite(
+        context.Work.StageVaultWrite(new CompletePrivacyDispositionWrite(
             existing.Id,
-            existing.RequestType.ToString(),
-            existing.SubjectKind.ToString(),
-            existing.SubjectId,
-            existing.JurisdictionalFramework.ToString(),
             holdStatus.ToString(),
             command.OutcomeStatus.ToString(),
-            existing.RequestedBy,
-            existing.RequestedAtUtc,
             context.Actor.Id,
             context.RecordedAt,
             digest,
             linkedAuditEventId,
-            notes));
+            notes,
+            fulfillmentMode.ToString()));
         context.Work.Raise(new PrivacyDispositionCompleted(
             context.TenantId,
             existing.Id,
@@ -274,7 +274,7 @@ internal sealed class CompletePrivacyDispositionHandler(
             holdStatus.ToString(),
             digest));
 
-        var receipt = new PrivacyDispositionReceipt(digest, context.RecordedAt, context.Actor.Id, linkedAuditEventId, notes);
+        var receipt = new PrivacyDispositionReceipt(digest, context.RecordedAt, context.Actor.Id, linkedAuditEventId, notes, fulfillmentMode);
         return CommandResult<PrivacyDispositionRecord>.Success(existing with
         {
             LegalHoldStatus = holdStatus,
@@ -352,11 +352,24 @@ internal sealed class CompletePrivacyDispositionHandler(
         };
     }
 
+    private static DsarFulfillmentMode ResolveFulfillmentMode(DsarDispositionStatus outcomeStatus, DsarRequestType requestType)
+    {
+        if (outcomeStatus != DsarDispositionStatus.Completed)
+        {
+            return DsarFulfillmentMode.Refused;
+        }
+
+        return requestType == DsarRequestType.Erasure
+            ? DsarFulfillmentMode.AutomatedVaultErasure
+            : DsarFulfillmentMode.AttestedExternalFulfillment;
+    }
+
     internal static string ComputeVerificationDigest(
         TenantId tenantId,
         PrivacyDispositionRecord record,
         DsarDispositionStatus outcomeStatus,
         DsarLegalHoldStatus legalHoldStatus,
+        DsarFulfillmentMode fulfillmentMode,
         string actorId,
         DateTimeOffset completedAtUtc,
         string linkedAuditEventId)
@@ -371,6 +384,7 @@ internal sealed class CompletePrivacyDispositionHandler(
             record.JurisdictionalFramework.ToString(),
             outcomeStatus.ToString(),
             legalHoldStatus.ToString(),
+            fulfillmentMode.ToString(),
             actorId,
             completedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
             linkedAuditEventId);

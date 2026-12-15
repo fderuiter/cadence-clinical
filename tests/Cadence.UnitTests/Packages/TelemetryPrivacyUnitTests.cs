@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
@@ -304,12 +305,12 @@ public sealed class TelemetryPrivacyUnitTests
     public async Task AsyncW3cTracePropagation_PreservesTraceIdAcrossKernelEventPublisherAndMassTransit_AndRedactsErrors()
     {
         var ct = TestContext.Current.CancellationToken;
-        var capturedSpans = new List<Activity>();
+        var capturedSpans = new ConcurrentQueue<Activity>();
         using var listener = new ActivityListener
         {
             ShouldListenTo = s => s.Name is KernelTelemetryDiagnostics.ActivitySourceName or "MassTransit" or "Cadence.Test.Origin",
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = activity => capturedSpans.Add(activity),
+            ActivityStopped = activity => capturedSpans.Enqueue(activity),
         };
         ActivitySource.AddActivityListener(listener);
 
@@ -364,11 +365,9 @@ public sealed class TelemetryPrivacyUnitTests
 
         await publisher.PublishAsync(envelope, ct);
 
-        Activity publishSpan = capturedSpans.Should().Contain(s => s.OperationName == "kernel.event.publish").Subject;
-        Activity consumeSpan = capturedSpans.Should().Contain(s => s.OperationName == "kernel.event.consume").Subject;
-        publishSpan.TraceId.Should().Be(originTraceId);
+        Activity publishSpan = capturedSpans.Should().Contain(s => s.OperationName == "kernel.event.publish" && s.TraceId == originTraceId).Subject;
+        Activity consumeSpan = capturedSpans.Should().Contain(s => s.OperationName == "kernel.event.consume" && s.TraceId == originTraceId).Subject;
         publishSpan.ParentSpanId.Should().Be(originSpanId);
-        consumeSpan.TraceId.Should().Be(originTraceId);
         consumeSpan.ParentSpanId.Should().Be(publishSpan.SpanId);
 
         // Verify MassTransit bus also propagates TraceId with AddCadenceTelemetry registering MassTransit source.

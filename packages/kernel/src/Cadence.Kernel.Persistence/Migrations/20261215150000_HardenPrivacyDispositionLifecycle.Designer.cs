@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace Cadence.Kernel.Persistence.Migrations;
 
 [DbContext(typeof(KernelDbContext))]
-[Migration("20261215143256_AddOutboxW3cTraceContext")]
-partial class AddOutboxW3cTraceContext
+[Migration("20261215150000_HardenPrivacyDispositionLifecycle")]
+partial class HardenPrivacyDispositionLifecycle
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -4635,16 +4635,6 @@ partial class AddOutboxW3cTraceContext
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
 
-                b.Property<string>("TraceParent")
-                    .HasMaxLength(128)
-                    .HasColumnType("character varying(128)")
-                    .HasColumnName("trace_parent");
-
-                b.Property<string>("TraceState")
-                    .HasMaxLength(512)
-                    .HasColumnType("character varying(512)")
-                    .HasColumnName("trace_state");
-
                 b.Property<string>("Type")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -4723,16 +4713,6 @@ partial class AddOutboxW3cTraceContext
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
-
-                b.Property<string>("TraceParent")
-                    .HasMaxLength(128)
-                    .HasColumnType("character varying(128)")
-                    .HasColumnName("trace_parent");
-
-                b.Property<string>("TraceState")
-                    .HasMaxLength(512)
-                    .HasColumnType("character varying(512)")
-                    .HasColumnName("trace_state");
 
                 b.Property<string>("Type")
                     .IsRequired()
@@ -5656,6 +5636,8 @@ partial class AddOutboxW3cTraceContext
                     .HasColumnName("tenant_id");
 
                 b.HasKey("FamilyId");
+
+                b.HasAlternateKey("TenantId", "FamilyId");
 
                 b.HasIndex("TenantId", "ActorId");
 

@@ -415,12 +415,12 @@ public sealed class KernelOutboxAndSealingPostgresTests(KernelPostgresFixture fi
         await fixture.OutboxRelay.RelayBatchAsync(100, ct);
         fixture.Publisher.Reset();
 
-        var capturedSpans = new System.Collections.Generic.List<System.Diagnostics.Activity>();
+        var capturedSpans = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
         using var listener = new System.Diagnostics.ActivityListener
         {
             ShouldListenTo = s => s.Name is Cadence.Kernel.Diagnostics.KernelTelemetryDiagnostics.ActivitySourceName or "Cadence.Integration.Origin",
             Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = activity => capturedSpans.Add(activity),
+            ActivityStopped = activity => capturedSpans.Enqueue(activity),
         };
         System.Diagnostics.ActivitySource.AddActivityListener(listener);
 
@@ -458,33 +458,39 @@ public sealed class KernelOutboxAndSealingPostgresTests(KernelPostgresFixture fi
         }
 
         // Simulate consumer failure containing synthetic PHI and secrets; verify LastError is redacted.
-        fixture.Publisher.FailWith = e => e.Tenant == tenantA.TenantId
-            ? new InvalidOperationException("Consumer failed: Bearer secret-jwt-token-999; Password=PgSecret123!; mrn=MRN-987654; patient@clinic.example")
-            : null;
+        try
+        {
+            fixture.Publisher.FailWith = e => e.Tenant == tenantA.TenantId
+                ? new InvalidOperationException("Consumer failed: Bearer secret-jwt-token-999; Password=PgSecret123!; mrn=MRN-987654; patient@clinic.example")
+                : null;
 
-        var failedPass = await fixture.OutboxRelay.RelayBatchAsync(100, ct);
-        failedPass.Failed.Should().Be(1);
+            var failedPass = await fixture.OutboxRelay.RelayBatchAsync(100, ct);
+            failedPass.Failed.Should().Be(1);
 
-        var dispatchSpan = capturedSpans.Should().Contain(s => s.OperationName == "kernel.outbox.dispatch").Subject;
-        dispatchSpan.TraceId.Should().Be(originTraceId);
+            capturedSpans.Should().Contain(
+                s => s.OperationName == "kernel.outbox.dispatch" && s.TraceId == originTraceId,
+                "KernelOutboxRelay must restore the persisted W3C traceparent TraceId from PostgreSQL");
 
-        await using var dbCheck = fixture.CreateContext(tenantA.TenantId);
-        var failedRow = await dbCheck.OutboxMessages.AsNoTracking()
-            .SingleAsync(o => o.Type == "OrganizationRegistered", ct);
-        failedRow.LastError.Should().NotBeNullOrWhiteSpace();
-        failedRow.LastError.Should()
-            .Contain("[REDACTED]")
-            .And.NotContain("secret-jwt-token-999")
-            .And.NotContain("PgSecret123!")
-            .And.NotContain("MRN-987654")
-            .And.NotContain("patient@clinic.example");
-
-        // Recover and drain the backed-off row so subsequent tests on the shared PostgreSQL fixture start with an empty outbox.
-        fixture.Publisher.FailWith = null;
-        fixture.Clock.Advance(TimeSpan.FromSeconds(3));
-        var recoveredPass = await fixture.OutboxRelay.RelayBatchAsync(100, ct);
-        recoveredPass.Dispatched.Should().Be(1);
-        recoveredPass.Failed.Should().Be(0);
+            await using var dbCheck = fixture.CreateContext(tenantA.TenantId);
+            var failedRow = await dbCheck.OutboxMessages.AsNoTracking()
+                .SingleAsync(o => o.Type == "OrganizationRegistered", ct);
+            failedRow.LastError.Should().NotBeNullOrWhiteSpace();
+            failedRow.LastError.Should()
+                .Contain("[REDACTED]")
+                .And.NotContain("secret-jwt-token-999")
+                .And.NotContain("PgSecret123!")
+                .And.NotContain("MRN-987654")
+                .And.NotContain("patient@clinic.example");
+        }
+        finally
+        {
+            // Recover and drain the backed-off row so subsequent tests on the shared PostgreSQL fixture start with an empty outbox.
+            fixture.Publisher.FailWith = null;
+            fixture.Clock.Advance(TimeSpan.FromSeconds(3));
+            var recoveredPass = await fixture.OutboxRelay.RelayBatchAsync(100, ct);
+            recoveredPass.Dispatched.Should().Be(1);
+            recoveredPass.Failed.Should().Be(0);
+        }
     }
 
     private static ProvisionTenant NewTenant()

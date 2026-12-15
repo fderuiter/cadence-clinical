@@ -2053,6 +2053,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/identity-vault/residency": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluates whether the caller's tenant data residency matches this deployment's active IdentityVault region. */
+    get: operations["KernelGetIdentityResidency"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/identity-vault/persons/{personId}/erase": {
     parameters: {
       query?: never;
@@ -2365,6 +2382,12 @@ export interface components {
     Kernel_DestructiveResetContext: number;
     /** @description Lifecycle state machine for a DSAR disposition. */
     Kernel_DsarDispositionStatus: number;
+    /**
+     * @description Distinguishes whether a terminal DSAR disposition receipt attests automated vault execution
+     *     (e.g., crypto-shredding) or privacy-officer-attested out-of-band fulfillment performed outside
+     *     the IdentityVault (e.g., delivering an access/portability export or rectifying records).
+     */
+    Kernel_DsarFulfillmentMode: number;
     /** @description Jurisdictional framework governing a DSAR disposition. */
     Kernel_DsarJurisdictionalFramework: number;
     /** @description Legal-hold evaluation status recorded on a DSAR disposition. */
@@ -3329,6 +3352,14 @@ export interface components {
     };
     Kernel_KernelIdentifierTypeListResponse: {
       items: components["schemas"]["Kernel_IdentifierTypePolicyView"][];
+    };
+    Kernel_KernelIdentityResidencyResponse: {
+      /** Format: uuid */
+      tenant_id: string;
+      tenant_residency: null | string;
+      vault_region: null | string;
+      is_allowed: boolean;
+      reason: null | string;
     };
     Kernel_KernelImportedRulePackSummaryResponse: {
       ref: string;
@@ -5013,6 +5044,7 @@ export interface components {
       completed_by: string;
       linked_audit_event_id: string;
       outcome_notes: null | string;
+      fulfillment_mode: components["schemas"]["Kernel_DsarFulfillmentMode"];
     };
     /** @description A tenant-scoped DSAR disposition record stored in `identity_vault.privacy_dispositions`. */
     Kernel_PrivacyDispositionRecord: {
@@ -13240,6 +13272,35 @@ export interface operations {
       };
     };
   };
+  KernelGetIdentityResidency: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelIdentityResidencyResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
   KernelErasePersonIdentity: {
     parameters: {
       query?: never;
@@ -13742,7 +13803,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Privacy.DispositionAlreadyExists`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;

@@ -31,6 +31,12 @@ public interface ICommandContext
     /// <summary>Recorded time for this command, from the kernel clock (K-TIME-3).</summary>
     DateTimeOffset RecordedAt { get; }
 
+    /// <summary>
+    /// The canonical provenance activity identifier for this command execution, shared by the
+    /// audit chain entry and domain events committed in this unit of work.
+    /// </summary>
+    Guid ActivityId => Guid.Empty;
+
     IKernelUnitOfWork Work { get; }
 }
 

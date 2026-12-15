@@ -24,7 +24,8 @@ internal static class PrivacyGovernanceVaultSql
         "put_personal_field_inventory(uuid, text, text, text, text, text, text, text, text, text, text, text, timestamptz)",
         "list_personal_field_inventory(text)",
         "get_personal_field_inventory(uuid)",
-        "put_privacy_disposition(uuid, text, text, uuid, text, text, text, text, timestamptz, text, timestamptz, text, text, text)",
+        "insert_privacy_disposition(uuid, text, text, uuid, text, text, text, text, timestamptz)",
+        "complete_privacy_disposition(uuid, text, text, text, timestamptz, text, text, text, text)",
         "get_privacy_disposition(uuid)",
         "list_privacy_dispositions(text)",
     ];
@@ -232,9 +233,120 @@ internal static class PrivacyGovernanceVaultSql
         DROP TABLE IF EXISTS identity_vault.personal_field_inventory;
         """;
 
+    public const string HardenLifecycleUp = $$"""
+        ALTER TABLE identity_vault.privacy_dispositions
+            ADD COLUMN IF NOT EXISTS fulfillment_mode text NULL
+                CHECK (fulfillment_mode IN ('AutomatedVaultErasure', 'AttestedExternalFulfillment', 'Refused'));
+
+        DROP FUNCTION IF EXISTS identity_vault.put_privacy_disposition(uuid, text, text, uuid, text, text, text, text, timestamptz, text, timestamptz, text, text, text);
+        DROP FUNCTION IF EXISTS identity_vault.get_privacy_disposition(uuid);
+        DROP FUNCTION IF EXISTS identity_vault.list_privacy_dispositions(text);
+
+        CREATE FUNCTION identity_vault.insert_privacy_disposition(
+            p_id uuid, p_request_type text, p_subject_kind text, p_subject_id uuid,
+            p_jurisdictional_framework text, p_legal_hold_status text, p_status text,
+            p_requested_by text, p_requested_at timestamptz) RETURNS void
+        LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+        DECLARE t uuid := identity_vault.require_tenant();
+        BEGIN
+            INSERT INTO identity_vault.privacy_dispositions
+                (tenant_id, id, request_type, subject_kind, subject_id, jurisdictional_framework,
+                 legal_hold_status, status, requested_by, requested_at)
+            VALUES (t, p_id, p_request_type, p_subject_kind, p_subject_id, p_jurisdictional_framework,
+                    p_legal_hold_status, p_status, p_requested_by, p_requested_at);
+        END
+        $fn$;
+
+        CREATE FUNCTION identity_vault.complete_privacy_disposition(
+            p_id uuid, p_legal_hold_status text, p_status text,
+            p_completed_by text, p_completed_at timestamptz,
+            p_verification_digest text, p_linked_audit_event_id text,
+            p_outcome_notes text, p_fulfillment_mode text) RETURNS void
+        LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+        DECLARE t uuid := identity_vault.require_tenant();
+        BEGIN
+            UPDATE identity_vault.privacy_dispositions
+                SET legal_hold_status = p_legal_hold_status,
+                    status = p_status,
+                    completed_by = p_completed_by,
+                    completed_at = p_completed_at,
+                    verification_digest = p_verification_digest,
+                    linked_audit_event_id = p_linked_audit_event_id,
+                    outcome_notes = p_outcome_notes,
+                    fulfillment_mode = p_fulfillment_mode
+                WHERE tenant_id = t
+                  AND id = p_id
+                  AND status NOT IN ('Completed', 'RefusedLegalHold', 'RefusedJurisdiction');
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'identity_vault: privacy disposition is missing or already terminal'
+                    USING ERRCODE = '{{IdentityVaultSql.DispositionTerminalSqlState}}';
+            END IF;
+        END
+        $fn$;
+
+        CREATE FUNCTION identity_vault.get_privacy_disposition(p_id uuid)
+            RETURNS TABLE (
+                id uuid, request_type text, subject_kind text, subject_id uuid,
+                jurisdictional_framework text, legal_hold_status text, status text,
+                requested_by text, requested_at timestamptz,
+                completed_by text, completed_at timestamptz,
+                verification_digest text, linked_audit_event_id text, outcome_notes text,
+                fulfillment_mode text)
+        LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+            SELECT d.id, d.request_type, d.subject_kind, d.subject_id,
+                   d.jurisdictional_framework, d.legal_hold_status, d.status,
+                   d.requested_by, d.requested_at,
+                   d.completed_by, d.completed_at,
+                   d.verification_digest, d.linked_audit_event_id, d.outcome_notes,
+                   d.fulfillment_mode
+            FROM identity_vault.privacy_dispositions d
+            WHERE d.tenant_id = identity_vault.require_tenant() AND d.id = p_id
+        $fn$;
+
+        CREATE FUNCTION identity_vault.list_privacy_dispositions(p_status text)
+            RETURNS TABLE (
+                id uuid, request_type text, subject_kind text, subject_id uuid,
+                jurisdictional_framework text, legal_hold_status text, status text,
+                requested_by text, requested_at timestamptz,
+                completed_by text, completed_at timestamptz,
+                verification_digest text, linked_audit_event_id text, outcome_notes text,
+                fulfillment_mode text)
+        LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+            SELECT d.id, d.request_type, d.subject_kind, d.subject_id,
+                   d.jurisdictional_framework, d.legal_hold_status, d.status,
+                   d.requested_by, d.requested_at,
+                   d.completed_by, d.completed_at,
+                   d.verification_digest, d.linked_audit_event_id, d.outcome_notes,
+                   d.fulfillment_mode
+            FROM identity_vault.privacy_dispositions d
+            WHERE d.tenant_id = identity_vault.require_tenant()
+              AND (p_status IS NULL OR d.status = p_status)
+            ORDER BY d.requested_at DESC, d.id ASC
+        $fn$;
+
+        REVOKE ALL ON FUNCTION identity_vault.insert_privacy_disposition(uuid, text, text, uuid, text, text, text, text, timestamptz) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION identity_vault.complete_privacy_disposition(uuid, text, text, text, timestamptz, text, text, text, text) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION identity_vault.get_privacy_disposition(uuid) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION identity_vault.list_privacy_dispositions(text) FROM PUBLIC;
+        """;
+
+    public const string HardenLifecycleDown = """
+        DROP FUNCTION IF EXISTS identity_vault.list_privacy_dispositions(text);
+        DROP FUNCTION IF EXISTS identity_vault.get_privacy_disposition(uuid);
+        DROP FUNCTION IF EXISTS identity_vault.complete_privacy_disposition(uuid, text, text, text, timestamptz, text, text, text, text);
+        DROP FUNCTION IF EXISTS identity_vault.insert_privacy_disposition(uuid, text, text, uuid, text, text, text, text, timestamptz);
+        ALTER TABLE identity_vault.privacy_dispositions DROP COLUMN IF EXISTS fulfillment_mode;
+        """;
+
     public static void CreatePrivacyGovernanceVault(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql(Create);
 
     public static void DropPrivacyGovernanceVault(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql(Drop);
+
+    public static void HardenPrivacyDispositionLifecycle(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql(HardenLifecycleUp);
+
+    public static void RevertPrivacyDispositionLifecycle(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql(HardenLifecycleDown);
 }
