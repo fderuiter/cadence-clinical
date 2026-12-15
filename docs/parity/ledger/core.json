@@ -3557,25 +3557,35 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P0",
-    "priority_score": 25,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/telemetry/src/CadenceTelemetryExtensions.cs"
+      "packages/telemetry/src/CadenceTelemetryExtensions.cs",
+      "packages/telemetry/src/TelemetryPrivacyProcessors.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/EventEnvelope.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Diagnostics/KernelTelemetryDiagnostics.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Outbox/KernelOutboxRelay.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Events/InProcessKernelEventPublisher.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Background/KernelBackgroundJobs.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"
+      "tests/Cadence.UnitTests/Packages/TelemetryPrivacyUnitTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261211-privacy-safe-telemetry-allowlist-and-retention"
+    ],
     "amb_refs": [],
-    "gap_summary": "Telemetry wiring and safeguards exist. Qualify correlation and zero sensitive markers across async signals.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

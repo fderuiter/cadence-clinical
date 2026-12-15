@@ -23,7 +23,9 @@ public sealed record EventEnvelope(
     Guid CorrelationId,
     Guid? CausationId,
     JsonElement Payload,
-    NodeRef? Subject = null);
+    NodeRef? Subject = null,
+    string? TraceParent = null,
+    string? TraceState = null);
 
 /// <summary>
 /// Names a kernel event type and its schema version. Every event raised through the command pipeline must carry it,

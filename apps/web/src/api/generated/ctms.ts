@@ -468,6 +468,11 @@ export interface components {
       /** Format: int64 */
       version_index: number | string;
     };
+    /**
+     * @description Human-facing clinical site code carried on edge/wire contracts that resolve against `IStudyDirectory`
+     *     (K-ID-5). Serialized as a JSON string while typing the property inside the Kernel boundary so module contracts do
+     *     not pass untyped string site identifiers.
+     */
     Ctms_KernelSiteCode: string;
     Ctms_MonitoringVisitCompleteDto: {
       /** Format: date-time */

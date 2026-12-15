@@ -683,16 +683,21 @@
                 "type": "null"
               },
               {
+                "description": "The kernel object the target is, for FindingTargetKind.Observation and FindingTargetKind.DesignElement.",
                 "$ref": "#/components/schemas/Designer_NodeRef"
               }
             ]
           }
-        }
+        },
+        "description": "The thing a finding is about (spec \u00A710.3). string FindingTarget.Dataset is the dataset, domain or record type the rule\nchecked; string FindingTarget.Key identifies the record in it (a row key for FindingTargetKind.DatasetRecord, a\nNodeRef without a version for the other kinds, so the finding follows the object across its versions); string? FindingTarget.Variable narrows the target to one variable when the caller knows it."
       },
       "Designer_FindingTargetKind": {
-        "type": "integer"
+        "type": "integer",
+        "description": "What a finding is about."
       },
-      "Designer_NodeRef": {},
+      "Designer_NodeRef": {
+        "description": "            The public reference to any kernel object (ADR-2481, spec \u00A73.4): \u0060kind:id\u0060 or \u0060kind:id@version\u0060, for\n            example \u0060study_site:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d6e@3\u0060. The same string is used in URLs, the command\n            palette, trace links and event envelopes.\n            * kind is a registered NodeKinds value.\n* id is the object\u0027s UUID in lower-case hyphenated form (never empty).\n* version is the object\u0027s positive version index. Without it the reference means \u0022the object as of\n            the read\u0027s (valid_at, known_at)\u0022.\n            Each reference has exactly one string form: parsing rejects upper case, braces, leading zeros and unregistered\n            kinds, so two different strings never name the same object version."
+      },
       "Designer_ObservedVariable": {
         "required": [
           "variable",
@@ -709,7 +714,8 @@
               "string"
             ]
           }
-        }
+        },
+        "description": "A variable\u0027s value as the rule read it, as invariant text; null when the record had no value."
       },
       "Designer_ProblemDetails": {
         "type": "object",
@@ -926,7 +932,8 @@
         }
       },
       "Designer_StudyId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Study (clinical protocol definition owned by a Sponsor Organization)."
       },
       "Designer_ValidationDetection": {
         "required": [
@@ -976,13 +983,16 @@
               "$ref": "#/components/schemas/Designer_ObservedVariable"
             }
           }
-        }
+        },
+        "description": "One problem a run detected (spec \u00A710.3): which rule of which pack, at what severity, about which target, what it\nexpected and what it observed. The run\u0027s rule packs must include string ValidationDetection.PackKey."
       },
       "Designer_ValidationSeverity": {
-        "type": "integer"
+        "type": "integer",
+        "description": "How serious a rule violation is (spec \u00A710.1)."
       },
       "Designer_ValidationStage": {
-        "type": "integer"
+        "type": "integer",
+        "description": "The lifecycle stage a rule validates and a run evaluates (spec \u00A710.2). Each stage has its own blocking effect."
       },
       "Designer_ValidationTimingMetrics": {
         "required": [

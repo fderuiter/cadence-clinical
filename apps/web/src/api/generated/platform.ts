@@ -174,6 +174,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/core/telemetry/signals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Returns authorized, tenant-scoped, post-sanitization operational telemetry correlation signals. */
+    get: operations["GetCoreTelemetrySignals"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/allocate/schemes": {
     parameters: {
       query?: never;
@@ -3646,6 +3663,15 @@ export interface components {
     Platform_CoreModulesResponse: {
       modules: components["schemas"]["Platform_GxPModuleDescriptor"][];
     };
+    Platform_CoreTelemetrySignalsResponse: {
+      correlation_id: string;
+      tenant_scope: string;
+      trace_id_filter: null | string;
+      signal_type_filter: null | string;
+      /** Format: int32 */
+      count: number | string;
+      signals: components["schemas"]["Platform_TelemetryCorrelationSignal"][];
+    };
     Platform_CtqFactorRegistration: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
@@ -3674,12 +3700,20 @@ export interface components {
       gender: null | string;
       race: null | string;
     };
+    /** @description Result of a fresh runtime dependency probe. */
     Platform_DependencyProbeResult: {
+      /** @description Stable identifier of the probed dependency (e.g., `postgres-connectivity`). */
       name: string;
+      /** @description Whether the fresh dependency probe succeeded. */
       is_healthy: boolean;
+      /** @description Human-readable operational summary free of secrets or PHI. */
       reason: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description UTC timestamp when the fresh probe completed.
+       */
       checked_at_utc: string;
+      /** @description Optional non-sensitive diagnostic detail (e.g., applied migration version). */
       detail?: null | string;
     };
     Platform_DeviceDeficiencyCreateRequest: {
@@ -4692,17 +4726,29 @@ export interface components {
       findings: string[];
       audit_block_hash: string;
     };
+    /** @description Logical operation family evaluated independently for readiness and request admission (`CORE-FEAT-749`, `CORE-FEAT-750`). */
     Platform_OperationFamily: number;
+    /** @description Readiness snapshot for a single OperationFamily. */
     Platform_OperationFamilyReadiness: {
+      /** @description The evaluated operation family. */
       family: components["schemas"]["Platform_OperationFamily"];
+      /** @description Current readiness and admission state. */
       status: components["schemas"]["Platform_OperationFamilyStatus"];
+      /** @description True when the family previously degraded and must pass an explicit fresh requalification pass before writes resume. */
       requires_requalification: boolean;
+      /** @description Summary explaining the current readiness status. */
       reason: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description UTC timestamp of the evaluation.
+       */
       evaluated_at_utc: string;
+      /** @description Fresh dependency probe results contributing to this family's status. */
       dependencies: components["schemas"]["Platform_DependencyProbeResult"][];
+      /** @description True only when the family is OperationFamilyStatus.Ready and does not require requalification. */
       is_admissible?: boolean;
     };
+    /** @description Current readiness state for a single OperationFamily. */
     Platform_OperationFamilyStatus: number;
     Platform_ParticipantEligibilityStatus: {
       participant_key: components["schemas"]["Platform_ClinicalParticipantId"];
@@ -5161,6 +5207,25 @@ export interface components {
       expires_at_utc: string;
       reason_for_change: string;
     };
+    /** @description Post-sanitization operational telemetry correlation record exposed to authorized tenant-scoped queries. */
+    Platform_TelemetryCorrelationSignal: {
+      signal_id: string;
+      tenant_id: components["schemas"]["Platform_TenantId"];
+      trace_id: string;
+      span_id: null | string;
+      parent_span_id: null | string;
+      signal_type: string;
+      operation_name: string;
+      service_name: string;
+      status: string;
+      /** Format: date-time */
+      recorded_at_utc: string;
+      attributes: {
+        [key: string]: string;
+      };
+    };
+    /** @description Strongly-typed UUIDv7 identifier for a Tenant (isolation and customer contractual boundary). */
+    Platform_TenantId: string;
     Platform_TreatmentArmDefinition: {
       arm_code: string;
       arm_label: string;
@@ -5457,6 +5522,30 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  GetCoreTelemetrySignals: {
+    parameters: {
+      query?: {
+        trace_id?: string;
+        signal_type?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CoreTelemetrySignalsResponse"];
+        };
       };
     };
   };

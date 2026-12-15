@@ -397,6 +397,102 @@ public sealed class KernelOutboxAndSealingPostgresTests(KernelPostgresFixture fi
             .Should().Be(0, "FORCE ROW LEVEL SECURITY on kernel.outbox_quarantine_messages must isolate tenants");
     }
 
+    /// <summary>
+    /// Verifies that <c>kernel.outbox_messages</c> persists W3C <c>trace_parent</c> and <c>trace_state</c> under
+    /// Forced Tenant RLS, <see cref="KernelOutboxRelay"/> restores the parent W3C <c>TraceId</c> on dispatch, and
+    /// failures redact sensitive PHI/secrets before persisting <c>last_error</c> (<c>PLAT-FEAT-707</c>, <c>CORE-NFR-709</c>).
+    /// </summary>
+    [Fact(DisplayName = "OutboxRelay_PersistsW3cTraceContext_RedactsLastError_AndEnforcesTenantRls")]
+    public async Task OutboxRelayPersistsW3cTraceContextRedactsLastErrorAndEnforcesTenantRls()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+
+        var tenantA = NewTenant();
+        var tenantB = NewTenant();
+        (await fixture.Sender.SendAsync(tenantA, cancellationToken: ct)).IsSuccess.Should().BeTrue();
+        (await fixture.Sender.SendAsync(tenantB, cancellationToken: ct)).IsSuccess.Should().BeTrue();
+        await fixture.OutboxRelay.RelayBatchAsync(100, ct);
+        fixture.Publisher.Reset();
+
+        var capturedSpans = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = s => s.Name is Cadence.Kernel.Diagnostics.KernelTelemetryDiagnostics.ActivitySourceName or "Cadence.Integration.Origin",
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity => capturedSpans.Enqueue(activity),
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+
+        using var originSource = new System.Diagnostics.ActivitySource("Cadence.Integration.Origin");
+        System.Diagnostics.ActivityTraceId originTraceId;
+        string originTraceParent;
+        const string originTraceState = "cadence=pg-outbox";
+
+        using (var origin = originSource.StartActivity("pg.outbox.origin", System.Diagnostics.ActivityKind.Server))
+        {
+            origin.Should().NotBeNull();
+            origin!.TraceStateString = originTraceState;
+            originTraceId = origin.TraceId;
+            originTraceParent = origin.Id!;
+
+            var orgA = NewOrganization(tenantA.TenantId);
+            (await fixture.Sender.SendAsync(orgA, cancellationToken: ct)).IsSuccess.Should().BeTrue();
+        }
+
+        // Clear ambient Activity.Current to prove restoration comes from PostgreSQL trace_parent/trace_state.
+        System.Diagnostics.Activity.Current = null;
+
+        await using (var dbTenantA = fixture.CreateContext(tenantA.TenantId))
+        {
+            var outboxRow = await dbTenantA.OutboxMessages.AsNoTracking()
+                .SingleAsync(o => o.Type == "OrganizationRegistered", ct);
+            outboxRow.TraceParent.Should().Be(originTraceParent);
+            outboxRow.TraceState.Should().Be(originTraceState);
+        }
+
+        await using (var dbTenantB = fixture.CreateContext(tenantB.TenantId))
+        {
+            (await dbTenantB.OutboxMessages.AsNoTracking().CountAsync(o => o.Type == "OrganizationRegistered", ct))
+                .Should().Be(0, "FORCE ROW LEVEL SECURITY on kernel.outbox_messages must isolate tenants");
+        }
+
+        // Simulate consumer failure containing synthetic PHI and secrets; verify LastError is redacted.
+        try
+        {
+            fixture.Publisher.FailWith = e => e.Tenant == tenantA.TenantId
+                ? new InvalidOperationException("Consumer failed: Bearer secret-jwt-token-999; Password=PgSecret123!; mrn=MRN-987654; patient@clinic.example")
+                : null;
+
+            var failedPass = await fixture.OutboxRelay.RelayBatchAsync(100, ct);
+            failedPass.Failed.Should().Be(1);
+
+            capturedSpans.Should().Contain(
+                s => s.OperationName == "kernel.outbox.dispatch" && s.TraceId == originTraceId,
+                "KernelOutboxRelay must restore the persisted W3C traceparent TraceId from PostgreSQL");
+
+            await using var dbCheck = fixture.CreateContext(tenantA.TenantId);
+            var failedRow = await dbCheck.OutboxMessages.AsNoTracking()
+                .SingleAsync(o => o.Type == "OrganizationRegistered", ct);
+            failedRow.LastError.Should().NotBeNullOrWhiteSpace();
+            failedRow.LastError.Should()
+                .Contain("[REDACTED]")
+                .And.NotContain("secret-jwt-token-999")
+                .And.NotContain("PgSecret123!")
+                .And.NotContain("MRN-987654")
+                .And.NotContain("patient@clinic.example");
+        }
+        finally
+        {
+            // Recover and drain the backed-off row so subsequent tests on the shared PostgreSQL fixture start with an empty outbox.
+            fixture.Publisher.FailWith = null;
+            fixture.Clock.Advance(TimeSpan.FromSeconds(3));
+            var recoveredPass = await fixture.OutboxRelay.RelayBatchAsync(100, ct);
+            recoveredPass.Dispatched.Should().Be(1);
+            recoveredPass.Failed.Should().Be(0);
+        }
+    }
+
     private static ProvisionTenant NewTenant()
     {
         var suffix = Guid.NewGuid().ToString("N")[..10];

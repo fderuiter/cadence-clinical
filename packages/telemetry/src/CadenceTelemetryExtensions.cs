@@ -21,6 +21,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.OpenApi;
@@ -86,8 +87,10 @@ public static partial class CadenceTelemetryExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        CadenceTelemetryPrivacyWiring.RegisterPrivacyServices(builder.Services, builder.Configuration);
         builder.Logging.ClearProviders();
-        builder.Logging.AddJsonConsole(options =>
+        builder.Logging.AddConsole(options => options.FormatterName = RedactingJsonConsoleFormatter.FormatterName);
+        builder.Logging.AddConsoleFormatter<RedactingJsonConsoleFormatter, JsonConsoleFormatterOptions>(options =>
         {
             options.IncludeScopes = true;
             options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
@@ -109,9 +112,13 @@ public static partial class CadenceTelemetryExtensions
     public static IServiceCollection AddCadenceTelemetry(
         this IServiceCollection services,
         string? serviceName = null,
-        bool exportOtlp = false)
+        bool exportOtlp = false,
+        IConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        CadenceTelemetryPrivacyWiring.RegisterPrivacyServices(services, configuration);
+        string resolvedServiceName = string.IsNullOrWhiteSpace(serviceName) ? "cadence-service" : serviceName.Trim();
 
         var telemetry = services.AddOpenTelemetry()
             .WithTracing(tracing =>
@@ -121,6 +128,7 @@ public static partial class CadenceTelemetryExtensions
                         options.Filter = context => !context.Request.Path.StartsWithSegments("/healthz"))
                     .AddHttpClientInstrumentation()
                     .AddSource("Npgsql");
+                CadenceTelemetryPrivacyWiring.ConfigureTracingPrivacy(tracing, resolvedServiceName, exportOtlp);
             })
             .WithMetrics(metrics =>
             {
@@ -129,16 +137,14 @@ public static partial class CadenceTelemetryExtensions
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     .AddMeter("Npgsql");
-            });
+                CadenceTelemetryPrivacyWiring.ConfigureMetricsPrivacy(metrics, exportOtlp);
+            })
+            .WithLogging(logging =>
+                CadenceTelemetryPrivacyWiring.ConfigureLoggingPrivacy(logging, resolvedServiceName, exportOtlp));
 
         if (!string.IsNullOrWhiteSpace(serviceName))
         {
             telemetry.ConfigureResource(resource => resource.AddService(serviceName));
-        }
-
-        if (exportOtlp)
-        {
-            telemetry.WithLogging().UseOtlpExporter();
         }
 
         return services;
@@ -147,7 +153,7 @@ public static partial class CadenceTelemetryExtensions
     /// <summary>
     /// Registers tracing, metrics and runtime instrumentation named after the service. When
     /// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is configured (the Aspire AppHost sets it), traces, metrics and
-    /// logs are exported over OTLP; otherwise nothing is exported.
+    /// logs are exported over OTLP through the fail-closed privacy boundary; otherwise nothing is exported.
     /// </summary>
     public static WebApplicationBuilder AddCadenceTelemetry(this WebApplicationBuilder builder)
     {
@@ -159,7 +165,8 @@ public static partial class CadenceTelemetryExtensions
 
         builder.Services.AddCadenceTelemetry(
             serviceName,
-            exportOtlp: !string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointKey]));
+            exportOtlp: !string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointKey]),
+            configuration: builder.Configuration);
 
         return builder;
     }
@@ -322,10 +329,13 @@ public static partial class CadenceTelemetryExtensions
                 var traceParent = $"00-{activity.TraceId}-{activity.SpanId}-{(activity.Recorded ? "01" : "00")}";
                 context.Response.Headers["traceparent"] = traceParent;
 
+                var sanitizer = context.RequestServices?.GetService<ITelemetryPrivacySanitizer>();
+                string safePath = CadenceTelemetryPrivacyWiring.ScrubRequestContextAndBaggage(context, activity, sanitizer);
+
                 var logger = context.RequestServices?.GetService<ILogger<IApplicationBuilder>>();
                 if (logger != null)
                 {
-                    logger.LogTraceparentHeaderInjected(traceParent, context.Request.Path.Value);
+                    logger.LogTraceparentHeaderInjected(traceParent, safePath);
                 }
             }
 

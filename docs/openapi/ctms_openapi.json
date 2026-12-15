@@ -1837,7 +1837,8 @@
         }
       },
       "Ctms_KernelSiteCode": {
-        "type": "string"
+        "type": "string",
+        "description": "Human-facing clinical site code carried on edge/wire contracts that resolve against \u0060IStudyDirectory\u0060\n(K-ID-5). Serialized as a JSON string while typing the property inside the Kernel boundary so module contracts do\nnot pass untyped string site identifiers."
       },
       "Ctms_MonitoringVisitCompleteDto": {
         "required": [

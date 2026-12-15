@@ -1,7 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Kernel.Diagnostics;
 using Cadence.Kernel.Persistence.Audit;
 using Cadence.Kernel.Persistence.Lineage;
 using Cadence.Kernel.Persistence.Outbox;
@@ -54,6 +56,10 @@ internal sealed partial class KernelOutboxRelayService(
         while (!stoppingToken.IsCancellationRequested)
         {
             var backlog = false;
+            using System.Diagnostics.Activity? activity = KernelTelemetryDiagnostics.ActivitySource.StartActivity(
+                "kernel.background.outbox-relay",
+                ActivityKind.Internal);
+            activity?.SetTag("cadence.background.job", "outbox-relay");
             try
             {
                 await leader.TryRunAsync(
@@ -63,7 +69,10 @@ internal sealed partial class KernelOutboxRelayService(
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                LogPassFailed(logger, ex);
+                string errorSummary = KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, 512);
+                activity?.SetTag("error.type", ex.GetType().Name);
+                activity?.SetStatus(ActivityStatusCode.Error, errorSummary);
+                LogPassFailed(logger, errorSummary);
             }
 
             if (!backlog)
@@ -85,8 +94,8 @@ internal sealed partial class KernelOutboxRelayService(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Kernel outbox relay pass failed; retrying after the relay interval.")]
-    private static partial void LogPassFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Kernel outbox relay pass failed; retrying after the relay interval. Error: {ErrorSummary}")]
+    private static partial void LogPassFailed(ILogger logger, string errorSummary);
 }
 
 /// <summary>Runs <see cref="KernelAuditChainSealer.SealAllAsync"/> on <see cref="KernelBackgroundOptions.SealInterval"/>.</summary>
@@ -100,21 +109,28 @@ internal sealed partial class KernelAuditSealingService(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            using System.Diagnostics.Activity? activity = KernelTelemetryDiagnostics.ActivitySource.StartActivity(
+                "kernel.background.audit-sealing",
+                ActivityKind.Internal);
+            activity?.SetTag("cadence.background.job", "audit-sealing");
             try
             {
                 await leader.TryRunAsync("audit-sealing", sealer.SealAllAsync, stoppingToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                LogPassFailed(logger, ex);
+                string errorSummary = KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, 512);
+                activity?.SetTag("error.type", ex.GetType().Name);
+                activity?.SetStatus(ActivityStatusCode.Error, errorSummary);
+                LogPassFailed(logger, errorSummary);
             }
 
             await KernelOutboxRelayService.Delay(options.SealInterval, stoppingToken).ConfigureAwait(false);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Kernel audit sealing pass failed; retrying after the seal interval.")]
-    private static partial void LogPassFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Kernel audit sealing pass failed; retrying after the seal interval. Error: {ErrorSummary}")]
+    private static partial void LogPassFailed(ILogger logger, string errorSummary);
 }
 
 /// <summary>Runs <see cref="KernelLineageOrphanCheck.CheckAllAsync"/> on <see cref="KernelBackgroundOptions.LineageCheckInterval"/>.</summary>
@@ -128,19 +144,26 @@ internal sealed partial class KernelLineageCheckService(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            using System.Diagnostics.Activity? activity = KernelTelemetryDiagnostics.ActivitySource.StartActivity(
+                "kernel.background.lineage-check",
+                ActivityKind.Internal);
+            activity?.SetTag("cadence.background.job", "lineage-check");
             try
             {
                 await leader.TryRunAsync("lineage-check", check.CheckAllAsync, stoppingToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                LogPassFailed(logger, ex);
+                string errorSummary = KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, 512);
+                activity?.SetTag("error.type", ex.GetType().Name);
+                activity?.SetStatus(ActivityStatusCode.Error, errorSummary);
+                LogPassFailed(logger, errorSummary);
             }
 
             await KernelOutboxRelayService.Delay(options.LineageCheckInterval, stoppingToken).ConfigureAwait(false);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Kernel lineage check pass failed; retrying after the check interval.")]
-    private static partial void LogPassFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Kernel lineage check pass failed; retrying after the check interval. Error: {ErrorSummary}")]
+    private static partial void LogPassFailed(ILogger logger, string errorSummary);
 }

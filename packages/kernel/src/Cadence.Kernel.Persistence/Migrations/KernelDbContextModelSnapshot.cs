@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214180640_AddDurableAuthorityControlPlane";
+    public override string LastMigrationId => "20261215200000_AddOutboxW3cTraceContext";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4637,6 +4637,16 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
 
+                b.Property<string>("TraceParent")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("trace_parent");
+
+                b.Property<string>("TraceState")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("trace_state");
+
                 b.Property<string>("Type")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -4715,6 +4725,16 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("TenantId")
                     .HasColumnType("uuid")
                     .HasColumnName("tenant_id");
+
+                b.Property<string>("TraceParent")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("trace_parent");
+
+                b.Property<string>("TraceState")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("trace_state");
 
                 b.Property<string>("Type")
                     .IsRequired()
@@ -5638,8 +5658,6 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("tenant_id");
 
                 b.HasKey("FamilyId");
-
-                b.HasAlternateKey("TenantId", "FamilyId");
 
                 b.HasIndex("TenantId", "ActorId");
 

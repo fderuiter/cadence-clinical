@@ -27522,6 +27522,55 @@
         }
       }
     },
+    "/api/v1/core/telemetry/signals": {
+      "get": {
+        "tags": [
+          "Core Telemetry"
+        ],
+        "summary": "Returns authorized, tenant-scoped, post-sanitization operational telemetry correlation signals.",
+        "operationId": "GetCoreTelemetrySignals",
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signal_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CoreTelemetrySignalsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/allocate/schemes": {
       "post": {
         "tags": [
@@ -37650,7 +37699,8 @@
         }
       },
       "Ctms_KernelSiteCode": {
-        "type": "string"
+        "type": "string",
+        "description": "Human-facing clinical site code carried on edge/wire contracts that resolve against \u0060IStudyDirectory\u0060\n(K-ID-5). Serialized as a JSON string while typing the property inside the Kernel boundary so module contracts do\nnot pass untyped string site identifiers."
       },
       "Ctms_MonitoringVisitCompleteDto": {
         "required": [
@@ -38677,16 +38727,21 @@
                 "type": "null"
               },
               {
+                "description": "The kernel object the target is, for FindingTargetKind.Observation and FindingTargetKind.DesignElement.",
                 "$ref": "#/components/schemas/Designer_NodeRef"
               }
             ]
           }
-        }
+        },
+        "description": "The thing a finding is about (spec \u00A710.3). string FindingTarget.Dataset is the dataset, domain or record type the rule\nchecked; string FindingTarget.Key identifies the record in it (a row key for FindingTargetKind.DatasetRecord, a\nNodeRef without a version for the other kinds, so the finding follows the object across its versions); string? FindingTarget.Variable narrows the target to one variable when the caller knows it."
       },
       "Designer_FindingTargetKind": {
-        "type": "integer"
+        "type": "integer",
+        "description": "What a finding is about."
       },
-      "Designer_NodeRef": {},
+      "Designer_NodeRef": {
+        "description": "            The public reference to any kernel object (ADR-2481, spec \u00A73.4): \u0060kind:id\u0060 or \u0060kind:id@version\u0060, for\n            example \u0060study_site:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d6e@3\u0060. The same string is used in URLs, the command\n            palette, trace links and event envelopes.\n            * kind is a registered NodeKinds value.\n* id is the object\u0027s UUID in lower-case hyphenated form (never empty).\n* version is the object\u0027s positive version index. Without it the reference means \u0022the object as of\n            the read\u0027s (valid_at, known_at)\u0022.\n            Each reference has exactly one string form: parsing rejects upper case, braces, leading zeros and unregistered\n            kinds, so two different strings never name the same object version."
+      },
       "Designer_ObservedVariable": {
         "required": [
           "variable",
@@ -38703,7 +38758,8 @@
               "string"
             ]
           }
-        }
+        },
+        "description": "A variable\u0027s value as the rule read it, as invariant text; null when the record had no value."
       },
       "Designer_ProblemDetails": {
         "type": "object",
@@ -38920,7 +38976,8 @@
         }
       },
       "Designer_StudyId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Study (clinical protocol definition owned by a Sponsor Organization)."
       },
       "Designer_ValidationDetection": {
         "required": [
@@ -38970,13 +39027,16 @@
               "$ref": "#/components/schemas/Designer_ObservedVariable"
             }
           }
-        }
+        },
+        "description": "One problem a run detected (spec \u00A710.3): which rule of which pack, at what severity, about which target, what it\nexpected and what it observed. The run\u0027s rule packs must include string ValidationDetection.PackKey."
       },
       "Designer_ValidationSeverity": {
-        "type": "integer"
+        "type": "integer",
+        "description": "How serious a rule violation is (spec \u00A710.1)."
       },
       "Designer_ValidationStage": {
-        "type": "integer"
+        "type": "integer",
+        "description": "The lifecycle stage a rule validates and a run evaluates (spec \u00A710.2). Each stage has its own blocking effect."
       },
       "Designer_ValidationTimingMetrics": {
         "required": [
@@ -47115,10 +47175,12 @@
         }
       },
       "Kernel_ArtifactVersionId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for one immutable version of an Artifact (spec \u00A78.3). Evidence references and\nattestations name a version, never the artifact alone."
       },
       "Kernel_AssertionId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed identifier for an Assertion (spec \u00A78.2): a statement by an actor with authority about an observation,\nanother assertion or a lock scope, such as Verified, Queried or Locked (ADR-2621)."
       },
       "Kernel_AssertionKind": {
         "enum": [
@@ -47130,7 +47192,8 @@
           "Adjudicated",
           "Frozen",
           "Locked"
-        ]
+        ],
+        "description": "What an Assertion states (spec \u00A78.2). Assertions are append-only: a later assertion of the same kind retracts an\nearlier one, and nothing about the observation changes (ADR-2621)."
       },
       "Kernel_AssertionView": {
         "required": [
@@ -47202,13 +47265,16 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "description": "One assertion about an observation, or about another assertion about it (spec \u00A78.2)."
       },
       "Kernel_AttestationId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for an Attestation (21 CFR Part 11 electronic signature ceremony and audit manifest)."
       },
       "Kernel_CheckDigitAlgorithm": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Check-digit verification algorithm configured on an identifier type policy (\u0060WORK-FEAT-740\u0060)."
       },
       "Kernel_CodelistOptionView": {
         "required": [
@@ -47218,21 +47284,26 @@
         "type": "object",
         "properties": {
           "code": {
-            "type": "string"
+            "type": "string",
+            "description": "The code recorded in string CodedValue.Code."
           },
           "display": {
-            "type": "string"
+            "type": "string",
+            "description": "Human-readable label for the code."
           },
           "submission_value": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Optional standards submission value (for example CDISC CT submission value)."
           }
-        }
+        },
+        "description": "One option in a collection item\u0027s governed codelist."
       },
       "Kernel_CodeSystemVersionId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for an immutable, checksum-verified release of a code system in the Concept Registry."
       },
       "Kernel_ConfigurationRevisionCandidate": {
         "required": [
@@ -47247,30 +47318,38 @@
         "type": "object",
         "properties": {
           "revision_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Unique immutable revision identifier (e.g., \u0060cfg-2026.12.12-001\u0060)."
           },
           "environment_name": {
-            "type": "string"
+            "type": "string",
+            "description": "Target runtime environment (e.g., \u0060production\u0060, \u0060staging\u0060)."
           },
           "schema_version": {
-            "type": "string"
+            "type": "string",
+            "description": "Declared configuration schema version checked for compatibility."
           },
           "content_sha256": {
-            "type": "string"
+            "type": "string",
+            "description": "Hex-encoded SHA-256 digest of the canonical configuration document."
           },
           "secret_bindings": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Kernel_SecretBindingReference"
-            }
+            },
+            "description": "Secret/environment references that must resolve before activation."
           },
           "submitted_by": {
-            "type": "string"
+            "type": "string",
+            "description": "Authenticated actor submitting the activation request."
           },
           "change_reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Auditable reason for the configuration change."
           }
-        }
+        },
+        "description": "Candidate configuration revision submitted for controlled activation (\u0060CORE-FEAT-751\u0060)."
       },
       "Kernel_CreateClinicalNotificationSubscriptionRequest": {
         "required": [
@@ -47337,40 +47416,52 @@
         "properties": {
           "authorization_id": {
             "type": "string",
+            "description": "Unique disposition workflow identifier. Single use: once it has produced an approved decision, any further\nevaluation of it is refused with \u0060K.Disposition.AuthorizationAlreadyUsed\u0060, and because both attestations are\nbound to it, neither signature can approve another disposition.",
             "format": "uuid"
           },
           "tenant_id": {
+            "description": "Target tenant identifier.",
             "$ref": "#/components/schemas/Kernel_TenantId"
           },
           "target_scope": {
-            "type": "string"
+            "type": "string",
+            "description": "Target scope identifier (e.g., tenant or study scope key)."
           },
           "entity_set": {
-            "type": "string"
+            "type": "string",
+            "description": "Explicit non-regulated entity set eligible for disposition."
           },
           "primary_approver_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Authenticated primary custodian approver ID."
           },
           "secondary_approver_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Distinct authenticated secondary approver ID (dual control)."
           },
           "signature_token_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Recorded Part 11 attestation in which the primary approver signed the manifest."
           },
           "secondary_signature_token_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Distinct recorded Part 11 attestation in which the secondary approver signed the same manifest for the same\nauthorization."
           },
           "signature_manifest_hash": {
-            "type": "string"
+            "type": "string",
+            "description": "SHA-256 hash of the signed Part 11 disposition manifest."
           },
           "approved_at_utc": {
             "type": "string",
+            "description": "UTC timestamp when dual authorization completed.",
             "format": "date-time"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Auditable reason for disposition."
           }
-        }
+        },
+        "description": "Independent dual-authorized, 21 CFR Part 11 e-signed authorization backing a regulated destructive disposition.\nEach approver signs the same disposition manifest with their own recorded attestation, so dual control rests on\ntwo signatures rather than one signature and a second name."
       },
       "Kernel_DestructiveDispositionRequest": {
         "required": [
@@ -47383,19 +47474,24 @@
         "type": "object",
         "properties": {
           "tenant_id": {
+            "description": "Owning tenant identifier.",
             "$ref": "#/components/schemas/Kernel_TenantId"
           },
           "context": {
+            "description": "Lifecycle context of the request.",
             "$ref": "#/components/schemas/Kernel_DestructiveResetContext"
           },
           "target_scope": {
-            "type": "string"
+            "type": "string",
+            "description": "Scope of the requested destructive operation."
           },
           "entity_set": {
-            "type": "string"
+            "type": "string",
+            "description": "Target entity set or store."
           },
           "requested_by": {
-            "type": "string"
+            "type": "string",
+            "description": "Authenticated operator requesting the operation."
           },
           "authorization": {
             "oneOf": [
@@ -47403,6 +47499,7 @@
                 "type": "null"
               },
               {
+                "description": "Independent dual-authorized Part 11 disposition approval, if supplied.",
                 "$ref": "#/components/schemas/Kernel_DestructiveDispositionAuthorization"
               }
             ]
@@ -47411,30 +47508,39 @@
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Optional study identifier evaluated against active legal holds."
           }
-        }
+        },
+        "description": "Request evaluated by IDestructiveDispositionGuard."
       },
       "Kernel_DestructiveResetContext": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Operational lifecycle context in which a destructive reset or purge is requested (\u0060CORE-FEAT-752\u0060)."
       },
       "Kernel_DsarDispositionStatus": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Lifecycle state machine for a DSAR disposition."
       },
       "Kernel_DsarFulfillmentMode": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Distinguishes whether a terminal DSAR disposition receipt attests automated vault execution\n(e.g., crypto-shredding) or privacy-officer-attested out-of-band fulfillment performed outside\nthe IdentityVault (e.g., delivering an access/portability export or rectifying records)."
       },
       "Kernel_DsarJurisdictionalFramework": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Jurisdictional framework governing a DSAR disposition."
       },
       "Kernel_DsarLegalHoldStatus": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Legal-hold evaluation status recorded on a DSAR disposition."
       },
       "Kernel_DsarRequestType": {
-        "type": "integer"
+        "type": "integer",
+        "description": "DSAR request types supported by \u0060identity_vault.privacy_dispositions\u0060."
       },
       "Kernel_DsarSubjectKind": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Subject reference kind for a DSAR disposition."
       },
       "Kernel_EvaluatedCondition": {
         "required": [
@@ -47446,18 +47552,23 @@
         "type": "object",
         "properties": {
           "code": {
-            "type": "string"
+            "type": "string",
+            "description": "Stable machine code for the condition (for example \u0060qualification.current\u0060), for localisation and tests."
           },
           "description": {
-            "type": "string"
+            "type": "string",
+            "description": "What the condition requires, in words a user can act on."
           },
           "met": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the condition held."
           },
           "evidence": {
-            "type": "array"
+            "type": "array",
+            "description": "The objects the decision rests on: the grant, the training record, the lock. Empty when the evidence is absent."
           }
-        }
+        },
+        "description": "A condition a rule evaluated, whether it was met, and the evidence it was decided on (K-AUTH-6). Unmet conditions\nname what is missing; met conditions let the UI show a checklist rather than only the failure."
       },
       "Kernel_Explanation": {
         "required": [
@@ -47476,41 +47587,49 @@
                 "type": "null"
               },
               {
+                "description": "The object being explained, or null when the explanation is about an action on no object yet.",
                 "$ref": "#/components/schemas/Kernel_NodeRef"
               }
             ]
           },
           "claim": {
-            "type": "string"
+            "type": "string",
+            "description": "The conclusion, as one sentence (\u0022Signing eligibility for 017-004 is not permitted\u0022)."
           },
           "producer": {
-            "type": "string"
+            "type": "string",
+            "description": "The component and rule version that produced it (for example \u0060kernel.authorization\u0060)."
           },
           "steps": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Kernel_ExplanationStep"
-            }
+            },
+            "description": "The chain of reasoning, each claim with the evidence behind it."
           },
           "conditions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Kernel_EvaluatedCondition"
-            }
+            },
+            "description": "Every condition the producer evaluated, met and unmet, each with its evidence."
           },
           "next_actions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Kernel_NextAction"
-            }
+            },
+            "description": "What would change the outcome, when the producer knows."
           },
           "unmet_conditions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Kernel_EvaluatedCondition"
-            }
+            },
+            "description": "The conditions that were not met; empty when the outcome is not blocked by any."
           }
-        }
+        },
+        "description": "Why something holds: why an action is permitted or denied, why an object is in its state, why a finding was raised\nor why a metric has its value (ADR-2482, spec \u00A75.5, Canvas D3). The component that owns the rule produces it;\napplications and the UI render it and never compose one themselves (K-EXP-1)."
       },
       "Kernel_ExplanationStep": {
         "required": [
@@ -47520,15 +47639,19 @@
         "type": "object",
         "properties": {
           "claim": {
-            "type": "string"
+            "type": "string",
+            "description": "What this step establishes."
           },
           "evidence": {
-            "type": "array"
+            "type": "array",
+            "description": "Objects the reader can open to check the claim."
           }
-        }
+        },
+        "description": "One claim in an explanation\u0027s chain, with the objects that support it."
       },
       "Kernel_GrantId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Grant: an actor\u0027s authority to exercise a capability, or a role\u0027s\ncapabilities, within a scope for a period (spec \u00A79.3). A delegation is a grant issued under another grant."
       },
       "Kernel_HiddenObjects": {
         "required": [
@@ -47538,15 +47661,18 @@
         "type": "object",
         "properties": {
           "more_exist": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True when at least one object was omitted from counts or listings due to visibility or blinding."
           },
           "reasons": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Kernel_MaskReason"
-            }
+            },
+            "description": "Distinct mask reasons explaining why objects were omitted, in deterministic order."
           }
-        }
+        },
+        "description": "Signals whether additional restricted objects exist outside the reader\u0027s visible scope, and why (ADR-2590)."
       },
       "Kernel_IdentifierTypePolicyView": {
         "required": [
@@ -47602,10 +47728,12 @@
           "is_active": {
             "type": "boolean"
           }
-        }
+        },
+        "description": "Read model of a configured tenant identifier type policy."
       },
       "Kernel_IdentifierUniquenessScope": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Uniqueness enforcement scope for active values of an identifier type (\u0060WORK-FEAT-741\u0060)."
       },
       "Kernel_KernelAcceptFindingRequest": {
         "required": [
@@ -54537,7 +54665,8 @@
               "string"
             ]
           }
-        }
+        },
+        "description": "Shared typed wire request for \u0060POST /api/v1/kernel/qualifications\u0060 (RecordQualification).\nUse KernelRecordQualificationContract KernelRecordQualificationContract.ForProtocolTraining(string holderId, string studyCode, int protocolVersionNumber, string evidenceRef, DateTimeOffset validFrom, string code = \u0022protocol_training\u0022, string holderKind = \u0022Person\u0022, DateTimeOffset? validTo = null, QualificationId? qualificationId = null) to construct protocol-version-bound training qualifications safely."
       },
       "Kernel_KernelRegisterArtifactRequest": {
         "required": [
@@ -55021,7 +55150,8 @@
             ],
             "format": "date-time"
           }
-        }
+        },
+        "description": "Shared typed wire request for \u0060POST /api/v1/kernel/qualifications/{qualificationRef}/revoke\u0060\n(RevokeQualification)."
       },
       "Kernel_KernelRoleResponse": {
         "required": [
@@ -56405,10 +56535,12 @@
         "properties": {
           "alert_id": {
             "type": "string",
+            "description": "Unique identifier of the recorded alert episode.",
             "format": "uuid"
           },
           "study_id": {
             "type": "string",
+            "description": "Kernel study UUID.",
             "format": "uuid"
           },
           "study_site_id": {
@@ -56416,10 +56548,12 @@
               "null",
               "string"
             ],
+            "description": "Optional kernel study-site UUID.",
             "format": "uuid"
           },
           "enrollment_id": {
             "type": "string",
+            "description": "Kernel enrollment UUID.",
             "format": "uuid"
           },
           "form_id": {
@@ -56427,47 +56561,55 @@
               "null",
               "string"
             ],
+            "description": "Optional kernel form (collection instance) UUID.",
             "format": "uuid"
           },
           "observation_id": {
             "type": "string",
+            "description": "Kernel observation UUID.",
             "format": "uuid"
           },
           "study_code": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Resolved study code."
           },
           "site_code": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Resolved site code."
           },
           "subject_code": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Resolved participant/subject code."
           },
           "collection_spec_id": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Protocol collection specification identifier."
           },
           "planned_activity_id": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Protocol planned activity (visit) identifier."
           },
           "item_id": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Protocol form item identifier."
           },
           "superseded_revision": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -56475,6 +56617,7 @@
               "integer",
               "string"
             ],
+            "description": "Revision number that previously carried an active \u0060Verified\u0060 assertion.",
             "format": "int32"
           },
           "current_revision": {
@@ -56483,27 +56626,34 @@
               "integer",
               "string"
             ],
+            "description": "Latest observation revision number awaiting re-verification.",
             "format": "int32"
           },
           "verified_by": {
-            "type": "string"
+            "type": "string",
+            "description": "Actor who verified int StudySdvAlertPayload.SupersededRevision."
           },
           "verified_at": {
             "type": "string",
+            "description": "UTC timestamp when int StudySdvAlertPayload.SupersededRevision was verified.",
             "format": "date-time"
           },
           "modified_by": {
-            "type": "string"
+            "type": "string",
+            "description": "Actor who recorded int StudySdvAlertPayload.CurrentRevision."
           },
           "modified_at": {
             "type": "string",
+            "description": "UTC timestamp when int StudySdvAlertPayload.CurrentRevision was recorded.",
             "format": "date-time"
           },
           "reason_for_change": {
-            "type": "string"
+            "type": "string",
+            "description": "Reason for change recorded on int StudySdvAlertPayload.CurrentRevision."
           },
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "Formatted monitor-facing alert summary."
           }
         }
       },
@@ -57746,7 +57896,8 @@
         "enum": [
           "Frozen",
           "Locked"
-        ]
+        ],
+        "description": "The two kinds of lock (spec \u00A710.5)."
       },
       "Kernel_LockView": {
         "required": [
@@ -57786,10 +57937,12 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "description": "A lock in force (spec \u00A710.5)."
       },
       "Kernel_MaskReason": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Why a kernel read returned an object as \u0060Masked(kind, reason)\u0060 instead of its reference (ADR-2471, Canvas\nPX-20). Every kernel read that can reach blinded or identity-layer content uses this shape: the object stays in\nthe result, so a path, count or trace never looks shorter than it is, but nothing identifies it."
       },
       "Kernel_MatrixGapCheckRequest": {
         "required": [
@@ -57809,18 +57962,25 @@
         "type": "object",
         "properties": {
           "description": {
-            "type": "string"
+            "type": "string",
+            "description": "The action in words (\u0022Complete protocol v3 training\u0022)."
           },
           "capability": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "The capability the action needs, when it is a kernel command."
           },
-          "target": {}
-        }
+          "target": {
+            "description": "The object the action applies to, when there is one."
+          }
+        },
+        "description": "Something the reader can do to change the outcome."
       },
-      "Kernel_NodeRef": {},
+      "Kernel_NodeRef": {
+        "description": "            The public reference to any kernel object (ADR-2481, spec \u00A73.4): \u0060kind:id\u0060 or \u0060kind:id@version\u0060, for\n            example \u0060study_site:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d6e@3\u0060. The same string is used in URLs, the command\n            palette, trace links and event envelopes.\n            * kind is a registered NodeKinds value.\n* id is the object\u0027s UUID in lower-case hyphenated form (never empty).\n* version is the object\u0027s positive version index. Without it the reference means \u0022the object as of\n            the read\u0027s (valid_at, known_at)\u0022.\n            Each reference has exactly one string form: parsing rejects upper case, braces, leading zeros and unregistered\n            kinds, so two different strings never name the same object version."
+      },
       "Kernel_NullFlavor": {
         "enum": [
           "NotDone",
@@ -57829,7 +57989,8 @@
           "NotAsked",
           "NotApplicable",
           "Masked"
-        ]
+        ],
+        "description": "Why a value is missing (HL7 null flavors, narrowed to the ones clinical data collection uses)."
       },
       "Kernel_ObservationAuditView": {
         "required": [
@@ -57876,7 +58037,8 @@
           "reason_for_change": {
             "type": "string"
           }
-        }
+        },
+        "description": "One kernel audit-chain entry about an observation or an assertion covering it."
       },
       "Kernel_ObservationRevisionView": {
         "required": [
@@ -57932,7 +58094,8 @@
               "string"
             ]
           }
-        }
+        },
+        "description": "One revision of an observation\u0027s value."
       },
       "Kernel_ObservationValue": {
         "required": [
@@ -57959,6 +58122,7 @@
             "$ref": "#/components/schemas/Kernel_ObservationValueMissingValue"
           }
         ],
+        "description": "The value of a recorded clinical fact (spec \u00A78.1, K-FACT-2, K-FACT-3, ADR-2623): exactly one of a quantity with its\nUCUM unit, a code from a pinned code-system version, text, a boolean, an ISO 8601 date or time at the precision it was\nknown, or a reasoned absence. It is the value \u003Cem\u003Eas entered\u003C/em\u003E: a normalised unit, a standardised result or a\ndecoded label is a derivation of it, never a replacement (K-FACT-2).",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -57984,9 +58148,11 @@
             "type": "string"
           },
           "value": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The answer."
           }
-        }
+        },
+        "description": "A yes or no answer."
       },
       "Kernel_ObservationValueCodedValue": {
         "required": [
@@ -58002,12 +58168,15 @@
             "type": "string"
           },
           "code_system_version_id": {
+            "description": "The code-system version the code was chosen from.",
             "$ref": "#/components/schemas/Kernel_CodeSystemVersionId"
           },
           "code": {
-            "type": "string"
+            "type": "string",
+            "description": "The code, exactly as the code system writes it."
           }
-        }
+        },
+        "description": "A code from one pinned code-system version (spec \u00A76.1), such as an NCI CT submission value in CDISC CT 2025-09-26 or\na LOINC answer code. The version is part of the value, so the same code read years later still means what it meant."
       },
       "Kernel_ObservationValueDateTimeValue": {
         "required": [
@@ -58022,13 +58191,15 @@
             "type": "string"
           },
           "value": {
-            "type": "string"
+            "type": "string",
+            "description": "The ISO 8601 text."
           },
           "time_zone": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Optional IANA timezone identifier (e.g. \u0060America/New_York\u0060)."
           },
           "precision": {
             "oneOf": [
@@ -58036,11 +58207,13 @@
                 "type": "null"
               },
               {
+                "description": "How precisely the date or time is known, or null when string DateTimeValue.Value is not valid ISO 8601.",
                 "$ref": "#/components/schemas/Kernel_DateTimePrecision"
               }
             ]
           }
-        }
+        },
+        "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. An optional IANA TimeZone\nqualifies the local time and enforces DST gap rejection, fall-back fold disambiguation, and historic offset agreement\n(\u0060CORE-NFR-713\u0060, \u0060PLAT-NFR-708\u0060). A partial date is never padded to a full one."
       },
       "Kernel_ObservationValueMissingValue": {
         "required": [
@@ -58055,15 +58228,18 @@
             "type": "string"
           },
           "reason": {
+            "description": "Why there is no value.",
             "$ref": "#/components/schemas/Kernel_NullFlavor"
           },
           "detail": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "More about why, such as the reason a test was not done (SDTM \u0060--REASND\u0060); optional."
           }
-        }
+        },
+        "description": "A value that was not obtained, with why (K-FACT-3): the test was not done, the answer is unknown, the question does\nnot apply, and so on. It is a recorded fact in its own right, corrected like any other value."
       },
       "Kernel_ObservationValueQuantityValue": {
         "required": [
@@ -58084,10 +58260,12 @@
               "number",
               "string"
             ],
+            "description": "The amount as entered.",
             "format": "double"
           },
           "unit": {
-            "type": "string"
+            "type": "string",
+            "description": "The UCUM unit expression, case-sensitive; \u00601\u0060 for a dimensionless quantity."
           },
           "comparator": {
             "oneOf": [
@@ -58095,11 +58273,13 @@
                 "type": "null"
               },
               {
+                "description": "For a bound, how the true amount relates to Value; null for an exact amount.",
                 "$ref": "#/components/schemas/Kernel_QuantityComparator"
               }
             ]
           }
-        }
+        },
+        "description": "A measured amount in the UCUM unit it was entered in (K-FACT-2), such as 120 \u0060mm[Hg]\u0060, with an optional\ncomparator for a bound such as \u0026lt;0.5 \u0060mg/dL\u0060. The decimal keeps the precision it was entered with (1.50 stays\n1.50)."
       },
       "Kernel_ObservationValueTextValue": {
         "required": [
@@ -58114,12 +58294,15 @@
             "type": "string"
           },
           "value": {
-            "type": "string"
+            "type": "string",
+            "description": "The text."
           }
-        }
+        },
+        "description": "Free text as entered, such as a verbatim adverse event term."
       },
       "Kernel_ParticipantId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Participant (pseudonymous clinical trial subject across EDC, eCOA, RTSM)."
       },
       "Kernel_PatientConsolidationResult": {
         "required": [
@@ -58143,7 +58326,8 @@
             ],
             "format": "int32"
           }
-        }
+        },
+        "description": "Outcome of consolidating a duplicate patient into a survivor via the kernel command pipeline."
       },
       "Kernel_PersonalFieldInventoryEntry": {
         "required": [
@@ -58223,7 +58407,8 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "description": "A tenant-scoped GDPR/HIPAA personal-field inventory entry stored in \u0060identity_vault.personal_field_inventory\u0060."
       },
       "Kernel_PrivacyDispositionReceipt": {
         "required": [
@@ -58258,7 +58443,8 @@
           "fulfillment_mode": {
             "$ref": "#/components/schemas/Kernel_DsarFulfillmentMode"
           }
-        }
+        },
+        "description": "Immutable tamper-evident receipt emitted when a DSAR disposition reaches a terminal state."
       },
       "Kernel_PrivacyDispositionRecord": {
         "required": [
@@ -58319,7 +58505,8 @@
               }
             ]
           }
-        }
+        },
+        "description": "A tenant-scoped DSAR disposition record stored in \u0060identity_vault.privacy_dispositions\u0060."
       },
       "Kernel_ProblemDetails": {
         "type": "object",
@@ -58366,10 +58553,12 @@
         ]
       },
       "Kernel_QualificationId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Qualification: evidence about an actor, such as completed training, a\ncredential or a certificate, with its validity period and evidence artifact (spec \u00A79.3, K-AUTH-5)."
       },
       "Kernel_QualificationRequirementId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a QualificationRequirement: a rule that exercising a capability within a scope\nneeds a current qualification of a given code (spec \u00A79.3, K-AUTH-5)."
       },
       "Kernel_QuantityComparator": {
         "enum": [
@@ -58415,7 +58604,8 @@
           "is_voided": {
             "type": "boolean"
           }
-        }
+        },
+        "description": "Metadata of a registered patient identifier returned to authorized callers."
       },
       "Kernel_RegisteredPatientIdentity": {
         "required": [
@@ -58441,7 +58631,8 @@
               "$ref": "#/components/schemas/Kernel_RegisteredPatientIdentifier"
             }
           }
-        }
+        },
+        "description": "Result of registering a new patient identity (\u0060WORK-FEAT-739\u0060)."
       },
       "Kernel_ReleasePromotionRequest": {
         "required": [
@@ -58457,30 +58648,39 @@
         "type": "object",
         "properties": {
           "release_tag": {
-            "type": "string"
+            "type": "string",
+            "description": "Release version tag (e.g., \u00602.4.0\u0060)."
           },
           "image_digest_sha256": {
-            "type": "string"
+            "type": "string",
+            "description": "Digest-pinned container image digest to deploy."
           },
           "config_revision_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Target configuration revision identifier to bind."
           },
           "config_revision_sha256": {
-            "type": "string"
+            "type": "string",
+            "description": "SHA-256 digest of the target configuration revision."
           },
           "target_environment": {
-            "type": "string"
+            "type": "string",
+            "description": "Target environment name."
           },
           "envelope": {
+            "description": "Declared compatibility envelope for the release.",
             "$ref": "#/components/schemas/Kernel_VersionCompatibilityEnvelope"
           },
           "promoted_by": {
-            "type": "string"
+            "type": "string",
+            "description": "Authenticated release approver actor ID."
           },
           "qualification": {
+            "description": "Qualification decision that must match every pinned artifact verbatim.",
             "$ref": "#/components/schemas/Kernel_ReleaseQualificationEvidence"
           }
-        }
+        },
+        "description": "Request to promote an identified release into a target environment (\u0060CORE-FEAT-756\u0060)."
       },
       "Kernel_ReleaseQualificationEvidence": {
         "required": [
@@ -58496,34 +58696,44 @@
         "type": "object",
         "properties": {
           "qualification_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Immutable qualification run identifier."
           },
           "image_digest_sha256": {
-            "type": "string"
+            "type": "string",
+            "description": "Digest-pinned container image reference (\u0060sha256:...\u0060)."
           },
           "config_revision_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Qualified target configuration revision identifier."
           },
           "config_revision_sha256": {
-            "type": "string"
+            "type": "string",
+            "description": "SHA-256 digest of the qualified configuration revision."
           },
           "target_environment": {
-            "type": "string"
+            "type": "string",
+            "description": "Target environment for which qualification passed."
           },
           "envelope": {
+            "description": "Qualified version-overlap compatibility envelope.",
             "$ref": "#/components/schemas/Kernel_VersionCompatibilityEnvelope"
           },
           "qualified_by": {
-            "type": "string"
+            "type": "string",
+            "description": "Actor or CI pipeline identity that issued the qualification decision."
           },
           "qualified_at_utc": {
             "type": "string",
+            "description": "UTC timestamp when qualification completed.",
             "format": "date-time"
           }
-        }
+        },
+        "description": "Pinned qualification decision binding release image digest, configuration revision, and compatibility envelope."
       },
       "Kernel_RoleId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Role: a tenant\u0027s named bundle of capabilities, an administrative\nconvenience for issuing grants (spec \u00A79.3)."
       },
       "Kernel_SaveSimulationReportRequest": {
         "required": [
@@ -58573,19 +58783,24 @@
         "type": "object",
         "properties": {
           "key": {
-            "type": "string"
+            "type": "string",
+            "description": "Logical configuration key (e.g., \u0060Security:GatewaySecret\u0060)."
           },
           "provider": {
-            "type": "string"
+            "type": "string",
+            "description": "Secret provider name (e.g., \u0060env\u0060, \u0060keyvault\u0060, \u0060kms\u0060)."
           },
           "reference_uri": {
-            "type": "string"
+            "type": "string",
+            "description": "Provider-specific reference identifier; never contains raw secret material."
           },
           "required": {
             "type": "boolean",
+            "description": "True when the binding is mandatory for activation.",
             "default": true
           }
-        }
+        },
+        "description": "Reference to a secret or environment binding required by a candidate configuration revision."
       },
       "Kernel_SimulateProtocolRequest": {
         "required": [
@@ -58678,7 +58893,8 @@
         ]
       },
       "Kernel_TenantId": {
-        "type": "string"
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Tenant (isolation and customer contractual boundary)."
       },
       "Kernel_VersionCompatibilityEnvelope": {
         "required": [
@@ -58689,15 +58905,19 @@
         "type": "object",
         "properties": {
           "min_compatible_reader_version": {
-            "type": "string"
+            "type": "string",
+            "description": "Minimum semantic version capable of reading state accepted under this envelope."
           },
           "max_writer_version": {
-            "type": "string"
+            "type": "string",
+            "description": "Maximum semantic version permitted to write under this envelope."
           },
           "accepted_state_format": {
-            "type": "string"
+            "type": "string",
+            "description": "Canonical identifier of the persisted schema/state format accepted during overlap."
           }
-        }
+        },
+        "description": "Declared compatibility envelope governing concurrent predecessor/candidate operation and rollback readability\n(\u0060CORE-FEAT-757\u0060, \u0060CORE-NFR-707\u0060)."
       },
       "Knowledge_AnonymousTypeOfstringAndstring": {
         "required": [
@@ -59220,10 +59440,12 @@
         }
       },
       "Knowledge_KernelSiteCode": {
-        "type": "string"
+        "type": "string",
+        "description": "Human-facing clinical site code carried on edge/wire contracts that resolve against \u0060IStudyDirectory\u0060\n(K-ID-5). Serialized as a JSON string while typing the property inside the Kernel boundary so module contracts do\nnot pass untyped string site identifiers."
       },
       "Knowledge_KernelStudyCode": {
-        "type": "string"
+        "type": "string",
+        "description": "Human-facing clinical study code carried on edge/wire contracts that resolve against \u0060IStudyDirectory\u0060\n(K-ID-5). Serialized as a JSON string while typing the property inside the Kernel boundary so module contracts do\nnot pass untyped string study identifiers."
       },
       "Knowledge_KnowledgeArticleAuditEntryDto": {
         "required": [
@@ -63598,6 +63820,51 @@
           }
         }
       },
+      "Platform_CoreTelemetrySignalsResponse": {
+        "required": [
+          "correlation_id",
+          "tenant_scope",
+          "trace_id_filter",
+          "signal_type_filter",
+          "count",
+          "signals"
+        ],
+        "type": "object",
+        "properties": {
+          "correlation_id": {
+            "type": "string"
+          },
+          "tenant_scope": {
+            "type": "string"
+          },
+          "trace_id_filter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signal_type_filter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_TelemetryCorrelationSignal"
+            }
+          }
+        }
+      },
       "Platform_CtqFactorRegistration": {
         "required": [
           "tenant_key",
@@ -63723,25 +63990,31 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Stable identifier of the probed dependency (e.g., \u0060postgres-connectivity\u0060)."
           },
           "is_healthy": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the fresh dependency probe succeeded."
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Human-readable operational summary free of secrets or PHI."
           },
           "checked_at_utc": {
             "type": "string",
+            "description": "UTC timestamp when the fresh probe completed.",
             "format": "date-time"
           },
           "detail": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Optional non-sensitive diagnostic detail (e.g., applied migration version)."
           }
-        }
+        },
+        "description": "Result of a fresh runtime dependency probe."
       },
       "Platform_DeviceDeficiencyCreateRequest": {
         "required": [
@@ -67699,7 +67972,8 @@
         }
       },
       "Platform_OperationFamily": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Logical operation family evaluated independently for readiness and request admission (\u0060CORE-FEAT-749\u0060, \u0060CORE-FEAT-750\u0060)."
       },
       "Platform_OperationFamilyReadiness": {
         "required": [
@@ -67713,34 +67987,43 @@
         "type": "object",
         "properties": {
           "family": {
+            "description": "The evaluated operation family.",
             "$ref": "#/components/schemas/Platform_OperationFamily"
           },
           "status": {
+            "description": "Current readiness and admission state.",
             "$ref": "#/components/schemas/Platform_OperationFamilyStatus"
           },
           "requires_requalification": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True when the family previously degraded and must pass an explicit fresh requalification pass before writes resume."
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Summary explaining the current readiness status."
           },
           "evaluated_at_utc": {
             "type": "string",
+            "description": "UTC timestamp of the evaluation.",
             "format": "date-time"
           },
           "dependencies": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Platform_DependencyProbeResult"
-            }
+            },
+            "description": "Fresh dependency probe results contributing to this family\u0027s status."
           },
           "is_admissible": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True only when the family is OperationFamilyStatus.Ready and does not require requalification."
           }
-        }
+        },
+        "description": "Readiness snapshot for a single OperationFamily."
       },
       "Platform_OperationFamilyStatus": {
-        "type": "integer"
+        "type": "integer",
+        "description": "Current readiness state for a single OperationFamily."
       },
       "Platform_ParticipantEligibilityStatus": {
         "required": [
@@ -69564,6 +69847,72 @@
             "type": "string"
           }
         }
+      },
+      "Platform_TelemetryCorrelationSignal": {
+        "required": [
+          "signal_id",
+          "tenant_id",
+          "trace_id",
+          "span_id",
+          "parent_span_id",
+          "signal_type",
+          "operation_name",
+          "service_name",
+          "status",
+          "recorded_at_utc",
+          "attributes"
+        ],
+        "type": "object",
+        "properties": {
+          "signal_id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/Platform_TenantId"
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "span_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parent_span_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signal_type": {
+            "type": "string"
+          },
+          "operation_name": {
+            "type": "string"
+          },
+          "service_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "recorded_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Post-sanitization operational telemetry correlation record exposed to authorized tenant-scoped queries."
+      },
+      "Platform_TenantId": {
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for a Tenant (isolation and customer contractual boundary)."
       },
       "Platform_TreatmentArmDefinition": {
         "required": [

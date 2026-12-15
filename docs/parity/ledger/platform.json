@@ -342,27 +342,37 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P0",
-    "priority_score": 25,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
-      "packages/telemetry/src/CadenceTelemetryExtensions.cs"
+      "packages/telemetry/src/CadenceTelemetryExtensions.cs",
+      "packages/telemetry/src/CadenceTelemetryPrivacyOptions.cs",
+      "packages/telemetry/src/TelemetryPrivacySanitizer.cs",
+      "packages/telemetry/src/TelemetryPrivacyProcessors.cs",
+      "packages/telemetry/src/RedactingJsonConsoleFormatter.cs",
+      "packages/telemetry/src/TelemetryCorrelationStore.cs",
+      "platform/host/Cadence.Platform.Host/CoreTelemetryEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs"
+      "tests/Cadence.UnitTests/Packages/TelemetryUnitTests.cs",
+      "tests/Cadence.UnitTests/Packages/TelemetryPrivacyUnitTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-PLATFORM-20261211-privacy-safe-telemetry-allowlist-and-retention"
+    ],
     "amb_refs": [
       "PLAT-AMB-707"
     ],
-    "gap_summary": "W3C propagation and OTLP are wired. Verify sanitization, fail-closed export suppression and scoped retrieval with test markers.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

@@ -1401,6 +1401,14 @@ internal sealed class KernelCommandTransaction(
 
     private void AddEvent(string type, int schemaVersion, JsonElement payload, DateTimeOffset? occurredValid, NodeRef? subject = null)
     {
+        var currentActivity = System.Diagnostics.Activity.Current;
+        string? traceParent = currentActivity?.Id is { Length: > 0 and <= 128 } id ? id : null;
+        string? traceState = null;
+        if (currentActivity?.TraceStateString is { Length: > 0 } ts)
+        {
+            traceState = ts.Length <= 512 ? ts : ts[..512];
+        }
+
         var envelope = new EventEnvelope(
             Guid.CreateVersion7(),
             type,
@@ -1413,7 +1421,9 @@ internal sealed class KernelCommandTransaction(
             execution.Metadata.CorrelationId,
             execution.Metadata.CausationId,
             payload,
-            subject);
+            subject,
+            traceParent,
+            traceState);
 
         db.DomainEvents.Add(new DomainEventRecord
         {
@@ -1452,6 +1462,8 @@ internal sealed class KernelCommandTransaction(
             Type = envelope.Type,
             Envelope = JsonSerializer.Serialize(envelope, KernelCommandPipelineJson.Options),
             EnqueuedAt = envelope.Recorded,
+            TraceParent = traceParent,
+            TraceState = traceState,
         });
     }
 

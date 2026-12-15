@@ -189,7 +189,16 @@ public static partial class DependencyValidatorService
             "NpgsqlModelBuilderExtensions",
             "NpgsqlDbContextOptionsBuilderExtensions",
         ],
-        ["OpenTelemetry.Exporter.OpenTelemetryProtocol"] = ["UseOtlpExporter", "AddOtlpExporter", "OtlpExportProtocol"],
+        ["OpenTelemetry.Exporter.OpenTelemetryProtocol"] =
+        [
+            "UseOtlpExporter",
+            "AddOtlpExporter",
+            "OtlpExportProtocol",
+            "OtlpExporterOptions",
+            "OtlpTraceExporter",
+            "OtlpMetricExporter",
+            "OtlpLogExporter",
+        ],
         ["OpenTelemetry.Extensions.Hosting"] = ["AddOpenTelemetry", "OpenTelemetryBuilder"],
         ["OpenTelemetry.Instrumentation.AspNetCore"] = ["AddAspNetCoreInstrumentation"],
         ["OpenTelemetry.Instrumentation.Http"] = ["AddHttpClientInstrumentation"],

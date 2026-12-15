@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Diagnostics;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Notifications;
 
@@ -31,6 +33,17 @@ internal sealed class InProcessKernelEventPublisher(
     public async Task PublishAsync(EventEnvelope envelope, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(envelope);
+
+        using System.Diagnostics.Activity? publishActivity = KernelTelemetryDiagnostics.StartRestoredActivity(
+            "kernel.event.publish",
+            ActivityKind.Consumer,
+            envelope.TraceParent,
+            envelope.TraceState);
+        publishActivity?.SetTag("cadence.tenant_id", envelope.Tenant.ToString());
+        publishActivity?.SetTag("cadence.event.id", envelope.EventId.ToString("D"));
+        publishActivity?.SetTag("cadence.event.type", envelope.Type);
+        publishActivity?.SetTag("cadence.correlation_id", envelope.CorrelationId.ToString("D"));
+
         List<Exception> failures = [];
 
         // Match committed event versions against active clinical notification subscriptions (CORE-FEAT-746).
@@ -58,6 +71,14 @@ internal sealed class InProcessKernelEventPublisher(
                 continue;
             }
 
+            using System.Diagnostics.Activity? consumerActivity = KernelTelemetryDiagnostics.ActivitySource.StartActivity(
+                "kernel.event.consume",
+                ActivityKind.Internal);
+            consumerActivity?.SetTag("cadence.kernel.consumer", registration.Name);
+            consumerActivity?.SetTag("cadence.tenant_id", envelope.Tenant.ToString());
+            consumerActivity?.SetTag("cadence.event.id", envelope.EventId.ToString("D"));
+            consumerActivity?.SetTag("cadence.event.type", envelope.Type);
+
             var delivery = new KernelEventDelivery(registration.Name, envelope);
             scope.ServiceProvider.GetRequiredService<ConsumerActor>().Actor = delivery.Actor;
             try
@@ -66,6 +87,8 @@ internal sealed class InProcessKernelEventPublisher(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
+                consumerActivity?.SetTag("error.type", ex.GetType().Name);
+                consumerActivity?.SetStatus(ActivityStatusCode.Error, KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, 256));
                 failures.Add(new InvalidOperationException($"Kernel event consumer '{registration.Name}' failed on {envelope.Type} {envelope.EventId}.", ex));
             }
         }

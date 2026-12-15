@@ -128,6 +128,12 @@ internal sealed class OutboxMessageRecord
 
     /// <summary>The last delivery error, truncated, for operators.</summary>
     public string? LastError { get; set; }
+
+    /// <summary>Captured W3C <c>traceparent</c> from the originating command span.</summary>
+    public string? TraceParent { get; init; }
+
+    /// <summary>Captured W3C <c>tracestate</c> from the originating command span.</summary>
+    public string? TraceState { get; init; }
 }
 
 /// <summary>
@@ -149,6 +155,8 @@ internal sealed class OutboxQuarantineMessageRecord
     public string? LastError { get; init; }
     public DateTimeOffset EnqueuedAt { get; init; }
     public DateTimeOffset QuarantinedAt { get; init; }
+    public string? TraceParent { get; init; }
+    public string? TraceState { get; init; }
 }
 
 /// <summary>

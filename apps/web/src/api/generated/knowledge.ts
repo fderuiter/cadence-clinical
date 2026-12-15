@@ -392,7 +392,17 @@ export interface components {
         null | components["schemas"]["Knowledge_TrainingQuizQuestionDto"][];
       reason_for_change: null | string;
     };
+    /**
+     * @description Human-facing clinical site code carried on edge/wire contracts that resolve against `IStudyDirectory`
+     *     (K-ID-5). Serialized as a JSON string while typing the property inside the Kernel boundary so module contracts do
+     *     not pass untyped string site identifiers.
+     */
     Knowledge_KernelSiteCode: string;
+    /**
+     * @description Human-facing clinical study code carried on edge/wire contracts that resolve against `IStudyDirectory`
+     *     (K-ID-5). Serialized as a JSON string while typing the property inside the Kernel boundary so module contracts do
+     *     not pass untyped string study identifiers.
+     */
     Knowledge_KernelStudyCode: string;
     Knowledge_KnowledgeArticleAuditEntryDto: {
       id: string;

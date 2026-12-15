@@ -1886,9 +1886,11 @@
     "product": "platform",
     "kind": "AMB",
     "summary": "PLAT-FEAT-707 · Telemetry owner · Approve export attributes, cross-boundary correlation and retention per destination. Enable each exporter after synthetic marker tests cover exceptions and deferred work.",
-    "status": "Needs-New-ADR",
-    "linked_adr_ids": [],
-    "rationale": "The attribute allowlist, cross-boundary correlation and destination retention still require an owner decision."
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261211-privacy-safe-telemetry-allowlist-and-retention"
+    ],
+    "rationale": "Resolved by ADR-PLATFORM-20261211-privacy-safe-telemetry-allowlist-and-retention: startup-validated CadenceTelemetryPrivacyOptions define approved span/log/metric/baggage allowlists and per-destination retention; FailClosedPrivacy*Exporter enforces fail-closed suppression with cadence.telemetry.suppressed_signals; additive W3C traceparent/tracestate propagation covers kernel outbox, publisher, background jobs, and MassTransit; GET /api/v1/core/telemetry/signals restricts retrieval to core.telemetry.read within tenant scope."
   },
   {
     "id": "PLAT-AMB-708",
