@@ -37,19 +37,36 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 5,
+    "assertions_total": 5,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
-    "req_ids": [],
-    "adr_refs": [],
+    "code_evidence": [
+      "platform/core/Cadence.Core.GxP/Security/IGxPAuthorityMutationPort.cs",
+      "platform/core/Cadence.Core.GxP/Security/KernelTrustAuthorityBridge.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs",
+      "products/atlas/Cadence.Products.Atlas/Delegation/AtlasDelegationService.cs",
+      "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.cs"
+    ],
+    "test_evidence": [
+      "tests/Cadence.IntegrationTests/Atlas/AtlasKernelTrustDoaPostgresTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasDoaHardeningTests.cs"
+    ],
+    "req_ids": [
+      "PRD-CRF-013",
+      "PRD-SYS-001"
+    ],
+    "adr_refs": [
+      "ADR-2256",
+      "ADR-2455",
+      "ADR-2601",
+      "ADR-2622"
+    ],
     "amb_refs": [],
     "gap_summary": null,
     "pr_ref": null,

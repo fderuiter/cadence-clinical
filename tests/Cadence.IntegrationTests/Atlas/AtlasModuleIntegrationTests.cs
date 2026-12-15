@@ -80,7 +80,18 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
                     options.UseInMemoryDatabase($"{_dbName}-core-audit");
                     options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
+                services.RemoveAll<IGxPClinicalWriteLock>();
+                services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
             });
+        }
+
+        private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
+        {
+            public Task<bool> IsWritableAsync(
+                string studyCode,
+                string? siteCode,
+                string? subjectCode,
+                CancellationToken cancellationToken) => Task.FromResult(true);
         }
     }
 
@@ -95,11 +106,13 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
         IAtlasDelegationService delegation = scope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
         IAtlasDocumentService documents = scope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
         IGxPAuthorityEvaluator evaluator = scope.ServiceProvider.GetRequiredService<IGxPAuthorityEvaluator>();
+        IGxPAuthorityStore authorityStore = scope.ServiceProvider.GetRequiredService<IGxPAuthorityStore>();
         IGxPMerkleAuditService<AtlasDbContext> audit = scope.ServiceProvider.GetRequiredService<IGxPMerkleAuditService<AtlasDbContext>>();
 
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
+        authorityStore.Grant(tenantKey, "pi-host-test-1", "folio.query.respond", "SITE-202");
 
         var piCaller = new GxPCallerContext(
             "pi-host-test-1",

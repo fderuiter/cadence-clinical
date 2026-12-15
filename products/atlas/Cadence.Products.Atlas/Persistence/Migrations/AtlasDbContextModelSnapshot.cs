@@ -18,7 +18,7 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
-    public override string LastMigrationId => "20261212000000_AddAuditLogPredecessorUniqueIndex";
+    public override string LastMigrationId => "20261215025200_AddAtlasDoaKernelGrantId";
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new AtlasDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -297,6 +297,10 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("EffectiveImmediately")
                     .HasColumnType("boolean");
 
+                b.Property<Guid?>("KernelGrantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("kernel_grant_id");
+
                 b.Property<double>("PropagationLatencyMs")
                     .HasColumnType("double precision");
 
@@ -339,6 +343,8 @@ partial class AtlasDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint");
 
                 b.HasKey("Id");
+
+                b.HasIndex("TenantId", "KernelGrantId");
 
                 b.HasIndex("TenantId", "StudyKey", "SiteKey", "AssigneeActorId", "Capability");
 

@@ -33,6 +33,42 @@ public static class GxPProductSignatures
         builder.RequireElectronicSignature(semanticAction, resolveAction);
 
     /// <summary>
+    /// Requires an authenticated step-up token bound to the <see cref="SigTokenBinding"/> computed from the
+    /// endpoint's bound arguments (e.g. request body fields), refusing null bindings with <c>401 Unauthorized</c>.
+    /// </summary>
+    /// <param name="builder">Route handler builder.</param>
+    /// <param name="resolveBinding">Resolves the canonical <see cref="SigTokenBinding"/> from bound invocation arguments.</param>
+    public static RouteHandlerBuilder RequireGxPProductSignature(
+        this RouteHandlerBuilder builder,
+        Func<EndpointFilterInvocationContext, SigTokenBinding?> resolveBinding) =>
+        builder.RequireElectronicSignature(resolveBinding);
+
+    /// <summary>
+    /// Requires an authenticated step-up token bound to <paramref name="semanticAction"/> and the canonical target action
+    /// computed from bound endpoint arguments without requiring product assemblies to reference <c>Cadence.Security</c>.
+    /// </summary>
+    /// <param name="builder">Route handler builder.</param>
+    /// <param name="semanticAction">Canonical 21 CFR Part 11 semantic action token.</param>
+    /// <param name="resolveBoundAction">Resolves the canonical target action string from bound invocation arguments; null fails closed.</param>
+    public static RouteHandlerBuilder RequireGxPProductBoundSignature(
+        this RouteHandlerBuilder builder,
+        string semanticAction,
+        Func<EndpointFilterInvocationContext, string?> resolveBoundAction)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(semanticAction);
+        ArgumentNullException.ThrowIfNull(resolveBoundAction);
+
+        return builder.RequireGxPProductSignature(context =>
+        {
+            string? action = resolveBoundAction(context);
+            return string.IsNullOrWhiteSpace(action)
+                ? null
+                : new SigTokenBinding(action.Trim(), semanticAction);
+        });
+    }
+
+    /// <summary>
     /// Registers the single Core-owned durable signature token store (<see cref="CoreSignatureTokenDbContext"/>)
     /// for <c>Cadence.Platform.Host</c>, replacing any process-local replay cache so every product module shares
     /// one global replay-prevention domain regardless of module registration order.

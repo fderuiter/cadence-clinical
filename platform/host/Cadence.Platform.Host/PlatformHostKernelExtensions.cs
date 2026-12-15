@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using System.Security.Cryptography;
 
+using Cadence.Core.GxP.Security;
 using Cadence.Database;
 using Cadence.Ddf;
 using Cadence.Kernel;
@@ -84,6 +86,15 @@ internal static class PlatformHostKernelExtensions
         services.TryAddScoped<ICurrentActor, PlatformHostCurrentActor>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());
         services.AddKernelGrantVisibility();
+        services.Replace(ServiceDescriptor.Scoped<IGxPAuthorityMutationPort, KernelTrustAuthorityBridge>());
+        bool hasHttpWriteLock = services.Any(static d =>
+            d.ServiceType == typeof(IGxPClinicalWriteLock)
+            && d.ImplementationType == typeof(KernelClinicalWriteLock));
+        if (!hasHttpWriteLock)
+        {
+            services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, LocalKernelClinicalWriteLock>());
+        }
+
         return services;
     }
 

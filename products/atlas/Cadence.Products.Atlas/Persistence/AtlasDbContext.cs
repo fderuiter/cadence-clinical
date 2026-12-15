@@ -74,6 +74,7 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
             entity.Property(e => e.AssigneeActorId).HasMaxLength(256).IsRequired();
             entity.Property(e => e.Capability).HasMaxLength(128).IsRequired();
             entity.Property(e => e.ScopeKey).HasMaxLength(128);
+            entity.Property(e => e.KernelGrantId).HasColumnName("kernel_grant_id").HasColumnType("uuid");
             entity.Property(e => e.Status).HasMaxLength(32).IsRequired();
             entity.Property(e => e.SignatureReceiptId).HasMaxLength(128).IsRequired();
             entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
@@ -81,6 +82,7 @@ public sealed class AtlasDbContext(DbContextOptions<AtlasDbContext> options)
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.SiteKey, e.AssigneeActorId, e.Capability });
+            entity.HasIndex(e => new { e.TenantId, e.KernelGrantId });
         });
 
         modelBuilder.Entity<AtlasMonitoringVisitRecord>(entity =>
