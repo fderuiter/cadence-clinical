@@ -1,4 +1,5 @@
 using System;
+
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -25,7 +26,7 @@ public sealed partial class AddAtlasDoaKernelGrantId : Migration
             name: "IX_atlas_doa_assignment_records_tenant_id_kernel_grant_id",
             schema: "atlas",
             table: "atlas_doa_assignment_records",
-            columns: new[] { "tenant_id", "kernel_grant_id" });
+            columns: ["tenant_id", "kernel_grant_id"]);
     }
 
     /// <inheritdoc />
