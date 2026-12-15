@@ -301,6 +301,141 @@ public sealed class AtlasKernelTrustDoaPostgresTests(ExecutionFormModulePostgres
             .Should().BeFalse("Frozen study must not mutate kernel.grants");
     }
 
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("ATLA-FEAT-751")]
+    [GxPRequirement("ATLA-FEAT-753")]
+    public async Task AtlasDoaGrant_WithKernelSiteId_ResolvesToStudySiteAndNeverWidensToStudyScope()
+    {
+        fixture.SkipIfUnavailable();
+        string conn = fixture.ConnectionString!;
+        string adminConn = fixture.AdminConnectionString!;
+        await MigrateAtlasAndCoreSchemasAsync(adminConn, conn, Ct);
+
+        var scenario = new KernelCollectionScenario(fixture);
+        string tenantCode = $"T-SITE-{Guid.NewGuid():N}"[..16];
+        TenantId tenant = TenantId.New();
+        await scenario.Protocol.OkAsync(
+            new ProvisionTenant(tenant, tenantCode, "Atlas SiteId resolution tenant", KernelProtocolScenario.Key(), KernelProtocolScenario.Reason), Ct);
+
+        (_, StudyId study) = await scenario.Protocol.NewStudyAsync(tenant, ct: Ct);
+        await scenario.EffectiveVersionAsync(tenant, study, Ct);
+        StudySiteId studySiteA = await scenario.Observations.AddStudySiteAsync(tenant, study, Ct);
+        StudySiteId studySiteB = await scenario.Observations.AddStudySiteAsync(tenant, study, Ct);
+
+        // Look up the kernel.sites.id (distinct from kernel.study_sites.id) for studySiteA.
+        Guid kernelSiteAId;
+        await using (var npg = new NpgsqlConnection(adminConn))
+        {
+            await npg.OpenAsync(Ct);
+            await using var cmd = npg.CreateCommand();
+            cmd.CommandText = "SELECT site_id FROM kernel.study_sites WHERE id = @id";
+            cmd.Parameters.AddWithValue("id", studySiteA.Value);
+            kernelSiteAId = (Guid)(await cmd.ExecuteScalarAsync(Ct))!;
+        }
+
+        kernelSiteAId.Should().NotBe(studySiteA.Value, "kernel.sites.id must differ from kernel.study_sites.id");
+
+        // Grant PI Study-scoped delegable collection.record + atlas.delegation.manage so a Study-scope widening
+        // WOULD have succeeded if the bridge still fell back on ScopeUnknown.
+        await scenario.Protocol.OkAsync(
+            new IssueGrant(
+                tenant, GrantId.New(), Actor.Person(PiActor), "collection.record", null,
+                AuthorityScope.Study(study), scenario.Tick(), null, WithGrantOption: true,
+                KernelProtocolScenario.Key(), "PI study-wide delegation authority"),
+            Ct);
+        await scenario.Protocol.OkAsync(
+            new IssueGrant(
+                tenant, GrantId.New(), Actor.Person(PiActor), "atlas.delegation.manage", null,
+                AuthorityScope.Study(study), scenario.Tick(), null, WithGrantOption: false,
+                KernelProtocolScenario.Key(), "PI DoA management authority"),
+            Ct);
+
+        var tenantKey = new ClinicalTenantId(tenant.Value);
+        var studyKey = new ClinicalStudyId(study.Value);
+        var siteAKey = new ClinicalSiteId(kernelSiteAId);
+        var unlinkedSiteKey = ClinicalSiteId.New();
+
+        await using WebApplicationFactory<Cadence.Platform.Host.Program> host = CreatePlatformHostFactory(conn);
+        using HttpClient piClient = host.CreateSignedClient(new GatewayIdentity(
+            PiActor,
+            ["principal_investigator"],
+            [kernelSiteAId.ToString("D"), unlinkedSiteKey.Value.ToString("D")],
+            TenantId: tenantCode,
+            StudyIds: [study.Value.ToString("D")]));
+
+        // 1. Grant using kernel SiteId: must resolve to StudySite(studySiteA) and NEVER create a Study-scope grant.
+        string grantAction = AtlasDelegationEndpoints.BuildDoaSignatureAction(
+            "grant", studyKey, siteAKey, CrcActor, "collection.record", kernelSiteAId.ToString("D"));
+        using (var grantReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/atlas/delegation/grant")
+        {
+            Content = JsonContent.Create(new DoaAssignmentRequest(
+                tenantKey,
+                studyKey,
+                siteAKey,
+                CrcActor,
+                "collection.record",
+                kernelSiteAId.ToString("D"),
+                "Dr. PI",
+                "DELEGATE_DOA",
+                "Delegate site-scoped data entry using kernel SiteId"), options: WireJson),
+        })
+        {
+            grantReq.Headers.Add("X-Sig-Token", TestSecurityContext.CreateSigToken(PiActor, grantAction, "atlas.delegation.grant"));
+            using HttpResponseMessage resp = await piClient.SendAsync(grantReq, Ct);
+            string body = await resp.Content.ReadAsStringAsync(Ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.OK, body);
+        }
+
+        using (IServiceScope scope = host.Services.CreateScope())
+        {
+            IKernelTrustReader trustReader = scope.ServiceProvider.GetRequiredService<IKernelTrustReader>();
+            IReadOnlyList<KernelGrantReadModel> crcGrants = await trustReader.ListGrantsAsync(
+                tenant,
+                new KernelGrantQuery(SystemClock.Instance.UtcNow, SystemClock.Instance.UtcNow, GranteeId: CrcActor, IncludeInactive: false),
+                Ct);
+
+            crcGrants.Should().NotContain(
+                g => g.ScopeLevel == ScopeLevel.Study || g.ScopeLevel == ScopeLevel.Tenant,
+                "site-scoped DoA delegation must never widen to Study or Tenant scope");
+            crcGrants.Should().ContainSingle(
+                g => g.ScopeLevel == ScopeLevel.StudySite && g.StudySiteId == studySiteA && g.Capability == "collection.record");
+            crcGrants.Should().NotContain(g => g.StudySiteId == studySiteB);
+        }
+
+        // 2. Grant using an unlinked/unknown SiteId: must fail closed and create zero Study-scope grants.
+        string unknownAction = AtlasDelegationEndpoints.BuildDoaSignatureAction(
+            "grant", studyKey, unlinkedSiteKey, "crc-unlinked@atlas-kernel-doa.test", "collection.record", unlinkedSiteKey.Value.ToString("D"));
+        using (var badReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/atlas/delegation/grant")
+        {
+            Content = JsonContent.Create(new DoaAssignmentRequest(
+                tenantKey,
+                studyKey,
+                unlinkedSiteKey,
+                "crc-unlinked@atlas-kernel-doa.test",
+                "collection.record",
+                unlinkedSiteKey.Value.ToString("D"),
+                "Dr. PI",
+                "DELEGATE_DOA",
+                "Attempt grant with unlinked site"), options: WireJson),
+        })
+        {
+            badReq.Headers.Add("X-Sig-Token", TestSecurityContext.CreateSigToken(PiActor, unknownAction, "atlas.delegation.grant"));
+            using HttpResponseMessage badResp = await piClient.SendAsync(badReq, Ct);
+            badResp.IsSuccessStatusCode.Should().BeFalse("unlinked site key must fail closed");
+        }
+
+        using (IServiceScope scope = host.Services.CreateScope())
+        {
+            IKernelTrustReader trustReader = scope.ServiceProvider.GetRequiredService<IKernelTrustReader>();
+            IReadOnlyList<KernelGrantReadModel> unlinkedGrants = await trustReader.ListGrantsAsync(
+                tenant,
+                new KernelGrantQuery(SystemClock.Instance.UtcNow, SystemClock.Instance.UtcNow, GranteeId: "crc-unlinked@atlas-kernel-doa.test", IncludeInactive: false),
+                Ct);
+            unlinkedGrants.Should().BeEmpty("unlinked site key must never create a Study or Tenant grant");
+        }
+    }
+
     private static async Task<SeedContext> SeedStudyAndActorsAsync(KernelCollectionScenario scenario, CancellationToken ct)
     {
         string tenantCode = $"T-DOA-{Guid.NewGuid():N}"[..16];
