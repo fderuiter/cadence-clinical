@@ -23,6 +23,7 @@ namespace Cadence.Core.GxP.Security;
 /// <param name="IdempotencyKey">Deterministic idempotency key preventing duplicate grants on retry.</param>
 /// <param name="WithGrantOption">Whether the grantee may further delegate the capability.</param>
 /// <param name="ParentGrantId">Optional parent <c>kernel.grants</c> identifier when delegating via <c>DelegateGrant</c>.</param>
+/// <param name="PlannedGrantId">Optional caller-supplied deterministic <c>kernel.grants</c> identifier for idempotent retries and post-dispatch compensation.</param>
 public sealed record GxPAuthorityGrantRequest(
     ClinicalTenantId TenantId,
     string CallerActorId,
@@ -34,7 +35,8 @@ public sealed record GxPAuthorityGrantRequest(
     string ReasonForChange = "",
     string IdempotencyKey = "",
     bool WithGrantOption = false,
-    Guid? ParentGrantId = null);
+    Guid? ParentGrantId = null,
+    Guid? PlannedGrantId = null);
 
 /// <summary>
 /// Request to revoke an active clinical authority grant through the canonical authority boundary.
@@ -158,7 +160,9 @@ internal sealed class AuthorityStoreGxPAuthorityMutationPort(
         string assignee = request.AssigneeActorId.Trim();
         string capability = request.Capability.Trim();
         string? scopeKey = string.IsNullOrWhiteSpace(request.ScopeKey) ? null : request.ScopeKey.Trim();
-        Guid grantId = Guid.CreateVersion7();
+        Guid grantId = request.PlannedGrantId is { } planned && planned != Guid.Empty
+            ? planned
+            : Guid.CreateVersion7();
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         _store.Grant(request.TenantId, assignee, capability, scopeKey);

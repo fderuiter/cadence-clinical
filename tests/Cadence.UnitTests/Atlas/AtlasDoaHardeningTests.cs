@@ -19,6 +19,7 @@ using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.Trust;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Delegation;
@@ -441,7 +442,8 @@ public sealed class AtlasDoaHardeningTests : IDisposable
                 Periods: []),
         ]);
         var fakeEvaluator = new FakeAuthorityEvaluator { NextResult = true };
-        var bridge = new KernelTrustAuthorityBridge(fakeSender, fakeTrustReader, fakeEvaluator, clock);
+        var fakeStudyDirectory = new FakeStudyDirectory(studyId.Value, siteId.Value, siteId.Value);
+        var bridge = new KernelTrustAuthorityBridge(fakeSender, fakeTrustReader, fakeEvaluator, clock, fakeStudyDirectory);
 
         var caller = new GxPCallerContext(
             "pi-1",
@@ -754,5 +756,60 @@ public sealed class AtlasDoaHardeningTests : IDisposable
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             handler(request, cancellationToken);
+    }
+
+    private sealed class FakeStudyDirectory(Guid mappedStudyId, Guid mappedSiteId, Guid mappedStudySiteId) : IStudyDirectory
+    {
+        private readonly StudySiteDirectoryEntry _entry = new(
+            StudySiteId.FromGuid(mappedStudySiteId),
+            VersionIndex: 1,
+            StudyId.FromGuid(mappedStudyId),
+            SiteId.FromGuid(mappedSiteId),
+            SiteVersionIndex: 1,
+            SiteCode: SiteCode,
+            SiteName: "Hardening Test Site",
+            Country: "US",
+            OrganizationId.New(),
+            InstitutionVersionIndex: 1,
+            InstitutionCode: "INST-01",
+            InstitutionName: "Test Institution",
+            Status: "Active",
+            StudyCode: StudyCode);
+
+        public Task<IReadOnlyList<StudyDirectoryEntry>> ListStudiesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<StudyDirectoryEntry>>([]);
+
+        public Task<StudyDirectoryEntry?> FindStudyAsync(TenantId tenant, StudyId studyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<StudyDirectoryEntry?>(null);
+
+        public Task<StudyDirectoryEntry?> FindStudyByCodeAsync(TenantId tenant, string studyCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<StudyDirectoryEntry?>(null);
+
+        public Task<IReadOnlyList<OrganizationDirectoryEntry>> ListOrganizationsAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<OrganizationDirectoryEntry>>([]);
+
+        public Task<OrganizationDirectoryEntry?> FindOrganizationAsync(TenantId tenant, OrganizationId organizationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OrganizationDirectoryEntry?>(null);
+
+        public Task<OrganizationDirectoryEntry?> FindOrganizationByCodeAsync(TenantId tenant, string code, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OrganizationDirectoryEntry?>(null);
+
+        public Task<IReadOnlyList<SiteDirectoryEntry>> ListSitesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SiteDirectoryEntry>>([]);
+
+        public Task<SiteDirectoryEntry?> FindSiteAsync(TenantId tenant, SiteId siteId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<SiteDirectoryEntry?>(null);
+
+        public Task<SiteDirectoryEntry?> FindSiteByCodeAsync(TenantId tenant, string siteCode, OrganizationId? institutionId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<SiteDirectoryEntry?>(null);
+
+        public Task<IReadOnlyList<StudySiteDirectoryEntry>> ListStudySitesAsync(TenantId tenant, StudyId studyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<StudySiteDirectoryEntry>>(studyId.Value == mappedStudyId ? [_entry] : []);
+
+        public Task<StudySiteDirectoryEntry?> FindStudySiteAsync(TenantId tenant, StudySiteId studySiteId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(studySiteId.Value == mappedStudySiteId ? _entry : null);
+
+        public Task<StudySiteDirectoryEntry?> FindStudySiteBySiteAsync(TenantId tenant, StudyId studyId, SiteId siteId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(studyId.Value == mappedStudyId && siteId.Value == mappedSiteId ? _entry : null);
     }
 }

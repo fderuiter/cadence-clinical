@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Security.Cryptography;
 
 using Cadence.Core.GxP.Security;
@@ -86,13 +85,13 @@ internal static class PlatformHostKernelExtensions
         services.TryAddScoped<ICurrentActor, PlatformHostCurrentActor>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());
         services.AddKernelGrantVisibility();
-        services.Replace(ServiceDescriptor.Scoped<IGxPAuthorityMutationPort, KernelTrustAuthorityBridge>());
         services.Replace(ServiceDescriptor.Singleton<IGxPIdentityResidencyPort, KernelIdentityResidencyPort>());
-        bool hasHttpWriteLock = services.Any(static d =>
-            d.ServiceType == typeof(IGxPClinicalWriteLock)
-            && d.ImplementationType == typeof(KernelClinicalWriteLock));
-        if (!hasHttpWriteLock)
+        bool hasRemoteKernel = Uri.TryCreate(configuration["KERNEL_SERVICE_URL"], UriKind.Absolute, out Uri? kernelAddress)
+            && kernelAddress.Scheme is "http" or "https"
+            && kernelAddress.UserInfo.Length == 0;
+        if (!hasRemoteKernel)
         {
+            services.Replace(ServiceDescriptor.Scoped<IGxPAuthorityMutationPort, KernelTrustAuthorityBridge>());
             services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, LocalKernelClinicalWriteLock>());
         }
 

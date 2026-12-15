@@ -10,6 +10,7 @@ using Cadence.Core.GxP.Time;
 using Cadence.Kernel;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.Trust;
 
 namespace Cadence.Core.GxP.Security;
@@ -24,7 +25,8 @@ public sealed class KernelTrustAuthorityBridge(
     IKernelCommandSender commandSender,
     IKernelTrustReader trustReader,
     IGxPAuthorityEvaluator authorityEvaluator,
-    IGxPClock clock) : IGxPAuthorityMutationPort
+    IGxPClock clock,
+    IStudyDirectory studyDirectory) : IGxPAuthorityMutationPort
 {
     private static readonly IReadOnlySet<string> EmptySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -32,6 +34,7 @@ public sealed class KernelTrustAuthorityBridge(
     private readonly IKernelTrustReader _trustReader = trustReader ?? throw new ArgumentNullException(nameof(trustReader));
     private readonly IGxPAuthorityEvaluator _authorityEvaluator = authorityEvaluator ?? throw new ArgumentNullException(nameof(authorityEvaluator));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+    private readonly IStudyDirectory _studyDirectory = studyDirectory ?? throw new ArgumentNullException(nameof(studyDirectory));
 
     /// <inheritdoc />
     public async Task<GxPDelegatorAuthorityCheck> VerifyDelegatorAuthorityAsync(
@@ -106,7 +109,10 @@ public sealed class KernelTrustAuthorityBridge(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ReasonForChange);
 
         var tenantId = new TenantId(request.TenantId.Value);
-        var grantId = GrantId.FromGuid(Guid.CreateVersion7());
+        Guid rawGrantId = request.PlannedGrantId is { } planned && planned != Guid.Empty
+            ? planned
+            : Guid.CreateVersion7();
+        var grantId = GrantId.FromGuid(rawGrantId);
         var grantee = Actor.Person(request.AssigneeActorId.Trim());
         string capability = request.Capability.Trim();
         string reason = request.ReasonForChange.Trim();
@@ -115,15 +121,20 @@ public sealed class KernelTrustAuthorityBridge(
             : request.IdempotencyKey.Trim();
         DateTimeOffset now = _clock.UtcNow;
 
+        AuthorityScope scope = await ResolveTargetScopeAsync(
+            tenantId,
+            request.StudyId,
+            request.SiteId,
+            cancellationToken).ConfigureAwait(false);
+
         Stopwatch stopwatch = Stopwatch.StartNew();
-        CommandResult<GrantState> result = await DispatchGrantWithScopeFallbackAsync(
+        CommandResult<GrantState> result = await DispatchGrantAsync(
             tenantId,
             grantId,
             request.ParentGrantId is { } parent && parent != Guid.Empty ? GrantId.FromGuid(parent) : null,
             grantee,
             capability,
-            request.StudyId,
-            request.SiteId,
+            scope,
             now,
             request.WithGrantOption,
             idempotencyKey,
@@ -135,7 +146,7 @@ public sealed class KernelTrustAuthorityBridge(
             throw MapKernelError(result.Error ?? KernelErrors.AuthorizationDenied);
         }
 
-        string? probeScope = ResolveProbeScope(request.ScopeKey, request.SiteId, request.StudyId);
+        string? probeScope = ResolveProbeScope(request.ScopeKey, scope, request.SiteId, request.StudyId);
         GxPCallerContext probe = CreateProbeCaller(request.AssigneeActorId.Trim(), request.TenantId);
         bool effectiveNow = await _authorityEvaluator
             .IsAuthorizedAsync(probe, capability, probeScope, cancellationToken)
@@ -201,86 +212,95 @@ public sealed class KernelTrustAuthorityBridge(
         return new GxPAuthorityMutationResult(kernelGrantId, !stillAuthorized, stopwatch.Elapsed.TotalMilliseconds);
     }
 
-    private async Task<CommandResult<GrantState>> DispatchGrantWithScopeFallbackAsync(
+    private async Task<CommandResult<GrantState>> DispatchGrantAsync(
         TenantId tenantId,
         GrantId grantId,
         GrantId? parentGrantId,
         Actor grantee,
         string capability,
-        ClinicalStudyId? studyId,
-        ClinicalSiteId? siteId,
+        AuthorityScope scope,
         DateTimeOffset validFrom,
         bool withGrantOption,
         string idempotencyKey,
         string reason,
+        CancellationToken cancellationToken) =>
+        parentGrantId is { } parent
+            ? await _commandSender.SendAsync(
+                new DelegateGrant(
+                    tenantId,
+                    grantId,
+                    parent,
+                    grantee,
+                    capability,
+                    RoleId: null,
+                    scope,
+                    validFrom,
+                    ValidTo: null,
+                    withGrantOption,
+                    idempotencyKey,
+                    reason),
+                cancellationToken: cancellationToken).ConfigureAwait(false)
+            : await _commandSender.SendAsync(
+                new IssueGrant(
+                    tenantId,
+                    grantId,
+                    grantee,
+                    capability,
+                    RoleId: null,
+                    scope,
+                    validFrom,
+                    ValidTo: null,
+                    withGrantOption,
+                    idempotencyKey,
+                    reason),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+    private async Task<AuthorityScope> ResolveTargetScopeAsync(
+        TenantId tenantId,
+        ClinicalStudyId? studyId,
+        ClinicalSiteId? siteId,
         CancellationToken cancellationToken)
     {
-        List<AuthorityScope> scopes = BuildTargetScopes(studyId, siteId);
-        CommandResult<GrantState> lastResult = CommandResult<GrantState>.Failure(AuthorityErrors.ScopeUnknown);
-
-        for (int i = 0; i < scopes.Count; i++)
-        {
-            string attemptKey = i == 0 ? idempotencyKey : $"{idempotencyKey}:scope-{i}";
-            AuthorityScope scope = scopes[i];
-            lastResult = parentGrantId is { } parent
-                ? await _commandSender.SendAsync(
-                    new DelegateGrant(
-                        tenantId,
-                        grantId,
-                        parent,
-                        grantee,
-                        capability,
-                        RoleId: null,
-                        scope,
-                        validFrom,
-                        ValidTo: null,
-                        withGrantOption,
-                        attemptKey,
-                        reason),
-                    cancellationToken: cancellationToken).ConfigureAwait(false)
-                : await _commandSender.SendAsync(
-                    new IssueGrant(
-                        tenantId,
-                        grantId,
-                        grantee,
-                        capability,
-                        RoleId: null,
-                        scope,
-                        validFrom,
-                        ValidTo: null,
-                        withGrantOption,
-                        attemptKey,
-                        reason),
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            if (lastResult.IsSuccess || lastResult.Error?.Code != AuthorityErrors.ScopeUnknown.Code)
-            {
-                return lastResult;
-            }
-        }
-
-        return lastResult;
-    }
-
-    private static List<AuthorityScope> BuildTargetScopes(ClinicalStudyId? studyId, ClinicalSiteId? siteId)
-    {
-        var scopes = new List<AuthorityScope>(2);
         if (siteId is { IsEmpty: false } s)
         {
-            scopes.Add(AuthorityScope.StudySite(StudySiteId.FromGuid(s.Value)));
+            StudySiteDirectoryEntry? byStudySite = await _studyDirectory
+                .FindStudySiteAsync(tenantId, StudySiteId.FromGuid(s.Value), cancellationToken)
+                .ConfigureAwait(false);
+            if (byStudySite is not null)
+            {
+                if (studyId is { IsEmpty: false } requestedStudy && byStudySite.StudyId.Value != requestedStudy.Value)
+                {
+                    throw MapKernelError(AuthorityErrors.ScopeUnknown);
+                }
+
+                return AuthorityScope.StudySite(byStudySite.StudySiteId);
+            }
+
+            if (studyId is { IsEmpty: false } st)
+            {
+                StudySiteDirectoryEntry? bySite = await _studyDirectory
+                    .FindStudySiteBySiteAsync(
+                        tenantId,
+                        StudyId.FromGuid(st.Value),
+                        SiteId.FromGuid(s.Value),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (bySite is not null)
+                {
+                    return AuthorityScope.StudySite(bySite.StudySiteId);
+                }
+            }
+
+            // Never widen a site-scoped delegation to Study or Tenant scope on unresolved site keys.
+            throw MapKernelError(AuthorityErrors.ScopeUnknown);
         }
 
-        if (studyId is { IsEmpty: false } st)
+        if (studyId is { IsEmpty: false } studyOnly)
         {
-            scopes.Add(AuthorityScope.Study(StudyId.FromGuid(st.Value)));
+            return AuthorityScope.Study(StudyId.FromGuid(studyOnly.Value));
         }
 
-        if (scopes.Count == 0)
-        {
-            scopes.Add(AuthorityScope.Tenant());
-        }
-
-        return scopes;
+        return AuthorityScope.Tenant();
     }
 
     private static bool IsGrantMatching(
@@ -340,11 +360,20 @@ public sealed class KernelTrustAuthorityBridge(
         !string.IsNullOrWhiteSpace(candidate)
         && string.Equals(candidate.Trim(), expected, StringComparison.OrdinalIgnoreCase);
 
-    private static string? ResolveProbeScope(string? scopeKey, ClinicalSiteId? siteId, ClinicalStudyId? studyId)
+    private static string? ResolveProbeScope(
+        string? scopeKey,
+        AuthorityScope resolvedScope,
+        ClinicalSiteId? siteId,
+        ClinicalStudyId? studyId)
     {
         if (!string.IsNullOrWhiteSpace(scopeKey))
         {
             return scopeKey.Trim();
+        }
+
+        if (resolvedScope.TargetId is { } targetId)
+        {
+            return targetId.ToString("D");
         }
 
         if (siteId is { IsEmpty: false } s)

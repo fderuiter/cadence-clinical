@@ -103,7 +103,9 @@ public sealed class HttpKernelTrustAuthorityBridge(
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        Guid grantId = Guid.CreateVersion7();
+        Guid grantId = request.PlannedGrantId is { } planned && planned != Guid.Empty
+            ? planned
+            : Guid.CreateVersion7();
         string idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
             ? $"atlas-doa-grant:{grantId:D}"
             : request.IdempotencyKey.Trim();
