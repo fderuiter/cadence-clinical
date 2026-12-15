@@ -137,7 +137,7 @@ public static partial class CadenceTelemetryExtensions
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     .AddMeter("Npgsql");
-                CadenceTelemetryPrivacyWiring.ConfigureMetricsPrivacy(metrics, exportOtlp);
+                CadenceTelemetryPrivacyWiring.ConfigureMetricsPrivacy(services, metrics, exportOtlp);
             })
             .WithLogging(logging =>
                 CadenceTelemetryPrivacyWiring.ConfigureLoggingPrivacy(logging, resolvedServiceName, exportOtlp));
@@ -165,7 +165,7 @@ public static partial class CadenceTelemetryExtensions
 
         builder.Services.AddCadenceTelemetry(
             serviceName,
-            exportOtlp: !string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointKey]),
+            exportOtlp: CadenceTelemetryPrivacyWiring.HasConfiguredOtlpEndpoint(builder.Configuration),
             configuration: builder.Configuration);
 
         return builder;
@@ -324,12 +324,12 @@ public static partial class CadenceTelemetryExtensions
         return app.Use(async (context, next) =>
         {
             var activity = Activity.Current;
+            var sanitizer = context.RequestServices?.GetService<ITelemetryPrivacySanitizer>();
             if (activity != null)
             {
                 var traceParent = $"00-{activity.TraceId}-{activity.SpanId}-{(activity.Recorded ? "01" : "00")}";
                 context.Response.Headers["traceparent"] = traceParent;
 
-                var sanitizer = context.RequestServices?.GetService<ITelemetryPrivacySanitizer>();
                 string safePath = CadenceTelemetryPrivacyWiring.ScrubRequestContextAndBaggage(context, activity, sanitizer);
 
                 var logger = context.RequestServices?.GetService<ILogger<IApplicationBuilder>>();
@@ -339,7 +339,17 @@ public static partial class CadenceTelemetryExtensions
                 }
             }
 
-            await next(context);
+            try
+            {
+                await next(context);
+            }
+            finally
+            {
+                if (activity != null)
+                {
+                    _ = CadenceTelemetryPrivacyWiring.ScrubRequestContextAndBaggage(context, activity, sanitizer);
+                }
+            }
         });
     }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 
 using Cadence.Kernel.Time;
@@ -19,6 +20,13 @@ using OpenTelemetry.Trace;
 
 namespace Cadence.Telemetry;
 
+internal enum OtlpSignalKind
+{
+    Traces,
+    Logs,
+    Metrics,
+}
+
 /// <summary>
 /// Internal wiring helpers for the Cadence telemetry privacy boundary, keeping <see cref="CadenceTelemetryExtensions"/>
 /// focused and concise.
@@ -27,6 +35,20 @@ internal static class CadenceTelemetryPrivacyWiring
 {
     public const string KernelActivitySourceName = "Cadence.Kernel";
     public const string MassTransitActivitySourceName = "MassTransit";
+
+    private const string OtlpHeadersKey = "OTEL_EXPORTER_OTLP_HEADERS";
+    private const string OtlpProtocolKey = "OTEL_EXPORTER_OTLP_PROTOCOL";
+    private const string OtlpTimeoutKey = "OTEL_EXPORTER_OTLP_TIMEOUT";
+    private const string OtlpTracesEndpointKey = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT";
+    private const string OtlpLogsEndpointKey = "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT";
+    private const string OtlpMetricsEndpointKey = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT";
+
+    public static bool HasConfiguredOtlpEndpoint(IConfiguration? configuration) =>
+        configuration is not null
+        && (!string.IsNullOrWhiteSpace(configuration[CadenceTelemetryExtensions.OtlpEndpointKey])
+            || !string.IsNullOrWhiteSpace(configuration[OtlpTracesEndpointKey])
+            || !string.IsNullOrWhiteSpace(configuration[OtlpLogsEndpointKey])
+            || !string.IsNullOrWhiteSpace(configuration[OtlpMetricsEndpointKey]));
 
     public static void RegisterPrivacyServices(IServiceCollection services, IConfiguration? configuration = null)
     {
@@ -38,6 +60,11 @@ internal static class CadenceTelemetryPrivacyWiring
         if (configuration is not null)
         {
             optionsBuilder.Bind(configuration.GetSection(CadenceTelemetryPrivacyOptions.SectionName));
+        }
+        else
+        {
+            optionsBuilder.Configure<IServiceProvider>((options, sp) =>
+                sp.GetService<IConfiguration>()?.GetSection(CadenceTelemetryPrivacyOptions.SectionName).Bind(options));
         }
 
         optionsBuilder
@@ -71,7 +98,7 @@ internal static class CadenceTelemetryPrivacyWiring
         {
             tracing.AddProcessor(sp =>
             {
-                OtlpExporterOptions otlpOptions = CreateOtlpOptions(sp);
+                OtlpExporterOptions otlpOptions = CreateOtlpOptions(sp, OtlpSignalKind.Traces);
                 var innerExporter = new OtlpTraceExporter(otlpOptions);
                 var failClosedExporter = new FailClosedPrivacyActivityExporter(
                     innerExporter,
@@ -82,22 +109,28 @@ internal static class CadenceTelemetryPrivacyWiring
     }
 
     public static void ConfigureMetricsPrivacy(
+        IServiceCollection services,
         MeterProviderBuilder metrics,
         bool exportOtlp)
     {
-        string[] defaultAllowedDimensions = CadenceTelemetryPrivacyOptions
-            .CreateDefaultApprovedMetricDimensions()
-            .ToArray();
+        metrics.AddMeter(TelemetryPrivacyDiagnostics.MeterName);
 
-        metrics
-            .AddMeter(TelemetryPrivacyDiagnostics.MeterName)
-            .AddView(_ => new MetricStreamConfiguration { TagKeys = defaultAllowedDimensions });
+        services.ConfigureOpenTelemetryMeterProvider((sp, builder) =>
+        {
+            string[] allowedDimensions = sp
+                .GetRequiredService<IOptions<CadenceTelemetryPrivacyOptions>>()
+                .Value
+                .ApprovedMetricDimensions
+                .ToArray();
+
+            builder.AddView(_ => new MetricStreamConfiguration { TagKeys = allowedDimensions });
+        });
 
         if (exportOtlp)
         {
             metrics.AddReader(sp =>
             {
-                OtlpExporterOptions otlpOptions = CreateOtlpOptions(sp);
+                OtlpExporterOptions otlpOptions = CreateOtlpOptions(sp, OtlpSignalKind.Metrics);
                 var innerExporter = new OtlpMetricExporter(otlpOptions);
                 var failClosedExporter = new FailClosedPrivacyMetricExporter(
                     innerExporter,
@@ -123,7 +156,7 @@ internal static class CadenceTelemetryPrivacyWiring
         {
             logging.AddProcessor(sp =>
             {
-                OtlpExporterOptions otlpOptions = CreateOtlpOptions(sp);
+                OtlpExporterOptions otlpOptions = CreateOtlpOptions(sp, OtlpSignalKind.Logs);
                 var innerExporter = new OtlpLogExporter(otlpOptions);
                 var failClosedExporter = new FailClosedPrivacyLogExporter(
                     innerExporter,
@@ -143,18 +176,7 @@ internal static class CadenceTelemetryPrivacyWiring
 
         if (sanitizer is not null)
         {
-            var baggageSnapshot = new List<KeyValuePair<string, string?>>(activity.Baggage);
-            foreach (KeyValuePair<string, string?> item in baggageSnapshot)
-            {
-                if (!sanitizer.IsBaggageKeyAllowed(item.Key))
-                {
-                    activity.SetBaggage(item.Key, null);
-                }
-                else
-                {
-                    activity.SetBaggage(item.Key, sanitizer.ScrubText(item.Value));
-                }
-            }
+            ScrubBaggageChain(activity, sanitizer);
         }
 
         string? tenantClaim = context.User?.FindFirst("tenant_id")?.Value;
@@ -166,18 +188,152 @@ internal static class CadenceTelemetryPrivacyWiring
         return safePath;
     }
 
-    private static OtlpExporterOptions CreateOtlpOptions(IServiceProvider sp)
+    internal static void ScrubBaggageChain(
+        Activity activity,
+        ITelemetryPrivacySanitizer sanitizer,
+        int? maxValueLength = null)
+    {
+        var chain = new Stack<Activity>();
+        for (Activity? current = activity; current is not null; current = current.Parent)
+        {
+            chain.Push(current);
+        }
+
+        while (chain.Count > 0)
+        {
+            Activity current = chain.Pop();
+            var baggageSnapshot = new List<KeyValuePair<string, string?>>(current.Baggage);
+            foreach (KeyValuePair<string, string?> item in baggageSnapshot)
+            {
+                if (!sanitizer.IsBaggageKeyAllowed(item.Key))
+                {
+                    current.SetBaggage(item.Key, null);
+                    continue;
+                }
+
+                string scrubbed = sanitizer.ScrubText(item.Value, maxValueLength);
+                if (!string.Equals(scrubbed, item.Value, StringComparison.Ordinal))
+                {
+                    current.SetBaggage(item.Key, scrubbed);
+                }
+            }
+        }
+    }
+
+    internal static OtlpExporterOptions CreateOtlpOptions(IServiceProvider sp, OtlpSignalKind signal)
     {
         var options = new OtlpExporterOptions();
         IConfiguration? configuration = sp.GetService<IConfiguration>();
-        string? configuredEndpoint = configuration?[CadenceTelemetryExtensions.OtlpEndpointKey];
-        if (!string.IsNullOrWhiteSpace(configuredEndpoint)
-            && Uri.TryCreate(configuredEndpoint.Trim(), UriKind.Absolute, out Uri? endpointUri))
+        if (configuration is null)
         {
-            options.Endpoint = endpointUri;
+            return options;
+        }
+
+        (string signalToken, string httpSignalPath) = signal switch
+        {
+            OtlpSignalKind.Traces => ("TRACES", "/v1/traces"),
+            OtlpSignalKind.Logs => ("LOGS", "/v1/logs"),
+            OtlpSignalKind.Metrics => ("METRICS", "/v1/metrics"),
+            _ => throw new ArgumentOutOfRangeException(nameof(signal), signal, "Unsupported OTLP signal kind."),
+        };
+
+        string? configuredProtocol = GetSignalOrGeneralConfig(
+            configuration,
+            $"OTEL_EXPORTER_OTLP_{signalToken}_PROTOCOL",
+            OtlpProtocolKey);
+        if (TryParseProtocol(configuredProtocol, out OtlpExportProtocol parsedProtocol))
+        {
+            options.Protocol = parsedProtocol;
+        }
+
+        string? configuredHeaders = GetSignalOrGeneralConfig(
+            configuration,
+            $"OTEL_EXPORTER_OTLP_{signalToken}_HEADERS",
+            OtlpHeadersKey);
+        if (!string.IsNullOrWhiteSpace(configuredHeaders))
+        {
+            options.Headers = configuredHeaders;
+        }
+
+        string? configuredTimeout = GetSignalOrGeneralConfig(
+            configuration,
+            $"OTEL_EXPORTER_OTLP_{signalToken}_TIMEOUT",
+            OtlpTimeoutKey);
+        if (!string.IsNullOrWhiteSpace(configuredTimeout)
+            && int.TryParse(configuredTimeout, NumberStyles.Integer, CultureInfo.InvariantCulture, out int timeoutMs)
+            && timeoutMs > 0)
+        {
+            options.TimeoutMilliseconds = timeoutMs;
+        }
+
+        string? signalEndpoint = configuration[$"OTEL_EXPORTER_OTLP_{signalToken}_ENDPOINT"];
+        if (!string.IsNullOrWhiteSpace(signalEndpoint)
+            && Uri.TryCreate(signalEndpoint.Trim(), UriKind.Absolute, out Uri? signalUri))
+        {
+            options.Endpoint = signalUri;
+        }
+        else
+        {
+            string? baseEndpoint = configuration[CadenceTelemetryExtensions.OtlpEndpointKey];
+            if (!string.IsNullOrWhiteSpace(baseEndpoint)
+                && Uri.TryCreate(baseEndpoint.Trim(), UriKind.Absolute, out Uri? baseUri))
+            {
+                options.Endpoint = options.Protocol == OtlpExportProtocol.HttpProtobuf
+                    ? AppendSignalPath(baseUri, httpSignalPath)
+                    : baseUri;
+            }
+            else if (options.Protocol == OtlpExportProtocol.HttpProtobuf)
+            {
+                options.Endpoint = new Uri($"http://localhost:4318{httpSignalPath}", UriKind.Absolute);
+            }
         }
 
         return options;
+    }
+
+    private static string? GetSignalOrGeneralConfig(
+        IConfiguration configuration,
+        string signalKey,
+        string generalKey)
+    {
+        string? signalValue = configuration[signalKey];
+        if (!string.IsNullOrWhiteSpace(signalValue))
+        {
+            return signalValue.Trim();
+        }
+
+        string? generalValue = configuration[generalKey];
+        return string.IsNullOrWhiteSpace(generalValue) ? null : generalValue.Trim();
+    }
+
+    private static bool TryParseProtocol(string? value, out OtlpExportProtocol protocol)
+    {
+        if (string.Equals(value, "http/protobuf", StringComparison.OrdinalIgnoreCase))
+        {
+            protocol = OtlpExportProtocol.HttpProtobuf;
+            return true;
+        }
+
+        if (string.Equals(value, "grpc", StringComparison.OrdinalIgnoreCase))
+        {
+            protocol = OtlpExportProtocol.Grpc;
+            return true;
+        }
+
+        protocol = default;
+        return false;
+    }
+
+    private static Uri AppendSignalPath(Uri baseUri, string signalPath)
+    {
+        var builder = new UriBuilder(baseUri);
+        string trimmedPath = builder.Path.TrimEnd('/');
+        if (!trimmedPath.EndsWith(signalPath, StringComparison.OrdinalIgnoreCase))
+        {
+            builder.Path = trimmedPath + signalPath;
+        }
+
+        return builder.Uri;
     }
 
     private static string StripQueryOnly(string path)

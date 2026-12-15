@@ -103,10 +103,10 @@ public static partial class KernelTelemetryDiagnostics
     [GeneratedRegex(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b", RegexOptions.CultureInvariant)]
     private static partial Regex JwtRegex();
 
-    [GeneratedRegex(@"(?i)\b(Password|Pwd|Secret|GatewaySecret|Token|ApiKey|Api_Key|Access_Token|Refresh_Token|Client_Secret|Private_Key|ConnectionString)\s*[:=]\s*(?!\[REDACTED\])[^;\s,&""']+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?i)[""']?\b(Password|Pwd|Secret|GatewaySecret|Token|ApiKey|Api_Key|Access_Token|Refresh_Token|Client_Secret|Private_Key|ConnectionString)[""']?\s*[:=]\s*(?:""(?!\[REDACTED\]"")(?:\\.|[^""\\])+""|'(?!\[REDACTED\]')(?:\\.|[^'\\])+'|(?!\[REDACTED\])[^;\s,&""'}\]]+)", RegexOptions.CultureInvariant)]
     private static partial Regex ConnectionSecretRegex();
 
-    [GeneratedRegex(@"(?i)\b(patient_name|patient_id|subject_name|subject_id|participant_name|participant_id|mrn|medical_record_number|dob|date_of_birth|birth_date|ssn|email|phone|telephone|address|diagnosis|clinical_value|first_name|last_name|full_name)\s*[:=]\s*(?!\[REDACTED\])[^;\r\n,&""']+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?i)[""']?\b(patient_name|patient_id|subject_name|subject_id|participant_name|participant_id|mrn|medical_record_number|dob|date_of_birth|birth_date|ssn|email|phone|telephone|address|diagnosis|clinical_value|first_name|last_name|full_name)[""']?\s*[:=]\s*(?:""(?!\[REDACTED\]"")(?:\\.|[^""\\])+""|'(?!\[REDACTED\]')(?:\\.|[^'\\])+'|(?!\[REDACTED\])[^;\r\n,&""'}\]]+)", RegexOptions.CultureInvariant)]
     private static partial Regex PhiKeyValueRegex();
 
     [GeneratedRegex(@"(?i)\b(?:MRN|SUBJ|PAT)[-_:]\d{3,12}\b", RegexOptions.CultureInvariant)]

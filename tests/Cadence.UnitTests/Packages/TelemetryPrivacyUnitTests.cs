@@ -40,6 +40,7 @@ using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
 
 using OpenTelemetry;
+using OpenTelemetry.Exporter;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
@@ -482,6 +483,348 @@ public sealed class TelemetryPrivacyUnitTests
         body.Should().Contain("sig-a").And.NotContain("sig-b").And.NotContain("TenantBSecretEvent");
     }
 
+    [Fact]
+    public async Task UseCadenceTraceparent_TagsAuthenticatedHttpServerSpanWithTenantId_AndCorrelatesViaTelemetrySignalsEndpoint()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Cadence.Platform.Host.Program> factory =
+            new WebApplicationFactory<Cadence.Platform.Host.Program>()
+                .WithWebHostBuilder(builder => builder
+                    .UseEnvironment("Development")
+                    .UseSetting("PlatformHost:EnableKernelPersistence", "false")
+                    .UseSetting("ConnectionStrings:cadence", TestHostSettings.PostgresConnectionString)
+                    .UseTestInMemoryCoreAuthority()
+                    .UseTestGatewaySecret()
+                    .UseTestBiometricLivenessKey()
+                    .UseTestAuditCheckpointKey()
+                    .UseTestExportSigningKey()
+                    .UseTestBeaconComprehensionKey());
+
+        ClinicalTenantId tenantA = ClinicalTenantId.New();
+        ClinicalTenantId tenantB = ClinicalTenantId.New();
+
+        var opsTenantA = TestSecurityContext.Identity("ops-a@tenant-a.test", "sysadmin") with
+        {
+            TenantId = tenantA.ToString(),
+        };
+        var opsTenantB = TestSecurityContext.Identity("ops-b@tenant-b.test", "sysadmin") with
+        {
+            TenantId = tenantB.ToString(),
+        };
+
+        IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        authorityStore.Grant(tenantA, opsTenantA.UserId, "core.telemetry.read");
+        authorityStore.Grant(tenantB, opsTenantB.UserId, "core.telemetry.read");
+
+        using HttpClient clientA = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(opsTenantA));
+        using HttpClient clientB = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(opsTenantB));
+
+        string originTraceId = ActivityTraceId.CreateRandom().ToString();
+        string originSpanId = ActivitySpanId.CreateRandom().ToString();
+        using var initialRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/core/telemetry/signals");
+        initialRequest.Headers.TryAddWithoutValidation("traceparent", $"00-{originTraceId}-{originSpanId}-01");
+
+        HttpResponseMessage initialResponse = await clientA.SendAsync(initialRequest, ct);
+        initialResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        initialResponse.Headers.TryGetValues("traceparent", out IEnumerable<string>? responseTraceParents).Should().BeTrue();
+        responseTraceParents!.Should().ContainSingle().Which.Should().Contain(originTraceId);
+
+        // Query the telemetry signals endpoint for the trace_id from the first authenticated request.
+        // Because UseCadenceTraceparent tags cadence.tenant_id in finally (after UseCadenceSecurity),
+        // the HTTP server span is recorded in ITelemetryCorrelationStore under tenantA.
+        HttpResponseMessage correlationResponseA = await clientA.GetAsync(
+            $"/api/v1/core/telemetry/signals?trace_id={originTraceId}&signal_type=trace",
+            ct);
+        correlationResponseA.StatusCode.Should().Be(HttpStatusCode.OK);
+        string bodyA = await correlationResponseA.Content.ReadAsStringAsync(ct);
+        bodyA.Should().Contain(originTraceId).And.Contain(tenantA.ToString());
+
+        // Tenant B must not observe Tenant A's HTTP server span.
+        HttpResponseMessage correlationResponseB = await clientB.GetAsync(
+            $"/api/v1/core/telemetry/signals?trace_id={originTraceId}&signal_type=trace",
+            ct);
+        correlationResponseB.StatusCode.Should().Be(HttpStatusCode.OK);
+        string bodyB = await correlationResponseB.Content.ReadAsStringAsync(ct);
+        bodyB.Should().Contain("\"count\":0");
+    }
+
+    [Fact]
+    public void FailClosedActivityExporter_WhenIsPolicyAvailableThrows_RecordsBatchCountOnceAsValidatorException()
+    {
+        var suppressedMeasurements = new ConcurrentQueue<(long Value, Dictionary<string, object?> Tags)>();
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == TelemetryPrivacyDiagnostics.MeterName
+                && instrument.Name == TelemetryPrivacyDiagnostics.SuppressedSignalsCounterName)
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meterListener.SetMeasurementEventCallback<long>((_, measurement, tags, _) =>
+        {
+            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, object?> tag in tags)
+            {
+                dict[tag.Key] = tag.Value;
+            }
+
+            suppressedMeasurements.Enqueue((measurement, dict));
+        });
+        meterListener.Start();
+
+        var throwingPolicyValidator = new StubPrivacyValidator(
+            isPolicyAvailable: true,
+            throwOnValidate: false,
+            throwOnIsPolicyAvailable: true);
+        var exportedSpans = new List<Activity>();
+        using var failClosedExporter = new FailClosedPrivacyActivityExporter(
+            new ListExporter<Activity>(exportedSpans),
+            throwingPolicyValidator);
+
+        using var activity1 = new Activity("op-1").Start();
+        using var activity2 = new Activity("op-2").Start();
+        using var activity3 = new Activity("op-3").Start();
+        var batch = new OpenTelemetry.Batch<Activity>([activity1, activity2, activity3], 3);
+
+        ExportResult result = failClosedExporter.Export(in batch);
+
+        result.Should().Be(ExportResult.Success);
+        exportedSpans.Should().BeEmpty();
+
+        var traceMeasurements = suppressedMeasurements
+            .Where(m => Equals(m.Tags["cadence.signal_type"], "trace"))
+            .ToList();
+        traceMeasurements.Should().ContainSingle(m =>
+            m.Value == 3 && Equals(m.Tags["cadence.suppression_reason"], "validator_exception"));
+        traceMeasurements.Should().NotContain(m =>
+            Equals(m.Tags["cadence.suppression_reason"], "policy_unavailable"));
+    }
+
+    [Fact]
+    public void ScrubBaggage_WalksActivityParentChain_AndRemovesUnapprovedAncestorBaggage()
+    {
+        var clock = new ControllableClock(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
+        var optionsMonitor = new StaticOptionsMonitor<CadenceTelemetryPrivacyOptions>(new CadenceTelemetryPrivacyOptions());
+        var sanitizer = new TelemetryPrivacySanitizer(optionsMonitor);
+        var store = new InMemoryTelemetryCorrelationStore(clock, optionsMonitor);
+        using var processor = new PrivacySanitizingActivityProcessor(sanitizer, store, clock, optionsMonitor, "cadence-test");
+
+        using var parent = new Activity("parent.op").Start();
+        parent.SetBaggage("patient_email", SyntheticEmail);
+        parent.SetBaggage("cadence.operation_family", $"parent-{SyntheticMrn}");
+
+        using var child = new Activity("child.op").Start();
+        child.SetBaggage("subject_ssn", SyntheticSsn);
+        child.SetBaggage("cadence.operation_family", "safe-child-op");
+
+        processor.OnEnd(child);
+
+        child.Baggage.Select(b => b.Key).Should().NotContain(["patient_email", "subject_ssn"]);
+        parent.Baggage.Select(b => b.Key).Should().NotContain("patient_email");
+        parent.GetBaggageItem("cadence.operation_family").Should().Be("parent-[REDACTED]");
+        child.GetBaggageItem("cadence.operation_family").Should().Be("safe-child-op");
+        sanitizer.ValidateActivity(child).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ConfigureMetricsPrivacy_UsesConfiguredApprovedMetricDimensions_MatchingValidator()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Telemetry:Privacy:ApprovedMetricDimensions:0"] = "cadence.custom.dimension",
+            })
+            .Build();
+
+        var exportedMetrics = new List<Metric>();
+        var services = new ServiceCollection();
+        services.AddSingleton(configuration);
+        services.AddCadenceTelemetry("cadence-test-metrics", exportOtlp: false, configuration: configuration);
+        services.ConfigureOpenTelemetryMeterProvider((sp, builder) =>
+        {
+            var failClosedExporter = new FailClosedPrivacyMetricExporter(
+                new ListExporter<Metric>(exportedMetrics),
+                sp.GetRequiredService<ITelemetryPrivacyValidator>());
+            builder
+                .AddMeter("Cadence.Test.ConfiguredDims")
+                .AddReader(new PeriodicExportingMetricReader(failClosedExporter, exportIntervalMilliseconds: 60_000));
+        });
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        MeterProvider meterProvider = provider.GetRequiredService<MeterProvider>();
+
+        using var meter = new Meter("Cadence.Test.ConfiguredDims");
+        Counter<long> counter = meter.CreateCounter<long>("cadence.test.configured_requests");
+        counter.Add(
+            1,
+            new KeyValuePair<string, object?>("cadence.custom.dimension", "trial-42"),
+            new KeyValuePair<string, object?>("patient_email", SyntheticEmail));
+
+        meterProvider.ForceFlush();
+
+        exportedMetrics.Should().NotBeEmpty();
+        var observedTags = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (Metric metric in exportedMetrics.Where(m => m.Name == "cadence.test.configured_requests"))
+        {
+            foreach (ref readonly MetricPoint point in metric.GetMetricPoints())
+            {
+                foreach (KeyValuePair<string, object?> tag in point.Tags)
+                {
+                    observedTags[tag.Key] = tag.Value;
+                }
+            }
+        }
+
+        observedTags.Should().ContainKey("cadence.custom.dimension").WhoseValue.Should().Be("trial-42");
+        observedTags.Should().NotContainKey("patient_email");
+    }
+
+    [Fact]
+    public void CreateOtlpOptions_PreservesStandardOtlpConfiguration_AndPerSignalEndpoints()
+    {
+        // 1. HTTP/protobuf base endpoint appends /v1/{signal} and preserves headers/protocol/timeout.
+        IConfiguration httpConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "https://collector.example:4318/otlp",
+                ["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf",
+                ["OTEL_EXPORTER_OTLP_HEADERS"] = "x-cadence-collector=enabled",
+                ["OTEL_EXPORTER_OTLP_TIMEOUT"] = "15000",
+            })
+            .Build();
+        using ServiceProvider httpProvider = new ServiceCollection().AddSingleton(httpConfig).BuildServiceProvider();
+
+        OtlpExporterOptions traceHttp = CadenceTelemetryPrivacyWiring.CreateOtlpOptions(httpProvider, OtlpSignalKind.Traces);
+        OtlpExporterOptions logHttp = CadenceTelemetryPrivacyWiring.CreateOtlpOptions(httpProvider, OtlpSignalKind.Logs);
+        OtlpExporterOptions metricHttp = CadenceTelemetryPrivacyWiring.CreateOtlpOptions(httpProvider, OtlpSignalKind.Metrics);
+
+        traceHttp.Protocol.Should().Be(OtlpExportProtocol.HttpProtobuf);
+        traceHttp.Headers.Should().Be("x-cadence-collector=enabled");
+        traceHttp.TimeoutMilliseconds.Should().Be(15000);
+        traceHttp.Endpoint.Should().Be(new Uri("https://collector.example:4318/otlp/v1/traces"));
+        logHttp.Endpoint.Should().Be(new Uri("https://collector.example:4318/otlp/v1/logs"));
+        metricHttp.Endpoint.Should().Be(new Uri("https://collector.example:4318/otlp/v1/metrics"));
+
+        // 2. gRPC base endpoint does not append /v1/{signal}.
+        IConfiguration grpcConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "https://collector.example:4317",
+                ["OTEL_EXPORTER_OTLP_PROTOCOL"] = "grpc",
+            })
+            .Build();
+        using ServiceProvider grpcProvider = new ServiceCollection().AddSingleton(grpcConfig).BuildServiceProvider();
+
+        OtlpExporterOptions traceGrpc = CadenceTelemetryPrivacyWiring.CreateOtlpOptions(grpcProvider, OtlpSignalKind.Traces);
+        traceGrpc.Protocol.Should().Be(OtlpExportProtocol.Grpc);
+        traceGrpc.Endpoint.Should().Be(new Uri("https://collector.example:4317/"));
+
+        // 3. Per-signal endpoints are used verbatim without appending /v1/{signal}, and HasConfiguredOtlpEndpoint detects them.
+        IConfiguration signalConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf",
+                ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"] = "https://traces.example/custom-ingest",
+                ["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"] = "https://logs.example/custom-ingest",
+                ["OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"] = "https://metrics.example/custom-ingest",
+            })
+            .Build();
+        using ServiceProvider signalProvider = new ServiceCollection().AddSingleton(signalConfig).BuildServiceProvider();
+
+        CadenceTelemetryPrivacyWiring.HasConfiguredOtlpEndpoint(signalConfig).Should().BeTrue();
+        CadenceTelemetryPrivacyWiring.CreateOtlpOptions(signalProvider, OtlpSignalKind.Traces)
+            .Endpoint.Should().Be(new Uri("https://traces.example/custom-ingest"));
+        CadenceTelemetryPrivacyWiring.CreateOtlpOptions(signalProvider, OtlpSignalKind.Logs)
+            .Endpoint.Should().Be(new Uri("https://logs.example/custom-ingest"));
+        CadenceTelemetryPrivacyWiring.CreateOtlpOptions(signalProvider, OtlpSignalKind.Metrics)
+            .Endpoint.Should().Be(new Uri("https://metrics.example/custom-ingest"));
+    }
+
+    [Fact]
+    public void SanitizerAndKernelDiagnostics_ScrubQuotedAndJsonSecretsAndPhi()
+    {
+        var sanitizer = new TelemetryPrivacySanitizer(
+            new StaticOptionsMonitor<CadenceTelemetryPrivacyOptions>(new CadenceTelemetryPrivacyOptions()));
+
+        const string quotedSecret = "Password=\"SuperSecret123\""; // pragma: allowlist secret
+        const string singleQuotedSecret = "Password='SuperSecret456'"; // pragma: allowlist secret
+        const string jsonPayload = "{\"password\":\"SuperSecret123\",\"patient_name\":\"Jane Doe\"}"; // pragma: allowlist secret
+
+        foreach (string sample in new[] { quotedSecret, singleQuotedSecret, jsonPayload })
+        {
+            sanitizer.ContainsSensitivePattern(sample).Should().BeTrue();
+            string scrubbed = sanitizer.ScrubText(sample);
+            scrubbed.Should().NotContain("SuperSecret123").And.NotContain("SuperSecret456").And.NotContain("Jane Doe").And.Contain("[REDACTED]");
+            sanitizer.ContainsSensitivePattern(scrubbed).Should().BeFalse();
+
+            string summary = KernelTelemetryDiagnostics.SanitizeErrorSummary(new InvalidOperationException($"Failure payload: {sample}"));
+            summary.Should().NotContain("SuperSecret123").And.NotContain("SuperSecret456").And.NotContain("Jane Doe").And.Contain("[REDACTED]");
+            KernelTelemetryDiagnostics.ContainsSensitivePattern(summary).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void ValidateLogRecord_RejectsRawNonSanitizedException_EvenWhenMessageIsBenign()
+    {
+        var sanitizer = new TelemetryPrivacySanitizer(
+            new StaticOptionsMonitor<CadenceTelemetryPrivacyOptions>(new CadenceTelemetryPrivacyOptions()));
+
+        var suppressedMeasurements = new ConcurrentQueue<(long Value, Dictionary<string, object?> Tags)>();
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == TelemetryPrivacyDiagnostics.MeterName
+                && instrument.Name == TelemetryPrivacyDiagnostics.SuppressedSignalsCounterName)
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meterListener.SetMeasurementEventCallback<long>((_, measurement, tags, _) =>
+        {
+            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, object?> tag in tags)
+            {
+                dict[tag.Key] = tag.Value;
+            }
+
+            suppressedMeasurements.Enqueue((measurement, dict));
+        });
+        meterListener.Start();
+
+        var exportedLogs = new List<CapturedLogSnapshot>();
+        using var failClosedLogExporter = new FailClosedPrivacyLogExporter(
+            new LogSnapshotExporter(exportedLogs),
+            sanitizer);
+
+        using var loggerFactory = LoggerFactory.Create(logging =>
+        {
+            logging.AddOpenTelemetry(otel =>
+            {
+                otel.IncludeFormattedMessage = true;
+                // Intentionally omit PrivacySanitizingLogProcessor to verify fail-closed exporter gate.
+                otel.AddProcessor(new SimpleLogRecordExportProcessor(failClosedLogExporter));
+            });
+        });
+
+        ILogger logger = loggerFactory.CreateLogger("Cadence.Test.RawExceptionGate");
+        var rawException = new InvalidOperationException(
+            "Benign outer wrapper",
+            new InvalidOperationException($"Inner PHI {SyntheticMrn} {SyntheticEmail}"));
+        logger.LogError(rawException, "Operation failed");
+
+        exportedLogs.Should().BeEmpty();
+        suppressedMeasurements.Should().Contain(m =>
+            Equals(m.Tags["cadence.signal_type"], "log")
+            && Equals(m.Tags["cadence.suppression_reason"], "sensitive_log_exception"));
+
+        var sanitizedException = new SanitizedTelemetryException("InvalidOperationException", "Safe operational error");
+        logger.LogError(sanitizedException, "Operation failed safely");
+
+        exportedLogs.Should().ContainSingle();
+        exportedLogs[0].Exception.Should().BeOfType<SanitizedTelemetryException>();
+    }
+
     private sealed class ControllableClock(DateTimeOffset initial) : IClock
     {
         public DateTimeOffset UtcNow { get; private set; } = initial;
@@ -531,9 +874,13 @@ public sealed class TelemetryPrivacyUnitTests
         }
     }
 
-    private sealed class StubPrivacyValidator(bool isPolicyAvailable, bool throwOnValidate) : ITelemetryPrivacyValidator
+    private sealed class StubPrivacyValidator(
+        bool isPolicyAvailable,
+        bool throwOnValidate,
+        bool throwOnIsPolicyAvailable = false) : ITelemetryPrivacyValidator
     {
-        public bool IsPolicyAvailable => isPolicyAvailable;
+        public bool IsPolicyAvailable =>
+            throwOnIsPolicyAvailable ? throw new InvalidOperationException("Policy state check crashed.") : isPolicyAvailable;
 
         public TelemetryPrivacyValidationResult ValidateActivity(Activity activity) =>
             throwOnValidate ? throw new InvalidOperationException("Policy evaluator crashed.") : TelemetryPrivacyValidationResult.Valid;

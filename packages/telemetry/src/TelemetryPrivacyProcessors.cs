@@ -120,24 +120,8 @@ public sealed class PrivacySanitizingActivityProcessor(
         ScrubBaggage(activity, maxValueLength);
     }
 
-    private void ScrubBaggage(Activity activity, int maxValueLength)
-    {
-        var baggageSnapshot = new List<KeyValuePair<string, string?>>(activity.Baggage);
-        foreach (KeyValuePair<string, string?> item in baggageSnapshot)
-        {
-            if (!sanitizer.IsBaggageKeyAllowed(item.Key))
-            {
-                activity.SetBaggage(item.Key, null);
-                continue;
-            }
-
-            string scrubbed = sanitizer.ScrubText(item.Value, maxValueLength);
-            if (!string.Equals(scrubbed, item.Value, StringComparison.Ordinal))
-            {
-                activity.SetBaggage(item.Key, scrubbed);
-            }
-        }
-    }
+    private void ScrubBaggage(Activity activity, int maxValueLength) =>
+        CadenceTelemetryPrivacyWiring.ScrubBaggageChain(activity, sanitizer, maxValueLength);
 
     private void RecordCorrelationSignal(Activity activity)
     {
@@ -279,7 +263,18 @@ public sealed class FailClosedPrivacyActivityExporter(
 {
     public override ExportResult Export(in Batch<Activity> batch)
     {
-        if (!IsPolicyAvailableFailClosed("trace"))
+        bool available;
+        try
+        {
+            available = validator.IsPolicyAvailable;
+        }
+        catch (Exception)
+        {
+            TelemetryPrivacyDiagnostics.RecordSuppressed("trace", "validator_exception", batch.Count);
+            return ExportResult.Success;
+        }
+
+        if (!available)
         {
             TelemetryPrivacyDiagnostics.RecordSuppressed("trace", "policy_unavailable", batch.Count);
             return ExportResult.Success;
@@ -329,19 +324,6 @@ public sealed class FailClosedPrivacyActivityExporter(
         }
 
         base.Dispose(disposing);
-    }
-
-    private bool IsPolicyAvailableFailClosed(string signalType)
-    {
-        try
-        {
-            return validator.IsPolicyAvailable;
-        }
-        catch (Exception)
-        {
-            TelemetryPrivacyDiagnostics.RecordSuppressed(signalType, "validator_exception");
-            return false;
-        }
     }
 }
 
