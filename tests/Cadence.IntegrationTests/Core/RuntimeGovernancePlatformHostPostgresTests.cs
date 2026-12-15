@@ -35,6 +35,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using Npgsql;
+
 using Xunit;
 
 namespace Cadence.IntegrationTests.Core;
@@ -74,7 +76,7 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
             ct);
 
         var writeProbe = new ControllablePlatformWriteProbe();
-        await EnsureCoreAuthoritySchemaMigratedAsync(fixture.ConnectionString!, ct);
+        await EnsureCoreAuthoritySchemaMigratedAsync(fixture.AdminConnectionString!, fixture.AppRole!, ct);
         await using WebApplicationFactory<Cadence.Platform.Host.Program> platformHost =
             CreatePlatformHostFactory(clinicalTenantId.Value, writeProbe);
 
@@ -219,7 +221,7 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
                 "Unknown prefix incident that must never leak.", "custom:INTERNAL", fixture.Clock.Advance(TimeSpan.FromSeconds(1))),
             ct);
 
-        await EnsureCoreAuthoritySchemaMigratedAsync(fixture.ConnectionString!, ct);
+        await EnsureCoreAuthoritySchemaMigratedAsync(fixture.AdminConnectionString!, fixture.AppRole!, ct);
         await using WebApplicationFactory<Cadence.Platform.Host.Program> platformHost =
             CreatePlatformHostFactory(clinicalTenantId.Value);
 
@@ -284,9 +286,11 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
                     string auditDbName = $"platform-host-pg-gov-{Guid.NewGuid():N}";
                     services.RemoveAll<IGxPProductAuditVerifier>();
                     services.RemoveAll<Cadence.Security.Rbac.ITenantAccessVerifier>();
-                    services.RemoveAll<Cadence.Database.Tenancy.ICurrentTenantAccessor>();
+                    services.RemoveAll<Cadence.Database.Tenancy.ITenantCodeResolver>();
                     services.AddSingleton<Cadence.Security.Rbac.ITenantAccessVerifier>(
                         new AllowTenantVerifier(allowedTenantId));
+                    services.AddSingleton<Cadence.Database.Tenancy.ITenantCodeResolver>(
+                        new AllowTenantCodeResolver(allowedTenantId));
                     services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
                     services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
                     services.AddDbContext<CoreAuditDbContext>(options =>
@@ -297,17 +301,33 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
                 });
             });
 
-    private static async Task EnsureCoreAuthoritySchemaMigratedAsync(string connectionString, CancellationToken ct)
+    private static async Task EnsureCoreAuthoritySchemaMigratedAsync(
+        string adminConnectionString,
+        string appRole,
+        CancellationToken ct)
     {
         DbContextOptions<CoreAuthorityDbContext> options = new DbContextOptionsBuilder<CoreAuthorityDbContext>()
             .UseNpgsql(
-                connectionString,
+                adminConnectionString,
                 npgsql => npgsql.MigrationsHistoryTable(
                     CoreAuthorityDbContext.MigrationsHistoryTableName,
                     CoreAuthorityDbContext.CoreSchemaName))
             .Options;
-        await using var db = new CoreAuthorityDbContext(options);
-        await db.Database.MigrateAsync(ct).ConfigureAwait(false);
+        await using (var db = new CoreAuthorityDbContext(options))
+        {
+            await db.Database.MigrateAsync(ct).ConfigureAwait(false);
+        }
+
+        string quotedRole = $"\"{appRole.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+        await using var adminConn = new NpgsqlConnection(adminConnectionString);
+        await adminConn.OpenAsync(ct).ConfigureAwait(false);
+        await using var grantCmd = new NpgsqlCommand(
+            $"""
+            GRANT USAGE ON SCHEMA "{CoreAuthorityDbContext.CoreSchemaName}" TO {quotedRole};
+            GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA "{CoreAuthorityDbContext.CoreSchemaName}" TO {quotedRole};
+            """,
+            adminConn);
+        await grantCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     private sealed class ControllablePlatformWriteProbe : IOperationFamilyReadinessDependency
@@ -341,5 +361,21 @@ public sealed class RuntimeGovernancePlatformHostPostgresTests(KernelPostgresFix
 
         public ValueTask<bool> IsActiveTenantAsync(string tenantCode, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(string.Equals(tenantCode, _allowedTenantCode, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private sealed class AllowTenantCodeResolver(Guid allowedTenantId) : Cadence.Database.Tenancy.ITenantCodeResolver
+    {
+        private readonly string _allowedTenantCode = allowedTenantId.ToString("D");
+
+        public ValueTask<Guid?> ResolveTenantIdAsync(string tenantCode, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(ResolveTenantId(tenantCode));
+
+        public Guid? ResolveTenantId(string tenantCode) =>
+            string.Equals(tenantCode?.Trim(), _allowedTenantCode, StringComparison.OrdinalIgnoreCase)
+                ? allowedTenantId
+                : null;
+
+        public Task<IReadOnlyList<Guid>> ListActiveTenantIdsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>([allowedTenantId]);
     }
 }
