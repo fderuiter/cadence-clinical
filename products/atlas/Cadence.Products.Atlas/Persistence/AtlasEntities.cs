@@ -86,6 +86,8 @@ public sealed class AtlasDoaAssignmentRecord : IGxPAuditable
 
     public string? ScopeKey { get; init; }
 
+    public Guid? KernelGrantId { get; set; }
+
     public string Status { get; set; } = "Active";
 
     public bool EffectiveImmediately { get; set; }

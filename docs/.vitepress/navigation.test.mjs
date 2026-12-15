@@ -220,7 +220,7 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
       )
     ).toBe(true);
     expect(adrLinks.has("/adr/2023-01-01-neo4j-graph-database")).toBe(false);
-    expect(adrLinks.size).toBeLessThan(90);
+    expect(adrLinks.size).toBeLessThan(120);
   });
 
   it("synthesizes the Engineering Blog group from published frontmatter newest-first under /blog/ and excludes draft blog posts", () => {

@@ -126,6 +126,8 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
             IAtlasDelegationService delegation = writeScope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
             IAtlasMonitoringService monitoring = writeScope.ServiceProvider.GetRequiredService<IAtlasMonitoringService>();
             IAtlasSiteStartupService startup = writeScope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
+            writeScope.ServiceProvider.GetRequiredService<IGxPAuthorityStore>()
+                .Grant(tenantA, piCallerA.ActorId, "folio.ecrf.enter", "SITE-PG-1");
 
             // Reject invalid DIA TMF code before persistence.
             Func<Task> invalidCodeAct = () => documents.FileDocumentAsync(
@@ -327,6 +329,16 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
             .Build();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddCadenceProductModule<AtlasModule>(configuration);
+        services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
         return services.BuildServiceProvider();
+    }
+
+    private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken) => Task.FromResult(true);
     }
 }

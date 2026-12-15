@@ -67,7 +67,17 @@ public sealed class AtlasDelegationAndIsolationTests
             options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
         });
 
+        services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
         return services.BuildServiceProvider();
+    }
+
+    private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     private static GxPCallerContext AtlasCaller(
@@ -164,6 +174,8 @@ public sealed class AtlasDelegationAndIsolationTests
         {
             IAtlasDocumentService documents = evidenceScope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
             IAtlasDelegationService delegation = evidenceScope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
+            IGxPAuthorityStore authorityStore = evidenceScope.ServiceProvider.GetRequiredService<IGxPAuthorityStore>();
+            authorityStore.Grant(tenantKey, piCaller.ActorId, "folio.ecrf.enter", "SITE-101");
 
             await documents.FileDocumentAsync(
                 caller,
@@ -298,6 +310,7 @@ public sealed class AtlasDelegationAndIsolationTests
         GxPCallerContext coordinatorCaller = AtlasCaller(tenantKey, "crc-site-101", "site_coordinator");
         const string delegatedCapability = "folio.ecrf.enter";
         const string scopeKey = "SITE-101";
+        sp.GetRequiredService<IGxPAuthorityStore>().Grant(tenantKey, piCaller.ActorId, delegatedCapability, scopeKey);
 
         bool authorizedBeforeGrant = await evaluator.IsAuthorizedAsync(coordinatorCaller, delegatedCapability, scopeKey, ct);
         authorizedBeforeGrant.Should().BeFalse("site coordinator has no implicit eCRF entry authority before DoA grant");

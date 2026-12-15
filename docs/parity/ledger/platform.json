@@ -32,11 +32,18 @@
       "packages/security/src/Authentication/GatewayAuthenticationHandler.cs",
       "packages/security/src/Authentication/GatewayIdentity.cs",
       "packages/security/src/Authentication/HmacSigner.cs",
-      "packages/security/src/Authentication/SmartLaunchContext.cs"
+      "packages/security/src/Authentication/SmartLaunchContext.cs",
+      "platform/core/Cadence.Core.GxP/Security/HttpKernelTrustAuthorityBridge.cs",
+      "platform/core/Cadence.Core.GxP/Security/IGxPAuthorityMutationPort.cs",
+      "platform/core/Cadence.Core.GxP/Security/KernelTrustAuthorityBridge.cs",
+      "platform/host/Cadence.Platform.Host/LocalKernelClinicalWriteLock.cs",
+      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.IntegrationTests/Atlas/AtlasKernelTrustDoaPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Interop/SmartLaunchAndAuthorityFreshnessPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityFreshnessPostgresTests.cs",
+      "tests/Cadence.UnitTests/Atlas/AtlasDoaHardeningTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Gateway/GatewayAuthenticationTests.cs",
       "tests/Cadence.UnitTests/Gateway/GatewaySmartLaunchAndSessionPolicyTests.cs",

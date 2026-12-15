@@ -24,12 +24,14 @@ Entity: `AtlasDoaAssignmentRecord`
 | `SignatureReceiptId` | `character varying(128)` | no |  |  |
 | `Status` | `character varying(32)` | no |  |  |
 | `VersionIndex` | `bigint` | no |  |  |
+| `kernel_grant_id` | `uuid` | yes |  |  |
 | `site_key` | `uuid` | no |  |  |
 | `study_key` | `uuid` | no |  |  |
 | `tenant_id` | `uuid` | no |  |  |
 
 Indexes:
 
+- `IX_atlas_doa_assignment_records_tenant_id_kernel_grant_id`: (`tenant_id`, `kernel_grant_id`)
 - `IX_atlas_doa_assignment_records_tenant_id_study_key_site_key_A~`: (`tenant_id`, `study_key`, `site_key`, `AssigneeActorId`, `Capability`)
 
 ## atlas.atlas_essential_document_records

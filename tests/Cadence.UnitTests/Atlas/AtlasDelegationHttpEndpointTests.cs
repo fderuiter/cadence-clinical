@@ -14,6 +14,7 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Database.Tenancy;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Atlas.Endpoints;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
@@ -119,6 +120,7 @@ public sealed class AtlasDelegationHttpEndpointTests : IDisposable
         var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
         store.Grant(tenantId, "pi-doa-1", "atlas.delegation.manage");
         store.Grant(tenantId, "pi-doa-1", "atlas.delegation.read");
+        store.Grant(tenantId, "pi-doa-1", "folio.ecrf.enter", SiteCode);
     }
 
     public void Dispose() => _factory.Dispose();
@@ -135,10 +137,10 @@ public sealed class AtlasDelegationHttpEndpointTests : IDisposable
         var identity = new GatewayIdentity(
             UserId: "pi-doa-1",
             Roles: ["principal_investigator"],
-            SiteIds: [SiteCode],
+            SiteIds: [SiteCode, siteId.Value.ToString("D")],
             TenantId: TestSecurityContext.TenantCode,
             ChangeReason: "21 CFR Part 11 Delegation of Authority update",
-            StudyIds: [StudyCode]);
+            StudyIds: [StudyCode, studyId.Value.ToString("D")]);
 
         var grantPayload = new DoaAssignmentRequest(
             tenantId,
@@ -159,10 +161,13 @@ public sealed class AtlasDelegationHttpEndpointTests : IDisposable
             (await resp.Content.ReadAsStringAsync(ct)).Should().Contain(SigTokenVerifier.ReauthenticationRequired);
         }
 
+        string grantAction = AtlasDelegationEndpoints.BuildDoaSignatureAction(
+            "grant", studyId, siteId, "crc-delegate-1", "folio.ecrf.enter", SiteCode);
+
         // 2. Wrong semantic action on grant -> 401 REAUTHENTICATION_REQUIRED.
         string wrongActionToken = TestSecurityContext.CreateSigToken(
             userId: identity.UserId,
-            action: GrantPath,
+            action: grantAction,
             semanticAction: "atlas.greenlight.certify",
             roles: ["principal_investigator"]);
         using (HttpClient wrongActionClient = _factory.CreateSignedClient(identity with { SigToken = wrongActionToken }))
@@ -175,7 +180,7 @@ public sealed class AtlasDelegationHttpEndpointTests : IDisposable
         // 3. Valid X-Sig-Token on grant -> 200 OK, receipt bound to verified signer (not spoofed) and token jti.
         string grantToken = TestSecurityContext.CreateSigToken(
             userId: identity.UserId,
-            action: GrantPath,
+            action: grantAction,
             semanticAction: "atlas.delegation.grant",
             roles: ["principal_investigator"]);
 
@@ -229,9 +234,11 @@ public sealed class AtlasDelegationHttpEndpointTests : IDisposable
         }
 
         // 6. Valid X-Sig-Token on revoke -> 200 OK, and replay -> 401 REAUTHENTICATION_REQUIRED.
+        string revokeAction = AtlasDelegationEndpoints.BuildDoaSignatureAction(
+            "revoke", studyId, siteId, "crc-delegate-1", "folio.ecrf.enter", SiteCode);
         string revokeToken = TestSecurityContext.CreateSigToken(
             userId: identity.UserId,
-            action: RevokePath,
+            action: revokeAction,
             semanticAction: "atlas.delegation.revoke",
             roles: ["principal_investigator"]);
 

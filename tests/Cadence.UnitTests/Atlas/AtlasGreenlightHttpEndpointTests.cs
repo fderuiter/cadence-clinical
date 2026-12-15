@@ -122,6 +122,8 @@ public sealed class AtlasGreenlightHttpEndpointTests : IDisposable
         {
             store.Grant(tenantId, "ctm-part11-1", cap);
         }
+
+        store.Grant(tenantId, "pi-part11-1", "folio.ecrf.enter", SiteCode);
     }
 
     public void Dispose() => _factory.Dispose();

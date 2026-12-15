@@ -74,27 +74,7 @@ public static class AtlasEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        RouteGroupBuilder delegation = atlas.MapGroup("/delegation");
-        delegation.MapPost("/grant", GrantDelegationAsync)
-            .RequireGxPCapability("atlas.delegation.manage")
-            .RequireGxPProductSignature("atlas.delegation.grant", static http => http.Request.Path.Value ?? "/api/v1/atlas/delegation/grant")
-            .Produces<DoaPropagationReceipt>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
-
-        delegation.MapPost("/revoke", RevokeDelegationAsync)
-            .RequireGxPCapability("atlas.delegation.manage")
-            .RequireGxPProductSignature("atlas.delegation.revoke", static http => http.Request.Path.Value ?? "/api/v1/atlas/delegation/revoke")
-            .Produces<DoaPropagationReceipt>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
-
-        delegation.MapGet("/studies/{studyKey:guid}/sites/{siteKey:guid}", ListDelegationsAsync)
-            .RequireGxPCapability("atlas.delegation.read")
-            .Produces<IReadOnlyList<DoaPropagationReceipt>>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+        atlas.MapAtlasDelegationRoutes();
 
         RouteGroupBuilder monitoring = atlas.MapGroup("/monitoring");
         monitoring.MapPost("/visits", ScheduleVisitAsync)
@@ -226,95 +206,6 @@ public static class AtlasEndpoints
             .GetGreenlightStatusAsync(caller.TenantId, new ClinicalStudyId(studyKey), new ClinicalSiteId(siteKey), cancellationToken)
             .ConfigureAwait(false);
         return status is null ? TypedResults.NotFound() : TypedResults.Ok(status);
-    }
-
-    private static async Task<IResult> GrantDelegationAsync(
-        [FromBody] DoaAssignmentRequest request,
-        [FromServices] IAtlasDelegationService delegationService,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        if (AtlasDelegationService.IsForbiddenAllocateCapability(request.Capability))
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status403Forbidden,
-                title: "ATLAS.ALLOCATE_BLINDING_DENIED",
-                detail: $"Atlas roles cannot grant or access blinding-protected capability '{request.Capability}'.");
-        }
-
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
-        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
-        if (string.IsNullOrWhiteSpace(signatureTokenId))
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status401Unauthorized,
-                title: "REAUTHENTICATION_REQUIRED",
-                detail: "A verified single-use 21 CFR Part 11 X-Sig-Token is required for Delegation of Authority grant.");
-        }
-
-        DoaAssignmentRequest verifiedRequest = request with
-        {
-            SignerDisplayName = verifiedSigner,
-            SignatureTokenId = signatureTokenId,
-        };
-        DoaPropagationReceipt receipt = await delegationService
-            .GrantDelegationAsync(caller, verifiedRequest, cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Ok(receipt);
-    }
-
-    private static async Task<IResult> RevokeDelegationAsync(
-        [FromBody] DoaRevocationRequest request,
-        [FromServices] IAtlasDelegationService delegationService,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        if (AtlasDelegationService.IsForbiddenAllocateCapability(request.Capability))
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status403Forbidden,
-                title: "ATLAS.ALLOCATE_BLINDING_DENIED",
-                detail: $"Atlas roles cannot revoke or access blinding-protected capability '{request.Capability}'.");
-        }
-
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
-        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
-        if (string.IsNullOrWhiteSpace(signatureTokenId))
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status401Unauthorized,
-                title: "REAUTHENTICATION_REQUIRED",
-                detail: "A verified single-use 21 CFR Part 11 X-Sig-Token is required for Delegation of Authority revocation.");
-        }
-
-        DoaRevocationRequest verifiedRequest = request with
-        {
-            SignerDisplayName = verifiedSigner,
-            SignatureTokenId = signatureTokenId,
-        };
-        DoaPropagationReceipt receipt = await delegationService
-            .RevokeDelegationAsync(caller, verifiedRequest, cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Ok(receipt);
-    }
-
-    private static async Task<IResult> ListDelegationsAsync(
-        Guid studyKey,
-        Guid siteKey,
-        [FromServices] IAtlasDelegationService delegationService,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        IReadOnlyList<DoaPropagationReceipt> list = await delegationService
-            .ListDelegationsAsync(caller.TenantId, new ClinicalStudyId(studyKey), new ClinicalSiteId(siteKey), cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Ok(list);
     }
 
     private static async Task<IResult> ScheduleVisitAsync(
