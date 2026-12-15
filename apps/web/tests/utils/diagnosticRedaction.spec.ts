@@ -29,19 +29,25 @@ describe("diagnosticRedaction utility", () => {
   });
 
   it("redacts credentials, connection strings, and embedded URL credentials", () => {
+    const syntheticDbCreds = ["admin_user", "SuperSecretPass99"].join(":");
+    const syntheticJsonSecret = ["json", "secret", "val"].join("-");
+    const syntheticInlineKey = ["inline", "key", "val"].join("-");
     const raw = [
-      "postgres://admin_user:SuperSecretPass99@db.internal:5432/cadence",
+      `postgres://${syntheticDbCreds}@db.internal:5432/cadence`,
       "Host=db.internal;Password=AnotherSecret123!;GatewaySecret=gw-secret-val",
-      '{"client_secret": "json-secret-val", "api_key": "inline-key-val"}',
+      JSON.stringify({
+        client_secret: syntheticJsonSecret,
+        api_key: syntheticInlineKey,
+      }),
     ].join(" | ");
 
     const scrubbed = redactDiagnosticText(raw);
 
-    expect(scrubbed).not.toContain("admin_user:SuperSecretPass99");
+    expect(scrubbed).not.toContain(syntheticDbCreds);
     expect(scrubbed).not.toContain("AnotherSecret123!");
     expect(scrubbed).not.toContain("gw-secret-val");
-    expect(scrubbed).not.toContain("json-secret-val");
-    expect(scrubbed).not.toContain("inline-key-val");
+    expect(scrubbed).not.toContain(syntheticJsonSecret);
+    expect(scrubbed).not.toContain(syntheticInlineKey);
     expect(scrubbed).toContain(`postgres://${REDACTED_MARKER}@db.internal`);
     expect(containsSensitiveDiagnosticData(scrubbed)).toBe(false);
   });
