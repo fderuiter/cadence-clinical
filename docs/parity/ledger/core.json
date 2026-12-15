@@ -3759,28 +3759,43 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 4,
     "assertions_total": 4,
     "critical_failure": false,
-    "disposition": "Unassessed",
-    "priority": "P0",
-    "priority_score": 27,
+    "disposition": "Verified-Complete",
+    "priority": null,
+    "priority_score": null,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Identity/PrivacyGovernanceContracts.cs",
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Commands/PrivacyGovernanceCommands.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/IdentityVaultHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PatientIdentityCommandHandlers.cs",
+      "packages/kernel/src/Cadence.Kernel.Application/Identity/PrivacyGovernanceHandlers.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/IdentityVaultSql.cs",
-      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelIdentityVaultStore.cs"
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelIdentityVaultStore.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/PrivacyGovernanceVaultSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/IdentityVault/KernelPrivacyGovernanceStore.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Migrations/20261215060000_AddPrivacyGovernanceVault.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelIdentityVaultEndpoints.cs",
+      "platform/core/Cadence.Core.GxP/Security/IGxPIdentityResidencyPort.cs",
+      "platform/host/Cadence.Platform.Host/KernelIdentityResidencyPort.cs",
+      "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.Demographics.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Kernel/KernelPrivacyGovernancePostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/KernelPrivacyGovernanceUnitTests.cs",
+      "tests/Cadence.UnitTests/Beacon/BeaconResidencyPortTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": "Pseudonym linkage and shredding have tests. Qualify jurisdictional purpose, lawful basis and rights disposition.",
+    "gap_summary": "Verified: GDPR/HIPAA personal-field inventory (identity_vault.personal_field_inventory) and DSAR verified disposition workflow (identity_vault.privacy_dispositions) enforce forced RLS, SECURITY DEFINER SQL functions, zero direct app-role table privileges, audited IKernelCommandSender mutations, fail-closed ILegalHoldGuard blocking, and immutable SHA-256 verification digest receipts. Jurisdictional residency (409 K.IdentityVault.ResidencyMismatch) is enforced fail-closed across LinkParticipantToPerson, RevealPersonLinks, and RevealPatientIdentity, and bridged to Beacon demographics via typed IGxPIdentityResidencyPort (409 BEACON.RESIDENCY_MISMATCH) without cross-schema SQL joins. Core IdentityVault erasure, linkage, reveal, inventory, and DSAR HTTP APIs are mapped via MapKernelIdentityVault.",
     "pr_ref": null,
-    "last_verified_sha": "90fd3df6d307"
+    "last_verified_sha": "bedc38a2b"
   },
   {
     "id": "CORE-NFR-715",

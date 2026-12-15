@@ -87,6 +87,7 @@ internal static class PlatformHostKernelExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IExceptionHandler, WriteAuthorityFencedExceptionHandler>());
         services.AddKernelGrantVisibility();
         services.Replace(ServiceDescriptor.Scoped<IGxPAuthorityMutationPort, KernelTrustAuthorityBridge>());
+        services.Replace(ServiceDescriptor.Singleton<IGxPIdentityResidencyPort, KernelIdentityResidencyPort>());
         bool hasHttpWriteLock = services.Any(static d =>
             d.ServiceType == typeof(IGxPClinicalWriteLock)
             && d.ImplementationType == typeof(KernelClinicalWriteLock));

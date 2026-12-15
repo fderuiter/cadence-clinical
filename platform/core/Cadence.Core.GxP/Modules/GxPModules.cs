@@ -107,6 +107,7 @@ public static class CadenceCoreGxPServiceCollectionExtensions
         services.TryAddSingleton<IGxPAuthorityStore, InMemoryGxPAuthorityStore>();
         services.TryAddSingleton<IGxPScopeGuard, DefaultGxPScopeGuard>();
         services.TryAddSingleton<IGxPClinicalWriteLock, UnavailableClinicalWriteLock>();
+        services.TryAddSingleton<IGxPIdentityResidencyPort, UnavailableIdentityResidencyPort>();
         services.TryAddSingleton<IGxPKernelLockClient, UnavailableKernelLockClient>();
         services.TryAddSingleton<IGxPAuthorityEvaluator, DefaultGxPAuthorityEvaluator>();
         services.TryAddScoped<IGxPAuthorityMutationPort, AuthorityStoreGxPAuthorityMutationPort>();

@@ -21,11 +21,11 @@ namespace Cadence.Kernel.Application.Identity;
 internal static class VaultChecks
 {
     /// <summary>
-    /// The first reason the command cannot touch the subject's identity: the tenant's residency is served by another
-    /// vault (spec §13), or the subject is not visible in the tenant.
+    /// Verifies that the tenant exists and its residency is served by <paramref name="sealer"/> (spec §13).
+    /// Fails closed with <see cref="IdentityVaultErrors.ResidencyMismatch"/> on mismatch.
     /// </summary>
-    public static async Task<KernelError?> SubjectAsync(
-        ICommandContext context, IdentitySealer sealer, IdentityLayer layer, Guid subjectId, CancellationToken ct)
+    public static async Task<KernelError?> ResidencyAsync(
+        ICommandContext context, IdentitySealer sealer, CancellationToken ct)
     {
         var tenant = await context.Work.ReadAsync<Tenant>(context.TenantId, ct).ConfigureAwait(false);
         if (tenant is null)
@@ -33,9 +33,19 @@ internal static class VaultChecks
             return IdentityErrors.TenantUnknown;
         }
 
-        if (!sealer.Serves(tenant.Residency))
+        return sealer.Serves(tenant.Residency) ? null : IdentityVaultErrors.ResidencyMismatch;
+    }
+
+    /// <summary>
+    /// The first reason the command cannot touch the subject's identity: the tenant's residency is served by another
+    /// vault (spec §13), or the subject is not visible in the tenant.
+    /// </summary>
+    public static async Task<KernelError?> SubjectAsync(
+        ICommandContext context, IdentitySealer sealer, IdentityLayer layer, Guid subjectId, CancellationToken ct)
+    {
+        if (await ResidencyAsync(context, sealer, ct).ConfigureAwait(false) is { } residencyError)
         {
-            return IdentityVaultErrors.ResidencyMismatch;
+            return residencyError;
         }
 
         return await ExistsAsync(context, layer, subjectId, ct).ConfigureAwait(false) ? null : IdentityVaultErrors.SubjectUnknown;
@@ -245,10 +255,15 @@ internal sealed class EraseSiteLocalIdentityHandler(
 }
 
 /// <summary>Handles <see cref="LinkParticipantToPerson"/> (K-IDN-2).</summary>
-internal sealed class LinkParticipantToPersonHandler(IIdentityVaultStore store) : ICommandHandler<LinkParticipantToPerson, ParticipantId>
+internal sealed class LinkParticipantToPersonHandler(IdentitySealer sealer, IIdentityVaultStore store) : ICommandHandler<LinkParticipantToPerson, ParticipantId>
 {
     public async Task<CommandResult<ParticipantId>> HandleAsync(LinkParticipantToPerson command, ICommandContext context, CancellationToken cancellationToken)
     {
+        if (await VaultChecks.ResidencyAsync(context, sealer, cancellationToken).ConfigureAwait(false) is { } residencyError)
+        {
+            return residencyError;
+        }
+
         if (!await VaultChecks.ExistsAsync(context, IdentityLayer.Person, command.PersonId.Value, cancellationToken).ConfigureAwait(false)
             || !await VaultChecks.ExistsAsync(context, IdentityLayer.SiteLocal, command.ParticipantId.Value, cancellationToken).ConfigureAwait(false))
         {
@@ -275,10 +290,15 @@ internal sealed class LinkParticipantToPersonHandler(IIdentityVaultStore store) 
 }
 
 /// <summary>Handles <see cref="RevealPersonLinks"/>: records the disclosure; <see cref="IdentityVaultService"/> reads the links after the commit.</summary>
-internal sealed class RevealPersonLinksHandler : ICommandHandler<RevealPersonLinks, PersonId>
+internal sealed class RevealPersonLinksHandler(IdentitySealer sealer) : ICommandHandler<RevealPersonLinks, PersonId>
 {
     public async Task<CommandResult<PersonId>> HandleAsync(RevealPersonLinks command, ICommandContext context, CancellationToken cancellationToken)
     {
+        if (await VaultChecks.ResidencyAsync(context, sealer, cancellationToken).ConfigureAwait(false) is { } residencyError)
+        {
+            return residencyError;
+        }
+
         if (!await VaultChecks.ExistsAsync(context, IdentityLayer.Person, command.PersonId.Value, cancellationToken).ConfigureAwait(false))
         {
             return IdentityVaultErrors.SubjectUnknown;
@@ -362,6 +382,9 @@ public static class IdentityVaultServiceCollectionExtensions
         services.AddTransient<ICommandHandler<WithdrawPatientIdentifier, RegisteredPatientIdentifier>, WithdrawPatientIdentifierHandler>();
         services.AddTransient<ICommandHandler<ConsolidateDuplicatePatients, PatientConsolidationResult>, ConsolidateDuplicatePatientsHandler>();
         services.AddTransient<ICommandHandler<RevealPatientIdentity, IdentityRevealReceipt>, RevealPatientIdentityHandler>();
+        services.AddTransient<ICommandHandler<RegisterPersonalFieldInventory, PersonalFieldInventoryEntry>, RegisterPersonalFieldInventoryHandler>();
+        services.AddTransient<ICommandHandler<CreatePrivacyDisposition, PrivacyDispositionRecord>, CreatePrivacyDispositionHandler>();
+        services.AddTransient<ICommandHandler<CompletePrivacyDisposition, PrivacyDispositionRecord>, CompletePrivacyDispositionHandler>();
         return services;
     }
 }

@@ -37,6 +37,7 @@ public static class IdentityVaultPersistenceServiceCollectionExtensions
         CryptographicOperations.ZeroMemory(master);
         services.TryAddSingleton<IVaultKeyProvider>(provider);
         services.TryAddSingleton<IIdentityVaultStore, KernelIdentityVaultStore>();
+        services.TryAddSingleton<Cadence.Kernel.Identity.IPrivacyGovernanceStore, KernelPrivacyGovernanceStore>();
         return services;
     }
 

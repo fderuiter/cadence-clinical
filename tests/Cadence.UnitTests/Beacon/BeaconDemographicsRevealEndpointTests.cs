@@ -106,6 +106,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
                 services.AddSingleton<IGxPMerkleAuditService>(_auditCapture);
                 services.AddSingleton<IGxPMerkleAuditService<BeaconDbContext>>(_auditCapture);
                 services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
+                services.AddSingleton<IGxPIdentityResidencyPort, AlwaysInRegionResidencyPort>();
                 services.AddLogging(logging =>
                 {
                     logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
@@ -415,6 +416,14 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
             string? siteCode,
             string? subjectCode,
             CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
+    private sealed class AlwaysInRegionResidencyPort : IGxPIdentityResidencyPort
+    {
+        public Task<GxPResidencyCheckResult> EnsureResidencyAsync(
+            ClinicalTenantId tenantId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(GxPResidencyCheckResult.Allowed("EU", "EU"));
     }
 
     private sealed class RecordingMerkleAuditService : IGxPMerkleAuditService, IGxPMerkleAuditService<BeaconDbContext>
