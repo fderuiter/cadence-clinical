@@ -2053,6 +2053,143 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/identity-vault/persons/{personId}/erase": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Crypto-shreds a person's direct identifiers after verifying fail-closed legal-hold clearance (identity.erase.person). */
+    post: operations["KernelErasePersonIdentity"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/identity-vault/participants/{participantId}/erase": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Crypto-shreds a participant's site-local identifier after verifying fail-closed legal-hold clearance (identity.erase.site_local). */
+    post: operations["KernelEraseSiteLocalIdentity"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/identity-vault/links": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Links a study participant to a person across studies within approved jurisdictional residency (identity.link.cross_study). */
+    post: operations["KernelLinkParticipantToPerson"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/identity-vault/persons/{personId}/links/reveal": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Audits and reveals a person's cross-study linked participants, rejecting replayed idempotency keys (identity.reveal.links). */
+    post: operations["KernelRevealPersonLinks"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/privacy/inventory": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists tenant-scoped GDPR/HIPAA personal-field inventory entries. */
+    get: operations["KernelListPersonalFieldInventory"];
+    put?: never;
+    /** Registers or updates a tenant-scoped GDPR/HIPAA personal-field inventory entry (privacy.inventory.manage). */
+    post: operations["KernelRegisterPersonalFieldInventory"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/privacy/dispositions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Creates a tenant-scoped DSAR privacy disposition workflow record (privacy.disposition.manage). */
+    post: operations["KernelCreatePrivacyDisposition"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/privacy/dispositions/{dispositionId}/complete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Completes or refuses a DSAR privacy disposition with fail-closed legal-hold enforcement and a SHA-256 verification receipt (privacy.disposition.approve). */
+    post: operations["KernelCompletePrivacyDisposition"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/kernel/privacy/dispositions/{dispositionId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Retrieves a tenant-scoped DSAR privacy disposition record and its immutable verification receipt. */
+    get: operations["KernelGetPrivacyDisposition"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/onboarding/trial": {
     parameters: {
       query?: never;
@@ -2165,6 +2302,11 @@ export interface components {
       study_id?: null | string;
     };
     Kernel_DestructiveResetContext: number;
+    Kernel_DsarDispositionStatus: number;
+    Kernel_DsarJurisdictionalFramework: number;
+    Kernel_DsarLegalHoldStatus: number;
+    Kernel_DsarRequestType: number;
+    Kernel_DsarSubjectKind: number;
     Kernel_EvaluatedCondition: {
       code: string;
       description: string;
@@ -2621,6 +2763,11 @@ export interface components {
       command: string;
       decision: components["schemas"]["Kernel_KernelDecisionResponse"];
     };
+    Kernel_KernelCompletePrivacyDispositionRequest: {
+      outcome_status: string;
+      outcome_notes?: null | string;
+      reason?: null | string;
+    };
     Kernel_KernelConditionResponse: {
       code: string;
       description: string;
@@ -2671,6 +2818,16 @@ export interface components {
       name: string;
       code?: null | string;
       kind?: null | string;
+    };
+    Kernel_KernelCreatePrivacyDispositionRequest: {
+      request_type: string;
+      subject_kind: string;
+      /** Format: uuid */
+      subject_id: string;
+      jurisdictional_framework: string;
+      /** Format: uuid */
+      disposition_id?: null | string;
+      reason?: null | string;
     };
     Kernel_KernelCreateSiteRequest: {
       site_code: string;
@@ -2958,6 +3115,15 @@ export interface components {
         | null
         | components["schemas"]["Kernel_KernelSubscriptionScopingResponse"];
     };
+    Kernel_KernelEraseIdentityRequest: {
+      reason?: null | string;
+    };
+    Kernel_KernelEraseIdentityResponse: {
+      /** Format: uuid */
+      subject_id: string;
+      layer: string;
+      erased: boolean;
+    };
     Kernel_KernelExpectedVisitResponse: {
       activity_id: string;
       name: string;
@@ -3159,6 +3325,19 @@ export interface components {
       nodes: components["schemas"]["Kernel_KernelLineageNodeResponse"][];
       edges: components["schemas"]["Kernel_KernelLineageEdgeResponse"][];
       truncated: boolean;
+    };
+    Kernel_KernelLinkParticipantRequest: {
+      /** Format: uuid */
+      participant_id: string;
+      /** Format: uuid */
+      person_id: string;
+      reason?: null | string;
+    };
+    Kernel_KernelLinkParticipantResponse: {
+      /** Format: uuid */
+      participant_id: string;
+      /** Format: uuid */
+      person_id: string;
     };
     Kernel_KernelLinkSiteToStudyRequest: {
       site_ref?: null | string;
@@ -3436,6 +3615,9 @@ export interface components {
       /** Format: int32 */
       limit: number | string;
       identity_revealed: boolean;
+    };
+    Kernel_KernelPersonalFieldInventoryListResponse: {
+      entries: components["schemas"]["Kernel_PersonalFieldInventoryEntry"][];
     };
     Kernel_KernelPlaceLegalHoldRequest: {
       scope: string;
@@ -3775,6 +3957,21 @@ export interface components {
       identifiers: components["schemas"]["Kernel_KernelPatientIdentifierRequest"][];
       reason: null | string;
     };
+    Kernel_KernelRegisterPersonalFieldInventoryRequest: {
+      field_key: string;
+      data_domain: string;
+      processing_purpose: string;
+      regulatory_regime: string;
+      gdpr_lawful_basis: null | string;
+      hipaa_authorization_ref: null | string;
+      retention_period: string;
+      retention_trigger: string;
+      required_access_capability: string;
+      disposition_method: string;
+      /** Format: uuid */
+      entry_id?: null | string;
+      reason?: null | string;
+    };
     Kernel_KernelReleaseLegalHoldRequest: {
       reason?: null | string;
     };
@@ -3817,8 +4014,18 @@ export interface components {
       /** Format: date-time */
       revealed_at: string;
     };
+    Kernel_KernelRevealedPersonLinksResponse: {
+      /** Format: uuid */
+      person_id: string;
+      participant_ids: string[];
+      /** Format: date-time */
+      revealed_at_utc: string;
+    };
     Kernel_KernelRevealPatientIdentityRequest: {
       reason: null | string;
+    };
+    Kernel_KernelRevealPersonLinksRequest: {
+      reason?: null | string;
     };
     Kernel_KernelReviewArtifactVersionRequest: {
       meaning?: null | string;
@@ -4561,6 +4768,50 @@ export interface components {
       duplicate_id: components["schemas"]["Kernel_ParticipantId"];
       /** Format: int32 */
       moved_link_count: number | string;
+    };
+    Kernel_PersonalFieldInventoryEntry: {
+      /** Format: uuid */
+      id: string;
+      tenant_id: components["schemas"]["Kernel_TenantId"];
+      field_key: string;
+      data_domain: string;
+      processing_purpose: string;
+      regulatory_regime: string;
+      gdpr_lawful_basis: null | string;
+      hipaa_authorization_ref: null | string;
+      retention_period: string;
+      retention_trigger: string;
+      required_access_capability: string;
+      disposition_method: string;
+      /** Format: int32 */
+      version_index: number | string;
+      recorded_by: string;
+      /** Format: date-time */
+      recorded_at_utc: string;
+    };
+    Kernel_PrivacyDispositionReceipt: {
+      verification_digest: string;
+      /** Format: date-time */
+      completed_at_utc: string;
+      completed_by: string;
+      linked_audit_event_id: string;
+      outcome_notes: null | string;
+    };
+    Kernel_PrivacyDispositionRecord: {
+      /** Format: uuid */
+      id: string;
+      tenant_id: components["schemas"]["Kernel_TenantId"];
+      request_type: components["schemas"]["Kernel_DsarRequestType"];
+      subject_kind: components["schemas"]["Kernel_DsarSubjectKind"];
+      /** Format: uuid */
+      subject_id: string;
+      jurisdictional_framework: components["schemas"]["Kernel_DsarJurisdictionalFramework"];
+      legal_hold_status: components["schemas"]["Kernel_DsarLegalHoldStatus"];
+      status: components["schemas"]["Kernel_DsarDispositionStatus"];
+      requested_by: string;
+      /** Format: date-time */
+      requested_at_utc: string;
+      receipt: null | components["schemas"]["Kernel_PrivacyDispositionReceipt"];
     };
     Kernel_ProblemDetails: {
       type?: null | string;
@@ -12650,7 +12901,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Not Found. Kernel errors: `K.IdentityVault.NotRecorded`, `K.PatientIdentity.PatientNotFound`. */
+      /** @description Not Found. Kernel errors: `K.Identity.TenantUnknown`, `K.IdentityVault.NotRecorded`, `K.PatientIdentity.PatientNotFound`. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -12659,7 +12910,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.Erased`, `K.Recovery.WriteAuthorityFenced`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.Erased`, `K.IdentityVault.ResidencyMismatch`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -12713,6 +12964,659 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelErasePersonIdentity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        personId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelEraseIdentityRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelEraseIdentityResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.IdentityVault.NotRecorded`, `K.IdentityVault.SubjectUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.Erased`, `K.LegalHold.DispositionBlocked`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable. Kernel errors: `K.LegalHold.StateUnconfirmed`. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelEraseSiteLocalIdentity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        participantId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelEraseIdentityRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelEraseIdentityResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.IdentityVault.NotRecorded`, `K.IdentityVault.SubjectUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.Erased`, `K.LegalHold.DispositionBlocked`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable. Kernel errors: `K.LegalHold.StateUnconfirmed`. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelLinkParticipantToPerson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelLinkParticipantRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelLinkParticipantResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Identity.TenantUnknown`, `K.IdentityVault.SubjectUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.AlreadyLinked`, `K.IdentityVault.Erased`, `K.IdentityVault.ResidencyMismatch`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelRevealPersonLinks: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        personId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          null | components["schemas"]["Kernel_KernelRevealPersonLinksRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelRevealedPersonLinksResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Identity.TenantUnknown`, `K.IdentityVault.SubjectUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.ResidencyMismatch`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelListPersonalFieldInventory: {
+    parameters: {
+      query?: {
+        data_domain?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelPersonalFieldInventoryListResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelRegisterPersonalFieldInventory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelRegisterPersonalFieldInventoryRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_PersonalFieldInventoryEntry"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Privacy.FieldInventoryInvalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelCreatePrivacyDisposition: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelCreatePrivacyDispositionRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_PrivacyDispositionRecord"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.IdentityVault.SubjectUnknown`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Privacy.DispositionInvalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelCompletePrivacyDisposition: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dispositionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          | null
+          | components["schemas"]["Kernel_KernelCompletePrivacyDispositionRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_PrivacyDispositionRecord"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized. Kernel errors: `K.Actor.Unresolved`. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden. Kernel errors: `K.Authorization.Denied`, `K.Subscription.Expired`. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found. Kernel errors: `K.Identity.TenantUnknown`, `K.IdentityVault.NotRecorded`, `K.IdentityVault.SubjectUnknown`, `K.Privacy.DispositionNotFound`. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.IdentityVault.Erased`, `K.IdentityVault.ResidencyMismatch`, `K.LegalHold.DispositionBlocked`, `K.Privacy.DispositionAlreadyTerminal`, `K.Recovery.WriteAuthorityFenced`. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity. Kernel errors: `K.Command.IdempotencyKeyRequired`, `K.Command.Invalid`, `K.Command.ReasonForChangeRequired`, `K.Command.TenantRequired`, `K.Privacy.DispositionInvalid`. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable. Kernel errors: `K.LegalHold.StateUnconfirmed`. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
+  KernelGetPrivacyDisposition: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dispositionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_PrivacyDispositionRecord"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
