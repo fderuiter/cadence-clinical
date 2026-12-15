@@ -5,6 +5,11 @@
  * infrastructure topology and microservice service names from the UI.
  */
 
+import {
+  formatRedactedDiagnosticError,
+  redactDiagnosticText,
+} from "../utils/diagnosticRedaction";
+
 const MICROSERVICE_NAME_REPLACEMENTS: Array<[RegExp, string]> = [
   [/Designer service/gi, "protocol design service"],
   [/Designer/g, "Protocol Design"],
@@ -60,8 +65,8 @@ export function useErrorPresenter() {
       text = text.replace(regex, replacement);
     }
 
-    // Clean up trailing colons or double spaces caused by regex replacements
-    text = text
+    // Scrub any remaining secrets/PHI and clean up trailing colons or double spaces
+    text = redactDiagnosticText(text)
       .replace(/:\s*$/, "")
       .replace(/\s{2,}/g, " ")
       .trim();
@@ -102,12 +107,13 @@ export function useErrorPresenter() {
 
   /**
    * Main error presenter method.
-   * Logs full error details to console for audit/diagnostics,
-   * then returns a sanitized, clinical-ready error message for the UI.
+   * Logs a redacted diagnostic summary to console (never raw error objects
+   * with Axios headers, tokens, or payloads), then returns a sanitized,
+   * clinical-ready error message for the UI.
    */
   function presentError(error: unknown, fallbackMessage?: string): string {
-    // Preserve diagnostic context for audit logs / debugging
-    console.error("[useErrorPresenter Diagnostic Context]:", error);
+    const diagnosticSummary = formatRedactedDiagnosticError(error);
+    console.error("[useErrorPresenter Diagnostic Context]:", diagnosticSummary);
 
     const raw = extractRawMessage(error);
     return sanitizeErrorText(raw, fallbackMessage);
