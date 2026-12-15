@@ -23623,6 +23623,37 @@
         }
       }
     },
+    "/api/v1/kernel/identity-vault/residency": {
+      "get": {
+        "tags": [
+          "Kernel identity vault"
+        ],
+        "summary": "Evaluates whether the caller\u0027s tenant data residency matches this deployment\u0027s active IdentityVault region.",
+        "operationId": "KernelGetIdentityResidency",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelIdentityResidencyResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kernel/identity-vault/persons/{personId}/erase": {
       "post": {
         "tags": [
@@ -24550,7 +24581,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Privacy.DispositionAlreadyExists\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -24593,6 +24624,10 @@
           },
           {
             "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Privacy.DispositionAlreadyExists",
             "status": 409
           },
           {
@@ -47386,6 +47421,9 @@
       "Kernel_DsarDispositionStatus": {
         "type": "integer"
       },
+      "Kernel_DsarFulfillmentMode": {
+        "type": "integer"
+      },
       "Kernel_DsarJurisdictionalFramework": {
         "type": "integer"
       },
@@ -51378,6 +51416,43 @@
             "items": {
               "$ref": "#/components/schemas/Kernel_IdentifierTypePolicyView"
             }
+          }
+        }
+      },
+      "Kernel_KernelIdentityResidencyResponse": {
+        "required": [
+          "tenant_id",
+          "tenant_residency",
+          "vault_region",
+          "is_allowed",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_residency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vault_region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_allowed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -58156,7 +58231,8 @@
           "completed_at_utc",
           "completed_by",
           "linked_audit_event_id",
-          "outcome_notes"
+          "outcome_notes",
+          "fulfillment_mode"
         ],
         "type": "object",
         "properties": {
@@ -58178,6 +58254,9 @@
               "null",
               "string"
             ]
+          },
+          "fulfillment_mode": {
+            "$ref": "#/components/schemas/Kernel_DsarFulfillmentMode"
           }
         }
       },

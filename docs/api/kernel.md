@@ -37,6 +37,7 @@ Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-
 | `POST` | `/api/v1/kernel/identity-vault/participants/{participantId}/erase` | KernelEraseSiteLocalIdentity | Crypto-shreds a participant's site-local identifier after verifying fail-closed legal-hold clearance (identity.erase.site_local). |
 | `POST` | `/api/v1/kernel/identity-vault/persons/{personId}/erase` | KernelErasePersonIdentity | Crypto-shreds a person's direct identifiers after verifying fail-closed legal-hold clearance (identity.erase.person). |
 | `POST` | `/api/v1/kernel/identity-vault/persons/{personId}/links/reveal` | KernelRevealPersonLinks | Audits and reveals a person's cross-study linked participants, rejecting replayed idempotency keys (identity.reveal.links). |
+| `GET` | `/api/v1/kernel/identity-vault/residency` | KernelGetIdentityResidency | Evaluates whether the caller's tenant data residency matches this deployment's active IdentityVault region. |
 | `POST` | `/api/v1/kernel/library-items/{itemRef}/approve` | KernelApproveLibraryItem | Approves a draft library item version with an Approved attestation (library_item.approve). |
 | `POST` | `/api/v1/kernel/locks` | KernelApplyLock | Applies a Frozen or Locked assertion to a study, study site, enrollment, form instance or observation (lock.apply). |
 | `GET` | `/api/v1/kernel/locks/in-force` | KernelGetScopeWriteLock | Checks whether any active write-denying lock (Frozen or Locked) covers a study, study site, or enrollment scope. |

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -12,6 +13,7 @@ using System.Threading.Tasks;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;
 using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Identity;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Governance;
@@ -29,6 +31,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -260,6 +263,8 @@ public sealed class KernelPrivacyGovernancePostgresTests(KernelPostgresFixture f
         (await fixture.Sender.SendAsync(new ReleaseLegalHold(tenant, hold.Value!.HoldId, Key(), "Inspection closed"), cancellationToken: ct))
             .IsSuccess.Should().BeTrue();
 
+        string completedDigest;
+        string linkedAuditEventId;
         using (var completeReq = PostJson(
             $"/api/v1/kernel/privacy/dispositions/{dispositionId:D}/complete",
             new KernelCompletePrivacyDispositionRequest("Completed", "Crypto-shredded after hold release", Reason),
@@ -272,6 +277,22 @@ public sealed class KernelPrivacyGovernancePostgresTests(KernelPostgresFixture f
             completed.LegalHoldStatus.Should().Be(DsarLegalHoldStatus.Clear);
             completed.Receipt.Should().NotBeNull();
             completed.Receipt!.VerificationDigest.Should().HaveLength(64);
+            completed.Receipt.FulfillmentMode.Should().Be(DsarFulfillmentMode.AutomatedVaultErasure);
+            completedDigest = completed.Receipt.VerificationDigest;
+            linkedAuditEventId = completed.Receipt.LinkedAuditEventId;
+        }
+
+        // Verify receipt's linkedAuditEventId resolves to both the stored audit entry and PrivacyDispositionCompleted event
+        Guid linkedActivityId = Guid.Parse(linkedAuditEventId);
+        await using (KernelDbContext verifyDb = fixture.CreateContext(tenant))
+        {
+            var auditEntry = await verifyDb.AuditEntries.AsNoTracking()
+                .SingleOrDefaultAsync(a => a.TenantId == tenant && a.ActivityId == linkedActivityId, ct);
+            auditEntry.Should().NotBeNull("receipt linked_audit_event_id must resolve to a stored audit chain entry");
+
+            var completedEvent = await verifyDb.DomainEvents.AsNoTracking()
+                .SingleOrDefaultAsync(e => e.TenantId == tenant && e.ActivityId == linkedActivityId && e.Type == "PrivacyDispositionCompleted", ct);
+            completedEvent.Should().NotBeNull("receipt linked_audit_event_id must resolve to the stored PrivacyDispositionCompleted event");
         }
 
         // Verify persisted receipt via GET /api/v1/kernel/privacy/dispositions/{dispositionId} and verify person record is erased
@@ -280,7 +301,20 @@ public sealed class KernelPrivacyGovernancePostgresTests(KernelPostgresFixture f
             getDsarResp.StatusCode.Should().Be(HttpStatusCode.OK);
             var fetched = await getDsarResp.Content.ReadFromJsonAsync<PrivacyDispositionRecord>(WireJson, ct);
             fetched!.Status.Should().Be(DsarDispositionStatus.Completed);
-            fetched.Receipt!.VerificationDigest.Should().HaveLength(64);
+            fetched.Receipt!.VerificationDigest.Should().Be(completedDigest);
+            fetched.Receipt.FulfillmentMode.Should().Be(DsarFulfillmentMode.AutomatedVaultErasure);
+            fetched.Receipt.LinkedAuditEventId.Should().Be(linkedAuditEventId);
+        }
+
+        // Verify GET /api/v1/kernel/identity-vault/residency reports in-region for EU tenant
+        using (var resResp = await client.GetAsync("/api/v1/kernel/identity-vault/residency", ct))
+        {
+            resResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            var resBody = await resResp.Content.ReadFromJsonAsync<KernelIdentityResidencyResponse>(WireJson, ct);
+            resBody!.IsAllowed.Should().BeTrue();
+            resBody.TenantId.Should().Be(tenant.Value);
+            resBody.TenantResidency.Should().Be("EU");
+            resBody.VaultRegion.Should().Be("EU");
         }
 
         (await fixture.IdentityVaultStore.FindAsync(tenant, IdentityLayer.Person, person.Value, ct))!.IsErased.Should().BeTrue();
@@ -293,6 +327,97 @@ public sealed class KernelPrivacyGovernancePostgresTests(KernelPostgresFixture f
         }
 
         (await fixture.IdentityVaultStore.FindAsync(tenant, IdentityLayer.SiteLocal, participant.Value, ct))!.IsErased.Should().BeTrue();
+    }
+
+    [Fact(DisplayName = "CompletedDisposition_CannotBeResetByDuplicateCreate_AndConcurrentCompleteAllowsExactlyOneSuccess")]
+    [GxPRequirement("PRD-SYS-001")]
+    [KernelRule("K-IDN-2")]
+    public async Task CompletedDispositionCannotBeResetByDuplicateCreateAndConcurrentCompleteAllowsExactlyOneSuccess()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = await ProvisionTenantAsync("EU", ct);
+        var person = await CreatePersonAsync(tenant);
+
+        await using var app = await StartKernelApiAsync(tenant, ct);
+        using var client = app.GetTestClient();
+
+        // 1. Create and complete a non-erasure Access DSAR with a client-supplied disposition_id.
+        Guid dispositionId = Guid.CreateVersion7();
+        using (var createReq = PostJson(
+            "/api/v1/kernel/privacy/dispositions",
+            new KernelCreatePrivacyDispositionRequest("Access", "Person", person.Value, "GDPR", DispositionId: dispositionId, Reason: Reason),
+            Key()))
+        using (var createResp = await client.SendAsync(createReq, ct))
+        {
+            createResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        PrivacyDispositionRecord completed;
+        using (var completeReq = PostJson(
+            $"/api/v1/kernel/privacy/dispositions/{dispositionId:D}/complete",
+            new KernelCompletePrivacyDispositionRequest("Completed", "Access package delivered via secure portal", Reason),
+            Key()))
+        using (var completeResp = await client.SendAsync(completeReq, ct))
+        {
+            completeResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            completed = (await completeResp.Content.ReadFromJsonAsync<PrivacyDispositionRecord>(WireJson, ct))!;
+            completed.Status.Should().Be(DsarDispositionStatus.Completed);
+            completed.Receipt!.FulfillmentMode.Should().Be(DsarFulfillmentMode.AttestedExternalFulfillment);
+        }
+
+        // 2. Posting create again with the SAME disposition_id and a NEW idempotency key must fail with 409
+        //    and leave the completed record and its receipt completely unchanged.
+        using (var duplicateCreateReq = PostJson(
+            "/api/v1/kernel/privacy/dispositions",
+            new KernelCreatePrivacyDispositionRequest("Access", "Person", person.Value, "GDPR", DispositionId: dispositionId, Reason: Reason),
+            Key()))
+        using (var duplicateCreateResp = await client.SendAsync(duplicateCreateReq, ct))
+        {
+            duplicateCreateResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        }
+
+        using (var getAfterDupResp = await client.GetAsync($"/api/v1/kernel/privacy/dispositions/{dispositionId:D}", ct))
+        {
+            getAfterDupResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            var afterDup = await getAfterDupResp.Content.ReadFromJsonAsync<PrivacyDispositionRecord>(WireJson, ct);
+            afterDup!.Status.Should().Be(DsarDispositionStatus.Completed);
+            afterDup.Receipt.Should().BeEquivalentTo(completed.Receipt);
+        }
+
+        // 3. Concurrent completion race: create a fresh open disposition and race two completions with distinct keys.
+        Guid raceDispositionId = Guid.CreateVersion7();
+        (await fixture.Sender.SendAsync(
+            new CreatePrivacyDisposition(tenant, raceDispositionId, DsarRequestType.Portability, DsarSubjectKind.Person, person.Value, DsarJurisdictionalFramework.GDPR, Key(), Reason),
+            cancellationToken: ct)).IsSuccess.Should().BeTrue();
+
+        var startGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<CommandResult<PrivacyDispositionRecord>> t1 = Task.Run(async () =>
+        {
+            await startGate.Task.ConfigureAwait(false);
+            return await fixture.Sender.SendAsync(
+                new CompletePrivacyDisposition(tenant, raceDispositionId, DsarDispositionStatus.Completed, "Winner A", Key(), Reason),
+                cancellationToken: ct).ConfigureAwait(false);
+        }, ct);
+        Task<CommandResult<PrivacyDispositionRecord>> t2 = Task.Run(async () =>
+        {
+            await startGate.Task.ConfigureAwait(false);
+            return await fixture.Sender.SendAsync(
+                new CompletePrivacyDisposition(tenant, raceDispositionId, DsarDispositionStatus.RefusedJurisdiction, "Winner B", Key(), Reason),
+                cancellationToken: ct).ConfigureAwait(false);
+        }, ct);
+
+        startGate.SetResult();
+        CommandResult<PrivacyDispositionRecord>[] outcomes = await Task.WhenAll(t1, t2);
+
+        outcomes.Count(o => o.IsSuccess).Should().Be(1, "exactly one concurrent completion must succeed");
+        outcomes.Count(o => !o.IsSuccess && o.Error!.HttpStatus == 409).Should().Be(1, "the losing concurrent completion must fail with 409");
+
+        PrivacyDispositionRecord winner = outcomes.Single(o => o.IsSuccess).Value!;
+        PrivacyDispositionRecord? persisted = await fixture.PrivacyGovernanceStore.FindDispositionAsync(tenant, raceDispositionId, ct);
+        persisted.Should().NotBeNull();
+        persisted!.Status.Should().Be(winner.Status);
+        persisted.Receipt!.VerificationDigest.Should().Be(winner.Receipt!.VerificationDigest);
     }
 
     private async Task<WebApplication> StartKernelApiAsync(TenantId tenant, CancellationToken ct)
@@ -313,6 +438,8 @@ public sealed class KernelPrivacyGovernancePostgresTests(KernelPostgresFixture f
         builder.Services.AddScoped(_ => fixture.Sender);
         builder.Services.AddScoped(_ => fixture.IdentityVault);
         builder.Services.AddSingleton(fixture.PrivacyGovernanceStore);
+        builder.Services.AddSingleton(fixture.TenantResidency);
+        builder.Services.AddSingleton(fixture.IdentitySealer);
 
         var app = builder.Build();
         app.UseAuthentication();

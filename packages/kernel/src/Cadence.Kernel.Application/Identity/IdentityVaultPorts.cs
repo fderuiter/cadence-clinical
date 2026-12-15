@@ -113,8 +113,8 @@ public sealed record PutPersonalFieldInventoryWrite(
     string RecordedBy,
     DateTimeOffset RecordedAtUtc) : IIdentityVaultWrite;
 
-/// <summary>Upserts a DSAR privacy disposition record in <c>identity_vault.privacy_dispositions</c>.</summary>
-public sealed record PutPrivacyDispositionWrite(
+/// <summary>Inserts a new DSAR privacy disposition record in <c>identity_vault.privacy_dispositions</c> (insert-only; rejects duplicate ids).</summary>
+public sealed record InsertPrivacyDispositionWrite(
     Guid DispositionId,
     string RequestType,
     string SubjectKind,
@@ -123,12 +123,19 @@ public sealed record PutPrivacyDispositionWrite(
     string LegalHoldStatus,
     string Status,
     string RequestedBy,
-    DateTimeOffset RequestedAtUtc,
-    string? CompletedBy,
-    DateTimeOffset? CompletedAtUtc,
-    string? VerificationDigest,
-    string? LinkedAuditEventId,
-    string? OutcomeNotes) : IIdentityVaultWrite;
+    DateTimeOffset RequestedAtUtc) : IIdentityVaultWrite;
+
+/// <summary>Transitions an open DSAR privacy disposition to a terminal state in <c>identity_vault.privacy_dispositions</c> (guarded update).</summary>
+public sealed record CompletePrivacyDispositionWrite(
+    Guid DispositionId,
+    string LegalHoldStatus,
+    string Status,
+    string CompletedBy,
+    DateTimeOffset CompletedAtUtc,
+    string VerificationDigest,
+    string LinkedAuditEventId,
+    string? OutcomeNotes,
+    string FulfillmentMode) : IIdentityVaultWrite;
 
 /// <summary>Metadata row returned from <c>identity_vault.patient_identifiers</c>.</summary>
 public sealed record StoredPatientIdentifier(

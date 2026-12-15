@@ -2053,6 +2053,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/kernel/identity-vault/residency": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Evaluates whether the caller's tenant data residency matches this deployment's active IdentityVault region. */
+    get: operations["KernelGetIdentityResidency"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/kernel/identity-vault/persons/{personId}/erase": {
     parameters: {
       query?: never;
@@ -2303,6 +2320,7 @@ export interface components {
     };
     Kernel_DestructiveResetContext: number;
     Kernel_DsarDispositionStatus: number;
+    Kernel_DsarFulfillmentMode: number;
     Kernel_DsarJurisdictionalFramework: number;
     Kernel_DsarLegalHoldStatus: number;
     Kernel_DsarRequestType: number;
@@ -3232,6 +3250,14 @@ export interface components {
     };
     Kernel_KernelIdentifierTypeListResponse: {
       items: components["schemas"]["Kernel_IdentifierTypePolicyView"][];
+    };
+    Kernel_KernelIdentityResidencyResponse: {
+      /** Format: uuid */
+      tenant_id: string;
+      tenant_residency: null | string;
+      vault_region: null | string;
+      is_allowed: boolean;
+      reason: null | string;
     };
     Kernel_KernelImportedRulePackSummaryResponse: {
       ref: string;
@@ -4796,6 +4822,7 @@ export interface components {
       completed_by: string;
       linked_audit_event_id: string;
       outcome_notes: null | string;
+      fulfillment_mode: components["schemas"]["Kernel_DsarFulfillmentMode"];
     };
     Kernel_PrivacyDispositionRecord: {
       /** Format: uuid */
@@ -12973,6 +13000,35 @@ export interface operations {
       };
     };
   };
+  KernelGetIdentityResidency: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kernel_KernelIdentityResidencyResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
+        };
+      };
+    };
+  };
   KernelErasePersonIdentity: {
     parameters: {
       query?: never;
@@ -13475,7 +13531,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Kernel_ProblemDetails"];
         };
       };
-      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Recovery.WriteAuthorityFenced`. */
+      /** @description Conflict. Kernel errors: `K.Aggregate.ConcurrencyConflict`, `K.Command.IdempotencyConflict`, `K.Privacy.DispositionAlreadyExists`, `K.Recovery.WriteAuthorityFenced`. */
       409: {
         headers: {
           [name: string]: unknown;
