@@ -49,9 +49,9 @@ namespace Cadence.UnitTests.Packages;
 
 public sealed class TelemetryPrivacyUnitTests
 {
-    private const string SyntheticBearer = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzdWJqLTEyMyJ9.signatureValue123456";
-    private const string SyntheticApiKey = "sk-live-998877665544332211";
-    private const string SyntheticPassword = "Password=SuperSecretPg987!";
+    private const string SyntheticBearer = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzdWJqLTEyMyJ9.signatureValue123456"; // pragma: allowlist secret
+    private const string SyntheticApiKey = "sk-live-998877665544332211"; // pragma: allowlist secret
+    private const string SyntheticPassword = "Password=SuperSecretPg987!"; // pragma: allowlist secret
     private const string SyntheticEmail = "jane.patient@clinic.example";
     private const string SyntheticSsn = "123-45-6789";
     private const string SyntheticMrn = "MRN-987654";

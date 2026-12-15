@@ -478,6 +478,13 @@ public sealed class KernelOutboxAndSealingPostgresTests(KernelPostgresFixture fi
             .And.NotContain("PgSecret123!")
             .And.NotContain("MRN-987654")
             .And.NotContain("patient@clinic.example");
+
+        // Recover and drain the backed-off row so subsequent tests on the shared PostgreSQL fixture start with an empty outbox.
+        fixture.Publisher.FailWith = null;
+        fixture.Clock.Advance(TimeSpan.FromSeconds(3));
+        var recoveredPass = await fixture.OutboxRelay.RelayBatchAsync(100, ct);
+        recoveredPass.Dispatched.Should().Be(1);
+        recoveredPass.Failed.Should().Be(0);
     }
 
     private static ProvisionTenant NewTenant()

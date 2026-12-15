@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Text.RegularExpressions;
+
+using Cadence.Kernel.Diagnostics;
 
 using Microsoft.Extensions.Options;
 
@@ -81,7 +82,7 @@ public interface ITelemetryPrivacyValidator
 }
 
 /// <summary>Default allowlist and pattern-based telemetry privacy sanitizer and validator.</summary>
-public sealed partial class TelemetryPrivacySanitizer(
+public sealed class TelemetryPrivacySanitizer(
     IOptionsMonitor<CadenceTelemetryPrivacyOptions> optionsMonitor)
     : ITelemetryPrivacySanitizer, ITelemetryPrivacyValidator
 {
@@ -107,14 +108,7 @@ public sealed partial class TelemetryPrivacySanitizer(
             return string.Empty;
         }
 
-        string result = BearerTokenRegex().Replace(value, $"Bearer {RedactedMarker}");
-        result = JwtRegex().Replace(result, RedactedMarker);
-        result = ConnectionSecretRegex().Replace(result, $"$1={RedactedMarker}");
-        result = PhiKeyValueRegex().Replace(result, $"$1={RedactedMarker}");
-        result = ClinicalIdentifierRegex().Replace(result, RedactedMarker);
-        result = EmailRegex().Replace(result, RedactedMarker);
-        result = SsnRegex().Replace(result, RedactedMarker);
-        result = ApiKeyPrefixRegex().Replace(result, RedactedMarker);
+        string result = KernelTelemetryDiagnostics.ScrubSensitivePatterns(value);
 
         int effectiveMax = maxLength ?? CurrentOptions.MaxMessageLength;
         if (effectiveMax > 0 && result.Length > effectiveMax)
@@ -166,22 +160,8 @@ public sealed partial class TelemetryPrivacySanitizer(
         !string.IsNullOrWhiteSpace(key) && CurrentOptions.ApprovedBaggageKeys.Contains(key);
 
     /// <inheritdoc />
-    public bool ContainsSensitivePattern(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        return BearerTokenRegex().IsMatch(value)
-            || JwtRegex().IsMatch(value)
-            || ConnectionSecretRegex().IsMatch(value)
-            || PhiKeyValueRegex().IsMatch(value)
-            || ClinicalIdentifierRegex().IsMatch(value)
-            || EmailRegex().IsMatch(value)
-            || SsnRegex().IsMatch(value)
-            || ApiKeyPrefixRegex().IsMatch(value);
-    }
+    public bool ContainsSensitivePattern(string? value) =>
+        KernelTelemetryDiagnostics.ContainsSensitivePattern(value);
 
     /// <inheritdoc />
     public TelemetryPrivacyValidationResult ValidateActivity(Activity activity)
@@ -305,28 +285,4 @@ public sealed partial class TelemetryPrivacySanitizer(
 
         return TelemetryPrivacyValidationResult.Valid;
     }
-
-    [GeneratedRegex(@"Bearer\s+(?!\[REDACTED\])[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex BearerTokenRegex();
-
-    [GeneratedRegex(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex JwtRegex();
-
-    [GeneratedRegex(@"(?i)\b(Password|Pwd|Secret|GatewaySecret|Token|ApiKey|Api_Key|Access_Token|Refresh_Token|Client_Secret|Private_Key|ConnectionString)\s*[:=]\s*(?!\[REDACTED\])[^;\s,&""']+", RegexOptions.CultureInvariant)]
-    private static partial Regex ConnectionSecretRegex();
-
-    [GeneratedRegex(@"(?i)\b(patient_name|patient_id|subject_name|subject_id|participant_name|participant_id|mrn|medical_record_number|dob|date_of_birth|birth_date|ssn|email|phone|telephone|address|diagnosis|clinical_value|first_name|last_name|full_name)\s*[:=]\s*(?!\[REDACTED\])[^;\r\n,&""']+", RegexOptions.CultureInvariant)]
-    private static partial Regex PhiKeyValueRegex();
-
-    [GeneratedRegex(@"(?i)\b(?:MRN|SUBJ|PAT)[-_:]\d{3,12}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex ClinicalIdentifierRegex();
-
-    [GeneratedRegex(@"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex EmailRegex();
-
-    [GeneratedRegex(@"\b\d{3}-\d{2}-\d{4}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex SsnRegex();
-
-    [GeneratedRegex(@"\b(?:sk-|pk_|ghp_|gho_|glpat-|AKIA|xox[baprs]-)[A-Za-z0-9_-]{8,}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex ApiKeyPrefixRegex();
 }

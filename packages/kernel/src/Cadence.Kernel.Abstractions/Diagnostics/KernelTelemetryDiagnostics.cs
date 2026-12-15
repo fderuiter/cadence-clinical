@@ -56,7 +56,10 @@ public static partial class KernelTelemetryDiagnostics
         return summary.Length <= maxLength ? summary : summary[..maxLength];
     }
 
-    private static string ScrubSensitivePatterns(string? text)
+    /// <summary>
+    /// Redacts sensitive secrets, tokens, connection strings, and clinical identifiers from free text.
+    /// </summary>
+    public static string ScrubSensitivePatterns(string? text)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -72,6 +75,26 @@ public static partial class KernelTelemetryDiagnostics
         result = SsnRegex().Replace(result, RedactedMarker);
         result = ApiKeyPrefixRegex().Replace(result, RedactedMarker);
         return result;
+    }
+
+    /// <summary>
+    /// Returns true when <paramref name="value"/> matches any restricted secret or clinical identifier pattern.
+    /// </summary>
+    public static bool ContainsSensitivePattern(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        return BearerTokenRegex().IsMatch(value)
+            || JwtRegex().IsMatch(value)
+            || ConnectionSecretRegex().IsMatch(value)
+            || PhiKeyValueRegex().IsMatch(value)
+            || ClinicalIdentifierRegex().IsMatch(value)
+            || EmailRegex().IsMatch(value)
+            || SsnRegex().IsMatch(value)
+            || ApiKeyPrefixRegex().IsMatch(value);
     }
 
     [GeneratedRegex(@"Bearer\s+(?!\[REDACTED\])[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
