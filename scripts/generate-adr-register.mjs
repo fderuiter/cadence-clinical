@@ -145,7 +145,7 @@ const lines = [
   "",
   "Use the [machine-readable registry](adr-registry.json) for metadata and lineage,",
   "the [template](TEMPLATE.md) for new decisions, and the [native ADR hub](index.md) for domain indexes and kernel decisions.",
-  "Regenerate this page and the registry with `node scripts/generate-adr-register.mjs`.",
+  "Validate ADR register generation with `node scripts/generate-adr-register.mjs --dry-run`; `.github/workflows/repo-sync.yml` regenerates this page and the registry post-merge on `main`.",
   "",
   "## Architecture enforcement coverage",
   "",

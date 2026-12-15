@@ -17,6 +17,7 @@ const specRoot = `${baseline}/02-cadence-specs`;
 const master = `${baseline}/03-master-spec`;
 const parity = "docs/parity";
 const ledgerDir = `${parity}/ledger`;
+const ambDispositionDir = `${parity}/amb-disposition`;
 const readFrom = (repoRoot, file) =>
   readFileSync(new URL(file, repoRoot), "utf8");
 const read = (file) => readFrom(root, file);
@@ -88,10 +89,7 @@ const scopeByProduct = new Map(scopes.map((scope) => [scope.product, scope]));
 const expectedShardFiles = scopes
   .map((scope) => `${scope.product}.json`)
   .sort();
-const auxiliaryLedgerNames = [
-  "protection-ledger.json",
-  "amb-disposition-register.json",
-];
+const auxiliaryLedgerNames = ["protection-ledger.json"];
 
 function rows(file) {
   return read(file)
@@ -284,17 +282,21 @@ function seedLedgers(
 ) {
   const parityDirUrl = new URL(`${parity}/`, repoRoot);
   const shardDirUrl = new URL(`${ledgerDir}/`, repoRoot);
+  const ambShardDirUrl = new URL(`${ambDispositionDir}/`, repoRoot);
   const existingAux = auxiliaryLedgerNames.some((file) =>
     existsSync(new URL(`${parity}/${file}`, repoRoot))
   );
-  const existingLegacy = existsSync(
-    new URL(`${parity}/parity-ledger.json`, repoRoot)
-  );
+  const existingLegacy =
+    existsSync(new URL(`${parity}/parity-ledger.json`, repoRoot)) ||
+    existsSync(new URL(`${parity}/amb-disposition-register.json`, repoRoot));
   let existingShardDirEntries = false;
-  if (existsSync(shardDirUrl)) {
-    const shardDirStat = statSync(shardDirUrl);
-    existingShardDirEntries =
-      !shardDirStat.isDirectory() || readdirSync(shardDirUrl).length > 0;
+  for (const dirUrl of [shardDirUrl, ambShardDirUrl]) {
+    if (existsSync(dirUrl)) {
+      const dirStat = statSync(dirUrl);
+      if (!dirStat.isDirectory() || readdirSync(dirUrl).length > 0) {
+        existingShardDirEntries = true;
+      }
+    }
   }
   if (existingAux || existingLegacy || existingShardDirEntries) {
     throw new Error("Seeding requires an empty ledger directory.");
@@ -308,23 +310,36 @@ function seedLedgers(
     byProduct.get(row.product).push(row);
   }
 
+  const ambByProduct = new Map(scopes.map((scope) => [scope.product, []]));
+  for (const row of ambiguities) {
+    ambByProduct.get(row.product).push(row);
+  }
+
   const filesToWrite = [
     ...scopes.map((scope) => ({
       file: `${ledgerDir}/${scope.product}.json`,
       content: `${JSON.stringify(byProduct.get(scope.product).sort(byId), null, 2)}\n`,
     })),
-    ...auxiliaryLedgerNames.map((file, index) => ({
+    ...scopes.map((scope) => ({
+      file: `${ambDispositionDir}/${scope.product}.json`,
+      content: `${JSON.stringify(ambByProduct.get(scope.product).sort(byId), null, 2)}\n`,
+    })),
+    ...auxiliaryLedgerNames.map((file) => ({
       file: `${parity}/${file}`,
-      content: `${JSON.stringify(index === 0 ? [] : ambiguities, null, 2)}\n`,
+      content: `${JSON.stringify([], null, 2)}\n`,
     })),
   ];
 
   const createdParityDir = !existsSync(parityDirUrl);
   const createdShardDir = !existsSync(shardDirUrl);
+  const createdAmbShardDir = !existsSync(ambShardDirUrl);
   const createdFiles = [];
   try {
     if (createdShardDir) {
       mkdirSync(shardDirUrl, { recursive: true });
+    }
+    if (createdAmbShardDir) {
+      mkdirSync(ambShardDirUrl, { recursive: true });
     }
     for (const { file, content } of filesToWrite) {
       const fileUrl = new URL(file, repoRoot);
@@ -344,6 +359,13 @@ function seedLedgers(
         unlinkSync(fileUrl);
       } catch {
         // Ignore cleanup errors so the original write failure is preserved.
+      }
+    }
+    if (createdAmbShardDir) {
+      try {
+        rmdirSync(ambShardDirUrl);
+      } catch {
+        // Ignore if non-empty or already removed.
       }
     }
     if (createdShardDir) {
@@ -617,16 +639,26 @@ const validDispositions = new Set([
   "Closed-RTM",
 ]);
 
-function loadParityLedgerShards(repoRoot = root) {
-  const legacyPath = `${parity}/parity-ledger.json`;
+const validAmbStatuses = new Set([
+  "Unassessed",
+  "Resolved-By-Existing-ADR",
+  "Needs-New-ADR",
+  "Deferred",
+]);
+const validAmbKinds = new Set(["AMB", "ADR"]);
+
+function loadProductShards(
+  repoRoot,
+  { shardDir, legacyPath, label, rowLabel, validateRow }
+) {
   if (existsSync(new URL(legacyPath, repoRoot))) {
     throw new Error(
-      `Monolithic ${legacyPath} has been retired; edit per-domain shards under ${ledgerDir}/<product>.json instead.`
+      `Monolithic ${legacyPath} has been retired; edit per-domain shards under ${shardDir}/<product>.json instead.`
     );
   }
-  const shardDirUrl = new URL(`${ledgerDir}/`, repoRoot);
+  const shardDirUrl = new URL(`${shardDir}/`, repoRoot);
   if (!existsSync(shardDirUrl)) {
-    throw new Error(`Missing sharded parity ledger directory: ${ledgerDir}`);
+    throw new Error(`Missing sharded ${label} directory: ${shardDir}`);
   }
   const dirEntries = readdirSync(shardDirUrl, { withFileTypes: true });
   const nonShardEntries = dirEntries
@@ -635,7 +667,7 @@ function loadParityLedgerShards(repoRoot = root) {
     .sort();
   if (nonShardEntries.length > 0) {
     throw new Error(
-      `Unexpected non-JSON entries in ${ledgerDir}: ${nonShardEntries.join(", ")}`
+      `Unexpected non-JSON entries in ${shardDir}: ${nonShardEntries.join(", ")}`
     );
   }
   const actualFiles = dirEntries.map((entry) => entry.name).sort();
@@ -652,9 +684,7 @@ function loadParityLedgerShards(repoRoot = root) {
     ]
       .filter(Boolean)
       .join("; ");
-    throw new Error(
-      `Invalid parity ledger shard set in ${ledgerDir}: ${details}`
-    );
+    throw new Error(`Invalid ${label} shard set in ${shardDir}: ${details}`);
   }
 
   const all = [];
@@ -662,7 +692,7 @@ function loadParityLedgerShards(repoRoot = root) {
   for (const file of expectedShardFiles) {
     const product = file.slice(0, -".json".length);
     const scope = scopeByProduct.get(product);
-    const shardPath = `${ledgerDir}/${file}`;
+    const shardPath = `${shardDir}/${file}`;
     const rawText = readFrom(repoRoot, shardPath);
     const shardRows = JSON.parse(rawText);
     if (!Array.isArray(shardRows)) {
@@ -676,7 +706,7 @@ function loadParityLedgerShards(repoRoot = root) {
         !row.id
       ) {
         throw new Error(
-          `Invalid requirement row without string id in ${shardPath}`
+          `Invalid ${rowLabel} row without string id in ${shardPath}`
         );
       }
       if (row.product !== product) {
@@ -693,20 +723,11 @@ function loadParityLedgerShards(repoRoot = root) {
       const previousShard = seenIds.get(row.id);
       if (previousShard) {
         throw new Error(
-          `Duplicate requirement ID "${row.id}" found in ${previousShard} and ${shardPath}.`
+          `Duplicate ${rowLabel} ID "${row.id}" found in ${previousShard} and ${shardPath}.`
         );
       }
       seenIds.set(row.id, shardPath);
-      if (!validClassifications.has(row.parity_status)) {
-        throw new Error(
-          `Invalid parity_status "${row.parity_status}" on ${row.id} in ${shardPath}`
-        );
-      }
-      if (!validDispositions.has(row.disposition)) {
-        throw new Error(
-          `Invalid disposition "${row.disposition}" on ${row.id} in ${shardPath}`
-        );
-      }
+      validateRow(row, shardPath);
       all.push(row);
     }
     const canonicalText = `${JSON.stringify([...shardRows].sort(byId), null, 2)}\n`;
@@ -719,11 +740,55 @@ function loadParityLedgerShards(repoRoot = root) {
   return all.sort(byId);
 }
 
+function loadParityLedgerShards(repoRoot = root) {
+  return loadProductShards(repoRoot, {
+    shardDir: ledgerDir,
+    legacyPath: `${parity}/parity-ledger.json`,
+    label: "parity ledger",
+    rowLabel: "requirement",
+    validateRow: (row, shardPath) => {
+      if (!validClassifications.has(row.parity_status)) {
+        throw new Error(
+          `Invalid parity_status "${row.parity_status}" on ${row.id} in ${shardPath}`
+        );
+      }
+      if (!validDispositions.has(row.disposition)) {
+        throw new Error(
+          `Invalid disposition "${row.disposition}" on ${row.id} in ${shardPath}`
+        );
+      }
+    },
+  });
+}
+
+function loadAmbDispositionShards(repoRoot = root) {
+  return loadProductShards(repoRoot, {
+    shardDir: ambDispositionDir,
+    legacyPath: `${parity}/amb-disposition-register.json`,
+    label: "AMB disposition",
+    rowLabel: "AMB disposition",
+    validateRow: (row, shardPath) => {
+      if (!validAmbKinds.has(row.kind)) {
+        throw new Error(
+          `Invalid kind "${row.kind}" on ${row.id} in ${shardPath}`
+        );
+      }
+      if (!validAmbStatuses.has(row.status)) {
+        throw new Error(
+          `Invalid status "${row.status}" on ${row.id} in ${shardPath}`
+        );
+      }
+    },
+  });
+}
+
 function render(repoRoot = root) {
   const all = loadParityLedgerShards(repoRoot);
-  const [protectedRows, ambiguities] = auxiliaryLedgerNames.map((file) =>
-    jsonFrom(repoRoot, `${parity}/${file}`).sort(byId)
-  );
+  const protectedRows = jsonFrom(
+    repoRoot,
+    `${parity}/protection-ledger.json`
+  ).sort(byId);
+  const ambiguities = loadAmbDispositionShards(repoRoot);
   const foundationScopes = scopes.filter(
     (scope) => scope.tier === "foundation"
   );
@@ -734,7 +799,7 @@ function render(repoRoot = root) {
   return {
     "README.md": view(
       "Cadence parity scorecard",
-      "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.\n\n**Source of truth:** Per-domain shards under `docs/parity/ledger/<product>.json`, `docs/parity/protection-ledger.json`, and `docs/parity/amb-disposition-register.json`. In feature PRs, edit only the relevant product shard(s) and validate with `node scripts/generate-parity-views.mjs --dry-run`; derived markdown views are regenerated post-merge on `main` by `.github/workflows/repo-sync.yml`.\n\n**History lineage:** Prior to sharding in PR #6523, all 814 requirements were tracked in the monolithic `docs/parity/parity-ledger.json` through commit `b641144e121117ba06e1e04c7165eb9171b10a02` (PR #6521). For pre-sharding RTM audit history, inspect `git log b641144e121117ba06e1e04c7165eb9171b10a02 -- docs/parity/parity-ledger.json`.",
+      "Benchmark coverage counts verified Implemented and Exceeds-Benchmark requirements against all canonical IDs, including unassessed IDs. Cadence-Unique protections are outside that denominator.\n\n**Source of truth:** Per-domain shards under `docs/parity/ledger/<product>.json`, `docs/parity/amb-disposition/<product>.json`, and `docs/parity/protection-ledger.json`. In feature PRs, edit only the relevant product shard(s) and validate with `node scripts/generate-parity-views.mjs --dry-run`; derived markdown views are regenerated post-merge on `main` by `.github/workflows/repo-sync.yml`.\n\n**History lineage:** Prior to sharding in PR #6523, all 814 requirements were tracked in the monolithic `docs/parity/parity-ledger.json` through commit `b641144e121117ba06e1e04c7165eb9171b10a02` (PR #6521). For pre-sharding RTM audit history, inspect `git log b641144e121117ba06e1e04c7165eb9171b10a02 -- docs/parity/parity-ledger.json`.",
       scorecard(all, protectedRows),
       section("Top P0 and P1 candidates", queue(all, 10)),
       section("Next-Up Build Queue by Stitch Track", loopQueueSection(all)),
@@ -837,6 +902,7 @@ function main(args = process.argv.slice(2), repoRoot = root) {
 export {
   byId,
   expectedShardFiles,
+  loadAmbDispositionShards,
   loadParityLedgerShards,
   main,
   render,

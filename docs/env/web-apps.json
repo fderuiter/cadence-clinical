@@ -1,0 +1,242 @@
+{
+  "domain": "web-apps",
+  "title": "Web apps",
+  "env_header": [
+    "Web apps (apps/web, apps/subject-portal). Vite reads VITE_* at build time;",
+    "put overrides in apps/<app>/.env.local."
+  ],
+  "prose": [
+    "Vite inlines `VITE_*` values at build time. Put overrides in `apps/<app>/.env.local`."
+  ],
+  "columns": ["Key", "Read by", "Default"],
+  "entries": [
+    {
+      "key": "VITE_API_BASE_URL",
+      "read_by": "`apps/web/src/api/authorization.js:18` (the only origin besides same-origin `/api/` that receives the bearer token), `apps/web/src/api/client.ts:7`, `apps/subject-portal/src/api/client.js:7`",
+      "default": "`http://localhost:3000` in the web app's and `http://localhost:5174` in the subject portal's `vite` dev server (their own origins, so calls go through their `/api` proxies; the gateway sends no CORS headers, #5429, #5451); `http://localhost:8000` in builds and tests",
+      "example_value": "",
+      "example_comment": [
+        "Leave VITE_API_BASE_URL empty for `pnpm --filter web dev`: the dev server then calls its own origin and its",
+        "/api proxy forwards to CADENCE_GATEWAY_URL (default http://localhost:8000). The gateway sends no CORS headers (#5429)."
+      ]
+    },
+    {
+      "key": "CADENCE_GATEWAY_URL",
+      "read_by": "`apps/web/vite.config.js`, `apps/subject-portal/vite.config.js` (dev server `/api` proxy target; set by the AppHost, and by docker compose for the portal)",
+      "default": "`http://localhost:8000`",
+      "example_value": "http://localhost:8000"
+    },
+    {
+      "key": "VITE_BASE_PATH",
+      "read_by": "`apps/web/vite.config.js:16`, `apps/subject-portal/vite.config.js:16`",
+      "default": "`/cadence-clinical/` in `apps/web` (`/cadence-clinical/demo/` when staged into the Pages portal); `/subject-portal/` in `apps/subject-portal` (`/cadence-clinical/subject-portal/` when staged into the Pages portal)",
+      "example_value": "/cadence-clinical/"
+    },
+    {
+      "key": "VITE_APP_TITLE",
+      "read_by": "`apps/web/vite.config.js:37`, `apps/subject-portal/vite.config.js:39`",
+      "default": "app name",
+      "example_value": ""
+    },
+    {
+      "key": "VITE_BRAND_NAME",
+      "read_by": "`apps/web/src/App.vue:22`, `apps/web/src/components/AppShell.vue:841`, `apps/subject-portal/src/components/PortalHeader.vue:58`",
+      "default": "`Cadence Clinical`",
+      "example_value": "Cadence Clinical Research Software"
+    },
+    {
+      "key": "VITE_KEYCLOAK_URL",
+      "read_by": "`apps/web/src/auth/keycloak.js`, `apps/subject-portal/src/features/auth.js:79`",
+      "default": "`http://localhost:8080/` in dev and test builds; none in an `apps/web` production build, which shows the missing key on the sign-in page",
+      "example_value": "http://localhost:8080/"
+    },
+    {
+      "key": "VITE_KEYCLOAK_REALM",
+      "read_by": "`apps/web/src/auth/keycloak.js`, `apps/subject-portal/src/features/auth.js:80`",
+      "default": "`cadence` in dev and test builds; none in an `apps/web` production build, which shows the missing key on the sign-in page",
+      "example_value": "cadence"
+    },
+    {
+      "key": "VITE_KEYCLOAK_CLIENT_ID",
+      "read_by": "`apps/web/src/auth/keycloak.js`, `apps/subject-portal/src/features/auth.js:81`",
+      "default": "`cadence-web` in dev and test builds; none in an `apps/web` production build, which shows the missing key on the sign-in page",
+      "example_value": "cadence-web"
+    },
+    {
+      "key": "VITE_DEMO_MODE",
+      "read_by": "`apps/web/src/utils/demoMode.js`, `apps/subject-portal/src/utils/demoMode.js`",
+      "default": "off. `true` (or `vite --mode demo`, `pnpm build:demo`) makes a demo build: offline demo identity, hash routing, MSW mock API and sample data. Any other build shows API failures as errors and never substitutes sample data",
+      "example_value": "false",
+      "example_comment": [
+        "Demo build: offline demo identity, MSW mock API and sample data (same as `vite --mode demo`).",
+        "Leave false for anything that talks to the real API; failures then show errors, never sample data."
+      ]
+    },
+    {
+      "key": "VITE_ENABLE_MSW",
+      "read_by": "`apps/web/src/main.js`, `apps/subject-portal/src/bootstrap/initialize.js:40`",
+      "default": "off. Web: starts the MSW mock worker without the rest of demo mode (demo builds start it anyway)",
+      "example_value": "false",
+      "example_comment": [
+        "Start the MSW mock worker without the rest of demo mode (local UI work only)."
+      ]
+    },
+    {
+      "key": "VITE_E2E_PROXY_AUTH",
+      "read_by": "`apps/web/src/main.js`, `apps/web/playwright.config.ts`",
+      "default": "`false`; when `true` in Playwright E2E runs, enables proxy-header E2E authentication mode",
+      "example_value": "false",
+      "example_comment": [
+        "Enable E2E proxy auth bypass in local Playwright harnesses only (never enable in production)"
+      ],
+      "env_blank_before": true
+    }
+  ],
+  "subsections": [
+    {
+      "heading": "Database Lock Certificates",
+      "entries": [
+        {
+          "key": "CADENCE_KERNEL_LOCK_CERT_PRIVATE_KEY_PEM",
+          "description": "Asymmetric ECDSA/RSA private key PEM used by `apps/kernel-api` to sign study-level `DatabaseLockCertificate` payloads.",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_KERNEL_LOCK_CERT_PUBLIC_KEY_PEM",
+          "description": "Public-key-only PEM used by `apps/interop` (SCE) to verify `DatabaseLockCertificate` signatures offline (private keys are rejected).",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_KERNEL_LOCK_CERT_KEY_ID",
+          "description": "Key identifier recorded on signed `DatabaseLockCertificate` records.",
+          "example_value": "kernel-lock-cert-dev-1",
+          "example_comment": [
+            "Database Lock Certificates (asymmetric kernel signing / SCE public-key verification)"
+          ],
+          "env_blank_before": true
+        }
+      ]
+    },
+    {
+      "heading": "Audit Checkpoints (`PLAT-FEAT-703`)",
+      "entries": [
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM",
+          "description": "Asymmetric PKCS#8 ECDSA P-256 private key PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) used to sign externalizable `AuditCheckpointEnvelope` records. Required outside `Development` (fail-closed via `AuditCheckpointKeyStartupCheck`).",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_PUBLIC_KEY_PEM",
+          "description": "Public-key-only SubjectPublicKeyInfo PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) distributed to independent verifiers for DB-free offline audit stream verification.",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_KEY_ID",
+          "description": "Key identifier (`kid`) embedded in signed `AuditCheckpointEnvelope` records (`packages/security/src/Audit/AuditCheckpointCrypto.cs`).",
+          "example_value": "audit-checkpoint-dev-1",
+          "example_comment": [
+            "Audit Checkpoints (asymmetric ECDSA-P256-SHA256 signing / offline public-key verification; PLAT-FEAT-703)"
+          ],
+          "env_blank_before": true
+        },
+        {
+          "key": "CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS",
+          "description": "Minimum audit-retention floor in days (`packages/database/src/Signatures/SigTokenPruneBackgroundService.cs`, `packages/database/src/Signatures/PostgresSigTokenUseStore.cs`) enforced before background pruning deletes expired `ConsumedSignatureToken` rows (`Audit retention >= subject record retention`, default `.env.example` value `9125` days / 25 years; unset or below minimum floor fails closed).",
+          "example_value": "9125",
+          "example_comment": [
+            "25-year EU CTR / FDA clinical retention floor (days) enforced before consumed signature token pruning (CORE-NFR-710)"
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Protected Exports (`CORE-NFR-710`)",
+      "entries": [
+        {
+          "key": "CADENCE_EXPORT_SIGNING_PRIVATE_KEY_PEM",
+          "description": "Asymmetric PKCS#8 ECDSA P-256 private key PEM (`packages/security/src/Exports/ProtectedExportCrypto.cs`) used to sign protected kernel exports and archive manifests (`ECDSA-P256-SHA256`). Required outside `Development` (fail-closed via `ProtectedExportKeyStartupCheck`).",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_EXPORT_SIGNING_PUBLIC_KEY_PEM",
+          "description": "Public-key-only SubjectPublicKeyInfo PEM (`packages/security/src/Exports/ProtectedExportCrypto.cs`) distributed to independent verifiers (`cadence gxp export verify`) for DB-free offline export verification.",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_EXPORT_SIGNING_KEY_ID",
+          "description": "Key identifier (`kid`) embedded in signed protected export headers and `manifest.signature.json` envelopes (`packages/security/src/Exports/ProtectedExportCrypto.cs`).",
+          "example_value": "export-signing-dev-1",
+          "example_comment": [
+            "Protected Exports (asymmetric ECDSA-P256-SHA256 signing / offline public-key verification; CORE-NFR-710)"
+          ],
+          "env_blank_before": true
+        },
+        {
+          "key": "CADENCE_EXPORT_SIGNING_RETIRED_PUBLIC_KEYS_JSON",
+          "description": "Optional JSON object mapping retired key identifiers (`kid`) to SubjectPublicKeyInfo ECDSA P-256 public key PEM strings (`packages/security/src/Exports/ProtectedExportCrypto.cs`) retained for online verification of exports signed prior to key rotation (`POST /api/v1/kernel/exports/verify`).",
+          "example_value": ""
+        }
+      ]
+    },
+    {
+      "heading": "Runtime Governance & Release Compatibility Envelope (`CORE-FEAT-750`–`CORE-FEAT-758`, `CORE-NFR-707`)",
+      "entries": [
+        {
+          "key": "CADENCE_DESTRUCTIVE_RESET",
+          "description": "Routine startup/restart destructive-reset guard flag (`apps/kernel-api/src/KernelMigrationHostedService.cs`). Must remain `false`; setting `true`/`1` fails startup closed (`K.Disposition.RoutineResetBlocked`).",
+          "example_value": "false",
+          "example_comment": [
+            "Runtime Governance & Release Compatibility Envelope (CORE-FEAT-750..758, CORE-NFR-707)",
+            "Destructive reset during routine startup/restart is always blocked; leave false."
+          ],
+          "env_blank_before": true
+        },
+        {
+          "key": "RELEASE_IMAGE_DIGEST",
+          "description": "Optional digest-pinned container image identity reported in scoped readiness snapshots (`Cadence.Platform.Host`, `Cadence.Kernel.Host`).",
+          "example_value": ""
+        },
+        {
+          "key": "RELEASE_TENANT_ID",
+          "description": "Optional tenant GUID scoped for startup release compatibility-envelope checks (`apps/kernel-api/src/KernelMigrationHostedService.cs`).",
+          "example_value": ""
+        },
+        {
+          "key": "CONFIG_REVISION_ID",
+          "description": "Active approved configuration revision identifier reported in readiness snapshots and bound in `.github/workflows/production-pipeline.yml`.",
+          "example_value": ""
+        },
+        {
+          "key": "CONFIG_REVISION_SHA256",
+          "description": "Canonical SHA-256 digest of the target configuration revision verified in `.github/workflows/production-pipeline.yml`.",
+          "example_value": ""
+        },
+        {
+          "key": "RELEASE_CURRENT_VERSION",
+          "description": "Semantic version of the candidate release validated against the compatibility envelope during migration startup.",
+          "example_value": ""
+        },
+        {
+          "key": "RELEASE_PREDECESSOR_VERSION",
+          "description": "Semantic version of the currently running predecessor release validated for overlap compatibility during migration startup and release packaging.",
+          "example_value": ""
+        },
+        {
+          "key": "RELEASE_MIN_COMPATIBLE_READER_VERSION",
+          "description": "Minimum semantic version capable of reading persisted state accepted during version overlap.",
+          "example_value": ""
+        },
+        {
+          "key": "RELEASE_MAX_WRITER_VERSION",
+          "description": "Maximum semantic version permitted to write during version overlap.",
+          "example_value": ""
+        },
+        {
+          "key": "RELEASE_ACCEPTED_STATE_FORMAT",
+          "description": "Canonical identifier of the persisted state format accepted during overlap (default `kernel-v1`).",
+          "example_value": "kernel-v1"
+        }
+      ]
+    }
+  ]
+}

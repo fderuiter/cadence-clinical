@@ -20,8 +20,197 @@ public class EnvVarExtractorServiceTests
     public void ExtractAndValidateEnvVars_ReturnsExitCode0_WhenRepoIsSynchronized()
     {
         string repoRoot = QualityGateOrchestratorFindRepoRoot();
+        EnvRegistryShardLoader.HasShardedRegistry(repoRoot).Should().BeTrue("repository must use sharded docs/env/ registry");
+
         int exitCode = EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: repoRoot);
         exitCode.Should().Be(0);
+    }
+
+    [Fact]
+    public void ExtractAndValidateEnvVars_Shards_ReturnsExitCode0_InStrictFreshnessMode_WhenDerivedFilesMatch()
+    {
+        string tempDir = CreateTempShardedEnvRepo();
+        string? prior = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS");
+        try
+        {
+            Environment.SetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS", "1");
+            int exitCode = EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir);
+            exitCode.Should().Be(0);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS", prior);
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExtractAndValidateEnvVars_Shards_RejectsMissingKeyInDomainShard()
+    {
+        string tempDir = CreateTempShardedEnvRepo();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(tempDir, "apps", "test", "Service.cs"),
+                "var x = Environment.GetEnvironmentVariable(\"UNDECLARED_SHARD_VAR\");");
+
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir)
+                .Should().Be(1);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExtractAndValidateEnvVars_Shards_RejectsDuplicateKeyAcrossDomainShards()
+    {
+        string tempDir = CreateTempShardedEnvRepo(
+            databaseShardJson: """
+                {
+                  "domain": "database",
+                  "title": "Database",
+                  "columns": ["Key", "Read by", "Default", "Required"],
+                  "entries": [
+                    {
+                      "key": "EXISTING_SHARD_VAR",
+                      "read_by": "`apps/test/Service.cs`",
+                      "default": "none",
+                      "required": "no",
+                      "example_value": "val"
+                    }
+                  ]
+                }
+                """);
+        try
+        {
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir)
+                .Should().Be(1);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExtractAndValidateEnvVars_Shards_RejectsBrokenCitedRepositoryPath()
+    {
+        string tempDir = CreateTempShardedEnvRepo(
+            hostingShardJson: """
+                {
+                  "domain": "hosting",
+                  "title": "Hosting",
+                  "columns": ["Key", "Read by", "Default", "Required"],
+                  "entries": [
+                    {
+                      "key": "EXISTING_SHARD_VAR",
+                      "read_by": "`apps/test/DeletedFile.cs`",
+                      "default": "none",
+                      "required": "no",
+                      "example_value": "val"
+                    }
+                  ]
+                }
+                """);
+        try
+        {
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir)
+                .Should().Be(1);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExtractAndValidateEnvVars_Shards_EnforcesStrictFreshnessOnlyWhenEnabled()
+    {
+        string tempDir = CreateTempShardedEnvRepo();
+        string? prior = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS");
+        try
+        {
+            // Simulate a feature PR that added a new key to docs/env/hosting.json without regenerating .env.example
+            File.WriteAllText(
+                Path.Combine(tempDir, ".env.example"),
+                "# stale derived file\n");
+
+            Environment.SetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS", null);
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir)
+                .Should().Be(0, "default mode validates shards directly without requiring regenerated derived outputs");
+
+            Environment.SetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS", "1");
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir)
+                .Should().Be(1, "strict freshness mode must reject stale .env.example");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS", prior);
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static string CreateTempShardedEnvRepo(
+        string? hostingShardJson = null,
+        string? databaseShardJson = null)
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-env-shards-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tempDir, "apps", "test"));
+        Directory.CreateDirectory(Path.Combine(tempDir, "docs", "env"));
+
+        File.WriteAllText(
+            Path.Combine(tempDir, "apps", "test", "Service.cs"),
+            "var x = Environment.GetEnvironmentVariable(\"EXISTING_SHARD_VAR\");");
+
+        File.WriteAllText(
+            Path.Combine(tempDir, "docs", "env", "manifest.json"),
+            """
+            {
+              "doc_title": "Environment Variables",
+              "doc_intro": [],
+              "env_banner": [],
+              "domains": ["hosting", "database"]
+            }
+            """);
+
+        File.WriteAllText(
+            Path.Combine(tempDir, "docs", "env", "hosting.json"),
+            hostingShardJson ?? """
+            {
+              "domain": "hosting",
+              "title": "Hosting",
+              "columns": ["Key", "Read by", "Default", "Required"],
+              "entries": [
+                {
+                  "key": "EXISTING_SHARD_VAR",
+                  "read_by": "`apps/test/Service.cs`",
+                  "default": "none",
+                  "required": "no",
+                  "example_value": "val"
+                }
+              ]
+            }
+            """);
+
+        File.WriteAllText(
+            Path.Combine(tempDir, "docs", "env", "database.json"),
+            databaseShardJson ?? """
+            {
+              "domain": "database",
+              "title": "Database",
+              "columns": ["Key", "Read by", "Default", "Required"],
+              "entries": []
+            }
+            """);
+
+        File.WriteAllText(Path.Combine(tempDir, ".env.example"), "EXISTING_SHARD_VAR=val\n");
+        File.WriteAllText(
+            Path.Combine(tempDir, "docs", "ENVIRONMENT_VARIABLES.md"),
+            "| Key | Read by | Default |\n| --- | --- | --- |\n| `EXISTING_SHARD_VAR` | `apps/test/Service.cs` | none |\n");
+
+        return tempDir;
     }
 
     [Fact]

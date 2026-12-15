@@ -1,0 +1,57 @@
+{
+  "domain": "platform-modules",
+  "title": "Platform Host modules (Beacon & Allocate)",
+  "env_header": ["Platform host (Beacon / Allocate)"],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "DemographicsEncryption__KeyBase64",
+      "read_by": "`products/beacon/Cadence.Products.Beacon/BeaconModule.cs` (`DemographicsEncryptionOptions`)",
+      "default": "none",
+      "required": "yes; Base64 of a 16, 24 or 32 byte AES key (`openssl rand -base64 32`). The service refuses to start without a valid key. Under the Aspire AppHost, set it as the `demographics-encryption-key` parameter",
+      "example_value": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8= # pragma: allowlist secret",
+      "example_comment": [
+        "Required: Base64 AES-256 key for subject demographics encryption (32 random bytes).",
+        "Beacon demographics endpoints require a valid key. Generate one with:",
+        "  openssl rand -base64 32"
+      ],
+      "allowlist_secret": true
+    },
+    {
+      "key": "DemographicsEncryption__RetiredKeysBase64",
+      "read_by": "`products/beacon/Cadence.Products.Beacon/BeaconModule.cs` (`DemographicsEncryptionOptions`)",
+      "default": "none",
+      "required": "no; optional comma- or semicolon-separated Base64 retired AES keys (16, 24 or 32 bytes each) retained for decryption-only continuity across key rotations. Envelopes decrypted with a retired key (or legacy `v1` blobs) are lazily re-encrypted under `DemographicsEncryption__KeyBase64` on reveal",
+      "example_value": "",
+      "example_comment": [
+        "Optional: comma- or semicolon-separated Base64 retired AES keys retained for decryption-only",
+        "continuity across key rotations (legacy v1 blobs and v2 envelopes are lazily re-encrypted under",
+        "DemographicsEncryption__KeyBase64 on reveal)."
+      ]
+    },
+    {
+      "key": "RANDOMIZATION_ALLOCATION_KEY",
+      "read_by": "`products/allocate/Cadence.Products.Allocate/AllocateModule.cs` (`AllocationProtectionOptions`)",
+      "default": "none",
+      "required": "yes; Base64 of a 32-byte key (`openssl rand -base64 32`), different from every other key. Encrypts randomisation list slots, allocations and kit arm labels (#5607, ADR-2640); the service refuses to start without a valid key. Under the Aspire AppHost, set it as the `randomization-allocation-key` parameter",
+      "example_value": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA= # pragma: allowlist secret",
+      "example_comment": [
+        "Required: Base64 32-byte key for randomization list slots, allocations and kit arm labels (ADR-2640).",
+        "Must differ from every other key. Generate one with: openssl rand -base64 32"
+      ],
+      "allowlist_secret": true
+    },
+    {
+      "key": "CGT_BARCODE_HMAC_KEY",
+      "read_by": "`products/allocate/Cadence.Products.Allocate/AllocateModule.cs` (`CgtBarcodeProtectionOptions`)",
+      "default": "none",
+      "required": "yes; Base64 of a 32-byte HMAC-SHA256 key (`openssl rand -base64 32`), different from every other key. Verifies Cell and Gene Therapy (CGT) chain-of-custody bag barcodes (ADR-2666); the service refuses to start without a valid key. Under the Aspire AppHost, set it as the `cgt-barcode-hmac-key` parameter",
+      "example_value": "AgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICE= # pragma: allowlist secret",
+      "example_comment": [
+        "Required: Base64 32-byte HMAC-SHA256 key for Cell & Gene Therapy vein-to-vein bag barcodes (ADR-2666).",
+        "Must differ from every other key. Generate one with: openssl rand -base64 32"
+      ],
+      "allowlist_secret": true
+    }
+  ]
+}

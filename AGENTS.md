@@ -107,7 +107,7 @@ the two densities and product accents.
 | Docs and ADRs                                | `pnpm cadence generate-doc-index`, `pnpm cadence check adrs`                                                                                                   |
 
 For ADR changes, preserve IDs, paths and original dates. Use the [template](docs/adr/TEMPLATE.md),
-update both ends of supersession edges, and regenerate the register with `node scripts/generate-adr-register.mjs`.
+update both ends of supersession edges, and validate with `node scripts/generate-adr-register.mjs --dry-run` (derived `docs/adr/README.md` and `docs/adr/adr-registry.json` are synced post-merge by `.github/workflows/repo-sync.yml`).
 
 Use `CADENCE_TEST_POSTGRES=<connection string>` or `CADENCE_TEST_DOCKER=1`
 for actual PostgreSQL coverage. Add `CADENCE_TEST_BROWSER=1` for the integration
@@ -135,11 +135,11 @@ Use the [parity audit skill](.agents/skills/cadence-parity-audit/SKILL.md) for S
 - Keep Stitch suggestions in `CREATE_SUGGESTIONS`, preserve the five calibrated
   v2 tracks, and leave local Stitch scratch files outside this repository.
 - Cloud-VM Pre-PR Checklist: work from the Loop-Mapped Next-Up Queue in
-  `docs/parity/README.md`, update only the relevant per-domain shard(s) under
-  `docs/parity/ledger/<product>.json`, run `dotnet build Cadence.sln`, architecture tests,
-  `node scripts/generate-parity-views.mjs --dry-run` (derived markdown views
-  under `docs/parity/*.md` are regenerated post-merge via a sync PR
-  opened/updated against `main` by `.github/workflows/repo-sync.yml`),
-  `pnpm -r typecheck`,
+  `docs/parity/README.md`, update only the relevant shard(s) under
+  `docs/parity/ledger/<product>.json`, `docs/parity/amb-disposition/<product>.json`, or `docs/env/<domain>.json`,
+  run `dotnet build Cadence.sln`, architecture tests, `--dry-run` for `scripts/generate-parity-views.mjs`,
+  `scripts/generate-adr-register.mjs`, and `scripts/generate-env-registry.mjs` (never commit derived
+  `docs/parity/*.md`, `docs/adr/{README.md,adr-registry.json}`, `docs/ENVIRONMENT_VARIABLES.md`, or `.env.example`;
+  `.github/workflows/repo-sync.yml` regenerates them post-merge on `main`), `pnpm -r typecheck`,
   `pnpm frontend:policy`, and `pnpm frontend:bundle`, and never add `[Fact(Skip=...)]`
   on `CADENCE_TEST_POSTGRES` tests when local Docker is absent.

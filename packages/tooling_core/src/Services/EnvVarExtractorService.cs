@@ -137,61 +137,13 @@ public static partial class EnvVarExtractorService
 
         if (checkOnly)
         {
-            var exampleVars = ExtractVarsFromEnvFile(envExamplePath);
-            var exampleVarsCaseInsensitive = new HashSet<string>(exampleVars, StringComparer.OrdinalIgnoreCase);
-            var missingInExample = envVars
-                .Where(v => !exampleVarsCaseInsensitive.Contains(v))
-                .Order(StringComparer.Ordinal)
-                .ToList();
-
-            if (missingInExample.Count > 0)
+            if (EnvRegistryShardLoader.HasShardedRegistry(repoRoot))
             {
-                Console.WriteLine($"[ERROR] {missingInExample.Count} environment variables found in code are missing active declarations in .env.example:");
-                foreach (var missing in missingInExample)
-                {
-                    Console.WriteLine($"  - {missing}");
-                }
-                hasError = true;
-            }
-
-            if (File.Exists(envDocPath))
-            {
-                string docText = File.ReadAllText(envDocPath);
-                var docConcreteKeys = ExtractConcreteDocKeys(docText);
-
-                foreach (var v in exampleVars.Order(StringComparer.Ordinal))
-                {
-                    if (!docConcreteKeys.Contains(v) && !docText.Contains($"`{v}`", StringComparison.Ordinal))
-                    {
-                        Console.WriteLine($"[ERROR] Environment variable '{v}' in .env.example is missing from docs/ENVIRONMENT_VARIABLES.md");
-                        hasError = true;
-                    }
-                }
-
-                var missingFromExample = docConcreteKeys
-                    .Where(k => !exampleVars.Contains(k))
-                    .Order(StringComparer.Ordinal)
-                    .ToList();
-                if (missingFromExample.Count > 0)
-                {
-                    Console.WriteLine($"[ERROR] {missingFromExample.Count} concrete environment variable(s) documented in docs/ENVIRONMENT_VARIABLES.md are missing active declarations in .env.example:");
-                    foreach (string key in missingFromExample)
-                    {
-                        Console.WriteLine($"  - {key}");
-                    }
-                    hasError = true;
-                }
-
-                foreach (string missingPath in FindMissingCitedPaths(repoRoot, docText))
-                {
-                    Console.WriteLine($"[ERROR] docs/ENVIRONMENT_VARIABLES.md cites non-existent repository path '{missingPath}'.");
-                    hasError = true;
-                }
+                hasError |= ValidateAgainstShards(repoRoot, envVars, envExamplePath, envDocPath);
             }
             else
             {
-                Console.WriteLine($"[ERROR] Documentation file not found at {envDocPath}");
-                hasError = true;
+                hasError |= ValidateAgainstMonolithicFiles(repoRoot, envVars, envExamplePath, envDocPath);
             }
         }
 
@@ -203,6 +155,161 @@ public static partial class EnvVarExtractorService
 
         Console.WriteLine("✔ Environment variable extraction and verification complete.");
         return 0;
+    }
+
+    private static bool ValidateAgainstShards(
+        string repoRoot,
+        HashSet<string> codeEnvVars,
+        string envExamplePath,
+        string envDocPath)
+    {
+        bool hasError = false;
+        var loaded = EnvRegistryShardLoader.Load(repoRoot);
+        foreach (string err in loaded.Errors)
+        {
+            Console.WriteLine($"[ERROR] {err}");
+            hasError = true;
+        }
+
+        var shardActiveCaseInsensitive = new HashSet<string>(loaded.ActiveEnvKeys, StringComparer.OrdinalIgnoreCase);
+        var missingInShards = codeEnvVars
+            .Where(v => !shardActiveCaseInsensitive.Contains(v))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        if (missingInShards.Count > 0)
+        {
+            Console.WriteLine($"[ERROR] {missingInShards.Count} environment variables found in code are missing active declarations in docs/env/*.json:");
+            foreach (string missing in missingInShards)
+            {
+                Console.WriteLine($"  - {missing}");
+            }
+
+            hasError = true;
+        }
+
+        string combinedCitedText = string.Join('\n', loaded.CitedTexts);
+        foreach (string missingPath in FindMissingCitedPaths(repoRoot, combinedCitedText))
+        {
+            Console.WriteLine($"[ERROR] docs/env/*.json cites non-existent repository path '{missingPath}'.");
+            hasError = true;
+        }
+
+        if (!File.Exists(envDocPath))
+        {
+            Console.WriteLine($"[ERROR] Documentation file not found at {envDocPath}");
+            hasError = true;
+        }
+
+        string? enforceFreshness = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS");
+        bool strictFreshness = string.Equals(enforceFreshness, "1", StringComparison.Ordinal) ||
+                               string.Equals(enforceFreshness, "true", StringComparison.OrdinalIgnoreCase);
+        if (strictFreshness)
+        {
+            hasError |= ValidateAgainstMonolithicFiles(repoRoot, codeEnvVars, envExamplePath, envDocPath);
+
+            var exampleVars = ExtractVarsFromEnvFile(envExamplePath);
+            var missingFromDiskExample = loaded.ActiveEnvKeys
+                .Where(k => !exampleVars.Contains(k))
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (missingFromDiskExample.Count > 0)
+            {
+                Console.WriteLine($"[ERROR] {missingFromDiskExample.Count} active shard key(s) are missing from synthesized .env.example (CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS=1):");
+                foreach (string key in missingFromDiskExample)
+                {
+                    Console.WriteLine($"  - {key}");
+                }
+
+                hasError = true;
+            }
+
+            var extraInDiskExample = exampleVars
+                .Where(k => !loaded.ActiveEnvKeys.Contains(k))
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (extraInDiskExample.Count > 0)
+            {
+                Console.WriteLine($"[ERROR] {extraInDiskExample.Count} key(s) in .env.example are not declared in docs/env/*.json (CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS=1):");
+                foreach (string key in extraInDiskExample)
+                {
+                    Console.WriteLine($"  - {key}");
+                }
+
+                hasError = true;
+            }
+        }
+
+        return hasError;
+    }
+
+    private static bool ValidateAgainstMonolithicFiles(
+        string repoRoot,
+        HashSet<string> envVars,
+        string envExamplePath,
+        string envDocPath)
+    {
+        bool hasError = false;
+        var exampleVars = ExtractVarsFromEnvFile(envExamplePath);
+        var exampleVarsCaseInsensitive = new HashSet<string>(exampleVars, StringComparer.OrdinalIgnoreCase);
+        var missingInExample = envVars
+            .Where(v => !exampleVarsCaseInsensitive.Contains(v))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        if (missingInExample.Count > 0)
+        {
+            Console.WriteLine($"[ERROR] {missingInExample.Count} environment variables found in code are missing active declarations in .env.example:");
+            foreach (var missing in missingInExample)
+            {
+                Console.WriteLine($"  - {missing}");
+            }
+
+            hasError = true;
+        }
+
+        if (File.Exists(envDocPath))
+        {
+            string docText = File.ReadAllText(envDocPath);
+            var docConcreteKeys = ExtractConcreteDocKeys(docText);
+
+            foreach (var v in exampleVars.Order(StringComparer.Ordinal))
+            {
+                if (!docConcreteKeys.Contains(v) && !docText.Contains($"`{v}`", StringComparison.Ordinal))
+                {
+                    Console.WriteLine($"[ERROR] Environment variable '{v}' in .env.example is missing from docs/ENVIRONMENT_VARIABLES.md");
+                    hasError = true;
+                }
+            }
+
+            var missingFromExample = docConcreteKeys
+                .Where(k => !exampleVars.Contains(k))
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (missingFromExample.Count > 0)
+            {
+                Console.WriteLine($"[ERROR] {missingFromExample.Count} concrete environment variable(s) documented in docs/ENVIRONMENT_VARIABLES.md are missing active declarations in .env.example:");
+                foreach (string key in missingFromExample)
+                {
+                    Console.WriteLine($"  - {key}");
+                }
+
+                hasError = true;
+            }
+
+            foreach (string missingPath in FindMissingCitedPaths(repoRoot, docText))
+            {
+                Console.WriteLine($"[ERROR] docs/ENVIRONMENT_VARIABLES.md cites non-existent repository path '{missingPath}'.");
+                hasError = true;
+            }
+        }
+        else
+        {
+            Console.WriteLine($"[ERROR] Documentation file not found at {envDocPath}");
+            hasError = true;
+        }
+
+        return hasError;
     }
 
     private static void ExtractDotnetEnvVarsFromContent(

@@ -1,0 +1,78 @@
+{
+  "domain": "object-storage",
+  "title": "Object storage",
+  "env_header": ["Object storage (packages/storage, called by apps/etmf)"],
+  "prose": [
+    "Read by `AddCadenceStorage` in `packages/storage/src/StorageServiceCollectionExtensions.cs`, called by `apps/etmf/src/Program.cs`. A service that calls it fails at startup when a required key is missing."
+  ],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "Storage__Provider",
+      "read_by": "`AddCadenceStorage`",
+      "default": "none",
+      "required": "yes; `s3`, `minio`, `filesystem`, or `memory` (in-process, Development only)",
+      "example_value": "filesystem",
+      "example_comment": [
+        "Required by services calling AddCadenceStorage (`s3`, `minio`, `filesystem`, or `memory` in Development)."
+      ]
+    },
+    {
+      "key": "Storage__BucketName",
+      "read_by": "same (`S3StorageOptions`)",
+      "default": "none",
+      "required": "yes for `s3` and `minio`",
+      "example_value": ""
+    },
+    {
+      "key": "Storage__Region",
+      "read_by": "same",
+      "default": "`us-east-1`",
+      "required": "no",
+      "example_value": "us-east-1"
+    },
+    {
+      "key": "Storage__ServiceUrl",
+      "read_by": "same",
+      "default": "none (Amazon S3)",
+      "required": "yes for `minio`; an S3-compatible endpoint, which turns on path-style addressing",
+      "example_value": ""
+    },
+    {
+      "key": "Storage__ForcePathStyle",
+      "read_by": "same",
+      "default": "on when `Storage__ServiceUrl` is set",
+      "required": "no",
+      "example_value": ""
+    },
+    {
+      "key": "Storage__ServerSideEncryption",
+      "read_by": "same",
+      "default": "`AES256`",
+      "required": "no; `aws:kms` for KMS, empty to turn it off",
+      "example_value": "AES256"
+    },
+    {
+      "key": "Storage__RootPath",
+      "read_by": "same (`FileSystemStorageOptions`)",
+      "default": "none",
+      "required": "yes for `filesystem`; an absolute directory. The store keeps `objects/` and `meta/` under it",
+      "example_value": "/tmp/cadence-etmf-storage",
+      "example_comment": [
+        "Required when Storage__Provider=filesystem (absolute directory storing `objects/` and `meta/`)."
+      ]
+    },
+    {
+      "key": "Storage__AccessKeyId",
+      "doc_key": "`Storage__AccessKeyId`, `Storage__SecretAccessKey`",
+      "keys": ["Storage__AccessKeyId", "Storage__SecretAccessKey"],
+      "read_by": "same",
+      "default": "none; the AWS default credential chain (environment, profile, instance or task role)",
+      "required": "no; set both or neither. There is no default key",
+      "example_value": {
+        "Storage__AccessKeyId": "",
+        "Storage__SecretAccessKey": ""
+      }
+    }
+  ]
+}

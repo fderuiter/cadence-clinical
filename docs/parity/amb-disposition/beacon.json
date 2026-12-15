@@ -1,0 +1,203 @@
+[
+  {
+    "id": "BEAC-AMB-704",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Direct withdrawal versus staff referral depends on study policy. Decide effective time, immediate hold versus authorized pre-effective queue processing, cancellation latency, re-entry, retained consent and prior access · Study operations and privacy. Open. Interrupt propagation and exercise stale offline authority across all affected domains",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-COMPLIANCE-20261209-beacon-participant-withdrawal-and-post-withdrawal-disposition",
+      "ADR-2217",
+      "ADR-2453",
+      "ADR-116"
+    ],
+    "rationale": "Studies configure direct or staff-referred withdrawal; both place an immediate (<1s) hold on new tasks/reminders, route pre-effective offline submissions to staff quarantine while rejecting post-withdrawal writes, retain historical records immutably, and require explicit staff re-enrollment for re-entry."
+  },
+  {
+    "id": "BEAC-AMB-705",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Site-scoped consent evidence supports scoped review. Ordinary staff response access, linkage, sponsor blinding, exports and emergency disclosure lack approved entitlements · Privacy and security. Open. Verify distinct grants, zero unauthorized rows and counts, and export and event scope",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2667",
+      "ADR-2548",
+      "ADR-2455",
+      "ADR-2253",
+      "ADR-2590",
+      "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
+    ],
+    "rationale": "Fail-closed site scoping, forced PostgreSQL RLS, bitemporal grants, IdentityVault PII linkage isolation, visible-only counts, and physical isolation of Cadence.Beacon.Portal govern staff response access, sponsor blinding, exports, and emergency disclosure."
+  },
+  {
+    "id": "BEAC-AMB-706",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Partial evidence for conditional downstream FHIR R4 mapping has no approved profile or validated round trip. USDM study design ownership and CDISC exchange remain unevidenced · Interoperability. Open. Pin versions, scopes, mappings, terminology and acknowledgement before conformance",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-beacon-ecoa-fhir-and-instrument-exchange-contract",
+      "ADR-2470",
+      "ADR-2473"
+    ],
+    "rationale": "Core and Blueprint own canonical USDM v4 design and CDISC tabulation; Beacon pins downstream FHIR R4.0.1 / HL7 SDC IG v3.0 (Questionnaire/QuestionnaireResponse) with pinned terminology and atomic fail-closed validation."
+  },
+  {
+    "id": "BEAC-AMB-707",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Account verification, confirmed study membership and enrollment reference may have different authorities. Late enrollment and partial writes can affect attribution · Identity and study integration. Open. Test reference selection and repeated or delayed membership confirmation",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-KERNEL-20261209-beacon-membership-binding-and-roster-import-semantics",
+      "ADR-2453",
+      "ADR-2253",
+      "ADR-2458"
+    ],
+    "rationale": "Keycloak and IdentityVault own account verification while Core Enrollment is the sole authority for study membership and gap-free enrollment numbers, binding late confirmations atomically without granting pre-enrollment task access."
+  },
+  {
+    "id": "BEAC-AMB-708",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Configurable navigation, task and device views need corroboration across enabled, disabled and unavailable states · Product. Open. Test deployed navigation, callback authority, notifications and recovery",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-beacon-portal-view-capabilities-and-reporting-scope",
+      "ADR-2657",
+      "ADR-2538",
+      "ADR-2389"
+    ],
+    "rationale": "Cadence.Beacon.Portal drives navigation, task, and device views from a signed server capability manifest enforced at the API/callback edge, rejecting disabled features fail-closed and preserving encrypted offline drafts during outages."
+  },
+  {
+    "id": "BEAC-AMB-709",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Roster import can accept valid rows independently or reject an invalid batch atomically · Enrollment operations. Open. Verify status of each row and safe replay under a chosen policy",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-KERNEL-20261209-beacon-membership-binding-and-roster-import-semantics",
+      "ADR-2453"
+    ],
+    "rationale": "Roster imports pre-validate and default to atomic batch commit (with optional explicit RowIndependent manifest mode), requiring batch Idempotency-Key and natural participant keys for safe replay with zero duplicate enrollments."
+  },
+  {
+    "id": "BEAC-AMB-710",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Release activation and enrollment deadlines are unsettled. Production timeout, retry and workload profiles remain open · Service and study operations. Open. Approve deadlines and workloads and inject interrupted dependencies",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-OPERATIONS-20261209-beacon-notification-governance-and-operational-slos",
+      "ADR-2456",
+      "ADR-116",
+      "ADR-2512"
+    ],
+    "rationale": "Release activation and enrollment enforce explicit UTC activation/expiry deadlines via IClock, bounded synchronous timeouts, idempotent outbox retries, fail-closed expired-invitation rejection, and deployment-profile SLO verification."
+  },
+  {
+    "id": "BEAC-AMB-711",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Reporting evidence supports scoped roster, consent history, participant progress and restricted answer retrieval. Population reporting, aggregation disclosure controls, governed bulk export and analytics have no approved capability · Product, privacy and reporting. Open. Define audiences, data classes, aggregation policy and validation before expanding scope",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261209-beacon-portal-view-capabilities-and-reporting-scope",
+      "ADR-2590",
+      "ADR-2548",
+      "ADR-2386",
+      "ADR-2410"
+    ],
+    "rationale": "Tier 1 Beacon reporting is strictly bounded to RLS-scoped operational views (roster, consent history, progress, permission-gated answers); population analytics and governed bulk exports are deferred behind formal de-identification and small-cell disclosure controls."
+  },
+  {
+    "id": "BEAC-AMB-712",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Notification authority and local versus delegated reminders can diverge. Channel consent, payload, provider outcome vocabulary, retry budget, expiry, opt-out and cancellation acknowledgement lack approval · Notification platform and study operations. Open. Test expired invitations, duplicate attempts, withdrawn recipients and provider loss",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-OPERATIONS-20261209-beacon-notification-governance-and-operational-slos",
+      "ADR-2334",
+      "ADR-2814"
+    ],
+    "rationale": "Server notification authority supersedes advisory local device reminders, enforcing per-channel participant consent/opt-out, zero-PHI payloads, normalized provider outcome vocabulary, bounded retry/expiry budgets, and cancellation acknowledgement."
+  },
+  {
+    "id": "BEAC-AMB-713",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared identity establishes account verification, recovery and session revocation. Beacon binds the result to an authoritative study membership and separate entry version · Identity platform and enrollment. Existing consumers may need a distinct pending membership result · Verify account recovery with revoked membership yields no protected tasks",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-KERNEL-20261209-beacon-membership-binding-and-roster-import-semantics",
+      "ADR-2253",
+      "ADR-2493",
+      "ADR-2453"
+    ],
+    "rationale": "Shared identity handles account verification, recovery, and session revocation while Beacon binds sessions to Core Enrollment; recovered accounts with revoked or pending membership receive explicit PendingMembership/NoActiveEnrollment with zero protected tasks."
+  },
+  {
+    "id": "BEAC-AMB-714",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared tenancy carries tenant, study and delegated site and purpose scope through reads, writes and async handoffs. Beacon applies membership, consent and linkage rules · Authorization platform and privacy. Existing consumers may need scope-bound query continuations and async recheck · Replay a withdrawn or cross-site operation and verify zero unauthorized attributes, counts and mutations",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2667",
+      "ADR-2548",
+      "ADR-2455",
+      "ADR-2217",
+      "ADR-2590"
+    ],
+    "rationale": "Shared tenancy enforces tenant/study/site RLS and ClinicalScopeGuard across synchronous and async handoffs while Beacon applies active membership, consent/re-consent gating, and linkage rules with zero unauthorized attributes, counts, or mutations."
+  },
+  {
+    "id": "BEAC-AMB-715",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared regulated audit and signing supply attributable chronology, retention, signature manifestation and exact-version linkage. Beacon identifies consent, response and withdrawal events and record versions · Quality, regulatory and audit platform. Existing exports may need an integrity-verifiable record and audit history · Amend a signed consent version, retrieve the retained copy and detect a one-byte export change",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2449",
+      "ADR-2259",
+      "ADR-2515",
+      "ADR-2320",
+      "ADR-058",
+      "ADR-116",
+      "ADR-2454",
+      "ADR-SECURITY-20261128-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens",
+      "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction"
+    ],
+    "rationale": "Shared Merkle-chained audit and Part 11 step-up signing provide attributable chronology, retention, and exact-version manifestation while Beacon binds RFC 8785 consent schemas, liveness tokens, ePRO receipts, and withdrawal events."
+  },
+  {
+    "id": "BEAC-AMB-716",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared USDM/FHIR spine governs approved design and clinical exchange profiles. Beacon binds released protocol and instrument revision, typed answers, scope and receipt semantics to selected profiles · Interoperability platform and capture. Exchange consumers may need pinned versions, terminology and distinct receipt status · Round-trip a synthetic timed response and reject unknown revision, unauthorized scope and unsupported vocabulary without partial acceptance",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-beacon-ecoa-fhir-and-instrument-exchange-contract",
+      "ADR-2472",
+      "ADR-2470",
+      "ADR-116"
+    ],
+    "rationale": "Core governs the shared USDM/FHIR spine while Beacon binds released (protocolVersionId, instrumentRevisionHash), typed answers, pinned terminology, and distinct durable receipt statuses (Accepted, DuplicateReconciled, QuarantinedSupersededVersion, Rejected)."
+  },
+  {
+    "id": "BEAC-AMB-717",
+    "product": "beacon",
+    "kind": "AMB",
+    "summary": "Shared notifications govern recipient routing, privacy, delivery attempt identity and outcome. Beacon owns study trigger, scope and eligibility at dispatch · Notification platform and study operations. Providers may need explicit idempotency, indeterminate status and cancellation semantics · Revoke membership after scheduling, replay a dispatch and verify suppressed ineligible delivery and one eligible attempt",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-OPERATIONS-20261209-beacon-notification-governance-and-operational-slos",
+      "ADR-2334",
+      "ADR-2814",
+      "ADR-2453"
+    ],
+    "rationale": "Shared notifications govern routing, attempt identity, idempotency, and normalized outcomes while Beacon owns study triggers and dispatch-time eligibility re-verification so revoked/withdrawn participants are suppressed and replays yield one eligible send."
+  }
+]

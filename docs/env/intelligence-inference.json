@@ -1,0 +1,144 @@
+{
+  "domain": "intelligence-inference",
+  "title": "Intelligence inference",
+  "env_header": null,
+  "prose": [
+    "The model providers, routing and agent sandbox of the Intelligence module (ADR-2636). Each provider is configured only\nwhen its section is present; a provider with no section is not registered and no route can reach it. Credentials for the\ncloud platforms come from each platform's standard chain (AWS profile or role, Google application default credentials,\nAzure `DefaultAzureCredential`), never from this page. `<P>` is one of `AnthropicAws`, `Bedrock`, `Vertex`, `Foundry` or\n`OpenAiCompatible`. Every provider resolves `tier:` aliases through `Intelligence__Anthropic__Tiers` and prices through\n`Intelligence__Prices`, by first-party model id.",
+    "Outside Development, every model call goes to an external provider only while that provider's supplier is `Approved`,\nthe Claude API (`anthropic`) included. A production deployment approves each one it uses under\n`Intelligence__Inference__Suppliers__<id>`. The in-process fake provider needs no approval."
+  ],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "Intelligence__Inference__Mode",
+      "read_by": "`apps/intelligence/src/Inference/Providers/InferenceOptions.cs`",
+      "default": "`Standard`",
+      "required": "no; `LocalOnly` refuses every external provider for every tenant, whatever the tenant policy",
+      "example_value": "Standard",
+      "example_comment": [
+        "Standard, or LocalOnly to refuse every external model provider for every tenant (ADR-2636;",
+        "every provider and supplier key is in docs/ENVIRONMENT_VARIABLES.md)."
+      ]
+    },
+    {
+      "key": "Intelligence__Inference__Providers__<P>__Residency__0",
+      "doc_key": "`Intelligence__Inference__Providers__<P>__Residency__0` (`__1`, …)",
+      "keys": [],
+      "read_by": "same",
+      "default": "none",
+      "required": "no; the residency codes (2 to 8 upper-case letters, ADR-2458) the provider's data stays in. A tenant with a residency only reaches providers that declare it. Any other value fails startup",
+      "include_in_env_example": false
+    },
+    {
+      "key": "Intelligence__Inference__Providers__<P>__Timeout",
+      "keys": [],
+      "read_by": "same",
+      "default": "`00:10:00`",
+      "required": "no",
+      "include_in_env_example": false
+    },
+    {
+      "key": "Intelligence__Inference__Providers__AnthropicAws__Region",
+      "read_by": "`apps/intelligence/src/Inference/Providers/ClaudePlatformProviders.cs`",
+      "default": "none",
+      "required": "yes with that section; Claude Platform on AWS",
+      "example_value": "",
+      "example_comment": [
+        "Optional cloud/local inference provider endpoints and regions (registered only when configured)."
+      ]
+    },
+    {
+      "key": "Intelligence__Inference__Providers__AnthropicAws__WorkspaceId",
+      "read_by": "same",
+      "default": "none",
+      "required": "yes with that section",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Inference__Providers__Bedrock__Region",
+      "read_by": "same",
+      "default": "none",
+      "required": "yes with that section; Amazon Bedrock",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Inference__Providers__Vertex__ProjectId",
+      "read_by": "same",
+      "default": "none",
+      "required": "yes with that section; Google Vertex AI",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Inference__Providers__Vertex__Region",
+      "read_by": "same",
+      "default": "none: the global endpoint",
+      "required": "no; `us` or `eu` use the multi-region endpoints, anything else a regional one. The global endpoint cannot carry a residency, so `Residency` without `Region` fails startup",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Inference__Providers__Foundry__Resource",
+      "read_by": "same",
+      "default": "none",
+      "required": "yes with that section; Microsoft Foundry resource name",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Inference__Providers__Foundry__ApiKey",
+      "read_by": "same",
+      "default": "none: `DefaultAzureCredential`",
+      "required": "no",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Inference__Providers__OpenAiCompatible__Endpoint",
+      "read_by": "`apps/intelligence/src/Inference/Providers/OpenAiCompatibleProvider.cs`",
+      "default": "none",
+      "required": "yes with that section; a model server inside the deployment. Loopback, private (RFC 1918, `fc00::/7`), single-label or `.svc`, `.cluster.local`, `.internal` and `.localhost` hosts only; anything else fails startup",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Inference__Providers__OpenAiCompatible__ApiKey",
+      "read_by": "same",
+      "default": "none",
+      "required": "no; only if the server asks for one",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Inference__Providers__OpenAiCompatible__Models__<model>",
+      "keys": [],
+      "read_by": "same",
+      "default": "the model id unchanged",
+      "required": "no; maps a task configuration's model id (for example `claude-opus-5-5`) to the local server's model name",
+      "include_in_env_example": false
+    },
+    {
+      "key": "Intelligence__Inference__Suppliers__<id>__Status",
+      "keys": [],
+      "read_by": "`apps/intelligence/src/Inference/Suppliers/SupplierRecord.cs`",
+      "default": "the shipped record's `Draft`",
+      "required": "no; `Approved` (needs `AssessedBy`, `AssessedOn` and `NextReviewOn`, or startup fails) or `Suspended`. Outside Development an external provider is used only while its supplier is `Approved`",
+      "include_in_env_example": false
+    },
+    {
+      "key": "Intelligence__Inference__Suppliers__<id>__AssessedBy",
+      "doc_key": "`Intelligence__Inference__Suppliers__<id>__AssessedBy`, `__AssessedOn`, `__NextReviewOn`",
+      "keys": [],
+      "read_by": "same",
+      "default": "none",
+      "required": "with `Approved`",
+      "include_in_env_example": false
+    },
+    {
+      "key": "Intelligence__Sandbox__AllowedClients__<index>",
+      "keys": [],
+      "read_by": "`apps/intelligence/src/Sandbox/SandboxEgressHandler.cs`",
+      "default": "none",
+      "required": "no; named `IHttpClientFactory` clients an agent run may call besides the model providers. Every other client is refused inside a run",
+      "commented_out": true,
+      "commented_out_key": "Intelligence__Sandbox__AllowedClients__0",
+      "example_value": "",
+      "example_comment": [
+        "Optional named IHttpClientFactory clients permitted inside an Intelligence sandbox run."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+[
+  {
+    "id": "VIGI-ADR-701",
+    "product": "vigil",
+    "kind": "ADR",
+    "summary": "Safety operations. VIGI-WF-701, VIGI-NFR-704 · Immutable report versions preserve complete versions. Protected reconstructable history needs proven retrieval and disposition handling. · Recover report facts after competing corrections and restoration.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2591"
+    ],
+    "rationale": "Safety reporting snapshots leave inbound case correction and restore retention open."
+  },
+  {
+    "id": "VIGI-ADR-702",
+    "product": "vigil",
+    "kind": "ADR",
+    "summary": "Safety exchange owner. VIGI-WF-702, VIGI-NFR-714, VIGI-AMB-716 · Operator-managed handoff assigns custody to the operator at the agreed boundary. Integrated receiver delivery requires acknowledgement, reconciliation and supported follow-up semantics. · Repeat delivery and submit corrected follow-up under an admitted receiver profile.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2464"
+    ],
+    "rationale": "Local validation is governed. External custody and receiver acknowledgement, retransmission and follow-up remain open."
+  },
+  {
+    "id": "VIGI-AMB-701",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Local ICH E2B(R3) alignment leaves the exact guide, envelope, missingness, precision and regional receiver constraints unresolved. · Exchange owner to select applicable profile and demonstrate independent exchange fidelity.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-702",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Versioned lookup does not establish production vocabulary membership enforcement at each handoff. · Terminology owner to pin licensed releases and compare unknown and wrong-release outcomes.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-703",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Current-state edits coexist with correction metadata. Follow-up identity continuity, authority, version guards and nullification remain open. · Safety operations to verify competing corrections, history, chronology and amendment decisions under VIGI-ADR-701.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-704",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Credential gates establish basic access. Effective identity, role separation, tenant, sponsor, study, site and blinding authority remain open. · Platform identity and tenancy owners with Safety operations to review a common scoped authorization outcome. Verify zero cross-tenant or blinded case, count or projection exposure. Compatibility affects every case surface.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-705",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Mutation attribution and digest-bound disclosure approval serve different purposes. Durable audit, electronic signatures, retention, legal hold and restore remain open. · Quality and platform owners to determine intended use and shared audit and signature bindings. Verify prior-value reconstruction and version-linked signature export. Compatibility affects existing activity records and approval artifacts.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-706",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Local conversion, pair classification and receiver replay yield different outcomes. Receiver acknowledgement, duplicate submission and compensation are unsupported. · Exchange owner to choose a handoff under VIGI-ADR-702 and test message identity and follow-up correlation.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-707",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Save acceptance, explicit validation and encoding have separate preconditions. Mandatory coverage and error aggregation remain unresolved. · Safety operations to compare all three operations using the same invalid synthetic report.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-708",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "File acceptance leaves terminology activation, concurrent load, partial load and replacement semantics open. · Terminology owner to verify failed and competing loads under VIGI-ADR-703.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-709",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Partial frozen inputs can invoke derivation. Repeated sampling alone gives no decision replay guarantee. · Research owner to set complete coverage and replay rules under VIGI-ADR-704.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-710",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Rendered screening addresses selected risks. Exact evidence and small cells can still expose linkage. · Data steward to set recipients, residual thresholds and artifact custody under VIGI-ADR-705.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-711",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Pair preflight checks supplied candidates. External cohort construction, holdout eligibility and link-derived reference bias remain open. · Study lead to own independence and link-sensitivity testing. Safety operations to decide whether operational discovery or adjudication belongs here.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-712",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Comparison can admit enriched demographic candidates while research tabulation prefers structured candidates. · Clinical data steward to verify distinct precedence policies.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-713",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "USDM and FHIR spine ownership is shared. Case linkage profiles, identifiers, scopes and mapping loss lack evidence. · Platform interoperability owner to review study and patient linkage delta. Verify scoped round-trip and denied foreign links. Compatibility affects future case references.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-714",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Shared notifications have no evidenced case delivery contract. · Platform notification owner and Safety operations to decide triggers, recipients, data minimization and retry. Verify revocation before send and duplicate suppression. Compatibility affects subscribers and event payloads.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-715",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Local operations provide no end-to-end ordering, paging, queue recovery or deferred timing guarantee. · Service owner to define concurrency, event delivery, replay boundaries and service targets before deployment.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "VIGI-AMB-716",
+    "product": "vigil",
+    "kind": "AMB",
+    "summary": "Regulatory clocks, review and approval routing, escalation, causal assessment and signal management are unsupported by the scoped workflows. · Safety operations and Quality to decide intended use, jurisdiction, ownership and applicable handoffs.",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  }
+]

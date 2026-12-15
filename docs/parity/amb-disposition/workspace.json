@@ -1,0 +1,266 @@
+[
+  {
+    "id": "WORK-ADR-701",
+    "product": "workspace",
+    "kind": "ADR",
+    "summary": "Workspace owner. WORK-WF-701, WORK-AMB-701 · Wait for destination prerequisites or show pending immediately with old data excluded. Waiting delays transition and pending needs an unavailable outcome. · Race late reads and writes against repeated context switches.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2651",
+      "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
+    ],
+    "rationale": "Resolved by ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety: optimistic snapshot-and-rollback atomic activation via activateWorkspaceScope() with monotonic scopeEpoch and per-scope AbortController cancellation."
+  },
+  {
+    "id": "WORK-AMB-701",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Local discard and stale-render guards do not establish atomic context handoff or late clinical write status. Choose the activation policy in WORK-ADR-701. · Workspace and clinical service · Screen transition timing may change. Exercise WORK-WF-701 with delayed writes and reads.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2651",
+      "ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety"
+    ],
+    "rationale": "Resolved by ADR-FRONTEND-20261209-atomic-workspace-scope-activation-and-state-safety: atomic scope rollback on guard cancellation, monotonic epoch stale-response discard, and uncertain eCRF write status with read-only reconnect reconciliation."
+  },
+  {
+    "id": "WORK-AMB-702",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Offline route eligibility leaves read freshness, write replay and recovery unresolved. · Workspace resilience · Existing offline affordances may change. Inventory supported operations and practice disconnect and reconnect under WORK-WF-703.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-058",
+      "ADR-2416"
+    ],
+    "rationale": "Offline storage and sync do not decide routing freshness or operation-specific replay and recovery."
+  },
+  {
+    "id": "WORK-AMB-703",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared identity delta. Define delegated authority and expiry, renewal and revocation across tabs, including privilege changes during unavailable verification. UI suppression and shared-cache clearance provide partial evidence. · Platform identity and policy · Entry and legacy session behavior may change. Verify scoped grants, revoked delegation, denial and timed recovery in WORK-WF-703.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2455",
+      "ADR-2256"
+    ],
+    "rationale": "Signed and scoped grants do not settle cross-tab expiry and revocation across unavailable verification."
+  },
+  {
+    "id": "WORK-AMB-704",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared tenancy delta. Location, patient and visit establish operational context. Tenant, study, site, sponsor and blinding enforcement require authoritative policy. · Platform security and clinical services · Existing selectors and exports may need separate scope bindings. Verify zero cross-scope disclosures at the service boundary under WORK-NFR-701.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2548",
+      "ADR-2651"
+    ],
+    "rationale": "The signed server and kernel policies own authoritative scope and blinding. The URL context carries staff navigation without conferring authority."
+  },
+  {
+    "id": "WORK-AMB-705",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared audit and signature delta. Latest attribution cannot establish prior values or signatures. Define retention and signing applicability, role separation, exact approval linkage and immutable history. · Platform quality and release · Existing release receipts may lack required attributes. Exercise statutory-scope signing, historical export, tamper testing and restoration under WORK-NFR-709 and WORK-NFR-710.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2515",
+      "ADR-2449",
+      "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
+    ],
+    "rationale": "Version-bound signing, atomic evidence, and compile-time-enforced frontend Part 11 attestation & OIDC role-binding (ClinicalSignatureModal) exist. Backend statutory-scope retention and historical export across admitted record classes remain open."
+  },
+  {
+    "id": "WORK-AMB-706",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Development override gating leaves production resource integrity, safe rendering and admission unresolved. · Application security · Additional checks may block previously admitted contributions. Verify WORK-NFR-715 and decide WORK-ADR-703.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [],
+    "rationale": "Static route and module controls do not decide dynamic production contribution admission, integrity and rendering."
+  },
+  {
+    "id": "WORK-AMB-707",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Renderer declarations omit a common rule profile for nulls, cycles, re-evaluation, cross-row scope, range severity, rounding and time. Preview invocation alone leaves execution parity unknown. · Rules and clinical assurance · Restricting rules can affect portability of existing definitions. Compare independent renderers using WORK-WF-704 and decide WORK-ADR-705.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2254",
+      "ADR-2462"
+    ],
+    "rationale": "Versioned rule artifacts and findings leave the common expression and runtime evaluation profile open."
+  },
+  {
+    "id": "WORK-AMB-708",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Text application and file import have unequal diagnostic behavior. Structural and advisory validation need agreed severity and failure rules. · Authoring · Shared validation can reject previously accepted inputs. Exercise duplicate properties and identifiers, unsupported profiles and failed lookups under WORK-WF-704 and WORK-WF-708.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2254",
+      "ADR-2462"
+    ],
+    "rationale": "Rule governance does not determine matched text-apply and import severity or the last-accepted-candidate policy."
+  },
+  {
+    "id": "WORK-AMB-709",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Lifecycle commands expose statuses. Compare mutable draft maintenance with immutable exact release and successor creation. Dependency pinning, atomic commit, conflict policy and restoring prior release history remain open. · Release and storage · Some currently editable versions may require a successor. Race saves and interrupt publication under WORK-WF-706 and WORK-WF-707.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2456",
+      "ADR-2460"
+    ],
+    "rationale": "Effectivity and standards pins exist. Form-version lifecycle, conflict and restoration need explicit binding."
+  },
+  {
+    "id": "WORK-AMB-710",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Repeat designation provides no settled grid, row identity, cardinality or deletion semantics. · Form design · A positional renderer may change answer association. Move and delete repeated rows, export and verify stable interpretation.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [],
+    "rationale": "Repeated row identity, cardinality, movement and deletion semantics remain open."
+  },
+  {
+    "id": "WORK-AMB-711",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared interoperability delta. Define USDM study linkage, FHIR profiles, authorized launch context and exchange version ownership. ODM terminology and rule fidelity remain open. · Platform interoperability and study design · Unsupported profiles or extensions may require rejection. Verify independent round trips and scope denials under WORK-WF-708.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2476",
+      "ADR-2517"
+    ],
+    "rationale": "Versioned USDM import and SMART assertion support leave FHIR and ODM profiles, owners and loss decisions open."
+  },
+  {
+    "id": "WORK-AMB-712",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared notifications delta. Release state controls establish no durable subscription, notification routing, privacy policy or delivery objectives. · Platform notifications and release · Consumers may need sequence reconciliation and deduplication. Verify commit-before-event, duplicate and out-of-order delivery and replay under WORK-WF-707.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2334",
+      "ADR-2449"
+    ],
+    "rationale": "General notifications and outbox leave release subscription, ordering and authorized delivery budgets open."
+  },
+  {
+    "id": "WORK-AMB-713",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Sampled localization and diagnostics leave focus across overlays, accessible moves, renderer announcements, typography and DST semantics unresolved. · Accessibility and localization · Interaction and displayed format may change. Verify WORK-NFR-703 and WORK-NFR-712 through WORK-NFR-713.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2653",
+      "ADR-2676",
+      "ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics",
+      "ADR-FRONTEND-20261213-workspace-temporal-integrity-and-clinical-timestamp"
+    ],
+    "rationale": "Resolved temporal/DST, partial-date precision, source offset/IANA zone qualification, and Event-vs-Receipt display semantics via ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics and ADR-FRONTEND-20261213-workspace-temporal-integrity-and-clinical-timestamp alongside ADR-2653/ADR-2676."
+  },
+  {
+    "id": "WORK-AMB-714",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Runtime workload, lookup limits, capture boundary and service timeouts lack evidence. · Clinical service and operations · Service objectives depend on approved workload and dependency policy. Run WORK-NFR-704 and WORK-NFR-705 and confirm WORK-WF-705 lookup budget.",
+    "status": "Deferred",
+    "linked_adr_ids": [],
+    "rationale": "The accepted target depends on the owner-approved workload and dependency policy. A representative run is pending."
+  },
+  {
+    "id": "WORK-AMB-715",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Recovery prompts and host context leave shared-device safety and preview isolation unverified. · Platform security and authoring · Cross-session recovery may need explicit restrictions. Switch users in one client, exercise interrupted saves and verify preview emits no clinical writes.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2624",
+      "ADR-2389"
+    ],
+    "rationale": "Rule previews and offline protection do not settle shared-device recovery admission and preview isolation across adapters."
+  },
+  {
+    "id": "WORK-AMB-716",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared authorization delta. Deny missing operation authority. For a granted operation, decide where target denial returns a filtered result and where it rejects the request. Clinical collection evidence and presentation guards cover different boundaries. · Platform policy and clinical services · Changes to result and error contracts can affect consumers. Test direct reads, lists, counts, export, history, attachments and deferred outcomes under identical scopes. Include type-change authorization on both old and proposed types.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2455",
+      "ADR-2548",
+      "ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract"
+    ],
+    "rationale": "Resolved by ADR-SECURITY-20261213-patient-identity-authorization-and-disclosure-contract: missing operation authority fails closed with 403 and zero count/data; granted search filters via INodeVisibility before counting/pagination; PII reveal requires identity.person.reveal; targeted mutations fail closed via IKernelCommandSender."
+  },
+  {
+    "id": "WORK-AMB-717",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Service outcomes leave adapter response codes, field mappings, paging and compatibility open. · Clinical integration · Pin each adapter version and compare its protected responses with authoritative service outcomes.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [],
+    "rationale": "Admitted adapter version, error shape, field mapping and paging policy remain open."
+  },
+  {
+    "id": "WORK-AMB-718",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Structured predecessor history and external-value retention provide unequal reconstruction. Choose immutable retained payloads or version-linked archival custody under WORK-ADR-706. · Record integrity · Storage and historical retrieval contracts may change. Verify complete correction history after restoration and controlled disposition at retention end.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2621",
+      "ADR-KERNEL-20261209-observation-amendment-parity-projection-over-revisions"
+    ],
+    "rationale": "Ratified under WORK-ADR-706 via ADR-2621 and ADR-KERNEL-20261209-observation-amendment-parity-projection-over-revisions: native revisions remain the canonical append-only ledger while ObservationParityService projects predecessor links, correction reasons, external-value retention hashes, and retention-end disposition parity views."
+  },
+  {
+    "id": "WORK-AMB-719",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared interoperability and notification delta. Queue receipt and recipient state leave external acknowledgement, version support, transaction coupling, replay, ordering and partial delivery recovery open. · Platform interoperability and notifications · Producers must distinguish acceptance, completion and recipient outcome. Exercise invalid and duplicate input, restart during processing and retry after a recipient already acted.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2334",
+      "ADR-2449"
+    ],
+    "rationale": "Notification and outbox policy do not settle external acknowledgement, partial delivery and replay."
+  },
+  {
+    "id": "WORK-AMB-720",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Listings and mapping lookups differ in retirement defaults. Choose explicit active-only selection for new capture and a separately authorized historical resolution policy, or require callers to supply the applicable criterion on every lookup. · Terminology stewardship · Lookup results may change for existing consumers. Resolve the same retired code in new capture and historical interpretation.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2470"
+    ],
+    "rationale": "Exact pins exist. Active defaults for capture versus independently authorized historical lookup remain open."
+  },
+  {
+    "id": "WORK-AMB-721",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Shared identity delta. Decide whether delegated account creation and unlock are admitted in Workspace or managed solely by the identity service. Timed lockout, authorized reset and conditional updates provide service evidence. Thresholds, revocation, overlap with sign-in and convergence across service instances remain open. · Platform identity · Administrative entry points and privilege grants may change. Test a nondelegable effective grant, authorization against the stored role, expiry of lockout and a stale conditional update.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2256",
+      "ADR-2455"
+    ],
+    "rationale": "Identity delegation is governed. Scoped Workspace account creation and unlock remain undecided across thresholds and revocation."
+  },
+  {
+    "id": "WORK-AMB-722",
+    "product": "workspace",
+    "kind": "AMB",
+    "summary": "Synchronous clinical timeouts, deferred SLA, concurrent identity consolidation, correction conflicts and bulk commit scope lack deployment evidence. · Clinical services and operations · Clients may need reconciliation before retry. Verify acknowledged write recovery, duplicate attempts, count parity and partial failures under WORK-WF-709 through WORK-WF-711.",
+    "status": "Deferred",
+    "linked_adr_ids": [],
+    "rationale": "Representative service timeout, replay, merge and bulk commit deployment qualification remains pending."
+  }
+]
