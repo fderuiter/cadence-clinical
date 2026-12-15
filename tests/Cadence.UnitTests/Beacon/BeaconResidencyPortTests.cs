@@ -344,7 +344,7 @@ public sealed class BeaconResidencyPortTests
             createResp.StatusCode.Should().Be(HttpStatusCode.Created, await createResp.Content.ReadAsStringAsync(ct));
         }
 
-        using (var updateReq = new HttpRequestMessage(HttpMethod.Put, "/api/v1/beacon/subjects/SUBJ-EU-001/demographics")
+        using (var updateReq = new HttpRequestMessage(HttpMethod.Put, "/api/v1/beacon/subjects/SUBJ-EU-001/demographics") // pragma: allowlist secret
         {
             Content = JsonContent.Create(new SubjectDemographicsUpdateRequest(
                 new DemographicsPayload("Elena R. Rostova", "1985-03-12", "F", null), null), options: jsonOpts),
@@ -355,7 +355,7 @@ public sealed class BeaconResidencyPortTests
             updateResp.StatusCode.Should().Be(HttpStatusCode.OK, await updateResp.Content.ReadAsStringAsync(ct));
         }
 
-        using (var revealReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/beacon/subjects/SUBJ-EU-001/demographics/reveal")
+        using (var revealReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/beacon/subjects/SUBJ-EU-001/demographics/reveal") // pragma: allowlist secret
         {
             Content = JsonContent.Create(new { reason = "Safety follow-up in-region" }, options: jsonOpts),
         })
