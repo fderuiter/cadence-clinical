@@ -58,7 +58,7 @@ COPY products/ products/
 
 RUN set -eu; \
     mkdir -p /manifests; \
-    find apps packages platform products -type f \( -name '*.csproj' -o -name 'Directory.Build.props' -o -name 'Directory.Build.targets' \) -exec cp --parents {} /manifests/ \;; \
+    find apps packages platform products -path '*/tests/*' -prune -o -type f \( -name '*.csproj' -o -name 'Directory.Build.props' -o -name 'Directory.Build.targets' \) -exec cp --parents {} /manifests/ \;; \
     find /manifests -type d -exec chmod 0755 {} +; \
     find /manifests -type f -exec chmod 0644 {} +; \
     find /manifests -exec touch -h -d '2026-01-01T00:00:00Z' {} +
@@ -151,13 +151,13 @@ RUN set -eu; \
 # ------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30 AS runtime
 
-# Install curl for container health check parity, patch glibc CVE-2026-136270, and provision non-root Data Protection key directory
+# Install curl for container health check parity, patch glibc CVE-2026-136270, remove unused Ubuntu base Pebble binary (Go stdlib CVE-2026-97044/97047/97048/97049/97053), and provision non-root Data Protection key directory
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl=8.18.0-1ubuntu2.8 \
     libc-bin=2.43-2ubuntu2.8 \
     libc-gconv-modules-extra=2.43-2ubuntu2.8 \
     libc6=2.43-2ubuntu2.8 \
-    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /var/lib/apt/lists/* /usr/bin/pebble /var/lib/pebble \
     && install -d -m 0700 -o app -g app /var/lib/cadence/dpkeys
 
 ARG APP_NAME=gateway
