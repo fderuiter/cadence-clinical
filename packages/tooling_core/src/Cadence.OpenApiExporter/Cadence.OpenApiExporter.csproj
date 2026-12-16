@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\platform\host\Cadence.Platform.Host\Cadence.Platform.Host.csproj" Aliases="platform" />
+    <ProjectReference Include="..\..\..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
     <ProjectReference Include="..\..\..\..\apps\ctms\src\Cadence.Apps.Ctms.csproj" Aliases="ctms" />
     <ProjectReference Include="..\..\..\..\apps\econsent\src\Cadence.Apps.Econsent.csproj" Aliases="econsent" />
     <ProjectReference Include="..\..\..\..\apps\eisf\src\Cadence.Apps.Eisf.csproj" Aliases="eisf" />

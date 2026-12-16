@@ -1,5 +1,5 @@
 import { createOpenApiClient, unwrapResponse } from "./client";
-import type { paths } from "./generated/platform";
+import type { paths } from "./generated/beacon";
 
 export type {
   CgtApheresisCreateRequest,

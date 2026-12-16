@@ -85,7 +85,8 @@ public sealed class OpenApiDriftTests : IDisposable
         pages.Keys.Should().Equal("ctms.md", "index.md");
         pages["ctms.md"].Should().Contain("| `GET` | `/api/v1/ctms/status` | CtmsStatus | Returns CTMS status. |")
             .And.Contain("| `POST` | `/api/v1/ctms/letters/render` | RenderLetter | Renders a \\| letter. |");
-        pages["index.md"].Should().Contain("| [ctms](ctms.md) | 2 |");
+        pages["index.md"].Should().Contain("| [ctms](ctms.md) | `docs/openapi/ctms_openapi.json` |")
+            .And.NotContain("| Operations |");
     }
 
     [Fact]
@@ -131,9 +132,9 @@ public sealed class OpenApiDriftTests : IDisposable
         pages["kernel.md"].Should().Contain("# kernel API").And.Contain("`/api/v1/kernel/status`");
         pages["intelligence.md"].Should().Contain("# intelligence API").And.Contain("`/api/v1/ai/status`");
         pages["execution_forms.md"].Should().Contain("# execution_forms API").And.Contain("`/api/v1/execution/forms`");
-        pages["index.md"].Should().Contain("| [execution_forms](execution_forms.md) | 1 |")
-            .And.Contain("| [intelligence](intelligence.md) | 1 |")
-            .And.Contain("| [kernel](kernel.md) | 1 |");
+        pages["index.md"].Should().Contain("| [execution_forms](execution_forms.md) | `docs/openapi/execution_forms_openapi.json` |")
+            .And.Contain("| [intelligence](intelligence.md) | `docs/openapi/intelligence_openapi.json` |")
+            .And.Contain("| [kernel](kernel.md) | `docs/openapi/kernel_openapi.json` |");
     }
 
     [Fact]
@@ -148,7 +149,16 @@ public sealed class OpenApiDriftTests : IDisposable
 
     [Theory]
     [InlineData("platform/host/Cadence.Platform.Host/CoreEndpoints.cs", "platform")]
+    [InlineData("platform/core/Cadence.Core.GxP/Modules/GxPModules.cs", "platform")]
+    [InlineData("products/allocate/Cadence.Products.Allocate/AllocateModule.cs", "allocate")]
+    [InlineData("products/assure/Cadence.Products.Assure/AssureModule.cs", "assure")]
+    [InlineData("products/atlas/Cadence.Products.Atlas/AtlasModule.cs", "atlas")]
+    [InlineData("products/beacon/Cadence.Products.Beacon/BeaconModule.cs", "beacon")]
+    [InlineData("products/blueprint/Cadence.Products.Blueprint/BlueprintModule.cs", "blueprint")]
+    [InlineData("products/folio/Cadence.Products.Folio/FolioModule.cs", "folio")]
     [InlineData("products/folio/Cadence.Products.Folio.Ecrf/FolioEcrfModule.cs", "execution_forms")]
+    [InlineData("products/lens/Cadence.Products.Lens/LensModule.cs", "lens")]
+    [InlineData("products/vigil/Cadence.Products.Vigil/VigilModule.cs", "vigil")]
     [InlineData("apps/kernel-api/src/Host/Program.cs", "kernel")]
     [InlineData("apps/kernel/src/Sample.cs", "kernel")]
     [InlineData("apps/ctms/src/Endpoints/CtmsEndpoints.cs", "ctms")]
@@ -158,6 +168,31 @@ public sealed class OpenApiDriftTests : IDisposable
     public void ResolveServiceFromPath_MapsMicroservicePathsCorrectly(string path, string? expectedService)
     {
         PreCommitOpenApiService.ResolveServiceFromPath(path).Should().Be(expectedService);
+    }
+
+    [Fact]
+    public void AnalyzeBackendContractChanges_WhenTargetingSingleProductModule_IsolatesProductWithoutPlatformFanIn()
+    {
+        string repoRoot = PreCommitOpenApiService.FindRepoRoot();
+
+        var (shouldExport, targetServices, hasCsharpFiles) =
+            PreCommitOpenApiService.AnalyzeBackendContractChanges(
+                ["products/assure/Cadence.Products.Assure/AssureModule.cs"],
+                repoRoot);
+
+        hasCsharpFiles.Should().BeTrue();
+        shouldExport.Should().BeTrue();
+        targetServices.Should().Equal("assure");
+
+        var closure = PreCommitOpenApiService.ResolveTargetClosureProjects(
+            repoRoot,
+            ["products/assure/Cadence.Products.Assure/AssureModule.cs"],
+            targetServices,
+            out bool requireRepoWide);
+        requireRepoWide.Should().BeFalse();
+        closure.Should().BeEquivalentTo(
+            "products/assure/Cadence.Products.Assure/Cadence.Products.Assure.csproj",
+            "platform/host/Cadence.Platform.Host/Cadence.Platform.Host.csproj");
     }
 
     [Fact]
@@ -230,6 +265,31 @@ public sealed class OpenApiDriftTests : IDisposable
     public void TryParseMaxParallelism_RejectsMissingOrNonPositiveValues(params string[] args)
     {
         bool ok = OpenApiSyncService.TryParseMaxParallelism(args, out _, out string? error);
+
+        ok.Should().BeFalse();
+        error.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Theory]
+    [InlineData(new string[0], null)]
+    [InlineData(new[] { "--emit-unified", "/tmp/cadence.json" }, "/tmp/cadence.json")]
+    [InlineData(new[] { "--output-dir", "/tmp/out", "--emit-unified=/tmp/unified.json" }, "/tmp/unified.json")]
+    public void TryParseEmitUnified_ParsesOptionalOutputPath(string[] args, string? expected)
+    {
+        bool ok = OpenApiSyncService.TryParseEmitUnified(args, out string? actual, out string? error);
+
+        ok.Should().BeTrue();
+        error.Should().BeNull();
+        actual.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("--emit-unified")]
+    [InlineData("--emit-unified", "--output-dir")]
+    [InlineData("--emit-unified=")]
+    public void TryParseEmitUnified_RejectsMissingOrEmptyPaths(params string[] args)
+    {
+        bool ok = OpenApiSyncService.TryParseEmitUnified(args, out _, out string? error);
 
         ok.Should().BeFalse();
         error.Should().NotBeNullOrWhiteSpace();
@@ -309,10 +369,14 @@ public sealed class OpenApiDriftTests : IDisposable
             .OrderBy(Path.GetFileName, StringComparer.Ordinal)
             .ToList();
 
+        string committedAggregatePath = Path.Combine(openApiDir, "cadence_openapi.json");
+        File.Exists(committedAggregatePath).Should().BeFalse(
+            "docs/openapi/cadence_openapi.json is retired in favor of dynamic gateway aggregation");
+
         var perServiceSpecs = specFiles
             .Where(f => !string.Equals(Path.GetFileName(f), "cadence_openapi.json", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        perServiceSpecs.Should().HaveCount(19);
+        perServiceSpecs.Should().HaveCount(27);
 
         foreach (string specFile in perServiceSpecs)
         {
@@ -323,10 +387,16 @@ public sealed class OpenApiDriftTests : IDisposable
             urls.Should().Equal("/");
         }
 
-        var unified = JsonNode.Parse(File.ReadAllText(Path.Combine(openApiDir, "cadence_openapi.json")))!.AsObject();
+        var unified = OpenApiSyncService.AggregateOpenApiSpecs(
+            openApiDir,
+            repoRoot,
+            new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase));
         var unifiedUrls = unified["servers"]!.AsArray().Select(s => s!["url"]!.GetValue<string>()).ToList();
         unifiedUrls.Should().Equal("https://api.ccrsoft.com", "http://localhost:8000");
         unifiedUrls.Should().NotContain(u => u.Contains("/api/v1", StringComparison.OrdinalIgnoreCase));
+        unified["paths"]!.AsObject().Count.Should().BeGreaterThan(400);
+        unified["components"]!["schemas"]!.AsObject().Select(kv => kv.Key)
+            .Should().Contain(k => k.StartsWith("Platform_", StringComparison.Ordinal));
     }
 
     [Fact]

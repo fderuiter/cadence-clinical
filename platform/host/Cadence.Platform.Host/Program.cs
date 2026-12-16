@@ -14,6 +14,7 @@ builder.AddCadenceWebDefaults();
 builder.Services.AddCadenceSecurity();
 builder.Services.AddCadencePlatformCore(builder.Configuration, builder.Environment);
 builder.Services.AddCadenceProductModules(builder.Configuration);
+builder.Services.AddCadencePlatformOpenApiDocuments();
 builder.Services.AddMassTransit(bus =>
 {
     bus.ConfigureCadenceProductModules(builder.Services, builder.Configuration);

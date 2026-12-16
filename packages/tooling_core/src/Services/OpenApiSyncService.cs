@@ -19,7 +19,11 @@ public static class OpenApiSyncService
 
     private const string ExporterProject = "packages/tooling_core/src/Cadence.OpenApiExporter/Cadence.OpenApiExporter.csproj";
 
-    public static int SyncOpenApiSpec(bool validate = false, string? repoRoot = null, IEnumerable<string>? targetServices = null)
+    public static int SyncOpenApiSpec(
+        bool validate = false,
+        string? repoRoot = null,
+        IEnumerable<string>? targetServices = null,
+        string? emitUnifiedPath = null)
     {
         repoRoot ??= WorkspacePrimitives.FindRepoRoot();
         string specDir = Path.Combine(repoRoot, "docs", "openapi");
@@ -31,7 +35,7 @@ public static class OpenApiSyncService
         Console.WriteLine("Exporting OpenAPI specifications from the .NET services...");
         try
         {
-            if (!RunExporter(repoRoot, exportDir, serviceList))
+            if (!RunExporter(repoRoot, exportDir, serviceList, emitUnifiedPath))
             {
                 return 1;
             }
@@ -153,6 +157,54 @@ public static class OpenApiSyncService
             }
 
             maxParallelism = parsed;
+        }
+
+        return true;
+    }
+
+    public static bool TryParseEmitUnified(string[] args, out string? emitUnifiedPath, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        emitUnifiedPath = null;
+        error = null;
+
+        bool expectValueNext = false;
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i];
+            if (expectValueNext)
+            {
+                if (string.IsNullOrWhiteSpace(arg) || arg.StartsWith('-'))
+                {
+                    error = "Option '--emit-unified' requires an output file path.";
+                    return false;
+                }
+
+                emitUnifiedPath = arg.Trim();
+                expectValueNext = false;
+            }
+            else if (string.Equals(arg, "--emit-unified", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Length)
+                {
+                    error = "Option '--emit-unified' requires an output file path.";
+                    return false;
+                }
+
+                expectValueNext = true;
+            }
+            else if (arg.StartsWith("--emit-unified=", StringComparison.OrdinalIgnoreCase))
+            {
+                string rawValue = arg["--emit-unified=".Length..].Trim();
+                if (string.IsNullOrWhiteSpace(rawValue))
+                {
+                    error = "Option '--emit-unified' requires a non-empty output file path.";
+                    return false;
+                }
+
+                emitUnifiedPath = rawValue;
+            }
         }
 
         return true;
@@ -381,13 +433,23 @@ public static class OpenApiSyncService
         }
     }
 
-    private static bool RunExporter(string repoRoot, string exportDir, IReadOnlyList<string>? targetServices = null)
+    private static bool RunExporter(
+        string repoRoot,
+        string exportDir,
+        IReadOnlyList<string>? targetServices = null,
+        string? emitUnifiedPath = null)
     {
         var exporterArgs = new List<string> { "--output-dir", exportDir };
         if (targetServices != null && targetServices.Count > 0)
         {
             exporterArgs.Add("--services");
             exporterArgs.Add(string.Join(",", targetServices));
+        }
+
+        if (!string.IsNullOrWhiteSpace(emitUnifiedPath))
+        {
+            exporterArgs.Add("--emit-unified");
+            exporterArgs.Add(emitUnifiedPath);
         }
 
         return ExporterBinaryResolver.RunExporter(repoRoot, ExporterProject, exporterArgs, "OpenAPI exporter");

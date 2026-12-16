@@ -1,0 +1,10 @@
+# blueprint API
+
+Generated from `docs/openapi/blueprint_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand.
+
+| Method | Path | Operation | Summary |
+| ------ | ---- | --------- | ------- |
+| `GET` | `/api/v1/blueprint/amendments/impact` | BlueprintListAmendmentImpacts |  |
+| `POST` | `/api/v1/blueprint/amendments/impact` | BlueprintAnalyzeAmendmentImpact |  |
+| `GET` | `/api/v1/blueprint/compilations` | BlueprintListCompilations |  |
+| `POST` | `/api/v1/blueprint/compilations` | BlueprintCompileProtocol |  |

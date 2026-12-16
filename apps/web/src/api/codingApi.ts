@@ -4,7 +4,7 @@ import {
   requestGatewayJson,
   unwrapResponse,
 } from "./client";
-import type { paths } from "./generated/platform";
+import type { paths } from "./generated/folio";
 
 const executionClient = createOpenApiClient<paths>();
 

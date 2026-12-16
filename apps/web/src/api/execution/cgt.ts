@@ -1,6 +1,6 @@
 import { buildAuditHeaders } from "ui";
 import { createOpenApiClient, unwrapResponse } from "../client";
-import type { components, paths } from "../generated/platform";
+import type { components, paths } from "../generated/allocate";
 
 type Schemas = components["schemas"];
 

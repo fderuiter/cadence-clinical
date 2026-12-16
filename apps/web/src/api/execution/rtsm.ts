@@ -1,8 +1,22 @@
 import { encodeChangeReason } from "../changeReason";
 import { createOpenApiClient, unwrapResponse } from "../client";
-import type { components, paths } from "../generated/platform";
+import type {
+  components as AllocateComponents,
+  paths as AllocatePaths,
+} from "../generated/allocate";
+import type {
+  components as AtlasComponents,
+  paths as AtlasPaths,
+} from "../generated/atlas";
+import type {
+  components as BeaconComponents,
+  paths as BeaconPaths,
+} from "../generated/beacon";
 
-type Schemas = components["schemas"];
+type paths = AllocatePaths & AtlasPaths & BeaconPaths;
+type Schemas = AllocateComponents["schemas"] &
+  AtlasComponents["schemas"] &
+  BeaconComponents["schemas"];
 
 export interface Subject {
   id: string;

@@ -1,5 +1,5 @@
 import { createOpenApiClient, unwrapResponse } from "../api/client";
-import type { components, paths } from "../api/generated/platform";
+import type { components, paths } from "../api/generated/assure";
 
 export type CtqFactorSummary =
   components["schemas"]["Platform_CtqFactorSummary"];

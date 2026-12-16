@@ -50,6 +50,14 @@ public static partial class PreCommitOpenApiService
                         projects.Add(hostProject);
                     }
                 }
+                else if (IsPlatformHostedModuleService(service))
+                {
+                    string? hostProject = TryFindServiceCsproj(repoRoot, "platform");
+                    if (!string.IsNullOrEmpty(hostProject))
+                    {
+                        projects.Add(hostProject);
+                    }
+                }
             }
         }
         else
@@ -65,9 +73,24 @@ public static partial class PreCommitOpenApiService
         return [.. projects];
     }
 
+    private static readonly HashSet<string> PlatformProductModules = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "allocate",
+        "assure",
+        "atlas",
+        "beacon",
+        "blueprint",
+        "folio",
+        "lens",
+        "vigil",
+    };
+
     private static bool IsKernelHostedModuleService(string service) =>
         string.Equals(service, "execution_forms", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(service, "intelligence", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPlatformHostedModuleService(string service) =>
+        PlatformProductModules.Contains(service);
 
     private static string? TryFindServiceCsproj(string repoRoot, string service)
     {
@@ -80,6 +103,12 @@ public static partial class PreCommitOpenApiService
             || string.Equals(service, "platform-host", StringComparison.OrdinalIgnoreCase))
         {
             srcDir = Path.Combine(repoRoot, PlatformHostDirectory.Replace('/', Path.DirectorySeparatorChar));
+        }
+        else if (IsPlatformHostedModuleService(service))
+        {
+            string productName = service.ToLowerInvariant();
+            string pascalProduct = char.ToUpperInvariant(productName[0]) + productName[1..];
+            srcDir = Path.Combine(repoRoot, "products", productName, $"Cadence.Products.{pascalProduct}");
         }
         else
         {
@@ -131,6 +160,12 @@ public static partial class PreCommitOpenApiService
 
     private static bool IsKernelHostProject(string relativeCsproj) =>
         string.Equals(ResolveServiceFromPath(relativeCsproj), "kernel", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPlatformHostedModuleProject(string relativeCsproj) =>
+        IsPlatformHostedModuleService(ResolveServiceFromPath(relativeCsproj) ?? string.Empty);
+
+    private static bool IsPlatformHostProject(string relativeCsproj) =>
+        string.Equals(ResolveServiceFromPath(relativeCsproj), "platform", StringComparison.OrdinalIgnoreCase);
 
     private static HashSet<string> DiscoverAllProjects(string fullRepoRoot, GitIndexReader? indexReader)
     {
@@ -322,9 +357,23 @@ public static partial class PreCommitOpenApiService
         }
 
         if (normalized.StartsWith(PlatformHostDirectory + "/", StringComparison.OrdinalIgnoreCase)
-            || normalized.StartsWith("platform/", StringComparison.OrdinalIgnoreCase)
-            || normalized.StartsWith("products/", StringComparison.OrdinalIgnoreCase))
+            || normalized.StartsWith("platform/", StringComparison.OrdinalIgnoreCase))
         {
+            return "platform";
+        }
+
+        if (normalized.StartsWith("products/", StringComparison.OrdinalIgnoreCase))
+        {
+            var productParts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (productParts.Length >= 2)
+            {
+                string product = productParts[1].ToLowerInvariant();
+                if (PlatformProductModules.Contains(product))
+                {
+                    return product;
+                }
+            }
+
             return "platform";
         }
 
