@@ -272,7 +272,17 @@ describe("Design System Harmony, Exports, Token Resolution & WCAG AA Contrast", 
     });
 
     it(`declares complete TypeScript definitions for all ${EXPECTED_SHARED_COMPONENTS.length} components and helpers in index.d.ts`, () => {
-      const dts = fs.readFileSync(path.join(uiDir, "index.d.ts"), "utf-8");
+      const rootDts = fs.readFileSync(path.join(uiDir, "index.d.ts"), "utf-8");
+      const reExportedDts = Array.from(
+        rootDts.matchAll(/export \* from "(\.\/[^"]+)\.js";/g),
+        (m) => {
+          const candidate = path.join(uiDir, `${m[1]}.d.ts`);
+          return fs.existsSync(candidate)
+            ? fs.readFileSync(candidate, "utf-8")
+            : "";
+        }
+      ).join("\n");
+      const dts = `${rootDts}\n${reExportedDts}`;
       for (const componentName of EXPECTED_SHARED_COMPONENTS) {
         expect(dts).toMatch(
           new RegExp(`export (?:declare )?const ${componentName}:`)
@@ -3536,10 +3546,15 @@ describe("ADR-2679 centralized Lucide icons and zero-emoji guardrails", () => {
         uiExports.CLINICAL_ROUTE_ICON_NAMES.length
     );
 
-    const dts = fsMod.readFileSync(
+    const rootDts = fsMod.readFileSync(
       pathMod.join(import.meta.dirname, "../index.d.ts"),
       "utf8"
     );
+    const iconsDts = fsMod.readFileSync(
+      pathMod.join(import.meta.dirname, "../icons.d.ts"),
+      "utf8"
+    );
+    const dts = `${rootDts}\n${iconsDts}`;
     for (const iconName of uiExports.CLINICAL_ICON_NAMES) {
       expect(dts).toContain(`"${iconName}"`);
     }

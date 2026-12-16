@@ -10,6 +10,7 @@ import {
 } from "./workspaceRoles";
 import { WORKSPACE_ADMITTED_DESTINATIONS } from "./workspaceDestinations";
 import { buildProductSwitcherItemsFromRegistry } from "./productSwitcher";
+import { registerProductLandingResolver } from "./redirectHelpers";
 import {
   buildContextIdentityKey,
   firstAuthorizedKey,
@@ -241,6 +242,10 @@ export function createDestinationRegistry(
 export type DestinationRegistry = ReturnType<typeof createDestinationRegistry>;
 export const workspaceDestinationRegistry: DestinationRegistry =
   createDestinationRegistry(WORKSPACE_ADMITTED_DESTINATIONS);
+
+registerProductLandingResolver(
+  workspaceDestinationRegistry.resolveProductLanding
+);
 
 export function buildProductSwitcherItems(options: {
   roles: readonly string[];

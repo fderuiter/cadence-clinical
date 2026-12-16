@@ -10,10 +10,15 @@ const webRoot = join(__dirname, "..");
 const testsRoot = join(webRoot, "tests");
 
 function routeViews() {
-  const router = readFileSync(join(webRoot, "src/router/index.js"), "utf8");
+  const routesDir = join(webRoot, "src/router/routes");
+  const routeSources = readdirSync(routesDir)
+    .filter((entry) => entry.endsWith(".ts"))
+    .sort()
+    .map((entry) => readFileSync(join(routesDir, entry), "utf8"))
+    .join("\n");
   const pattern =
-    /name:\s*"([\w-]+)",\s*component:\s*\(\)\s*=>\s*import\("\.\.\/views\/(\w+)\.vue"\)/g;
-  return [...router.matchAll(pattern)].map(([, name, view]) => ({
+    /name:\s*"([\w-]+)",\s*component:\s*\(\)\s*=>\s*import\("(?:\.\.\/)+views\/(\w+)\.vue"\)/g;
+  return [...routeSources.matchAll(pattern)].map(([, name, view]) => ({
     name,
     view,
   }));

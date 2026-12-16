@@ -6,6 +6,42 @@
   "types": "./index.d.ts",
   "exports": {
     ".": "./index.js",
+    "./components": {
+      "types": "./components.d.ts",
+      "default": "./components.js"
+    },
+    "./composables": {
+      "types": "./composables.d.ts",
+      "default": "./composables.js"
+    },
+    "./icons": {
+      "types": "./icons.d.ts",
+      "default": "./icons.js"
+    },
+    "./signing": {
+      "types": "./signing.d.ts",
+      "default": "./signing.js"
+    },
+    "./session": {
+      "types": "./session.d.ts",
+      "default": "./session.js"
+    },
+    "./scope": {
+      "types": "./callerScope.d.ts",
+      "default": "./callerScope.js"
+    },
+    "./transport": {
+      "types": "./transport.d.ts",
+      "default": "./transport.js"
+    },
+    "./econsent": {
+      "types": "./econsent.d.ts",
+      "default": "./econsent.js"
+    },
+    "./builders": {
+      "types": "./builders.d.ts",
+      "default": "./builders.js"
+    },
     "./theme": {
       "types": "./theme.d.ts",
       "default": "./src/utils/themeController.js"
