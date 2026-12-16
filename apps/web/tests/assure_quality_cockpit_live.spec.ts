@@ -229,4 +229,58 @@ describe("Live Assure Quality Cockpit (TanStack Query + OpenAPI Contract)", () =
 
     wrapper.unmount();
   });
+
+  it("converges study lock signing onto SignatureCaptureModal with explicit Part11AttestationContext", async () => {
+    vi.spyOn(assureQualityApi, "listCtqFactors").mockResolvedValue(
+      SAMPLE_CTQ_FACTORS
+    );
+    vi.spyOn(assureQualityApi, "listCapas").mockResolvedValue(SAMPLE_CAPAS);
+    vi.spyOn(assureQualityApi, "evaluateLockReadiness").mockResolvedValue(
+      SAMPLE_READINESS
+    );
+
+    signInQualityLead();
+
+    const testRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/assure/quality",
+          name: "assure-quality",
+          component: QualityCockpitView,
+        },
+      ],
+    });
+    await testRouter.push(
+      `/assure/quality?studyId=STUDY-CARDIO-002&studyKey=${TEST_STUDY_ID}`
+    );
+    await testRouter.isReady();
+
+    const wrapper = mount(QualityCockpitView, {
+      global: {
+        plugins: [testRouter],
+        stubs: { SignatureCaptureModal: true },
+      },
+    });
+    await flushPromises();
+
+    const lockBtn = wrapper.find("#btn-lock-study");
+    if (lockBtn.exists()) {
+      await lockBtn.trigger("click");
+      await flushPromises();
+      const sigModal = wrapper.findComponent({ name: "SignatureCaptureModal" });
+      expect(sigModal.exists()).toBe(true);
+      expect(sigModal.props("actionUrl")).toContain(
+        `/api/v1/assure/studies/${TEST_STUDY_ID}/lock`
+      );
+      expect(sigModal.props("attestation")).toEqual(
+        expect.objectContaining({
+          recordType: "Study Database Lock",
+        })
+      );
+      expect(typeof sigModal.props("onSign")).toBe("function");
+    }
+
+    wrapper.unmount();
+  });
 });

@@ -64,13 +64,14 @@
     "product": "workspace",
     "kind": "AMB",
     "summary": "Shared audit and signature delta. Latest attribution cannot establish prior values or signatures. Define retention and signing applicability, role separation, exact approval linkage and immutable history. · Platform quality and release · Existing release receipts may lack required attributes. Exercise statutory-scope signing, historical export, tamper testing and restoration under WORK-NFR-709 and WORK-NFR-710.",
-    "status": "Needs-New-ADR",
+    "status": "Resolved-By-Existing-ADR",
     "linked_adr_ids": [
       "ADR-2515",
       "ADR-2449",
-      "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
+      "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract",
+      "ADR-COMPLIANCE-20261216-workspace-audit-evidence-signature-receipts-and-signing-convergence"
     ],
-    "rationale": "Version-bound signing, atomic evidence, and compile-time-enforced frontend Part 11 attestation & OIDC role-binding (ClinicalSignatureModal) exist. Backend statutory-scope retention and historical export across admitted record classes remain open."
+    "rationale": "Resolved by ADR-COMPLIANCE-20261216-workspace-audit-evidence-signature-receipts-and-signing-convergence: live Kernel audit evidence reconstruction via TanStack Query, per-schema 10-ledger tamper diagnostics, tenant-scoped Core signature receipt read & HMAC verification endpoints, 23-column ALCOA+ CSV/JSON export, and ClinicalSignatureModal Part 11 attestation convergence across Assure and Workspace."
   },
   {
     "id": "WORK-AMB-706",

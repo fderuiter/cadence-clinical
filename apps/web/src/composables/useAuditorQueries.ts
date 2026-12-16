@@ -3,10 +3,15 @@ import { QueryClient, useMutation, useQuery } from "@tanstack/vue-query";
 import {
   auditorService,
   type AssembleInspectionBinderInput,
+  type AuditLogParams,
+  type CoreSignatureReceiptQueryParams,
+  type CoreSignatureReceiptsPage,
+  type CoreSignatureReceiptVerification,
   type ExecutionIntegrityResult,
   type InspectionBinderListPage,
   type InspectionBinderSummary,
   type InspectionBinderVerificationResult,
+  type KernelAuditEvidencePage,
 } from "../api/auditor";
 import {
   registerLogoutCleanup,
@@ -15,11 +20,30 @@ import {
 
 export type {
   AssembleInspectionBinderInput,
+  AttributedAuditEntry,
+  AuditLogParams,
+  CoreSignatureReceipt,
+  CoreSignatureReceiptQueryParams,
+  CoreSignatureReceiptsPage,
+  CoreSignatureReceiptVerification,
   ExecutionIntegrityResult,
   InspectionBinderListPage,
   InspectionBinderSummary,
   InspectionBinderVerificationResult,
+  KernelAuditEvidenceEntry,
+  KernelAuditEvidencePage,
+  SchemaAuditVerificationResult,
 } from "../api/auditor";
+
+export {
+  ATTRIBUTED_AUDIT_EXPORT_HEADERS,
+  AUDITOR_STUDY_OPTIONS,
+  buildAttributedAuditExportRecords,
+  correlateAuditEntriesWithReceipts,
+  downloadAttributedAuditExport,
+  fetchAttributedAuditExportEntries,
+  serializeAttributedAuditExport,
+} from "./auditorExport";
 
 export function downloadInspectionBinderFile(
   binderId: string,
@@ -58,6 +82,59 @@ export function useAuditIntegrityQuery() {
     {
       queryKey: [AUDITOR_QUERY_KEY_PREFIX, "integrity"],
       queryFn: () => auditorService.getExecutionIntegrity(),
+    },
+    auditorQueryClient
+  );
+}
+
+export function useKernelAuditEvidenceQuery(params: Ref<AuditLogParams>) {
+  return useQuery<KernelAuditEvidencePage>(
+    {
+      queryKey: computed(() => [
+        AUDITOR_QUERY_KEY_PREFIX,
+        "kernel-evidence-audit",
+        params.value,
+      ]),
+      queryFn: () => auditorService.getKernelAuditEvidence(params.value),
+    },
+    auditorQueryClient
+  );
+}
+
+export function useCoreSignatureReceiptsQuery(
+  params: Ref<CoreSignatureReceiptQueryParams>
+) {
+  return useQuery<CoreSignatureReceiptsPage>(
+    {
+      queryKey: computed(() => [
+        AUDITOR_QUERY_KEY_PREFIX,
+        "signature-receipts",
+        params.value,
+      ]),
+      queryFn: () => auditorService.listSignatureReceipts(params.value),
+    },
+    auditorQueryClient
+  );
+}
+
+export function useVerifySignatureReceiptQuery(
+  signatureId: Ref<string | null>
+) {
+  return useQuery<CoreSignatureReceiptVerification>(
+    {
+      queryKey: computed(() => [
+        AUDITOR_QUERY_KEY_PREFIX,
+        "signature-receipt-verify",
+        signatureId.value,
+      ]),
+      enabled: computed(() => Boolean(signatureId.value)),
+      queryFn: () => {
+        if (!signatureId.value) {
+          throw new Error("Signature ID is required for verification.");
+        }
+        return auditorService.verifySignatureReceipt(signatureId.value);
+      },
+      staleTime: 0,
     },
     auditorQueryClient
   );
@@ -112,6 +189,12 @@ export function useAssembleInspectionBinderMutation() {
         });
         auditorQueryClient.invalidateQueries({
           queryKey: [AUDITOR_QUERY_KEY_PREFIX, "integrity"],
+        });
+        auditorQueryClient.invalidateQueries({
+          queryKey: [AUDITOR_QUERY_KEY_PREFIX, "signature-receipts"],
+        });
+        auditorQueryClient.invalidateQueries({
+          queryKey: [AUDITOR_QUERY_KEY_PREFIX, "kernel-evidence-audit"],
         });
       },
     },

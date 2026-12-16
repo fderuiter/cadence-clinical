@@ -1,204 +1,191 @@
 <template>
-  <ClinicalModal
-    :is-open="true"
-    :teleport="false"
-    :dismissible="!submitting"
-    size="sm"
-    backdrop-class="modal-backdrop"
-    dialog-class="modal-content card"
-    :title="
-      mode === 'binder' ? 'Assemble Inspection Binder' : 'Export Inspection Log'
-    "
-    :aria-label="
-      mode === 'binder'
-        ? 'Assemble Inspection Binder Modal'
-        : 'Export Inspection Log Modal'
-    "
-    close-label="Close modal"
-    @close="emit('close')"
-  >
-    <template v-if="mode === 'binder'">
-      <p class="modal-subtitle">
-        Generates an archival ISO 19005-2 PDF/A-2b inspection binder anchored to
-        the PostgreSQL Merkle audit chain and signed under 21 CFR Part 11.
-      </p>
+  <div>
+    <ClinicalModal
+      v-if="!showSignatureModal"
+      :is-open="true"
+      :teleport="false"
+      :dismissible="!submitting"
+      size="sm"
+      backdrop-class="modal-backdrop"
+      dialog-class="modal-content card"
+      :title="
+        mode === 'binder'
+          ? 'Assemble Inspection Binder'
+          : 'Export Inspection Log'
+      "
+      :aria-label="
+        mode === 'binder'
+          ? 'Assemble Inspection Binder Modal'
+          : 'Export Inspection Log Modal'
+      "
+      close-label="Close modal"
+      @close="emit('close')"
+    >
+      <template v-if="mode === 'binder'">
+        <p class="modal-subtitle">
+          Generates an archival ISO 19005-2 PDF/A-2b inspection binder anchored
+          to the PostgreSQL Merkle audit chain and signed under 21 CFR Part 11
+          via authenticated step-up attestation.
+        </p>
+        <div v-if="submitError" class="modal-error" role="alert">
+          {{ submitError }}
+        </div>
+        <div class="modal-field">
+          <label for="binder-study-select" class="modal-label"
+            >Clinical Study</label
+          >
+          <select
+            id="binder-study-select"
+            v-model="selectedStudyCode"
+            class="modal-input"
+          >
+            <option
+              v-for="study in studyOptions"
+              :key="study.code"
+              :value="study.code"
+            >
+              {{ study.code }} · {{ study.title }}
+            </option>
+          </select>
+        </div>
+        <div class="modal-field">
+          <label for="binder-reason" class="modal-label">
+            Signing Meaning &amp; Reason for Assembly
+          </label>
+          <textarea
+            id="binder-reason"
+            v-model="reasonForChange"
+            rows="2"
+            class="modal-input"
+            placeholder="FDA BIMO pre-inspection evidence package attestation"
+          />
+        </div>
+      </template>
 
-      <div v-if="submitError" class="modal-error" role="alert">
-        {{ submitError }}
-      </div>
+      <template v-else>
+        <div v-if="submitError" class="modal-error" role="alert">
+          {{ submitError }}
+        </div>
+        <fieldset class="modal-fieldset">
+          <legend class="modal-label">Export Format</legend>
+          <div class="modal-radio-row">
+            <label
+              for="auditor-export-format-csv"
+              class="touch-target-interactive modal-radio"
+            >
+              <input
+                id="auditor-export-format-csv"
+                v-model="exportFormat"
+                type="radio"
+                value="CSV"
+              />
+              CSV
+            </label>
+            <label
+              for="auditor-export-format-json"
+              class="touch-target-interactive modal-radio"
+            >
+              <input
+                id="auditor-export-format-json"
+                v-model="exportFormat"
+                type="radio"
+                value="JSON"
+              />
+              JSON
+            </label>
+          </div>
+        </fieldset>
+        <fieldset class="modal-fieldset">
+          <legend class="modal-label">Date Range Bounds</legend>
+          <div class="grid-2-responsive" style="margin-top: 8px">
+            <div>
+              <label for="auditor-export-start-date" class="modal-sublabel"
+                >Start Date</label
+              >
+              <input
+                id="auditor-export-start-date"
+                v-model="startDate"
+                type="date"
+                class="export-start-date modal-input touch-target-interactive"
+              />
+            </div>
+            <div>
+              <label for="auditor-export-end-date" class="modal-sublabel"
+                >End Date</label
+              >
+              <input
+                id="auditor-export-end-date"
+                v-model="endDate"
+                type="date"
+                class="export-end-date modal-input touch-target-interactive"
+              />
+            </div>
+          </div>
+        </fieldset>
+      </template>
 
-      <div class="modal-field">
-        <label for="binder-study-select" class="modal-label">
-          Clinical Study
-        </label>
-        <select
-          id="binder-study-select"
-          v-model="selectedStudyCode"
-          class="modal-input"
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary touch-target-interactive"
+          :disabled="submitting"
+          @click="emit('close')"
         >
-          <option
-            v-for="study in studyOptions"
-            :key="study.code"
-            :value="study.code"
-          >
-            {{ study.code }} · {{ study.title }}
-          </option>
-        </select>
-      </div>
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn binder-primary-btn touch-target-interactive"
+          :disabled="submitting || (mode === 'binder' && !canAssemble)"
+          @click="handleSubmit"
+        >
+          {{ submitButtonLabel }}
+        </button>
+      </template>
+    </ClinicalModal>
 
-      <div class="modal-field">
-        <label for="binder-signer-name" class="modal-label">
-          Attesting Signer Name (21 CFR 11.50)
-        </label>
-        <input
-          id="binder-signer-name"
-          v-model="signerDisplayName"
-          type="text"
-          class="modal-input"
-          placeholder="Dr. Elena Vance"
-        />
-      </div>
-
-      <div class="modal-field">
-        <label for="binder-reason" class="modal-label">
-          Signing Meaning &amp; Reason for Assembly
-        </label>
-        <textarea
-          id="binder-reason"
-          v-model="reasonForChange"
-          rows="2"
-          class="modal-input"
-          placeholder="FDA BIMO pre-inspection evidence package attestation"
-        />
-      </div>
-
-      <div class="modal-field">
-        <label for="binder-sig-token" class="modal-label">
-          Single-Use Step-Up Signature Token (X-Sig-Token)
-        </label>
-        <input
-          id="binder-sig-token"
-          v-model="sigToken"
-          type="password"
-          autocomplete="one-time-code"
-          class="modal-input"
-          placeholder="Enter single-use 21 CFR Part 11 step-up token"
-        />
-      </div>
-    </template>
-
-    <template v-else>
-      <fieldset class="modal-fieldset">
-        <legend class="modal-label">Export Format</legend>
-        <div class="modal-radio-row">
-          <label
-            for="auditor-export-format-csv"
-            class="touch-target-interactive modal-radio"
-          >
-            <input
-              id="auditor-export-format-csv"
-              v-model="exportFormat"
-              type="radio"
-              value="CSV"
-            />
-            CSV
-          </label>
-          <label
-            for="auditor-export-format-json"
-            class="touch-target-interactive modal-radio"
-          >
-            <input
-              id="auditor-export-format-json"
-              v-model="exportFormat"
-              type="radio"
-              value="JSON"
-            />
-            JSON
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset class="modal-fieldset">
-        <legend class="modal-label">Date Range Bounds</legend>
-        <div class="grid-2-responsive" style="margin-top: 8px">
-          <div>
-            <label for="auditor-export-start-date" class="modal-sublabel">
-              Start Date
-            </label>
-            <input
-              id="auditor-export-start-date"
-              v-model="startDate"
-              type="date"
-              class="export-start-date modal-input touch-target-interactive"
-            />
-          </div>
-          <div>
-            <label for="auditor-export-end-date" class="modal-sublabel">
-              End Date
-            </label>
-            <input
-              id="auditor-export-end-date"
-              v-model="endDate"
-              type="date"
-              class="export-end-date modal-input touch-target-interactive"
-            />
-          </div>
-        </div>
-      </fieldset>
-    </template>
-
-    <template #footer>
-      <button
-        type="button"
-        class="btn btn-secondary touch-target-interactive"
-        :disabled="submitting"
-        @click="emit('close')"
-      >
-        Cancel
-      </button>
-      <button
-        type="button"
-        class="btn binder-primary-btn touch-target-interactive"
-        :disabled="submitting || (mode === 'binder' && !canAssemble)"
-        @click="handleSubmit"
-      >
-        <template v-if="mode === 'binder'">
-          {{ submitting ? "Assembling PDF/A-2b..." : "Sign & Assemble Binder" }}
-        </template>
-        <template v-else>
-          {{ submitting ? "Exporting..." : "Download Export" }}
-        </template>
-      </button>
-    </template>
-  </ClinicalModal>
+    <SignatureCaptureModal
+      v-if="mode === 'binder' && showSignatureModal"
+      :is-open="showSignatureModal"
+      :attestation="binderAttestation"
+      action-url="/api/v1/assure/inspection-binder"
+      semantic-action="assure.inspection_binder.assemble"
+      :on-sign="handleSignedBinderAssembly"
+      @cancel="showSignatureModal = false"
+      @success="handleSignatureSuccess"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ClinicalModal } from "ui";
+import { ClinicalModal } from "ui/components";
 import {
+  AUDITOR_STUDY_OPTIONS,
+  downloadAttributedAuditExport,
+  fetchAttributedAuditExportEntries,
   useAssembleInspectionBinderMutation,
+  type AttributedAuditEntry,
   type InspectionBinderSummary,
 } from "../../composables/useAuditorQueries";
+import SignatureCaptureModal from "../../features/signatures/components/SignatureCaptureModal.vue";
 import { useAuditorStore } from "../../stores/auditor";
+import { useAuthStore } from "../../stores/auth.js";
+import { buildBinderAttestation } from "./binderAttestation";
 import "./auditorPortal.css";
-
-interface StudyOption {
-  key: string;
-  code: string;
-  title: string;
-}
 
 const props = withDefaults(
   defineProps<{
     mode?: "binder" | "log";
     defaultStudyCode?: string;
-    defaultSignerName?: string;
+    merkleRootDigest?: string;
+    entries?: ReadonlyArray<AttributedAuditEntry>;
   }>(),
   {
     mode: "log",
     defaultStudyCode: "ONC-2026-041",
-    defaultSignerName: "Dr. Elena Vance",
+    merkleRootDigest: "",
+    entries: undefined,
   }
 );
 
@@ -208,80 +195,97 @@ const emit = defineEmits<{
 }>();
 
 const auditorStore = useAuditorStore();
+const authStore = useAuthStore();
 const assembleMutation = useAssembleInspectionBinderMutation();
-
-const studyOptions: StudyOption[] = [
-  {
-    key: "01944c8a-0000-7000-8000-000000000041",
-    code: "ONC-2026-041",
-    title: "Phase III Solid Tumor",
-  },
-  {
-    key: "01944c8a-0000-7000-8000-000000000012",
-    code: "CARD-2026-012",
-    title: "Phase II Heart Failure",
-  },
-];
+const studyOptions = AUDITOR_STUDY_OPTIONS;
 
 const selectedStudyCode = ref(props.defaultStudyCode || studyOptions[0].code);
-const signerDisplayName = ref(props.defaultSignerName || "Dr. Elena Vance");
 const reasonForChange = ref(
   "FDA BIMO pre-inspection regulatory evidence binder attestation"
 );
-const sigToken = ref("");
 const submitError = ref<string | null>(null);
-
+const showSignatureModal = ref(false);
 const exportFormat = ref<"CSV" | "JSON">("CSV");
 const startDate = ref(auditorStore.filters.dateRange.start);
 const endDate = ref(auditorStore.filters.dateRange.end);
 const exportingLog = ref(false);
 
+const selectedStudy = computed(
+  () =>
+    studyOptions.find((s) => s.code === selectedStudyCode.value) ||
+    studyOptions[0]
+);
+
+const binderAttestation = computed(() =>
+  buildBinderAttestation(
+    authStore as unknown as Record<string, unknown>,
+    selectedStudy.value.code,
+    props.merkleRootDigest
+  )
+);
+
 const submitting = computed(
   () => exportingLog.value || assembleMutation.isPending.value
 );
+const canAssemble = computed(() => reasonForChange.value.trim().length > 0);
 
-const canAssemble = computed(
-  () =>
-    signerDisplayName.value.trim().length > 0 &&
-    reasonForChange.value.trim().length > 0 &&
-    sigToken.value.trim().length > 0
-);
+const submitButtonLabel = computed(() => {
+  if (props.mode === "binder") {
+    return submitting.value
+      ? "Assembling PDF/A-2b..."
+      : "Sign & Assemble Binder";
+  }
+  return submitting.value ? "Exporting..." : "Download Export";
+});
 
-async function handleSubmit() {
+async function handleSignedBinderAssembly(
+  sigToken: string,
+  _meaningCode: string,
+  metadata: { signerName: string }
+): Promise<InspectionBinderSummary> {
+  return assembleMutation.mutateAsync({
+    study_key: selectedStudy.value.key,
+    study_code: selectedStudy.value.code,
+    signer_display_name:
+      metadata.signerName ||
+      binderAttestation.value.authenticatedSigner.fullName,
+    reason_for_change: reasonForChange.value.trim(),
+    sig_token: sigToken,
+  });
+}
+
+function handleSignatureSuccess(result: unknown): void {
+  showSignatureModal.value = false;
+  if (result && typeof result === "object") {
+    emit("assembled", result as InspectionBinderSummary);
+  }
+  emit("close");
+}
+
+async function handleSubmit(): Promise<void> {
   submitError.value = null;
   if (props.mode === "binder") {
-    const selectedStudy =
-      studyOptions.find((s) => s.code === selectedStudyCode.value) ||
-      studyOptions[0];
-    try {
-      const binder = await assembleMutation.mutateAsync({
-        study_key: selectedStudy.key,
-        study_code: selectedStudy.code,
-        signer_display_name: signerDisplayName.value.trim(),
-        reason_for_change: reasonForChange.value.trim(),
-        sig_token: sigToken.value.trim(),
-      });
-      emit("assembled", binder);
-      emit("close");
-    } catch (err: unknown) {
-      submitError.value =
-        err instanceof Error
-          ? err.message
-          : "Failed to assemble inspection binder.";
-    }
+    showSignatureModal.value = true;
     return;
   }
-
   exportingLog.value = true;
   try {
+    const sameDates =
+      startDate.value === auditorStore.filters.dateRange.start &&
+      endDate.value === auditorStore.filters.dateRange.end;
+    const entries =
+      props.entries?.length && sameDates
+        ? props.entries
+        : await fetchAttributedAuditExportEntries({
+            scope: auditorStore.filters.scope || undefined,
+            actor: auditorStore.filters.user || undefined,
+            from: startDate.value || undefined,
+            to: endDate.value || undefined,
+          });
     auditorStore.setFilters({
-      dateRange: {
-        start: startDate.value,
-        end: endDate.value,
-      },
+      dateRange: { start: startDate.value, end: endDate.value },
     });
-    await auditorStore.fetchAuditLogs();
-    await auditorStore.exportAuditTrail(exportFormat.value);
+    downloadAttributedAuditExport(entries, exportFormat.value);
     emit("close");
   } catch (err: unknown) {
     submitError.value =
