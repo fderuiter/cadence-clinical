@@ -58,8 +58,7 @@ on:
         default: ""
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: production-pipeline-${{ github.ref }}
@@ -207,7 +206,7 @@ jobs:
       attestations: write
     services:
       postgres:
-        image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        image: mirror.gcr.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
         env:
           POSTGRES_USER: cadence
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -421,6 +420,7 @@ jobs:
           path: qualified-envelope
 
       - name: Log in to GitHub Container Registry
+        id: ghcr_login
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REGISTRY_ACTOR: ${{ github.actor }}
@@ -498,6 +498,10 @@ jobs:
           path: ghcr-digests/ghcr-digest-${{ matrix.target }}.txt
           if-no-files-found: error
           retention-days: 400
+
+      - name: Log out of GitHub Container Registry
+        if: always() && steps.ghcr_login.outcome == 'success'
+        run: docker logout ghcr.io
 
   publish-github-release:
     name: Publish Immutable GitHub Release
