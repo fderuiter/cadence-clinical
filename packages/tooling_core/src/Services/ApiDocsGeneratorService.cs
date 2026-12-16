@@ -102,7 +102,7 @@ public static class ApiDocsGeneratorService
     private static int ValidateIndexedApiDocs(GitIndexReader reader)
     {
         var expected = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        var services = new List<(string Name, int Operations)>();
+        var services = new List<string>();
 
         var indexedSpecs = reader.Paths
             .Where(p => p.StartsWith("docs/openapi/", StringComparison.OrdinalIgnoreCase) &&
@@ -125,7 +125,7 @@ public static class ApiDocsGeneratorService
 
             var spec = JsonNode.Parse(specJson) as JsonObject ?? new JsonObject();
             var operations = Operations(spec);
-            services.Add((name, operations.Count));
+            services.Add(name);
             expected[$"{name}.md"] = RenderService(name, operations);
         }
 
@@ -176,7 +176,7 @@ public static class ApiDocsGeneratorService
     public static SortedDictionary<string, string> RenderAll(string specDir)
     {
         var pages = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        var contracts = new List<(string Name, int Operations)>();
+        var contracts = new List<string>();
 
         var specs = Directory.Exists(specDir)
             ? Directory.GetFiles(specDir, "*_openapi.json").OrderBy(f => f, StringComparer.Ordinal)
@@ -191,7 +191,7 @@ public static class ApiDocsGeneratorService
 
             var spec = JsonNode.Parse(File.ReadAllText(specPath)) as JsonObject ?? new JsonObject();
             var operations = Operations(spec);
-            contracts.Add((contractName, operations.Count));
+            contracts.Add(contractName);
             pages[$"{contractName}.md"] = RenderContract(contractName, operations);
         }
 
@@ -253,17 +253,17 @@ public static class ApiDocsGeneratorService
         return sb.ToString();
     }
 
-    private static string RenderIndex(List<(string Name, int Operations)> services)
+    private static string RenderIndex(List<string> contracts)
     {
         var sb = new StringBuilder();
         sb.Append("# API Reference\n\n");
         sb.Append("Generated from `docs/openapi/*_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand.\n\n");
-        sb.Append("Each page lists the operations a .NET service serves. The specs come from the services themselves (`pnpm cadence sync-openapi-spec`), and the `openapi` quality gate fails when they drift. `docs/openapi/cadence_openapi.json` aggregates them.\n\n");
-        sb.Append("| Service | Operations |\n");
-        sb.Append("| ------- | ---------- |\n");
-        foreach (var svc in services)
+        sb.Append("Each page lists the operations a .NET service or product module serves. The specs come from the services themselves (`pnpm cadence sync-openapi-spec`), and the `openapi` quality gate fails when they drift. The API gateway dynamically aggregates all per-contract specs at `/openapi/cadence.json`.\n\n");
+        sb.Append("| Contract | Specification |\n");
+        sb.Append("| -------- | ------------- |\n");
+        foreach (string contract in contracts.OrderBy(static c => c, StringComparer.Ordinal))
         {
-            sb.Append($"| [{svc.Name}]({svc.Name}.md) | {svc.Operations} |\n");
+            sb.Append($"| [{contract}]({contract}.md) | `docs/openapi/{contract}_openapi.json` |\n");
         }
         return sb.ToString();
     }

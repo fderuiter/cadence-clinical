@@ -47,8 +47,15 @@ public static class ToolCommands
     public static void ConfigureSyncOpenApiSpec(Command command)
     {
         var validate = new Option<bool>("--validate") { Description = "Only report whether docs/openapi matches the services; exit 1 when it does not" };
+        var emitUnified = new Option<string?>("--emit-unified")
+        {
+            Description = "Opt-in path to emit an aggregated unified OpenAPI specification (for release/CI packaging; not committed by default)",
+        };
         command.Options.Add(validate);
-        command.SetAction(result => OpenApiSyncService.SyncOpenApiSpec(validate: result.GetValue(validate)));
+        command.Options.Add(emitUnified);
+        command.SetAction(result => OpenApiSyncService.SyncOpenApiSpec(
+            validate: result.GetValue(validate),
+            emitUnifiedPath: result.GetValue(emitUnified)));
     }
 
     public static void ConfigureGenerateApiDocs(Command command)

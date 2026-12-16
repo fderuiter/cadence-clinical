@@ -4,6 +4,8 @@ using System.Linq;
 using System.Reflection;
 
 using Cadence.Core.GxP.Capabilities;
+using Cadence.Core.GxP.Modules;
+using Cadence.Telemetry;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +41,34 @@ internal static class PlatformCoreCompositionExtensions
         foreach (ICoreGxPHostCapabilityRegistrar registrar in HostCapabilityRegistrars.Value)
         {
             registrar.RegisterServices(services, configuration, environment);
+        }
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the named <c>platform</c> OpenAPI document (Core endpoints and ungrouped host probes)
+    /// alongside one isolated OpenAPI document for every <see cref="ICadenceProductModule"/> registered in
+    /// <see cref="GxPModuleRegistry"/>.
+    /// </summary>
+    /// <param name="services">Host service collection.</param>
+    /// <returns>The configured <see cref="IServiceCollection"/>.</returns>
+    public static IServiceCollection AddCadencePlatformOpenApiDocuments(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddCadenceOpenApiDocument("platform", includeUngrouped: true);
+
+        GxPModuleRegistry? registry = services
+            .FirstOrDefault(static d => d.ServiceType == typeof(GxPModuleRegistry) && d.ImplementationInstance is GxPModuleRegistry)
+            ?.ImplementationInstance as GxPModuleRegistry;
+
+        if (registry is not null)
+        {
+            foreach (GxPModuleDescriptor descriptor in registry.Descriptors)
+            {
+                services.AddCadenceOpenApiDocument(descriptor.ModuleName, includeUngrouped: false);
+            }
         }
 
         return services;

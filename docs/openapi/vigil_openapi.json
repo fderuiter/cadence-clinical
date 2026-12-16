@@ -1,0 +1,1348 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Cadence.Platform.Host | vigil",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases": {
+      "post": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilRegisterSafetyCase",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_RegisterSafetyCase"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SafetyCaseSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases/{caseId}": {
+      "get": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilGetSafetyCase",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SafetyCaseSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/safety-cases/{caseId}/reconciliation": {
+      "post": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilReconcileSae",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_ReconcileSae"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SaeReconciliationSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers": {
+      "post": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilRegisterCecDossier",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_RegisterCecDossier"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CecDossierSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers/{dossierId}": {
+      "get": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilGetCecDossier",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "dossierId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CecDossierSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/vigil/studies/{studyKey}/sites/{siteKey}/cec/dossiers/{dossierId}/chair-adjudicate": {
+      "post": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilChairAdjudicateDossier",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "dossierId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_ChairAdjudication"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CecDossierSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vigil/cec/dossiers/{id}": {
+      "get": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilGetCecDossierDirect",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CecDossierSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/vigil/cec/dossiers/{id}/chair-adjudicate": {
+      "post": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilChairAdjudicateDossierDirect",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_ChairAdjudication"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CecDossierSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vigil/icsr/render": {
+      "post": {
+        "tags": [
+          "Vigil"
+        ],
+        "operationId": "VigilRenderIcsrReport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_IcsrReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Platform_CecDetermination": {
+        "required": [
+          "final_classification",
+          "final_subtype",
+          "final_onset_date",
+          "rationale",
+          "signer_id",
+          "signing_intent",
+          "signed_at_utc",
+          "record_digest"
+        ],
+        "type": "object",
+        "properties": {
+          "final_classification": {
+            "type": "string"
+          },
+          "final_subtype": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "final_onset_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "signer_id": {
+            "type": "string"
+          },
+          "signing_intent": {
+            "type": "string"
+          },
+          "signed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "record_digest": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_CecDossierSummary": {
+        "required": [
+          "dossier_id",
+          "masked_subject_code",
+          "reported_term",
+          "reported_onset_date",
+          "workflow_status",
+          "version_index",
+          "determination"
+        ],
+        "type": "object",
+        "properties": {
+          "dossier_id": {
+            "type": "string"
+          },
+          "masked_subject_code": {
+            "type": "string"
+          },
+          "reported_term": {
+            "type": "string"
+          },
+          "reported_onset_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "workflow_status": {
+            "type": "string"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "determination": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Platform_CecDetermination"
+              }
+            ]
+          }
+        }
+      },
+      "Platform_ChairAdjudication": {
+        "required": [
+          "final_classification",
+          "final_subtype",
+          "final_onset_date",
+          "rationale",
+          "signing_intent",
+          "expected_version_index"
+        ],
+        "type": "object",
+        "properties": {
+          "final_classification": {
+            "type": "string"
+          },
+          "final_subtype": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "final_onset_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "signing_intent": {
+            "type": "string"
+          },
+          "expected_version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "Platform_ClinicalParticipantId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Platform_IcsrDrug": {
+        "required": [
+          "drug_role",
+          "drug_name"
+        ],
+        "type": "object",
+        "properties": {
+          "drug_role": {
+            "type": "string"
+          },
+          "drug_name": {
+            "type": "string"
+          },
+          "active_substance_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dosage_text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "route_of_administration": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action_taken_with_drug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_IcsrHeader": {
+        "required": [
+          "batch_number",
+          "batch_sender_identifier",
+          "batch_receiver_identifier",
+          "batch_transmission_date",
+          "message_identifier",
+          "message_sender_identifier",
+          "message_receiver_identifier"
+        ],
+        "type": "object",
+        "properties": {
+          "batch_number": {
+            "type": "string"
+          },
+          "batch_sender_identifier": {
+            "type": "string"
+          },
+          "batch_receiver_identifier": {
+            "type": "string"
+          },
+          "batch_transmission_date": {
+            "type": "string"
+          },
+          "message_identifier": {
+            "type": "string"
+          },
+          "message_sender_identifier": {
+            "type": "string"
+          },
+          "message_receiver_identifier": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_IcsrMeddraCoding": {
+        "required": [
+          "version",
+          "llt_code"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "llt_code": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_IcsrOtherCaseIdentifier": {
+        "required": [
+          "source",
+          "case_identifier"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "case_identifier": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_IcsrPatient": {
+        "type": "object",
+        "properties": {
+          "patient_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sex": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "age": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "age_unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "birth_date": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_IcsrPrimarySource": {
+        "required": [
+          "qualification"
+        ],
+        "type": "object",
+        "properties": {
+          "qualification": {
+            "type": "string"
+          },
+          "country_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "primary_for_regulatory_purposes": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "Platform_IcsrReaction": {
+        "required": [
+          "meddra_coding",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "meddra_coding": {
+            "$ref": "#/components/schemas/Platform_IcsrMeddraCoding"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reaction_term": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reaction_term_language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "start_date": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "end_date": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "results_in_death": {
+            "type": "boolean",
+            "default": false
+          },
+          "life_threatening": {
+            "type": "boolean",
+            "default": false
+          },
+          "caused_or_prolonged_hospitalisation": {
+            "type": "boolean",
+            "default": false
+          },
+          "disabling_incapacitating": {
+            "type": "boolean",
+            "default": false
+          },
+          "congenital_anomaly_birth_defect": {
+            "type": "boolean",
+            "default": false
+          },
+          "other_medically_important_condition": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "Platform_IcsrReport": {
+        "required": [
+          "header",
+          "safety_report",
+          "primary_sources",
+          "sender",
+          "patient",
+          "reactions",
+          "drugs",
+          "narrative"
+        ],
+        "type": "object",
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/Platform_IcsrHeader"
+          },
+          "safety_report": {
+            "$ref": "#/components/schemas/Platform_IcsrSafetyReport"
+          },
+          "primary_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_IcsrPrimarySource"
+            }
+          },
+          "sender": {
+            "$ref": "#/components/schemas/Platform_IcsrSender"
+          },
+          "patient": {
+            "$ref": "#/components/schemas/Platform_IcsrPatient"
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_IcsrReaction"
+            }
+          },
+          "drugs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_IcsrDrug"
+            }
+          },
+          "narrative": {
+            "type": "string"
+          },
+          "study": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Platform_IcsrStudy"
+              }
+            ]
+          }
+        }
+      },
+      "Platform_IcsrSafetyReport": {
+        "required": [
+          "sender_safety_report_id",
+          "creation_date",
+          "report_type",
+          "first_received_date",
+          "most_recent_information_date",
+          "fulfils_local_criteria_for_expedited_report",
+          "worldwide_unique_case_id",
+          "first_sender"
+        ],
+        "type": "object",
+        "properties": {
+          "sender_safety_report_id": {
+            "type": "string"
+          },
+          "creation_date": {
+            "type": "string"
+          },
+          "report_type": {
+            "type": "string"
+          },
+          "first_received_date": {
+            "type": "string"
+          },
+          "most_recent_information_date": {
+            "type": "string"
+          },
+          "fulfils_local_criteria_for_expedited_report": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "worldwide_unique_case_id": {
+            "type": "string"
+          },
+          "first_sender": {
+            "type": "string"
+          },
+          "documents_held_by_sender": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "other_case_identifiers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Platform_IcsrOtherCaseIdentifier"
+            }
+          }
+        }
+      },
+      "Platform_IcsrSender": {
+        "required": [
+          "sender_type"
+        ],
+        "type": "object",
+        "properties": {
+          "sender_type": {
+            "type": "string"
+          },
+          "organisation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_IcsrStudy": {
+        "required": [
+          "study_type"
+        ],
+        "type": "object",
+        "properties": {
+          "study_type": {
+            "type": "string"
+          },
+          "sponsor_study_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "study_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_ReconcileSae": {
+        "required": [
+          "folio_form_id",
+          "expected_folio_revision",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "folio_form_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_folio_revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_RegisterCecDossier": {
+        "required": [
+          "dossier_id",
+          "safety_case_id",
+          "masked_subject_code",
+          "reader_one_classification",
+          "reader_two_classification",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "dossier_id": {
+            "type": "string"
+          },
+          "safety_case_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "masked_subject_code": {
+            "type": "string"
+          },
+          "reader_one_classification": {
+            "type": "string"
+          },
+          "reader_two_classification": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_RegisterSafetyCase": {
+        "required": [
+          "event_code",
+          "participant_key",
+          "reported_term",
+          "onset_date",
+          "is_serious",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "event_code": {
+            "type": "string"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "reported_term": {
+            "type": "string"
+          },
+          "onset_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "is_serious": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_SaeDiscrepancy": {
+        "required": [
+          "field"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_SaeReconciliationSummary": {
+        "required": [
+          "id",
+          "safety_case_id",
+          "folio_form_id",
+          "folio_revision",
+          "comparison_version",
+          "discrepancies"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "safety_case_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "folio_form_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "folio_revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "comparison_version": {
+            "type": "string"
+          },
+          "discrepancies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_SaeDiscrepancy"
+            }
+          }
+        }
+      },
+      "Platform_SafetyCaseSummary": {
+        "required": [
+          "id",
+          "event_code",
+          "reported_term",
+          "onset_date",
+          "is_serious"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_code": {
+            "type": "string"
+          },
+          "reported_term": {
+            "type": "string"
+          },
+          "onset_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "is_serious": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Vigil"
+    }
+  ]
+}

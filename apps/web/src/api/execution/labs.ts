@@ -4,7 +4,7 @@ import {
   requestGatewayJson,
   unwrapResponse,
 } from "../client";
-import type { components, paths } from "../generated/platform";
+import type { components, paths } from "../generated/lens";
 
 type Schemas = components["schemas"];
 

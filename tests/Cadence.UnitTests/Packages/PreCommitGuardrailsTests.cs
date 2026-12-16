@@ -2426,7 +2426,8 @@ public sealed class PreCommitGuardrailsTests : IDisposable
         [
             "pnpm-lock.yaml",
             "docs/openapi/execution_openapi.json",
-            "docs/openapi/cadence_openapi.json",
+            "docs/openapi/platform_openapi.json",
+            "docs/openapi/assure_openapi.json",
             "apps/web/src/api/generated/execution.ts",
             "apps/web/src/api/types.ts",
             "docs/api/index.md",

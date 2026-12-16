@@ -1,6 +1,6 @@
 import { SIG_TOKEN_HEADER } from "ui";
 import { createOpenApiClient, unwrapResponse } from "../client";
-import type { components, paths } from "../generated/platform";
+import type { components, paths } from "../generated/vigil";
 
 type Schemas = components["schemas"];
 

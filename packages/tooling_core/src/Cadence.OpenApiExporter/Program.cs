@@ -22,12 +22,11 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Cadence.Core.GxP.Modules;
 using Cadence.Kernel.Modules;
 using Cadence.ToolingCore.Primitives;
 using Cadence.ToolingCore.Services;
@@ -39,7 +38,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Cadence.OpenApiExporter;
 
-public static class Program
+public static partial class Program
 {
     public const int DefaultMaxParallelism = 4;
 
@@ -52,6 +51,12 @@ public static class Program
         if (!TryParseMaxParallelism(args, out int maxParallelism, out string? parallelismError))
         {
             await Console.Error.WriteLineAsync($"[ERROR] {parallelismError}");
+            return 1;
+        }
+
+        if (!OpenApiSyncService.TryParseEmitUnified(args, out string? emitUnifiedPath, out string? emitUnifiedError))
+        {
+            await Console.Error.WriteLineAsync($"[ERROR] {emitUnifiedError}");
             return 1;
         }
 
@@ -105,7 +110,6 @@ public static class Program
             new("quality", ToSchemaPrefix("quality"), typeof(quality::Cadence.Apps.Quality.Program), Path.Combine(repoRoot, "apps", "quality", "src")),
             new("safety", ToSchemaPrefix("safety"), typeof(safety::Cadence.Apps.Safety.Program), Path.Combine(repoRoot, "apps", "safety", "src")),
             new("tickets", ToSchemaPrefix("tickets"), typeof(tickets::Cadence.Apps.Tickets.Program), Path.Combine(repoRoot, "apps", "tickets", "src")),
-            new("platform", ToSchemaPrefix("platform"), typeof(platform::Cadence.Platform.Host.Program), Path.Combine(repoRoot, "platform", "host", "Cadence.Platform.Host")),
             new("designer", ToSchemaPrefix("designer"), typeof(designer::Cadence.Apps.Designer.Program), Path.Combine(repoRoot, "apps", "designer", "src")),
             // The gateway is a YARP reverse proxy with no endpoints of its own and does not map an OpenAPI document.
         };
@@ -113,7 +117,7 @@ public static class Program
         var selectedStandalone = targetServices.Count > 0
             ? standaloneServices.Where(s => targetServices.Contains(s.Name)).ToList()
             : standaloneServices;
-        bool shouldInspectKernelHost = targetServices.Count == 0
+        bool hasNonStandaloneTarget = targetServices.Count == 0
             || targetServices.Any(target => standaloneServices.All(s => !s.Name.Equals(target, StringComparison.OrdinalIgnoreCase)));
 
         if (targetServices.Count > 0)
@@ -122,7 +126,7 @@ public static class Program
         }
 
         var matchedStandaloneNames = selectedStandalone.Select(s => s.Name).ToArray();
-        var hostJobs = new List<Func<Task<HostExportResult>>>(selectedStandalone.Count + (shouldInspectKernelHost ? 1 : 0));
+        var hostJobs = new List<Func<Task<HostExportResult>>>(selectedStandalone.Count + (hasNonStandaloneTarget ? 2 : 0));
 
         foreach (var svc in selectedStandalone)
         {
@@ -130,14 +134,13 @@ public static class Program
             hostJobs.Add(() => ExportStandaloneHostJobAsync(capturedService, outputDir));
         }
 
-        if (shouldInspectKernelHost)
+        if (hasNonStandaloneTarget)
         {
+            string platformContentRoot = Path.Combine(repoRoot, "platform", "host", "Cadence.Platform.Host");
+            hostJobs.Add(() => ExportPlatformHostJobAsync(platformContentRoot, outputDir, targetServices));
+
             string kernelContentRoot = Path.Combine(repoRoot, "apps", "kernel-api", "src");
-            hostJobs.Add(() => ExportKernelHostJobAsync(
-                kernelContentRoot,
-                outputDir,
-                targetServices,
-                matchedStandaloneNames));
+            hostJobs.Add(() => ExportKernelHostJobAsync(kernelContentRoot, outputDir, targetServices));
         }
 
         using var throttle = new SemaphoreSlim(maxParallelism, maxParallelism);
@@ -159,6 +162,7 @@ public static class Program
         HostExportResult[] results = await Task.WhenAll(runningTasks);
 
         var exportedSchemas = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
+        var knownContracts = new HashSet<string>(matchedStandaloneNames, StringComparer.OrdinalIgnoreCase);
         bool success = true;
 
         foreach (HostExportResult result in results)
@@ -173,6 +177,11 @@ public static class Program
                 await Console.Error.WriteLineAsync(errorLine);
             }
 
+            foreach (string docName in result.AvailableDocuments)
+            {
+                knownContracts.Add(docName);
+            }
+
             foreach (var (name, spec) in result.ExportedSpecs)
             {
                 exportedSchemas[name] = spec;
@@ -184,25 +193,42 @@ public static class Program
             }
         }
 
+        if (targetServices.Count > 0)
+        {
+            var unknown = targetServices.Where(t => !knownContracts.Contains(t)).OrderBy(t => t, StringComparer.Ordinal).ToList();
+            if (unknown.Count > 0)
+            {
+                Console.WriteLine($"[WARNING] Unknown target contract(s) ignored: {string.Join(", ", unknown)}");
+            }
+        }
+
         if (!success)
         {
             await Console.Error.WriteLineAsync("\n[FAILURE] One or more .NET microservice OpenAPI exports failed.");
             return 1;
         }
 
-        // Aggregate unified gateway specification (cadence_openapi.json)
-        Console.WriteLine("\n[INFO] Building aggregated gateway specification 'cadence_openapi.json'...");
-        try
+        if (!string.IsNullOrWhiteSpace(emitUnifiedPath))
         {
-            var aggregatedSpec = AggregateOpenApiSpecs(outputDir, repoRoot, exportedSchemas);
-            string aggregatedFilePath = Path.Combine(outputDir, "cadence_openapi.json");
-            await WriteJsonToFileAsync(aggregatedSpec, aggregatedFilePath);
-            Console.WriteLine($"[SUCCESS] Exported aggregated gateway specification -> {aggregatedFilePath}");
-        }
-        catch (Exception ex)
-        {
-            await Console.Error.WriteLineAsync($"[ERROR] Failed to generate aggregated cadence_openapi.json: {ex.Message}");
-            return 1;
+            string resolvedUnifiedPath = Path.GetFullPath(emitUnifiedPath);
+            Console.WriteLine($"\n[INFO] Emitting opt-in unified gateway specification -> {resolvedUnifiedPath}...");
+            try
+            {
+                var aggregatedSpec = AggregateOpenApiSpecs(outputDir, repoRoot, exportedSchemas);
+                string? unifiedDir = Path.GetDirectoryName(resolvedUnifiedPath);
+                if (!string.IsNullOrEmpty(unifiedDir))
+                {
+                    Directory.CreateDirectory(unifiedDir);
+                }
+
+                await WriteJsonToFileAsync(aggregatedSpec, resolvedUnifiedPath);
+                Console.WriteLine($"[SUCCESS] Exported unified gateway specification -> {resolvedUnifiedPath}");
+            }
+            catch (Exception ex)
+            {
+                await Console.Error.WriteLineAsync($"[ERROR] Failed to generate unified specification at '{resolvedUnifiedPath}': {ex.Message}");
+                return 1;
+            }
         }
 
         Console.WriteLine("\n========================================================================");
@@ -213,23 +239,6 @@ public static class Program
 
     public static bool TryParseMaxParallelism(string[] args, out int maxParallelism, out string? error) =>
         OpenApiSyncService.TryParseMaxParallelism(args, out maxParallelism, out error);
-
-    public static string ToSchemaPrefix(string contractName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(contractName);
-        var sb = new StringBuilder(contractName.Length + 1);
-        foreach (string segment in contractName.Split('_', StringSplitOptions.RemoveEmptyEntries))
-        {
-            sb.Append(char.ToUpperInvariant(segment[0]));
-            if (segment.Length > 1)
-            {
-                sb.Append(segment.AsSpan(1));
-            }
-        }
-
-        sb.Append('_');
-        return sb.ToString();
-    }
 
     private static Action<IWebHostBuilder> CreateExportHostConfiguration(string contentRoot)
     {
@@ -305,11 +314,66 @@ public static class Program
         return result;
     }
 
+    private static async Task<HostExportResult> ExportPlatformHostJobAsync(
+        string contentRoot,
+        string outputDir,
+        HashSet<string> targetServices)
+    {
+        var result = new HostExportResult();
+        result.StdoutLines.Add("\n[INFO] Booting Cadence.Platform.Host once for platform and product module OpenAPI export...");
+        try
+        {
+            using var factory = new WebApplicationFactory<platform::Cadence.Platform.Host.Program>();
+            using var configuredFactory = factory.WithWebHostBuilder(CreateExportHostConfiguration(contentRoot));
+            using var client = configuredFactory.CreateClient();
+
+            var availableDocuments = new List<string> { "platform" };
+            availableDocuments.AddRange(
+                configuredFactory.Services
+                    .GetRequiredService<GxPModuleRegistry>()
+                    .Descriptors
+                    .Select(d => d.ModuleName)
+                    .OrderBy(d => d, StringComparer.Ordinal));
+            result.AvailableDocuments.AddRange(availableDocuments);
+
+            var documentsToExport = targetServices.Count > 0
+                ? availableDocuments.Where(targetServices.Contains).ToList()
+                : availableDocuments;
+
+            string platformPrefix = ToSchemaPrefix("platform");
+            bool allSucceeded = true;
+            foreach (string documentName in documentsToExport)
+            {
+                result.StdoutLines.Add($"[INFO] Exporting Cadence.Platform.Host OpenAPI document '{documentName}' (prefix '{platformPrefix}')...");
+                var docObj = await FetchAndNamespaceDocumentAsync(client, $"/openapi/{documentName}.json", platformPrefix, result.StderrLines);
+                if (docObj == null)
+                {
+                    result.StderrLines.Add($"[ERROR] Failed to compile OpenAPI document '{documentName}' on Cadence.Platform.Host.");
+                    allSucceeded = false;
+                    continue;
+                }
+
+                result.ExportedSpecs.Add((documentName, docObj));
+                string filePath = Path.Combine(outputDir, $"{documentName}_openapi.json");
+                await WriteJsonToFileAsync(docObj, filePath);
+                result.StdoutLines.Add($"[SUCCESS] Exported namespaced schema for '{documentName}' -> {filePath}");
+            }
+
+            result.Succeeded = allSucceeded;
+            return result;
+        }
+        catch (Exception ex)
+        {
+            result.StderrLines.Add($"[ERROR] Exception booting Cadence.Platform.Host: {ex.GetBaseException().Message}");
+            result.Succeeded = false;
+            return result;
+        }
+    }
+
     private static async Task<HostExportResult> ExportKernelHostJobAsync(
         string contentRoot,
         string outputDir,
-        HashSet<string> targetServices,
-        IReadOnlyCollection<string> matchedStandaloneNames)
+        HashSet<string> targetServices)
     {
         var result = new HostExportResult();
         result.StdoutLines.Add("\n[INFO] Booting Cadence.Kernel.Host once for kernel and module OpenAPI export...");
@@ -325,25 +389,11 @@ public static class Program
                     .GetServices<CadenceModuleRegistration>()
                     .Select(m => m.EffectiveOpenApiDocument)
                     .OrderBy(d => d, StringComparer.Ordinal));
+            result.AvailableDocuments.AddRange(availableDocuments);
 
             var documentsToExport = targetServices.Count > 0
                 ? availableDocuments.Where(targetServices.Contains).ToList()
                 : availableDocuments;
-
-            if (targetServices.Count > 0)
-            {
-                var knownContracts = new HashSet<string>(matchedStandaloneNames, StringComparer.OrdinalIgnoreCase);
-                foreach (string doc in availableDocuments)
-                {
-                    knownContracts.Add(doc);
-                }
-
-                var unknown = targetServices.Where(t => !knownContracts.Contains(t)).OrderBy(t => t, StringComparer.Ordinal).ToList();
-                if (unknown.Count > 0)
-                {
-                    result.StdoutLines.Add($"[WARNING] Unknown target contract(s) ignored: {string.Join(", ", unknown)}");
-                }
-            }
 
             bool allSucceeded = true;
             foreach (string documentName in documentsToExport)
@@ -420,99 +470,6 @@ public static class Program
         return docObj;
     }
 
-    public static void ApplyNamespacing(JsonObject docObj, string prefix)
-    {
-        if (string.IsNullOrEmpty(prefix)) return;
-
-        // 1. Rename all schema definitions in components.schemas
-        if (docObj["components"] is JsonObject components &&
-            components["schemas"] is JsonObject schemas)
-        {
-            var schemaKeys = schemas.Select(kv => kv.Key).ToList();
-            var renamedMap = new Dictionary<string, (string NewKey, JsonNode? Node)>();
-
-            foreach (var key in schemaKeys)
-            {
-                string newKey = key.StartsWith(prefix, StringComparison.Ordinal) ? key : $"{prefix}{key}";
-                var val = schemas[key];
-                renamedMap[key] = (newKey, val?.DeepClone());
-            }
-
-            schemas.Clear();
-            foreach (var item in renamedMap.Values)
-            {
-                schemas[item.NewKey] = item.Node;
-            }
-        }
-
-        // 2. Recursively update all $ref strings pointing to #/components/schemas/
-        RewriteRefPointers(docObj, prefix);
-    }
-
-    private static void RewriteRefPointers(JsonNode? node, string prefix)
-    {
-        if (node is JsonObject obj)
-        {
-            if (obj.ContainsKey("$ref") && obj["$ref"]?.GetValue<string>() is string refVal)
-            {
-                obj["$ref"] = PrefixedRef(refVal, prefix);
-            }
-
-            // A polymorphic schema's discriminator maps each type value to a schema by reference too.
-            if (obj["discriminator"] is JsonObject { } discriminator && discriminator["mapping"] is JsonObject mapping)
-            {
-                foreach (var (key, value) in mapping.ToList())
-                {
-                    if (value?.GetValue<string>() is string mapped)
-                    {
-                        mapping[key] = PrefixedRef(mapped, prefix);
-                    }
-                }
-            }
-
-            foreach (var kv in obj.ToList())
-            {
-                RewriteRefPointers(kv.Value, prefix);
-            }
-        }
-        else if (node is JsonArray arr)
-        {
-            foreach (var item in arr)
-            {
-                RewriteRefPointers(item, prefix);
-            }
-        }
-    }
-
-    private static string PrefixedRef(string refVal, string prefix)
-    {
-        const string targetPrefix = "#/components/schemas/";
-        if (!refVal.StartsWith(targetPrefix, StringComparison.Ordinal))
-        {
-            return refVal;
-        }
-
-        string schemaName = refVal.Substring(targetPrefix.Length);
-        return schemaName.StartsWith(prefix, StringComparison.Ordinal) ? refVal : $"{targetPrefix}{prefix}{schemaName}";
-    }
-
-    public static JsonObject AggregateOpenApiSpecs(
-        string outputDir,
-        string repoRoot,
-        IReadOnlyDictionary<string, JsonObject> newlyExported) =>
-        OpenApiSyncService.AggregateOpenApiSpecs(outputDir, repoRoot, newlyExported);
-
-    private static async Task WriteJsonToFileAsync(JsonObject obj, string filePath)
-    {
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true
-        };
-        OpenApiSyncService.NormalizeLineEndings(obj);
-        string json = obj.ToJsonString(options) + "\n";
-        await File.WriteAllTextAsync(filePath, json);
-    }
-
     private sealed record DotnetServiceRegistration(string Name, string Prefix, Type ProgramType, string ContentRoot);
 
     private sealed class HostExportResult
@@ -522,6 +479,8 @@ public static class Program
         public List<string> StderrLines { get; } = [];
 
         public List<(string Name, JsonObject Spec)> ExportedSpecs { get; } = [];
+
+        public List<string> AvailableDocuments { get; } = [];
 
         public bool Succeeded { get; set; }
     }

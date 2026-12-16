@@ -232,7 +232,8 @@ public static class CadenceCoreGxPServiceCollectionExtensions
 
         foreach (ICadenceProductModule module in registry.Modules)
         {
-            module.MapEndpoints(endpoints);
+            RouteGroupBuilder moduleGroup = endpoints.MapGroup(string.Empty).WithGroupName(module.ModuleName);
+            module.MapEndpoints(moduleGroup);
         }
 
         return endpoints;

@@ -1,0 +1,2168 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Cadence.Platform.Host | atlas",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/atlas/startup/greenlight": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasEvaluateSiteGreenlight",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_SiteGreenlightRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SiteGreenlightStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/startup/greenlight/certify": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasCertifySiteGreenlight",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_SiteGreenlightRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SiteGreenlightStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/startup/studies/{studyKey}/sites/{siteKey}/greenlight": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SiteGreenlightStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/delegation/grant": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_DoaAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_DoaPropagationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/delegation/revoke": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_DoaRevocationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_DoaPropagationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/delegation/studies/{studyKey}/sites/{siteKey}": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_DoaPropagationReceipt"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/monitoring/visits": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_MonitoringVisitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_MonitoringVisitSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/monitoring/visits/{visitId}/report": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "parameters": [
+          {
+            "name": "visitId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_FileMonitoringReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_MonitoringVisitSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/monitoring/studies/{studyKey}/visits": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_MonitoringVisitSummary"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/documents": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_FileEssentialDocumentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_EssentialDocumentDescriptor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/documents/{documentId}": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_EssentialDocumentDescriptor"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/documents/studies/{studyKey}": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_EssentialDocumentDescriptor"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/documents/studies/{studyKey}/completeness": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasGetDocumentCompleteness",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "siteKey",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "expectedArtifactCodes",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cutoffUtc",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_AtlasFilingCompletenessReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/documents/{documentId}/signature-evidence": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasGetDocumentSignatureEvidence",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_EssentialDocumentSignatureEvidence"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/webhooks/etmf": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasEtmfCompletenessWebhook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_EtmfCompletenessWebhookPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_AtlasOperationEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/webhooks/etmf/batch": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasEtmfCompletenessBatchWebhook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_EtmfCompletenessBatchWebhookPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_AtlasOperationEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/sites/{siteId}/activate": {
+      "post": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasActivateSite",
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_SiteActivationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_AtlasOperationEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/atlas/sites/{siteId}/compliance-status": {
+      "get": {
+        "tags": [
+          "Cadence Atlas"
+        ],
+        "operationId": "AtlasGetSiteComplianceStatus",
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_key",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "valid_at",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "known_at",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ComplianceStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Platform_AtlasArtifactCompletenessItem": {
+        "required": [
+          "artifact_code",
+          "artifact_name",
+          "scope",
+          "status",
+          "document_id",
+          "version_index"
+        ],
+        "type": "object",
+        "properties": {
+          "artifact_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "artifact_name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "Platform_AtlasFilingCompletenessReport": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "taxonomy_edition",
+          "is_complete",
+          "expected_count",
+          "present_count",
+          "completeness_percentage",
+          "present_artifacts",
+          "missing_artifacts",
+          "items",
+          "evaluated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+              }
+            ]
+          },
+          "taxonomy_edition": {
+            "type": "string"
+          },
+          "is_complete": {
+            "type": "boolean"
+          },
+          "expected_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "present_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "completeness_percentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "present_artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing_artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_AtlasArtifactCompletenessItem"
+            }
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_AtlasOperationEnvelopeResponse": {
+        "required": [
+          "status",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_AtlasSiteCode": {},
+      "Platform_AtlasStudyCode": {},
+      "Platform_ClinicalSiteId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ClinicalStudyId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ClinicalTenantId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ComplianceStatusResponse": {
+        "required": [
+          "study_key",
+          "site_key",
+          "milestone",
+          "is_complete",
+          "missing_documents"
+        ],
+        "type": "object",
+        "properties": {
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_AtlasStudyCode"
+          },
+          "site_key": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Platform_AtlasSiteCode"
+              }
+            ]
+          },
+          "milestone": {
+            "type": "string"
+          },
+          "is_complete": {
+            "type": "boolean"
+          },
+          "missing_documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "is_activated": {
+            "type": "boolean",
+            "default": false
+          },
+          "activated_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "activated_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_DoaAssignmentRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "assignee_actor_id",
+          "capability",
+          "scope_key",
+          "signer_display_name",
+          "signing_intent",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "assignee_actor_id": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "scope_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "signing_intent": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "signature_token_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_DoaPropagationReceipt": {
+        "required": [
+          "assignment_record_id",
+          "assignee_actor_id",
+          "capability",
+          "scope_key",
+          "status",
+          "effective_immediately",
+          "propagation_latency_ms",
+          "signature_receipt_id",
+          "audit_block_hash",
+          "recorded_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "assignment_record_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignee_actor_id": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "scope_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "effective_immediately": {
+            "type": "boolean"
+          },
+          "propagation_latency_ms": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "signature_receipt_id": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "recorded_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_DoaRevocationRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "assignee_actor_id",
+          "capability",
+          "scope_key",
+          "signer_display_name",
+          "signing_intent",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "assignee_actor_id": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "scope_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "signing_intent": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "signature_token_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_EssentialDocumentDescriptor": {
+        "required": [
+          "document_id",
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "tmf_zone_code",
+          "title",
+          "file_name",
+          "content_type",
+          "size_bytes",
+          "sha256_digest",
+          "storage_key",
+          "audit_block_hash",
+          "filed_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "tmf_zone_code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "sha256_digest": {
+            "type": "string"
+          },
+          "storage_key": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "filed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tmf_zone": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "tmf_section": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "artifact_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "default": "APPROVED"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64",
+            "default": 1
+          },
+          "signer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signed_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature_manifestation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_EssentialDocumentSignatureEvidence": {
+        "required": [
+          "document_id",
+          "tmf_zone_code",
+          "artifact_name",
+          "version_index",
+          "status",
+          "sha256_digest",
+          "audit_block_hash",
+          "is_signed",
+          "signer",
+          "signed_at_utc",
+          "signature_receipt_id",
+          "signature_manifestation",
+          "filed_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tmf_zone_code": {
+            "type": "string"
+          },
+          "artifact_name": {
+            "type": "string"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sha256_digest": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "is_signed": {
+            "type": "boolean"
+          },
+          "signer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signed_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature_manifestation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "filed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_EtmfCompletenessBatchWebhookPayload": {},
+      "Platform_EtmfCompletenessWebhookPayload": {},
+      "Platform_FileEssentialDocumentBody": {
+        "required": [
+          "study_key",
+          "site_key",
+          "tmf_zone_code",
+          "title",
+          "file_name",
+          "content_type",
+          "content_base64",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "study_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tmf_zone_code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "content_base64": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signed_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature_manifestation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_FileMonitoringReportRequest": {
+        "required": [
+          "findings",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Platform_MonitoringVisitRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "visit_type",
+          "monitor_actor_id",
+          "scheduled_date_utc",
+          "findings",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "visit_type": {
+            "type": "string"
+          },
+          "monitor_actor_id": {
+            "type": "string"
+          },
+          "scheduled_date_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "findings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_MonitoringVisitSummary": {
+        "required": [
+          "visit_id",
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "visit_type",
+          "monitor_actor_id",
+          "status",
+          "scheduled_date_utc",
+          "completed_at_utc",
+          "findings",
+          "audit_block_hash"
+        ],
+        "type": "object",
+        "properties": {
+          "visit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "visit_type": {
+            "type": "string"
+          },
+          "monitor_actor_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "scheduled_date_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "audit_block_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_SiteActivationRequest": {},
+      "Platform_SiteGreenlightRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "country_code",
+          "regulatory_approved",
+          "contract_executed",
+          "essential_documents_filed",
+          "staff_delegated",
+          "training_complete",
+          "supply_ready",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "country_code": {
+            "type": "string"
+          },
+          "regulatory_approved": {
+            "type": "boolean"
+          },
+          "contract_executed": {
+            "type": "boolean"
+          },
+          "essential_documents_filed": {
+            "type": "boolean"
+          },
+          "staff_delegated": {
+            "type": "boolean"
+          },
+          "training_complete": {
+            "type": "boolean"
+          },
+          "supply_ready": {
+            "type": "boolean"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "study_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_overridden": {
+            "type": "boolean",
+            "default": false
+          },
+          "override_justification": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_SiteGreenlightStatus": {
+        "required": [
+          "greenlight_record_id",
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "country_code",
+          "completed_facet_count",
+          "is_greenlit",
+          "status",
+          "audit_block_hash",
+          "evaluated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "greenlight_record_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "country_code": {
+            "type": "string"
+          },
+          "completed_facet_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "is_greenlit": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "evaluated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "study_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "greenlight_token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "certified_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "certified_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "signature_receipt_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_overridden": {
+            "type": "boolean",
+            "default": false
+          },
+          "unfulfilled_facets": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Cadence Atlas"
+    }
+  ]
+}

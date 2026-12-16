@@ -1,0 +1,722 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Cadence.Platform.Host | folio",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/folio/esource": {
+      "post": {
+        "tags": [
+          "Folio"
+        ],
+        "operationId": "FolioAttestESource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_FolioESourceAttestationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_FolioESourceSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Folio"
+        ],
+        "operationId": "FolioListESource",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_FolioESourceSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/folio/subjects/screen": {
+      "post": {
+        "tags": [
+          "Folio"
+        ],
+        "operationId": "FolioScreenSubject",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_FolioScreenSubjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_GxPEnrollmentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/folio/subjects/status": {
+      "post": {
+        "tags": [
+          "Folio"
+        ],
+        "operationId": "FolioTransitionSubjectStatus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_FolioTransitionSubjectStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_GxPEnrollmentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/folio/subjects": {
+      "get": {
+        "tags": [
+          "Folio"
+        ],
+        "operationId": "FolioListEnrollments",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_GxPEnrollmentRecord"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/folio/coding/synonyms/validate": {
+      "post": {
+        "tags": [
+          "Folio Coding Synonyms"
+        ],
+        "operationId": "FolioValidateSynonyms",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/folio/coding/synonyms/import": {
+      "post": {
+        "tags": [
+          "Folio Coding Synonyms"
+        ],
+        "operationId": "FolioImportSynonyms",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/folio/coding/synonyms": {
+      "get": {
+        "tags": [
+          "Folio Coding Synonyms"
+        ],
+        "operationId": "FolioGetActiveSynonyms",
+        "parameters": [
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_key",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/folio/coding/synonyms/jobs": {
+      "get": {
+        "tags": [
+          "Folio Coding Synonyms"
+        ],
+        "operationId": "FolioGetSynonymImportJobs",
+        "parameters": [
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_key",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/folio/coding/synonyms/{id}": {
+      "delete": {
+        "tags": [
+          "Folio Coding Synonyms"
+        ],
+        "operationId": "FolioDeactivateSynonym",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Platform_ClinicalParticipantId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ClinicalSiteId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ClinicalStudyId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ClinicalTenantId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_FolioESourceAttestationRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "form_id",
+          "source_system",
+          "external_record_id",
+          "payload_canonical_json",
+          "signer_display_name",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "form_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_system": {
+            "type": "string"
+          },
+          "external_record_id": {
+            "type": "string"
+          },
+          "payload_canonical_json": {
+            "type": "string"
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_FolioESourceSummary": {
+        "required": [
+          "attestation_id",
+          "tenant_key",
+          "study_key",
+          "form_id",
+          "source_system",
+          "external_record_id",
+          "payload_sha256",
+          "signature_receipt_id",
+          "audit_block_hash",
+          "attested_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "attestation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "form_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_system": {
+            "type": "string"
+          },
+          "external_record_id": {
+            "type": "string"
+          },
+          "payload_sha256": {
+            "type": "string"
+          },
+          "signature_receipt_id": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "attested_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_FolioScreenSubjectRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "participant_key",
+          "subject_code",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "screened_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_FolioTransitionSubjectStatusRequest": {
+        "required": [
+          "tenant_key",
+          "enrollment_id",
+          "target_status",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "enrollment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_status": {
+            "$ref": "#/components/schemas/Platform_GxPEnrollmentStatus"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "effective_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_GxPEnrollmentRecord": {
+        "required": [
+          "enrollment_id",
+          "tenant_id",
+          "study_id",
+          "site_id",
+          "participant_id",
+          "subject_code",
+          "status",
+          "enrollment_number",
+          "status_since_utc",
+          "audit_block_hash",
+          "version_index"
+        ],
+        "type": "object",
+        "properties": {
+          "enrollment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_id": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_id": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "participant_id": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Platform_GxPEnrollmentStatus"
+          },
+          "enrollment_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status_since_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "version_index": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "Platform_GxPEnrollmentStatus": {
+        "type": "integer"
+      },
+      "Platform_ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Folio"
+    },
+    {
+      "name": "Folio Coding Synonyms"
+    }
+  ]
+}

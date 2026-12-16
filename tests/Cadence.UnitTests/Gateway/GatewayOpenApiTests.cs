@@ -57,6 +57,8 @@ public sealed class GatewayOpenApiTests
                      "/openapi/cadence.json",
                      "/openapi/kernel.json",
                      "/openapi/execution_forms.json",
+                     "/openapi/platform.json",
+                     "/openapi/assure.json",
                      "/openapi/tickets.json",
                      "/openapi/v1.json",
                  })
@@ -272,11 +274,11 @@ public sealed class GatewayOpenApiTests
 
             await using var livePlatform = await GatewayResilienceTests.StartDownstreamAsync(app =>
             {
-                app.MapGet("/openapi/v1.json", () => Results.Content(
+                app.MapGet("/openapi/beacon.json", () => Results.Content(
                     """
                     {
                       "openapi": "3.1.1",
-                      "info": { "title": "Cadence.Platform.Host | v1", "version": "1.0.0" },
+                      "info": { "title": "Cadence.Platform.Host | beacon", "version": "1.0.0" },
                       "paths": {
                         "/api/v1/beacon/live-upstream-probe": {
                           "get": {

@@ -44,6 +44,20 @@ public static class GatewayOpenApiEndpoints
             ["execution_forms"] = ("kernel", "execution_forms"),
         };
 
+    private static readonly IReadOnlyDictionary<string, (string ServiceName, string UpstreamDocument)> PlatformModuleContracts =
+        new Dictionary<string, (string ServiceName, string UpstreamDocument)>(StringComparer.Ordinal)
+        {
+            ["platform"] = ("platform-host", "platform"),
+            ["allocate"] = ("platform-host", "allocate"),
+            ["assure"] = ("platform-host", "assure"),
+            ["atlas"] = ("platform-host", "atlas"),
+            ["beacon"] = ("platform-host", "beacon"),
+            ["blueprint"] = ("platform-host", "blueprint"),
+            ["folio"] = ("platform-host", "folio"),
+            ["lens"] = ("platform-host", "lens"),
+            ["vigil"] = ("platform-host", "vigil"),
+        };
+
     public static WebApplicationBuilder AddGatewayDevelopmentOpenApi(this WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -242,6 +256,11 @@ public static class GatewayOpenApiEndpoints
             serviceName = kernelRoute.ServiceName;
             upstreamDoc = kernelRoute.UpstreamDocument;
         }
+        else if (PlatformModuleContracts.TryGetValue(contract, out var platformRoute))
+        {
+            serviceName = platformRoute.ServiceName;
+            upstreamDoc = platformRoute.UpstreamDocument;
+        }
         else
         {
             var match = ServiceTopology.Services.FirstOrDefault(s => string.Equals(s.Name, contract, StringComparison.Ordinal));
@@ -285,6 +304,11 @@ public static class GatewayOpenApiEndpoints
         foreach (string moduleContract in KernelModuleContracts.Keys)
         {
             names.Add(moduleContract);
+        }
+
+        foreach (string platformContract in PlatformModuleContracts.Keys)
+        {
+            names.Add(platformContract);
         }
 
         if (specDir is not null && Directory.Exists(specDir))

@@ -1,0 +1,4250 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Cadence.Platform.Host | allocate",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/allocate/schemes": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateRegisterScheme",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_RandomizationSchemeRegistration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_RandomizationSchemeSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/randomizations": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateAssignParticipant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_RandomizationAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_RandomizationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/allocations": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateListBlindedAllocations",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_BlindedAllocationSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/unblinding/emergency": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateEmergencyUnblinding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_EmergencyUnblindingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_EmergencyUnblindingReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/unblinding/evidence/{unblindingEventId}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateGetRestrictedUnblindingEvidence",
+        "parameters": [
+          {
+            "name": "unblindingEventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_RestrictedUnblindingEvidenceSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/supply/receive": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateReceiveSupplyKit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_SupplyKitReceiptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SupplyKitCustodySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/supply/dispense": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateDispenseSupplyKit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_SupplyKitDispenseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SupplyKitCustodySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/supply/{kitId}/reconcile": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateReconcileSupplyKit",
+        "parameters": [
+          {
+            "name": "kitId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_ReconcileKitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_SupplyKitCustodySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/supply": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateListSupplyKits",
+        "parameters": [
+          {
+            "name": "studyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_SupplyKitCustodySummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/subjects/{subjectId}/randomize": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateRandomizeSubject",
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_RandomizeSubjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_RandomizationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/randomization/schemes": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateDraftRandomizationScheme",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_RandomizationSchemeDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_RandomizationSchemeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateListRandomizationSchemes",
+        "parameters": [
+          {
+            "name": "study_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_RandomizationSchemeResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/randomization/schemes/{schemeId}/approve": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateApproveRandomizationScheme",
+        "parameters": [
+          {
+            "name": "schemeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Platform_ApproveSchemeHttpRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_RandomizationSchemeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/kits/validate-scan": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateValidateIpKitScan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_IpKitScanValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_IpKitScanValidateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/kits/reconcile-batch": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateReconcileIpKitBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_IpKitBatchReconciliationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_IpKitReconciliationBatchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/kits/seed-inventory": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateSeedIpKitInventory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_SeedInventoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_IpKitInventoryResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/kits/certificates/{certificateId}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateGetIpKitCertificate",
+        "parameters": [
+          {
+            "name": "certificateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_IpKitCertificateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/kits/inventory/{studyId}/{siteId}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateGetIpKitSiteInventory",
+        "parameters": [
+          {
+            "name": "studyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Platform_IpKitInventoryResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/apheresis": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtApheresis",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CgtApheresisCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/milestone": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtMilestone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CgtMilestoneCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/manufacturing-bind": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtManufacturingBind",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CgtManufacturingBindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/bedside-verify": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtBedsideVerify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CgtBedsideVerificationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/infuse": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtInfuse",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CgtInfusionExecuteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/returns": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtReturns",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CgtVialReturnReconciliationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/destruction-certificate": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtDestructionCertificate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CgtDestructionCertificateCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/verify-barcode": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtVerifyBarcode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_CgtBarcodeVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/chain-of-custody/{studyId}/{subjectId}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtGetChainOfCustody",
+        "parameters": [
+          {
+            "name": "studyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/certificates/{studyId}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtListCertificates",
+        "parameters": [
+          {
+            "name": "studyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/rtsm/cgt/reconciliations/{studyId}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateCgtListReconciliations",
+        "parameters": [
+          {
+            "name": "studyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/devices/parse-udi": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateParseDeviceUdi",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_UdiParseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/devices/inventory": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateRegisterDeviceInventory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_DeviceInventoryCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateListDeviceInventory",
+        "parameters": [
+          {
+            "name": "study_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "udi_di",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lot_number",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serial_number",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/devices/dispense": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateDispenseDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_DeviceDispensationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/devices/deficiencies": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateLogDeviceDeficiency",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_DeviceDeficiencyCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateListDeviceDeficiencies",
+        "parameters": [
+          {
+            "name": "study_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/devices/deficiencies/{deficiency_id}": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateGetDeviceDeficiency",
+        "parameters": [
+          {
+            "name": "deficiency_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/devices/quarantine": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateInitiateDeviceQuarantine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_DeviceQuarantineCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateListDeviceQuarantines",
+        "parameters": [
+          {
+            "name": "study_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/devices/quarantine/release": {
+      "post": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateReleaseDeviceQuarantine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_DeviceQuarantineReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocate/devices/investigation-summary": {
+      "get": {
+        "tags": [
+          "Allocate"
+        ],
+        "operationId": "AllocateGetDeviceInvestigationSummary",
+        "parameters": [
+          {
+            "name": "study_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "study_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Platform_ApproveSchemeHttpRequest": {
+        "type": "object",
+        "properties": {
+          "reason_for_change": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_BlindedAllocationSummary": {
+        "required": [
+          "allocation_id",
+          "tenant_key",
+          "study_key",
+          "participant_key",
+          "kit_reference",
+          "stratum_key",
+          "sequence_number",
+          "audit_block_hash",
+          "allocated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "kit_reference": {
+            "type": "string"
+          },
+          "stratum_key": {
+            "type": "string"
+          },
+          "sequence_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "allocated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_CgtApheresisCreateRequest": {
+        "required": [
+          "study_code",
+          "collection_site_code",
+          "subject_code"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "collection_site_code": {
+            "type": "string"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "din": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "collection_timestamp": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "apheresis_bag_identifier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "volume_ml": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "cell_count_billions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "custodian_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "custodian_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "custodian_role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_CgtBarcodeVerifyRequest": {
+        "required": [
+          "barcode_payload"
+        ],
+        "type": "object",
+        "properties": {
+          "barcode_payload": {
+            "type": "string"
+          },
+          "expected_subject_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected_din": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected_batch_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_CgtBedsideVerificationRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "subject_code",
+          "din",
+          "batch_id",
+          "bag_barcode_payload",
+          "patient_wristband_id",
+          "primary_verifier_id"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "din": {
+            "type": "string"
+          },
+          "batch_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bag_barcode_payload": {
+            "type": "string"
+          },
+          "patient_wristband_id": {
+            "type": "string"
+          },
+          "primary_verifier_id": {
+            "type": "string"
+          },
+          "primary_verifier_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "primary_verifier_role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "primary_signature_token": {
+            "type": "string",
+            "default": ""
+          },
+          "secondary_verifier_id": {
+            "type": "string",
+            "default": ""
+          },
+          "secondary_verifier_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secondary_verifier_role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secondary_signature_token": {
+            "type": "string",
+            "default": ""
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_CgtDestructionCertificateCreateRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "lot_number",
+          "kit_numbers",
+          "vial_identifiers",
+          "destruction_reason",
+          "destruction_method",
+          "destruction_facility",
+          "witness_1_id"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "kit_numbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "vial_identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "destruction_reason": {
+            "type": "string"
+          },
+          "destruction_method": {
+            "type": "string"
+          },
+          "destruction_facility": {
+            "type": "string"
+          },
+          "witness_1_id": {
+            "type": "string"
+          },
+          "witness_1_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "witness_1_role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "witness_1_signature_token": {
+            "type": "string",
+            "default": ""
+          },
+          "witness_2_id": {
+            "type": "string",
+            "default": ""
+          },
+          "witness_2_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "witness_2_role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "witness_2_signature_token": {
+            "type": "string",
+            "default": ""
+          },
+          "quantity_destroyed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 1
+          },
+          "residual_volume_ml": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "subject_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "din": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coc_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_CgtInfusionExecuteRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "subject_code",
+          "chain_of_custody_id",
+          "unlock_token",
+          "primary_verifier_id"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "chain_of_custody_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unlock_token": {
+            "type": "string"
+          },
+          "primary_verifier_id": {
+            "type": "string"
+          },
+          "infusion_start": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "infusion_end": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "volume_infused_ml": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "adverse_event_observed": {
+            "type": "boolean",
+            "default": false
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_CgtManufacturingBindRequest": {
+        "required": [
+          "study_code",
+          "chain_of_custody_id",
+          "batch_id",
+          "manufacturing_facility_id"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "chain_of_custody_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string"
+          },
+          "manufacturing_facility_id": {
+            "type": "string"
+          },
+          "synthesis_start": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "synthesis_end": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "release_qc_status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "qualified_person_signoff_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_CgtMilestoneCreateRequest": {
+        "required": [
+          "study_code",
+          "chain_of_custody_id",
+          "stage",
+          "milestone_type"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "chain_of_custody_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "milestone_type": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "location_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "facility_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latitude": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "longitude": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "temperature_celsius": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "custodian_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "custodian_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "custodian_role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "carrier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tracking_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seal_intact": {
+            "type": "boolean",
+            "default": true
+          },
+          "seal_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dry_shipper_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_CgtVialReturnReconciliationRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "subject_code",
+          "kit_number",
+          "vial_identifier"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "kit_number": {
+            "type": "string"
+          },
+          "vial_identifier": {
+            "type": "string"
+          },
+          "returned_quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 1
+          },
+          "intact_vials": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "used_vials": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 1
+          },
+          "residual_volume_ml": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "logged_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_ClinicalParticipantId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ClinicalSiteId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ClinicalStudyId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_ClinicalTenantId": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_empty": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_DeviceDeficiencyCreateRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "udi_di",
+          "lot_number",
+          "deficiency_description",
+          "incident_date",
+          "awareness_date"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "udi_di": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "deficiency_description": {
+            "type": "string"
+          },
+          "incident_date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "awareness_date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subject_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "device_inventory_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "serial_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "device_name": {
+            "type": "string",
+            "default": "Investigational Medical Device"
+          },
+          "deficiency_type": {
+            "type": "string",
+            "default": "MALFUNCTION"
+          },
+          "could_lead_to_sade": {
+            "type": "boolean",
+            "default": false
+          },
+          "patient_involved": {
+            "type": "boolean",
+            "default": false
+          },
+          "health_impact": {
+            "type": "string",
+            "default": "NONE"
+          },
+          "action_taken_device": {
+            "type": "string",
+            "default": "QUARANTINED_AT_SITE"
+          },
+          "device_returned_to_sponsor": {
+            "type": "boolean",
+            "default": false
+          },
+          "return_tracking_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quarantine_scope": {
+            "type": "string",
+            "default": "DEVICE_SERIAL"
+          },
+          "reason_for_change": {
+            "type": "string",
+            "default": "Report investigational medical device deficiency / malfunction"
+          },
+          "signature_token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_DeviceDispensationRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "subject_code"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "device_inventory_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "serial_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scanned_barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason_for_change": {
+            "type": "string",
+            "default": "Investigational device dispensation to participant"
+          }
+        }
+      },
+      "Platform_DeviceInventoryCreateRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "brand_name",
+          "udi_di",
+          "lot_number"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "brand_name": {
+            "type": "string"
+          },
+          "udi_di": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "serial_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "device_identifier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "device_model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "device_type": {
+            "type": "string",
+            "default": "THERAPEUTIC"
+          },
+          "device_classification": {
+            "type": "string",
+            "default": "CLASS_IIA"
+          },
+          "raw_barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiration_date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "manufacturing_date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "software_version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 1
+          },
+          "reason_for_change": {
+            "type": "string",
+            "default": "Investigational medical device inventory intake"
+          }
+        }
+      },
+      "Platform_DeviceQuarantineCreateRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "default": "DEVICE_SERIAL"
+          },
+          "device_inventory_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lot_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "serial_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason_for_change": {
+            "type": "string",
+            "default": "Initiate medical device quarantine"
+          }
+        }
+      },
+      "Platform_DeviceQuarantineReleaseRequest": {
+        "required": [
+          "quarantine_id",
+          "release_justification",
+          "signature_token"
+        ],
+        "type": "object",
+        "properties": {
+          "quarantine_id": {
+            "type": "string"
+          },
+          "release_justification": {
+            "type": "string"
+          },
+          "signature_token": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string",
+            "default": "Authorized medical device quarantine release"
+          }
+        }
+      },
+      "Platform_EmergencyUnblindingReceipt": {
+        "required": [
+          "unblinding_event_id",
+          "allocation_id",
+          "participant_key",
+          "treatment_arm_code",
+          "treatment_arm_label",
+          "signature_receipt_id",
+          "signature_hash",
+          "audit_block_hash",
+          "unblinded_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "unblinding_event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "treatment_arm_code": {
+            "type": "string"
+          },
+          "treatment_arm_label": {
+            "type": "string"
+          },
+          "signature_receipt_id": {
+            "type": "string"
+          },
+          "signature_hash": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "unblinded_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_EmergencyUnblindingRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "allocation_id",
+          "signer_display_name",
+          "clinical_justification",
+          "step_up_verification_token",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "clinical_justification": {
+            "type": "string"
+          },
+          "step_up_verification_token": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_IpKitBatchReconciliationRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_IpKitItemReconcileRequest"
+            }
+          },
+          "processed_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason_for_change": {
+            "type": "string",
+            "default": "Batch IP kit reconciliation"
+          }
+        }
+      },
+      "Platform_IpKitCertificateResponse": {
+        "required": [
+          "certificate_id",
+          "batch_id",
+          "batch_number",
+          "study_code",
+          "site_code",
+          "issued_by",
+          "issued_at",
+          "kit_numbers",
+          "digital_signature"
+        ],
+        "type": "object",
+        "properties": {
+          "certificate_id": {
+            "type": "string"
+          },
+          "batch_id": {
+            "type": "string"
+          },
+          "batch_number": {
+            "type": "string"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "issued_by": {
+            "type": "string"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kit_numbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "digital_signature": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_IpKitInventoryResponse": {
+        "required": [
+          "kit_number",
+          "study_code",
+          "site_code",
+          "lot_number",
+          "expiration_date",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "kit_number": {
+            "type": "string"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "expiration_date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "residual_volume_ml": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "residual_volume_percentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "Platform_IpKitItemReconcileRequest": {
+        "required": [
+          "kit_number",
+          "lot_number",
+          "expected_lot_number",
+          "residual_volume_ml",
+          "residual_volume_percentage",
+          "disposition",
+          "disposition_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "kit_number": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "expected_lot_number": {
+            "type": "string"
+          },
+          "residual_volume_ml": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "residual_volume_percentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "disposition": {
+            "type": "string"
+          },
+          "disposition_reason": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_IpKitItemResponse": {
+        "required": [
+          "kit_number",
+          "lot_number",
+          "expected_lot_number",
+          "residual_volume_ml",
+          "residual_volume_percentage",
+          "disposition",
+          "disposition_reason",
+          "is_quarantined"
+        ],
+        "type": "object",
+        "properties": {
+          "kit_number": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "expected_lot_number": {
+            "type": "string"
+          },
+          "residual_volume_ml": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "residual_volume_percentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "disposition": {
+            "type": "string"
+          },
+          "disposition_reason": {
+            "type": "string"
+          },
+          "is_quarantined": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_IpKitReconciliationBatchResponse": {
+        "required": [
+          "batch_id",
+          "batch_number",
+          "study_code",
+          "site_code",
+          "processed_by",
+          "processed_at",
+          "total_kits",
+          "quarantined_kits",
+          "certificate_id",
+          "items",
+          "certificate"
+        ],
+        "type": "object",
+        "properties": {
+          "batch_id": {
+            "type": "string"
+          },
+          "batch_number": {
+            "type": "string"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "processed_by": {
+            "type": "string"
+          },
+          "processed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total_kits": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "quarantined_kits": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "certificate_id": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_IpKitItemResponse"
+            }
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/Platform_IpKitCertificateResponse"
+          }
+        }
+      },
+      "Platform_IpKitScanValidateRequest": {
+        "required": [
+          "kit_number",
+          "study_code",
+          "site_code"
+        ],
+        "type": "object",
+        "properties": {
+          "kit_number": {
+            "type": "string"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "scanned_lot_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_IpKitScanValidateResponse": {
+        "required": [
+          "kit_number",
+          "expected_lot_number",
+          "scanned_lot_number",
+          "is_lot_match",
+          "is_valid",
+          "status",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "kit_number": {
+            "type": "string"
+          },
+          "expected_lot_number": {
+            "type": "string"
+          },
+          "scanned_lot_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "is_lot_match": {
+            "type": "boolean"
+          },
+          "is_valid": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_IpKitSeedItem": {
+        "required": [
+          "kit_number",
+          "lot_number",
+          "expiration_date"
+        ],
+        "type": "object",
+        "properties": {
+          "kit_number": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "expiration_date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "residual_volume_ml": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "residual_volume_percentage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "treatment_arm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_RandomizationAssignmentRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "scheme_id",
+          "participant_key",
+          "stratum_key",
+          "kit_reference",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "scheme_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "stratum_key": {
+            "type": "string"
+          },
+          "kit_reference": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_RandomizationReceipt": {
+        "required": [
+          "allocation_id",
+          "kit_reference",
+          "stratum_key",
+          "sequence_number",
+          "audit_block_hash",
+          "allocated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kit_reference": {
+            "type": "string"
+          },
+          "stratum_key": {
+            "type": "string"
+          },
+          "sequence_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "allocated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_RandomizationResponse": {
+        "required": [
+          "randomization_id",
+          "subject_code",
+          "study_code",
+          "scheme_version",
+          "stratum_key",
+          "kit_number",
+          "status",
+          "randomized_at"
+        ],
+        "type": "object",
+        "properties": {
+          "randomization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "scheme_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "stratum_key": {
+            "type": "string"
+          },
+          "kit_number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "randomized_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_RandomizationSchemeDraftRequest": {
+        "required": [
+          "study_code",
+          "method",
+          "arms"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "arms": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "stratification_factors": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "block_sizes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "slots_per_stratum": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "preferred_arm_probability": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "requires_kit": {
+            "type": "boolean",
+            "default": false
+          },
+          "reason_for_change": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_RandomizationSchemeRegistration": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "scheme_code",
+          "block_size",
+          "arms",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "scheme_code": {
+            "type": "string"
+          },
+          "block_size": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "arms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_TreatmentArmDefinition"
+            }
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_RandomizationSchemeResponse": {
+        "required": [
+          "id",
+          "study_code",
+          "version",
+          "method",
+          "status",
+          "arms",
+          "stratification_factors",
+          "block_sizes",
+          "slots_per_stratum",
+          "preferred_arm_probability",
+          "requires_kit",
+          "list_size",
+          "configuration_hash",
+          "drafted_by",
+          "drafted_at",
+          "approved_by",
+          "approved_at",
+          "retired_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "arms": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "stratification_factors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "block_sizes": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "slots_per_stratum": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "preferred_arm_probability": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "requires_kit": {
+            "type": "boolean"
+          },
+          "list_size": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "configuration_hash": {
+            "type": "string"
+          },
+          "drafted_by": {
+            "type": "string"
+          },
+          "drafted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approved_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "retired_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "arm_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
+      "Platform_RandomizationSchemeSummary": {
+        "required": [
+          "scheme_id",
+          "tenant_key",
+          "study_key",
+          "scheme_code",
+          "block_size",
+          "arm_count",
+          "audit_block_hash",
+          "registered_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "scheme_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "scheme_code": {
+            "type": "string"
+          },
+          "block_size": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "arm_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "registered_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_RandomizeSubjectRequest": {
+        "type": "object",
+        "properties": {
+          "stratification_factors": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "site_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason_for_change": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "study_code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_ReconcileKitRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_RestrictedUnblindingEvidenceSummary": {
+        "required": [
+          "unblinding_event_id",
+          "tenant_key",
+          "study_key",
+          "allocation_id",
+          "participant_key",
+          "signer_display_name",
+          "clinical_justification",
+          "signature_receipt_id",
+          "signature_hash",
+          "audit_block_hash",
+          "unblinded_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "unblinding_event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "clinical_justification": {
+            "type": "string"
+          },
+          "signature_receipt_id": {
+            "type": "string"
+          },
+          "signature_hash": {
+            "type": "string"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "unblinded_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_SeedInventoryRequest": {
+        "required": [
+          "study_code",
+          "site_code",
+          "kits"
+        ],
+        "type": "object",
+        "properties": {
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "kits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_IpKitSeedItem"
+            }
+          }
+        }
+      },
+      "Platform_SupplyKitCustodySummary": {
+        "required": [
+          "kit_id",
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "kit_reference",
+          "lot_number",
+          "status",
+          "dispensed_to_participant_key",
+          "expires_at_utc",
+          "audit_block_hash",
+          "updated_at_utc"
+        ],
+        "type": "object",
+        "properties": {
+          "kit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "kit_reference": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "dispensed_to_participant_key": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+              }
+            ]
+          },
+          "expires_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Platform_SupplyKitDispenseRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "kit_id",
+          "participant_key",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "kit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalParticipantId"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_SupplyKitReceiptRequest": {
+        "required": [
+          "tenant_key",
+          "study_key",
+          "site_key",
+          "kit_reference",
+          "lot_number",
+          "expires_at_utc",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "site_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalSiteId"
+          },
+          "kit_reference": {
+            "type": "string"
+          },
+          "lot_number": {
+            "type": "string"
+          },
+          "expires_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        }
+      },
+      "Platform_TreatmentArmDefinition": {
+        "required": [
+          "arm_code",
+          "arm_label",
+          "allocation_ratio"
+        ],
+        "type": "object",
+        "properties": {
+          "arm_code": {
+            "type": "string"
+          },
+          "arm_label": {
+            "type": "string"
+          },
+          "allocation_ratio": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "Platform_UdiParseRequest": {
+        "required": [
+          "raw_barcode"
+        ],
+        "type": "object",
+        "properties": {
+          "raw_barcode": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Allocate"
+    }
+  ]
+}

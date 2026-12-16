@@ -173,9 +173,15 @@ public static partial class PreCommitOpenApiService
             }
 
             bool currentIsKernelModule = IsKernelHostedModuleProject(currentProject);
+            bool currentIsPlatformModule = IsPlatformHostedModuleProject(currentProject);
             foreach (string dependent in dependents)
             {
                 if (currentIsKernelModule && IsKernelHostProject(dependent))
+                {
+                    continue;
+                }
+
+                if (currentIsPlatformModule && IsPlatformHostProject(dependent))
                 {
                     continue;
                 }
