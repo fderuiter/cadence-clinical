@@ -1190,9 +1190,9 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
     private static string RepoRoot()
     {
         string dir = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!File.Exists(Path.Combine(dir, "Cadence.slnx")))
         {
-            dir = Directory.GetParent(dir)?.FullName ?? throw new InvalidOperationException("Cadence.sln not found.");
+            dir = Directory.GetParent(dir)?.FullName ?? throw new InvalidOperationException("Cadence.slnx not found.");
         }
 
         return dir;

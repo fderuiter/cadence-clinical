@@ -288,10 +288,10 @@ jobs:
         uses: ./.github/actions/setup-dotnet
 
       - name: Restore NuGet Packages
-        run: dotnet restore Cadence.sln
+        run: dotnet restore Cadence.slnx
 
       - name: Build .NET 11 Solution
-        run: dotnet build Cadence.sln --configuration Release --no-restore
+        run: dotnet build Cadence.slnx --configuration Release --no-restore
 
       - name: Upload .NET Build Artifact
         id: upload_build_artifact
@@ -499,7 +499,7 @@ jobs:
         id: run_audit
         if: always()
         run: |
-          dotnet restore Cadence.sln
+          dotnet restore Cadence.slnx
           node scripts/run-cli.js check vulnerabilities
 
       - name: Run secret detection
@@ -1633,13 +1633,13 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
+              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
                 DOTNET=true
                 ;;
             esac
 
             case "$file" in
-              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)
@@ -1648,7 +1648,7 @@ jobs:
                   docker/sce/r/*)
                     add_target "sce-r"
                     ;;
-                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
+                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
                     add_active_dotnet_targets
                     ;;
                   platform/host/Cadence.Platform.Host/*)

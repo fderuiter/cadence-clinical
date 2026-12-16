@@ -20,7 +20,7 @@ public static class ExporterBinaryResolver
 
     private static readonly string[] RootMsBuildFiles =
     [
-        "Cadence.sln",
+        "Cadence.slnx",
         "Directory.Build.props",
         "Directory.Build.targets",
         "Directory.Packages.props",

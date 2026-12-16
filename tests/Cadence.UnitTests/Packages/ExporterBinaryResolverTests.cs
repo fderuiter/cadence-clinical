@@ -138,7 +138,7 @@ public sealed class ExporterBinaryResolverTests : IDisposable
     public void ResolveInvocation_WhenIncrementalBuildUpdatesReferencedDllInsideExporterBin_ReusesPrebuilt()
     {
         // Simulates MSBuild reference-assembly optimization: Program.cs in tickets was edited after Exporter.dll was compiled,
-        // then 'dotnet build Cadence.sln' recompiled Cadence.Apps.Tickets.dll and copied it into Exporter's bin/Debug/net11.0.
+        // then 'dotnet build Cadence.slnx' recompiled Cadence.Apps.Tickets.dll and copied it into Exporter's bin/Debug/net11.0.
         WriteWithTimestamp("apps/tickets/src/Program.cs", "namespace Tickets;\npublic static class Program { public static int V => 2; }\n", NewerBuildTimestampUtc);
         string debugDll = WritePrebuiltOutput(
             "Debug",

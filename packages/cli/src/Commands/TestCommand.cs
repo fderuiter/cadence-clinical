@@ -19,7 +19,7 @@ public static class TestCommand
     private static int Execute(bool fast, bool integration)
     {
         // Integration tests live in their own project (docs/TESTING.md); every test in it carries Category=Integration.
-        string target = integration && !fast ? "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj" : "Cadence.sln";
+        string target = integration && !fast ? "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj" : "Cadence.slnx";
         string filter = fast ? "--filter \"Category!=Integration\"" : "";
 
         AnsiConsole.MarkupLine($"[cyan]Executing .NET tests: {Markup.Escape($"{target} {filter}".Trim())}...[/]\n");

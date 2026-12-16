@@ -838,9 +838,9 @@ public sealed class GxpSnapshotPolicyTests : IDisposable
     private static string FindRepoRoot()
     {
         string dir = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!File.Exists(Path.Combine(dir, "Cadence.slnx")))
         {
-            dir = Directory.GetParent(dir)?.FullName ?? throw new InvalidOperationException("Cadence.sln not found.");
+            dir = Directory.GetParent(dir)?.FullName ?? throw new InvalidOperationException("Cadence.slnx not found.");
         }
 
         return dir;

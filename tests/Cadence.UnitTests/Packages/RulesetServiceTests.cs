@@ -1458,10 +1458,10 @@ public sealed class RulesetServiceTests : IDisposable
     private static string FindRepositoryRoot()
     {
         string dir = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!File.Exists(Path.Combine(dir, "Cadence.slnx")))
         {
             dir = Directory.GetParent(dir)?.FullName
-                ?? throw new InvalidOperationException("Cadence.sln not found above test directory.");
+                ?? throw new InvalidOperationException("Cadence.slnx not found above test directory.");
         }
 
         return dir;

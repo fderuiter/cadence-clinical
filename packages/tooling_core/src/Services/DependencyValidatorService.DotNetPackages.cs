@@ -191,6 +191,7 @@ public static partial class DependencyValidatorService
         var literalOwnersByVersion = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var xunitV3Versions = new HashSet<string>(StringComparer.Ordinal);
         var archUnitVersions = new HashSet<string>(StringComparer.Ordinal);
+        var lastIdByItemGroup = new Dictionary<XElement, string>();
 
         foreach (var element in packageElements)
         {
@@ -207,6 +208,19 @@ public static partial class DependencyValidatorService
             {
                 Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} declares duplicate <PackageVersion Include=\"{id}\" />.");
                 errors++;
+            }
+
+            if (element.Parent is { } parentGroup)
+            {
+                if (lastIdByItemGroup.TryGetValue(parentGroup, out string? previousId) &&
+                    StringComparer.OrdinalIgnoreCase.Compare(previousId, id) > 0)
+                {
+                    Console.WriteLine(
+                        $"[DEPENDENCY VIOLATION] {relativePath} <PackageVersion> entries must be sorted alphabetically (OrdinalIgnoreCase): '{id}' must appear before '{previousId}'.");
+                    errors++;
+                }
+
+                lastIdByItemGroup[parentGroup] = id;
             }
 
             errors += ValidateSingleNugetPin(relativePath, id, version, msBuildProps, literalOwnersByVersion);

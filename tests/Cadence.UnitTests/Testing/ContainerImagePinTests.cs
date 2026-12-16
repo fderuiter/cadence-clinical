@@ -952,13 +952,13 @@ public sealed partial class ContainerImagePinTests
                 <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
               </PropertyGroup>
               <ItemGroup>
-                <PackageVersion Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.100" />
-                <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.6.0.109712" />
-                <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="3.11.0-beta1.24605.2" />
                 <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(DotNetServicingVersion)" />
-                <PackageVersion Include="Testcontainers.PostgreSql" Version="4.11.0" />
-                <PackageVersion Include="SSH.NET" Version="2025.1.0" />
+                <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="3.11.0-beta1.24605.2" />
+                <PackageVersion Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.100" />
                 <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+                <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.6.0.109712" />
+                <PackageVersion Include="SSH.NET" Version="2025.1.0" />
+                <PackageVersion Include="Testcontainers.PostgreSql" Version="4.11.0" />
                 <PackageVersion Include="xunit.v3" Version="4.0.3" />
               </ItemGroup>
             </Project>
@@ -1024,9 +1024,9 @@ public sealed partial class ContainerImagePinTests
             File.WriteAllText(
                 Path.Combine(tempDir, "Directory.Packages.props"),
                 basePackagesProps.Replace(
-                    """<PackageVersion Include="xunit.v3" Version="4.0.3" />""",
+                    """<PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />""",
                     """
-                    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+                    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
                     <PackageVersion Include="nClam" Version="9.0.0" />
                     """,
                     StringComparison.Ordinal));
@@ -1309,6 +1309,72 @@ public sealed partial class ContainerImagePinTests
             }
 
             Directory.Delete(tempGit, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DependencyValidatorService_EnforcesAlphabeticalPackageVersionOrder_AndRejectsLegacySlnManifest()
+    {
+        string buildPropsContent = File.ReadAllText(Path.Combine(Root, "Directory.Build.props"));
+
+        const string sortedPackagesProps = """
+            <Project>
+              <PropertyGroup>
+                <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+                <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="Anthropic" Version="13.14.0" />
+                <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
+                <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+                <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+                <PackageVersion Include="xunit.v3" Version="4.0.3" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        const string unsortedPackagesProps = """
+            <Project>
+              <PropertyGroup>
+                <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+                <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="Anthropic" Version="13.14.0" />
+                <PackageVersion Include="xunit.v3" Version="4.0.3" />
+                <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        string tempDir = CreateTempDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Build.props"), buildPropsContent);
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), sortedPackagesProps);
+
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(0,
+                "globally sorted Directory.Packages.props entries must pass alphabetical ordering validation");
+
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), unsortedPackagesProps);
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "out-of-order <PackageVersion> entries in Directory.Packages.props must fail closed");
+
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Packages.props"), sortedPackagesProps);
+
+            // Re-introducing legacy Cadence.sln (either alone or alongside Cadence.slnx) must fail closed.
+            string legacySlnPath = Path.Combine(tempDir, "Cadence.sln");
+            File.WriteAllText(legacySlnPath, "Microsoft Visual Studio Solution File, Format Version 12.00\n");
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "legacy Cadence.sln without Cadence.slnx must fail closed");
+
+            File.WriteAllText(Path.Combine(tempDir, "Cadence.slnx"), "<Solution />\n");
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "co-existing legacy Cadence.sln alongside Cadence.slnx must fail closed");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
         }
     }
 

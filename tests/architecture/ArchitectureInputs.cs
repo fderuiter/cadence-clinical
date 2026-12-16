@@ -12,13 +12,13 @@ internal static class ArchitectureInputs
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Cadence.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Cadence.slnx")))
             {
                 return directory.FullName;
             }
         }
 
-        throw new DirectoryNotFoundException("Locate Cadence.sln above the architecture test output.");
+        throw new DirectoryNotFoundException("Locate Cadence.slnx above the architecture test output.");
     }
 
     private static IEnumerable<Assembly> LoadProjects(string key) =>

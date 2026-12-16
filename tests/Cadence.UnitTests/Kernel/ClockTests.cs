@@ -156,11 +156,11 @@ public class ClockTests
     private static string FindRepoRoot()
     {
         var dir = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "Cadence.slnx")))
         {
             dir = Path.GetDirectoryName(dir);
         }
 
-        return dir ?? throw new InvalidOperationException("Cadence.sln not found above the test output directory.");
+        return dir ?? throw new InvalidOperationException("Cadence.slnx not found above the test output directory.");
     }
 }

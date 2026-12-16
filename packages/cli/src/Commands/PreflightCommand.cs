@@ -26,7 +26,7 @@ public static class PreflightCommand
         };
         var all = new Option<bool>("--all")
         {
-            Description = "Run full-solution preflight checks (Cadence.sln whitespace/Release build and all JS/TS and OpenAPI checks).",
+            Description = "Run full-solution preflight checks (Cadence.slnx whitespace/Release build and all JS/TS and OpenAPI checks).",
         };
         var failFast = new Option<bool>("--fail-fast")
         {
