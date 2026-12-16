@@ -891,13 +891,15 @@ export function createConstantFoldDemoModePlugin(appDir) {
       if (
         !isDemo &&
         appName === "web" &&
-        cleanId.endsWith("/src/router/index.js")
+        (cleanId.endsWith("/src/router/index.js") ||
+          cleanId.endsWith("/src/router/index.ts") ||
+          /\/src\/router\/routes\/[^/]+\.[jt]s$/.test(cleanId))
       ) {
         transformed = transformed.replace(
-          /import\(\s*"\.\.\/views\/([^"]+)"\s*\)/g,
-          (fullMatch, viewFile) =>
+          /import\(\s*"((?:\.\.\/)+views\/)([^"]+)"\s*\)/g,
+          (fullMatch, viewPrefix, viewFile) =>
             webStubbedViewSet.has(viewFile)
-              ? 'import("../views/UnavailableView.vue")'
+              ? `import("${viewPrefix}UnavailableView.vue")`
               : fullMatch
         );
       }
@@ -940,6 +942,50 @@ export function createUiWorkspaceAliases(
 ) {
   const uiRoot = path.resolve(appDir, "../../packages/ui");
   return [
+    {
+      find: /^ui\/components$/,
+      replacement: path.resolve(uiRoot, "components.js"),
+    },
+    {
+      find: /^ui\/composables$/,
+      replacement: path.resolve(uiRoot, "composables.js"),
+    },
+    {
+      find: /^ui\/icons$/,
+      replacement: path.resolve(uiRoot, "icons.js"),
+    },
+    {
+      find: /^ui\/signing$/,
+      replacement: path.resolve(uiRoot, "signing.js"),
+    },
+    {
+      find: /^ui\/session$/,
+      replacement: path.resolve(uiRoot, "session.js"),
+    },
+    {
+      find: /^ui\/scope$/,
+      replacement: path.resolve(uiRoot, "callerScope.js"),
+    },
+    {
+      find: /^ui\/transport$/,
+      replacement: path.resolve(uiRoot, "transport.js"),
+    },
+    {
+      find: /^ui\/econsent$/,
+      replacement: path.resolve(uiRoot, "econsent.js"),
+    },
+    {
+      find: /^ui\/builders$/,
+      replacement: path.resolve(uiRoot, "builders.js"),
+    },
+    {
+      find: /^ui\/clinical$/,
+      replacement: path.resolve(uiRoot, "src/clinical/index.ts"),
+    },
+    {
+      find: /^ui\/workflows$/,
+      replacement: path.resolve(uiRoot, "src/workflows/index.ts"),
+    },
     {
       find: /^ui\/theme$/,
       replacement: path.resolve(uiRoot, "src/utils/themeController.js"),

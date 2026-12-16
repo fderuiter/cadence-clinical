@@ -9,6 +9,23 @@
     "isolatedModules": true,
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
+    "paths": {
+      "ui": ["../../packages/ui/index.d.ts"],
+      "ui/components": ["../../packages/ui/components.d.ts"],
+      "ui/composables": ["../../packages/ui/composables.d.ts"],
+      "ui/icons": ["../../packages/ui/icons.d.ts"],
+      "ui/signing": ["../../packages/ui/signing.d.ts"],
+      "ui/session": ["../../packages/ui/session.d.ts"],
+      "ui/scope": ["../../packages/ui/callerScope.d.ts"],
+      "ui/transport": ["../../packages/ui/transport.d.ts"],
+      "ui/econsent": ["../../packages/ui/econsent.d.ts"],
+      "ui/builders": ["../../packages/ui/builders.d.ts"],
+      "ui/clinical": ["../../packages/ui/src/clinical/index.ts"],
+      "ui/workflows": ["../../packages/ui/src/workflows/index.ts"],
+      "ui/theme": ["../../packages/ui/theme.d.ts"],
+      "ui/testing": ["../../packages/ui/mockGateway.js"],
+      "ui/vitest": ["../../packages/ui/accessibility-matcher.d.ts"]
+    },
     "skipLibCheck": true
   },
   "include": ["src/**/*.ts", "src/**/*.vue"]

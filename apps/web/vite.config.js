@@ -105,10 +105,50 @@ const E2E_BOOT_RECOVERY_SCRIPT = `(function () {
 })();
 `;
 
+function createRouteSeedsIsolationPlugin() {
+  const SUFFIX = "?destination-seeds-only";
+  return {
+    name: "cadence-isolate-route-destination-seeds",
+    apply: "build",
+    resolveId(source, importer) {
+      if (!source.endsWith(SUFFIX) || !importer) return null;
+      const cleanImporter = importer.split("?", 1)[0];
+      const base = source.slice(0, -SUFFIX.length);
+      return path.resolve(path.dirname(cleanImporter), base) + SUFFIX;
+    },
+    load(id) {
+      if (!id.endsWith(SUFFIX)) return null;
+      const filePath = id.slice(0, -SUFFIX.length);
+      const source = fs.readFileSync(filePath, "utf8");
+      const routesIdx = source.indexOf("export const routes");
+      const seedsIdx = source.indexOf("export const destinationSeeds");
+      if (routesIdx === -1 || seedsIdx === -1 || seedsIdx < routesIdx) {
+        return source;
+      }
+      return `${source.slice(0, routesIdx)}\n${source.slice(seedsIdx)}`;
+    },
+    transform: {
+      order: "post",
+      handler(code, id) {
+        const normalized = id.replace(/\\/g, "/").split("?", 1)[0];
+        if (!normalized.endsWith("/src/router/workspaceDestinations.ts")) {
+          return null;
+        }
+        const next = code.replace(
+          /(\bfrom\s+["'])(\.\/routes\/[^"']+\.ts)(["'])/g,
+          `$1$2${SUFFIX}$3`
+        );
+        return next === code ? null : { code: next, map: null };
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || "/cadence-clinical/",
   plugins: [
     vue(),
+    createRouteSeedsIsolationPlugin(),
     createThemeBootstrapPlugin(),
     createSameOriginApiInDevPlugin({
       rootDir: __dirname,

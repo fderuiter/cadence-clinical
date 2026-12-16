@@ -324,7 +324,7 @@ import {
   isScreenAvailable,
   listDemoCatalogModules,
 } from "../router/availability";
-import { hasRequiredRole } from "../router";
+import { hasRequiredRole } from "../canvas/paletteScope";
 import { isDemoBuild } from "../utils/demoMode";
 
 const router = useRouter();

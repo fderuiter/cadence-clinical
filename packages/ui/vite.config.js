@@ -9,9 +9,22 @@ export default defineConfig({
   plugins: [vue()],
   build: {
     lib: {
-      entry: resolve(__dirname, "index.js"),
-      name: "ui",
-      fileName: "index",
+      entry: {
+        index: resolve(__dirname, "index.js"),
+        components: resolve(__dirname, "components.js"),
+        composables: resolve(__dirname, "composables.js"),
+        icons: resolve(__dirname, "icons.js"),
+        signing: resolve(__dirname, "signing.js"),
+        session: resolve(__dirname, "session.js"),
+        scope: resolve(__dirname, "callerScope.js"),
+        transport: resolve(__dirname, "transport.js"),
+        econsent: resolve(__dirname, "econsent.js"),
+        builders: resolve(__dirname, "builders.js"),
+        theme: resolve(__dirname, "src/utils/themeController.js"),
+        clinical: resolve(__dirname, "src/clinical/index.ts"),
+        workflows: resolve(__dirname, "src/workflows/index.ts"),
+      },
+      formats: ["es"],
     },
     rollupOptions: {
       onwarn(warning, warn) {
@@ -28,19 +41,12 @@ export default defineConfig({
         "lucide-vue-next",
         /^lucide-vue-next\//,
       ],
-      output: [
-        {
-          format: "es",
-          entryFileNames: "[name].js",
-          preserveModules: true,
-          preserveModulesRoot: __dirname,
-        },
-        {
-          format: "cjs",
-          entryFileNames: "index.cjs",
-          codeSplitting: false,
-        },
-      ],
+      output: {
+        format: "es",
+        entryFileNames: "[name].js",
+        preserveModules: true,
+        preserveModulesRoot: __dirname,
+      },
     },
   },
   test: {
@@ -49,7 +55,13 @@ export default defineConfig({
       reporter: ["text", "json", "html"],
       // Every hand-written source file counts (ADR-2530), including the components that no test reaches yet.
       include: ["*.js", "src/**/*.{js,ts,vue}"],
-      exclude: ["*.config.js", "*.d.ts", "dist/**", "scripts/**", "tests/**"],
+      exclude: [
+        "*.config.js",
+        "**/*.d.ts",
+        "dist/**",
+        "scripts/**",
+        "tests/**",
+      ],
       thresholds: {
         // A ratchet floor under the whole package: raise it when coverage rises, never lower it.
         lines: 44,

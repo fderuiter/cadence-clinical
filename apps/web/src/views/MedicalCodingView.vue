@@ -243,7 +243,7 @@ import { ClinicalIcon } from "ui";
 import { computed, onMounted } from "vue";
 import { useAuthStore } from "../stores/auth";
 import { useCodingStore } from "../stores/coding";
-import { hasRequiredRole } from "../router";
+import { hasRequiredRole } from "../canvas/paletteScope";
 import CodingQueueTable from "../components/CodingQueueTable.vue";
 import DictionaryBrowserModal from "../components/DictionaryBrowserModal.vue";
 import UpversioningImpactDrawer from "../components/UpversioningImpactDrawer.vue";

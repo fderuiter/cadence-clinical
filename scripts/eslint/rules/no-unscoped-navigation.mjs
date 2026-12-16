@@ -7,6 +7,9 @@ const SCOPED_NAVIGATION_CODEC_FILES = [
   "apps/web/src/canvas/ecrfRedirect.ts",
   "apps/web/src/composables/useScopedNavigation.ts",
   "apps/web/src/router/index.js",
+  "apps/web/src/router/index.ts",
+  "apps/web/src/router/redirectHelpers.ts",
+  "apps/web/src/router/guards.ts",
   "apps/web/src/router/availability.js",
   "apps/web/src/views/ObservationView.vue",
   "apps/web/src/composables/useObservationScopeNavigation.ts",
@@ -185,9 +188,12 @@ export const noUnscopedNavigationRule = {
       filename.startsWith("apps/web/src/");
     if (!isWebSrc) return {};
 
-    const isCodecFile = SCOPED_NAVIGATION_CODEC_FILES.some(
-      (suffix) => filename === suffix || filename.endsWith(`/${suffix}`)
-    );
+    const isCodecFile =
+      SCOPED_NAVIGATION_CODEC_FILES.some(
+        (suffix) => filename === suffix || filename.endsWith(`/${suffix}`)
+      ) ||
+      filename.includes("/apps/web/src/router/routes/") ||
+      filename.startsWith("apps/web/src/router/routes/");
     const isPreTrialEntryFile = PRE_TRIAL_ENTRY_FILES.some(
       (suffix) => filename === suffix || filename.endsWith(`/${suffix}`)
     );

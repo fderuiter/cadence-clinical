@@ -15,7 +15,8 @@ import {
 const webAppDir = path.resolve(process.cwd());
 const subjectPortalDir = path.resolve(webAppDir, "../subject-portal");
 const viewsImporter = path.join(webAppDir, "src/views/CtmsView.vue");
-const routerImporter = path.join(webAppDir, "src/router/index.js");
+const routerRoutesDir = path.join(webAppDir, "src/router/routes");
+const routerImporter = path.join(routerRoutesDir, "90-legacy.ts");
 const storesImporter = path.join(webAppDir, "src/stores/clinical.ts");
 const portalRouterImporter = path.join(
   subjectPortalDir,
@@ -57,7 +58,7 @@ function parseWebRouteViews(routerSource: string) {
     .map((block) => {
       const nameMatch = block.match(/\bname:\s*"([^"]+)"/);
       const viewMatch = block.match(
-        /component:\s*\(\)\s*=>\s*import\("\.\.\/views\/([^"]+)"\)/
+        /component:\s*\(\)\s*=>\s*import\("(?:\.\.\/)+views\/([^"]+)"\)/
       );
       if (!nameMatch || !viewMatch) return null;
       const redirectsInProd =
@@ -238,7 +239,14 @@ describe("vite-strip-demo-fixtures plugin", () => {
 
   it("maintains route parity across apps/web and stubs every unbacked and redirected view only in non-demo builds", () => {
     delete process.env.VITE_DEMO_MODE;
-    const routerSource = fs.readFileSync(routerImporter, "utf8");
+    const routerSource = fs
+      .readdirSync(routerRoutesDir)
+      .filter((entry) => entry.endsWith(".ts"))
+      .sort()
+      .map((entry) =>
+        fs.readFileSync(path.join(routerRoutesDir, entry), "utf8")
+      )
+      .join("\n");
     const routeViews = parseWebRouteViews(routerSource);
     expect(routeViews.length).toBeGreaterThanOrEqual(35);
 
@@ -277,22 +285,22 @@ describe("vite-strip-demo-fixtures plugin", () => {
 
     for (const viewFile of expectedStubbed) {
       const stubId = prodBuild.resolveId(
-        `../views/${viewFile}`,
+        `../../views/${viewFile}`,
         routerImporter
       );
       expect(stubId).toBe(`\0virtual:demo-view-prod-stub:${viewFile}`);
       expect(prodBuild.load(stubId!)).toContain("DemoWorkspaceProdStub");
       expect(
-        demoBuild.resolveId(`../views/${viewFile}`, routerImporter)
+        demoBuild.resolveId(`../../views/${viewFile}`, routerImporter)
       ).toBeNull();
       expect(
-        devServe.resolveId(`../views/${viewFile}`, routerImporter)
+        devServe.resolveId(`../../views/${viewFile}`, routerImporter)
       ).toBeNull();
     }
 
     for (const liveFile of expectedLive) {
       expect(
-        prodBuild.resolveId(`../views/${liveFile}`, routerImporter)
+        prodBuild.resolveId(`../../views/${liveFile}`, routerImporter)
       ).toBeNull();
     }
   });
