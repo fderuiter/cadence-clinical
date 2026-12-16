@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Lean, product-agnostic shared test infrastructure (PostgreSQL server/database lifecycle, GxP database
+       evidence recording, WebApplicationFactory timeout helpers, and live E2E signing proxy).
+       MUST NOT reference any legacy apps/* or products/* assemblies so isolated product test projects can
+       depend on this assembly without violating kernel/product isolation boundaries. -->
+  <PropertyGroup>
+    <RootNamespace>Cadence.TestSupport</RootNamespace>
+    <OutputType>Library</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\packages\database\src\Cadence.Database.csproj" />
+    <ProjectReference Include="..\..\packages\kernel\src\Cadence.Kernel.Abstractions\Cadence.Kernel.Abstractions.csproj" />
+    <ProjectReference Include="..\..\packages\security\src\Cadence.Security.csproj" />
+    <ProjectReference Include="..\..\packages\testing\src\Cadence.Testing.csproj" />
+    <ProjectReference Include="..\..\packages\topology\src\Cadence.Topology.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+</Project>

@@ -6,8 +6,32 @@
 # Usage: scripts/check-database-test-results.sh [repository-root]
 set -euo pipefail
 
-root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="${1:-$(cd "$script_dir/.." && pwd)}"
 cd "$root"
+
+db_assemblies=()
+db_dirs=()
+if [ -f "$root/Cadence.sln" ]; then
+  while IFS= read -r line; do
+    if [ -n "$line" ]; then
+      db_assemblies+=("$line")
+    fi
+  done < <(bash "$script_dir/discover-dotnet-test-projects.sh" postgres --format=assembly --root="$root")
+
+  while IFS= read -r line; do
+    if [ -n "$line" ]; then
+      db_dirs+=("$line")
+    fi
+  done < <(bash "$script_dir/discover-dotnet-test-projects.sh" postgres --format=dir --root="$root")
+fi
+
+if [ "${#db_assemblies[@]}" -eq 0 ]; then
+  db_assemblies=("Cadence.IntegrationTests.dll" "Cadence.E2ETests.dll")
+fi
+if [ "${#db_dirs[@]}" -eq 0 ]; then
+  db_dirs=(tests/Cadence.IntegrationTests tests/Cadence.E2ETests)
+fi
 
 # Opt-in tests skipped by design in dotnet-tests unless their dedicated environment flag is set (DatabaseTestEvidence.OptInTests):
 # - BenchmarkTenMillionEdgesTraceLatency / Benchmark_TenMillionEdges_TraceLatency (CADENCE_LINEAGE_BENCHMARK=1)
@@ -68,7 +92,7 @@ if [ -d "TestResults/gxp" ]; then
   fi
 
   db_trx=()
-  for assembly in "Cadence.IntegrationTests.dll" "Cadence.E2ETests.dll"; do
+  for assembly in "${db_assemblies[@]}"; do
     matched=0
     for trx in "${gxp_trx[@]}"; do
       if grep -qF "$assembly" "$trx" 2>/dev/null; then
@@ -102,7 +126,7 @@ if [ -d "TestResults/gxp" ]; then
   exit 0
 fi
 
-dirs=(tests/Cadence.IntegrationTests tests/Cadence.E2ETests)
+dirs=("${db_dirs[@]}")
 
 all_dir_trx=()
 trx_count=0

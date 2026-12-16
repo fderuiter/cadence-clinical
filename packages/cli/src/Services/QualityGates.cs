@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
+using Cadence.Compliance;
 using Cadence.ToolingCore.Primitives;
 using Cadence.ToolingCore.Services;
 
@@ -337,7 +338,7 @@ public static class QualityGates
             PreCommitNote = "skipped on commit so local work-in-progress commits stay offline; run by `cadence check` before push",
         },
         new("architecture-tests", ["arch-tests"],
-            "Hexagonal layering, direct-write IL sentinels, RBAC grant inventory, cross-service isolation, and kernel boundary invariants (`tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`)",
+            "Hexagonal layering, direct-write IL sentinels, RBAC grant inventory, cross-service isolation, and kernel boundary invariants across all discovered architecture test projects",
             CheckArchitectureTests)
         {
             TakesFiles = true,
@@ -345,11 +346,11 @@ public static class QualityGates
             PreCommitNote = "runs when staged files touch backend C#/MSBuild, architecture baselines, or test files; skips docs-only and non-test frontend asset commits",
         },
         new("unit-tests", ["dotnet-unit-tests"],
-            ".NET unit test suite (`tests/Cadence.UnitTests/Cadence.UnitTests.csproj`)",
-            ctx => CheckDotnetTestSuite(ctx.RepoRoot, "tests/Cadence.UnitTests/Cadence.UnitTests.csproj"))
+            ".NET unit test suites dynamically discovered from Cadence.sln (<CadenceTestTier>Unit</CadenceTestTier>)",
+            ctx => CheckDotnetTestTier(ctx.RepoRoot, CadenceTestTier.Unit))
         {
             PreCommit = PreCommitMode.Skipped,
-            PreCommitNote = "full xUnit unit test suite; run by `cadence check` and CI's `dotnet-unit-tests` job",
+            PreCommitNote = "full xUnit unit test suite; run by `cadence check` and CI's `dotnet-test-unit` job",
         },
     ];
 
@@ -749,7 +750,28 @@ public static class QualityGates
             return true;
         }
 
-        return CheckDotnetTestSuite(ctx.RepoRoot, "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj");
+        return CheckDotnetTestTier(ctx.RepoRoot, CadenceTestTier.Architecture);
+    }
+
+    private static bool CheckDotnetTestTier(string repoRoot, CadenceTestTier tier)
+    {
+        var projects = SolutionTestDiscovery.DiscoverByTiers(repoRoot, tier);
+        if (projects.Count == 0)
+        {
+            Console.WriteLine($"[ERROR] No .NET test projects discovered for tier '{tier}' in Cadence.sln.");
+            return false;
+        }
+
+        bool allPassed = true;
+        foreach (var project in projects)
+        {
+            if (!CheckDotnetTestSuite(repoRoot, project.RelativeProjectPath))
+            {
+                allPassed = false;
+            }
+        }
+
+        return allPassed;
     }
 
     internal static bool AffectsArchitectureTestsGate(string repoRoot, string file)

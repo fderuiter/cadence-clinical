@@ -4,6 +4,7 @@
     <RootNamespace>Cadence.E2ETests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <CadenceTestTier>E2E</CadenceTestTier>
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Microsoft.AspNetCore.OpenApi.Generated</InterceptorsNamespaces>
   </PropertyGroup>
 

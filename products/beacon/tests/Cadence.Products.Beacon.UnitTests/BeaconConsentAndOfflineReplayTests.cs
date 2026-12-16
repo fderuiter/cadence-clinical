@@ -32,7 +32,7 @@ using Microsoft.Extensions.Options;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 public sealed class BeaconConsentAndOfflineReplayTests
 {

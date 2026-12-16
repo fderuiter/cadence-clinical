@@ -160,7 +160,7 @@ must make it fail.
 | `public-bundle`       | `validate-public-bundle`                                               |                 | Skipped: post-build gate; skipped in unscoped `check` only when all three `dist/` folders are absent, and enforced fail-closed in `docs-build` and `deploy-docs`                                              |
 | `branch-freshness`    | `check-branch-freshness`, `validate-branch-freshness`                  |                 | Skipped: skipped on commit so local work-in-progress commits stay offline; run by `cadence check` before push                                                                                                 |
 | `architecture-tests`  | `arch-tests`                                                           | yes             | Quick: runs when staged files touch backend C#/MSBuild, architecture baselines, or test files; skips docs-only and non-test frontend asset commits                                                            |
-| `unit-tests`          | `dotnet-unit-tests`                                                    |                 | Skipped: full xUnit unit test suite; run by `cadence check` and CI's `dotnet-unit-tests` job                                                                                                                  |
+| `unit-tests`          | `dotnet-unit-tests`                                                    |                 | Skipped: full xUnit unit test suite; run by `cadence check` and CI's `dotnet-test-unit` job                                                                                                                   |
 
 <!-- quality-gates:end -->
 

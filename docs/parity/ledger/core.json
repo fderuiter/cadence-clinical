@@ -3188,8 +3188,8 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs",
-      "tests/Cadence.UnitTests/Beacon/Bc06ConsentDisclosureAuditTests.cs"
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [

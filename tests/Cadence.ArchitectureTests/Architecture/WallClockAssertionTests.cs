@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
+using Cadence.Compliance;
+
 using FluentAssertions;
 
 using Xunit;
@@ -20,9 +22,15 @@ public partial class WallClockAssertionTests
     public void UnitTests_AssertNoWallClockLatency()
     {
         string root = KernelBoundaryBaseline.RepositoryRoot();
-        string unitTests = Path.Combine(root, "tests", "Cadence.UnitTests");
+        var unitTestDirs = SolutionTestDiscovery.DiscoverByTiers(root, CadenceTestTier.Unit)
+            .Select(p => Path.Combine(root, p.RelativeDirectory.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar)))
+            .Where(Directory.Exists)
+            .ToList();
 
-        var offenders = Directory.EnumerateFiles(unitTests, "*.cs", SearchOption.AllDirectories)
+        unitTestDirs.Should().NotBeEmpty("Cadence.sln must contain Unit tier test projects");
+
+        var offenders = unitTestDirs
+            .SelectMany(dir => Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
             .Where(path => !IsBuildOutput(path))
             .SelectMany(path => WallClockAssertions(File.ReadAllText(path))
                 .Select(line => $"{Path.GetRelativePath(root, path).Replace('\\', '/')}:{line}"))

@@ -130,7 +130,7 @@ public static partial class DependencyValidatorService
             "RelationalEventId",
             "GetDbConnection",
         ],
-        ["Microsoft.EntityFrameworkCore.Sqlite"] = ["UseSqlite", "SqliteConnection"],
+        ["Microsoft.EntityFrameworkCore.Sqlite"] = ["UseSqlite", "SqliteConnection", "AddEntityFrameworkSqlite"],
         ["Microsoft.Extensions.AI"] = ["IChatClient", "ChatMessage", "ChatOptions", "AIFunctionFactory", "ChatClientBuilder"],
         ["Microsoft.Extensions.AI.OpenAI"] = ["AsIChatClient", "OpenAIClient"],
         ["Microsoft.Extensions.Configuration.Binder"] = ["GetValue", "Bind", "ConfigurationBinder"],

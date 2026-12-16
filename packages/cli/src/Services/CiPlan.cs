@@ -619,57 +619,19 @@ public static class CiPlan
 
         var dotnetTestUnit = new CiJob("dotnet-test-unit", ".NET 11 Unit & Architecture xUnit Tests",
         [
-            new("dotnet-test-unit", "Run Cadence.UnitTests")
+            new("dotnet-test-unit", "Run Discovered .NET Unit & Architecture Tests")
             {
                 Always = true,
                 CleanDirectories = ["TestResults/gxp-unit"],
+                RequiredTool = "bash",
+                ToolHint = "install bash to execute dynamically discovered unit and architecture test projects",
                 Environment = new Dictionary<string, string>
                 {
                     ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
                 },
                 Commands =
                 [
-                    Dotnet("test", "tests/Cadence.UnitTests/Cadence.UnitTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
-                        "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_unit"),
-                ],
-            },
-            new("dotnet-test-unit", "Run Cadence.ArchitectureTests")
-            {
-                Always = true,
-                Environment = new Dictionary<string, string>
-                {
-                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
-                },
-                Commands =
-                [
-                    Dotnet("test", "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
-                        "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_arch"),
-                ],
-            },
-            new("dotnet-test-unit", "Run Cadence.Architecture.Tests")
-            {
-                Always = true,
-                Environment = new Dictionary<string, string>
-                {
-                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
-                },
-                Commands =
-                [
-                    Dotnet("test", "tests/architecture/Cadence.Architecture.Tests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
-                        "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_arch_mod"),
-                ],
-            },
-            new("dotnet-test-unit", "Run Cadence.Kernel.ConsumerTests")
-            {
-                Always = true,
-                Environment = new Dictionary<string, string>
-                {
-                    ["CADENCE_TEST_EVIDENCE_DIR"] = "TestResults/gxp-unit",
-                },
-                Commands =
-                [
-                    Dotnet("test", "packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj", "--configuration", "Release", "--no-build", "--blame-hang-timeout", "3m",
-                        "--results-directory", "TestResults/gxp-unit", "--logger", "trx;LogFilePrefix=gxp_kernel_consumer"),
+                    new CiCommand("bash", ["scripts/run-dotnet-test-tier.sh", "unit", "TestResults/gxp-unit"]),
                 ],
             },
             new("dotnet-test-unit", "Verify .NET Unit TRX Evidence")
@@ -689,35 +651,18 @@ public static class CiPlan
 
         var dotnetTestPostgres = new CiJob("dotnet-test-postgres", ".NET 11 PostgreSQL Integration & E2E Tests",
         [
-            new("dotnet-test-postgres", "Run Cadence.IntegrationTests")
+            new("dotnet-test-postgres", "Run Discovered .NET PostgreSQL Integration & E2E Tests")
             {
                 // The TRX files go where 'gxp sync' writes them, so the compliance job builds the RTM from this run
                 // instead of running every test a second time.
                 Always = true,
                 NeedsPostgres = true,
                 CleanDirectories = [RtmGeneratorService.DefaultResultsDir],
+                RequiredTool = "bash",
+                ToolHint = "install bash to execute dynamically discovered PostgreSQL integration and E2E test projects",
                 Commands =
                 [
-                    Dotnet("test", "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj", "--configuration", "Release", "-nologo", "--no-build", "--blame-hang-timeout", "3m",
-                        "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_integration")
-                        with
-                        {
-                            CiText = $"dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RtmGeneratorService.DefaultResultsDir} --logger \"trx;LogFilePrefix=gxp_integration\"",
-                        },
-                ],
-            },
-            new("dotnet-test-postgres", "Run Cadence.E2ETests")
-            {
-                Always = true,
-                NeedsPostgres = true,
-                Commands =
-                [
-                    Dotnet("test", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "--configuration", "Release", "-nologo", "--no-build", "--blame-hang-timeout", "3m",
-                        "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_e2e")
-                        with
-                        {
-                            CiText = $"dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RtmGeneratorService.DefaultResultsDir} --logger \"trx;LogFilePrefix=gxp_e2e\"",
-                        },
+                    new CiCommand("bash", ["scripts/run-dotnet-test-tier.sh", "postgres", RtmGeneratorService.DefaultResultsDir]),
                 ],
             },
             new("dotnet-test-postgres", "Fail the run when a PostgreSQL test did not execute")
@@ -799,13 +744,13 @@ public static class CiPlan
                 Environment = new Dictionary<string, string> { ["CADENCE_TEST_BROWSER"] = "1" },
                 Commands =
                 [
-                    Dotnet("test", "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj", "--configuration", "Release",
+                    Dotnet("test", "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj", "--configuration", "Release", "--no-build",
                         "--blame-hang-timeout", "3m",
                         "--filter", "FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason",
                         "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_browser")
                         with
                         {
-                            CiText = "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
+                            CiText = "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
                         },
                 ],
             },
@@ -816,19 +761,19 @@ public static class CiPlan
                 Environment = new Dictionary<string, string> { ["CADENCE_TEST_BROWSER"] = "1" },
                 Commands =
                 [
-                    Dotnet("test", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "--configuration", "Release",
+                    Dotnet("test", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "--configuration", "Release", "--no-build",
                         "--blame-hang-timeout", "5m",
                         "--filter", "FullyQualifiedName~LiveStackBrowserE2ETests",
                         "--results-directory", RtmGeneratorService.DefaultResultsDir, "--logger", "trx;LogFilePrefix=gxp_live_browser")
                         with
                         {
-                            CiText = "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
+                            CiText = "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
                         },
                 ],
             },
         ])
         {
-            Needs = ["classify"],
+            Needs = ["classify", "dotnet-build"],
         };
 
         var compliance = new CiJob("compliance", "GxP Compliance & Qualification Reporting",

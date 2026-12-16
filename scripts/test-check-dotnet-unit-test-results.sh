@@ -26,33 +26,48 @@ write_trx() {
 EOF
 }
 
-# Case 1: All 4 required assemblies present and passing -> must succeed.
+# Discover all required assemblies dynamically from Cadence.sln.
+required_assemblies=()
+while IFS= read -r line; do
+  if [ -n "$line" ]; then
+    required_assemblies+=("$line")
+  fi
+done < <(bash "$repo_root/scripts/discover-dotnet-test-projects.sh" unit --format=assembly --root="$repo_root")
+
+if [ "${#required_assemblies[@]}" -lt 4 ]; then
+  echo "::error::Expected at least 4 discovered unit/architecture assemblies, found ${#required_assemblies[@]}."
+  exit 1
+fi
+
+# Case 1: All discovered required assemblies present and passing -> must succeed.
 case1="$tmp/all_pass"
 mkdir -p "$case1"
-write_trx "$case1" "gxp_unit.trx" "Cadence.UnitTests.dll" "Passed"
-write_trx "$case1" "gxp_arch.trx" "Cadence.ArchitectureTests.dll" "Passed"
-write_trx "$case1" "gxp_arch_mod.trx" "Cadence.Architecture.Tests.dll" "Passed"
-write_trx "$case1" "gxp_kernel_consumer.trx" "Cadence.Kernel.ConsumerTests.dll" "Passed"
+for i in "${!required_assemblies[@]}"; do
+  write_trx "$case1" "gxp_${i}.trx" "${required_assemblies[$i]}" "Passed"
+done
 bash "$checker" "$case1" >/dev/null
 
 # Case 2: Missing one required assembly -> must fail.
-case2="$tmp/missing_consumer"
+case2="$tmp/missing_last"
 mkdir -p "$case2"
-write_trx "$case2" "gxp_unit.trx" "Cadence.UnitTests.dll" "Passed"
-write_trx "$case2" "gxp_arch.trx" "Cadence.ArchitectureTests.dll" "Passed"
-write_trx "$case2" "gxp_arch_mod.trx" "Cadence.Architecture.Tests.dll" "Passed"
+for ((i = 0; i < ${#required_assemblies[@]} - 1; i++)); do
+  write_trx "$case2" "gxp_${i}.trx" "${required_assemblies[$i]}" "Passed"
+done
 if bash "$checker" "$case2" >/dev/null 2>&1; then
-  echo "::error::Expected check-dotnet-unit-test-results.sh to fail when Cadence.Kernel.ConsumerTests.dll TRX is missing."
+  echo "::error::Expected check-dotnet-unit-test-results.sh to fail when ${required_assemblies[-1]} TRX is missing."
   exit 1
 fi
 
 # Case 3: One assembly has a failing outcome -> must fail.
 case3="$tmp/failing_test"
 mkdir -p "$case3"
-write_trx "$case3" "gxp_unit.trx" "Cadence.UnitTests.dll" "Failed"
-write_trx "$case3" "gxp_arch.trx" "Cadence.ArchitectureTests.dll" "Passed"
-write_trx "$case3" "gxp_arch_mod.trx" "Cadence.Architecture.Tests.dll" "Passed"
-write_trx "$case3" "gxp_kernel_consumer.trx" "Cadence.Kernel.ConsumerTests.dll" "Passed"
+for i in "${!required_assemblies[@]}"; do
+  outcome="Passed"
+  if [ "$i" -eq 0 ]; then
+    outcome="Failed"
+  fi
+  write_trx "$case3" "gxp_${i}.trx" "${required_assemblies[$i]}" "$outcome"
+done
 if bash "$checker" "$case3" >/dev/null 2>&1; then
   echo "::error::Expected check-dotnet-unit-test-results.sh to fail when a test outcome is Failed."
   exit 1

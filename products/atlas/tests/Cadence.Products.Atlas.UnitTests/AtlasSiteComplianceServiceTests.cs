@@ -27,7 +27,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Atlas;
+namespace Cadence.Products.Atlas.UnitTests;
 
 public sealed class AtlasSiteComplianceServiceTests
 {
@@ -55,7 +55,7 @@ public sealed class AtlasSiteComplianceServiceTests
 
         DbContextOptions<AtlasDbContext> options = new DbContextOptionsBuilder<AtlasDbContext>()
             .UseInMemoryDatabase($"AtlasCompliance_{Guid.NewGuid():N}")
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.InMemoryIgnoringTransactions)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "dm-01", new FakeClock(clock.UtcNow)))
             .Options;

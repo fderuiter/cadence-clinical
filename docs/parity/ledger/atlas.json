@@ -26,9 +26,9 @@
       "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -64,11 +64,11 @@
       "products/atlas/Cadence.Products.Atlas/Endpoints/SiteComplianceEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasSiteComplianceServiceTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSiteComplianceServiceTests.cs",
       "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -102,9 +102,9 @@
       "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -420,9 +420,9 @@
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasSiteComplianceServiceTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSiteComplianceServiceTests.cs",
       "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -879,7 +879,7 @@
     "test_evidence": [
       "tests/Cadence.UnitTests/Atlas/AtlasDocumentTaxonomyCompletenessTests.cs",
       "tests/Cadence.UnitTests/Etmf/EtmfTaxonomyCompletenessSignOffAndOutboxTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1142,7 +1142,7 @@
     "test_evidence": [
       "tests/Cadence.UnitTests/Etmf/EtmfTaxonomyCompletenessSignOffAndOutboxTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDocumentTaxonomyCompletenessTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1505,8 +1505,8 @@
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Atlas/AtlasKernelTrustDoaPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDoaHardeningTests.cs"
     ],
@@ -1563,8 +1563,8 @@
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Atlas/AtlasKernelTrustDoaPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDoaHardeningTests.cs"
     ],
@@ -1621,8 +1621,8 @@
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Atlas/AtlasKernelTrustDoaPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Atlas/AtlasModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDoaHardeningTests.cs"
     ],
@@ -1896,12 +1896,12 @@
       "apps/etmf/src/Workers/EtmfCompletenessOutboxDispatcher.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasGreenlightHttpEndpointTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDocumentTaxonomyCompletenessTests.cs",
       "tests/Cadence.UnitTests/Etmf/EtmfCompletenessWebhookTests.cs",
       "tests/Cadence.UnitTests/Etmf/EtmfTaxonomyCompletenessSignOffAndOutboxTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1940,7 +1940,7 @@
     "test_evidence": [
       "tests/Cadence.UnitTests/Etmf/EtmfTaxonomyCompletenessSignOffAndOutboxTests.cs",
       "tests/Cadence.UnitTests/Atlas/AtlasDocumentTaxonomyCompletenessTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2144,7 +2144,7 @@
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Atlas/AtlasDocumentTaxonomyCompletenessTests.cs",
-      "tests/Cadence.IntegrationTests/Atlas/AtlasPersistencePostgresTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],

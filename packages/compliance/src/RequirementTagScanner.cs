@@ -185,7 +185,10 @@ public static partial class RequirementTagScanner
 
                 if (relPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (relPath.StartsWith("packages/", StringComparison.Ordinal) && !IsPackageTestPath(relPath))
+                    if ((relPath.StartsWith("packages/", StringComparison.Ordinal)
+                            || relPath.StartsWith("products/", StringComparison.Ordinal)
+                            || relPath.StartsWith("platform/", StringComparison.Ordinal))
+                        && !IsPackageTestPath(relPath))
                     {
                         continue;
                     }
