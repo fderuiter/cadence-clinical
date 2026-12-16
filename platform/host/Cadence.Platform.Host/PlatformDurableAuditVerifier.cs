@@ -90,7 +90,6 @@ internal sealed class PlatformDurableAuditVerifier(
 
         // 2. Verify every registered Core + product schema independently in deterministic ordinal order.
         long productChecked = 0;
-        long assureChecked = 0;
         GxPSchemaAuditVerificationResult? firstTampered = null;
 
         foreach (IGxPProductAuditVerifier verifier in _schemaVerifiers)
@@ -101,11 +100,6 @@ internal sealed class PlatformDurableAuditVerifier(
 
             schemaResults.Add(schemaResult);
             productChecked += schemaResult.VerifiedCount;
-
-            if (string.Equals(schemaResult.SchemaName, "assure", StringComparison.Ordinal))
-            {
-                assureChecked = schemaResult.VerifiedCount;
-            }
 
             if (schemaResult.VerifiedCount > 0)
             {
@@ -121,6 +115,7 @@ internal sealed class PlatformDurableAuditVerifier(
         }
 
         long totalVerified = kernelChecked + productChecked;
+        long assureChecked = ResolveLegacyAssureEntriesVerified(schemaResults);
         string merkleRoot = Rfc6962MerkleTree.ComputeRoot(rootLeaves);
 
         if (firstTampered is not null)
@@ -174,4 +169,9 @@ internal sealed class PlatformDurableAuditVerifier(
             AssureEntriesVerified: assureChecked,
             SchemaResults: schemaResults);
     }
+
+    private static long ResolveLegacyAssureEntriesVerified(IReadOnlyList<GxPSchemaAuditVerificationResult> schemaResults) =>
+        schemaResults
+            .FirstOrDefault(static r => string.Equals(r.SchemaName, "assure", StringComparison.Ordinal))
+            ?.VerifiedCount ?? 0;
 }

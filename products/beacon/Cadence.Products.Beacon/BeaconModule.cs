@@ -16,6 +16,7 @@ using Cadence.Products.Beacon.Subjects;
 
 using MassTransit;
 
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +30,7 @@ namespace Cadence.Products.Beacon;
 /// internal mediated participant workflows under <c>/internal/v1/beacon/participant</c>, and schema <c>beacon</c>.
 /// Public participant ingress is isolated in <c>Cadence.Beacon.Portal</c>.
 /// </summary>
-public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitModule
+public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitModule, ICadenceProductMiddlewareModule
 {
     public string ModuleName => "beacon";
 
@@ -102,6 +103,17 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
         });
 
         bus.AddConsumer<EConsentCompletedConsumer>();
+    }
+
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        // Scope explicit ITenantScope binding strictly to mediated Beacon participant edge requests
+        // authenticated under the dedicated BeaconInternalEdge HMAC scheme; all other Platform.Host
+        // requests resolve tenant scope via CallerScope.TenantId(httpContext).
+        app.UseGxPAuthenticatedTenantScopeBinding(
+            BeaconInternalEdgeProtocol.InternalRoutePrefix,
+            BeaconInternalEdgeDefaults.Scheme);
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

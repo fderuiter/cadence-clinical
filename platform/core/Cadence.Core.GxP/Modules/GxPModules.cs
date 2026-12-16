@@ -5,20 +5,14 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
 
-using Cadence.Core.GxP.Audit;
-using Cadence.Core.GxP.Commands;
-using Cadence.Core.GxP.Execution;
-using Cadence.Core.GxP.Security;
-using Cadence.Core.GxP.Signatures;
-using Cadence.Core.GxP.Time;
-using Cadence.Kernel.Time;
+using Cadence.Core.GxP.Capabilities;
 
 using MassTransit;
 
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cadence.Core.GxP.Modules;
 
@@ -54,6 +48,17 @@ public interface ICadenceMassTransitModule
     /// <param name="bus">Host MassTransit bus registration configurator.</param>
     /// <param name="configuration">Host configuration.</param>
     void ConfigureMassTransit(IBusRegistrationConfigurator bus, IConfiguration configuration);
+}
+
+/// <summary>
+/// Optional HTTP middleware registration contract implemented by product modules that require
+/// module-scoped request pipeline hooks in <c>Cadence.Platform.Host</c>.
+/// </summary>
+public interface ICadenceProductMiddlewareModule
+{
+    /// <summary>Configures module-scoped HTTP middleware on the host application pipeline.</summary>
+    /// <param name="app">Host application builder.</param>
+    void ConfigureMiddleware(IApplicationBuilder app);
 }
 
 /// <summary>Public discovery descriptor for a registered <see cref="ICadenceProductModule"/>.</summary>
@@ -93,38 +98,19 @@ public static class CadenceCoreGxPServiceCollectionExtensions
 {
     private const string ProductAssemblyPrefix = "Cadence.Products.";
 
+    private static readonly Lazy<ICoreGxPCapabilityRegistrar[]> CoreCapabilityRegistrars = new(DiscoverCoreCapabilityRegistrars);
+
     /// <summary>Registers canonical GxP clock, scope guard, authority evaluator, Merkle audit, e-signature, command pipeline, and module registry.</summary>
     /// <param name="services">Host service collection.</param>
     public static IServiceCollection AddCadenceCoreGxP(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.TryAddSingleton<IGxPClock>(sp =>
+        foreach (ICoreGxPCapabilityRegistrar registrar in CoreCapabilityRegistrars.Value)
         {
-            IClock inner = sp.GetService<IClock>() ?? SystemClock.Instance;
-            return new KernelClockAdapter(inner);
-        });
-        services.TryAddSingleton<IGxPAuthorityStore, InMemoryGxPAuthorityStore>();
-        services.TryAddSingleton<IGxPScopeGuard, DefaultGxPScopeGuard>();
-        services.TryAddSingleton<IGxPClinicalWriteLock, UnavailableClinicalWriteLock>();
-        services.TryAddSingleton<IGxPIdentityResidencyPort, UnavailableIdentityResidencyPort>();
-        services.TryAddSingleton<IGxPKernelLockClient, UnavailableKernelLockClient>();
-        services.TryAddSingleton<IGxPAuthorityEvaluator, DefaultGxPAuthorityEvaluator>();
-        services.TryAddScoped<IGxPAuthorityMutationPort, AuthorityStoreGxPAuthorityMutationPort>();
-        services.TryAddSingleton<IGxPMerkleAuditService, InMemoryGxPMerkleAuditService>();
-        services.TryAddSingleton(typeof(IGxPMerkleAuditService<>), typeof(InMemoryGxPMerkleAuditService<>));
-        services.TryAddSingleton<IConsentDisclosureAuditService, ConsentDisclosureAuditService>();
-        services.TryAddSingleton<IGxPDurableAuditVerifier, FallbackGxPDurableAuditVerifier>();
-        services.TryAddSingleton<IGxPSignatureKeyProvider>(sp =>
-            new ConfiguredGxPSignatureKeyProvider(sp.GetService<IConfiguration>()));
-        services.AddHostedService<GxPSignatureKeyStartupCheck>();
-        services.TryAddSingleton<IGxPSignatureReceiptStore, InMemoryGxPSignatureReceiptStore>();
-        services.TryAddSingleton<IGxPESignatureService, GxPESignatureService>();
-        services.TryAddSingleton<GxPCommandIdempotencyStore>();
-        services.TryAddScoped<IGxPCommandDispatcher, GxPCommandDispatcher>();
-        services.TryAddSingleton<IGxPEnrollmentService, InMemoryGxPEnrollmentService>();
-        services.TryAddScoped<IGxPCommandHandler<ScreenEnrollmentCommand, GxPEnrollmentRecord>, ScreenEnrollmentCommandHandler>();
-        services.TryAddScoped<IGxPCommandHandler<ChangeEnrollmentStatusCommand, GxPEnrollmentRecord>, ChangeEnrollmentStatusCommandHandler>();
+            registrar.RegisterServices(services);
+        }
+
         GetOrAddRegistry(services);
 
         return services;
@@ -203,6 +189,33 @@ public static class CadenceCoreGxPServiceCollectionExtensions
         }
 
         return bus;
+    }
+
+    /// <summary>
+    /// Configures HTTP middleware for every registered product module implementing
+    /// <see cref="ICadenceProductMiddlewareModule"/> in deterministic <see cref="GxPModuleRegistry.Modules"/> order.
+    /// </summary>
+    /// <param name="app">Host application builder.</param>
+    /// <returns>The configured <see cref="IApplicationBuilder"/>.</returns>
+    public static IApplicationBuilder UseCadenceProductModules(this IApplicationBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        GxPModuleRegistry? registry = app.ApplicationServices.GetService<GxPModuleRegistry>();
+        if (registry is null)
+        {
+            return app;
+        }
+
+        foreach (ICadenceProductModule module in registry.Modules)
+        {
+            if (module is ICadenceProductMiddlewareModule middlewareModule)
+            {
+                middlewareModule.ConfigureMiddleware(app);
+            }
+        }
+
+        return app;
     }
 
     /// <summary>Maps HTTP endpoints for every <see cref="ICadenceProductModule"/> registered in <see cref="GxPModuleRegistry"/>.</summary>
@@ -325,6 +338,20 @@ public static class CadenceCoreGxPServiceCollectionExtensions
         {
             return ex.Types.OfType<Type>();
         }
+    }
+
+    private static ICoreGxPCapabilityRegistrar[] DiscoverCoreCapabilityRegistrars()
+    {
+        Assembly coreAssembly = typeof(CadenceCoreGxPServiceCollectionExtensions).Assembly;
+        return GetLoadableTypes(coreAssembly)
+            .Where(static type =>
+                type is { IsClass: true, IsAbstract: false }
+                && typeof(ICoreGxPCapabilityRegistrar).IsAssignableFrom(type)
+                && type.GetConstructor(Type.EmptyTypes) is not null)
+            .Select(static type => (ICoreGxPCapabilityRegistrar)Activator.CreateInstance(type)!)
+            .OrderBy(static registrar => registrar.Order)
+            .ThenBy(static registrar => registrar.GetType().FullName, StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static GxPModuleRegistry GetOrAddRegistry(IServiceCollection services)

@@ -5,9 +5,14 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using Cadence.Core.GxP.Modules;
+using Cadence.Testing.Hosting;
 using Cadence.Topology;
 
 using FluentAssertions;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
@@ -45,6 +50,57 @@ public sealed class ServiceTopologyTests
         ServiceTopology.Get("kernel").LocalUrl.Should().Be(new Uri("http://localhost:8018/"));
         var unknown = () => ServiceTopology.Get("nope");
         unknown.Should().Throw<ArgumentException>();
+    }
+
+    /// <summary>
+    /// Validates that <c>ServiceTopology.Get("platform-host").RoutePrefixes</c> (excluding <c>platform</c> and
+    /// <c>core</c>) matches the normalized route prefixes of all discovered <see cref="ICadenceProductModule"/>
+    /// descriptors in <see cref="GxPModuleRegistry.Descriptors"/>.
+    /// </summary>
+    [Fact(DisplayName = "ServiceTopology_PlatformHost_MatchesDiscoveredProductModules")]
+    public void ServiceTopologyPlatformHostMatchesDiscoveredProductModules()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddCadenceCoreGxP();
+        services.AddCadenceProductModules(configuration);
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        GxPModuleRegistry registry = provider.GetRequiredService<GxPModuleRegistry>();
+
+        string[] discoveredPrefixes = registry.Descriptors
+            .Select(static descriptor => NormalizeRoutePrefix(descriptor.RoutePrefix))
+            .OrderBy(static prefix => prefix, StringComparer.Ordinal)
+            .ToArray();
+
+        string[] topologyProductPrefixes = ServiceTopology.Get("platform-host").RoutePrefixes
+            .Where(static prefix =>
+                !string.Equals(prefix, "platform", StringComparison.Ordinal)
+                && !string.Equals(prefix, "core", StringComparison.Ordinal))
+            .OrderBy(static prefix => prefix, StringComparer.Ordinal)
+            .ToArray();
+
+        discoveredPrefixes.Should().NotBeEmpty();
+        topologyProductPrefixes.Should().Equal(
+            discoveredPrefixes,
+            "ServiceTopology platform-host product route prefixes must stay in exact parity with GxPModuleRegistry.Descriptors");
+    }
+
+    private static string NormalizeRoutePrefix(string routePrefix)
+    {
+        string trimmed = routePrefix.Trim().Trim('/');
+        const string apiPrefix = "api/v1/";
+        if (trimmed.StartsWith(apiPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed[apiPrefix.Length..];
+        }
+
+        return trimmed.Trim('/').ToLowerInvariant();
     }
 
     /// <summary>
