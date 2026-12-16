@@ -1,71 +1,159 @@
 <!-- apps/web/src/views/AuditorView.vue -->
 <template>
-  <div class="auditor-workspace" style="padding: 20px">
-    <div
+  <main class="auditor-workspace">
+    <!-- Assure Slate-Gold Inspection Mode Banner -->
+    <section
       class="inspection-banner"
-      style="
-        background: var(--semantic-color-info-bg-soft);
-        padding: 12px 16px;
-        border-left: 4px solid var(--accent);
-        border-radius: 4px;
-        margin-bottom: 20px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 13px;
-      "
+      role="status"
+      aria-label="Regulatory Inspection Mode"
     >
-      <span
-        class="badge badge-info"
-        style="
-          font-weight: bold;
-          background: var(--accent);
-          color: var(--semantic-color-text-on-accent);
-          padding: 4px 8px;
-          border-radius: 4px;
-        "
-        >REGULATORY INSPECTION MODE</span
-      >
-      <span
-        >Session Expires: {{ auditorStore.inspectionSession?.expiresAt }}</span
-      >
-    </div>
-    <header
-      class="workspace-header"
-      style="
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 20px;
-      "
-    >
-      <h1 style="margin: 0; font-size: 20px; font-weight: 600">
+      <span class="inspection-banner__dot" aria-hidden="true" />
+      <span class="inspection-banner__text tabular-nums">
+        Regulatory Inspection Mode · Session Expires {{ formattedExpiry }}
+      </span>
+    </section>
+
+    <!-- Page Header -->
+    <header class="auditor-workspace__header">
+      <h1 class="auditor-workspace__title">
         Regulatory Audit &amp; Inspection Trail
       </h1>
-      <button class="btn btn-secondary" @click="showExportModal = true">
-        Export Inspection Log
-      </button>
+      <div class="auditor-workspace__actions">
+        <button
+          type="button"
+          class="auditor-btn auditor-btn--secondary"
+          @click="openModal('log')"
+        >
+          Export Inspection Log
+        </button>
+        <button
+          type="button"
+          class="auditor-btn auditor-btn--primary"
+          @click="openModal('binder')"
+        >
+          Sign &amp; Assemble Binder
+        </button>
+      </div>
     </header>
-    <div class="workspace-body">
-      <AuditTrailViewer :events="auditorStore.auditEvents" />
-    </div>
-    <AuditorExportModal
-      v-if="showExportModal"
-      @close="showExportModal = false"
+
+    <!-- Per-Schema GxP Audit Chain Verification -->
+    <AuditChainVerificationBanner
+      :integrity="integrityQuery.data.value ?? null"
+      :loading="integrityQuery.isFetching.value"
+      @verify="handleVerifyLedger"
     />
-  </div>
+
+    <!-- Error Alert -->
+    <div v-if="auditErrorMessage" class="auditor-portal__error" role="alert">
+      <strong>Audit Evidence Error:</strong> {{ auditErrorMessage }}
+    </div>
+
+    <!-- Live Kernel Audit Trail & Part 11 Signature Receipts -->
+    <div class="workspace-body">
+      <AuditTrailViewer
+        :events="filteredEntries"
+        :loading="evidenceQuery.isLoading.value"
+      />
+    </div>
+
+    <AuditorExportModal
+      v-if="activeModalMode"
+      :mode="activeModalMode"
+      :default-study-code="auditorStore.selectedStudyId"
+      :merkle-root-digest="integrityQuery.data.value?.merkle_root_sha256 || ''"
+      :entries="filteredEntries"
+      @close="activeModalMode = null"
+      @assembled="handleBinderAssembled"
+    />
+  </main>
 </template>
 
-<script setup>
-import { ref, onMounted } from "vue";
-import { useAuditorStore } from "@/stores/auditor";
+<script setup lang="ts">
+import { computed, defineAsyncComponent, ref } from "vue";
 import AuditTrailViewer from "@/components/auditor/AuditTrailViewer.vue";
-import AuditorExportModal from "@/components/auditor/AuditorExportModal.vue";
+import "@/components/auditor/auditorPortal.css";
+import {
+  correlateAuditEntriesWithReceipts,
+  useAuditIntegrityQuery,
+  useCoreSignatureReceiptsQuery,
+  useKernelAuditEvidenceQuery,
+  type AuditLogParams,
+  type CoreSignatureReceiptQueryParams,
+} from "@/composables/useAuditorQueries";
+import { useAuditorStore } from "@/stores/auditor";
+
+const AuditChainVerificationBanner = defineAsyncComponent(
+  () => import("@/components/auditor/AuditChainVerificationBanner.vue")
+);
+const AuditorExportModal = defineAsyncComponent(
+  () => import("@/components/auditor/AuditorExportModal.vue")
+);
 
 const auditorStore = useAuditorStore();
-const showExportModal = ref(false);
+const activeModalMode = ref<"log" | "binder" | null>(null);
+const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-onMounted(() => {
-  auditorStore.fetchAuditLogs();
+const evidenceParams = computed<AuditLogParams>(() => ({
+  scope: auditorStore.filters.scope || undefined,
+  actor: auditorStore.filters.user.trim() || undefined,
+  from: auditorStore.filters.dateRange.start || undefined,
+  to: auditorStore.filters.dateRange.end || undefined,
+  limit: 100,
+}));
+
+const receiptParams = computed<CoreSignatureReceiptQueryParams>(() => ({
+  signer_id: auditorStore.filters.user.trim() || undefined,
+  from: auditorStore.filters.dateRange.start || undefined,
+  to: auditorStore.filters.dateRange.end || undefined,
+  limit: 100,
+}));
+
+const integrityQuery = useAuditIntegrityQuery();
+const evidenceQuery = useKernelAuditEvidenceQuery(evidenceParams);
+const receiptsQuery = useCoreSignatureReceiptsQuery(receiptParams);
+
+const correlatedEntries = computed(() =>
+  correlateAuditEntriesWithReceipts(
+    evidenceQuery.data.value?.entries ?? [],
+    receiptsQuery.data.value?.items ?? [],
+    evidenceQuery.data.value?.latest_checkpoint?.entry_count ?? null
+  )
+);
+
+const filteredEntries = computed(() => {
+  const actionFilter = auditorStore.filters.eventType.trim().toUpperCase();
+  if (!actionFilter) return correlatedEntries.value;
+  return correlatedEntries.value.filter(
+    (entry) => (entry.action || "").toUpperCase() === actionFilter
+  );
 });
+
+const auditErrorMessage = computed(() => {
+  const err = evidenceQuery.error.value;
+  if (!err) return null;
+  return err instanceof Error ? err.message : String(err);
+});
+
+const formattedExpiry = computed(() => {
+  const raw = auditorStore.inspectionSession?.expiresAt;
+  if (!raw) return `— (${localTimeZone})`;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return `${raw} (${localTimeZone})`;
+  const utc = parsed.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  return `${utc} (${localTimeZone})`;
+});
+
+function openModal(mode: "log" | "binder"): void {
+  activeModalMode.value = mode;
+}
+
+function handleVerifyLedger(): void {
+  integrityQuery.refetch();
+}
+
+function handleBinderAssembled(): void {
+  integrityQuery.refetch();
+  evidenceQuery.refetch();
+  receiptsQuery.refetch();
+}
 </script>

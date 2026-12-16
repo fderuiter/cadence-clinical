@@ -151,14 +151,21 @@ RUN set -eu; \
 # ------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30 AS runtime
 
-# Install curl for container health check parity, patch glibc CVE-2026-136270, remove unused Ubuntu pebble binary (Go stdlib CVEs), and provision non-root Data Protection key directory
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl=8.18.0-1ubuntu2.8 \
-    libc-bin=2.43-2ubuntu2.8 \
-    libc-gconv-modules-extra=2.43-2ubuntu2.8 \
-    libc6=2.43-2ubuntu2.8 \
-    && rm -rf /var/lib/apt/lists/* \
-    && rm -f /usr/bin/pebble \
+# Install curl for container health check parity, patch glibc CVE-2026-136270, remove unused Canonical Pebble binary (Go stdlib CVEs), and provision non-root Data Protection key directory
+RUN set -eu; \
+    for attempt in 1 2 3; do \
+        rm -rf /var/lib/apt/lists/* \
+        && apt-get -o Acquire::Retries=5 update \
+        && break; \
+        [ "$attempt" -lt 3 ] || exit 1; \
+        sleep 5; \
+    done; \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        curl=8.18.0-1ubuntu2.8 \
+        libc-bin=2.43-2ubuntu2.8 \
+        libc-gconv-modules-extra=2.43-2ubuntu2.8 \
+        libc6=2.43-2ubuntu2.8 \
+    && rm -rf /var/lib/apt/lists/* /usr/bin/pebble /var/lib/pebble \
     && install -d -m 0700 -o app -g app /var/lib/cadence/dpkeys
 
 ARG APP_NAME=gateway

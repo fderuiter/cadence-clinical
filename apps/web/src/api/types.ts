@@ -142,20 +142,6 @@ export interface paths {
      */
     post: operations["harmonize_readability_api_v1_econsent_readability_harmonize_post"];
   };
-  "/api/v1/etmf/audit-logs": {
-    /** Get Audit Trail */
-    get: operations["get_audit_trail_api_v1_etmf_audit_logs_get"];
-  };
-  "/api/v1/core/audit/integrity": {
-    /**
-     * Get Execution Audit Integrity
-     * @description Verify the GxP clinical execution ledger integrity via block-sealing validation.
-     *
-     * Ensures that chronological audit logs, block-level seals, and sequential chaining
-     * remain structurally unbroken.
-     */
-    get: operations["get_execution_audit_integrity_api_v1_execution_audit_integrity_get"];
-  };
   "/api/v1/fileshare/files/{file_id}/stream-url": {
     /**
      * Get Stream Url
@@ -1525,70 +1511,6 @@ export interface components {
     };
     /** ValidationError */
     Econsent_ValidationError: {
-      /** Location */
-      loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
-      type: string;
-      /** Input */
-      input?: unknown;
-      /** Context */
-      ctx?: Record<string, never>;
-    };
-    /** AuditLogResponse */
-    ETMF_AuditLogResponse: {
-      /** Id */
-      id: string;
-      /** Timestamp */
-      timestamp: string;
-      /** User Id */
-      user_id: string;
-      /** User Role */
-      user_role: string;
-      /** Action */
-      action: string;
-      /** Document Id */
-      document_id: string | null;
-      /** Details */
-      details: string;
-      /** Reason For Change */
-      reason_for_change?: string | null;
-      /** Cryptographic Seal */
-      cryptographic_seal?: string | null;
-      /** Old Value */
-      old_value?: unknown;
-      /** New Value */
-      new_value?: unknown;
-      /** Entity Type */
-      entity_type?: string | null;
-      /** Sha256 Hash */
-      sha256_hash?: string | null;
-    };
-    /** HTTPValidationError */
-    ETMF_HTTPValidationError: {
-      /** Detail */
-      detail?: components["schemas"]["ETMF_ValidationError"][];
-    };
-    /** PaginatedAuditLogResponse */
-    ETMF_PaginatedAuditLogResponse: {
-      /** Items */
-      items: components["schemas"]["ETMF_AuditLogResponse"][];
-      /** Total Count */
-      total_count: number;
-      /** Limit */
-      limit: number;
-      /** Offset */
-      offset: number;
-      /** Next Page */
-      next_page?: string | null;
-      /** Next Cursor */
-      next_cursor?: string | null;
-      /** Has More */
-      has_more: boolean;
-    };
-    /** ValidationError */
-    ETMF_ValidationError: {
       /** Location */
       loc: (string | number)[];
       /** Message */
@@ -4398,60 +4320,6 @@ export interface operations {
       422: {
         content: {
           "application/json": components["schemas"]["Econsent_HTTPValidationError"];
-        };
-      };
-    };
-  };
-  /** Get Audit Trail */
-  get_audit_trail_api_v1_etmf_audit_logs_get: {
-    parameters: {
-      query?: {
-        /** @description Filter logs by user ID */
-        user_id?: string | null;
-        /** @description Filter logs by action */
-        action?: string | null;
-        /** @description Filter logs by document ID */
-        document_id?: string | null;
-        /** @description Filter logs starting from this timestamp (inclusive) */
-        start_time?: string | null;
-        /** @description Filter logs up to this timestamp (inclusive) */
-        end_time?: string | null;
-        /** @description Limit the number of audit log records returned */
-        limit?: number;
-        /** @description Offset for pagination */
-        offset?: number;
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        content: {
-          "application/json": components["schemas"]["ETMF_PaginatedAuditLogResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        content: {
-          "application/json": components["schemas"]["ETMF_HTTPValidationError"];
-        };
-      };
-    };
-  };
-  /**
-   * Get Execution Audit Integrity
-   * @description Verify the GxP clinical execution ledger integrity via block-sealing validation.
-   *
-   * Ensures that chronological audit logs, block-level seals, and sequential chaining
-   * remain structurally unbroken.
-   */
-  get_execution_audit_integrity_api_v1_execution_audit_integrity_get: {
-    responses: {
-      /** @description Successful Response */
-      200: {
-        content: {
-          "application/json": {
-            [key: string]: unknown;
-          };
         };
       };
     };
