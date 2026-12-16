@@ -70,7 +70,6 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from "vue";
-import AuditChainVerificationBanner from "@/components/auditor/AuditChainVerificationBanner.vue";
 import AuditTrailViewer from "@/components/auditor/AuditTrailViewer.vue";
 import "@/components/auditor/auditorPortal.css";
 import {
@@ -83,6 +82,9 @@ import {
 } from "@/composables/useAuditorQueries";
 import { useAuditorStore } from "@/stores/auditor";
 
+const AuditChainVerificationBanner = defineAsyncComponent(
+  () => import("@/components/auditor/AuditChainVerificationBanner.vue")
+);
 const AuditorExportModal = defineAsyncComponent(
   () => import("@/components/auditor/AuditorExportModal.vue")
 );
