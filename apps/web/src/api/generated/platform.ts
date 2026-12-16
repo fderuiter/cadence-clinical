@@ -174,6 +174,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/core/signatures/receipts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists tenant-scoped 21 CFR Part 11 electronic signature receipts with bounded filtering. */
+    get: operations["ListCoreSignatureReceipts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/core/signatures/receipts/{signatureId}/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Verifies keyed HMAC-SHA256 integrity of a persisted 21 CFR Part 11 signature receipt. */
+    get: operations["VerifyCoreSignatureReceipt"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/core/telemetry/signals": {
     parameters: {
       query?: never;
@@ -256,6 +290,52 @@ export interface components {
     };
     Platform_CoreModulesResponse: {
       modules: components["schemas"]["Platform_GxPModuleDescriptor"][];
+    };
+    Platform_CoreSignatureReceiptDto: {
+      /** Format: uuid */
+      signature_id: string;
+      signer_id: string;
+      signer_display_name: string;
+      intent: string;
+      target_entity: string;
+      target_entity_key: string;
+      /** Format: int32 */
+      target_revision: number | string;
+      record_digest: string;
+      reason_for_change: string;
+      key_id: string;
+      signature_hash: string;
+      /** Format: date-time */
+      signed_at_utc: string;
+      verified: boolean;
+    };
+    Platform_CoreSignatureReceiptsPageResponse: {
+      items: components["schemas"]["Platform_CoreSignatureReceiptDto"][];
+      /** Format: int32 */
+      total_count: number | string;
+      /** Format: int32 */
+      limit: number | string;
+    };
+    Platform_CoreSignatureReceiptVerificationResponse: {
+      /** Format: uuid */
+      signature_id: string;
+      verified: boolean;
+      status: string;
+      signer_id: string;
+      signer_display_name: string;
+      intent: string;
+      target_entity: string;
+      target_entity_key: string;
+      /** Format: int32 */
+      target_revision: number | string;
+      record_digest: string;
+      signature_hash: string;
+      key_id: string;
+      /** Format: date-time */
+      signed_at_utc: string;
+      /** Format: date-time */
+      verified_at_utc: string;
+      failure_reason: null | string;
     };
     Platform_CoreTelemetrySignalsResponse: {
       correlation_id: string;
@@ -676,6 +756,73 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  ListCoreSignatureReceipts: {
+    parameters: {
+      query?: {
+        target_entity?: string;
+        target_entity_key?: string;
+        signer_id?: string;
+        from?: string;
+        to?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CoreSignatureReceiptsPageResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  VerifyCoreSignatureReceipt: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        signatureId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_CoreSignatureReceiptVerificationResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
       };
     };
   };
