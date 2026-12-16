@@ -12,6 +12,7 @@ using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
+using Cadence.Database;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.OfflineSync;
@@ -24,6 +25,7 @@ using Cadence.Testing.Time;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -62,13 +64,24 @@ public sealed class BeaconConsentAndOfflineReplayTests
             inner.Verify(receipt, expectedRecordDigest, expectedRevision);
     }
 
+    private static BeaconDbContext CreateInMemoryDb(string? databaseName = null, DateTimeOffset? now = null)
+    {
+        DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
+            .UseInMemoryDatabase(databaseName ?? $"BeaconConsent_{Guid.NewGuid():N}")
+            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions)
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .AddInterceptors(new GxPAuditInterceptor(() => "beacon-test-actor", new FakeClock(now ?? new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero))))
+            .Options;
+        return new BeaconDbContext(options);
+    }
+
     private static (
         BeaconConsentService Consent,
         BeaconOfflineReplayService Offline,
         FakeGxPClock Clock,
         IGxPMerkleAuditService<BeaconDbContext> Audit,
         IGxPMerkleAuditService CoreAudit,
-        BeaconWorkflowStore Store,
+        BeaconDbContext Db,
         RecordingSignatureService Signatures) CreateSut()
     {
         var initial = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
@@ -79,21 +92,21 @@ public sealed class BeaconConsentAndOfflineReplayTests
         services.AddCadenceCoreGxP();
         ServiceProvider sp = services.BuildServiceProvider();
 
-        var store = new BeaconWorkflowStore();
+        BeaconDbContext db = CreateInMemoryDb(now: initial);
         IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
         IGxPMerkleAuditService coreAudit = sp.GetRequiredService<IGxPMerkleAuditService>();
         var signatures = new RecordingSignatureService(sp.GetRequiredService<IGxPESignatureService>());
         var sigTokenUseStore = new ReplayCache(kernelClock);
         var consent = new BeaconConsentService(
-            store,
+            db,
             clock,
             audit,
             signatures,
             new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
             new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
             TestComprehensionOptions);
-        var offline = new BeaconOfflineReplayService(store, clock, audit);
-        return (consent, offline, clock, audit, coreAudit, store, signatures);
+        var offline = new BeaconOfflineReplayService(db, clock, audit);
+        return (consent, offline, clock, audit, coreAudit, db, signatures);
     }
 
     private static GxPCallerContext StaffCaller(ClinicalTenantId tenantKey, string actorId = "crc-beacon-1") =>
@@ -245,7 +258,10 @@ public sealed class BeaconConsentAndOfflineReplayTests
         (await audit.VerifyChainAsync(tenantKey, cancellationToken: ct)).IsValid.Should().BeTrue();
 
         // Verified anti-spoof score from the liveness token and verified display name from the caller identity are persisted.
-        BeaconConsentRecord persisted = store.GetConsentRecords(tenantKey, studyKey, participantKey).Should().ContainSingle().Subject;
+        BeaconConsentRecord persisted = (await store.ConsentRecords
+            .AsNoTracking()
+            .Where(r => r.TenantId == tenantKey && r.StudyKey == studyKey && r.ParticipantKey == participantKey)
+            .ToListAsync(ct)).Should().ContainSingle().Subject;
         persisted.LivenessScore.Should().Be(0.94m);
         persisted.ComprehensionScore.Should().Be(100);
 
@@ -801,7 +817,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
         services.AddCadenceCoreGxP();
         ServiceProvider sp = services.BuildServiceProvider();
 
-        var store = new BeaconWorkflowStore();
+        using BeaconDbContext db = CreateInMemoryDb(now: initial);
         IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
         var signatures = new RecordingSignatureService(sp.GetRequiredService<IGxPESignatureService>());
         var sigTokenUseStore = new ReplayCache(kernelClock);
@@ -813,7 +829,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
                 : new BeaconBiometricLivenessVerdict(BeaconBiometricLivenessVerdictStatus.Verified, 0.95m, null));
 
         var consent = new BeaconConsentService(
-            store, clock, audit, signatures,
+            db, clock, audit, signatures,
             new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
             livenessVerifier,
             TestComprehensionOptions,

@@ -17,7 +17,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
-    public override string LastMigrationId => "20261212000000_AddAuditLogPredecessorUniqueIndex";
+    public override string LastMigrationId => "20261216211415_AddBeaconParticipantEligibilityAndTemplates";
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new BeaconDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -141,6 +141,21 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(128)
                     .HasColumnType("character varying(128)");
 
+                b.Property<string>("LivenessAttestedBy")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<string>("LivenessMode")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasDefaultValue("camera");
+
+                b.Property<decimal?>("LivenessScore")
+                    .HasPrecision(5, 4)
+                    .HasColumnType("numeric(5,4)");
+
                 b.Property<string>("LivenessTokenHash")
                     .IsRequired()
                     .HasMaxLength(128)
@@ -202,6 +217,98 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "StudyKey", "ParticipantKey");
 
                 b.ToTable("beacon_consent_records", "beacon");
+            });
+
+        modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconConsentTemplate", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ChangeSummary")
+                    .HasMaxLength(1024)
+                    .HasColumnType("character varying(1024)");
+
+                b.Property<string>("ClausesJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("ComprehensionAnswerKeyJson")
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("ComprehensionQuestionsJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("ConsentRevision")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<string>("DocumentDigestSha256")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("Locale")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<int>("MinimumComprehensionScore")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ProtocolVersion")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<DateTimeOffset>("PublishedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
+
+                b.Property<bool>("RequiresReconsent")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid>("StudyKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("study_key");
+
+                b.Property<string>("TemplateCode")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<string>("TemplateTitle")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "StudyKey", "TemplateCode", "ConsentRevision", "Locale")
+                    .IsUnique();
+
+                b.ToTable("beacon_consent_templates", "beacon");
             });
 
         modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconEproDefeatedSubmission", b =>
@@ -505,6 +612,80 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("beacon_offline_submission_receipts", "beacon");
+            });
+
+        modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconParticipantEligibility", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<bool>("IsEligible")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(true)
+                    .HasColumnName("is_eligible");
+
+                b.Property<bool>("IsWithdrawn")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("is_withdrawn");
+
+                b.Property<Guid>("ParticipantKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("participant_key");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
+
+                b.Property<string>("RevocationReason")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("revocation_reason");
+
+                b.Property<DateTimeOffset?>("RevokedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_at_utc");
+
+                b.Property<Guid>("StudyKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("study_key");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("version_index");
+
+                b.Property<string>("WithdrawalReason")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("withdrawal_reason");
+
+                b.Property<DateTimeOffset?>("WithdrawnAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("withdrawn_at_utc");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "StudyKey", "ParticipantKey")
+                    .IsUnique();
+
+                b.ToTable("beacon_participant_eligibilities", "beacon");
             });
 
         modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconReconsentRequirement", b =>

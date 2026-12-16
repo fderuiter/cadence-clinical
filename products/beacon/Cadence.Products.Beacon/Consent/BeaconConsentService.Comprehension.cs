@@ -7,9 +7,12 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Cadence.Products.Beacon.Consent;
 
@@ -32,30 +35,35 @@ public sealed partial class BeaconConsentService
                 "Participant caller may only submit comprehension attempts for their own participant record.", false);
         }
 
-        if (_store.IsIneligible(request.TenantKey, request.StudyKey, request.ParticipantKey))
+        ParticipantEligibilityStatus status = await _gate
+            .EvaluateEligibilityAsync(request.TenantKey, request.StudyKey, request.ParticipantKey, acquireLock: false, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!status.IsEligible)
         {
             return new ParticipantComprehensionAttemptOutcome(
                 false, 0, 0, null, null, "BEACON.PARTICIPANT_INELIGIBLE",
                 "Participant eligibility has been revoked; comprehension attempts are blocked.", false);
         }
 
-        IReadOnlyList<BeaconConsentRecord> existing = _store.GetConsentRecords(
-            request.TenantKey, request.StudyKey, request.ParticipantKey);
-        if (existing.Any(static r => string.Equals(r.Status, "Withdrawn", StringComparison.Ordinal)))
+        if (status.IsWithdrawn)
         {
             return new ParticipantComprehensionAttemptOutcome(
                 false, 0, 0, null, null, "BEACON.CONSENT_WITHDRAWN",
                 "Consent has been withdrawn; new comprehension attempts are blocked.", false);
         }
 
-        ConsentTemplateSummary? pinned = _store.FindTemplate(
-            request.TenantKey, request.StudyKey, request.TemplateCode, request.ConsentRevision, request.Locale);
-        if (pinned is null)
+        BeaconConsentTemplate? templateEntity = await FindTemplateEntityAsync(
+            request.TenantKey, request.StudyKey, request.TemplateCode, request.ConsentRevision, request.Locale, cancellationToken)
+            .ConfigureAwait(false);
+        if (templateEntity is null)
         {
             return new ParticipantComprehensionAttemptOutcome(
                 false, 0, 0, null, null, "BEACON.TEMPLATE_NOT_PINNED",
                 "Requested localized consent template revision is not pinned for this study.", false);
         }
+
+        ConsentTemplateSummary pinned = MapTemplateSummary(templateEntity);
 
         if (!string.Equals(pinned.DocumentDigestSha256, request.DocumentDigestSha256.Trim(), StringComparison.OrdinalIgnoreCase))
         {
@@ -64,8 +72,7 @@ public sealed partial class BeaconConsentService
                 "Submitted document digest does not match the pinned localized consent revision.", false);
         }
 
-        IReadOnlyDictionary<string, string>? answerKey = _store.FindComprehensionAnswerKey(
-            request.TenantKey, request.StudyKey, pinned.TemplateCode, pinned.ConsentRevision, pinned.Locale);
+        IReadOnlyDictionary<string, string>? answerKey = DeserializeAnswerKey(templateEntity.ComprehensionAnswerKeyJson);
         if (answerKey is null || answerKey.Count == 0)
         {
             return new ParticipantComprehensionAttemptOutcome(
@@ -198,5 +205,168 @@ public sealed partial class BeaconConsentService
 
         value = null;
         return false;
+    }
+
+    private async Task UpsertTemplateAsync(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        ConsentTemplateSummary normalized,
+        CancellationToken cancellationToken)
+    {
+        string? answerKeyJson = SerializeAnswerKey(normalized.ComprehensionAnswerKey);
+        string clausesJson = JsonSerializer.Serialize(normalized.Clauses ?? []);
+        string questionsJson = JsonSerializer.Serialize(normalized.ComprehensionQuestions ?? []);
+
+        await _db.ExecuteGxPProductWriteAsync(async ct =>
+        {
+            List<BeaconConsentTemplate> rows = await _db.ConsentTemplates
+                .Where(t => t.TenantId == tenantKey && t.StudyKey == studyKey)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+
+            BeaconConsentTemplate? existing = rows.FirstOrDefault(t =>
+                string.Equals(t.TemplateCode, normalized.TemplateCode, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(t.ConsentRevision, normalized.ConsentRevision, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(t.Locale, normalized.Locale, StringComparison.OrdinalIgnoreCase));
+
+            if (existing is not null)
+            {
+                existing.ProtocolVersion = normalized.ProtocolVersion;
+                existing.DocumentDigestSha256 = normalized.DocumentDigestSha256;
+                existing.MinimumComprehensionScore = normalized.MinimumComprehensionScore;
+                existing.RequiresReconsent = normalized.RequiresReconsent;
+                existing.PublishedAtUtc = normalized.PublishedAtUtc;
+                existing.TemplateTitle = normalized.TemplateTitle;
+                existing.ChangeSummary = normalized.ChangeSummary;
+                existing.ClausesJson = clausesJson;
+                existing.ComprehensionQuestionsJson = questionsJson;
+                existing.ComprehensionAnswerKeyJson = answerKeyJson;
+                existing.ReasonForChange = "Update pinned localized consent template revision";
+                existing.VersionIndex++;
+            }
+            else
+            {
+                _db.ConsentTemplates.Add(new BeaconConsentTemplate
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantKey,
+                    StudyKey = studyKey,
+                    TemplateCode = normalized.TemplateCode,
+                    ConsentRevision = normalized.ConsentRevision,
+                    Locale = normalized.Locale,
+                    ProtocolVersion = normalized.ProtocolVersion,
+                    DocumentDigestSha256 = normalized.DocumentDigestSha256,
+                    MinimumComprehensionScore = normalized.MinimumComprehensionScore,
+                    RequiresReconsent = normalized.RequiresReconsent,
+                    PublishedAtUtc = normalized.PublishedAtUtc,
+                    TemplateTitle = normalized.TemplateTitle,
+                    ChangeSummary = normalized.ChangeSummary,
+                    ClausesJson = clausesJson,
+                    ComprehensionQuestionsJson = questionsJson,
+                    ComprehensionAnswerKeyJson = answerKeyJson,
+                    CreatedAt = normalized.PublishedAtUtc.UtcDateTime,
+                    CreatedBy = caller.ActorId,
+                    ReasonForChange = "Pin localized consent template revision",
+                    VersionIndex = 1,
+                });
+            }
+
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<BeaconConsentTemplate?> FindTemplateEntityAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        string templateCode,
+        string consentRevision,
+        string locale,
+        CancellationToken cancellationToken)
+    {
+        string code = templateCode.Trim();
+        string revision = consentRevision.Trim();
+        string loc = locale.Trim();
+
+        List<BeaconConsentTemplate> rows = await _db.ConsentTemplates
+            .AsNoTracking()
+            .Where(t => t.TenantId == tenantKey && t.StudyKey == studyKey)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return rows.FirstOrDefault(t =>
+            string.Equals(t.TemplateCode, code, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(t.ConsentRevision, revision, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(t.Locale, loc, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<ConsentTemplateSummary?> FindTemplateAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        string templateCode,
+        string consentRevision,
+        string locale,
+        CancellationToken cancellationToken)
+    {
+        BeaconConsentTemplate? entity = await FindTemplateEntityAsync(
+            tenantKey, studyKey, templateCode, consentRevision, locale, cancellationToken).ConfigureAwait(false);
+        return entity is null ? null : MapTemplateSummary(entity);
+    }
+
+    private static ConsentTemplateSummary MapTemplateSummary(BeaconConsentTemplate entity)
+    {
+        IReadOnlyList<ConsentClause>? clauses = string.IsNullOrWhiteSpace(entity.ClausesJson)
+            ? null
+            : JsonSerializer.Deserialize<List<ConsentClause>>(entity.ClausesJson);
+        IReadOnlyList<ConsentComprehensionQuestion>? questions = string.IsNullOrWhiteSpace(entity.ComprehensionQuestionsJson)
+            ? null
+            : JsonSerializer.Deserialize<List<ConsentComprehensionQuestion>>(entity.ComprehensionQuestionsJson);
+
+        return new ConsentTemplateSummary(
+            entity.TemplateCode,
+            entity.ConsentRevision,
+            entity.Locale,
+            entity.ProtocolVersion,
+            entity.DocumentDigestSha256,
+            entity.MinimumComprehensionScore,
+            entity.RequiresReconsent,
+            entity.PublishedAtUtc,
+            ComprehensionAnswerKey: null,
+            TemplateTitle: entity.TemplateTitle,
+            Clauses: clauses is { Count: > 0 } ? clauses : null,
+            ComprehensionQuestions: questions is { Count: > 0 } ? questions : null,
+            ChangeSummary: entity.ChangeSummary);
+    }
+
+    private static string? SerializeAnswerKey(IReadOnlyDictionary<string, string>? answerKey)
+    {
+        if (answerKey is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var normalized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, string> pair in answerKey)
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
+            {
+                normalized[pair.Key.Trim()] = pair.Value.Trim();
+            }
+        }
+
+        return normalized.Count > 0 ? JsonSerializer.Serialize(normalized) : null;
+    }
+
+    private static IReadOnlyDictionary<string, string>? DeserializeAnswerKey(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        Dictionary<string, string>? parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+        return parsed is { Count: > 0 }
+            ? new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase)
+            : null;
     }
 }

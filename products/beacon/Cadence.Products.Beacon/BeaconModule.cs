@@ -84,10 +84,10 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
         services.TryAddSingleton<DemographicsNormalizationService>();
         services.TryAddScoped<IBeaconSubjectService, BeaconSubjectService>();
         services.TryAddScoped<EConsentCompletedConsumer>();
-        services.TryAddSingleton<BeaconWorkflowStore>();
+        services.TryAddScoped<BeaconEligibilityGate>();
         RegisterBiometricLivenessEvaluator(services, configuration);
-        services.TryAddSingleton<IBeaconConsentService, BeaconConsentService>();
-        services.TryAddSingleton<IBeaconOfflineReplayService, BeaconOfflineReplayService>();
+        services.TryAddScoped<IBeaconConsentService, BeaconConsentService>();
+        services.TryAddScoped<IBeaconOfflineReplayService, BeaconOfflineReplayService>();
         services.TryAddScoped<IBeaconEproIngestionService, BeaconEproIngestionService>();
     }
 
