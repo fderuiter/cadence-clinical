@@ -350,6 +350,130 @@
         }
       }
     },
+    "/api/v1/core/signatures/receipts": {
+      "get": {
+        "tags": [
+          "Core Signatures"
+        ],
+        "summary": "Lists tenant-scoped 21 CFR Part 11 electronic signature receipts with bounded filtering.",
+        "operationId": "ListCoreSignatureReceipts",
+        "parameters": [
+          {
+            "name": "target_entity",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target_entity_key",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signer_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CoreSignatureReceiptsPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/core/signatures/receipts/{signatureId}/verify": {
+      "get": {
+        "tags": [
+          "Core Signatures"
+        ],
+        "summary": "Verifies keyed HMAC-SHA256 integrity of a persisted 21 CFR Part 11 signature receipt.",
+        "operationId": "VerifyCoreSignatureReceipt",
+        "parameters": [
+          {
+            "name": "signatureId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_CoreSignatureReceiptVerificationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/core/telemetry/signals": {
       "get": {
         "tags": [
@@ -624,6 +748,182 @@
             "items": {
               "$ref": "#/components/schemas/Platform_GxPModuleDescriptor"
             }
+          }
+        }
+      },
+      "Platform_CoreSignatureReceiptDto": {
+        "required": [
+          "signature_id",
+          "signer_id",
+          "signer_display_name",
+          "intent",
+          "target_entity",
+          "target_entity_key",
+          "target_revision",
+          "record_digest",
+          "reason_for_change",
+          "key_id",
+          "signature_hash",
+          "signed_at_utc",
+          "verified"
+        ],
+        "type": "object",
+        "properties": {
+          "signature_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "signer_id": {
+            "type": "string"
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "target_entity": {
+            "type": "string"
+          },
+          "target_entity_key": {
+            "type": "string"
+          },
+          "target_revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "record_digest": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "signature_hash": {
+            "type": "string"
+          },
+          "signed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_CoreSignatureReceiptsPageResponse": {
+        "required": [
+          "items",
+          "total_count",
+          "limit"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform_CoreSignatureReceiptDto"
+            }
+          },
+          "total_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "limit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "Platform_CoreSignatureReceiptVerificationResponse": {
+        "required": [
+          "signature_id",
+          "verified",
+          "status",
+          "signer_id",
+          "signer_display_name",
+          "intent",
+          "target_entity",
+          "target_entity_key",
+          "target_revision",
+          "record_digest",
+          "signature_hash",
+          "key_id",
+          "signed_at_utc",
+          "verified_at_utc",
+          "failure_reason"
+        ],
+        "type": "object",
+        "properties": {
+          "signature_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "signer_id": {
+            "type": "string"
+          },
+          "signer_display_name": {
+            "type": "string"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "target_entity": {
+            "type": "string"
+          },
+          "target_entity_key": {
+            "type": "string"
+          },
+          "target_revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "record_digest": {
+            "type": "string"
+          },
+          "signature_hash": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "signed_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verified_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failure_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1155,6 +1455,9 @@
     },
     {
       "name": "Core Platform"
+    },
+    {
+      "name": "Core Signatures"
     },
     {
       "name": "Core Telemetry"
