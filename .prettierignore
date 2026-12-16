@@ -56,6 +56,7 @@ docs/**/DOC_INDEX.md
 # Checksum-verified clean-room baseline, sharded parity ledger (canonical JSON.stringify formatting), and generated parity views
 docs/clean-room-baseline/
 docs/parity/ledger/
+docs/parity/amb-disposition/
 docs/parity/README.md
 docs/parity/protection-ledger.md
 docs/parity/01-foundation-parity-rtm.md

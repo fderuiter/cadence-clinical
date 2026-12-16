@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -201,7 +202,7 @@ public sealed partial class AdrGovernanceTests
     }
 
     [Fact]
-    public void RegistryAndDecisionIndexExactlyMatchTheCorpus()
+    public async Task RegistryAndDecisionIndexExactlyMatchTheCorpus()
     {
         var corpus = Current.Value;
         var records = corpus.Documents.Select(document => document.Record).OrderBy(adr => adr.Id, Ordinal).ToArray();
@@ -229,25 +230,50 @@ public sealed partial class AdrGovernanceTests
         var readmePath = FullPath(corpus.Root, $"{AdrDirectory}/README.md");
         File.Exists(registryPath).Should().BeTrue("the derived ADR registry file must exist");
         File.Exists(readmePath).Should().BeTrue("the derived ADR README file must exist");
-        var actualRegistry = JsonNode.Parse(File.ReadAllText(registryPath));
+        var actualRegistry = JsonNode.Parse(await File.ReadAllTextAsync(registryPath, TestContext.Current.CancellationToken));
         actualRegistry.Should().NotBeNull("the derived ADR registry must be valid JSON");
 
         // Derived ADR registry and README are regenerated post-merge on main
-        // (.github/workflows/sync-adr-register.yml) to avoid merge collisions across parallel
-        // feature PRs. Enforce byte-for-byte freshness when CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS
+        // (.github/workflows/repo-sync.yml) to avoid merge collisions across parallel
+        // feature PRs. Validate that the ADR corpus renders cleanly via --dry-run by default,
+        // and enforce byte-for-byte freshness when CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS
         // is enabled (matching CADENCE_ENFORCE_PARITY_VIEW_FRESHNESS).
         string? enforceFreshness = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS");
         bool strictFreshness = string.Equals(enforceFreshness, "1", StringComparison.Ordinal) ||
                                string.Equals(enforceFreshness, "true", StringComparison.OrdinalIgnoreCase);
         if (!strictFreshness)
         {
+            var start = new ProcessStartInfo("node")
+            {
+                WorkingDirectory = corpus.Root,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            start.ArgumentList.Add("scripts/generate-adr-register.mjs");
+            start.ArgumentList.Add("--dry-run");
+            using Process dryRunProcess = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var output = dryRunProcess.StandardOutput.ReadToEndAsync(timeout.Token);
+            var errors = dryRunProcess.StandardError.ReadToEndAsync(timeout.Token);
+            try
+            {
+                await dryRunProcess.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                dryRunProcess.Kill(entireProcessTree: true);
+                throw;
+            }
+
+            dryRunProcess.ExitCode.Should().Be(0, (await output) + (await errors));
             return;
         }
 
         JsonNode.DeepEquals(expectedRegistry, actualRegistry).Should().BeTrue(
             "the registry must match every on-disk ADR and its summary; run node scripts/generate-adr-register.mjs");
 
-        var lines = File.ReadAllLines(readmePath);
+        var lines = await File.ReadAllLinesAsync(readmePath, TestContext.Current.CancellationToken);
         (string Title, IEnumerable<AdrRecord> Records)[] sections =
         [
             ("Active — Accepted & Amended", active),

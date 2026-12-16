@@ -1,0 +1,63 @@
+[
+  {
+    "id": "PLAT-ADR-703",
+    "product": "platform",
+    "kind": "ADR",
+    "summary": "Interoperability owner. PLAT-FEAT-705, PLAT-AMB-705 · Reject lossy exchange or admit explicitly approved and disclosed losses. The latter requires accepted mappings and receiver evidence. · Compare independent round trips, rejection outcomes and visible loss diagnostics.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2473",
+      "ADR-2476"
+    ],
+    "rationale": "USDM intake governs loss disclosure. Cross-spine conversion loss and receiver evidence remain undecided."
+  },
+  {
+    "id": "PLAT-AMB-702",
+    "product": "platform",
+    "kind": "AMB",
+    "summary": "PLAT-FEAT-702 · Scope owner · Approve explicit sponsor and study relationships and when a delegated workload may continue after actor withdrawal. A queued snapshot grant conflicts with current-scope enforcement. Hold bindings that require continuation pending decision.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2455",
+      "ADR-2548",
+      "ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization"
+    ],
+    "rationale": "Resolved by ADR-PLATFORM-20261209-cross-tenant-delegation-and-deferred-workload-reauthorization: tenant linkage alone grants zero operations; explicit CrossTenantDelegation intersects parent grant and current policy; deferred exports reauthorize at execution and retrieval with zero bytes disclosed after revocation."
+  },
+  {
+    "id": "PLAT-AMB-705",
+    "product": "platform",
+    "kind": "AMB",
+    "summary": "PLAT-FEAT-705 · Interoperability owner · Pin supported USDM releases, FHIR R4 guides and terminology. Decide mapping ownership, loss policy and rejection granularity. Hold exchange profile activation pending conformance evidence.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2473",
+      "ADR-2476",
+      "ADR-2470"
+    ],
+    "rationale": "USDM and terminology pins are decided. FHIR profiles, loss authority and rejection granularity remain open."
+  },
+  {
+    "id": "PLAT-AMB-707",
+    "product": "platform",
+    "kind": "AMB",
+    "summary": "PLAT-FEAT-707 · Telemetry owner · Approve export attributes, cross-boundary correlation and retention per destination. Enable each exporter after synthetic marker tests cover exceptions and deferred work.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-PLATFORM-20261211-privacy-safe-telemetry-allowlist-and-retention"
+    ],
+    "rationale": "Resolved by ADR-PLATFORM-20261211-privacy-safe-telemetry-allowlist-and-retention: startup-validated CadenceTelemetryPrivacyOptions define approved span/log/metric/baggage allowlists and per-destination retention; FailClosedPrivacy*Exporter enforces fail-closed suppression with cadence.telemetry.suppressed_signals; additive W3C traceparent/tracestate propagation covers kernel outbox, publisher, background jobs, and MassTransit; GET /api/v1/core/telemetry/signals restricts retrieval to core.telemetry.read within tenant scope."
+  },
+  {
+    "id": "PLAT-AMB-708",
+    "product": "platform",
+    "kind": "AMB",
+    "summary": "PLAT-FEAT-708 · Shared UI owner · Approve supported locales, directions, browsers and assistive technology matrix. Record actual coverage and unresolved defects before adoption approval.",
+    "status": "Needs-New-ADR",
+    "linked_adr_ids": [
+      "ADR-2653",
+      "ADR-2676"
+    ],
+    "rationale": "Existing accessibility controls leave the supported locale, direction, browser and assistive technology matrix open."
+  }
+]

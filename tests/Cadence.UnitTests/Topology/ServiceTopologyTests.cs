@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Cadence.Topology;
@@ -65,22 +67,34 @@ public sealed class ServiceTopologyTests
 
     /// <summary>
     /// Validates the docs that list the services against the manifest: the gateway's address variables
-    /// (ENVIRONMENT_VARIABLES.md), the local ports (LOCAL_DEV_ENVIRONMENT.md and the AppHost README) and the running
-    /// services table (ARCHITECTURE.md §3) and the gateway's route table (its README).
+    /// (<c>docs/env/gateway-routing.json</c>, and synthesized <c>ENVIRONMENT_VARIABLES.md</c> when
+    /// <c>CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS</c> is enabled), the local ports (LOCAL_DEV_ENVIRONMENT.md and the
+    /// AppHost README) and the running services table (ARCHITECTURE.md §3) and the gateway's route table (its README).
     /// </summary>
     [Fact(DisplayName = "ServiceTopology_Docs_Match")]
     public void ServiceTopologyDocsMatch()
     {
-        var variables = Read("docs", "ENVIRONMENT_VARIABLES.md");
+        var gatewayPortsByVar = ReadGatewayRoutingShardPorts();
         var localDev = Read("docs", "LOCAL_DEV_ENVIRONMENT.md");
         var appHost = Read("apps", "apphost", "README.md");
         var architecture = Read("ARCHITECTURE.md");
         var gatewayRoutes = Read("apps", "gateway", "README.md");
 
+        string? enforceFreshness = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS");
+        bool strictFreshness = string.Equals(enforceFreshness, "1", StringComparison.Ordinal) ||
+                               string.Equals(enforceFreshness, "true", StringComparison.OrdinalIgnoreCase);
+        string? variables = strictFreshness ? Read("docs", "ENVIRONMENT_VARIABLES.md") : null;
+
         foreach (var service in ServiceTopology.Services)
         {
             var port = service.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            variables.Should().MatchRegex($@"\|\s*`{service.UrlVariable}`\s*\|\s*{port}\s*\|", service.Name);
+            gatewayPortsByVar.Should().ContainKey(service.UrlVariable, service.Name);
+            gatewayPortsByVar[service.UrlVariable].Should().Be(service.Port, service.Name);
+            if (variables is not null)
+            {
+                variables.Should().MatchRegex($@"\|\s*`{service.UrlVariable}`\s*\|\s*{port}\s*\|", service.Name);
+            }
+
             localDev.Should().MatchRegex($@"\|\s*(?:{Regex.Escape(service.Name)}|{Regex.Escape(service.Directory)})\b[^|]*\|\s*{port}\s*\|", service.Name);
             appHost.Should().MatchRegex($@"\|\s*{port}\s*\|\s*{Regex.Escape(service.Name)}\s*\|", service.Name);
             architecture.Should().MatchRegex(
@@ -91,6 +105,20 @@ public sealed class ServiceTopologyTests
                     $@"\|\s*`/api/v1/{prefix}/\*\*`\s*\|\s*{Regex.Escape(service.Name)}\b[^|]*\|\s*`{service.UrlVariable}`\s*\|", service.Name);
             }
         }
+    }
+
+    private static Dictionary<string, int> ReadGatewayRoutingShardPorts()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Root, "docs", "env", "gateway-routing.json")));
+        var ports = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (JsonElement entry in document.RootElement.GetProperty("entries").EnumerateArray())
+        {
+            string key = entry.GetProperty("key").GetString() ?? throw new JsonException("key");
+            int defaultPort = entry.GetProperty("default_port").GetInt32();
+            ports[key] = defaultPort;
+        }
+
+        return ports;
     }
 
     private static string Block(string compose, string service)

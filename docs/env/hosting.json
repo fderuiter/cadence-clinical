@@ -1,0 +1,130 @@
+{
+  "domain": "hosting",
+  "title": "Hosting",
+  "env_header": ["Hosting"],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "ASPNETCORE_ENVIRONMENT",
+      "read_by": "every service (ASP.NET Core host); `packages/cli/src/Services/DatabaseResetService.cs`",
+      "default": "`Production`",
+      "required": "no",
+      "example_value": "Development",
+      "example_comment": [
+        "Development enables the OpenAPI/Scalar pages (there is no built-in database fallback; ADR-2260)."
+      ]
+    },
+    {
+      "key": "CADENCE_ENV",
+      "read_by": "`packages/cli/src/Services/DatabaseResetService.cs` (refuses `db reset` in Production)",
+      "default": "`Development`",
+      "required": "no",
+      "example_value": "Development",
+      "example_comment": [
+        "Environment guard used by the CLI's destructive `db reset` (refuses Production)."
+      ]
+    },
+    {
+      "key": "ENVIRONMENT",
+      "read_by": "`packages/cli/src/Services/DatabaseResetService.cs`",
+      "default": "`Development`",
+      "required": "no",
+      "example_value": "",
+      "example_comment": [
+        "Legacy fallback read by the CLI's generic ENVIRONMENT guard."
+      ]
+    },
+    {
+      "key": "CADENCE_TRUSTED_PROXIES",
+      "read_by": "every service (`packages/telemetry/src/CadenceHttpHardening.cs`, ADR-2491) and `apps/apphost/src/Program.cs`",
+      "default": "`127.0.0.1,::1` in `.env.example` and AppHost; loopback is always trusted",
+      "required": "set it behind a proxy. Comma-separated IP addresses or CIDR ranges of the front proxy and gateway. `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Prefix` from any other sender are ignored, and an entry that is not an address or range fails startup",
+      "example_value": "127.0.0.1,::1",
+      "example_comment": [
+        "Proxies (IPs or CIDR ranges) whose X-Forwarded-For/-Proto/-Host/-Prefix every service honours; loopback is always trusted."
+      ]
+    },
+    {
+      "key": "CADENCE_ALLOWED_HOSTS",
+      "read_by": "every service (`packages/telemetry/src/CadenceHttpHardening.cs` and `packages/telemetry/src/CadenceTelemetryExtensions.cs`) and `apps/apphost/src/Program.cs`",
+      "default": "`localhost,127.0.0.1,[::1]` in `.env.example` and AppHost",
+      "required": "yes outside `Development` and `Testing` (`*` refused); comma- or semicolon-separated hostnames or single-label subdomain wildcards (`api.example.org,*.example.org`) accepted in `Host` and trusted `X-Forwarded-Host`. Unapproved hosts return `400 Bad Request` while `/healthz`, `/healthz/live`, and `/healthz/ready` stay exempt",
+      "example_value": "localhost,127.0.0.1,[::1]",
+      "example_comment": [
+        "Comma-separated allowlist of public hostnames or subdomain wildcards (*.example.org) accepted in Host and X-Forwarded-Host; required (without '*') outside Development and Testing."
+      ]
+    },
+    {
+      "key": "CADENCE_OPENAPI_PUBLIC_ORIGIN",
+      "read_by": "`packages/telemetry/src/CadenceHttpHardening.cs`, `packages/kernel/src/Cadence.Kernel.Modules/CadenceModuleRegistration.cs`, `apps/gateway/src/GatewayOpenApiEndpoints.cs`, `packages/tooling_core/src/Cadence.OpenApiExporter/Program.cs`, and `packages/tooling_core/src/Services/OpenApiSyncService.cs`",
+      "default": "`/` in offline export",
+      "required": "no; `/` or an absolute `http(s)` URL without query or fragment (for example `https://api.example.org`) used as the fallback OpenAPI `servers` URL during offline contract export (`Cadence.OpenApiExporter`). Live requests rewrite `servers` from the active scheme, host, and path base",
+      "example_value": "",
+      "example_comment": [
+        "Optional public origin or base path (https://api.example.org or /) emitted in OpenAPI servers during offline export."
+      ]
+    },
+    {
+      "key": "CADENCE_HTTPS_REDIRECT_ENABLED",
+      "read_by": "every service (`packages/telemetry/src/CadenceTelemetryExtensions.cs` and `packages/telemetry/src/CadenceHttpHardening.cs`)",
+      "default": "`false`",
+      "required": "no; `true` redirects plain HTTP requests (`307 Temporary Redirect`) to HTTPS outside `Development` while exempting `/healthz`, `/healthz/live`, and `/healthz/ready` probes so container health checks keep working over plain HTTP",
+      "example_value": "false",
+      "example_comment": [
+        "Opt-in HTTP-to-HTTPS redirect outside Development; /healthz, /healthz/live, and /healthz/ready stay on plain HTTP."
+      ]
+    },
+    {
+      "key": "CADENCE_HTTPS_PORT",
+      "read_by": "same",
+      "default": "`443` when redirect is enabled",
+      "required": "no; TCP port (`1..65535`) used in HTTPS redirect `Location` URLs when `CADENCE_HTTPS_REDIRECT_ENABLED=true`. Any other value fails startup",
+      "example_value": "",
+      "example_comment": [
+        "External HTTPS port used for redirect Location URLs when CADENCE_HTTPS_REDIRECT_ENABLED=true (default 443)."
+      ]
+    },
+    {
+      "key": "Cors__AllowedOrigins__<index>",
+      "keys": [],
+      "read_by": "every service (`packages/telemetry/src/CadenceTelemetryExtensions.cs`, `CadenceCorsOptions`)",
+      "default": "none; no CORS headers sent",
+      "required": "no; explicit `https://` origin URLs permitted for cross-origin browser requests. Blank, wildcard (`*`), or non-HTTPS entries fail startup; when unset, no CORS headers are emitted",
+      "commented_out": true,
+      "commented_out_key": "Cors__AllowedOrigins__0",
+      "example_value": "",
+      "example_comment": [
+        "Optional explicit https:// origins permitted by CORS; unset sends no CORS headers, and wildcard (*) or http:// origins fail startup."
+      ]
+    },
+    {
+      "key": "AppHost__Profile",
+      "read_by": "`apps/apphost/src/Program.cs` (Aspire AppHost only)",
+      "default": "`full`",
+      "required": "no; `full` runs every service, `core` runs the 7 core backend hosts (`gateway`, `etmf`, `ctms`, `knowledge`, `kernel`, `platform-host`, `beacon-portal`) and `web` ([AppHost README](../apps/apphost/README.md#profiles-and-existing-infrastructure)). Any other value stops the AppHost",
+      "example_value": "full",
+      "example_comment": [
+        "Aspire AppHost profile (`full` runs all 18 .NET hosts + web + subject-portal; `core` runs the 6 core backend hosts + web)."
+      ]
+    },
+    {
+      "key": "AppHost__OidcAuthority",
+      "read_by": "`apps/apphost/src/Program.cs` (Aspire AppHost only)",
+      "default": "none; the AppHost runs a Keycloak container",
+      "required": "no; an existing issuer URL ending in `/realms/<realm>` replaces the Keycloak container",
+      "example_value": "",
+      "example_comment": [
+        "Optional existing OIDC issuer URL (`/realms/<realm>`) for the Aspire AppHost instead of a Keycloak container."
+      ]
+    },
+    {
+      "key": "ConnectionStrings__cadence",
+      "doc_key": "`ConnectionStrings__cadence` (AppHost)",
+      "keys": [],
+      "read_by": "`apps/apphost/src/Program.cs`",
+      "default": "none; the AppHost runs a PostgreSQL container",
+      "required": "no; an existing database replaces the PostgreSQL container and is passed to every service",
+      "include_in_env_example": false
+    }
+  ]
+}

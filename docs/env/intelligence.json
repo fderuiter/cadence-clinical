@@ -1,0 +1,130 @@
+{
+  "domain": "intelligence",
+  "title": "Intelligence module",
+  "env_header": ["Intelligence module (kernel host, ADR-2630 & ADR-2636)"],
+  "prose": [
+    "The `Intelligence` configuration section (`IntelligenceOptions`) of the Intelligence module, which the kernel API host composes (ADR-2630). Without a provider, agent tasks have no model to call; the intent router (`POST /api/v1/ai/intent/route`) is rule-based and needs none."
+  ],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "Intelligence__Anthropic__ApiKey",
+      "read_by": "`apps/intelligence/src/IntelligenceModule.cs`",
+      "default": "none; falls back to `ANTHROPIC_API_KEY`",
+      "required": "no; never defaulted. Without a key (here or in `ANTHROPIC_API_KEY`) the Anthropic provider is not configured",
+      "example_value": "",
+      "example_comment": [
+        "Anthropic API key; empty means no Anthropic provider (there is no default key).",
+        "Intelligence__Anthropic__ApiKey takes precedence when set."
+      ]
+    },
+    {
+      "key": "ANTHROPIC_API_KEY",
+      "read_by": "same",
+      "default": "none",
+      "required": "no; read only when `Intelligence__Anthropic__ApiKey` is unset",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__Anthropic__Tiers__<tier>",
+      "keys": [],
+      "read_by": "same",
+      "default": "`deep`: `claude-opus-5-5`, `balanced`: `claude-sonnet-5-5`, `fast`: `claude-haiku-5-5`",
+      "required": "no; the model a task configuration's `tier:` alias resolves to",
+      "include_in_env_example": false
+    },
+    {
+      "key": "Intelligence__FakeProvider",
+      "read_by": "same",
+      "default": "`false`",
+      "required": "no; registers the deterministic fake provider, so tests and local stacks never call a model. The host refuses to start with it outside the Development and `Testing` environments",
+      "example_value": "true",
+      "example_comment": [
+        "Deterministic fake model for local work and tests; refused outside Development and Testing."
+      ]
+    },
+    {
+      "key": "Intelligence__BiometricLiveness__Endpoint",
+      "read_by": "same",
+      "default": "none (`503 M.Intelligence.BiometricLiveness.Unavailable` for live camera checks)",
+      "required": "no; in-deployment HTTP(S) anti-spoofing liveness verifier URL. Loopback, private (RFC 1918, `fc00::/7`), single-label or `.svc`, `.cluster.local`, `.internal` and `.localhost` hosts only; anything else fails startup",
+      "example_value": "",
+      "example_comment": [
+        "Optional in-deployment anti-spoofing biometric liveness verifier (live camera checks return 503 when unset; coordinator fallback stays available)."
+      ]
+    },
+    {
+      "key": "Intelligence__BiometricLiveness__ApiKey",
+      "read_by": "same",
+      "default": "none",
+      "required": "no; optional bearer credential sent to `Intelligence__BiometricLiveness__Endpoint`",
+      "example_value": ""
+    },
+    {
+      "key": "Intelligence__BiometricLiveness__MinimumAntiSpoofScore",
+      "read_by": "same",
+      "default": "`0.80`",
+      "required": "no; minimum anti-spoof confidence score in `[0.80, 1.00]` required to issue a live camera `liveness_token`",
+      "example_value": "0.80"
+    },
+    {
+      "key": "Intelligence__BiometricLiveness__TimeoutSeconds",
+      "read_by": "same",
+      "default": "`15`",
+      "required": "no; per-request timeout in seconds (`1` to `120`) for `Intelligence__BiometricLiveness__Endpoint`",
+      "example_value": "15"
+    },
+    {
+      "key": "Beacon__BiometricLiveness__Endpoint",
+      "read_by": "`products/beacon/Cadence.Products.Beacon/BeaconModule.cs` (`BeaconBiometricLivenessOptions`)",
+      "default": "none (falls back to `Intelligence__BiometricLiveness__Endpoint`; otherwise fails closed with `503 BEACON.LIVENESS_UNAVAILABLE` and startup warning)",
+      "required": "no; in-deployment HTTP(S) anti-spoofing liveness verifier URL for Cadence Beacon. Loopback, private (RFC 1918, `fc00::/7`), single-label or `.svc`, `.cluster.local`, `.internal` and `.localhost` hosts only; public hosts and URL credentials fail startup",
+      "example_value": ""
+    },
+    {
+      "key": "Beacon__BiometricLiveness__ApiKey",
+      "read_by": "same",
+      "default": "none (falls back to `Intelligence__BiometricLiveness__ApiKey`)",
+      "required": "no; optional internal bearer token sent to `Beacon__BiometricLiveness__Endpoint`",
+      "example_value": ""
+    },
+    {
+      "key": "Beacon__BiometricLiveness__MinimumAntiSpoofScore",
+      "read_by": "same",
+      "default": "`0.80`",
+      "required": "no; minimum anti-spoof confidence score in `[0.80, 1.00]` required by Beacon to issue a live camera `liveness_token`",
+      "example_value": "0.80"
+    },
+    {
+      "key": "Beacon__BiometricLiveness__TimeoutSeconds",
+      "read_by": "same",
+      "default": "`15`",
+      "required": "no; per-request timeout in seconds (`1` to `120`) for `Beacon__BiometricLiveness__Endpoint`",
+      "example_value": "15"
+    },
+    {
+      "key": "Intelligence__RequestTimeoutSeconds",
+      "read_by": "same",
+      "default": "`120`",
+      "required": "no; how long one model call may take",
+      "example_value": "120",
+      "example_comment": ["Model call timeout in seconds."]
+    },
+    {
+      "key": "Intelligence__Prices__<model>__InputPerMillion",
+      "keys": [],
+      "read_by": "same",
+      "default": "none",
+      "required": "no; US dollars per million input tokens, for the agent-run ledger's cost. A model without a price records no cost",
+      "include_in_env_example": false
+    },
+    {
+      "key": "Intelligence__Prices__<model>__OutputPerMillion",
+      "keys": [],
+      "read_by": "same",
+      "default": "none",
+      "required": "no; US dollars per million output tokens",
+      "include_in_env_example": false
+    }
+  ]
+}

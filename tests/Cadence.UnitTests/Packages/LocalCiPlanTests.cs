@@ -312,7 +312,8 @@ public partial class LocalCiPlanTests
                 || (workflowStep.Run ?? "").Contains("corepack enable --install-directory", StringComparison.Ordinal)
                 || (workflowStep.Run ?? "").Contains("node scripts/run-cli.js doctor --auto-fix --linters-only", StringComparison.Ordinal);
             bool githubSarifUpload = workflowStep.Uses == "github/codeql-action/upload-sarif";
-            (pushOnly || runnerProvisioning || githubSarifUpload).Should().BeTrue($"'{job.Key} / {step.Name}' is never run locally");
+            bool pullRequestOnly = string.Equals(workflowStep.If?.Trim(), "github.event_name == 'pull_request'", StringComparison.Ordinal);
+            (pushOnly || runnerProvisioning || githubSarifUpload || pullRequestOnly).Should().BeTrue($"'{job.Key} / {step.Name}' is never run locally");
         }
 
         foreach (var job in CiPlan.Jobs)
@@ -1451,12 +1452,13 @@ public partial class LocalCiPlanTests
         Regex.Matches(ciRaw, @"runs-on: ubuntu-slim").Should().HaveCount(2);
         conflictRaw.Should().Contain("runs-on: ubuntu-slim")
             .And.Contain("name: Check for Merge Conflicts");
-        Regex.Matches(repoSyncRaw, @"runs-on: ubuntu-slim").Should().HaveCount(3);
+        Regex.Matches(repoSyncRaw, @"runs-on: ubuntu-slim").Should().HaveCount(4);
         repoSyncRaw.Should().NotContain("repo-sync-${{ github.ref }}",
-            "repo-sync.yml must serialize sync-adr and sync-parity independently so one target cannot cancel or replace the other");
+            "repo-sync.yml must serialize sync-adr, sync-parity, and sync-env independently so one target cannot cancel or replace another");
         repoSyncRaw.Should().Contain("group: sync-adr-register-${{ github.ref }}")
-            .And.Contain("group: sync-parity-views-${{ github.ref }}");
-        Regex.Matches(repoSyncRaw, @"cancel-in-progress:\s*false").Should().HaveCount(2);
+            .And.Contain("group: sync-parity-views-${{ github.ref }}")
+            .And.Contain("group: sync-env-registry-${{ github.ref }}");
+        Regex.Matches(repoSyncRaw, @"cancel-in-progress:\s*false").Should().HaveCount(3);
         stitchSyncRaw.Should().Contain("runs-on: ubuntu-slim");
 
         string[] ciLines = File.ReadAllLines(Path.Combine(workflowsDir, "ci.yml"));

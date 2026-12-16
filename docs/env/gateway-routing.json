@@ -1,0 +1,171 @@
+{
+  "domain": "gateway-routing",
+  "title": "Gateway routing",
+  "env_header": [
+    "Gateway routing (apps/gateway). Development defaults to http://localhost:<port>;",
+    "required in any other environment."
+  ],
+  "prose": [
+    "Read by `apps/gateway/src/Program.cs`, one per service in the topology manifest (`packages/topology`). In Development each defaults to `http://localhost:<port>`; in any other environment each is required and the gateway refuses to start without it. A value that is not an absolute http or https URL fails startup in every environment."
+  ],
+  "columns": ["Key", "Default port"],
+  "entries": [
+    {
+      "key": "DESIGNER_SERVICE_URL",
+      "default_port": 8001,
+      "example_value": "http://localhost:8001"
+    },
+    {
+      "key": "ETMF_SERVICE_URL",
+      "default_port": 8003,
+      "example_value": "http://localhost:8003"
+    },
+    {
+      "key": "INTEROP_SERVICE_URL",
+      "default_port": 8004,
+      "example_value": "http://localhost:8004"
+    },
+    {
+      "key": "QUALITY_SERVICE_URL",
+      "default_port": 8005,
+      "example_value": "http://localhost:8005"
+    },
+    {
+      "key": "NOTIFICATIONS_SERVICE_URL",
+      "default_port": 8006,
+      "example_value": "http://localhost:8006"
+    },
+    {
+      "key": "CTMS_SERVICE_URL",
+      "default_port": 8007,
+      "example_value": "http://localhost:8007"
+    },
+    {
+      "key": "SAFETY_SERVICE_URL",
+      "default_port": 8008,
+      "example_value": "http://localhost:8008"
+    },
+    {
+      "key": "TICKETS_SERVICE_URL",
+      "default_port": 8009,
+      "example_value": "http://localhost:8009"
+    },
+    {
+      "key": "EISF_SERVICE_URL",
+      "default_port": 8010,
+      "example_value": "http://localhost:8010"
+    },
+    {
+      "key": "ECONSENT_SERVICE_URL",
+      "default_port": 8011,
+      "example_value": "http://localhost:8011"
+    },
+    {
+      "key": "ORG_SERVICE_URL",
+      "default_port": 8012,
+      "example_value": "http://localhost:8012"
+    },
+    {
+      "key": "FILESHARE_SERVICE_URL",
+      "default_port": 8013,
+      "example_value": "http://localhost:8013"
+    },
+    {
+      "key": "IMAGING_SERVICE_URL",
+      "default_port": 8014,
+      "example_value": "http://localhost:8014"
+    },
+    {
+      "key": "KNOWLEDGE_SERVICE_URL",
+      "default_port": 8015,
+      "example_value": "http://localhost:8015"
+    },
+    {
+      "key": "PAYMENTS_SERVICE_URL",
+      "default_port": 8016,
+      "example_value": "http://localhost:8016"
+    },
+    {
+      "key": "KERNEL_SERVICE_URL",
+      "default_port": 8018,
+      "example_value": "http://localhost:8018"
+    },
+    {
+      "key": "PLATFORM_HOST_SERVICE_URL",
+      "default_port": 8020,
+      "example_value": "http://localhost:8020"
+    }
+  ],
+  "tables": [
+    {
+      "prose": [
+        "Timeouts and health checks for every route, read by `apps/gateway/src/GatewayClusters.cs` (ADR-2451). Each must be a positive number of seconds; the gateway refuses to start otherwise."
+      ],
+      "columns": ["Key", "Default", "Purpose"],
+      "entries": [
+        {
+          "key": "GATEWAY_PROXY_TIMEOUT_SECONDS",
+          "default": "30",
+          "purpose": "A proxied request fails with 504 once its service sends nothing for this long.",
+          "example_value": "30",
+          "example_comment": [
+            "Gateway timeouts and health checks (seconds; ADR-2451)"
+          ]
+        },
+        {
+          "key": "GATEWAY_HEALTH_CHECK_INTERVAL_SECONDS",
+          "default": "10",
+          "purpose": "How often the gateway probes each service's `/healthz/ready`. Two failures in a row make the gateway answer 503 for that service until a probe succeeds.",
+          "example_value": "10"
+        },
+        {
+          "key": "GATEWAY_HEALTH_CHECK_TIMEOUT_SECONDS",
+          "default": "5",
+          "purpose": "How long one readiness probe may take before it counts as failed.",
+          "example_value": "5"
+        }
+      ]
+    },
+    {
+      "prose": [
+        "Per-caller rate limit, read by `apps/gateway/src/GatewayRateLimiting.cs` (ADR-2491). It must be a positive number; the gateway refuses to start otherwise."
+      ],
+      "columns": ["Key", "Default", "Purpose"],
+      "entries": [
+        {
+          "key": "GATEWAY_RATE_LIMIT_PER_MINUTE",
+          "default": "600",
+          "purpose": "Requests each caller may send per one-minute window, counted by token subject, or by client address for unauthenticated requests. Over the limit the gateway answers 429 with `Retry-After`. Health probes are not limited.",
+          "example_value": "600",
+          "example_comment": [
+            "Requests per caller per minute before the gateway answers 429 (ADR-2491)"
+          ]
+        }
+      ]
+    },
+    {
+      "prose": [
+        "Authority freshness and privileged session policy enforcement, read by `apps/gateway/src/Program.cs`."
+      ],
+      "columns": ["Key", "Default", "Purpose"],
+      "entries": [
+        {
+          "key": "GATEWAY_AUTHORITY_FRESHNESS_ENABLED",
+          "default": "`false` (opt-in)",
+          "purpose": "Enforces 1-second Kernel authority freshness checks across all tenant-scoped gateway routes (delegated SMART, eSource, and Kernel study export routes always enforce it).",
+          "example_value": "false",
+          "example_comment": [
+            "Gateway 1-second authority freshness and privileged session policy enforcement",
+            "(default false in Development, true in non-Development environments)."
+          ]
+        },
+        {
+          "key": "GATEWAY_PRIVILEGED_SESSION_ENFORCEMENT",
+          "default": "`false` in Development, `true` elsewhere",
+          "purpose": "Additionally requires an explicit IdP `sid` claim on privileged tokens (privileged roles always fail closed on missing `iat`/`exp`, MFA `amr`, or `auth_time`, and always enforce 5m/15m/8h ceilings regardless of flag).",
+          "example_value": "false"
+        }
+      ]
+    }
+  ]
+}

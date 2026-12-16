@@ -1,0 +1,354 @@
+[
+  {
+    "id": "BLUE-ADR-702",
+    "product": "blueprint",
+    "kind": "ADR",
+    "summary": "Standards owner. BLUE-WF-701, BLUE-WF-702 · Explicit package pins add authoring work. Review-time pinning requires a stable candidate package set. · Change source packages after release and recover the earlier effective selection.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2460",
+      "ADR-2470"
+    ],
+    "rationale": "Approved explicit version pins preserve effective packages. Package imports are immutable, so later availability does not change the released selection."
+  },
+  {
+    "id": "BLUE-AMB-701",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Draft and snapshot guidance establishes lifecycle boundaries while stale-write assertions are absent. Open. Run two writes from one starting revision and race a release, then check accepted edits, audit order and the stored snapshot. · Study lifecycle owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2452",
+      "ADR-2450",
+      "ADR-2449"
+    ],
+    "rationale": "ADR-2452 defines immutable content-hash frozen ProtocolVersion snapshots, while ADR-2450 and ADR-2449 enforce optimistic concurrency rejection (409) on stale writes and atomic command/audit commits."
+  },
+  {
+    "id": "BLUE-AMB-702",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Warning and automatic selection evidence leave edit, validation and lock gating uncertain for absent terms, retired definitions and unresolved requests. Open. Compare the same design at each boundary and re-read its prior snapshot after the library changes. · Standards owner with study lifecycle owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-blueprint-terminology-and-library-release-gating",
+      "ADR-2460",
+      "ADR-2470"
+    ],
+    "rationale": "Advisory warnings apply during Draft edits, while InReview/Approved lock gates fail closed on absent terms, retired unpinned definitions, and unresolved blocking library requests; approved snapshots freeze immutable terminology/package pins."
+  },
+  {
+    "id": "BLUE-AMB-703",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Release and lock interactions exist while independent review, approval grants and amendment rationale linkage are unverified. Open. Resolve role policy and test self-approval, delegation and version-specific rationale. · Study governance owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-COMPLIANCE-20261209-blueprint-review-independence-and-diff-governance",
+      "ADR-2452",
+      "ADR-2455",
+      "ADR-2259"
+    ],
+    "rationale": "Regulated major protocol approvals prohibit author self-approval, re-verify active kernel grants at commit time, require step-up Part 11 e-signatures, and enforce structured version-linked amendment rationale."
+  },
+  {
+    "id": "BLUE-AMB-704",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "The exchange interface version and the USDM model edition are independent. The exact edition and mapping coverage are unresolved. Open. Inspect a declared payload edition, validate with an independent schema, and compare losses and mismatch handling. · Exchange owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-blueprint-exchange-profiles-and-loss-governance",
+      "ADR-2473",
+      "ADR-2476"
+    ],
+    "rationale": "HTTP API contract versions are decoupled from clinical model editions; Blueprint pins USDM v4.0 with explicit edition declaration, schema validation, RFC 7807 mismatch rejection, and structured loss reporting."
+  },
+  {
+    "id": "BLUE-AMB-705",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Successful add/remove counts and mixed-batch error reporting give incomplete evidence of expanded schedule cardinality and transaction scope. Open. Compare before/after counts for groups, parts, repeats and mixed batches. Verify timing bounds, windows and cycle rejection. · Schedule owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-KERNEL-20261209-blueprint-schedule-cardinality-and-batch-atomicity",
+      "ADR-2487",
+      "ADR-2507",
+      "ADR-2449"
+    ],
+    "rationale": "SoA batch add/remove mutations execute atomically in one kernel transaction (all-or-nothing with per-item RFC 7807 errors), enforcing finite repetition bounds, ordered timing windows, and DAG acyclicity on visit anchors."
+  },
+  {
+    "id": "BLUE-AMB-706",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Study and library privileges are documented. Scope parity across reports, history, notices, errors and downloads is unresolved. Open. Test study, sponsor, tenant and blinded projections with paired identities. · Access control owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2250",
+      "ADR-2548",
+      "ADR-2457",
+      "ADR-2471",
+      "ADR-2590"
+    ],
+    "rationale": "Forced PostgreSQL RLS, ClinicalScopeGuard, grant-backed node visibility, masked lineage reads, and visible-only counts enforce uniform study, sponsor, tenant, and blinded scope parity across reports, history, errors, and downloads."
+  },
+  {
+    "id": "BLUE-AMB-707",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Operator transfer and time-bounded notices are documented. Delivery, receipt, timeout, duplicate, resume, ordering and replay guarantees are unresolved. Open. Exercise an interrupted transfer, duplicate delivery and delayed notice with stored-result comparison. · Operations owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-OPERATIONS-20261209-blueprint-transfer-notifications-and-query-contract",
+      "ADR-2814",
+      "ADR-2334"
+    ],
+    "rationale": "Operator transfers require Idempotency-Key and commit atomically into the transactional outbox with bounded exponential retry, resumable checkpoints, terminal dead-letter feedback, and deterministic duplicate replay reconciliation."
+  },
+  {
+    "id": "BLUE-AMB-708",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "ODM 1.3.2 declaration and historical test material do not establish a current supported import profile or a CDASH binding. Open. Verify a metadata-only round trip, unsupported extensions and missing references for each claimed profile. · Metadata exchange owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-blueprint-exchange-profiles-and-loss-governance",
+      "ADR-2476"
+    ],
+    "rationale": "Blueprint pins CDISC ODM v1.3.2 as a metadata-only import/export profile bound to CDASHIG v2.2 via ConceptRef, rejecting subject data, missing references, and unpinned vendor extensions fail-closed."
+  },
+  {
+    "id": "BLUE-AMB-709",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Template validation is visible and a CORE invocation or rule version is unconfirmed. Open. Establish whether CORE is integrated and require versioned evidence before making a conformance claim. · Validation owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-blueprint-conformance-validation-and-rule-provenance",
+      "ADR-2254",
+      "ADR-2462"
+    ],
+    "rationale": "Native versioned rule-packs in Core produce immutable ValidationRun records pinned to (protocolVersionHash, engineVersion, rulePackVersion); CDISC CORE is an optional version-pinned adapter required before any CORE conformance claim."
+  },
+  {
+    "id": "BLUE-AMB-710",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Design history is observable. Retention, immutable audit, signatures and jurisdictional scope remain unverified. Open. Document intended use and predicate records, then verify applicable controls against a restored version chain. · Regulatory and records owners",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2449",
+      "ADR-2452",
+      "ADR-2259",
+      "ADR-2272",
+      "ADR-2258"
+    ],
+    "rationale": "Kernel command transactions, Merkle-sealed audit chains, immutable content-hash protocol snapshots, step-up Part 11 signatures, and cascade-delete restrictions govern Blueprint design history, retention, and tamper-evident restoration."
+  },
+  {
+    "id": "BLUE-AMB-711",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Identity owner decides assurance and revocation semantics. Blueprint maps study designer, steward, publisher and consumer permissions to scoped operations under BLUE-NFR-702. · Existing privileged sessions or delegated grants may require step-up or reauthorization. · Revoke a delegated publisher between review and lock. Verify denial and absence of a new snapshot. Open.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2256",
+      "ADR-2455",
+      "ADR-2251",
+      "ADR-2259",
+      "ADR-2515",
+      "ADR-2516"
+    ],
+    "rationale": "Shared identity supplies fail-closed signed caller authentication and step-up assurance while Core bitemporal grants and deny-by-default endpoint permissions govern Blueprint role operations and immediate revocation before lock."
+  },
+  {
+    "id": "BLUE-AMB-712",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Tenancy owner defines boundary propagation. Blueprint applies study, sponsor, library and blinded-attribute scope to designs, histories, derived artifacts and observational definitions under BLUE-NFR-701. · Cross-sponsor and shared-library projections may lose attributes or counts as scope tightens. · Compare authorized, cross-tenant and blinded consumers across search, counts, errors and downloads. Verify zero unauthorized disclosures. Open.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2250",
+      "ADR-2548",
+      "ADR-2457",
+      "ADR-2590",
+      "ADR-SECURITY-20261130-fail-closed-json-scoping-guard-and-standalone-row-caps"
+    ],
+    "rationale": "Shared tenancy propagates tenant/study/sponsor/library RLS and ClinicalScopeGuard predicates with visible-only counts and fail-closed JSON scoping across Blueprint designs, histories, derived artifacts, and downloads."
+  },
+  {
+    "id": "BLUE-AMB-713",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Records and signing owners decide applicable regulated record classes and the shared audit and signature interface. Blueprint supplies the study version, action, context and amendment relationship under BLUE-NFR-704, BLUE-NFR-705 and BLUE-NFR-714. · A prior approval may require new evidence before it qualifies as a signature. Retention and historical export may change. · Export and restore a synthetic signed major snapshot, reconstruct the correction chain and detect a one-byte alteration. Open.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2449",
+      "ADR-2452",
+      "ADR-2259",
+      "ADR-2515",
+      "ADR-2513",
+      "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction"
+    ],
+    "rationale": "Shared regulated audit and Part 11 signing interfaces govern attributable evidence and tamper-evident exports; Blueprint binds ProtocolVersion content hashes, action context, and amendment lineage into the audited write transaction."
+  },
+  {
+    "id": "BLUE-AMB-714",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Interoperability owner decides the USDM and FHIR profiles and whether a FHIR projection belongs in the shared spine. Blueprint supplies the selected design version, relationships, terminology, timing and declared projection inputs under BLUE-WF-705. Profile and rule ownership for capture and tabulation remains with BLUE-AMB-720 and BLUE-AMB-721. See BLUE-FEAT-756 and BLUE-NFR-715. · Profile pinning may break consumers that assume the latest edition. Active FHIR exchange and lossless USDM-to-FHIR mapping are unsupported by current evidence. · Validate authorized USDM export against the agreed edition, reject an unsupported edition and account for mapping losses. If FHIR is adopted, independently verify scope isolation, pinned profile and structured errors. Open.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-blueprint-exchange-profiles-and-loss-governance",
+      "ADR-2472",
+      "ADR-2473"
+    ],
+    "rationale": "Cadence Core owns the shared USDM/FHIR interoperability spine; Blueprint supplies versioned ProtocolDesign exports pinned to USDM v4.0 and does not claim active FHIR exchange or lossless USDM-to-FHIR mapping in Tier 1."
+  },
+  {
+    "id": "BLUE-AMB-715",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Notifications owner decides recipient rules, durable delivery, acknowledgement and replay. Blueprint identifies potential release and stewardship transitions. Time-bounded notice visibility is the evidenced capability under BLUE-AMB-707. · Introducing push can disclose draft metadata or duplicate alerts unless recipient checks and retry semantics are defined. · Revoke recipient access before delivery, replay one release occurrence and verify the chosen redaction and deduplication outcomes. Open.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-OPERATIONS-20261209-blueprint-transfer-notifications-and-query-contract",
+      "ADR-2334",
+      "ADR-2455"
+    ],
+    "rationale": "Blueprint release and stewardship notices emit opaque references with zero draft/blinded payload, re-check recipient grants at dispatch time to suppress revoked recipients, and deduplicate replays per logical transition."
+  },
+  {
+    "id": "BLUE-AMB-716",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Study governance owner decides whether Blueprint needs a dedicated difference view or formal review queue. Version-specific reads support manual comparison under BLUE-FEAT-717. · A review queue introduces assignment and independence rules. A difference view must apply the requester's authorization to both inputs. · Compare changed visit windows with two authorized reads, then deny one side and verify that no protected value appears in the result. Open.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-COMPLIANCE-20261209-blueprint-review-independence-and-diff-governance",
+      "ADR-042",
+      "ADR-2475",
+      "ADR-2486"
+    ],
+    "rationale": "Blueprint uses Core capability-keyed work queues for formal review routing and provides a server-computed version diff view that independently authorizes the requester on both compared versions, failing closed if either side is denied."
+  },
+  {
+    "id": "BLUE-AMB-717",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Exchange and operations owners decide stable sorting, supported filters, pagination limits, error redaction and read consistency. · Integrations may require an updated cursor or error contract. · Traverse unchanged results with tied sort values and check each authorized item appears once. Compare denied and absent selectors for existence leakage. Open.",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-OPERATIONS-20261209-blueprint-transfer-notifications-and-query-contract",
+      "ADR-SECURITY-20261130-fail-closed-json-scoping-guard-and-standalone-row-caps"
+    ],
+    "rationale": "All Blueprint list/search APIs enforce total-order deterministic sorting with canonical ID tie-breakers, bounded opaque keyset cursors under read-committed snapshots, and uniform error redaction preventing existence leakage."
+  },
+  {
+    "id": "BLUE-AMB-718",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Intended deployment and evidence for delegated authority, blinding, records and signatures are incomplete. Confirm the authority of each actor and evaluate paired identities across reads, errors, counts, exports and deferred handoff. Extends BLUE-AMB-706 and BLUE-AMB-710. · Product and assurance owners",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-2455",
+      "ADR-2548",
+      "ADR-2590",
+      "ADR-2449",
+      "ADR-2259"
+    ],
+    "rationale": "Bitemporal delegated authority, forced RLS blinding guards, visible-only counts, Merkle-chained audit transactions, and step-up Part 11 signatures establish uniform actor authority across Blueprint reads, errors, counts, exports, and deferred handoffs."
+  },
+  {
+    "id": "BLUE-AMB-719",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Study-linked collection bindings versus independently selected form inputs. Decide which binding takes precedence and whether unmapped concepts block handoff. Compare two occurrences sharing a concept, one with a collection mapping and one without. · Study design and capture stewards",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-blueprint-terminology-and-library-release-gating",
+      "ADR-2252",
+      "ADR-2503"
+    ],
+    "rationale": "Study-linked collection bindings (ProtocolDesign to CollectionSpecification via ConceptRef) take precedence over standalone form inputs; unmapped concepts block handoff unless explicitly attested as study-specific non-standard items."
+  },
+  {
+    "id": "BLUE-AMB-720",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Structural examples exist for several editions and independent semantic parity is unverified. Choose adopted editions, required bindings and blocking losses for USDM, ODM, CDASH, SDTM and Define-XML. Round-trip repeated groups, units, coded responses, annotations and origins and reject unsupported versions. Extends BLUE-AMB-704 and BLUE-AMB-708. · Interoperability owner",
+    "status": "Resolved-By-Existing-ADR",
+    "linked_adr_ids": [
+      "ADR-STANDARDS-20261209-blueprint-exchange-profiles-and-loss-governance",
+      "ADR-2473",
+      "ADR-2476",
+      "ADR-2463",
+      "ADR-2413"
+    ],
+    "rationale": "Tier 1 Blueprint pins USDM v4.0, ODM v1.3.2 metadata-only with CDASHIG v2.2 bindings, and SDTM-IG v3.4 / Define-XML v2.1 projections, rejecting unsupported editions and classifying loss of core clinical semantics as blocking."
+  },
+  {
+    "id": "BLUE-AMB-721",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "A structural pass, selected rules and separate findings may apply to different artifact revisions. Decide blocking severity and exception authority. Test a structural pass with a rule failure against a pinned artifact and recorded engine, rules and profile. Extends BLUE-AMB-709. · Assurance owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-722",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Regenerate after a shared revision changes or hold affected outputs for steward reconciliation. Automatic replacement risks promoting stale work. Verify change impact on all dependent occurrences, pending attempts and unaffected definitions. · Metadata steward",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-723",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Exact vocabulary and observational data profiles, expansion and exclusion precedence, and vocabulary release attribution remain open. A draft label cannot establish a reproducible resolved set. Compare a parent, child, mapped concept and exclusion across two releases and distinguish empty results from failed resolution. The documented observational data model family is OMOP CDM v5. · Terminology and research source owners",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-724",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Saved-state readiness is visible. Decide whether receiving systems bind retained immutable references or a complete immutable input snapshot. Verify a concurrent edit, repeated submission and reproducibility of an earlier saved design after a vocabulary change. · Research integration owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-725",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Date-based closed intervals and versioned configurable intervals are candidate policies. Decide endpoint inclusion, exclusion precedence, distinctness, observation breaks, ties, censoring and missing dates before claiming computed membership. Exercise offsets −8, −7, 0, +7 and +8 around an authored ±7 window with both endpoint anchors. · Cohort semantics owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-726",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Ownership and scope of research execution remain open. Interaction evidence covers readiness after selecting a saved cohort and permitted source, comparison submission, status refresh, cancellation requests, source-scoped counts and attrition, selected output retrieval and downloads. Pin the data snapshot and input revisions, establish retry and cancellation race semantics, deadlines and disclosure policy. Compare separate jobs, explicit zero, unavailable, withheld and failed retrieval. Decide atomic result publication versus independent availability. Verify zero unauthorized listing, count, result or download disclosure. · Research execution and access owners",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  },
+  {
+    "id": "BLUE-AMB-727",
+    "product": "blueprint",
+    "kind": "AMB",
+    "summary": "Observational expression and cohort exchange can preserve structured criteria in examples. Select an exchange profile and decide import failure granularity and mapping coverage. Verify round trips, unsupported versions, unresolved vocabulary and no saved-design mutation on failed import. A USDM or ODM mapping requires independent conformance evidence. · Interoperability owner",
+    "status": "Unassessed",
+    "linked_adr_ids": [],
+    "rationale": null
+  }
+]

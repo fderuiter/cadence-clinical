@@ -1,0 +1,101 @@
+{
+  "domain": "kernel-api",
+  "title": "Kernel API host",
+  "env_header": ["Kernel API host (apps/kernel-api)"],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "Kernel__DevelopmentTenant__Code",
+      "read_by": "`apps/kernel-api/src/DevelopmentTenantBootstrap.cs` (ADR-2542)",
+      "default": "none",
+      "required": "no; Development only. Provisions the kernel tenant with this code on start, unless an active one exists. docker compose and the AppHost set `cadence-local`. The host refuses to start with it in any other environment",
+      "example_value": "cadence-local",
+      "example_comment": [
+        "Development only: provisions a local kernel tenant on startup unless an active one exists (ADR-2542)."
+      ]
+    },
+    {
+      "key": "Kernel__DevelopmentTenant__Name",
+      "read_by": "`apps/kernel-api/src/DevelopmentTenantBootstrap.cs`",
+      "default": "`Local development (<code>)`",
+      "required": "no",
+      "example_value": ""
+    },
+    {
+      "key": "Kernel__DevelopmentTenant__DemoData",
+      "read_by": "`apps/kernel-api/src/DevelopmentTenantBootstrap.cs` (ADR-2543)",
+      "default": "`false`",
+      "required": "no; read only with `Kernel__DevelopmentTenant__Code`. Seeds the demo study `CADENCE-101` and grants the local realm's users. docker compose and the AppHost set `true`",
+      "example_value": "true",
+      "example_comment": [
+        "Development only (with Kernel__DevelopmentTenant__Code): seeds the demo study CADENCE-101 (ADR-2543)."
+      ]
+    },
+    {
+      "key": "KeycloakAdmin__BaseUrl",
+      "read_by": "`apps/kernel-api/src/Onboarding/KeycloakOnboardingClient.cs`",
+      "default": "none",
+      "required": "required for `POST /api/v1/kernel/onboarding/trial` (ADR-2547, ADR-2605); blank or incomplete settings fail closed with `502 K.Commercial.IdentityProviderSyncFailed`",
+      "example_value": "http://localhost:8080",
+      "example_comment": [
+        "Keycloak Admin REST writeback for kernel self-service trial onboarding (fails closed with 502 if blank)"
+      ],
+      "env_blank_before": true
+    },
+    {
+      "key": "KeycloakAdmin__Realm",
+      "read_by": "same",
+      "default": "`cadence`",
+      "required": "required for trial onboarding; target Keycloak realm receiving `ADMIN_EDIT` `tenant_id` attribute and initial trial roles (`Sponsor Admin`, `Sponsor Designer`)",
+      "example_value": "cadence"
+    },
+    {
+      "key": "KeycloakAdmin__AdminUsername",
+      "read_by": "same",
+      "default": "`admin`",
+      "required": "required for trial onboarding; Keycloak admin username used to obtain short-lived Admin REST tokens",
+      "example_value": "admin"
+    },
+    {
+      "key": "KeycloakAdmin__AdminPassword",
+      "read_by": "same",
+      "default": "none",
+      "required": "required for trial onboarding; Keycloak admin password used to obtain short-lived Admin REST tokens",
+      "example_value": "admin"
+    },
+    {
+      "key": "CommercialQuote__SigningSecret",
+      "read_by": "`apps/kernel-api/src/Program.cs` (ADR-2605)",
+      "default": "falls back to `Security:GatewaySecret` or `GATEWAY_SECRET` when unset",
+      "required": "yes via explicit value or fallback (16+ trimmed characters; explicit blank or short values fail startup). HMAC-SHA256 secret verifying signed `SubscriptionQuoteToken` (`qtk1.<payload>.<sig>`) tokens across `POST /api/v1/kernel/entitlements/activate` and entitlement overrides",
+      "example_value": "local-dev-only-quote-signing-secret-not-for-production # pragma: allowlist secret",
+      "example_comment": [
+        "Optional dedicated HMAC secret (at least 16 trimmed characters) for signed commercial quote tokens (qtk1).",
+        "Leave unset (do not export an empty string) to fall back to Security:GatewaySecret or GATEWAY_SECRET; explicit blank or short values fail kernel startup."
+      ],
+      "allowlist_secret": true,
+      "env_blank_before": true
+    },
+    {
+      "key": "IDENTITY_VAULT_MASTER_KEY_BASE64",
+      "read_by": "`apps/kernel-api/src/Program.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` (ADR-2458)",
+      "default": "Development/Testing local deterministic key; none in Production",
+      "required": "yes outside `Development` and `Testing`; Base64 of a 32-byte master key (`openssl rand -base64 32`) used with HKDF-SHA256 to derive per-tenant IdentityVault KEKs and blind-index HMAC keys",
+      "example_value": "AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI= # pragma: allowlist secret",
+      "example_comment": [
+        "Required outside Development/Testing: Base64 32-byte master key for IdentityVault per-tenant HKDF envelope encryption and blind indexes (ADR-2458)."
+      ],
+      "allowlist_secret": true
+    },
+    {
+      "key": "IDENTITY_VAULT_REGION",
+      "read_by": "`apps/kernel-api/src/Program.cs`, `platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs` (ADR-2458)",
+      "default": "none",
+      "required": "no; optional data residency region code (e.g. `EU`, `US`) enforced against tenant residency by `IdentitySealer`",
+      "example_value": "",
+      "example_comment": [
+        "Optional: data residency region served by this IdentityVault deployment (e.g. EU, US)."
+      ]
+    }
+  ]
+}

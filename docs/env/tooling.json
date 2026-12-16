@@ -1,0 +1,244 @@
+{
+  "domain": "tooling",
+  "title": "Tooling",
+  "env_header": [
+    "Tooling (packages/cli, packages/tooling_core, packages/compliance, scripts)"
+  ],
+  "columns": ["Key", "Read by", "Default"],
+  "entries": [
+    {
+      "key": "BRAND_DOMAIN",
+      "read_by": "`packages/tooling_core/src/OpenApiToolingService.cs:171`",
+      "default": "`ccrsoft.com`",
+      "example_value": "ccrsoft.com"
+    },
+    {
+      "key": "DOTNET_INSTALL_SH_SHA256",
+      "read_by": "`scripts/setup_dotnet_env.sh:66`",
+      "default": "`082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f05c186eb2e`",
+      "example_value": "082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f05c186eb2e # pragma: allowlist secret",
+      "example_comment": [
+        "SHA256 checksum overrides for official Microsoft dotnet-install bootstrap scripts"
+      ]
+    },
+    {
+      "key": "DOTNET_INSTALL_PS1_SHA256",
+      "read_by": "`scripts/setup_dotnet_env.ps1:63`",
+      "default": "`e8b873e18a81e5c4cd8ab69d84dac8fead291d50b3c44633cd7fddad709a13d6`",
+      "example_value": "e8b873e18a81e5c4cd8ab69d84dac8fead291d50b3c44633cd7fddad709a13d6 # pragma: allowlist secret"
+    },
+    {
+      "key": "CADENCE_BIN_DIR",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` and `packages/tooling_core/src/Services/CliLinterGateService.cs` (target directory for pinned `actionlint`, `hadolint`, and `shellcheck` binaries provisioned by `cadence doctor --auto-fix` and probed before `PATH`)",
+      "default": "`<repo>/.cadence/bin`",
+      "example_value": "",
+      "example_comment": [
+        "Optional binary directory and URL/SHA-256 overrides for `cadence doctor --auto-fix` CLI linter provisioning"
+      ]
+    },
+    {
+      "key": "ACTIONLINT_DOWNLOAD_URL",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (`http://`, `https://`, or `file://` download source override for `actionlint` `1.7.12` during `cadence doctor --auto-fix`)",
+      "default": "GitHub release asset for the active OS/architecture",
+      "example_value": ""
+    },
+    {
+      "key": "ACTIONLINT_SHA256",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (expected SHA-256 digest override for `ACTIONLINT_DOWNLOAD_URL`)",
+      "default": "pinned OS/architecture SHA-256",
+      "example_value": ""
+    },
+    {
+      "key": "HADOLINT_DOWNLOAD_URL",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (`http://`, `https://`, or `file://` download source override for `hadolint` `2.15.1` during `cadence doctor --auto-fix`)",
+      "default": "GitHub release asset for the active OS/architecture",
+      "example_value": ""
+    },
+    {
+      "key": "HADOLINT_SHA256",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (expected SHA-256 digest override for `HADOLINT_DOWNLOAD_URL`)",
+      "default": "pinned OS/architecture SHA-256",
+      "example_value": ""
+    },
+    {
+      "key": "SHELLCHECK_DOWNLOAD_URL",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (`http://`, `https://`, or `file://` download source override for `shellcheck` `0.11.0` during `cadence doctor --auto-fix`)",
+      "default": "GitHub release asset for the active OS/architecture",
+      "example_value": ""
+    },
+    {
+      "key": "SHELLCHECK_SHA256",
+      "read_by": "`packages/tooling_core/src/Services/DoctorProvisioningService.cs` (expected SHA-256 digest override for `SHELLCHECK_DOWNLOAD_URL`)",
+      "default": "pinned OS/architecture SHA-256",
+      "example_value": ""
+    },
+    {
+      "key": "GH_TOKEN",
+      "doc_key": "`GH_TOKEN`, `GITHUB_TOKEN`",
+      "keys": ["GH_TOKEN", "GITHUB_TOKEN"],
+      "read_by": "`packages/cli/src/Services/RulesetService.cs` (`gh api` reconciliation) and `.github/workflows/ci.yml`",
+      "default": "none",
+      "example_value": {
+        "GH_TOKEN": "",
+        "GITHUB_TOKEN": ""
+      },
+      "example_comment": {
+        "GH_TOKEN": [
+          "GitHub token for `cadence rulesets` and workflow automation (GH_TOKEN preferred over GITHUB_TOKEN)."
+        ]
+      }
+    },
+    {
+      "key": "RTM_DRAFT",
+      "doc_key": "`RTM_DRAFT`, `GENERATE_RTM_DRAFT`",
+      "keys": ["RTM_DRAFT", "GENERATE_RTM_DRAFT"],
+      "read_by": "`packages/compliance/src/RtmGeneratorService.cs:124-125` (honoured by `generate-rtm` and `check rtm`; `gxp sync` and `gxp snapshot` ignore them)",
+      "default": "off",
+      "example_value": {
+        "RTM_DRAFT": "",
+        "GENERATE_RTM_DRAFT": ""
+      },
+      "example_comment": {
+        "RTM_DRAFT": ["RTM generator switches (\"true\" to enable)."]
+      }
+    },
+    {
+      "key": "CADENCE_UPDATE_BASELINE",
+      "read_by": "`packages/tooling_core/src/Services/DeidComplianceService.cs` (`1` with `check deid [files]` subtracts resolved entries from touched `baselines/deid/<unit>.baseline.txt` shards and deletes empty shards, never adding new findings), `packages/tooling_core/src/Services/DuplicationDetectorService.cs` (`1` with `check duplication [files]` subtracts resolved entries from `.duplication-baseline.txt` and deletes the file when empty, never adding new duplicates), `tests/Cadence.ArchitectureTests/Architecture/KernelBoundaryBaseline.cs` (subtracts resolved violations from `kernel-boundaries/<Assembly>.baseline.txt` shards and deletes empty shards, never adding new ones), `tests/Cadence.ArchitectureTests/Architecture/ShrinkOnlyBaseline.cs` (subtracts resolved entries from `direct-state-writes.baseline.txt`, `permission-matrix.baseline.txt`, `cross-service-isolation.baseline.txt`, and `prd-requirement-coverage.baseline.txt`), and `tests/Cadence.ArchitectureTests/Architecture/KernelRuleCoverage.cs` (deletes covered rules from `kernel-rule-coverage/<AREA>.baseline.txt` shards and deletes empty shards, never adding one)",
+      "default": "off",
+      "example_value": "",
+      "example_comment": [
+        "Subtract resolved DEID, kernel-boundary, or kernel-rule-coverage shard entries (\"1\" to enable)."
+      ]
+    },
+    {
+      "key": "CADENCE_BASELINE_GROWTH",
+      "read_by": "`packages/cli/src/Services/BaselineRatchetService.cs` (`<path> +<count> - <reason>`; in the pre-commit hook only, admits file-and-count-scoped staged growth of a ratchet baseline gate for `baseline-ratchet`. The commit must also carry a matching `Baseline-Growth: <path> +<count> - <reason>` trailer covering the gate, which `cadence check` and CI require; see docs/TESTING.md)",
+      "default": "unset",
+      "example_value": "",
+      "example_comment": [
+        "Pre-commit authorization reason for intentional ratchet baseline growth (requires matching commit trailer)."
+      ]
+    },
+    {
+      "key": "CI",
+      "doc_key": "`CI`, `GITHUB_ACTIONS`",
+      "keys": ["CI", "GITHUB_ACTIONS"],
+      "read_by": "`scripts/run-cli.js`, `apps/web/playwright.config.ts`, and `apps/subject-portal/playwright.config.js` (`true` or `1` enables non-interactive CI runner behavior and Playwright retry/server rules)",
+      "default": "unset",
+      "example_value": {
+        "CI": "",
+        "GITHUB_ACTIONS": ""
+      },
+      "example_comment": {
+        "CI": [
+          "CI environment indicators and GitHub event/ref metadata read by CLI wrappers, revision-scoped gates, and Playwright configs."
+        ]
+      }
+    },
+    {
+      "key": "GITHUB_EVENT_NAME",
+      "doc_key": "`GITHUB_EVENT_NAME`, `GITHUB_REF`",
+      "keys": ["GITHUB_EVENT_NAME", "GITHUB_REF"],
+      "read_by": "`packages/tooling_core/src/Services/GitRevisionScopeService.cs` and `packages/cli/src/Commands/CheckCommand.cs` (resolves `pull_request`, `merge_group`, `push`, and `workflow_dispatch` scopes across `refs/heads/*` and `refs/tags/v*` so protected `workflow_dispatch` runs and 40-zero `refs/tags/v*` pushes evaluate `HEAD` without falling back to `origin/main`, while 40-zero `refs/heads/release/*` pushes evaluate `merge-base(origin/main, HEAD)..HEAD`)",
+      "default": "unset",
+      "example_value": {
+        "GITHUB_EVENT_NAME": "",
+        "GITHUB_REF": ""
+      }
+    },
+    {
+      "key": "CADENCE_GXP_SNAPSHOT",
+      "read_by": "`packages/compliance/src/GxpSnapshotPolicy.cs` (`1` or `true` turns on snapshot mode, ADR-2532: the `gxp-snapshot` gate admits changes to the RTM, the IQ/OQ/PQ report and `docs/SDLC/runs/`, and outside the pre-commit hook compares the regenerated documents with them; `check rtm`, `gxp validate` and the agent Stop hook also require the RTM's test mapping to be current; the `cadence ci` compliance job writes `docs/SDLC` instead of `TestResults/gxp/preview`. `gxp snapshot --commit` sets it and appends a `Gxp-Snapshot: refreshed` trailer; `.github/workflows/ci.yml` exports it fail-closed only on repository-owner same-repo pull requests, `merge_group` runs, and `main`/`release/*` pushes carrying that trailer)",
+      "default": "off",
+      "example_value": "",
+      "example_comment": [
+        "Integration-owner switch enabling `docs/SDLC/` snapshot writes and strict RTM test mapping (ADR-2532; CI gates it on repo-owner provenance and `Gxp-Snapshot: refreshed` trailers)."
+      ]
+    },
+    {
+      "key": "RTM_STRICT_ALL",
+      "read_by": "`packages/compliance/src/RtmGeneratorService.cs:254`",
+      "default": "off",
+      "example_value": ""
+    },
+    {
+      "key": "CADENCE_TEST_POSTGRES",
+      "read_by": "`tests/Cadence.IntegrationTests/Database/ThrowawayPostgresDatabase.cs` (Npgsql connection string to an existing PostgreSQL server; without it or `CADENCE_TEST_DOCKER`, PostgreSQL tests are skipped). `cadence ci` (`packages/cli/src/Services/LocalCiRunner.cs`) opens the connection string once before the .NET tests and fails when neither is usable, unless `--allow-skip` is given",
+      "default": "none",
+      "example_value": "",
+      "example_comment": [
+        "PostgreSQL integration testing settings (connection string or Testcontainers switch)."
+      ]
+    },
+    {
+      "key": "CADENCE_TEST_DOCKER",
+      "read_by": "`tests/Cadence.IntegrationTests/Database/ThrowawayPostgresDatabase.cs` and `tests/Cadence.TestSupport/Database/PostgresTestServer.cs` (the kernel fixtures) (`1` starts a Testcontainers container of `PostgresTestImage.Image`, PostgreSQL 18)",
+      "default": "none",
+      "example_value": ""
+    },
+    {
+      "key": "CADENCE_TEST_EVIDENCE_DIR",
+      "read_by": "`tests/Cadence.TestSupport/Database/PostgresTestEvidence.cs`, `vitest.config.mjs`, `apps/web/vitest.config.js`, `apps/subject-portal/vite.config.js`, `packages/usdm-schemas/vitest.config.ts`, `apps/web/playwright.config.ts`, `apps/subject-portal/playwright.config.js`, and `apps/subject-portal/playwright.docs-portal.config.js` (directory where database fixtures record the server version, extensions, latest migration and application-role attributes, and where Vitest and Playwright emit JUnit XML test evidence; `gxp sync`, `gxp snapshot` and `cadence ci` set it to `TestResults/gxp` or `TestResults/gxp-frontend`)",
+      "default": "none",
+      "example_value": ""
+    },
+    {
+      "key": "CADENCE_TEST_BROWSER",
+      "read_by": "`tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs` (`1` runs the browser-to-database check of the observation correction in Chromium; also needs `CADENCE_TEST_POSTGRES`, Node and pnpm)",
+      "default": "none",
+      "example_value": "",
+      "example_comment": [
+        "Browser-to-database check of the observation correction (\"1\" to enable) and an optional preinstalled Chromium."
+      ]
+    },
+    {
+      "key": "CADENCE_LINEAGE_BENCHMARK",
+      "read_by": "`tests/Cadence.IntegrationTests/Kernel/LineageBenchmarkPostgresTests.cs` (`1` runs the 10M-edge lineage benchmark; also needs `CADENCE_TEST_POSTGRES` and about 4 GB of disk. `packages/compliance/src/DatabaseTestEvidence.cs` exempts its skip from the skipped-database-test rule)",
+      "default": "off",
+      "example_value": "",
+      "example_comment": [
+        "Opt-in 10M-edge kernel lineage benchmark (\"1\" to enable)."
+      ]
+    },
+    {
+      "key": "PLAYWRIGHT_CHROMIUM_PATH",
+      "read_by": "`apps/web/playwright.correction-check.config.ts` (path to a preinstalled Chromium for the browser-to-database check; set to `/opt/pw-browsers/chromium` by the test when that file exists)",
+      "default": "Playwright's bundled Chromium",
+      "example_value": ""
+    },
+    {
+      "key": "CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS",
+      "read_by": "`packages/tooling_core/src/Services/EnvVarExtractorService.cs` and `tests/Cadence.UnitTests/Topology/ServiceTopologyTests.cs` (`1` or `true` enforces on-disk freshness of derived `.env.example` and `docs/ENVIRONMENT_VARIABLES.md` in addition to validating canonical `docs/env/*.json` shards)",
+      "default": "off",
+      "example_value": "",
+      "example_comment": [
+        "Enforce strict byte-for-byte freshness of derived `.env.example` and `docs/ENVIRONMENT_VARIABLES.md` against `docs/env/*.json` (\"1\" or \"true\" to enable)."
+      ]
+    },
+    {
+      "key": "CADENCE_UPDATE_GOLDEN",
+      "read_by": "`tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs` (`1` rewrites the expected design of the USDM import golden test; review the diff before committing)",
+      "default": "off",
+      "example_value": "",
+      "example_comment": [
+        "Rewrite expected USDM design import golden fixture (\"1\" to enable)."
+      ]
+    },
+    {
+      "key": "VITEPRESS_BASE",
+      "read_by": "`docs/.vitepress/config.mjs`, `scripts/build-docs.js` (public subpath prefix for the static VitePress portal and RSS feed)",
+      "default": "`/cadence-clinical/`",
+      "example_value": "/cadence-clinical/",
+      "example_comment": [
+        "Public subpath and site origin for static VitePress portal and RSS feed builds."
+      ]
+    },
+    {
+      "key": "VITEPRESS_SITE_ORIGIN",
+      "read_by": "`docs/.vitepress/blog.mjs`, `scripts/build-docs.js` (public origin prefix used to emit canonical `<link>`, `<guid>`, and `<content:encoded>` URLs in the generated RSS feed)",
+      "default": "`https://fderuiter.github.io`",
+      "example_value": "https://fderuiter.github.io"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "domain": "database",
+  "title": "Database",
+  "env_header": ["Database (every service with a DbContext)"],
+  "prose": [
+    "All services share the `cadence` database, each in its own schema; see [OPERATIONAL_DATABASE.md](OPERATIONAL_DATABASE.md)."
+  ],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "ConnectionStrings__cadence",
+      "read_by": "`packages/database/src/CadenceDatabaseExtensions.cs` (`ResolvePostgresConnectionString`, `ResolveDesignTimeConnectionString`), `packages/kernel/src/Cadence.Kernel.Modules/Persistence/ModuleMigrations.cs`, `packages/kernel/src/Cadence.Kernel.Persistence/KernelDbContextDesignTimeFactory.cs`, `products/folio/Cadence.Products.Folio.Ecrf/Infrastructure/ExecutionModuleDbContextDesignTimeFactory.cs`, `apps/intelligence/src/Infrastructure/Persistence/IntelligenceDbContext.cs`, `packages/cli/src/Services/DatabaseResetService.cs` (`db reset`, `db migrate`), `packages/tooling_core/src/Services/MigrationToolingService.cs` (`cadence migrations`), and `Cadence.DatabaseMigrator`",
+      "default": "none",
+      "required": "yes (or `POSTGRES_CONNECTION_STRING`); design-time `*DbContext*Factory` implementations check `--connection` first, then `ConnectionStrings__cadence`, then `POSTGRES_CONNECTION_STRING`",
+      "example_value": "Host=localhost;Port=5432;Database=cadence;Username=cadence;Password=cadence_password # pragma: allowlist secret",
+      "example_comment": [
+        "One shared database; each service works in its own schema (docs/OPERATIONAL_DATABASE.md).",
+        "Preferred key; the Aspire AppHost injects it for you. Also read first (after any",
+        "explicit `--connection`) by CLI `db reset` / `db migrate` (`Cadence.DatabaseMigrator`),",
+        "`cadence migrations`, and EF design-time factories (`dotnet ef`). Services and CLI",
+        "commands refuse to run when neither this nor POSTGRES_CONNECTION_STRING is set."
+      ],
+      "allowlist_secret": true
+    },
+    {
+      "key": "POSTGRES_CONNECTION_STRING",
+      "read_by": "same runtime, CLI (`db reset`, `db migrate`, `cadence migrations`), and design-time `*DbContext*Factory` resolvers, after `ConnectionStrings__cadence` (and after `--connection` at design time)",
+      "default": "none",
+      "required": "yes (or `ConnectionStrings__cadence`); `dotnet ef`, `cadence migrations`, `db reset`, and `db migrate` fail closed when neither key (nor `--connection`) is set",
+      "example_value": "Host=localhost;Port=5432;Database=cadence;Username=cadence;Password=cadence_password # pragma: allowlist secret",
+      "example_comment": [
+        "Legacy flat key, still honoured after ConnectionStrings__cadence by services,",
+        "CLI `db reset` / `db migrate` / `cadence migrations`, and EF design-time factories (`dotnet ef`)."
+      ],
+      "allowlist_secret": true
+    },
+    {
+      "key": "Database__MigrateOnStartup",
+      "read_by": "`packages/database/src/CadenceMigrationHostedService.cs` (every service with a DbContext)",
+      "default": "`false`",
+      "required": "no; applies migrations before serving",
+      "example_value": "false",
+      "example_comment": [
+        "Apply EF Core migrations before serving (local/single instance), or migrate and exit (deploy job)."
+      ]
+    },
+    {
+      "key": "Database__MigrateOnly",
+      "read_by": "same",
+      "default": "`false`",
+      "required": "no; applies migrations and exits 0 (deployment job)",
+      "example_value": "false"
+    }
+  ]
+}

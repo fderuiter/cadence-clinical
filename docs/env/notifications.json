@@ -1,0 +1,27 @@
+{
+  "domain": "notifications",
+  "title": "Notifications service",
+  "env_header": ["Notifications service (#4983)"],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "Notifications__PortalUrl",
+      "read_by": "`apps/notifications/src/Program.cs:21` (`NotificationBrandingOptions`)",
+      "default": "none",
+      "required": "no; the participant portal's sign-in URL used by the \"Log In\" link. It must be an absolute `https` URL (`http` only on localhost), or the service refuses to start. Without it, notifications carry no portal link",
+      "example_value": "",
+      "example_comment": [
+        "Optional: participant portal sign-in URL for notification links. Absolute https",
+        "(http only on localhost). Without it, notifications carry no portal link."
+      ]
+    },
+    {
+      "key": "Notifications__BrandName",
+      "read_by": "same",
+      "default": "`Cadence Clinical Platform`",
+      "required": "no; the platform name in notification footers. It must not be empty",
+      "example_value": "Cadence Clinical Platform",
+      "example_comment": ["Optional: platform name in notification footers."]
+    }
+  ]
+}

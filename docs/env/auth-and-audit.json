@@ -1,0 +1,231 @@
+{
+  "domain": "auth-and-audit",
+  "title": "Authentication and audit",
+  "env_header": ["Authentication and audit secrets"],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "GATEWAY_SECRET",
+      "read_by": "`packages/security/src/DependencyInjection/CadenceSecurityServiceCollectionExtensions.cs` (every service), `apps/gateway/src/Program.cs:68`, `packages/security/src/Authentication/SigTokenVerifier.cs:130`",
+      "default": "none",
+      "required": "yes, 32+ characters; services refuse to start without it",
+      "example_value": "local-dev-only-gateway-secret-not-for-production # pragma: allowlist secret",
+      "example_comment": [
+        "Required by every service, at least 32 characters, no default. The gateway signs",
+        "forwarded caller identity with it and each service verifies the signature."
+      ],
+      "allowlist_secret": true
+    },
+    {
+      "key": "OIDC_AUTHORITY",
+      "read_by": "`apps/gateway/src/Program.cs:30`",
+      "default": "none",
+      "required": "yes (gateway)",
+      "example_value": "http://localhost:8080/realms/cadence",
+      "example_comment": [
+        "Gateway only. Keycloak realm URL that issues caller tokens; required."
+      ]
+    },
+    {
+      "key": "OIDC_METADATA_ADDRESS",
+      "read_by": "`apps/gateway/src/Program.cs:40`",
+      "default": "none",
+      "required": "no",
+      "example_value": "",
+      "example_comment": [
+        "Gateway only. Internal discovery URL when the issuer is not reachable from the gateway."
+      ]
+    },
+    {
+      "key": "OIDC_AUDIENCE",
+      "read_by": "`apps/gateway/src/Program.cs:33`",
+      "default": "none; validated when set",
+      "required": "yes outside Development (gateway); `cadence-api`, the audience the realm gives `cadence-web` tokens, so tokens from other realm clients are refused (#5037)",
+      "example_value": "cadence-api",
+      "example_comment": [
+        "Gateway only. API audience only the web client's tokens carry (realm audience mapper);",
+        "required outside Development, so tokens issued to other realm clients are refused."
+      ]
+    },
+    {
+      "key": "OIDC_REQUIRE_HTTPS_METADATA",
+      "read_by": "`apps/gateway/src/Program.cs:51`",
+      "default": "`true`",
+      "required": "no",
+      "example_value": "false",
+      "example_comment": [
+        "Gateway only. Defaults to true; false only for a local http Keycloak."
+      ]
+    },
+    {
+      "key": "OIDC_SIGNATURE_CLIENT_ID",
+      "read_by": "`apps/gateway/src/Program.cs:81`",
+      "default": "`cadence-esignature`",
+      "required": "no; Keycloak client with only direct access grants, used for e-signature re-authentication",
+      "example_value": "cadence-esignature",
+      "example_comment": [
+        "Gateway only. Keycloak client (direct access grants only) used to re-check signer",
+        "passwords for e-signatures. Defaults to cadence-esignature."
+      ]
+    },
+    {
+      "key": "OIDC_SIGNATURE_CLIENT_SECRET",
+      "read_by": "`apps/gateway/src/Program.cs:84`",
+      "default": "none",
+      "required": "only if that client is confidential",
+      "example_value": "",
+      "example_comment": [
+        "Gateway only. Secret of that client, only if it is confidential."
+      ]
+    },
+    {
+      "key": "OIDC_WEB_CLIENT_ID",
+      "read_by": "`apps/gateway/src/Program.cs:180`",
+      "default": "`cadence-web`",
+      "required": "no; Keycloak client used by the gateway OIDC session broker for refresh token exchange and back-channel logout/revocation",
+      "example_value": "cadence-web",
+      "example_comment": [
+        "Gateway only. Keycloak client used by the OIDC session broker for refresh and back-channel logout. Defaults to cadence-web."
+      ]
+    },
+    {
+      "key": "OIDC_WEB_CLIENT_SECRET",
+      "read_by": "`apps/gateway/src/Program.cs:183`",
+      "default": "none",
+      "required": "only if the `OIDC_WEB_CLIENT_ID` client is confidential",
+      "example_value": "",
+      "example_comment": [
+        "Gateway only. Secret of that web client, only if it is confidential."
+      ]
+    },
+    {
+      "key": "OIDC_TOKEN_ENDPOINT",
+      "read_by": "`apps/gateway/src/Program.cs:72`, `products/beacon/portal/ParticipantSignatureVerification.cs`",
+      "default": "`<realm>/protocol/openid-connect/token` beside `OIDC_METADATA_ADDRESS` or `OIDC_AUTHORITY`",
+      "required": "no",
+      "example_value": "",
+      "example_comment": [
+        "Gateway only. Token endpoint override; derived from OIDC_METADATA_ADDRESS or OIDC_AUTHORITY."
+      ]
+    },
+    {
+      "key": "OIDC_PARTICIPANT_SIGNATURE_CLIENT_ID",
+      "read_by": "`products/beacon/portal/KeycloakParticipantCredentialVerifier.cs` and `products/beacon/portal/ParticipantSignatureVerification.cs`",
+      "default": "`cadence-participant-esignature`",
+      "required": "no; dedicated redirect-free Keycloak client (direct access grants only) used by `Cadence.Beacon.Portal` for participant 21 CFR Part 11 step-up re-authentication",
+      "example_value": "cadence-participant-esignature",
+      "example_comment": [
+        "Beacon Portal only. Dedicated redirect-free Keycloak client (direct access grants only) used to",
+        "re-check participant passwords for 21 CFR Part 11 e-signatures. Defaults to cadence-participant-esignature."
+      ]
+    },
+    {
+      "key": "OIDC_PARTICIPANT_SIGNATURE_CLIENT_SECRET",
+      "read_by": "`products/beacon/portal/KeycloakParticipantCredentialVerifier.cs` and `products/beacon/portal/ParticipantSignatureVerification.cs`",
+      "default": "none",
+      "required": "yes outside Development/Test; secret for the confidential `cadence-participant-esignature` Keycloak client (the checked-in `docker/cadence-realm.json` configures `publicClient: true` for local Development only; production realms must provision `publicClient: false` with direct access grants only and inject this secret from a secret store)",
+      "example_value": "",
+      "example_comment": [
+        "Beacon Portal only. Required outside Development/Test: secret for the confidential",
+        "cadence-participant-esignature Keycloak client (docker/cadence-realm.json configures",
+        "publicClient=true for local Development only; production realms must provision",
+        "publicClient=false and inject this secret from a secret store)."
+      ]
+    },
+    {
+      "key": "BeaconPortal__SigTokenStoreEndpoint",
+      "read_by": "`products/beacon/portal/MediatedSigTokenUseStore.cs`, `products/beacon/portal/Program.cs`, `apps/apphost/src/Program.cs`, and `docker/docker-compose.yml`",
+      "default": "none (Development/Test-only in-process fallback)",
+      "required": "yes outside Development/Test; absolute HTTPS URL (HTTP permitted only in Development/Test) of `Platform.Host`'s HMAC-authenticated `/internal/v1/beacon/participant/sig-tokens/consume` endpoint",
+      "example_value": "http://localhost:8020/internal/v1/beacon/participant/sig-tokens/consume",
+      "example_comment": [
+        "Beacon Portal only. Internal HMAC-authenticated endpoint on Platform.Host for atomic single-use",
+        "X-Sig-Token replay protection (required outside Development)."
+      ]
+    },
+    {
+      "key": "AUDIT_LOG_SECRET_KEY",
+      "read_by": "`packages/security/src/Audit/AuditSecretKey.cs` (the only resolver; used by `AuditDigestEngine`, both `AuditDigestCalculator`s and `AddCadenceSecurity` in `packages/security/src/DependencyInjection/CadenceSecurityServiceCollectionExtensions.cs`)",
+      "default": "none",
+      "required": "yes, 16+ trimmed characters; services calling `AddCadenceSecurity` refuse to start without it, and signing or verifying the audit chain throws without it",
+      "example_value": "dev-audit-secret-key-change-me # pragma: allowlist secret",
+      "example_comment": [
+        "Required by every service calling AddCadenceSecurity, at least 16 trimmed characters, no default."
+      ],
+      "allowlist_secret": true
+    },
+    {
+      "key": "CADENCE_DATA_PROTECTION_KEY",
+      "read_by": "`packages/security/src/DataProtection/CadenceDataProtectionOptions.cs` (`AddCadenceDataProtection` in `packages/security/src/DataProtection/DataProtectionServiceCollectionExtensions.cs`, called by `AddCadenceSecurity` and `apps/gateway/src/Program.cs`); `apps/apphost/src/Program.cs`",
+      "default": "none",
+      "required": "yes (all 18 .NET hosts outside offline ephemeral test mode); Base64 of 32 bytes (`openssl rand -base64 32`) encrypting ASP.NET Core Data Protection XML key rings at rest with AES-256-GCM ([ADR-2494](adr/2026-09-30-field-level-encryption-and-keyed-lookup-hashes-for-secrets-at-rest.md)). Under the Aspire AppHost, set `data-protection-key`",
+      "example_value": "bG9jYWwtZGV2LWRhdGEtcHJvdGVjdGlvbi1rZXktMDE= # pragma: allowlist secret",
+      "example_comment": [
+        "Required by every .NET host (gateway, designer, and backend services): Base64 32-byte AES-256-GCM master key encrypting Data Protection XML keys at rest (ADR-2260, ADR-2494). Generate with: openssl rand -base64 32"
+      ],
+      "allowlist_secret": true
+    },
+    {
+      "key": "CADENCE_DATA_PROTECTION_KEYS_PATH",
+      "read_by": "`packages/security/src/DataProtection/CadenceDataProtectionOptions.cs`, `packages/security/src/DataProtection/DataProtectionServiceCollectionExtensions.cs`, `docker/Dockerfile.dotnet`, and `apps/apphost/src/Program.cs`",
+      "default": "`/var/lib/cadence/dpkeys` in containers; `<LocalApplicationData>/cadence/dpkeys` locally",
+      "required": "no; root filesystem directory storing each service's encrypted Data Protection XML key ring (`<root>/<ApplicationName>`). Must resolve to a valid directory path when key persistence is enabled",
+      "example_value": "",
+      "example_comment": [
+        "Optional root filesystem directory for persisted Data Protection XML keys (docker/Dockerfile.dotnet sets /var/lib/cadence/dpkeys; workstation default uses LocalApplicationData/cadence/dpkeys)."
+      ]
+    },
+    {
+      "key": "GXP_SIGNER_ID",
+      "read_by": "`packages/compliance/src/GxPSigner.cs:67` (release signing with `SignGxpMarkdown` only; `gxp snapshot` stamps, it does not sign)",
+      "default": "`cadence-validation-runner`",
+      "required": "no",
+      "example_value": "cadence-validation-runner",
+      "example_comment": [
+        "Signer identity stamped on GxP validation signatures."
+      ]
+    },
+    {
+      "key": "GXP_ESIGN_HMAC_KEY",
+      "read_by": "`platform/core/Cadence.Core.GxP/Signatures/GxPSignatureKeyProvider.cs` and `packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.Helpers.cs`",
+      "default": "none (Development/Testing fallback key only)",
+      "required": "yes outside Development and Testing (at least 32 trimmed characters); primary HMAC-SHA256 secret signing and verifying `gxp-esig-v2` 21 CFR Part 11 electronic signature receipts across `Platform.Host` and CLI recovery reconciliation",
+      "example_value": "",
+      "example_comment": [
+        "Core 21 CFR Part 11 electronic signature receipt HMAC-SHA256 signing key (at least 32 characters; required outside Development/Testing)."
+      ]
+    },
+    {
+      "key": "GXP_ESIGN_HMAC_KEY_ID",
+      "read_by": "`platform/core/Cadence.Core.GxP/Signatures/GxPSignatureKeyProvider.cs` and `packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.Helpers.cs`",
+      "default": "`v1`",
+      "required": "no; active `kid` identifier stamped on new `gxp-esig-v2` electronic signature receipts",
+      "example_value": "v1",
+      "example_comment": [
+        "Active key identifier (kid) for Core Part 11 electronic signature receipts (default: v1)."
+      ]
+    },
+    {
+      "key": "GXP_ESIGN_HMAC_KEYS",
+      "read_by": "`platform/core/Cadence.Core.GxP/Signatures/GxPSignatureKeyProvider.cs` and `packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.Helpers.cs`",
+      "default": "none",
+      "required": "no; optional semicolon-delimited rotated verification keys (`kid1=secret1;kid2=secret2`, each at least 32 characters) so historical Part 11 signature receipts remain verifiable across key rotations",
+      "example_value": "",
+      "example_comment": [
+        "Optional semicolon-delimited rotated verification keys (kid1=secret1;kid2=secret2) for verifying historical Part 11 signature receipts."
+      ]
+    },
+    {
+      "key": "CADENCE_RECOVERY_SIGNING_KEY",
+      "read_by": "`packages/cli/src/Services/Recovery/CliRecoverySecurity.cs` and `packages/cli/src/Commands/GxPRecoveryCommands.cs`",
+      "default": "none",
+      "required": "required for signed GxP recovery backup/restore/reconcile commands unless passed via `--signing-key`; HMAC-SHA256 signing key for recovery manifests",
+      "example_value": "local-dev-only-recovery-signing-key-not-for-production # pragma: allowlist secret",
+      "example_comment": [
+        "Annex 11 backup/recovery manifest HMAC signing key (local dev only)"
+      ],
+      "allowlist_secret": true,
+      "env_blank_before": true
+    }
+  ]
+}

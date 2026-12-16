@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import {
   expectedShardFiles,
+  loadAmbDispositionShards,
   loadParityLedgerShards,
   main,
   render,
@@ -50,12 +51,27 @@ function makeRequirement(scope, idSuffix = "FEAT-701", overrides = {}) {
   };
 }
 
-function createTempParityRepo(shardOverrides = {}) {
+function makeAmbDisposition(scope, idSuffix = "AMB-701", overrides = {}) {
+  return {
+    id: `${scope.prefix}-${idSuffix}`,
+    product: scope.product,
+    kind: idSuffix.startsWith("ADR") ? "ADR" : "AMB",
+    summary: `Sample ambiguity ${scope.prefix}-${idSuffix}`,
+    status: "Unassessed",
+    linked_adr_ids: [],
+    rationale: null,
+    ...overrides,
+  };
+}
+
+function createTempParityRepo(shardOverrides = {}, ambOverrides = {}) {
   const tmpDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "cadence-parity-shards-")
   );
   const ledgerDir = path.join(tmpDir, "docs", "parity", "ledger");
+  const ambDir = path.join(tmpDir, "docs", "parity", "amb-disposition");
   fs.mkdirSync(ledgerDir, { recursive: true });
+  fs.mkdirSync(ambDir, { recursive: true });
 
   for (const scope of scopes) {
     const fileName = `${scope.product}.json`;
@@ -68,15 +84,20 @@ function createTempParityRepo(shardOverrides = {}) {
       `${JSON.stringify(rows, null, 2)}\n`,
       "utf8"
     );
+
+    const ambRows =
+      fileName in ambOverrides
+        ? ambOverrides[fileName]
+        : [makeAmbDisposition(scope)];
+    fs.writeFileSync(
+      path.join(ambDir, fileName),
+      `${JSON.stringify(ambRows, null, 2)}\n`,
+      "utf8"
+    );
   }
 
   fs.writeFileSync(
     path.join(tmpDir, "docs", "parity", "protection-ledger.json"),
-    "[]\n",
-    "utf8"
-  );
-  fs.writeFileSync(
-    path.join(tmpDir, "docs", "parity", "amb-disposition-register.json"),
     "[]\n",
     "utf8"
   );
@@ -230,6 +251,9 @@ describe("sharded parity ledger loader and generator", () => {
       ]);
       expect(first["README.md"]).toContain("docs/parity/ledger/<product>.json");
       expect(first["README.md"]).toContain(
+        "docs/parity/amb-disposition/<product>.json"
+      );
+      expect(first["README.md"]).toContain(
         "b641144e121117ba06e1e04c7165eb9171b10a02" // pragma: allowlist secret
       );
     } finally {
@@ -237,10 +261,88 @@ describe("sharded parity ledger loader and generator", () => {
     }
   });
 
-  it("loads all 11 repository shards and matches canonical count", () => {
+  it("loads all 11 repository shards for ledger and AMB dispositions", () => {
     expect(expectedShardFiles).toHaveLength(11);
     const rows = loadParityLedgerShards();
     expect(rows).toHaveLength(814);
+    const ambRows = loadAmbDispositionShards();
+    expect(ambRows).toHaveLength(215);
+    expect(ambRows.filter((row) => row.kind === "AMB")).toHaveLength(205);
+    expect(ambRows.filter((row) => row.kind === "ADR")).toHaveLength(10);
+  });
+
+  it("rejects monolithic amb-disposition-register.json and invalid AMB shards", () => {
+    const coreScope = scopes.find((s) => s.product === "core");
+    const folioScope = scopes.find((s) => s.product === "folio");
+
+    const legacyRepo = createTempParityRepo();
+    try {
+      fs.writeFileSync(
+        path.join(
+          legacyRepo.dir,
+          "docs",
+          "parity",
+          "amb-disposition-register.json"
+        ),
+        "[]\n",
+        "utf8"
+      );
+      expect(() => loadAmbDispositionShards(legacyRepo.rootUrl)).toThrow(
+        /Monolithic docs\/parity\/amb-disposition-register\.json has been retired/
+      );
+    } finally {
+      legacyRepo.cleanup();
+    }
+
+    const dupRepo = createTempParityRepo(
+      {},
+      {
+        "core.json": [
+          makeAmbDisposition(coreScope, "AMB-701"),
+          makeAmbDisposition(coreScope, "AMB-701"),
+        ],
+      }
+    );
+    try {
+      expect(() => loadAmbDispositionShards(dupRepo.rootUrl)).toThrow(
+        /Duplicate AMB disposition ID "CORE-AMB-701"/
+      );
+    } finally {
+      dupRepo.cleanup();
+    }
+
+    const wrongShardRepo = createTempParityRepo(
+      {},
+      {
+        "folio.json": [
+          makeAmbDisposition(folioScope, "AMB-701", { id: "CORE-AMB-701" }),
+        ],
+      }
+    );
+    try {
+      expect(() => loadAmbDispositionShards(wrongShardRepo.rootUrl)).toThrow(
+        /Wrong shard placement for CORE-AMB-701 in docs\/parity\/amb-disposition\/folio\.json/
+      );
+    } finally {
+      wrongShardRepo.cleanup();
+    }
+
+    const unsortedRepo = createTempParityRepo(
+      {},
+      {
+        "core.json": [
+          makeAmbDisposition(coreScope, "AMB-702"),
+          makeAmbDisposition(coreScope, "AMB-701"),
+        ],
+      }
+    );
+    try {
+      expect(() => loadAmbDispositionShards(unsortedRepo.rootUrl)).toThrow(
+        /Non-canonical formatting or row order in docs\/parity\/amb-disposition\/core\.json/
+      );
+    } finally {
+      unsortedRepo.cleanup();
+    }
   });
 
   it("rejects --seed when ledger directory contains an unexpected file without partial writes, and succeeds after removal", () => {
@@ -260,23 +362,24 @@ describe("sharded parity ledger loader and generator", () => {
       );
       expect(fs.readdirSync(ledgerDir)).toEqual(["extra.json"]);
       expect(fs.readFileSync(extraPath, "utf8")).toBe('{"unexpected":true}\n');
+      const ambDir = path.join(parityDir, "amb-disposition");
       expect(
         fs.existsSync(path.join(parityDir, "protection-ledger.json"))
       ).toBe(false);
-      expect(
-        fs.existsSync(path.join(parityDir, "amb-disposition-register.json"))
-      ).toBe(false);
+      expect(fs.existsSync(ambDir)).toBe(false);
 
       fs.unlinkSync(extraPath);
       expect(() => main(["--seed"], rootUrl)).not.toThrow();
       expect(fs.readdirSync(ledgerDir).sort()).toEqual(expectedShardFiles);
+      expect(fs.readdirSync(ambDir).sort()).toEqual(expectedShardFiles);
       expect(
         fs.existsSync(path.join(parityDir, "protection-ledger.json"))
       ).toBe(true);
       expect(
         fs.existsSync(path.join(parityDir, "amb-disposition-register.json"))
-      ).toBe(true);
+      ).toBe(false);
       expect(loadParityLedgerShards(rootUrl)).toHaveLength(814);
+      expect(loadAmbDispositionShards(rootUrl)).toHaveLength(215);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

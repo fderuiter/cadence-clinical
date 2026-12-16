@@ -13,6 +13,8 @@ public sealed partial class ParityLedgerGovernanceTests
     private static readonly string Master = Path.Combine(Root, CleanRoomBaselineIntegrityTests.BaselinePath, "03-master-spec");
     private static readonly string LedgerDirectory = Path.Combine(Root, "docs", "parity", "ledger");
     private static readonly string LegacyMonolithicLedgerPath = Path.Combine(Root, "docs", "parity", "parity-ledger.json");
+    private static readonly string AmbDispositionDirectory = Path.Combine(Root, "docs", "parity", "amb-disposition");
+    private static readonly string LegacyMonolithicAmbDispositionPath = Path.Combine(Root, "docs", "parity", "amb-disposition-register.json");
 
     private static readonly IReadOnlyDictionary<string, (string Product, string Tier)> Scopes =
         new Dictionary<string, (string, string)>(StringComparer.Ordinal)
@@ -60,9 +62,15 @@ public sealed partial class ParityLedgerGovernanceTests
         Assert.False(
             File.Exists(LegacyMonolithicLedgerPath),
             "Monolithic docs/parity/parity-ledger.json is retired; edit per-domain shards under docs/parity/ledger/<product>.json instead.");
+        Assert.False(
+            File.Exists(LegacyMonolithicAmbDispositionPath),
+            "Monolithic docs/parity/amb-disposition-register.json is retired; edit per-domain shards under docs/parity/amb-disposition/<product>.json instead.");
 
-        using var ledger = ShardedParityLedger.Load(LedgerDirectory);
+        using var ledger = ShardedParityLedger.Load(LedgerDirectory, "parity ledger");
         Assert.Equal(814, ledger.Rows.Count);
+
+        using var ambiguities = ShardedParityLedger.Load(AmbDispositionDirectory, "AMB disposition");
+        Assert.Equal(215, ambiguities.Rows.Count);
     }
 
     [Fact]
@@ -161,8 +169,8 @@ public sealed partial class ParityLedgerGovernanceTests
     [Fact]
     public void DivergencesAndResolvedAmbiguitiesCiteRegisteredAdrs()
     {
-        using var ledger = ShardedParityLedger.Load(LedgerDirectory);
-        using var ambiguities = Open("docs/parity/amb-disposition-register.json");
+        using var ledger = ShardedParityLedger.Load(LedgerDirectory, "parity ledger");
+        using var ambiguities = ShardedParityLedger.Load(AmbDispositionDirectory, "AMB disposition");
         var adrIds = AdrGovernanceTests.RegisteredAdrIds();
 
         foreach (JsonElement row in ledger.Rows)
@@ -176,8 +184,8 @@ public sealed partial class ParityLedgerGovernanceTests
             Assert.All(refs, id => Assert.Contains(id, adrIds));
         }
 
-        JsonElement[] decisions = ambiguities.RootElement.EnumerateArray().ToArray();
-        Assert.Equal(215, decisions.Length);
+        IReadOnlyList<JsonElement> decisions = ambiguities.Rows;
+        Assert.Equal(215, decisions.Count);
         Assert.Equal(215, decisions.Select(row => Text(row, "id")).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(205, decisions.Count(row => Text(row, "kind") == "AMB"));
         Assert.Equal(10, decisions.Count(row => Text(row, "kind") == "ADR"));
@@ -347,6 +355,95 @@ public sealed partial class ParityLedgerGovernanceTests
         }
     }
 
+    [Fact]
+    public void AmbDispositionShardLoader_RejectsDuplicateIdsAcrossShards()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            string duplicateRows = """
+                [
+                  { "id": "CORE-AMB-701", "product": "core", "kind": "AMB" },
+                  { "id": "CORE-AMB-701", "product": "core", "kind": "AMB" }
+                ]
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "core.json"), duplicateRows);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir, "AMB disposition"));
+            Assert.Contains("CORE-AMB-701", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AmbDispositionShardLoader_RejectsRowPlacedInWrongDomainShard()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            string wrongShardRow = """
+                [
+                  { "id": "CORE-AMB-701", "product": "core", "kind": "AMB" }
+                ]
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "atlas.json"), wrongShardRow);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir, "AMB disposition"));
+            Assert.Contains("atlas.json", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("CORE-AMB-701", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AmbDispositionShardLoader_RejectsMissingOrUnexpectedShardFiles()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            File.Delete(Path.Combine(tempDir, "vigil.json"));
+            File.WriteAllText(Path.Combine(tempDir, "stray.json"), "[]\n");
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir, "AMB disposition"));
+            Assert.Contains("vigil.json", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("stray.json", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AmbDispositionShardLoader_RejectsUnsortedRowsInShard()
+    {
+        string tempDir = CreateTempShardFixture();
+        try
+        {
+            string unsortedRows = """
+                [
+                  { "id": "ALLO-AMB-705", "product": "allocate", "kind": "AMB" },
+                  { "id": "ALLO-ADR-701", "product": "allocate", "kind": "ADR" }
+                ]
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "allocate.json"), unsortedRows);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ShardedParityLedger.Load(tempDir, "AMB disposition"));
+            Assert.Contains("allocate.json", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("not strictly sorted", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static string CreateTempShardFixture()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-parity-shards-{Guid.NewGuid():N}");
@@ -371,18 +468,18 @@ public sealed partial class ParityLedgerGovernanceTests
 
         public IReadOnlyList<JsonElement> Rows { get; }
 
-        public static ShardedParityLedger Load(string ledgerDirectory)
+        public static ShardedParityLedger Load(string ledgerDirectory, string label = "parity ledger")
         {
             if (!Directory.Exists(ledgerDirectory))
             {
-                throw new InvalidOperationException($"Missing sharded parity ledger directory: {ledgerDirectory}");
+                throw new InvalidOperationException($"Missing sharded {label} directory: {ledgerDirectory}");
             }
 
             string[] subdirs = Directory.GetDirectories(ledgerDirectory);
             if (subdirs.Length > 0)
             {
                 throw new InvalidOperationException(
-                    $"Unexpected subdirectories in parity ledger directory: {string.Join(", ", subdirs.Select(Path.GetFileName))}");
+                    $"Unexpected subdirectories in {label} directory: {string.Join(", ", subdirs.Select(Path.GetFileName))}");
             }
 
             string[] actualFiles = Directory.GetFiles(ledgerDirectory)
@@ -401,7 +498,7 @@ public sealed partial class ParityLedgerGovernanceTests
             if (missing.Length > 0 || unexpected.Length > 0)
             {
                 throw new InvalidOperationException(
-                    $"Invalid parity ledger shard set. missing=[{string.Join(", ", missing)}]; unexpected=[{string.Join(", ", unexpected)}]");
+                    $"Invalid {label} shard set. missing=[{string.Join(", ", missing)}]; unexpected=[{string.Join(", ", unexpected)}]");
             }
 
             var documents = new List<JsonDocument>(expectedFiles.Length);

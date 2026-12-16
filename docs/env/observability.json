@@ -1,0 +1,52 @@
+{
+  "domain": "observability",
+  "title": "Observability",
+  "env_header": ["Observability (packages/telemetry)"],
+  "columns": ["Key", "Read by", "Default", "Required"],
+  "entries": [
+    {
+      "key": "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "read_by": "`packages/telemetry/src/CadenceTelemetryExtensions.cs` (enables OTLP export of traces, metrics and logs); the OpenTelemetry SDK also honours the other standard `OTEL_EXPORTER_OTLP_*` keys",
+      "default": "unset: nothing exported",
+      "required": "no",
+      "example_value": "",
+      "example_comment": [
+        "Set to export traces, metrics and logs over OTLP (the Aspire AppHost sets it)."
+      ]
+    },
+    {
+      "key": "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      "read_by": "`packages/telemetry/src/CadenceTelemetryPrivacyWiring.cs` (optional per-signal OTLP trace endpoint override; takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`)",
+      "default": "unset: uses base endpoint",
+      "required": "no",
+      "example_value": "",
+      "example_comment": [
+        "Optional per-signal OTLP endpoint overrides (take precedence over OTEL_EXPORTER_OTLP_ENDPOINT)."
+      ]
+    },
+    {
+      "key": "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+      "read_by": "`packages/telemetry/src/CadenceTelemetryPrivacyWiring.cs` (optional per-signal OTLP log endpoint override; takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`)",
+      "default": "unset: uses base endpoint",
+      "required": "no",
+      "example_value": ""
+    },
+    {
+      "key": "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+      "read_by": "`packages/telemetry/src/CadenceTelemetryPrivacyWiring.cs` (optional per-signal OTLP metric endpoint override; takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`)",
+      "default": "unset: uses base endpoint",
+      "required": "no",
+      "example_value": ""
+    },
+    {
+      "key": "OTEL_SERVICE_NAME",
+      "read_by": "`packages/telemetry/src/CadenceTelemetryExtensions.cs`",
+      "default": "the service's assembly name",
+      "required": "no",
+      "example_value": "",
+      "example_comment": [
+        "Overrides the service name reported to the collector (default: assembly name)."
+      ]
+    }
+  ]
+}

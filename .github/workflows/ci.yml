@@ -151,6 +151,43 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Guard against dirty derived governance artifacts
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$HEAD_REF" == chore/sync-* ]]; then
+            echo "Skipping derived-artifact guard for automated repo-sync branch '${HEAD_REF}'."
+            exit 0
+          fi
+
+          BASE_BRANCH="${BASE_REF#refs/heads/}"
+          git fetch --no-tags origin "$BASE_BRANCH"
+
+          DERIVED_FILES=()
+          while IFS= read -r file; do
+            case "$file" in
+              docs/adr/adr-registry.json|docs/adr/README.md|docs/parity/README.md|docs/parity/protection-ledger.md|docs/parity/01-foundation-parity-rtm.md|docs/parity/02-tier1-tier2-parity-rtm.md|docs/parity/03-tier3-backend-parity-rtm.md|docs/ENVIRONMENT_VARIABLES.md|.env.example)
+                DERIVED_FILES+=("$file")
+                ;;
+            esac
+          done < <(git diff --name-only "origin/${BASE_BRANCH}...HEAD")
+
+          if [ "${#DERIVED_FILES[@]}" -gt 0 ]; then
+            echo "::error::Feature PRs must not modify derived governance outputs (regenerated post-merge by .github/workflows/repo-sync.yml):"
+            for file in "${DERIVED_FILES[@]}"; do
+              echo "  - ${file}"
+            done
+            echo ""
+            echo "Edit the canonical sharded sources (docs/adr/**/*.md, docs/parity/ledger/*.json, docs/parity/amb-disposition/*.json, docs/env/*.json), validate locally with --dry-run, and restore the derived files:"
+            echo "  git checkout origin/${BASE_BRANCH} -- ${DERIVED_FILES[*]}"
+            exit 1
+          fi
+
+          echo "Verified no derived governance artifacts were modified on non-sync PR branch '${HEAD_REF}'."
+
       - name: Fetch Cadence CLI
         uses: ./.github/actions/fetch-cadence-cli
         with:
@@ -1583,7 +1620,7 @@ jobs:
             esac
 
             case "$file" in
-              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/generate-env-registry.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
                 FRONTEND=true
                 ;;
             esac
@@ -1597,7 +1634,7 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/openapi/*|docs/schema/*)
+              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
                 DOTNET=true
                 ;;
             esac
