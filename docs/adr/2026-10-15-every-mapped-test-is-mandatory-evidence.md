@@ -72,7 +72,7 @@ requirement on the test method, so a test that does not apply to a requirement s
 ## 6. Implementation & Verification
 
 - `packages/compliance/src/RtmGeneratorService.cs`, `RtmEvidenceContext.cs`, `DatabaseTestEvidence.cs`.
-- `tests/Cadence.TestSupport/Database/PostgresTestServer.cs` and `PostgresTestEvidence.cs`, used by
+- `tests/Cadence.TestSupport.Core/Database/PostgresTestServer.cs` and `PostgresTestEvidence.cs`, used by
   `KernelPostgresFixture`.
 - `cadence gxp diff` (`packages/cli/src/Services/GxpDocsDiffService.cs`) and the skipped-test check in
   `LocalCiRunner`.
