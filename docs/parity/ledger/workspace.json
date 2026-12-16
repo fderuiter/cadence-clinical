@@ -24,7 +24,7 @@
       "apps/web/src/components/shell/AppShellHeader.vue",
       "apps/web/src/router/availability.js",
       "apps/web/src/router/destinationRegistry.ts",
-      "apps/web/src/router/index.js",
+      "apps/web/src/router/index.ts",
       "apps/web/src/router/productShell.ts",
       "apps/web/src/stores/workspaceScope.ts"
     ],
@@ -91,7 +91,7 @@
     "scorecard_link": null,
     "code_evidence": [
       "apps/web/src/router/availability.js",
-      "apps/web/src/router/index.js"
+      "apps/web/src/router/index.ts"
     ],
     "test_evidence": [
       "apps/web/tests/router_rbac.test.js"
@@ -2316,7 +2316,7 @@
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "apps/web/src/router/availability.js",
-      "apps/web/src/router/index.js",
+      "apps/web/src/router/index.ts",
       "packages/kernel/src/Cadence.Kernel.Application/Authorization/AuthorityEvaluator.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Trust/AuthorityCommandHandlers.cs"
     ],
@@ -2670,7 +2670,7 @@
     "code_evidence": [
       "apps/web/src/components/shell/AppShellHeader.vue",
       "apps/web/src/router/availability.js",
-      "apps/web/src/router/index.js",
+      "apps/web/src/router/index.ts",
       "apps/web/src/stores/workspaceScope.ts",
       "packages/kernel/src/Cadence.Kernel.Application/Authorization/AuthorityEvaluator.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Trust/AuthorityCommandHandlers.cs"
