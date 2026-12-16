@@ -16,7 +16,7 @@
         <li v-if="studyCode">
           <router-link
             id="zoom-study"
-            :to="studyLocation()"
+            :to="l.studyLocation()"
             :aria-current="zoomCurrent === 'study' ? 'page' : undefined"
           >
             {{ studyCode }}
@@ -26,7 +26,7 @@
           <router-link
             id="zoom-site"
             :to="
-              studyLocation({
+              l.studyLocation({
                 stage: 'conduct',
                 section: 'participants',
                 site: zoomSite,
@@ -47,7 +47,7 @@
           <router-link
             v-else
             id="zoom-participant"
-            :to="zoomParticipantLocation"
+            :to="l.zoomParticipantLocation.value"
           >
             {{ zoomParticipantCode }}
           </router-link>
@@ -59,7 +59,7 @@
             aria-current="page"
             >{{ zoomFormLabel }}</span
           >
-          <router-link v-else id="zoom-form" :to="zoomFormLocation">
+          <router-link v-else id="zoom-form" :to="l.zoomFormLocation.value">
             {{ zoomFormLabel }}
           </router-link>
         </li>
@@ -77,7 +77,7 @@
       type="button"
       class="palette-trigger"
       aria-keyshortcuts="Meta+K Control+K"
-      @click="emit('open-palette')"
+      @click="ctrl.setPaletteOpen(true)"
     >
       <span>Go to…</span>
       <kbd>⌘K</kbd>
@@ -89,7 +89,7 @@
       class="ai-toggle"
       :aria-pressed="aiEnabled"
       aria-describedby="ai-assistance-note"
-      @click="emit('toggle-ai')"
+      @click="ctrl.setAiEnabled(!aiEnabled)"
     >
       AI assistance: {{ aiEnabled ? "on" : "off" }}
     </button>
@@ -99,12 +99,14 @@
     </span>
 
     <div v-if="!inAppShell" class="user">
-      <span id="canvas-user">{{ username || "Signed in" }}</span>
+      <span id="canvas-user">{{
+        ctrl.authStore.identity?.username || "Signed in"
+      }}</span>
       <button
         id="btn-canvas-logout"
         type="button"
         class="btn btn-secondary"
-        @click="emit('sign-out')"
+        @click="ctrl.workspaces.requestCanvasSignOut"
       >
         Sign out
       </button>
@@ -114,31 +116,20 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import type { RouteLocationRaw } from "vue-router";
-import type { StudyQuery } from "../../composables/canvas/canvasQueryTypes";
+import type { StudyCanvasController } from "../../composables/canvas/useStudyCanvasController";
 
-defineProps<{
-  inAppShell: boolean;
-  studyCode: string;
-  zoomCurrent: string;
-  zoomSite: string;
-  zoomParticipantCode: string;
-  zoomParticipantLocation: RouteLocationRaw;
-  hasOpenForm: boolean;
-  zoomFormLabel: string;
-  zoomFormLocation: RouteLocationRaw;
-  openObservationRef: string;
-  zoomObservationLabel: string;
-  aiEnabled: boolean;
-  username: string;
-  studyLocation: (query?: StudyQuery, code?: string) => RouteLocationRaw;
-}>();
-
-const emit = defineEmits<{
-  "open-palette": [];
-  "toggle-ai": [];
-  "sign-out": [];
-}>();
+const props = defineProps<{ ctrl: StudyCanvasController }>();
+const { state: s, locations: l, inAppShell, aiEnabled } = props.ctrl;
+const {
+  studyCode,
+  zoomSite,
+  zoomCurrent,
+  zoomParticipantCode,
+  hasOpenForm,
+  zoomFormLabel,
+  openObservationRef,
+  zoomObservationLabel,
+} = s;
 
 const topbarEl = ref<HTMLElement | null>(null);
 

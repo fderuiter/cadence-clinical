@@ -2,13 +2,52 @@ import { computed, type ComputedRef, type Ref } from "vue";
 import type { EcrfForm } from "../../api/ecrfFormsApi";
 import type { SubjectSummary } from "../../api/executionApi";
 import type { KernelObservation } from "../../api/kernelApi";
+import {
+  canAnswerQueries,
+  canManageParticipants,
+  canManageQueries,
+  canManageRulePacks,
+  canReadEtmf,
+  canReviewSource,
+  canUnblindParticipant,
+  canVerifySource,
+} from "../../canvas/authority";
 import type { STAGES } from "../../canvas/lifecycle";
 import { formatNodeRef, type NodeRef } from "../../canvas/nodeRef";
+import type { useAuthStore } from "../../stores/auth";
 import { isSubjectCompatibleWithSite } from "../../stores/workspaceScope";
 import {
   formatFormLabel,
   participantMatchesActiveSite,
 } from "./canvasQueryTypes";
+
+export function useCanvasAuthority(authStore: ReturnType<typeof useAuthStore>) {
+  return {
+    canManage: computed(() => canManageQueries(authStore)),
+    canAnswer: computed(() => canAnswerQueries(authStore)),
+    canManageRules: computed(() => canManageRulePacks(authStore)),
+    canVerify: computed(() => canVerifySource(authStore)),
+    canReview: computed(() => canReviewSource(authStore)),
+    canChangeParticipants: computed(() => canManageParticipants(authStore)),
+    canUnblindParticipants: computed(() => canUnblindParticipant(authStore)),
+    callerAuthKey: computed(() =>
+      [
+        authStore.isAuthenticated ? "1" : "0",
+        authStore.currentPersona ?? "",
+        authStore.user?.id ?? "",
+        authStore.user?.username ?? "",
+        ...(authStore.rawRoles ?? []),
+        ...(authStore.assignedSiteIds ?? []),
+        ...(authStore.assignedStudyIds ?? []),
+      ].join("|")
+    ),
+    canReadDocuments: computed(() =>
+      !authStore.isAuthenticated && (authStore.rawRoles?.length ?? 0) === 0
+        ? true
+        : canReadEtmf(authStore)
+    ),
+  };
+}
 
 type LifecycleStage = (typeof STAGES)[number];
 type LifecycleSection = LifecycleStage["sections"][number];

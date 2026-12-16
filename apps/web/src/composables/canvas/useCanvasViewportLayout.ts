@@ -1,12 +1,4 @@
-import {
-  computed,
-  nextTick,
-  ref,
-  watch,
-  type ComputedRef,
-  type Ref,
-} from "vue";
-import type { RouteLocationNormalizedLoaded } from "vue-router";
+import { computed, nextTick, ref, watch, type Ref } from "vue";
 import {
   clearCanvasStickyTopbarHeight,
   ensureFocusedElementClearsStickyChrome,
@@ -14,6 +6,8 @@ import {
   syncRootStickyChromeOffset,
   updateCanvasStickyTopbarHeight,
 } from "../../utils/stickyChromeOffset";
+import type { CanvasCore } from "./canvasQueryTypes";
+import type { CanvasRouteState } from "./useCanvasRouteState";
 import {
   useInspectorScrollPin,
   type CanvasInspectorHandle,
@@ -23,28 +17,13 @@ export type { CanvasInspectorHandle };
 
 const MEDIUM_CANVAS_MEDIA_QUERY = "(min-width: 961px) and (max-width: 1280px)";
 
-export interface UseCanvasViewportLayoutOptions {
-  route: RouteLocationNormalizedLoaded;
-  inAppShell: boolean;
-  studyCode: ComputedRef<string>;
-  hasOpenForm: ComputedRef<boolean>;
-  openObservationRef: ComputedRef<string>;
-  aiEnabled: Ref<boolean>;
-  inspectorRef: Ref<CanvasInspectorHandle | null>;
-}
-
 export function useCanvasViewportLayout(
-  options: UseCanvasViewportLayoutOptions
+  core: CanvasCore,
+  state: CanvasRouteState,
+  aiEnabled: Ref<boolean>
 ) {
-  const {
-    route,
-    inAppShell,
-    studyCode,
-    hasOpenForm,
-    openObservationRef,
-    aiEnabled,
-    inspectorRef,
-  } = options;
+  const { route, inAppShell, inspectorRef } = core;
+  const { studyCode, hasOpenForm, openObservationRef } = state;
 
   const isMediumCanvasViewport = ref(false);
   const manualNavigatorCollapsed = ref<boolean | null>(null);

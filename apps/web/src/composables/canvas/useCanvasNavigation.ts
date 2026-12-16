@@ -1,9 +1,9 @@
-import { nextTick, type Ref } from "vue";
-import type { RouteLocationNormalizedLoaded, Router } from "vue-router";
+import { nextTick } from "vue";
 import type { SubjectSummary } from "../../api/executionApi";
 import type { KernelProtocolVersion } from "../../api/kernelApi";
 import { parseNodeRef } from "../../canvas/nodeRef";
-import { executePaletteTarget, type PaletteTarget } from "../../canvas/palette";
+import type { PaletteTarget } from "../../canvas/palette";
+import { getPaletteExecutor } from "../../components/canvas/canvasLazyOverlays";
 import type { StudyQueriesFilterState } from "../../components/canvas/QueriesSection.vue";
 import type {
   SoaContextSnapshot,
@@ -17,43 +17,34 @@ import {
   isSubjectCompatibleWithSite,
   syncWorkspaceScope,
 } from "../../stores/workspaceScope";
-import { participantMatchesActiveSite, single } from "./canvasQueryTypes";
-import type { CanvasInspectorHandle } from "./useCanvasViewportLayout";
+import {
+  participantMatchesActiveSite,
+  single,
+  type CanvasCore,
+} from "./canvasQueryTypes";
 import type { useCanvasLocationBuilders } from "./useCanvasLocationBuilders";
-import type { CanvasRouteState, StudyCanvasStore } from "./useCanvasRouteState";
+import type { CanvasRouteState } from "./useCanvasRouteState";
 
 export type CanvasLocationBuilders = ReturnType<
   typeof useCanvasLocationBuilders
 >;
 
-export interface UseCanvasNavigationOptions {
-  route: RouteLocationNormalizedLoaded;
-  router: Router;
-  canvas: StudyCanvasStore;
-  state: CanvasRouteState;
-  locations: CanvasLocationBuilders;
-  paletteOpen: Ref<boolean>;
-  inspectorRef: Ref<CanvasInspectorHandle | null>;
-  soaSnapshot: Ref<SoaContextSnapshot>;
-  focusedSoaCell: Ref<{ visitId: string | null; specId: string | null } | null>;
-  setDirectInspectedVersion: (version: KernelProtocolVersion) => void;
-  awaitActiveVersionLoad: () => Promise<void>;
-}
-
-export function useCanvasNavigation(options: UseCanvasNavigationOptions) {
+export function useCanvasNavigation(
+  core: CanvasCore,
+  state: CanvasRouteState,
+  locations: CanvasLocationBuilders,
+  setDirectInspectedVersion: (version: KernelProtocolVersion) => void,
+  awaitActiveVersionLoad: () => Promise<void>
+) {
   const {
     route,
     router,
     canvas,
-    state,
-    locations,
     paletteOpen,
     inspectorRef,
     soaSnapshot,
     focusedSoaCell,
-    setDirectInspectedVersion,
-    awaitActiveVersionLoad,
-  } = options;
+  } = core;
 
   async function selectParticipant(participant: SubjectSummary) {
     const nodeText = participantNodeRef(participant);
@@ -257,7 +248,10 @@ export function useCanvasNavigation(options: UseCanvasNavigationOptions) {
             ? document.activeElement
             : null))
         : null;
-    await executePaletteTarget(target, {
+    const execute =
+      getPaletteExecutor() ??
+      (await import("../../canvas/palette")).executePaletteTarget;
+    await execute(target, {
       router,
       currentRouteName: route.name,
       currentQuery: route.query,

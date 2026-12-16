@@ -1,8 +1,5 @@
-import { computed, type Ref } from "vue";
-import type { RouteLocationNormalizedLoaded } from "vue-router";
-import type { EcrfForm } from "../../api/ecrfFormsApi";
+import { computed } from "vue";
 import type { SubjectSummary } from "../../api/executionApi";
-import type { KernelObservation } from "../../api/kernelApi";
 import { canResolveNodesRemotely } from "../../canvas/nodeResolver";
 import {
   STAGES,
@@ -18,25 +15,13 @@ import {
   participantNodeRef,
   type useStudyCanvasStore,
 } from "../../stores/studyCanvas";
-import type { useAuthStore } from "../../stores/auth";
-import { queryEnum, single } from "./canvasQueryTypes";
-import { useCanvasAuthority } from "./useCanvasAuthority";
-import { useCanvasZoomState } from "./useCanvasZoomState";
+import { queryEnum, single, type CanvasCore } from "./canvasQueryTypes";
+import { useCanvasAuthority, useCanvasZoomState } from "./useCanvasZoomState";
 
 export type StudyCanvasStore = ReturnType<typeof useStudyCanvasStore>;
 export type CanvasRouteState = ReturnType<typeof useCanvasRouteState>;
 
-export interface UseCanvasRouteStateOptions {
-  route: RouteLocationNormalizedLoaded;
-  authStore: ReturnType<typeof useAuthStore>;
-  canvas: StudyCanvasStore;
-  loadedForm: Ref<EcrfForm | null>;
-  loadedObservation: Ref<KernelObservation | null>;
-  resolvedLineage: Ref<{ siteCode: string; subjectCode: string } | null>;
-  resolvedParticipantId: Ref<string>;
-}
-
-export function useCanvasRouteState(options: UseCanvasRouteStateOptions) {
+export function useCanvasRouteState(core: CanvasCore) {
   const {
     route,
     authStore,
@@ -45,7 +30,7 @@ export function useCanvasRouteState(options: UseCanvasRouteStateOptions) {
     loadedObservation,
     resolvedLineage,
     resolvedParticipantId,
-  } = options;
+  } = core;
   const authority = useCanvasAuthority(authStore);
 
   const studyCode = computed(() => single(route.params.studyCode).trim());

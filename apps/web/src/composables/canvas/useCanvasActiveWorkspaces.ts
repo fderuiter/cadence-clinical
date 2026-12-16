@@ -1,5 +1,4 @@
 import { watch, type Ref } from "vue";
-import type { RouteLocationNormalizedLoaded, Router } from "vue-router";
 import type { EcrfForm } from "../../api/ecrfFormsApi";
 import { kernelApi, type KernelObservation } from "../../api/kernelApi";
 import {
@@ -11,39 +10,11 @@ import { isDemoBuild } from "../../utils/demoMode";
 import {
   formatFormLabel,
   participantMatchesActiveSite,
+  type CanvasCore,
 } from "./canvasQueryTypes";
 import type { CanvasLocationBuilders } from "./useCanvasNavigation";
-import type { CanvasRouteState, StudyCanvasStore } from "./useCanvasRouteState";
-import {
-  useCanvasWorkspaceGuards,
-  type ActiveWorkspacesAuthStore,
-} from "./useCanvasWorkspaceGuards";
-
-export type { ActiveWorkspacesAuthStore };
-
-export interface ActiveWorkspacesKnowledgeStore {
-  setCanvasEscalationContext: (ctx: Record<string, unknown>) => void;
-  clearCanvasEscalationContext: () => void;
-}
-
-export interface UseCanvasActiveWorkspacesOptions {
-  route: RouteLocationNormalizedLoaded;
-  router: Router;
-  authStore: ActiveWorkspacesAuthStore;
-  knowledgeStore: ActiveWorkspacesKnowledgeStore;
-  canvas: StudyCanvasStore;
-  state: CanvasRouteState;
-  locations: CanvasLocationBuilders;
-  inAppShell: boolean;
-  paletteOpen: Ref<boolean>;
-  loadedForm: Ref<EcrfForm | null>;
-  formWorkspaceDirty: Ref<boolean>;
-  observationWorkspaceDirty: Ref<boolean>;
-  observationViewRef: Ref<{ discardCorrection?: () => void } | null>;
-  loadedObservation: Ref<KernelObservation | null>;
-  resolvedLineage: Ref<{ siteCode: string; subjectCode: string } | null>;
-  resolvedParticipantId: Ref<string>;
-}
+import type { CanvasRouteState } from "./useCanvasRouteState";
+import { useCanvasWorkspaceGuards } from "./useCanvasWorkspaceGuards";
 
 function seedFormItemSummaries(form: EcrfForm) {
   const loadedRef = collectionInstanceRef(form.form_id);
@@ -126,21 +97,21 @@ function buildEscalationSnapshot(
 }
 
 export function useCanvasActiveWorkspaces(
-  options: UseCanvasActiveWorkspacesOptions
+  core: CanvasCore,
+  state: CanvasRouteState,
+  locations: CanvasLocationBuilders
 ) {
   const {
     router,
     knowledgeStore,
     canvas,
-    state,
-    locations,
     loadedForm,
     formWorkspaceDirty,
     observationWorkspaceDirty,
     loadedObservation,
     resolvedLineage,
     resolvedParticipantId,
-  } = options;
+  } = core;
 
   let lineageRequest = 0;
 
@@ -233,7 +204,7 @@ export function useCanvasActiveWorkspaces(
     }
   }
 
-  const guards = useCanvasWorkspaceGuards(options);
+  const guards = useCanvasWorkspaceGuards(core, state);
 
   watch(
     () => buildEscalationSnapshot(state, loadedForm),

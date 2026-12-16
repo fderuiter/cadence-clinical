@@ -8,6 +8,7 @@ const VIRTUAL_DEMO_FIXTURES_ID = "\0virtual:demo-fixtures-prod-stub";
 const VIRTUAL_DEMO_RUNTIME_ID = "\0virtual:demo-fixtures-runtime-prod-stub";
 const VIRTUAL_DEMO_MOCKS_ID = "\0virtual:demo-fixtures-mocks-prod-stub";
 const VIRTUAL_DEMO_TLDTS_SHIM_ID = "\0virtual:demo-tldts-shim";
+const VIRTUAL_DEMO_TOUGH_COOKIE_SHIM_ID = "\0virtual:demo-tough-cookie-shim";
 const VIRTUAL_DEMO_VIEW_PREFIX = "\0virtual:demo-view-prod-stub:";
 const VIRTUAL_DEMO_STORE_PREFIX = "\0virtual:demo-store-prod-stub:";
 
@@ -217,6 +218,141 @@ export function getDomain(input, options) {
     return labels.length >= 3 ? labels.slice(-3).join(".") : null;
   }
   return lastTwo;
+}
+`;
+
+// Minimal RFC 6265 in-memory cookie store shim for MSW's static demo browser worker,
+// replacing the ~50 KiB tough-cookie dependency in build:demo bundles.
+const DEMO_TOUGH_COOKIE_SHIM_SOURCE = `
+function parseUrlParts(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl, typeof location !== "undefined" ? location.href : "http://localhost/");
+    return { host: parsed.hostname.toLowerCase(), path: parsed.pathname || "/" };
+  } catch {
+    return { host: "localhost", path: "/" };
+  }
+}
+
+function defaultCookiePath(pathname) {
+  if (!pathname || !pathname.startsWith("/")) return "/";
+  const slash = pathname.lastIndexOf("/");
+  return slash <= 0 ? "/" : pathname.slice(0, slash);
+}
+
+function domainMatches(host, domain) {
+  const clean = String(domain || "").toLowerCase().replace(/^\\./, "");
+  return Boolean(clean) && (host === clean || host.endsWith("." + clean));
+}
+
+function pathMatches(reqPath, cookiePath) {
+  if (reqPath === cookiePath) return true;
+  if (!reqPath.startsWith(cookiePath)) return false;
+  return cookiePath.endsWith("/") || reqPath[cookiePath.length] === "/";
+}
+
+export class Cookie {
+  constructor(props = {}) {
+    this.key = String(props.key ?? "");
+    this.value = String(props.value ?? "");
+    this.domain = props.domain ? String(props.domain).toLowerCase().replace(/^\\./, "") : null;
+    this.path = props.path || "/";
+    this.expires = props.expires ?? "Infinity";
+    this.secure = Boolean(props.secure);
+    this.httpOnly = Boolean(props.httpOnly);
+  }
+  cookieString() {
+    return this.key + "=" + this.value;
+  }
+  isExpired(now = Date.now()) {
+    if (!this.expires || this.expires === "Infinity") return false;
+    const ms = typeof this.expires === "number" ? this.expires : Date.parse(this.expires);
+    return Number.isFinite(ms) && ms <= now;
+  }
+  toJSON() {
+    return {
+      key: this.key,
+      value: this.value,
+      domain: this.domain,
+      path: this.path,
+      expires: this.expires,
+      secure: this.secure,
+      httpOnly: this.httpOnly,
+    };
+  }
+  static fromJSON(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!parsed || !parsed.key) return null;
+    return new Cookie(parsed);
+  }
+  static parse(header, urlParts) {
+    const segments = String(header || "").split(";").map((s) => s.trim()).filter(Boolean);
+    if (!segments.length) return null;
+    const eq = segments[0].indexOf("=");
+    if (eq <= 0) return null;
+    const key = segments[0].slice(0, eq).trim();
+    const value = segments[0].slice(eq + 1).trim();
+    const props = { key, value, domain: urlParts.host, path: defaultCookiePath(urlParts.path) };
+    for (let i = 1; i < segments.length; i++) {
+      const idx = segments[i].indexOf("=");
+      const attr = (idx === -1 ? segments[i] : segments[i].slice(0, idx)).trim().toLowerCase();
+      const val = idx === -1 ? "" : segments[i].slice(idx + 1).trim();
+      if (attr === "domain" && val) props.domain = val.toLowerCase().replace(/^\\./, "");
+      else if (attr === "path" && val) props.path = val;
+      else if (attr === "max-age" && val !== "") {
+        const sec = Number(val);
+        if (Number.isFinite(sec)) props.expires = new Date(Date.now() + sec * 1000).toISOString();
+      } else if (attr === "expires" && val) props.expires = val;
+      else if (attr === "secure") props.secure = true;
+      else if (attr === "httponly") props.httpOnly = true;
+    }
+    return new Cookie(props);
+  }
+}
+
+export class MemoryCookieStore {
+  constructor() {
+    this.idx = {};
+  }
+}
+
+export class CookieJar {
+  constructor(store) {
+    this.store = store || new MemoryCookieStore();
+  }
+  getCookiesSync(url) {
+    const { host, path } = parseUrlParts(url);
+    const now = Date.now();
+    const out = [];
+    const idx = this.store.idx || {};
+    for (const domain of Object.keys(idx)) {
+      if (!domainMatches(host, domain)) continue;
+      const paths = idx[domain] || {};
+      for (const cookiePath of Object.keys(paths)) {
+        if (!pathMatches(path, cookiePath)) continue;
+        const cookies = paths[cookiePath] || {};
+        for (const key of Object.keys(cookies)) {
+          const cookie = cookies[key];
+          if (cookie && !cookie.isExpired(now)) out.push(cookie);
+        }
+      }
+    }
+    return out;
+  }
+  async setCookie(cookieOrStr, url) {
+    const parts = parseUrlParts(url);
+    const cookie = cookieOrStr instanceof Cookie ? cookieOrStr : Cookie.parse(cookieOrStr, parts);
+    if (!cookie || !cookie.domain || !cookie.path) return cookie;
+    const idx = this.store.idx || (this.store.idx = {});
+    idx[cookie.domain] ||= {};
+    idx[cookie.domain][cookie.path] ||= {};
+    if (cookie.isExpired()) {
+      delete idx[cookie.domain][cookie.path][cookie.key];
+    } else {
+      idx[cookie.domain][cookie.path][cookie.key] = cookie;
+    }
+    return cookie;
+  }
 }
 `;
 
@@ -772,6 +908,9 @@ export function createDemoFixturesPlugin(appDir) {
       if (isDemoStaticBuild && source === "tldts") {
         return VIRTUAL_DEMO_TLDTS_SHIM_ID;
       }
+      if (isDemoStaticBuild && source === "tough-cookie") {
+        return VIRTUAL_DEMO_TOUGH_COOKIE_SHIM_ID;
+      }
       if (source === VIRTUAL_DEMO_MANIFEST_SOURCE) {
         return stripDemoFixtures
           ? VIRTUAL_DEMO_FIXTURES_ID
@@ -828,6 +967,9 @@ export function createDemoFixturesPlugin(appDir) {
       }
       if (id === VIRTUAL_DEMO_TLDTS_SHIM_ID) {
         return DEMO_TLDTS_SHIM_SOURCE;
+      }
+      if (id === VIRTUAL_DEMO_TOUGH_COOKIE_SHIM_ID) {
+        return DEMO_TOUGH_COOKIE_SHIM_SOURCE;
       }
       if (id.startsWith(VIRTUAL_DEMO_VIEW_PREFIX)) {
         if (appName === "subject-portal") {

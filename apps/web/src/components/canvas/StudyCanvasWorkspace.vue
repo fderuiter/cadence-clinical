@@ -1,40 +1,40 @@
 <template>
   <component
-    :is="inAppShell ? 'div' : 'main'"
+    :is="ctrl.inAppShell ? 'div' : 'main'"
     id="canvas-workspace"
     class="workspace"
-    :role="inAppShell ? 'region' : undefined"
+    :role="ctrl.inAppShell ? 'region' : undefined"
     tabindex="-1"
-    :aria-label="state.workspaceLabel.value"
+    :aria-label="s.workspaceLabel.value"
   >
     <ProposalReview
-      v-if="state.proposalRef.value"
-      :key="state.proposalRef.value"
+      v-if="s.proposalRef.value"
+      :key="s.proposalRef.value"
       :study-code="studyCode"
-      :proposal-ref="state.proposalRef.value"
-      :reviewer="reviewer"
+      :proposal-ref="s.proposalRef.value"
+      :reviewer="a.userId ?? ''"
     />
 
     <ObservationView
-      v-else-if="state.openObservationRef.value"
+      v-else-if="s.openObservationRef.value"
       ref="observationViewRef"
-      :key="state.openObservationRef.value"
+      :key="s.openObservationRef.value"
       embedded
       :study-code="studyCode"
-      :observation-ref="state.openObservationRef.value"
-      :return-to="locations.observationReturnLocation.value"
-      :return-label="locations.observationReturnLabel.value"
-      @dirty-change="emit('observation-dirty', $event)"
-      @loaded="emit('observation-loaded', $event)"
+      :observation-ref="s.openObservationRef.value"
+      :return-to="l.observationReturnLocation.value"
+      :return-label="l.observationReturnLabel.value"
+      @dirty-change="ctrl.setObservationWorkspaceDirty($event)"
+      @loaded="w.onObservationLoaded"
     />
 
-    <template v-else-if="state.hasOpenForm.value">
+    <template v-else-if="hasOpenForm">
       <p
         v-if="
-          state.isNewForm.value &&
-          state.recordRef.value &&
-          !state.recordParticipant.value &&
-          state.isRecordParticipantLoading.value
+          isNewForm &&
+          recordRef &&
+          !recordParticipant &&
+          isRecordParticipantLoading
         "
         id="record-loading"
         class="stage-empty"
@@ -44,11 +44,7 @@
         Loading participant…
       </p>
       <p
-        v-else-if="
-          state.isNewForm.value &&
-          state.recordRef.value &&
-          !state.recordParticipant.value
-        "
+        v-else-if="isNewForm && recordRef && !recordParticipant"
         id="record-not-loaded"
         class="stage-empty"
         tabindex="-1"
@@ -61,46 +57,44 @@
       <CanvasFormWorkspace
         v-else
         :study-code="studyCode"
-        :participant="state.activeFormParticipant.value"
-        :enrollment-id="state.activeEnrollmentId.value"
-        :record-loading="recordLoading"
-        :form-id="state.openFormId.value"
-        :collection-spec-id="state.initialSpecId.value || null"
-        :planned-activity-id="state.initialVisitId.value || null"
+        :participant="activeFormParticipant"
+        :enrollment-id="s.activeEnrollmentId.value"
+        :record-loading="c.record.loading"
+        :form-id="openFormId"
+        :collection-spec-id="s.initialSpecId.value || null"
+        :planned-activity-id="s.initialVisitId.value || null"
         :form-label="loadedFormLabel"
-        :can-manage-queries="state.canManage.value"
-        :can-answer-queries="state.canAnswer.value"
-        :can-verify-source="state.canVerify.value"
-        :can-review-source="state.canReview.value"
-        :highlight-item-id="state.highlightItemQuery.value || null"
-        :back-location="locations.formBackLocation.value"
-        :back-label="locations.formBackLabel.value"
+        :can-manage-queries="canManage"
+        :can-answer-queries="s.canAnswer.value"
+        :can-verify-source="s.canVerify.value"
+        :can-review-source="s.canReview.value"
+        :highlight-item-id="s.highlightItemQuery.value || null"
+        :back-location="l.formBackLocation.value"
+        :back-label="l.formBackLabel.value"
         :handoff-location="formHandoffLocation"
-        :form-location="locations.formLocationById"
+        :form-location="l.formLocationById"
         :new-form-cell-location="formNewCellLocation"
-        :observation-location="locations.observationLocationFromForm"
-        @dirty-change="emit('form-dirty', $event)"
-        @form-loaded="emit('form-loaded', $event)"
-        @closed="emit('form-closed')"
+        :observation-location="l.observationLocationFromForm"
+        @dirty-change="ctrl.setFormWorkspaceDirty($event)"
+        @form-loaded="w.onFormLoaded"
+        @closed="w.onFormClosed"
       />
     </template>
 
-    <template v-else-if="state.isParticipantRecordOpen.value">
+    <template v-else-if="isParticipantRecordOpen">
       <ParticipantRecord
-        v-if="state.recordParticipant.value"
-        :participant="state.recordParticipant.value"
-        :can-manage="state.canManage.value"
-        :form-location="locations.formLocationById"
-        :new-form-location="
-          locations.newFormLocationFor(state.recordParticipant.value)
-        "
+        v-if="recordParticipant"
+        :participant="recordParticipant"
+        :can-manage="canManage"
+        :form-location="l.formLocationById"
+        :new-form-location="l.newFormLocationFor(recordParticipant)"
         :new-form-cell-location="recordNewCellLocation"
         :handoff-location="recordHandoffLocation"
-        :observation-location="locations.observationLocationFromRecord"
-        @retry="emit('retry-record', state.recordParticipant.value)"
+        :observation-location="l.observationLocationFromRecord"
+        @retry="c.loadRecord(recordParticipant)"
       />
       <p
-        v-else-if="state.isRecordParticipantLoading.value"
+        v-else-if="isRecordParticipantLoading"
         id="record-loading"
         class="stage-empty"
         role="status"
@@ -116,27 +110,30 @@
       </p>
     </template>
 
-    <template v-else-if="isResolvingConductSubject">
+    <template v-else-if="ctrl.isResolvingConductSubject.value">
       <p id="record-loading" class="stage-empty" role="status" tabindex="-1">
         Loading participant…
       </p>
     </template>
 
-    <template v-else-if="!state.stage.value">
-      <StudyPulse @drill="navigation.drillToParticipants" />
+    <template v-else-if="!s.stage.value">
+      <StudyPulse @drill="n.drillToParticipants" />
       <StudySitesPanel
-        v-if="hasStudySitesService"
+        v-if="ctrl.hasStudySitesService.value"
         :key="`home-sites-${studyCode}`"
         :study-code="studyCode"
-        :can-manage-sites="canManageSites"
+        :can-manage-sites="a.canManageWorkspaceSites"
         :manage-sites-location="
-          locations.scopedStudyLocation({ stage: 'conduct', section: 'sites' })
+          l.scopedStudyLocation({
+            stage: 'conduct',
+            section: 'sites',
+          })
         "
-        :active-site="state.siteFilter.value || state.zoomSite.value"
-        :active-participant="state.activeParticipantScopeParam.value"
-        :active-node="state.activeInspectorParticipantNodeParam.value"
+        :active-site="s.siteFilter.value || s.zoomSite.value"
+        :active-participant="s.activeParticipantScopeParam.value"
+        :active-node="s.activeInspectorParticipantNodeParam.value"
         compact
-        @open-participants="navigation.openParticipantsForSite"
+        @open-participants="n.openParticipantsForSite"
       />
       <NeedsAttention :key="`attention-${studyCode}`" :study-code="studyCode" />
       <WorkQueuesPanel
@@ -146,32 +143,14 @@
       <StudyActivity :key="studyCode" :study-code="studyCode" />
     </template>
 
-    <StudyCanvasSectionWorkspace
-      v-else
-      :state="state"
-      :locations="locations"
-      :navigation="navigation"
-      :effects="effects"
-      @open-site-participants="emit('open-site-participants', $event)"
-      @open-site-activation="emit('open-site-activation', $event)"
-    />
+    <StudyCanvasSectionWorkspace v-else :ctrl="ctrl" />
   </component>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import {
-  formatFormLabel,
-  type EcrfForm,
-  type KernelObservation,
-  type SubjectSummary,
-} from "../../composables/canvas/canvasQueryTypes";
-import type {
-  CanvasLocationBuilders,
-  useCanvasNavigation,
-} from "../../composables/canvas/useCanvasNavigation";
-import type { CanvasRouteState } from "../../composables/canvas/useCanvasRouteState";
-import type { useCanvasStudyEffects } from "../../composables/canvas/useCanvasStudyEffects";
+import { formatFormLabel } from "../../composables/canvas/canvasQueryTypes";
+import type { StudyCanvasController } from "../../composables/canvas/useStudyCanvasController";
 import { isDemoBuild } from "../../utils/demoMode";
 import NeedsAttention from "../ai/NeedsAttention.vue";
 import {
@@ -186,74 +165,60 @@ import StudyPulse from "./StudyPulse.vue";
 import StudySitesPanel from "./StudySitesPanel.vue";
 import WorkQueuesPanel from "./WorkQueuesPanel.vue";
 
-const props = defineProps<{
-  inAppShell: boolean;
-  reviewer: string;
-  canManageSites: boolean;
-  hasStudySitesService: boolean;
-  recordLoading: boolean;
-  isResolvingConductSubject: boolean;
-  loadedForm: EcrfForm | null;
-  state: CanvasRouteState;
-  locations: CanvasLocationBuilders;
-  navigation: ReturnType<typeof useCanvasNavigation>;
-  effects: ReturnType<typeof useCanvasStudyEffects>;
-}>();
+const props = defineProps<{ ctrl: StudyCanvasController }>();
+const {
+  state: s,
+  locations: l,
+  navigation: n,
+  workspaces: w,
+  authStore: a,
+  canvas: c,
+} = props.ctrl;
 
-const emit = defineEmits<{
-  "observation-dirty": [dirty: boolean];
-  "observation-loaded": [obs: KernelObservation];
-  "form-dirty": [dirty: boolean];
-  "form-loaded": [form: EcrfForm];
-  "form-closed": [];
-  "retry-record": [participant: SubjectSummary];
-  "open-site-participants": [code: string];
-  "open-site-activation": [code: string];
-}>();
-
+const {
+  studyCode,
+  hasOpenForm,
+  isNewForm,
+  recordRef,
+  recordParticipant,
+  isRecordParticipantLoading,
+  activeFormParticipant,
+  openFormId,
+  canManage,
+  isParticipantRecordOpen,
+} = s;
 const observationViewRef = ref<{ discardCorrection?: () => void } | null>(null);
-const studyCode = computed(() => props.state.studyCode.value);
 
 const participantsListLocation = computed(() =>
-  props.locations.scopedStudyLocation({
-    stage: "conduct",
-    section: "participants",
-  })
+  l.scopedStudyLocation({ stage: "conduct", section: "participants" })
 );
 
 const loadedFormLabel = computed(() =>
-  props.loadedForm && props.loadedForm.form_id === props.state.openFormId.value
-    ? formatFormLabel(props.loadedForm)
+  props.ctrl.loadedForm.value &&
+  props.ctrl.loadedForm.value.form_id === s.openFormId.value
+    ? formatFormLabel(props.ctrl.loadedForm.value)
     : undefined
 );
 
 const formHandoffLocation = computed(() =>
-  isDemoBuild() && props.state.activeFormParticipant.value
-    ? props.locations.ecrfHandoffLocationFor(
-        props.state.activeFormParticipant.value
-      )
+  isDemoBuild() && s.activeFormParticipant.value
+    ? l.ecrfHandoffLocationFor(s.activeFormParticipant.value)
     : null
 );
 
 const formNewCellLocation = computed(() => {
-  const participant = props.state.activeFormParticipant.value;
+  const participant = s.activeFormParticipant.value;
   if (!participant) return undefined;
   return (specId: string, visitId?: string | null) =>
-    props.locations.newFormCellLocationFor(participant, specId, visitId);
+    l.newFormCellLocationFor(participant, specId, visitId);
 });
 
 const recordNewCellLocation = (specId: string, visitId?: string | null) =>
-  props.locations.newFormCellLocationFor(
-    props.state.recordParticipant.value!,
-    specId,
-    visitId
-  );
+  l.newFormCellLocationFor(s.recordParticipant.value!, specId, visitId);
 
 const recordHandoffLocation = computed(() =>
-  isDemoBuild() && props.state.recordParticipant.value
-    ? props.locations.ecrfHandoffLocationFor(
-        props.state.recordParticipant.value
-      )
+  isDemoBuild() && s.recordParticipant.value
+    ? l.ecrfHandoffLocationFor(s.recordParticipant.value)
     : null
 );
 

@@ -1,101 +1,63 @@
 <template>
   <ParticipantsSection
     v-if="sectionId === 'participants'"
-    :status="state.statusFilter.value"
-    :site-id="state.siteFilter.value"
-    :query="state.participantSearchFilter.value"
+    :status="s.statusFilter.value"
+    :site-id="siteFilter"
+    :query="s.participantSearchFilter.value"
     :selected-id="selectedParticipantId"
-    :can-manage-participants="state.canChangeParticipants.value"
-    @select="navigation.selectParticipant"
-    @filter="navigation.applyParticipantFilter"
+    :can-manage-participants="s.canChangeParticipants.value"
+    @select="n.selectParticipant"
+    @filter="n.applyParticipantFilter"
   />
 
   <SitesSection
     v-else-if="sectionId === 'sites'"
     :key="`sites-${studyCode}`"
     :study-code="studyCode"
-    :site-id="state.siteFilter.value"
-    @open-participants="emit('open-site-participants', $event)"
-    @open-activation="emit('open-site-activation', $event)"
+    :site-id="siteFilter"
+    @open-participants="ctrl.openSiteSection('conduct', 'participants', $event)"
+    @open-activation="ctrl.openSiteSection('start', 'site-activation', $event)"
   />
 
   <ProtocolVersionsSection
     v-else-if="sectionId === 'protocol-versions'"
     :key="studyCode"
     :study-code="studyCode"
-    :selected-ref="
-      state.selectedVersionText.value || state.versionScopeText.value
-    "
-    @select="navigation.selectVersion"
+    :selected-ref="s.selectedVersionText.value || s.versionScopeText.value"
+    @select="n.selectVersion"
   />
 
   <ScheduleOfActivitiesSection
     v-else-if="sectionId === 'schedule-of-activities'"
     :key="`soa-${studyCode}`"
     :study-code="studyCode"
-    :version-ref="state.versionScopeText.value"
-    :selected-ref="state.inspectedNodeText.value"
-    :selected-visit-id="effects.effectiveSoaVisitId.value"
-    :selected-spec-id="effects.effectiveSoaSpecId.value"
-    :participant-label="effects.soaParticipantLabel.value"
+    :version-ref="s.versionScopeText.value"
+    :selected-ref="s.inspectedNodeText.value"
+    :selected-visit-id="e.effectiveSoaVisitId.value"
+    :selected-spec-id="e.effectiveSoaSpecId.value"
+    :participant-label="e.soaParticipantLabel.value"
     :new-form-cell-location-for="
-      effects.hasSoaParticipantScope.value
-        ? effects.soaNewFormCellLocationFor
-        : null
+      e.hasSoaParticipantScope.value ? e.soaNewFormCellLocationFor : null
     "
-    @select="navigation.selectSoa"
-    @focus-cell="navigation.onSoaFocusCell"
-    @context-change="navigation.onSoaContextChange"
+    @select="n.selectSoa"
+    @focus-cell="n.onSoaFocusCell"
+    @context-change="n.onSoaContextChange"
   />
 
-  <SiteActivationPanel
-    v-else-if="sectionId === 'site-activation'"
-    :key="studyCode"
+  <component
+    :is="siteSection"
+    v-else-if="siteSection"
+    :key="`${sectionId}-${studyCode}`"
     :study-code="studyCode"
-    :site-id="state.siteFilter.value"
-  />
-
-  <CtmsGreenlightSection
-    v-else-if="sectionId === 'startup-greenlight'"
-    :key="`greenlight-${studyCode}`"
-    :study-code="studyCode"
-    :site-id="state.siteFilter.value"
-  />
-
-  <CtmsMilestonesSection
-    v-else-if="sectionId === 'site-milestones'"
-    :key="`milestones-${studyCode}`"
-    :study-code="studyCode"
-    :site-id="state.siteFilter.value"
-  />
-
-  <CtmsDelegationSection
-    v-else-if="sectionId === 'delegation'"
-    :key="`delegation-${studyCode}`"
-    :study-code="studyCode"
-    :site-id="state.siteFilter.value"
-  />
-
-  <CtmsMonitoringSection
-    v-else-if="sectionId === 'monitoring-visits'"
-    :key="`monitoring-${studyCode}`"
-    :study-code="studyCode"
-    :site-id="state.siteFilter.value"
-  />
-
-  <RtsmSupplySection
-    v-else-if="sectionId === 'supply'"
-    :key="`supply-${studyCode}`"
-    :study-code="studyCode"
-    :site-id="state.siteFilter.value"
+    :site-id="siteFilter"
   />
 
   <template v-else-if="sectionId === 'documents'">
     <DocumentManagerView
-      v-if="state.canReadDocuments.value"
+      v-if="s.canReadDocuments.value"
       :key="`docs-${studyCode}`"
       :study-id="studyCode"
-      :site-id="state.siteFilter.value"
+      :site-id="siteFilter"
     />
     <p v-else id="etmf-read-role-guidance" class="stage-empty" role="status">
       {{ ETMF_READ_ROLE_REASON }}
@@ -106,46 +68,41 @@
     v-else-if="sectionId === 'training'"
     :key="`training-${studyCode}`"
     :study-id="studyCode"
-    :site-id="state.siteFilter.value"
+    :site-id="siteFilter"
   />
 
   <QueriesSection
     v-else-if="sectionId === 'queries'"
     :key="`queries-${studyCode}`"
     :study-code="studyCode"
-    :can-manage="state.canManage.value"
-    :can-answer="state.canAnswer.value"
-    :status="state.queryStatusFilter.value"
-    :owner="state.queryOwnerFilter.value"
-    :origin="state.queryOriginFilter.value"
-    :priority="state.queryPriorityFilter.value"
-    :escalated="state.queryEscalatedFilter.value"
-    :assignee="state.queryAssigneeFilter.value"
-    :site="state.siteFilter.value"
-    :participant="state.queryParticipantFilter.value"
-    :changed="state.queryChangedFilter.value"
-    @filter="navigation.applyStudyQueryFilter"
-  />
-
-  <LocksSection
-    v-else-if="sectionId === 'locks'"
-    :key="`locks-${studyCode}`"
-    :study-code="studyCode"
+    :can-manage="s.canManage.value"
+    :can-answer="s.canAnswer.value"
+    :status="s.queryStatusFilter.value"
+    :owner="s.queryOwnerFilter.value"
+    :origin="s.queryOriginFilter.value"
+    :priority="s.queryPriorityFilter.value"
+    :escalated="s.queryEscalatedFilter.value"
+    :assignee="s.queryAssigneeFilter.value"
+    :site="siteFilter"
+    :participant="s.queryParticipantFilter.value"
+    :changed="s.queryChangedFilter.value"
+    @filter="n.applyStudyQueryFilter"
   />
 
   <ValidationSection
     v-else-if="sectionId === 'validation'"
     :key="`validation-${studyCode}`"
     :study-code="studyCode"
-    :can-manage-rules="state.canManageRules.value"
-    :site="state.siteFilter.value || state.zoomSite.value"
-    :participant="state.activeParticipantScopeParam.value"
-    :node="state.activeInspectorParticipantNodeParam.value"
+    :can-manage-rules="s.canManageRules.value"
+    :site="siteFilter || s.zoomSite.value"
+    :participant="s.activeParticipantScopeParam.value"
+    :node="s.activeInspectorParticipantNodeParam.value"
   />
 
-  <ExportsSection
-    v-else-if="sectionId === 'exports'"
-    :key="`exports-${studyCode}`"
+  <component
+    :is="studySection"
+    v-else-if="studySection"
+    :key="`${sectionId}-${studyCode}`"
     :study-code="studyCode"
   />
 
@@ -162,9 +119,7 @@
     <ul v-if="stage.sections.length" class="stage-sections">
       <li v-for="item in stage.sections" :key="item.id">
         <router-link
-          :to="
-            locations.scopedStudyLocation({ stage: stage.id, section: item.id })
-          "
+          :to="l.scopedStudyLocation({ stage: stage.id, section: item.id })"
         >
           {{ item.label }}
         </router-link>
@@ -187,12 +142,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ETMF_READ_ROLE_REASON } from "../../canvas/authority";
-import type {
-  CanvasLocationBuilders,
-  useCanvasNavigation,
-} from "../../composables/canvas/useCanvasNavigation";
-import type { CanvasRouteState } from "../../composables/canvas/useCanvasRouteState";
-import type { useCanvasStudyEffects } from "../../composables/canvas/useCanvasStudyEffects";
+import type { StudyCanvasController } from "../../composables/canvas/useStudyCanvasController";
 import {
   CtmsDelegationSection,
   CtmsGreenlightSection,
@@ -212,29 +162,37 @@ import {
   ValidationSection,
 } from "./canvasLazyOverlays";
 
-const props = defineProps<{
-  state: CanvasRouteState;
-  locations: CanvasLocationBuilders;
-  navigation: ReturnType<typeof useCanvasNavigation>;
-  effects: ReturnType<typeof useCanvasStudyEffects>;
-}>();
+const props = defineProps<{ ctrl: StudyCanvasController }>();
+const { state: s, locations: l, navigation: n, effects: e } = props.ctrl;
 
-const emit = defineEmits<{
-  "open-site-participants": [code: string];
-  "open-site-activation": [code: string];
-}>();
+const { siteFilter, studyCode, stage } = s;
+const sectionId = computed(() => s.section.value?.id);
 
-const studyCode = computed(() => props.state.studyCode.value);
-const stage = computed(() => props.state.stage.value);
-const sectionId = computed(() => props.state.section.value?.id);
+const SITE_SECTIONS: Record<string, unknown> = {
+  "site-activation": SiteActivationPanel,
+  "startup-greenlight": CtmsGreenlightSection,
+  "site-milestones": CtmsMilestonesSection,
+  delegation: CtmsDelegationSection,
+  "monitoring-visits": CtmsMonitoringSection,
+  supply: RtsmSupplySection,
+};
+const STUDY_SECTIONS: Record<string, unknown> = {
+  locks: LocksSection,
+  exports: ExportsSection,
+};
+const siteSection = computed(() =>
+  sectionId.value ? (SITE_SECTIONS[sectionId.value] ?? null) : null
+);
+const studySection = computed(() =>
+  sectionId.value ? (STUDY_SECTIONS[sectionId.value] ?? null) : null
+);
 
 const selectedParticipantId = computed(() => {
-  const { selectedParticipant, recordParticipant, selectedNode, recordRef } =
-    props.state;
-  if (selectedParticipant.value?.id) return selectedParticipant.value.id;
-  if (recordParticipant.value?.id) return recordParticipant.value.id;
-  if (selectedNode.value?.kind === "participant") return selectedNode.value.id;
-  if (recordRef.value?.kind === "participant") return recordRef.value.id;
+  if (s.selectedParticipant.value?.id) return s.selectedParticipant.value.id;
+  if (s.recordParticipant.value?.id) return s.recordParticipant.value.id;
+  if (s.selectedNode.value?.kind === "participant")
+    return s.selectedNode.value.id;
+  if (s.recordRef.value?.kind === "participant") return s.recordRef.value.id;
   return "";
 });
 </script>

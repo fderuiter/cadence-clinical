@@ -228,6 +228,12 @@ describe("vite-strip-demo-fixtures plugin", () => {
     const tldtsId = demoBuildResolve("tldts");
     expect(tldtsId).toBe("\0virtual:demo-tldts-shim");
     expect(demoBuildLoad(tldtsId!)).toContain("export function getDomain");
+    const toughCookieId = demoBuildResolve("tough-cookie");
+    expect(toughCookieId).toBe("\0virtual:demo-tough-cookie-shim");
+    const toughCookieSource = demoBuildLoad(toughCookieId!)!;
+    expect(toughCookieSource).toContain("export class Cookie");
+    expect(toughCookieSource).toContain("export class MemoryCookieStore");
+    expect(toughCookieSource).toContain("export class CookieJar");
 
     const devServeResolve = resolveIdFor("serve", "development");
     expect(
@@ -235,6 +241,7 @@ describe("vite-strip-demo-fixtures plugin", () => {
     ).toBeNull();
     expect(devServeResolve("./demo/clinicalUsdm", storesImporter)).toBeNull();
     expect(devServeResolve("tldts")).toBeNull();
+    expect(devServeResolve("tough-cookie")).toBeNull();
   });
 
   it("maintains route parity across apps/web and stubs every unbacked and redirected view only in non-demo builds", () => {

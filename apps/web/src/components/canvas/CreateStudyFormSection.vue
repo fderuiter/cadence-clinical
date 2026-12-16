@@ -11,63 +11,62 @@
     </p>
 
     <div
-      v-if="directory.creatingStudy.value"
+      v-if="f.creatingStudy.value"
       id="create-study-progress"
       class="inline-banner inline-banner-progress"
       role="status"
     >
       {{
-        directory.creatingStudyStep.value === "import"
+        f.creatingStudyStep.value === "import"
           ? "Importing protocol draft and validating forms and items…"
           : "Registering study in your tenant…"
       }}
     </div>
 
     <div
-      v-if="directory.createStudySuccess.value"
+      v-if="f.createStudySuccess.value"
       id="create-study-success"
       class="inline-banner inline-banner-success"
       role="status"
       tabindex="-1"
     >
-      <span>{{ directory.createStudySuccess.value }}</span>
+      <span>{{ f.createStudySuccess.value }}</span>
       <button
-        v-if="directory.lastCreatedStudyCode.value"
+        v-if="f.lastCreatedStudyCode.value"
         id="btn-open-created-study"
         type="button"
         class="btn btn-secondary"
-        @click="directory.openStudyDesign(directory.lastCreatedStudyCode.value)"
+        @click="d.openStudyDesign(f.lastCreatedStudyCode.value)"
       >
-        Open {{ directory.lastCreatedStudyCode.value }}
+        Open {{ f.lastCreatedStudyCode.value }}
       </button>
     </div>
 
     <div
-      v-if="directory.createStudyError.value"
+      v-if="f.createStudyError.value"
       id="create-study-error"
       class="inline-banner inline-banner-error"
       role="alert"
     >
-      {{ directory.createStudyError.value }}
+      {{ f.createStudyError.value }}
     </div>
 
     <form
       id="create-study-form"
       class="create-study-form"
-      @submit.prevent="directory.submitCreateStudy()"
+      @submit.prevent="f.submitCreateStudy()"
     >
       <div class="create-study-grid">
         <div class="create-field">
           <label for="create-study-code">Study code</label>
           <input
             id="create-study-code"
-            :value="directory.newStudyCode.value"
+            v-model="f.newStudyCode.value"
             type="text"
             autocomplete="off"
             maxlength="64"
             placeholder="e.g. CADENCE-101"
-            :disabled="directory.creatingStudy.value"
-            @input="onTextFieldInput('newStudyCode', $event)"
+            :disabled="f.creatingStudy.value"
           />
         </div>
 
@@ -75,9 +74,8 @@
           <label for="create-study-phase">Clinical phase</label>
           <select
             id="create-study-phase"
-            :value="directory.newStudyPhase.value"
-            :disabled="directory.creatingStudy.value"
-            @change="onTextFieldInput('newStudyPhase', $event)"
+            v-model="f.newStudyPhase.value"
+            :disabled="f.creatingStudy.value"
           >
             <option value="Phase 1">Phase 1</option>
             <option value="Phase 1/2">Phase 1/2</option>
@@ -93,13 +91,12 @@
           <label for="create-study-title">Study title</label>
           <input
             id="create-study-title"
-            :value="directory.newStudyTitle.value"
+            v-model="f.newStudyTitle.value"
             type="text"
             autocomplete="off"
             maxlength="500"
             placeholder="e.g. Multicenter Cardiovascular Outcomes Study"
-            :disabled="directory.creatingStudy.value"
-            @input="onTextFieldInput('newStudyTitle', $event)"
+            :disabled="f.creatingStudy.value"
           />
         </div>
 
@@ -107,12 +104,11 @@
           <label for="create-study-sponsor">Sponsor</label>
           <select
             id="create-study-sponsor"
-            :value="directory.selectedSponsorChoice.value"
-            :disabled="directory.creatingStudy.value"
-            @change="onTextFieldInput('selectedSponsorChoice', $event)"
+            v-model="d.selectedSponsorChoice.value"
+            :disabled="f.creatingStudy.value"
           >
             <option
-              v-for="org in directory.sponsorOrganizations.value"
+              v-for="org in d.sponsorOrganizations.value"
               :key="org.ref"
               :value="org.ref"
             >
@@ -122,18 +118,17 @@
           </select>
         </div>
 
-        <template v-if="directory.selectedSponsorChoice.value === '__new__'">
+        <template v-if="d.selectedSponsorChoice.value === '__new__'">
           <div class="create-field">
             <label for="create-study-sponsor-name">New sponsor name</label>
             <input
               id="create-study-sponsor-name"
-              :value="directory.newSponsorName.value"
+              v-model="f.newSponsorName.value"
               type="text"
               autocomplete="off"
               maxlength="200"
               placeholder="e.g. Cadence Pharma"
-              :disabled="directory.creatingStudy.value"
-              @input="onTextFieldInput('newSponsorName', $event)"
+              :disabled="f.creatingStudy.value"
             />
           </div>
           <div class="create-field">
@@ -142,13 +137,12 @@
             </label>
             <input
               id="create-study-sponsor-code"
-              :value="directory.newSponsorCode.value"
+              v-model="f.newSponsorCode.value"
               type="text"
               autocomplete="off"
               maxlength="64"
               placeholder="e.g. CADENCE-PHARMA"
-              :disabled="directory.creatingStudy.value"
-              @input="onTextFieldInput('newSponsorCode', $event)"
+              :disabled="f.creatingStudy.value"
             />
           </div>
         </template>
@@ -160,59 +154,58 @@
           </label>
           <input
             id="create-study-file"
-            :ref="bindFileInput"
+            :ref="setFileInputRef"
             type="file"
             accept=".xml,.json,application/xml,text/xml,application/json"
             class="sr-only"
-            :disabled="directory.creatingStudy.value"
-            @change="directory.onCreateStudyFileSelected"
+            :disabled="f.creatingStudy.value"
+            @change="f.onCreateStudyFileSelected"
           />
           <div class="create-file-row">
             <button
               id="create-study-choose-file"
               type="button"
               class="btn btn-secondary"
-              :disabled="directory.creatingStudy.value"
-              @click="directory.openCreateStudyFilePicker()"
+              :disabled="f.creatingStudy.value"
+              @click="f.openCreateStudyFilePicker()"
             >
               Choose ODM XML or USDM JSON file
             </button>
             <button
-              v-if="directory.newStudyImportFile.value"
+              v-if="f.newStudyImportFile.value"
               id="create-study-clear-file"
               type="button"
               class="btn btn-secondary"
-              :disabled="directory.creatingStudy.value"
-              @click="directory.onClearCreateStudyFileClick()"
+              :disabled="f.creatingStudy.value"
+              @click="f.onClearCreateStudyFileClick()"
             >
               Remove file
             </button>
             <span
-              v-if="directory.newStudyImportFile.value"
+              v-if="f.newStudyImportFile.value"
               id="create-study-selected-file"
               class="create-file-note"
             >
-              {{ directory.newStudyImportFile.value.name }}
+              {{ f.newStudyImportFile.value.name }}
             </span>
           </div>
         </div>
 
         <div
-          v-if="directory.defaultStarterSite.value"
+          v-if="d.defaultStarterSite.value"
           class="create-field create-field-wide create-checkbox-field"
         >
           <input
             id="create-study-link-sandbox-site"
-            :checked="directory.linkSandboxSiteOnCreate.value"
+            v-model="d.linkSandboxSiteOnCreate.value"
             type="checkbox"
-            :disabled="directory.creatingStudy.value"
-            @change="onSandboxSiteToggle"
+            :disabled="f.creatingStudy.value"
           />
           <label for="create-study-link-sandbox-site">
             Link default workspace site
-            <strong>{{ directory.defaultStarterSite.value.code }}</strong> ({{
-              directory.defaultStarterSite.value.name
-            }}, {{ directory.defaultStarterSite.value.country }}) to this study
+            <strong>{{ d.defaultStarterSite.value.code }}</strong> ({{
+              d.defaultStarterSite.value.name
+            }}, {{ d.defaultStarterSite.value.country }}) to this study
           </label>
         </div>
 
@@ -220,13 +213,12 @@
           <label for="create-study-reason">Reason for change (required)</label>
           <input
             id="create-study-reason"
-            :value="directory.newStudyReason.value"
+            v-model="f.newStudyReason.value"
             type="text"
             autocomplete="off"
             maxlength="500"
             placeholder="e.g. Register new clinical study protocol workspace"
-            :disabled="directory.creatingStudy.value"
-            @input="onTextFieldInput('newStudyReason', $event)"
+            :disabled="f.creatingStudy.value"
           />
         </div>
       </div>
@@ -235,41 +227,29 @@
         id="btn-create-study"
         type="submit"
         class="btn btn-primary"
-        :disabled="!directory.canCreateStudy.value"
+        :disabled="!f.canCreateStudy.value"
       >
-        {{ directory.createStudyButtonLabel.value }}
+        {{ f.createStudyButtonLabel.value }}
       </button>
     </form>
   </section>
 </template>
 
 <script setup lang="ts">
-import type { ComponentPublicInstance } from "vue";
+import { useRouter } from "vue-router";
+import { useCreateStudyForm } from "../../composables/canvas/useCreateStudyForm";
 import type { useStudyDirectory } from "../../composables/canvas/useStudyDirectory";
-
-type CreateStudyTextField = Parameters<
-  ReturnType<typeof useStudyDirectory>["setCreateStudyTextField"]
->[0];
+import { useAuthStore } from "../../stores/auth";
 
 const props = defineProps<{
   directory: ReturnType<typeof useStudyDirectory>;
 }>();
 
-function onTextFieldInput(field: CreateStudyTextField, event: Event) {
-  const target = event.target as HTMLInputElement | HTMLSelectElement | null;
-  if (target) props.directory.setCreateStudyTextField(field, target.value);
-}
-
-function onSandboxSiteToggle(event: Event) {
-  const target = event.target as HTMLInputElement | null;
-  if (target) props.directory.setLinkSandboxSiteOnCreate(target.checked);
-}
-
-function bindFileInput(el: Element | ComponentPublicInstance | null) {
-  props.directory.setCreateStudyFileInput(
-    el instanceof HTMLInputElement ? el : null
-  );
-}
+const d = props.directory;
+const f = useCreateStudyForm(d, useRouter(), useAuthStore());
+const setFileInputRef = (el: unknown) => {
+  f.fileInputRef.value = el instanceof HTMLInputElement ? el : null;
+};
 </script>
 
 <style scoped src="./studyDirectoryPanel.css"></style>

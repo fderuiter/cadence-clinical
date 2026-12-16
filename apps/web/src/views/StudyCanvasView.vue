@@ -4,7 +4,7 @@
     class="canvas"
     :class="{ 'canvas-in-shell': inAppShell }"
     :style="{
-      '--canvas-topbar-height': `${layout.effectiveTopbarHeight.value}px`,
+      '--canvas-topbar-height': `${ly.effectiveTopbarHeight.value}px`,
     }"
   >
     <ClinicalAnchorLink
@@ -14,43 +14,22 @@
       >Skip to workspace</ClinicalAnchorLink
     >
 
-    <StudyCanvasTopbar
-      ref="topbarComponentRef"
-      :in-app-shell="inAppShell"
-      :study-code="state.studyCode.value"
-      :zoom-current="state.zoomCurrent.value"
-      :zoom-site="state.zoomSite.value"
-      :zoom-participant-code="state.zoomParticipantCode.value"
-      :zoom-participant-location="locations.zoomParticipantLocation.value"
-      :has-open-form="state.hasOpenForm.value"
-      :zoom-form-label="state.zoomFormLabel.value"
-      :zoom-form-location="locations.zoomFormLocation.value"
-      :open-observation-ref="state.openObservationRef.value"
-      :zoom-observation-label="state.zoomObservationLabel.value"
-      :ai-enabled="aiEnabled"
-      :username="authStore.identity?.username || ''"
-      :study-location="locations.studyLocation"
-      @open-palette="paletteOpen = true"
-      @toggle-ai="setAiEnabled(!aiEnabled)"
-      @sign-out="workspaces.requestCanvasSignOut"
-    />
+    <StudyCanvasTopbar ref="topbarComponentRef" :ctrl="ctrl" />
 
-    <template v-if="state.studyCode.value">
+    <template v-if="studyCode">
       <div class="study-header">
         <h1 id="canvas-study-title" tabindex="-1">
-          {{ state.studyCode.value }}
+          {{ studyCode }}
         </h1>
         <nav aria-label="Lifecycle">
           <ol class="lifecycle-rail">
             <li v-for="item in STAGES" :key="item.id">
               <router-link
                 :id="`stage-${item.id}`"
-                :to="locations.scopedStudyLocation({ stage: item.id })"
+                :to="l.scopedStudyLocation({ stage: item.id })"
                 class="stage"
-                :class="{ current: state.stage.value?.id === item.id }"
-                :aria-current="
-                  state.stage.value?.id === item.id ? 'step' : undefined
-                "
+                :class="{ current: stage?.id === item.id }"
+                :aria-current="stage?.id === item.id ? 'step' : undefined"
                 >{{ item.label }}</router-link
               >
             </li>
@@ -61,95 +40,137 @@
       <div
         class="panes"
         :class="{
-          'panes--navigator-collapsed': layout.navigatorCollapsed.value,
-          'panes--inspector-collapsed': inspectorCollapsed,
+          'panes--navigator-collapsed': navigatorCollapsed,
+          'panes--inspector-collapsed': ctrl.inspectorCollapsed.value,
         }"
       >
-        <StudyCanvasNavigator
-          :collapsed="layout.navigatorCollapsed.value"
-          :stage-id="state.stage.value?.id"
-          :section-id="state.section.value?.id"
-          :stages="state.navigatorStages.value"
-          :scoped-study-location="locations.scopedStudyLocation"
-          @toggle="layout.toggleNavigator"
-        />
+        <nav
+          id="canvas-navigator"
+          class="navigator"
+          :class="{ 'navigator--collapsed': navigatorCollapsed }"
+          :data-collapsed="navigatorCollapsed ? 'true' : 'false'"
+          aria-label="Sections"
+        >
+          <div class="navigator-rail">
+            <button
+              id="btn-toggle-navigator"
+              type="button"
+              class="navigator-toggle"
+              :aria-expanded="!navigatorCollapsed"
+              aria-controls="canvas-navigator-body"
+              :aria-label="
+                navigatorCollapsed ? 'Expand navigator' : 'Collapse navigator'
+              "
+              :title="
+                navigatorCollapsed ? 'Expand navigator' : 'Collapse navigator'
+              "
+              @click="ly.toggleNavigator"
+            >
+              <span aria-hidden="true">{{
+                navigatorCollapsed ? "▸" : "◂"
+              }}</span>
+            </button>
+          </div>
+          <div
+            v-if="!navigatorCollapsed"
+            id="canvas-navigator-body"
+            class="navigator-body"
+          >
+            <router-link
+              id="nav-study-home"
+              :to="l.scopedStudyLocation()"
+              class="nav-link"
+              :class="{ current: !stage?.id }"
+              :aria-current="!stage?.id ? 'page' : undefined"
+            >
+              Study home
+            </router-link>
+            <div
+              v-for="group in s.navigatorStages.value"
+              :key="group.id"
+              class="nav-group"
+            >
+              <h2 class="nav-group-title">{{ group.label }}</h2>
+              <ul v-if="group.sections.length">
+                <li v-for="item in group.sections" :key="item.id">
+                  <router-link
+                    :id="`nav-${item.id}`"
+                    :to="
+                      l.scopedStudyLocation({
+                        stage: group.id,
+                        section: item.id,
+                      })
+                    "
+                    class="nav-link"
+                    :class="{ current: section?.id === item.id }"
+                    :aria-current="section?.id === item.id ? 'page' : undefined"
+                  >
+                    {{ item.label }}
+                  </router-link>
+                </li>
+              </ul>
+              <p v-else class="nav-empty">
+                No sections are available in this stage yet.
+              </p>
+            </div>
+          </div>
+        </nav>
 
-        <StudyCanvasWorkspace
-          ref="workspaceComponentRef"
-          :in-app-shell="inAppShell"
-          :reviewer="authStore.userId ?? ''"
-          :can-manage-sites="authStore.canManageWorkspaceSites"
-          :has-study-sites-service="directory.hasStudySitesService.value"
-          :record-loading="canvas.record.loading"
-          :is-resolving-conduct-subject="isResolvingConductSubject"
-          :loaded-form="loadedForm"
-          :state="state"
-          :locations="locations"
-          :navigation="navigation"
-          :effects="effects"
-          @observation-dirty="observationWorkspaceDirty = $event"
-          @observation-loaded="workspaces.onObservationLoaded"
-          @form-dirty="formWorkspaceDirty = $event"
-          @form-loaded="workspaces.onFormLoaded"
-          @form-closed="workspaces.onFormClosed"
-          @retry-record="canvas.loadRecord($event)"
-          @open-site-participants="
-            openSiteSection('conduct', 'participants', $event)
-          "
-          @open-site-activation="
-            openSiteSection('start', 'site-activation', $event)
-          "
-        />
+        <StudyCanvasWorkspace ref="workspaceComponentRef" :ctrl="ctrl" />
 
         <CanvasInspector
           ref="inspectorRef"
-          :study-code="state.studyCode.value"
-          :participant="state.inspectedParticipant.value"
-          :node-ref="state.inspectedNodeText.value"
-          :missing="effects.isSelectedParticipantMissing.value"
-          :soa-context="effects.soaInspectorContext.value"
-          :protocol-version="effects.inspectedVersion.value"
-          :protocol-version-error="effects.inspectedVersionError.value"
-          :generic-node-ref="state.selectedGenericNodeRef.value"
-          :generic-node="effects.inspectedGenericNode.value"
-          :generic-node-loading="effects.inspectedGenericLoading.value"
-          :record-location="inspectorRecordLocation"
-          :data-entry-location="inspectorDataEntryLocation"
-          :handoff-location="inspectorHandoffLocation"
-          :can-manage-participants="state.canChangeParticipants.value"
-          :can-unblind-participants="state.canUnblindParticipants.value"
-          :assist-prompt="state.askText.value"
-          @update:collapsed="inspectorCollapsed = $event"
-          @retry-protocol-version="effects.retryProtocolVersionLoad"
+          :study-code="studyCode"
+          :participant="s.inspectedParticipant.value"
+          :node-ref="s.inspectedNodeText.value"
+          :missing="e.isSelectedParticipantMissing.value"
+          :soa-context="e.soaInspectorContext.value"
+          :protocol-version="e.inspectedVersion.value"
+          :protocol-version-error="e.inspectedVersionError.value"
+          :generic-node-ref="s.selectedGenericNodeRef.value"
+          :generic-node="e.inspectedGenericNode.value"
+          :generic-node-loading="e.inspectedGenericLoading.value"
+          :record-location="ctrl.inspectorRecordLocation.value"
+          :data-entry-location="ctrl.inspectorDataEntryLocation.value"
+          :handoff-location="ctrl.inspectorHandoffLocation.value"
+          :can-manage-participants="s.canChangeParticipants.value"
+          :can-unblind-participants="s.canUnblindParticipants.value"
+          :assist-prompt="s.askText.value"
+          @update:collapsed="ctrl.inspectorCollapsed.value = $event"
+          @retry-protocol-version="e.retryProtocolVersionLoad"
         />
       </div>
     </template>
 
     <StudyDirectoryPanel
       v-else
-      v-model:typed-study="typedStudy"
+      v-model:typed-study="ctrl.typedStudy.value"
       :in-app-shell="inAppShell"
-      :directory="directory"
-      @open-typed="navigation.openTypedStudy"
+      :study-code="s.studyCode.value"
+      :stage-id="s.stage.value?.id"
+      :section-id="s.section.value?.id"
+      :reload-tick="ctrl.directoryReloadTick.value"
+      :study-location="l.studyLocation"
+      @open-typed="n.openTypedStudy"
     />
 
     <CanvasPalette
-      v-if="!inAppShell && paletteOpen"
-      :study-code="state.studyCode.value"
-      :participants="canvas.paletteParticipants"
-      @close="paletteOpen = false"
-      @go="navigation.goToPaletteTarget"
+      v-if="!inAppShell && ctrl.paletteOpen.value"
+      :study-code="s.studyCode.value"
+      :participants="ctrl.canvas.paletteParticipants"
+      @close="ctrl.paletteOpen.value = false"
+      @go="n.goToPaletteTarget"
     />
 
     <SignOutConfirmModal
-      v-if="!inAppShell && workspaces.isCanvasSignOutConfirmOpen.value"
+      v-if="!inAppShell && w.isCanvasSignOutConfirmOpen.value"
       id="canvas-signout-confirm-modal"
-      v-model="workspaces.isCanvasSignOutConfirmOpen.value"
-      @confirm="workspaces.confirmCanvasSignOut"
-      @cancel="workspaces.cancelCanvasSignOut"
+      v-model="w.isCanvasSignOutConfirmOpen.value"
+      @confirm="w.confirmCanvasSignOut"
+      @cancel="w.cancelCanvasSignOut"
     />
 
-    <Teleport v-if="showPeekDrawer" to="body">
+    <Teleport v-if="ctrl.showPeekDrawer.value" to="body">
       <EntityPeekDrawerHost />
     </Teleport>
   </div>
@@ -164,11 +185,10 @@ import {
   CanvasPalette,
   EntityPeekDrawerHost,
   SignOutConfirmModal,
+  StudyDirectoryPanel,
 } from "../components/canvas/canvasLazyOverlays";
-import StudyCanvasNavigator from "../components/canvas/StudyCanvasNavigator.vue";
 import StudyCanvasTopbar from "../components/canvas/StudyCanvasTopbar.vue";
 import StudyCanvasWorkspace from "../components/canvas/StudyCanvasWorkspace.vue";
-import StudyDirectoryPanel from "../components/canvas/StudyDirectoryPanel.vue";
 import { useStudyCanvasController } from "../composables/canvas/useStudyCanvasController";
 
 const inAppShell = inject<boolean>("inAppShell", false);
@@ -180,31 +200,7 @@ const workspaceComponentRef = ref<InstanceType<
   typeof StudyCanvasWorkspace
 > | null>(null);
 
-const {
-  authStore,
-  canvas,
-  aiEnabled,
-  setAiEnabled,
-  paletteOpen,
-  typedStudy,
-  inspectorCollapsed,
-  loadedForm,
-  formWorkspaceDirty,
-  observationWorkspaceDirty,
-  isResolvingConductSubject,
-  state,
-  locations,
-  layout,
-  directory,
-  workspaces,
-  effects,
-  navigation,
-  openSiteSection,
-  inspectorRecordLocation,
-  inspectorDataEntryLocation,
-  inspectorHandoffLocation,
-  showPeekDrawer,
-} = useStudyCanvasController({
+const ctrl = useStudyCanvasController({
   inAppShell,
   inspectorRef,
   topbarElRef: computed(() => topbarComponentRef.value?.topbarEl ?? null),
@@ -212,6 +208,17 @@ const {
     () => workspaceComponentRef.value?.observationViewRef ?? null
   ),
 });
+const {
+  state: s,
+  locations: l,
+  layout: ly,
+  effects: e,
+  navigation: n,
+  workspaces: w,
+} = ctrl;
+const { studyCode, stage, section } = s;
+const { navigatorCollapsed } = ly;
 </script>
 
 <style scoped src="./studyCanvasView.css"></style>
+<style scoped src="../components/canvas/studyCanvasNavigator.css"></style>

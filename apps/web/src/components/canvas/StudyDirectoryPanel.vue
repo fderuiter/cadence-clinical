@@ -119,12 +119,23 @@
 </template>
 
 <script setup lang="ts">
-import type { useStudyDirectory } from "../../composables/canvas/useStudyDirectory";
+import { computed, watch } from "vue";
+import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
+import type { StudyQuery } from "../../composables/canvas/canvasQueryTypes";
+import { useStudyDirectory } from "../../composables/canvas/useStudyDirectory";
+import { useAuthStore } from "../../stores/auth";
 import CreateStudyFormSection from "./CreateStudyFormSection.vue";
 
-defineProps<{
+const props = defineProps<{
   inAppShell: boolean;
-  directory: ReturnType<typeof useStudyDirectory>;
+  studyCode: string;
+  stageId: string | undefined;
+  sectionId: string | undefined;
+  reloadTick: number;
+  studyLocation: (
+    query?: StudyQuery,
+    code?: string
+  ) => { name: string; params: { studyCode: string }; query: LocationQueryRaw };
 }>();
 
 const typedStudyModel = defineModel<string>("typedStudy", { required: true });
@@ -132,6 +143,24 @@ const typedStudyModel = defineModel<string>("typedStudy", { required: true });
 const emit = defineEmits<{
   "open-typed": [];
 }>();
+
+const directory = useStudyDirectory({
+  route: useRoute(),
+  router: useRouter(),
+  authStore: useAuthStore(),
+  studyCode: computed(() => props.studyCode),
+  stageId: computed(() => props.stageId),
+  sectionId: computed(() => props.sectionId),
+  studyLocation: props.studyLocation,
+});
+
+watch(
+  () => props.reloadTick,
+  () => {
+    void directory.loadStudyDirectory();
+  },
+  { immediate: true }
+);
 </script>
 
 <style scoped src="./studyDirectoryPanel.css"></style>

@@ -1,4 +1,4 @@
-import { computed, ref, watch, type Ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { SubjectSummary } from "../../api/executionApi";
 import {
   kernelApi,
@@ -14,27 +14,17 @@ import {
   resolveNode,
   seedNodeSummary,
 } from "../../canvas/nodeResolver";
-import {
-  buildSoaInspectorContext,
-  type SoaContextSnapshot,
-} from "../../components/canvas/soaInspectorContext";
+import { buildSoaInspectorContext } from "../../components/canvas/soaInspectorContext";
+import type { CanvasCore } from "./canvasQueryTypes";
 import type { CanvasLocationBuilders } from "./useCanvasNavigation";
 import type { CanvasRouteState } from "./useCanvasRouteState";
-import type { CanvasInspectorHandle } from "./useCanvasViewportLayout";
-
-export interface UseCanvasInspectorLoadersOptions {
-  state: CanvasRouteState;
-  locations: CanvasLocationBuilders;
-  inspectorRef: Ref<CanvasInspectorHandle | null>;
-  soaSnapshot: Ref<SoaContextSnapshot>;
-  focusedSoaCell: Ref<{ visitId: string | null; specId: string | null } | null>;
-}
 
 export function useCanvasInspectorLoaders(
-  options: UseCanvasInspectorLoadersOptions
+  core: CanvasCore,
+  state: CanvasRouteState,
+  locations: CanvasLocationBuilders
 ) {
-  const { state, locations, inspectorRef, soaSnapshot, focusedSoaCell } =
-    options;
+  const { inspectorRef, soaSnapshot, focusedSoaCell } = core;
 
   const soaDraftSummary = ref<KernelProtocolDraftSummary | null>(null);
   let soaDraftSummaryReq = 0;

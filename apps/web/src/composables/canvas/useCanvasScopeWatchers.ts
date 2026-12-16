@@ -1,30 +1,17 @@
-import { watch, type ComputedRef } from "vue";
-import type {
-  LocationQueryRaw,
-  RouteLocationNormalizedLoaded,
-  Router,
-} from "vue-router";
+import { watch } from "vue";
+import type { LocationQueryRaw } from "vue-router";
 import type { SubjectSummary } from "../../api/executionApi";
 import {
   isSubjectCompatibleWithSite,
   syncWorkspaceScope,
 } from "../../stores/workspaceScope";
-import { participantMatchesActiveSite, single } from "./canvasQueryTypes";
+import {
+  participantMatchesActiveSite,
+  single,
+  type CanvasCore,
+} from "./canvasQueryTypes";
 import type { CanvasLocationBuilders } from "./useCanvasNavigation";
 import type { CanvasRouteState, StudyCanvasStore } from "./useCanvasRouteState";
-import type { StudyEffectsAuthStore } from "./useCanvasStudyEffects";
-
-export interface UseCanvasScopeWatchersOptions {
-  route: RouteLocationNormalizedLoaded;
-  router: Router;
-  authStore: StudyEffectsAuthStore;
-  canvas: StudyCanvasStore;
-  state: CanvasRouteState;
-  locations: CanvasLocationBuilders;
-  callerAuthKey: ComputedRef<string>;
-  loadStudyDirectory: () => Promise<void>;
-  resetActiveWorkspaces: () => void;
-}
 
 function isSiteInList(
   candidate: string | null | undefined,
@@ -94,18 +81,15 @@ function shouldLoadParticipantsPage(
   return !sameFilter || (!hasPage && !canvas.participantsLoading);
 }
 
-export function useCanvasScopeWatchers(options: UseCanvasScopeWatchersOptions) {
-  const {
-    route,
-    router,
-    authStore,
-    canvas,
-    state,
-    locations,
-    callerAuthKey,
-    loadStudyDirectory,
-    resetActiveWorkspaces,
-  } = options;
+export function useCanvasScopeWatchers(
+  core: CanvasCore,
+  state: CanvasRouteState,
+  locations: CanvasLocationBuilders,
+  reloadStudyDirectory: () => void,
+  resetActiveWorkspaces: () => void
+) {
+  const { route, router, authStore, canvas } = core;
+  const { callerAuthKey } = state;
 
   watch(
     [state.studyCode, () => state.recordParticipant.value?.subject_id],
@@ -288,7 +272,7 @@ export function useCanvasScopeWatchers(options: UseCanvasScopeWatchersOptions) {
     resetActiveWorkspaces();
     const code = state.studyCode.value;
     canvas.openStudy(code);
-    if (!code) void loadStudyDirectory();
+    if (!code) reloadStudyDirectory();
     else if (!state.stage.value) canvas.loadPulse();
     else if (state.section.value?.id === "participants") {
       loadCurrentParticipants();

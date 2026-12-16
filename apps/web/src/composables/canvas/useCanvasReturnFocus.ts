@@ -1,32 +1,39 @@
-import { computed, watch, type Ref } from "vue";
-import type { RouteLocationNormalizedLoaded } from "vue-router";
+import { computed, nextTick, onMounted, onUnmounted, watch } from "vue";
 import { handoffFocus } from "ui";
+import { parseNodeRef } from "../../canvas/nodeRef";
 import {
   buildZoomOutSelectors,
   captureElementTriggerSelector,
   resolveWorkspaceBranch,
 } from "./canvasBranchHelpers";
-import type { WorkspaceBranchSnapshot } from "./canvasQueryTypes";
+import type { CanvasCore, WorkspaceBranchSnapshot } from "./canvasQueryTypes";
 import type { CanvasRouteState } from "./useCanvasRouteState";
+import type { useCanvasViewportLayout } from "./useCanvasViewportLayout";
 
-export interface UseCanvasReturnFocusOptions {
-  route: RouteLocationNormalizedLoaded;
-  state: CanvasRouteState;
-  isResolvingConductSubject: Ref<boolean>;
-  isInspectorScrollPinned: () => boolean;
-  isInspectorScrollPinnedForRoute: (fullPath: string) => boolean;
-  stopInspectorScrollPin: () => void;
-}
-
-export function useCanvasReturnFocus(options: UseCanvasReturnFocusOptions) {
+export function useCanvasReturnFocus(
+  core: CanvasCore,
+  state: CanvasRouteState,
+  layout: ReturnType<typeof useCanvasViewportLayout>,
+  onGlobalKeydown: (event: KeyboardEvent) => void,
+  handleDemoReset: () => void
+) {
   const {
     route,
-    state,
+    router,
+    canvas,
+    knowledgeStore,
+    inAppShell,
+    inspectorRef,
     isResolvingConductSubject,
+  } = core;
+  const {
+    focusAndScrollInspector,
+    mountViewportLayout,
+    unmountViewportLayout,
     isInspectorScrollPinned,
     isInspectorScrollPinnedForRoute,
     stopInspectorScrollPin,
-  } = options;
+  } = layout;
 
   const workspaceBranch = computed<WorkspaceBranchSnapshot>(() =>
     resolveWorkspaceBranch(state, isResolvingConductSubject.value)
@@ -35,6 +42,8 @@ export function useCanvasReturnFocus(options: UseCanvasReturnFocusOptions) {
   const savedBranchTriggers = new Map<string, string>();
   let returnFocusObserver: MutationObserver | null = null;
   let returnFocusTimer: ReturnType<typeof setTimeout> | null = null;
+  let unregisterInspectorFocus: (() => void) | null = null;
+  let unregisterCanvasExplain: (() => void) | null = null;
 
   function stopReturnFocusObserver() {
     if (returnFocusObserver) {
@@ -155,8 +164,62 @@ export function useCanvasReturnFocus(options: UseCanvasReturnFocusOptions) {
     { flush: "sync" }
   );
 
-  return {
-    stopReturnFocusObserver,
-    onWorkspaceInteractionCapture,
-  };
+  onMounted(() => {
+    unregisterInspectorFocus = canvas.registerInspectorCoordinator(
+      async (request) => {
+        await focusAndScrollInspector({
+          scrollIntoView: request.scrollIntoView,
+        });
+        if (request.verb) {
+          inspectorRef.value?.openVerb?.(request.verb);
+        }
+      }
+    );
+    unregisterCanvasExplain = canvas.registerExplainCoordinator(
+      (explainOpts) => {
+        if (explainOpts?.fromShortcut) return false;
+        const targetRef = explainOpts?.targetNodeRef;
+        if (targetRef && parseNodeRef(targetRef)) {
+          void router
+            .push({
+              name: "study",
+              params: { studyCode: state.studyCode.value },
+              query: { ...route.query, node: targetRef },
+            })
+            .then(() => {
+              void nextTick(() => {
+                inspectorRef.value?.openExplain?.(explainOpts);
+              });
+            });
+          return true;
+        }
+        return Boolean(inspectorRef.value?.openExplain?.(explainOpts));
+      }
+    );
+    window.addEventListener("cadence:demo-reset", handleDemoReset);
+    document.addEventListener("click", onWorkspaceInteractionCapture, true);
+    document.addEventListener("keydown", onWorkspaceInteractionCapture, true);
+    if (!inAppShell) {
+      document.addEventListener("keydown", onGlobalKeydown);
+    }
+    mountViewportLayout();
+  });
+
+  onUnmounted(() => {
+    knowledgeStore.clearCanvasEscalationContext();
+    stopReturnFocusObserver();
+    unregisterInspectorFocus?.();
+    unregisterInspectorFocus = null;
+    unregisterCanvasExplain?.();
+    unregisterCanvasExplain = null;
+    window.removeEventListener("cadence:demo-reset", handleDemoReset);
+    document.removeEventListener("click", onWorkspaceInteractionCapture, true);
+    document.removeEventListener(
+      "keydown",
+      onWorkspaceInteractionCapture,
+      true
+    );
+    document.removeEventListener("keydown", onGlobalKeydown);
+    unmountViewportLayout();
+  });
 }

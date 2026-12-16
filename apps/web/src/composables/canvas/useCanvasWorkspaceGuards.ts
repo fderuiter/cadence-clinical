@@ -1,9 +1,5 @@
 import type { Ref } from "vue";
-import type {
-  RouteLocationNormalized,
-  RouteLocationNormalizedLoaded,
-  Router,
-} from "vue-router";
+import type { RouteLocationNormalized } from "vue-router";
 import type { EcrfForm } from "../../api/ecrfFormsApi";
 import {
   collectionInstanceId,
@@ -13,31 +9,13 @@ import {
 import { hasActiveModalFocusTrap, useSignOutGuard } from "ui";
 import { useUnsavedNavigationGuard } from "../useUnsavedNavigationGuard";
 import { hasUserScopedDrafts } from "../../utils/userScopedStorage.js";
-import { single } from "./canvasQueryTypes";
-import type { CanvasRouteState, StudyCanvasStore } from "./useCanvasRouteState";
+import { single, type CanvasCore } from "./canvasQueryTypes";
+import type { CanvasRouteState } from "./useCanvasRouteState";
 
 const UNSAVED_FORM_CONFIRM_MESSAGE =
   "You have unsaved eCRF draft changes. Are you sure you want to leave?";
 const UNSAVED_OBSERVATION_CONFIRM_MESSAGE =
   "You have an unsaved observation correction. Leave without saving?";
-
-export interface ActiveWorkspacesAuthStore {
-  logout: () => Promise<unknown>;
-}
-
-export interface UseCanvasWorkspaceGuardsOptions {
-  route: RouteLocationNormalizedLoaded;
-  router: Router;
-  authStore: ActiveWorkspacesAuthStore;
-  canvas: StudyCanvasStore;
-  state: CanvasRouteState;
-  inAppShell: boolean;
-  paletteOpen: Ref<boolean>;
-  loadedForm: Ref<EcrfForm | null>;
-  formWorkspaceDirty: Ref<boolean>;
-  observationWorkspaceDirty: Ref<boolean>;
-  observationViewRef: Ref<{ discardCorrection?: () => void } | null>;
-}
 
 function isSameNewFormQuery(
   to: RouteLocationNormalized,
@@ -84,21 +62,21 @@ function leavesActiveObservationRoute(
 }
 
 export function useCanvasWorkspaceGuards(
-  options: UseCanvasWorkspaceGuardsOptions
+  core: CanvasCore,
+  state: CanvasRouteState
 ) {
   const {
     route,
     router,
     authStore,
     canvas,
-    state,
     inAppShell,
     paletteOpen,
     loadedForm,
     formWorkspaceDirty,
     observationWorkspaceDirty,
     observationViewRef,
-  } = options;
+  } = core;
 
   const signOutGuard = useSignOutGuard({
     hasExternalDrafts: () => hasUserScopedDrafts(),

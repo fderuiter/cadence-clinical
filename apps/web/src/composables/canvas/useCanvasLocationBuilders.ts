@@ -1,30 +1,26 @@
-import { computed, type Ref } from "vue";
-import type { EcrfForm } from "../../api/ecrfFormsApi";
+import { computed } from "vue";
 import type { SubjectSummary } from "../../api/executionApi";
 import {
   collectionInstanceRef,
   observationNodeRef,
 } from "../../canvas/nodeRef";
-import { promoteParticipantInspectorNode } from "../../canvas/palette";
+import { promoteParticipantInspectorNode } from "../../canvas/paletteScope";
 import { participantNodeRef } from "../../stores/studyCanvas";
-import { formatFormLabel, type StudyQuery } from "./canvasQueryTypes";
 import {
   buildEcrfHandoffLocation,
   buildStudyLocation,
+  formatFormLabel,
   resolveSiteForFormLink,
-} from "./canvasLocationHelpers";
-import type { CanvasRouteState, StudyCanvasStore } from "./useCanvasRouteState";
-
-export interface UseCanvasLocationBuildersOptions {
-  state: CanvasRouteState;
-  canvas: StudyCanvasStore;
-  loadedForm: Ref<EcrfForm | null>;
-}
+  type CanvasCore,
+  type StudyQuery,
+} from "./canvasQueryTypes";
+import type { CanvasRouteState } from "./useCanvasRouteState";
 
 export function useCanvasLocationBuilders(
-  options: UseCanvasLocationBuildersOptions
+  core: CanvasCore,
+  state: CanvasRouteState
 ) {
-  const { state, canvas, loadedForm } = options;
+  const { canvas, loadedForm } = core;
 
   function studyLocation(query: StudyQuery = {}, code = state.studyCode.value) {
     return buildStudyLocation(query, code);

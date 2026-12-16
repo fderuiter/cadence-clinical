@@ -7,10 +7,14 @@ import { useEntityPeekDrawer } from "../useEntityPeekDrawer";
 import { useAuthStore } from "../../stores/auth";
 import { useKnowledgeStore } from "../../stores/knowledge.js";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
+import { kernelApi } from "../../api/kernelApi";
 import { isDemoBuild } from "../../utils/demoMode";
-import type { EcrfForm, KernelObservation } from "./canvasQueryTypes";
+import type {
+  CanvasCore,
+  EcrfForm,
+  KernelObservation,
+} from "./canvasQueryTypes";
 import { useCanvasActiveWorkspaces } from "./useCanvasActiveWorkspaces";
-import { useCanvasLifecycleCoordinators } from "./useCanvasLifecycleCoordinators";
 import { useCanvasLocationBuilders } from "./useCanvasLocationBuilders";
 import { useCanvasNavigation } from "./useCanvasNavigation";
 import { useCanvasReturnFocus } from "./useCanvasReturnFocus";
@@ -21,7 +25,6 @@ import {
   useCanvasViewportLayout,
   type CanvasInspectorHandle,
 } from "./useCanvasViewportLayout";
-import { useStudyDirectory } from "./useStudyDirectory";
 
 export interface UseStudyCanvasControllerOptions {
   inAppShell: boolean;
@@ -66,26 +69,30 @@ export function useStudyCanvasController(
     specId: string | null;
   } | null>(null);
 
-  const state = useCanvasRouteState({
+  const core: CanvasCore = {
     route,
+    router,
     authStore,
+    knowledgeStore,
     canvas,
+    inAppShell,
+    inspectorRef,
+    observationViewRef,
+    paletteOpen,
     loadedForm,
+    formWorkspaceDirty,
+    observationWorkspaceDirty,
     loadedObservation,
     resolvedLineage,
     resolvedParticipantId,
-  });
-  const callerAuthKey = state.callerAuthKey;
-  const locations = useCanvasLocationBuilders({ state, canvas, loadedForm });
-  const layout = useCanvasViewportLayout({
-    route,
-    inAppShell,
-    studyCode: state.studyCode,
-    hasOpenForm: state.hasOpenForm,
-    openObservationRef: state.openObservationRef,
-    aiEnabled,
-    inspectorRef,
-  });
+    isResolvingConductSubject,
+    soaSnapshot,
+    focusedSoaCell,
+  };
+
+  const state = useCanvasRouteState(core);
+  const locations = useCanvasLocationBuilders(core, state);
+  const layout = useCanvasViewportLayout(core, state, aiEnabled);
   watch(
     topbarElRef,
     (el) => {
@@ -100,33 +107,15 @@ export function useStudyCanvasController(
     );
   }
 
-  const directory = useStudyDirectory({
-    route,
-    router,
-    authStore,
-    studyCode: state.studyCode,
-    stageId: computed(() => state.stage.value?.id),
-    sectionId: computed(() => state.section.value?.id),
-    studyLocation: locations.studyLocation,
-  });
-  const workspaces = useCanvasActiveWorkspaces({
-    route,
-    router,
-    authStore,
-    knowledgeStore,
-    canvas,
-    state,
-    locations,
-    inAppShell,
-    paletteOpen,
-    loadedForm,
-    formWorkspaceDirty,
-    observationWorkspaceDirty,
-    observationViewRef,
-    loadedObservation,
-    resolvedLineage,
-    resolvedParticipantId,
-  });
+  const hasStudySitesService = computed(
+    () => typeof kernelApi.listStudySites === "function"
+  );
+  const directoryReloadTick = ref(0);
+  function reloadStudyDirectory() {
+    directoryReloadTick.value += 1;
+  }
+
+  const workspaces = useCanvasActiveWorkspaces(core, state, locations);
 
   function resetActiveWorkspaces() {
     formWorkspaceDirty.value = false;
@@ -138,78 +127,38 @@ export function useStudyCanvasController(
     workspaces.bumpLineageRequest();
   }
 
-  const effects = useCanvasStudyEffects({
-    route,
-    router,
-    authStore,
-    canvas,
+  const effects = useCanvasStudyEffects(
+    core,
     state,
     locations,
-    loadedForm,
-    callerAuthKey,
-    inAppShell,
-    paletteOpen,
-    inspectorRef,
-    soaSnapshot,
-    focusedSoaCell,
-    isResolvingConductSubject,
     setActiveStudyCode,
-    loadStudyDirectory: directory.loadStudyDirectory,
-    resetActiveWorkspaces,
-  });
-  const navigation = useCanvasNavigation({
-    route,
-    router,
-    canvas,
+    resetActiveWorkspaces
+  );
+  const navigation = useCanvasNavigation(
+    core,
     state,
     locations,
-    paletteOpen,
-    inspectorRef,
-    soaSnapshot,
-    focusedSoaCell,
-    setDirectInspectedVersion: effects.setDirectInspectedVersion,
-    awaitActiveVersionLoad: effects.awaitActiveVersionLoad,
-  });
+    effects.setDirectInspectedVersion,
+    effects.awaitActiveVersionLoad
+  );
   function openTypedStudy() {
     const code = typedStudy.value.trim();
     if (code) router.push(locations.studyLocation({}, code));
   }
-  const { handleDemoReset } = useCanvasScopeWatchers({
-    route,
-    router,
-    authStore,
-    canvas,
+  const { handleDemoReset } = useCanvasScopeWatchers(
+    core,
     state,
     locations,
-    callerAuthKey,
-    loadStudyDirectory: directory.loadStudyDirectory,
-    resetActiveWorkspaces,
-  });
-  const { stopReturnFocusObserver, onWorkspaceInteractionCapture } =
-    useCanvasReturnFocus({
-      route,
-      state,
-      isResolvingConductSubject,
-      isInspectorScrollPinned: layout.isInspectorScrollPinned,
-      isInspectorScrollPinnedForRoute: layout.isInspectorScrollPinnedForRoute,
-      stopInspectorScrollPin: layout.stopInspectorScrollPin,
-    });
-  useCanvasLifecycleCoordinators({
-    route,
-    router,
-    canvas,
-    knowledgeStore,
+    reloadStudyDirectory,
+    resetActiveWorkspaces
+  );
+  useCanvasReturnFocus(
+    core,
     state,
-    inAppShell,
-    inspectorRef,
-    focusAndScrollInspector: layout.focusAndScrollInspector,
-    mountViewportLayout: layout.mountViewportLayout,
-    unmountViewportLayout: layout.unmountViewportLayout,
-    stopReturnFocusObserver,
-    onWorkspaceInteractionCapture,
-    onGlobalKeydown: workspaces.onGlobalKeydown,
-    handleDemoReset,
-  });
+    layout,
+    workspaces.onGlobalKeydown,
+    handleDemoReset
+  );
 
   const inspectorRecordLocation = computed(() => {
     const p = state.inspectorContextParticipant.value;
@@ -243,21 +192,32 @@ export function useStudyCanvasController(
   );
 
   return {
+    inAppShell,
     authStore,
     canvas,
     aiEnabled,
     setAiEnabled,
     paletteOpen,
+    setPaletteOpen: (value: boolean) => {
+      paletteOpen.value = value;
+    },
     typedStudy,
     inspectorCollapsed,
     loadedForm,
     formWorkspaceDirty,
+    setFormWorkspaceDirty: (value: boolean) => {
+      formWorkspaceDirty.value = value;
+    },
     observationWorkspaceDirty,
+    setObservationWorkspaceDirty: (value: boolean) => {
+      observationWorkspaceDirty.value = value;
+    },
     isResolvingConductSubject,
     state,
     locations,
     layout,
-    directory,
+    hasStudySitesService,
+    directoryReloadTick,
     workspaces,
     effects,
     navigation: { ...navigation, openTypedStudy },
@@ -268,3 +228,5 @@ export function useStudyCanvasController(
     showPeekDrawer,
   };
 }
+
+export type StudyCanvasController = ReturnType<typeof useStudyCanvasController>;

@@ -1,16 +1,30 @@
+import type { executePaletteTarget as ExecutePaletteTargetFn } from "../../canvas/palette";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
+
+let paletteExecutor: typeof ExecutePaletteTargetFn | null = null;
+export function getPaletteExecutor() {
+  return paletteExecutor;
+}
 
 export const CanvasFormWorkspace = defineLazyOverlay(
   () => import("./CanvasFormWorkspace.vue")
 );
-export const CanvasPalette = defineLazyOverlay(
-  () => import("./CanvasPalette.vue")
-);
+export const CanvasPalette = defineLazyOverlay(async () => {
+  const [comp, palette] = await Promise.all([
+    import("./CanvasPalette.vue"),
+    import("../../canvas/palette"),
+  ]);
+  paletteExecutor = palette.executePaletteTarget;
+  return comp;
+});
 export const EntityPeekDrawerHost = defineLazyOverlay(
   () => import("./EntityPeekDrawerHost.vue")
 );
 export const SignOutConfirmModal = defineLazyOverlay(
   () => import("../shell/LazySignOutConfirmModal.js")
+);
+export const StudyDirectoryPanel = defineLazyOverlay(
+  () => import("./StudyDirectoryPanel.vue")
 );
 export const ExportsSection = defineLazyOverlay(
   () => import("./ExportsSection.vue")

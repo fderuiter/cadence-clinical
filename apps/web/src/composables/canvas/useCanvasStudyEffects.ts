@@ -1,20 +1,13 @@
-import { watch, type ComputedRef, type Ref } from "vue";
-import type {
-  LocationQueryRaw,
-  RouteLocationNormalizedLoaded,
-  Router,
-} from "vue-router";
-import { syncInstantiatedClinicalScope } from "../../canvas/palette";
-import type { SoaContextSnapshot } from "../../components/canvas/soaInspectorContext";
+import { watch } from "vue";
+import type { LocationQueryRaw } from "vue-router";
+import { syncInstantiatedClinicalScope } from "../../canvas/paletteScope";
 import { participantNodeRef } from "../../stores/studyCanvas";
 import { refreshParticipantDetailMutation } from "../../stores/studyCanvasParticipantMutations";
 import { syncWorkspaceScope } from "../../stores/workspaceScope";
-import type { EcrfForm } from "./canvasQueryTypes";
-import { single } from "./canvasQueryTypes";
+import { single, type CanvasCore } from "./canvasQueryTypes";
 import { useCanvasInspectorLoaders } from "./useCanvasInspectorLoaders";
 import type { CanvasLocationBuilders } from "./useCanvasNavigation";
-import type { CanvasRouteState, StudyCanvasStore } from "./useCanvasRouteState";
-import type { CanvasInspectorHandle } from "./useCanvasViewportLayout";
+import type { CanvasRouteState } from "./useCanvasRouteState";
 
 const POST_RANDOMIZATION_STATES = [
   "RANDOMIZED",
@@ -24,35 +17,6 @@ const POST_RANDOMIZATION_STATES = [
   "COMPLETED",
   "WITHDRAWN",
 ];
-
-export interface StudyEffectsAuthStore {
-  isAuthenticated: boolean;
-  isLoggingOut?: boolean;
-  sessionExpired?: boolean;
-  hasAllStudiesScope?: boolean;
-  assignedStudyIds?: string[];
-  assignedSiteIds?: string[];
-}
-
-export interface UseCanvasStudyEffectsOptions {
-  route: RouteLocationNormalizedLoaded;
-  router: Router;
-  authStore: StudyEffectsAuthStore;
-  canvas: StudyCanvasStore;
-  state: CanvasRouteState;
-  locations: CanvasLocationBuilders;
-  loadedForm: Ref<EcrfForm | null>;
-  callerAuthKey: ComputedRef<string>;
-  inAppShell: boolean;
-  paletteOpen: Ref<boolean>;
-  inspectorRef: Ref<CanvasInspectorHandle | null>;
-  soaSnapshot: Ref<SoaContextSnapshot>;
-  focusedSoaCell: Ref<{ visitId: string | null; specId: string | null } | null>;
-  isResolvingConductSubject: Ref<boolean>;
-  setActiveStudyCode: (code: string) => void;
-  loadStudyDirectory: () => Promise<void>;
-  resetActiveWorkspaces: () => void;
-}
 
 function buildResolvedSubjectLocation(
   locations: CanvasLocationBuilders,
@@ -86,27 +50,28 @@ function buildResolvedSubjectLocation(
   );
 }
 
-export function useCanvasStudyEffects(options: UseCanvasStudyEffectsOptions) {
+export function useCanvasStudyEffects(
+  core: CanvasCore,
+  state: CanvasRouteState,
+  locations: CanvasLocationBuilders,
+  setActiveStudyCode: (code: string) => void,
+  resetActiveWorkspaces: () => void
+) {
   const {
     route,
     router,
     authStore,
     canvas,
-    state,
-    locations,
     loadedForm,
-    callerAuthKey,
     inAppShell,
     paletteOpen,
     soaSnapshot,
     focusedSoaCell,
     isResolvingConductSubject,
-    setActiveStudyCode,
-    loadStudyDirectory,
-    resetActiveWorkspaces,
-  } = options;
+  } = core;
+  const { callerAuthKey } = state;
 
-  const inspectorLoaders = useCanvasInspectorLoaders(options);
+  const inspectorLoaders = useCanvasInspectorLoaders(core, state, locations);
 
   watch(
     [
@@ -132,8 +97,6 @@ export function useCanvasStudyEffects(options: UseCanvasStudyEffectsOptions) {
       canvas.openStudy(code);
       if (code) {
         setActiveStudyCode(code);
-      } else {
-        void loadStudyDirectory();
       }
     },
     { immediate: true }

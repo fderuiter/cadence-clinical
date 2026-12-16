@@ -1,55 +1,33 @@
-import { computed, ref, watch, type ComputedRef, type Ref } from "vue";
-import type { LocationQueryRaw, Router } from "vue-router";
+import { computed, ref, watch } from "vue";
+import type { Router } from "vue-router";
 import {
   describeKernelError,
   kernelApi,
-  type KernelSiteSummary,
   type KernelStudySummary,
 } from "../../api/kernelApi";
 import { handoffFocus } from "ui";
-import type { StudyQuery } from "./canvasQueryTypes";
 import {
   nextStudyIdempotencyKey,
   syncAuthStoreAfterStudyCreate,
   upsertVisibleStudy,
   type StudyCreateAuthStore,
-} from "./useStudyDirectoryHelpers";
+  type useStudyDirectory,
+} from "./useStudyDirectory";
 
 const MAX_CREATE_IMPORT_BYTES = 10 * 1024 * 1024;
 
-export interface UseCreateStudyFormOptions {
-  router: Router;
-  authStore: StudyCreateAuthStore;
-  visibleStudies: Ref<KernelStudySummary[]>;
-  defaultStarterSite: ComputedRef<KernelSiteSummary | null>;
-  selectedSponsorChoice: Ref<string>;
-  linkSandboxSiteOnCreate: Ref<boolean>;
-  loadStudyDirectory: () => Promise<void>;
-  studyLocation: (
-    query?: StudyQuery,
-    code?: string
-  ) => { name: string; params: { studyCode: string }; query: LocationQueryRaw };
-}
-
-export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
-  const {
-    router,
-    authStore,
-    visibleStudies,
-    defaultStarterSite,
-    selectedSponsorChoice,
-    linkSandboxSiteOnCreate,
-    loadStudyDirectory,
-    studyLocation,
-  } = options;
-
+export function useCreateStudyForm(
+  directory: ReturnType<typeof useStudyDirectory>,
+  router: Router,
+  authStore: StudyCreateAuthStore
+) {
   const newStudyCode = ref("");
   const newStudyTitle = ref("");
   const newStudyPhase = ref("Phase 2");
   const newSponsorName = ref("");
   const newSponsorCode = ref("");
   const newStudyReason = ref("");
-  const createStudyFileInputRef = ref<HTMLInputElement | null>(null);
+  const fileInputRef = ref<HTMLInputElement | null>(null);
   const newStudyImportFile = ref<File | null>(null);
   const createIdempotencyKey = ref("");
   const createImportIdempotencyKey = ref("");
@@ -77,9 +55,9 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
     if (!newStudyPhase.value.trim() || !newStudyReason.value.trim()) {
       return false;
     }
-    return selectedSponsorChoice.value === "__new__"
+    return directory.selectedSponsorChoice.value === "__new__"
       ? Boolean(newSponsorName.value.trim())
-      : Boolean(selectedSponsorChoice.value);
+      : Boolean(directory.selectedSponsorChoice.value);
   });
 
   watch(
@@ -87,7 +65,7 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
       newStudyCode,
       newStudyTitle,
       newStudyPhase,
-      selectedSponsorChoice,
+      directory.selectedSponsorChoice,
       newSponsorName,
       newSponsorCode,
     ],
@@ -105,7 +83,7 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
   function clearCreateStudyFile() {
     newStudyImportFile.value = null;
     createImportIdempotencyKey.value = "";
-    if (createStudyFileInputRef.value) createStudyFileInputRef.value.value = "";
+    if (fileInputRef.value) fileInputRef.value.value = "";
   }
 
   function resetCreateStudyForm() {
@@ -121,7 +99,7 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
 
   function openCreateStudyFilePicker() {
     createStudyError.value = "";
-    createStudyFileInputRef.value?.click();
+    fileInputRef.value?.click();
   }
 
   function onClearCreateStudyFileClick() {
@@ -151,16 +129,17 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
     if (pendingCreatedStudy.value?.code.toUpperCase() === code.toUpperCase()) {
       return pendingCreatedStudy.value;
     }
-    const isNew = selectedSponsorChoice.value === "__new__";
+    const isNew = directory.selectedSponsorChoice.value === "__new__";
     const starterSite =
-      linkSandboxSiteOnCreate.value && defaultStarterSite.value
-        ? defaultStarterSite.value
+      directory.linkSandboxSiteOnCreate.value &&
+      directory.defaultStarterSite.value
+        ? directory.defaultStarterSite.value
         : null;
     const created = await kernelApi.createStudy({
       code,
       title: newStudyTitle.value.trim(),
       phase: newStudyPhase.value.trim(),
-      sponsorRef: isNew ? null : selectedSponsorChoice.value,
+      sponsorRef: isNew ? null : directory.selectedSponsorChoice.value,
       sponsorName: isNew ? newSponsorName.value.trim() : null,
       sponsorCode:
         isNew && newSponsorCode.value.trim()
@@ -173,7 +152,10 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
     });
     pendingCreatedStudy.value = created;
     await syncAuthStoreAfterStudyCreate(authStore, created, starterSite);
-    visibleStudies.value = upsertVisibleStudy(visibleStudies.value, created);
+    directory.visibleStudies.value = upsertVisibleStudy(
+      directory.visibleStudies.value,
+      created
+    );
     return created;
   }
 
@@ -200,7 +182,7 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
         });
         resetCreateStudyForm();
         await router.push(
-          studyLocation(
+          directory.studyLocation(
             {
               stage: "design",
               section: "protocol-versions",
@@ -214,7 +196,7 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
       lastCreatedStudyCode.value = created.code;
       createStudySuccess.value = `Study ${created.code} (${created.title}) registered and ready in your visible study list.`;
       resetCreateStudyForm();
-      await loadStudyDirectory();
+      await directory.loadStudyDirectory();
       void handoffFocus([
         "#btn-open-created-study",
         "#create-study-success",
@@ -228,37 +210,6 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
     }
   }
 
-  function setCreateStudyTextField(
-    field:
-      | "newStudyCode"
-      | "newStudyTitle"
-      | "newStudyPhase"
-      | "selectedSponsorChoice"
-      | "newSponsorName"
-      | "newSponsorCode"
-      | "newStudyReason",
-    value: string
-  ) {
-    const map = {
-      newStudyCode,
-      newStudyTitle,
-      newStudyPhase,
-      selectedSponsorChoice,
-      newSponsorName,
-      newSponsorCode,
-      newStudyReason,
-    };
-    map[field].value = value;
-  }
-
-  function setLinkSandboxSiteOnCreate(value: boolean) {
-    linkSandboxSiteOnCreate.value = value;
-  }
-
-  function setCreateStudyFileInput(el: HTMLInputElement | null) {
-    createStudyFileInputRef.value = el;
-  }
-
   return {
     newStudyCode,
     newStudyTitle,
@@ -266,7 +217,7 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
     newSponsorName,
     newSponsorCode,
     newStudyReason,
-    createStudyFileInputRef,
+    fileInputRef,
     newStudyImportFile,
     creatingStudy,
     creatingStudyStep,
@@ -279,8 +230,5 @@ export function useCreateStudyForm(options: UseCreateStudyFormOptions) {
     onClearCreateStudyFileClick,
     onCreateStudyFileSelected,
     submitCreateStudy,
-    setCreateStudyTextField,
-    setLinkSandboxSiteOnCreate,
-    setCreateStudyFileInput,
   };
 }
