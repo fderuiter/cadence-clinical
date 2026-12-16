@@ -239,6 +239,220 @@ export function createEtmfAndTicketsHandlers(store) {
         download_url: `/api/v1/etmf/export-jobs/${encodeURIComponent(String(params.jobId || "EXP-DEMO-101"))}/download`,
       });
     }),
+    http.get("*/api/v1/kernel/evidence/audit", ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      const actor = (q.get("actor") || "").toLowerCase();
+      const fromUtc = q.get("from") || "";
+      const toUtc = q.get("to") || "";
+      const u = (s) => `01944c8a-0000-7000-8000-00000000${s}`;
+      const h = (p) => p.repeat(4);
+      const [h1, h2, h3, h4] = [
+        h("9f4c8b2e71a4d90c"),
+        h("7c8e9f0a1b2c3d4e"),
+        h("5d1a9c0e71a4d90c"),
+        h("2b7f4a1c71a4d90c"),
+      ];
+      const rows = [
+        [
+          "a001",
+          14820,
+          "SIGN_CRF_VISIT",
+          "SubjectVisit",
+          "SUBJ-0042 / V3",
+          3,
+          "dr.elena.vance@sponsor.org",
+          "2026-12-09T16:14:22Z",
+          "Verified Week 12 Oncology Assessment against source chart.",
+          {
+            signature_id: u("8842"),
+            before: { visit_status: "COMPLETE", systolic_bp_mmhg: 138 },
+            after: { visit_status: "SIGNED", systolic_bp_mmhg: 128 },
+          },
+          h1,
+          h2,
+        ],
+        [
+          "a002",
+          14819,
+          "UPDATE_OBSERVATION",
+          "Observation",
+          "SUBJ-0042 / VS.SYSBP",
+          2,
+          "m.chen@site-boston.org",
+          "2026-12-09T15:52:10Z",
+          "Corrected transcription from calibrated digital cuff reading.",
+          { field: "VS.SYSBP", before: "138 mmHg", after: "128 mmHg" },
+          h2,
+          h3,
+        ],
+        [
+          "a003",
+          14818,
+          "APPROVE_PROTOCOL_AMENDMENT",
+          "ProtocolVersion",
+          "ONC-2026-041 / v2.1",
+          2,
+          "s.patel@sponsor.org",
+          "2026-12-09T14:20:05Z",
+          "Approved Protocol Amendment 2.1 hepatic stopping criteria.",
+          {
+            signature_id: u("8839"),
+            before: { status: "IN_REVIEW", version: "2.0" },
+            after: { status: "APPROVED", version: "2.1" },
+          },
+          h3,
+          h4,
+        ],
+        [
+          "a004",
+          14817,
+          "CLOSE_CAPA",
+          "CapaRecord",
+          "CAPA-2026-019",
+          4,
+          "a.okafor@sponsor.org",
+          "2026-12-09T11:08:44Z",
+          "Effectiveness check confirmed zero repeat deviations.",
+          {
+            signature_id: u("8821"),
+            before: { status: "VERIFICATION" },
+            after: { status: "CLOSED" },
+          },
+          h4,
+          h1,
+        ],
+      ]
+        .map((r) => ({
+          id: u(r[0]),
+          sequence: r[1],
+          action: r[2],
+          outcome: "SUCCEEDED",
+          aggregate_type: r[3],
+          aggregate_id: r[4],
+          aggregate_version: r[5],
+          actor_id: r[6],
+          delegated_client_id: null,
+          activity_id: `act-${r[1]}`,
+          recorded_at: r[7],
+          occurred_valid: r[7],
+          reason_for_change: r[8],
+          changes: JSON.stringify(r[9]),
+          hash: r[10],
+          predecessor_hash: r[11],
+          hash_version: "sha256-v1",
+        }))
+        .filter(
+          (e) =>
+            (!actor || e.actor_id.toLowerCase().includes(actor)) &&
+            (!fromUtc || e.recorded_at >= fromUtc) &&
+            (!toUtc || e.recorded_at <= toUtc)
+        );
+      return HttpResponse.json({
+        entries: rows,
+        next_sequence: null,
+        latest_checkpoint: {
+          checkpoint_id: u("c001"),
+          tenant_id: u("0001"),
+          chain_id: "kernel-primary",
+          entry_count: 14820, // deid-ignore
+          final_digest: h1,
+          cutoff_at_utc: "2026-12-09T16:30:00Z",
+          sealed_at_utc: "2026-12-09T16:30:00Z",
+          sealed_by: "cadence-kernel-sealer",
+          key_id: "kms-kernel-seal-2026",
+          algorithm: "HMAC-SHA256",
+          envelope_version: "v1",
+          signature_base64: "c2VhbGVk",
+        },
+      });
+    }),
+    http.get("*/api/v1/core/signatures/receipts", ({ request }) => {
+      const signer = (
+        new URL(request.url).searchParams.get("signer_id") || ""
+      ).toLowerCase();
+      const receipts = [
+        [
+          "8842",
+          "dr.elena.vance@sponsor.org",
+          "Dr. Elena Vance",
+          "Approval",
+          "SubjectVisit",
+          "SUBJ-0042 / V3",
+          3,
+          "2026-12-09T16:14:22Z",
+          "a1b2c3d4e5f60718",
+        ],
+        [
+          "8839",
+          "s.patel@sponsor.org",
+          "Dr. Sanjay Patel",
+          "Approval",
+          "ProtocolVersion",
+          "ONC-2026-041 / v2.1",
+          2,
+          "2026-12-09T14:20:05Z",
+          "b2c3d4e5f6071829",
+        ],
+        [
+          "8821",
+          "a.okafor@sponsor.org",
+          "Amara Okafor",
+          "Verification",
+          "CapaRecord",
+          "CAPA-2026-019",
+          4,
+          "2026-12-09T11:08:44Z",
+          "c3d4e5f60718293a",
+        ],
+      ]
+        .map((r) => ({
+          signature_id: `01944c8a-0000-7000-8000-00000000${r[0]}`,
+          signer_id: r[1],
+          signer_display_name: r[2],
+          intent: r[3],
+          target_entity: r[4],
+          target_entity_key: r[5],
+          target_revision: r[6],
+          record_digest: r[8].repeat(4),
+          reason_for_change: "Part 11 electronic signature attestation.",
+          key_id: "kms-part11-2026-q4",
+          signed_at_utc: r[7],
+          signature_hash: r[8].repeat(4),
+          verified: true,
+        }))
+        .filter(
+          (r) =>
+            !signer ||
+            r.signer_id.toLowerCase().includes(signer) ||
+            r.signer_display_name.toLowerCase().includes(signer)
+        );
+      return HttpResponse.json({
+        items: receipts,
+        total_count: receipts.length,
+        limit: 100,
+      });
+    }),
+    http.get(
+      "*/api/v1/core/signatures/receipts/:signatureId/verify",
+      ({ params }) =>
+        HttpResponse.json({
+          signature_id: String(params.signatureId || ""),
+          verified: true,
+          status: "verified",
+          signer_id: "dr.elena.vance@sponsor.org",
+          signer_display_name: "Dr. Elena Vance",
+          intent: "Approval",
+          target_entity: "SubjectVisit",
+          target_entity_key: "SUBJ-0042 / V3",
+          target_revision: 3,
+          record_digest: "9f4c8b2e71a4d90c".repeat(4),
+          signature_hash: "a1b2c3d4e5f60718".repeat(4),
+          key_id: "kms-part11-2026-q4",
+          signed_at_utc: "2026-12-09T16:14:22Z",
+          verified_at_utc: "2026-12-09T16:30:00Z",
+          failure_reason: null,
+        })
+    ),
     http.get("*/api/v1/core/audit/integrity", () =>
       HttpResponse.json({
         verified: true,
@@ -247,90 +461,93 @@ export function createEtmfAndTicketsHandlers(store) {
           "All sequential block hashes, RFC 6962 Merkle roots, and Kernel seals are intact and structurally unbroken.",
         verified_count: 14820, // deid-ignore
         latest_seal_sequence: 14820, // deid-ignore
-        merkle_root_sha256:
-          "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a", // pragma: allowlist secret
+        merkle_root_sha256: "9f4c8b2e71a4d90c".repeat(4),
         verified_at_utc: "2026-12-09T16:30:00Z",
         broken_at_sequence: null,
         failure_reason: null,
         kernel_entries_verified: 14102, // deid-ignore
         assure_entries_verified: 718,
+        schema_results: [
+          ["kernel", 10420, "9f4c8b2e71a4d90c"],
+          ["core", 1210, "7c8e9f0a1b2c3d4e"],
+          ["assure", 718, "5d1a9c0e71a4d90c"],
+          ["atlas", 612, "4e5f60718293a4b5"],
+          ["beacon", 425, "2b7f4a1c71a4d90c"],
+          ["blueprint", 380, "1a2b3c4d5e6f7081"],
+          ["folio", 540, "a1b2c3d4e5f60718"],
+          ["allocate", 195, "b2c3d4e5f6071829"],
+          ["lens", 170, "c3d4e5f60718293a"],
+          ["vigil", 150, "d4e5f60718293a4b"],
+        ].map(([name, count, prefix]) => ({
+          schema_name: name,
+          verified: true,
+          status: "verified",
+          verified_count: count,
+          schema_merkle_root_sha256: prefix.repeat(4),
+          failure_reason: null,
+        })),
       })
     ),
     http.get("*/api/v1/assure/inspection-binders", () => {
+      const u = (s) => `01944c8a-0000-7000-8000-00000000${s}`;
       const items = [
-        {
-          binder_id: "01944c8a-0000-7000-8000-00000000b014",
-          binder_code: "ASSU-BND-0014",
-          tenant_id: "01944c8a-0000-7000-8000-000000000001",
-          study_key: "01944c8a-0000-7000-8000-000000000041",
-          study_code: "ONC-2026-041",
-          format: "PDF/A-2b",
-          ctq_factor_count: 12,
-          capa_count: 4,
-          open_capa_count: 0,
-          is_study_locked: true,
-          merkle_chain_valid: true,
-          verified_audit_entries: 14820, // deid-ignore
-          latest_kernel_seal_sequence: 14820, // deid-ignore
-          merkle_root_sha256:
-            "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a", // pragma: allowlist secret
-          binder_digest_sha256:
-            "7c8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6", // pragma: allowlist secret
-          signer_display_name: "Dr. Elena Vance",
-          signature_receipt_id: "01944c8a-0000-7000-8000-00000000e014",
-          signature_hash:
-            "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90", // pragma: allowlist secret
-          assembled_at_utc: "2026-12-09T16:28:00Z",
-        },
-        {
-          binder_id: "01944c8a-0000-7000-8000-00000000b013",
-          binder_code: "ASSU-BND-0013",
-          tenant_id: "01944c8a-0000-7000-8000-000000000001",
-          study_key: "01944c8a-0000-7000-8000-000000000041",
-          study_code: "ONC-2026-041",
-          format: "PDF/A-2b",
-          ctq_factor_count: 12,
-          capa_count: 4,
-          open_capa_count: 0,
-          is_study_locked: true,
-          merkle_chain_valid: true,
-          verified_audit_entries: 13910, // deid-ignore
-          latest_kernel_seal_sequence: 13910, // deid-ignore
-          merkle_root_sha256:
-            "5d1a9c0e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f04a2b", // pragma: allowlist secret
-          binder_digest_sha256:
-            "4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d", // pragma: allowlist secret
-          signer_display_name: "Dr. Elena Vance",
-          signature_receipt_id: "01944c8a-0000-7000-8000-00000000e013",
-          signature_hash:
-            "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1", // pragma: allowlist secret
-          assembled_at_utc: "2026-11-24T14:12:00Z",
-        },
-        {
-          binder_id: "01944c8a-0000-7000-8000-00000000b012",
-          binder_code: "ASSU-BND-0012",
-          tenant_id: "01944c8a-0000-7000-8000-000000000001",
-          study_key: "01944c8a-0000-7000-8000-000000000041",
-          study_code: "ONC-2026-041",
-          format: "PDF/A-2b",
-          ctq_factor_count: 11,
-          capa_count: 3,
-          open_capa_count: 0,
-          is_study_locked: true,
-          merkle_chain_valid: true,
-          verified_audit_entries: 12405, // deid-ignore
-          latest_kernel_seal_sequence: 12405, // deid-ignore
-          merkle_root_sha256:
-            "2b7f4a1c71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f08c11", // pragma: allowlist secret
-          binder_digest_sha256:
-            "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809", // pragma: allowlist secret
-          signer_display_name: "Dr. Elena Vance",
-          signature_receipt_id: "01944c8a-0000-7000-8000-00000000e012",
-          signature_hash:
-            "c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2", // pragma: allowlist secret
-          assembled_at_utc: "2026-10-15T19:05:00Z",
-        },
-      ];
+        [
+          "b014",
+          "ASSU-BND-0014",
+          12,
+          4,
+          14820,
+          "9f4c8b2e71a4d90c",
+          "7c8e9f0a1b2c3d4e",
+          "e014",
+          "a1b2c3d4e5f60718",
+          "2026-12-09T16:28:00Z",
+        ],
+        [
+          "b013",
+          "ASSU-BND-0013",
+          12,
+          4,
+          13910,
+          "5d1a9c0e71a4d90c",
+          "4e5f60718293a4b5",
+          "e013",
+          "b2c3d4e5f6071829",
+          "2026-11-24T14:12:00Z",
+        ],
+        [
+          "b012",
+          "ASSU-BND-0012",
+          11,
+          3,
+          12405,
+          "2b7f4a1c71a4d90c",
+          "1a2b3c4d5e6f7081",
+          "e012",
+          "c3d4e5f60718293a",
+          "2026-10-15T19:05:00Z",
+        ],
+      ].map((b) => ({
+        binder_id: u(b[0]),
+        binder_code: b[1],
+        tenant_id: u("0001"),
+        study_key: u("0041"),
+        study_code: "ONC-2026-041",
+        format: "PDF/A-2b",
+        ctq_factor_count: b[2],
+        capa_count: b[3],
+        open_capa_count: 0,
+        is_study_locked: true,
+        merkle_chain_valid: true,
+        verified_audit_entries: b[4],
+        latest_kernel_seal_sequence: b[4],
+        merkle_root_sha256: b[5].repeat(4),
+        binder_digest_sha256: b[6].repeat(4),
+        signer_display_name: "Dr. Elena Vance",
+        signature_receipt_id: u(b[7]),
+        signature_hash: b[8].repeat(4),
+        assembled_at_utc: b[9],
+      }));
       return HttpResponse.json({
         items,
         total_count: items.length,

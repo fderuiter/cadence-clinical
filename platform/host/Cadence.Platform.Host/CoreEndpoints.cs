@@ -96,6 +96,7 @@ internal static class CoreEndpoints
 
         endpoints.MapCoreEnrollmentEndpoints();
         endpoints.MapCoreOperationsEndpoints();
+        endpoints.MapCoreSignatureReceiptEndpoints();
         endpoints.MapCoreTelemetryEndpoints();
 
         return endpoints;

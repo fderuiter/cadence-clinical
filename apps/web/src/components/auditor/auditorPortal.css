@@ -66,7 +66,21 @@
   background: var(--semantic-color-surface);
   border: 1px solid var(--semantic-color-border);
   border-radius: 8px;
-  padding: 18px 20px;
+  overflow: hidden;
+}
+
+.chain-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+}
+
+.chain-card__header-text {
+  flex: 1;
+  min-width: 260px;
 }
 
 .chain-card--tampered {
@@ -84,7 +98,317 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--semantic-color-text-secondary);
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+}
+
+.chain-card__intact-label {
+  color: var(--semantic-color-success);
+}
+
+.chain-schema-table-wrap {
+  overflow-x: auto;
+  border-top: 1px solid var(--semantic-color-border);
+}
+
+.chain-schema-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.chain-schema-table th {
+  padding: 9px 20px;
+  background: var(--semantic-color-surface-muted);
+  border-bottom: 1px solid var(--semantic-color-border);
+  color: var(--semantic-color-text-secondary);
+  font-weight: 600;
+}
+
+.chain-schema-table td {
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--semantic-color-border);
+  color: var(--semantic-color-text);
+}
+
+.chain-schema-table tr:last-child td {
+  border-bottom: none;
+}
+
+.chain-schema-table__schema,
+.chain-schema-table__hash {
+  font-family: var(--semantic-font-mono);
+}
+
+.chain-schema-table__schema {
+  font-weight: 600;
+}
+
+.chain-schema-table__hash {
+  color: var(--semantic-color-text-secondary);
+}
+
+.chain-schema-table__num {
+  text-align: right;
+}
+
+.chain-schema-table__status--verified {
+  color: var(--semantic-color-success);
+  font-weight: 600;
+}
+
+.chain-schema-table__status--tampered {
+  color: var(--semantic-color-error-text-dark);
+  font-weight: 700;
+}
+
+.chain-schema-table__status--empty {
+  color: var(--semantic-color-text-secondary);
+  font-weight: 500;
+}
+
+.chain-schema-table__row--tampered {
+  background: var(--semantic-color-error-bg-soft);
+}
+
+.chain-schema-table__diagnostic-row td {
+  background: var(--semantic-color-error-bg-soft);
+  color: var(--semantic-color-error-text-dark);
+  font-size: 12px;
+  padding: 8px 20px;
+}
+
+/* AuditorView.vue Workspace Shell */
+.auditor-workspace {
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.inspection-banner {
+  background: var(--semantic-color-warning-bg-soft);
+  border: 1px solid var(--semantic-color-warning-border);
+  border-left: 4px solid var(--color-cadence-assure);
+  border-radius: 6px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--semantic-color-text);
+}
+
+.inspection-banner__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-cadence-assure);
+  flex-shrink: 0;
+}
+
+.auditor-workspace__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.auditor-workspace__title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--semantic-color-text);
+}
+
+.auditor-workspace__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auditor-btn {
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.auditor-btn--secondary {
+  border: 1px solid var(--semantic-color-border);
+  background: var(--semantic-color-surface);
+  color: var(--semantic-color-text);
+}
+
+.auditor-btn--secondary:hover {
+  background: var(--semantic-color-surface-muted);
+}
+
+.auditor-btn--primary {
+  border: 1px solid var(--semantic-color-warning-action-border);
+  background: var(--color-cadence-assure);
+  color: var(--semantic-color-text-on-accent);
+}
+
+.auditor-btn--primary:hover {
+  background: var(--semantic-color-warning-text-dark);
+}
+
+/* AuditTrailViewer 5-column filters & 6-column table */
+.auditor-filter-card {
+  background: var(--semantic-color-surface);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.auditor-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .auditor-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.auditor-filter-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--semantic-color-text);
+  margin-bottom: 4px;
+}
+
+.auditor-filter-input {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--semantic-color-border);
+  background: var(--semantic-color-surface);
+  color: var(--semantic-color-text);
+  font-size: 12.5px;
+  box-sizing: border-box;
+}
+
+.auditor-table-card {
+  background: var(--semantic-color-surface);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.auditor-table-wrap {
+  overflow-x: auto;
+}
+
+.auditor-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.auditor-table th {
+  padding: 10px 16px;
+  background: var(--semantic-color-surface-muted);
+  border-bottom: 1px solid var(--semantic-color-border);
+  color: var(--semantic-color-text-secondary);
+  font-weight: 600;
+}
+
+.auditor-table__cell {
+  padding: 12px 16px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--semantic-color-border);
+}
+
+.auditor-table__row:hover {
+  background: var(--semantic-color-surface-muted);
+}
+
+.auditor-table__row--expanded {
+  background: var(--semantic-color-warning-bg-soft);
+}
+
+.auditor-table__primary {
+  font-weight: 500;
+  color: var(--semantic-color-text);
+}
+
+.auditor-table__sub {
+  font-size: 12px;
+  color: var(--semantic-color-text-secondary);
+  margin-top: 2px;
+}
+
+.auditor-table__mono {
+  font-family: var(--semantic-font-mono);
+  color: var(--semantic-color-text-secondary);
+}
+
+.auditor-table__sig--verified {
+  color: var(--semantic-color-success);
+  font-weight: 600;
+}
+
+.auditor-table__sig--tampered {
+  color: var(--semantic-color-error-text-dark);
+  font-weight: 700;
+}
+
+.auditor-table__expand-btn {
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-cadence-assure);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auditor-table__expand-btn:hover {
+  text-decoration: underline;
+}
+
+.auditor-table__detail-row td {
+  padding: 10px 16px;
+  background: var(--semantic-color-surface-muted);
+  border-bottom: 1px solid var(--semantic-color-border);
+}
+
+.auditor-detail-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.auditor-detail-label {
+  font-weight: 600;
+  color: var(--semantic-color-text);
+  margin-right: 6px;
+}
+
+.auditor-table__empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--semantic-color-text-secondary);
+  font-style: italic;
 }
 
 .chain-card__status {

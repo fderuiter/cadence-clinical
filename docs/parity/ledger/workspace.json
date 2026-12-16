@@ -2941,11 +2941,11 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 8,
     "assertions_total": 8,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
@@ -2954,20 +2954,34 @@
       "packages/database/src/GxPAuditInterceptor.cs",
       "packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs",
       "packages/kernel/src/Cadence.Kernel.Application/Commands/KernelCommandPipeline.cs",
-      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs"
+      "packages/kernel/src/Cadence.Kernel.Application/Evidence/ObservationCommandHandlers.cs",
+      "platform/host/Cadence.Platform.Host/CoreEndpoints.cs",
+      "apps/web/src/api/auditor.ts",
+      "apps/web/src/composables/useAuditorQueries.ts",
+      "apps/web/src/stores/auditor.ts",
+      "apps/web/src/views/AuditorView.vue",
+      "apps/web/src/views/AuditView.vue",
+      "apps/web/src/components/auditor/AuditChainVerificationBanner.vue",
+      "apps/web/src/components/auditor/AuditTrailViewer.vue",
+      "apps/web/src/components/auditor/AuditorExportModal.vue"
     ],
     "test_evidence": [
       "apps/web/tests/views/ObservationView.spec.ts",
+      "apps/web/tests/views/AuditorView.spec.ts",
+      "apps/web/tests/components/AuditView.spec.ts",
+      "apps/web/tests/auditor_portal.test.js",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.UnitTests/Audit/GxPAuditTrailGenerationTests.cs"
     ],
     "req_ids": [],
-    "adr_refs": [],
+    "adr_refs": [
+      "ADR-COMPLIANCE-20261216-workspace-audit-evidence-signature-receipts-and-signing-convergence"
+    ],
     "amb_refs": [
       "WORK-AMB-705"
     ],
-    "gap_summary": "Audit history exists. Qualify original and changed values, actor, times, authorization, retained reconstruction, export and one-byte tamper detection.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
@@ -2981,41 +2995,53 @@
     "csa_risk": "High",
     "surface": "fullstack",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 6,
     "assertions_total": 6,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
       "apps/gateway/src/Signatures/KeycloakCredentialVerifier.cs",
+      "apps/web/src/components/auditor/AuditorExportModal.vue",
       "apps/web/src/components/canvas/ProtocolVersionsSection.vue",
+      "apps/web/src/components/quality/AssureLiveQualityWorkbench.vue",
+      "apps/web/src/composables/useAuditorQueries.ts",
       "apps/web/src/composables/useEcrfSignatures.ts",
       "apps/web/src/features/signatures/attestation.ts",
       "apps/web/src/features/signatures/components/SignatureCaptureModal.vue",
+      "apps/web/src/views/AuditView.vue",
       "packages/kernel/src/Cadence.Kernel.Application/Protocol/ProtocolCommandHandlers.cs",
       "packages/ui/signing.js",
-      "packages/ui/src/components/clinical/ClinicalSignatureModal.vue"
+      "packages/ui/src/components/clinical/ClinicalSignatureModal.vue",
+      "platform/core/Cadence.Core.GxP/Signatures/GxPSignatureReceiptStore.cs",
+      "platform/host/Cadence.Platform.Host/CoreSignatureReceiptEndpoints.cs"
     ],
     "test_evidence": [
+      "apps/web/tests/assure_quality_cockpit_live.spec.ts",
       "apps/web/tests/session_logout_signature_primitives.spec.ts",
       "apps/web/tests/signature_capture.test.js",
+      "apps/web/tests/views/AuditorView.spec.ts",
       "apps/web/tests/views/StudyCanvasProtocolVersions.spec.js",
       "packages/ui/tests/clinical_signature_modal.spec.ts",
       "packages/ui/tests/signing.test.js",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
+      "tests/Cadence.IntegrationTests/Core/CoreSignatureReceiptEndpointsIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/Database/CoreSignatureReceiptPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
+      "tests/Cadence.UnitTests/Audit/GxPSignatureReceiptStoreListTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
-      "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
+      "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract",
+      "ADR-COMPLIANCE-20261216-workspace-audit-evidence-signature-receipts-and-signing-convergence"
     ],
     "amb_refs": [
       "WORK-AMB-705"
     ],
-    "gap_summary": "Exact-revision signing exists. Verify named and unique signer, time, meaning, durable linkage and readable export for all applicable records.",
+    "gap_summary": null,
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },
