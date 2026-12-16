@@ -7,9 +7,12 @@ using System.Threading.Tasks;
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
+using Cadence.Contracts;
 using Cadence.Kernel.Time;
 using Cadence.Security.Rbac;
 using Cadence.Templating;
+
+using MassTransit;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -21,10 +24,9 @@ public interface ILetterTemplateApplicationService
     Task<IResult> CompileAndDispatchLetterAsync(
         string templateName,
         SiteVisitLetterModel request,
-        object? etmfDb,
-        object? notifDb,
         HttpContext httpContext,
-        CancellationToken ct);
+        CancellationToken ct,
+        IPublishEndpoint? publishEndpointOverride = null);
 
     Task<IResult> GetLetterPdfAsync(
         string letterId,
@@ -36,15 +38,15 @@ public sealed class LetterTemplateApplicationService(
     CtmsDbContext dbContext,
     ICtmsUnitOfWork unitOfWork,
     ITemplateRenderer renderer,
-    IClock clock) : ILetterTemplateApplicationService
+    IClock clock,
+    IPublishEndpoint? publishEndpoint = null) : ILetterTemplateApplicationService
 {
     public async Task<IResult> CompileAndDispatchLetterAsync(
         string templateName,
         SiteVisitLetterModel request,
-        object? etmfDb,
-        object? notifDb,
         HttpContext httpContext,
-        CancellationToken ct)
+        CancellationToken ct,
+        IPublishEndpoint? publishEndpointOverride = null)
     {
         if (!LetterTemplateEndpoints.Catalog.Contains(templateName))
         {
@@ -120,39 +122,56 @@ public sealed class LetterTemplateApplicationService(
 
         var letterId = "LTR-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         var objectKey = $"letters/{trimmedStudyId}/{trimmedSiteId}/{letterId}.pdf";
+        var pdfAccessUrl = $"/api/v1/ctms/letters/{letterId}/pdf";
+        var publisher = publishEndpointOverride ?? publishEndpoint;
 
         string? etmfDocId = null;
-        if (pdfResult.IsSigned && etmfDb is not null)
+        EtmfDocumentFilingRequested? etmfFilingEvent = null;
+        if (pdfResult.IsSigned && publisher is not null)
         {
-            etmfDocId = await EtmfFilingHelper.FileToEtmfAsync(
-                normalizedRequest,
-                pdfResult,
-                templateName,
-                letterId,
-                etmfDb,
-                clock,
-                user,
-                unitOfWork.CommitExternalContextAsync,
-                ct);
+            etmfDocId = "DOC-CTMS-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+            var filename = $"{templateName}_{trimmedSiteId}_{trimmedStudyId}_{letterId}.pdf";
+            etmfFilingEvent = new EtmfDocumentFilingRequested(
+                DocumentId: etmfDocId,
+                StudyId: trimmedStudyId,
+                SiteId: trimmedSiteId,
+                ZoneCode: "5",
+                SectionCode: "05.02",
+                ArtifactCode: "05.02.06",
+                DocumentTitle: filename,
+                StoragePath: objectKey,
+                RequestedBy: user,
+                RequestedAt: now);
         }
 
         DateTimeOffset? dispatchedAt = null;
         string? recipientEmail = null;
-        if (pdfResult.IsSigned && notifDb is not null)
+        NotificationDispatchRequested? notificationEvent = null;
+        if (pdfResult.IsSigned && publisher is not null)
         {
-            recipientEmail = await EmailDispatchHelper.DispatchEmailNotificationAsync(
-                normalizedRequest,
-                pdfResult,
-                templateName,
-                letterId,
-                notifDb,
-                clock,
-                user,
-                unitOfWork.CommitExternalContextAsync,
-                ct);
-            if (recipientEmail is not null)
+            string candidateEmail = string.IsNullOrWhiteSpace(normalizedRequest.InvestigatorEmail)
+                ? $"investigator.site{trimmedSiteId}@clinicalsite.org"
+                : normalizedRequest.InvestigatorEmail;
+
+            if (candidateEmail.Contains('@', StringComparison.Ordinal)
+                && !candidateEmail.EndsWith("@unauthorized.com", StringComparison.OrdinalIgnoreCase))
             {
+                recipientEmail = candidateEmail;
                 dispatchedAt = now;
+                var notificationId = "NOTIF-CTMS-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+                notificationEvent = new NotificationDispatchRequested(
+                    NotificationId: notificationId,
+                    RecipientUserId: recipientEmail,
+                    RecipientRoleId: "PRINCIPAL_INVESTIGATOR",
+                    Category: "VISIT_LETTER_DISPATCH",
+                    Priority: "HIGH",
+                    Channels: "EMAIL,IN_APP",
+                    MessageContent: $"Official Monitoring Visit Letter ({templateName}) for Study {trimmedStudyId} Site {trimmedSiteId} is ready. Access secure PDF: {pdfAccessUrl}",
+                    RelatedEntityId: letterId,
+                    RelatedEntityType: "CTMS_VISIT_LETTER",
+                    RequestedBy: user,
+                    RequestedAt: now,
+                    ReasonForChange: "Automated email notification dispatch for visit letter finalization.");
             }
         }
 
@@ -198,6 +217,19 @@ public sealed class LetterTemplateApplicationService(
 
         await unitOfWork.PersistAuditedChangesAsync(ct);
 
+        if (publisher is not null)
+        {
+            if (etmfFilingEvent is not null)
+            {
+                await publisher.Publish(etmfFilingEvent, ct);
+            }
+
+            if (notificationEvent is not null)
+            {
+                await publisher.Publish(notificationEvent, ct);
+            }
+        }
+
         var resultDto = new VisitLetterCompilationResultDto(
             LetterId: letterId,
             VisitId: visitId,
@@ -209,7 +241,7 @@ public sealed class LetterTemplateApplicationService(
             SignatureManifestation: pdfResult.SignatureManifestationJson,
             EtmfDocumentId: etmfDocId,
             DispatchedAt: dispatchedAt,
-            PdfAccessUrl: $"/api/v1/ctms/letters/{letterId}/pdf",
+            PdfAccessUrl: pdfAccessUrl,
             PdfBase64: Convert.ToBase64String(pdfResult.PdfBytes)
         );
 
