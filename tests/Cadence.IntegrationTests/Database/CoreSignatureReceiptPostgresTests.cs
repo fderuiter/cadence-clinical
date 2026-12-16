@@ -121,7 +121,7 @@ public sealed class CoreSignatureReceiptPostgresTests(ThrowawayPostgresDatabase 
         await using (var conn = new NpgsqlConnection(connection))
         {
             await conn.OpenAsync(ct);
-            await using var setTenant = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tid, false);", conn);
+            await using var setTenant = new NpgsqlCommand("SELECT pg_catalog.set_config('cadence.tenant_id', @tid, false);", conn);
             setTenant.Parameters.AddWithValue("@tid", tenantA.Value.ToString("D"));
             await setTenant.ExecuteNonQueryAsync(ct);
 

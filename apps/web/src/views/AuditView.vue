@@ -51,31 +51,6 @@
                 </p>
               </div>
             </div>
-            <div
-              v-if="integrity.schema_results.length"
-              class="audit-schema-grid av-u13"
-            >
-              <div
-                v-for="schema in integrity.schema_results"
-                :key="schema.schema_name"
-                class="audit-schema-pill"
-                :class="
-                  schema.verified
-                    ? 'audit-schema-pill--ok'
-                    : 'audit-schema-pill--fail'
-                "
-              >
-                <strong>{{ schema.schema_name }}</strong>
-                <span data-tabular-nums="true"
-                  >{{ schema.verified_count }} entries</span
-                >
-                <span
-                  v-if="schema.schema_merkle_root_sha256"
-                  class="audit-schema-hash"
-                  >{{ schema.schema_merkle_root_sha256.slice(0, 10) }}…</span
-                >
-              </div>
-            </div>
           </div>
 
           <div class="av-u14" v-else-if="integrity.verified === false">
@@ -108,33 +83,6 @@
                 </p>
               </div>
             </div>
-            <div
-              v-if="integrity.schema_results.length"
-              class="audit-schema-grid av-u13"
-            >
-              <div
-                v-for="schema in integrity.schema_results"
-                :key="schema.schema_name"
-                class="audit-schema-pill"
-                :class="
-                  schema.verified
-                    ? 'audit-schema-pill--ok'
-                    : 'audit-schema-pill--fail'
-                "
-              >
-                <strong>{{ schema.schema_name }}</strong>
-                <span data-tabular-nums="true">
-                  {{
-                    schema.verified
-                      ? `${schema.verified_count} verified`
-                      : "TAMPERED"
-                  }}
-                </span>
-                <span v-if="!schema.verified && schema.failure_reason">
-                  {{ schema.failure_reason }}
-                </span>
-              </div>
-            </div>
           </div>
 
           <div class="av-u17" v-else>
@@ -142,6 +90,41 @@
               Ledger integrity status unknown. Click
               <strong>Verify Now</strong> to execute GxP block verification.
             </span>
+          </div>
+
+          <div
+            v-if="
+              integrity.verified !== null && integrity.schema_results.length
+            "
+            class="audit-schema-grid av-u13"
+          >
+            <div
+              v-for="schema in integrity.schema_results"
+              :key="schema.schema_name"
+              class="audit-schema-pill"
+              :class="
+                schema.verified
+                  ? 'audit-schema-pill--ok'
+                  : 'audit-schema-pill--fail'
+              "
+            >
+              <strong>{{ schema.schema_name }}</strong>
+              <span data-tabular-nums="true">
+                {{
+                  schema.verified
+                    ? `${schema.verified_count} entries`
+                    : "TAMPERED"
+                }}
+              </span>
+              <span
+                v-if="schema.verified && schema.schema_merkle_root_sha256"
+                class="audit-schema-hash"
+                >{{ schema.schema_merkle_root_sha256.slice(0, 10) }}…</span
+              >
+              <span v-else-if="!schema.verified && schema.failure_reason">
+                {{ schema.failure_reason }}
+              </span>
+            </div>
           </div>
         </div>
       </div>

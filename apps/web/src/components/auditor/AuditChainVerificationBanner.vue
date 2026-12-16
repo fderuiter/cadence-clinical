@@ -121,77 +121,82 @@
 
     <!-- Per-Schema Verification Table -->
     <div v-if="schemaResults.length > 0" class="chain-schema-table-wrap">
-      <table class="chain-schema-table">
-        <thead>
-          <tr>
-            <th scope="col">Schema</th>
-            <th scope="col" class="chain-schema-table__num">
-              Verified Entries
-            </th>
-            <th scope="col">Merkle Root</th>
-            <th scope="col">Status</th>
-          </tr>
-        </thead>
-        <tbody class="tabular-nums">
-          <template v-for="schema in schemaResults" :key="schema.schema_name">
-            <tr
-              :class="{
-                'chain-schema-table__row--tampered': isSchemaTampered(schema),
-              }"
-            >
-              <td class="chain-schema-table__schema">
-                {{ schema.schema_name }}
-              </td>
-              <td class="chain-schema-table__num">
-                {{ (schema.verified_count ?? 0).toLocaleString() }}
-              </td>
-              <td class="chain-schema-table__hash">
-                {{ formatMerkleRoot(schema.schema_merkle_root_sha256) }}
-              </td>
-              <td>
-                <span
-                  v-if="isSchemaTampered(schema)"
-                  class="chain-schema-table__status--tampered"
-                >
-                  Tampered
-                </span>
-                <span
-                  v-else-if="schema.status === 'uninitialized_empty'"
-                  class="chain-schema-table__status--empty"
-                >
-                  Empty
-                </span>
-                <span v-else class="chain-schema-table__status--verified">
-                  Verified
-                </span>
-              </td>
-            </tr>
-            <tr
-              v-if="isSchemaTampered(schema)"
-              class="chain-schema-table__diagnostic-row"
-            >
-              <td colspan="4" role="alert">
-                <strong>{{ schema.schema_name }} tamper diagnostic:</strong>
-                {{
-                  schema.failure_reason ||
-                  "Hash-chain discrepancy detected in persisted audit ledger."
-                }}
-              </td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
+      <ClinicalDataTable
+        :columns="schemaColumns"
+        :data="schemaResults"
+        row-key="schema_name"
+        title="Per-Schema Audit Chain Verification"
+        hide-header
+        empty-message="No schema verification results available."
+      >
+        <template #cell-schema_name="{ row: schema }">
+          <span class="chain-schema-table__schema">{{
+            schema.schema_name
+          }}</span>
+        </template>
+        <template #cell-verified_count="{ row: schema }">
+          <span class="chain-schema-table__num tabular-nums">{{
+            (schema.verified_count ?? 0).toLocaleString()
+          }}</span>
+        </template>
+        <template #cell-schema_merkle_root_sha256="{ row: schema }">
+          <span class="chain-schema-table__hash">{{
+            formatMerkleRoot(schema.schema_merkle_root_sha256)
+          }}</span>
+        </template>
+        <template #cell-status="{ row: schema }">
+          <span
+            v-if="isSchemaTampered(schema)"
+            class="chain-schema-table__status--tampered"
+          >
+            Tampered
+          </span>
+          <span
+            v-else-if="schema.status === 'uninitialized_empty'"
+            class="chain-schema-table__status--empty"
+          >
+            Empty
+          </span>
+          <span v-else class="chain-schema-table__status--verified">
+            Verified
+          </span>
+        </template>
+      </ClinicalDataTable>
+      <div
+        v-for="schema in tamperedSchemas"
+        :key="`diag-${schema.schema_name}`"
+        class="chain-schema-table__diagnostic"
+        role="alert"
+      >
+        <strong>{{ schema.schema_name }} tamper diagnostic:</strong>
+        {{
+          schema.failure_reason ||
+          "Hash-chain discrepancy detected in persisted audit ledger."
+        }}
+      </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { ClinicalIcon } from "ui/components";
+import { ClinicalDataTable, ClinicalIcon } from "ui/components";
 import type {
   ExecutionIntegrityResult,
   SchemaAuditVerificationResult,
 } from "../../composables/useAuditorQueries";
+
+const schemaColumns = [
+  { key: "schema_name", label: "Schema", sortable: true },
+  {
+    key: "verified_count",
+    label: "Verified Entries",
+    sortable: true,
+    align: "right" as const,
+  },
+  { key: "schema_merkle_root_sha256", label: "Merkle Root", sortable: false },
+  { key: "status", label: "Status", sortable: true },
+];
 
 const props = defineProps<{
   integrity: ExecutionIntegrityResult | null;

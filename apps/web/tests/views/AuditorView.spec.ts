@@ -33,9 +33,8 @@ const SAMPLE_KERNEL_ENTRY = {
     before: { visit_status: "COMPLETE" },
     after: { visit_status: "SIGNED" },
   }),
-  hash: "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a",
-  predecessor_hash:
-    "7c8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6",
+  hash: "aaaa0001".repeat(8),
+  predecessor_hash: "bbbb0002".repeat(8),
   hash_version: "sha256-v1",
 };
 
@@ -47,14 +46,12 @@ const SAMPLE_RECEIPT = {
   target_entity: "SubjectVisit",
   target_entity_key: "SUBJ-0042 / V3",
   target_revision: 3,
-  record_digest:
-    "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a",
+  record_digest: "aaaa0001".repeat(8),
   reason_for_change:
     "Verified Week 12 Oncology Assessment against source chart.",
   key_id: "kms-part11-2026-q4",
   signed_at_utc: "2026-12-09T16:14:22Z",
-  signature_hash:
-    "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  signature_hash: "cccc0003".repeat(8),
   verified: true,
 };
 
@@ -64,8 +61,7 @@ const SAMPLE_INTEGRITY = {
   message: "All 10 schema audit chains verified.",
   verified_count: 14820,
   latest_seal_sequence: 14820,
-  merkle_root_sha256:
-    "9f4c8b2e71a4d90c3f6e18b5a27d4c09e8f1b3a6c5d2e9f0a1b4c7d8e9f02e1a",
+  merkle_root_sha256: "aaaa0001".repeat(8),
   verified_at_utc: "2026-12-09T16:30:00Z",
   schema_results: [
     {
@@ -73,7 +69,7 @@ const SAMPLE_INTEGRITY = {
       verified: true,
       status: "verified",
       verified_count: 14102,
-      schema_merkle_root_sha256: "9f4c8b2e71a4d90c3f6e",
+      schema_merkle_root_sha256: "aaaa0001".repeat(4),
       failure_reason: null,
     },
     {
@@ -81,7 +77,7 @@ const SAMPLE_INTEGRITY = {
       verified: true,
       status: "verified",
       verified_count: 718,
-      schema_merkle_root_sha256: "5d1a9c0e71a4d90c3f6e",
+      schema_merkle_root_sha256: "dddd0004".repeat(4),
       failure_reason: null,
     },
   ],

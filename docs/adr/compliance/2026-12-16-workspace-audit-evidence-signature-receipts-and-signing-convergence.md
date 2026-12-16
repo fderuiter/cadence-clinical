@@ -19,7 +19,7 @@
 
 ## 1. Context & Problem Statement
 
-Parity ambiguity `WORK-AMB-705` identified a shared audit and electronic signature delta across Workspace, Core, and Assure:
+Under `PRD-SYS-001`, parity ambiguity `WORK-AMB-705` identified a shared audit and electronic signature delta across Workspace, Core, and Assure:
 
 1. **Quarantined Audit Read Path:** The Assure Regulatory Auditor workspace (`AuditorView.vue` / `auditor.ts`) previously read audit rows from demo-only `GET /api/v1/etmf/audit-logs` and cached clinical audit events inside Pinia (`useAuditorStore`), rather than querying the live, hash-chained `GET /api/v1/kernel/evidence/audit` endpoint managed via TanStack Query.
 2. **Missing Core Signature-Receipt Inspection & Verification API:** Core persisted durable 21 CFR Part 11 electronic signature receipts in `core.electronic_signature_receipts`, but lacked a bounded, tenant-scoped HTTP read and cryptographic verification surface for regulators and auditors to correlate audit trail entries with immutable signature receipts and verify keyed HMAC-SHA256 integrity.
