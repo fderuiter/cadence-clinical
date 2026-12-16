@@ -18,11 +18,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     netcat-traditional=1.10-50.1build1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install global tools in container
+# Install global tools in container from the single-source-of-truth .config/dotnet-tools.json manifest
 ENV PATH="$PATH:/root/.dotnet/tools"
-RUN dotnet tool install --global dotnet-ef --version 11.0.0
 
 WORKDIR /workspace
+COPY .config/dotnet-tools.json .config/dotnet-tools.json
+RUN set -eu; \
+    ef_version="$(awk '/"dotnet-ef"[[:space:]]*:/ { in_tool = 1 } in_tool && /"version"[[:space:]]*:/ { if (match($0, /"version"[[:space:]]*:[[:space:]]*"[^"]+"/)) { s = substr($0, RSTART, RLENGTH); sub(/^.*"version"[[:space:]]*:[[:space:]]*"/, "", s); sub(/"$/, "", s); print s; exit } }' .config/dotnet-tools.json)"; \
+    test -n "${ef_version}"; \
+    dotnet tool install --global dotnet-ef --version "${ef_version}"
 
 # Isolate container NuGet packages and MSBuild intermediates outside the /workspace bind mount
 ENV NUGET_PACKAGES=/var/cache/cadence/nuget \
