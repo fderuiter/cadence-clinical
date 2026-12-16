@@ -58,8 +58,9 @@ public sealed class MarkdownTestPathTests : IDisposable
     {
         var papers = Write("docs/migration/slices/s/03_tickets.md", "`tests/Execution/PlannedTests.cs`\n");
         var rtm = Write("docs/SDLC/Requirements_Traceability_Matrix.md", "`tests/Execution/OldTests.cs`\n");
+        var parityRtm = Write("docs/parity/01-foundation-parity-rtm.md", "`tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix.baseline.txt`\n");
 
-        MarkdownParser.ValidateTestProjectPaths(_root, new[] { papers, rtm }.ToList()).Should().BeEmpty();
+        MarkdownParser.ValidateTestProjectPaths(_root, new[] { papers, rtm, parityRtm }.ToList()).Should().BeEmpty();
     }
 
     [Fact]
