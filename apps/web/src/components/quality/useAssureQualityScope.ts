@@ -1,5 +1,9 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
+import {
+  buildWorkspaceAttestation,
+  formatShortRevisionLabel,
+} from "../../features/signatures/attestation";
 import { useAuthStore } from "../../stores/auth";
 import { getLocalTimezoneLabel, isUuidLike } from "./assureQualityFormatting";
 
@@ -40,6 +44,35 @@ export function useAssureQualityScope() {
     Boolean(studyKey.value && tenantKey.value)
   );
 
+  function buildQualityAttestation(
+    action: "lock" | "binder" | null,
+    versionHint?: string,
+    digestHint?: string
+  ) {
+    const isLock = action === "lock";
+    return buildWorkspaceAttestation({
+      authStore,
+      fallbackRole: "Sponsor Admin",
+      recordTitle: isLock
+        ? `${studyDisplayLabel.value} Study Database Lock`
+        : `${studyDisplayLabel.value} Regulatory Inspection Binder`,
+      recordType: isLock ? "Study Database Lock" : "Inspection Binder",
+      recordVersion: formatShortRevisionLabel(
+        versionHint || "Current Governance State",
+        digestHint
+      ),
+      recordScope: `${studyDisplayLabel.value} · ${siteDisplayLabel.value}`,
+      reasons: [
+        {
+          code: "APPROVAL",
+          label: isLock
+            ? "Approval — Approve Study Database Lock"
+            : "Approval — Approve Regulatory Inspection Binder",
+        },
+      ],
+    });
+  }
+
   return {
     studyKey,
     studyDisplayLabel,
@@ -47,6 +80,7 @@ export function useAssureQualityScope() {
     tenantKey,
     signerDisplayName,
     canMutateStudy,
+    buildQualityAttestation,
     timezoneLabel: getLocalTimezoneLabel(),
   };
 }

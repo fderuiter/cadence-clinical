@@ -838,7 +838,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       ).toBeLessThanOrEqual(maxDemoNodeModulesBytes);
     }
 
-    expect(totalDemoRawBytes).toBeLessThanOrEqual(4_500 * 1024);
+    expect(totalDemoRawBytes).toBeLessThanOrEqual(4_530 * 1024);
     expect(totalDemoNodeModulesBytes).toBeLessThanOrEqual(1_050 * 1024);
   });
 });

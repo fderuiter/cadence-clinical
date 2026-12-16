@@ -1,148 +1,200 @@
 import {
+  createOpenApiClient,
   getBaseUrl,
   requestGatewayResponse,
   requestGatewayStream,
   unwrapResponse,
 } from "./client";
-import { openApiClient } from "./legacyClient";
+import type { paths as PlatformPaths } from "./generated/platform";
+import { kernelClient } from "./kernel/shared";
+import type {
+  AssembleInspectionBinderInput,
+  AuditLogParams,
+  CoreSignatureReceiptQueryParams,
+  CoreSignatureReceiptsPage,
+  CoreSignatureReceiptVerification,
+  ExecutionIntegrityResult,
+  InspectionBinderListPage,
+  InspectionBinderSummary,
+  InspectionBinderVerificationResult,
+  KernelAuditCheckpointSummary,
+  KernelAuditEvidenceEntry,
+  KernelAuditEvidencePage,
+} from "./auditorTypes";
 
-export interface AuditLogParams {
-  user_id?: string;
-  action?: string;
-  document_id?: string;
-  record_id?: string;
-  entity_type?: string;
-  start_time?: string;
-  start_date?: string;
-  end_time?: string;
-  end_date?: string;
-  limit?: number;
-  offset?: number;
+export type * from "./auditorTypes";
+
+const platformClient = createOpenApiClient<PlatformPaths>();
+
+function normalizeDateBound(
+  value: string | undefined,
+  endOfDay = false
+): string | undefined {
+  if (!value || !value.trim()) return undefined;
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return endOfDay ? `${trimmed}T23:59:59Z` : `${trimmed}T00:00:00Z`;
+  }
+  return trimmed;
 }
 
-export interface ExecutionIntegrityResult {
-  verified: boolean;
-  status?: "verified" | "uninitialized_empty" | "tampered" | string;
-  message?: string;
-  verified_count?: number;
-  latest_seal_sequence?: number;
-  merkle_root_sha256?: string;
-  verified_at_utc?: string;
-  broken_at_sequence?: number | null;
-  failure_reason?: string | null;
-  kernel_entries_verified?: number;
-  assure_entries_verified?: number;
+function filterAuditEntries(
+  entries: KernelAuditEvidenceEntry[],
+  params: AuditLogParams
+): KernelAuditEvidenceEntry[] {
+  const targetAction = params.action?.trim().toUpperCase();
+  const targetEntity = params.entity_type?.trim().toLowerCase();
+  const targetId = (params.document_id || params.record_id || "")
+    .trim()
+    .toLowerCase();
+
+  return entries.filter((entry) => {
+    if (targetAction && (entry.action || "").toUpperCase() !== targetAction) {
+      return false;
+    }
+    if (
+      targetEntity &&
+      (entry.aggregate_type || "").toLowerCase() !== targetEntity
+    ) {
+      return false;
+    }
+    if (
+      targetId &&
+      !(entry.aggregate_id || "").toLowerCase().includes(targetId)
+    ) {
+      return false;
+    }
+    return true;
+  });
 }
 
-export interface InspectionBinderSummary {
-  binder_id: string;
-  binder_code: string;
-  tenant_id: string;
-  study_key: string;
-  study_code: string;
-  format: string;
-  ctq_factor_count: number;
-  capa_count: number;
-  open_capa_count: number;
-  is_study_locked: boolean;
-  merkle_chain_valid: boolean;
-  verified_audit_entries: number;
-  latest_kernel_seal_sequence: number;
-  merkle_root_sha256: string;
-  binder_digest_sha256: string;
-  signer_display_name: string;
-  signature_receipt_id: string;
-  signature_hash: string;
-  assembled_at_utc: string;
-}
-
-export interface InspectionBinderListPage {
-  items: InspectionBinderSummary[];
-  total_count: number;
-  page: number;
-  page_size: number;
-}
-
-export interface InspectionBinderVerificationResult {
-  verified: boolean;
-  binder_id: string;
-  binder_code: string;
-  pdf_sha256_valid: boolean;
-  signature_receipt_valid: boolean;
-  merkle_proofs_valid: boolean;
-  kernel_seal_anchor_valid: boolean;
-  csa_manifest_valid: boolean;
-  expected_pdf_sha256: string;
-  actual_pdf_sha256: string;
-  latest_kernel_seal_sequence: number;
-  signer_display_name: string;
-  verified_at_utc: string;
-  failure_reason?: string | null;
-}
-
-export interface AssembleInspectionBinderInput {
-  study_key: string;
-  study_code: string;
-  signer_display_name: string;
-  reason_for_change: string;
-  sig_token: string;
+function buildKernelAuditQuery(params: AuditLogParams) {
+  const boundedLimit = Math.min(Math.max(1, Number(params.limit) || 50), 200);
+  return {
+    scope: params.scope || undefined,
+    actor: params.actor || params.user_id || undefined,
+    delegated_client: params.delegated_client || undefined,
+    outcome: params.outcome || undefined,
+    from: normalizeDateBound(
+      params.from || params.start_time || params.start_date,
+      false
+    ),
+    to: normalizeDateBound(
+      params.to || params.end_time || params.end_date,
+      true
+    ),
+    after_sequence: params.after_sequence,
+    limit: boundedLimit,
+  };
 }
 
 /**
  * Service module for the Auditor/Inspection operations.
- * Interfaces with eTMF audit logs, PostgreSQL Merkle ledger integrity,
- * and Assure archival PDF/A-2b inspection binders.
+ * Interfaces with live Kernel audit evidence, Core signature receipts,
+ * PostgreSQL per-schema Merkle ledger integrity, and Assure PDF/A-2b binders.
  */
 export const auditorService = {
-  /**
-   * Retrieves eTMF audit log events.
-   * Supports filtering and paging.
-   */
-  getAuditLogs(
+  async getKernelAuditEvidence(
     params: AuditLogParams = {},
     options: Record<string, unknown> = {}
-  ) {
-    return unwrapResponse(
-      openApiClient.GET("/api/v1/etmf/audit-logs", {
+  ): Promise<KernelAuditEvidencePage> {
+    const data = await unwrapResponse(
+      kernelClient.GET("/api/v1/kernel/evidence/audit", {
+        params: { query: buildKernelAuditQuery(params) },
+        ...options,
+      })
+    );
+    return (
+      data || {
+        entries: [],
+        next_sequence: null,
+        latest_checkpoint: null,
+      }
+    );
+  },
+
+  async getAuditLogs(
+    params: AuditLogParams = {},
+    options: Record<string, unknown> = {}
+  ): Promise<{
+    items: KernelAuditEvidenceEntry[];
+    entries?: KernelAuditEvidenceEntry[];
+    total_count: number;
+    limit?: number;
+    offset?: number;
+    has_more?: boolean;
+    next_sequence?: number | string | null;
+    latest_checkpoint?: KernelAuditCheckpointSummary | null;
+  }> {
+    const page = await this.getKernelAuditEvidence(params, options);
+    const filtered = filterAuditEntries(page.entries ?? [], params);
+    return {
+      items: filtered,
+      entries: filtered,
+      total_count: filtered.length,
+      next_sequence: page.next_sequence ?? null,
+      latest_checkpoint: page.latest_checkpoint ?? null,
+    };
+  },
+
+  async listSignatureReceipts(
+    params: CoreSignatureReceiptQueryParams = {},
+    options: Record<string, unknown> = {}
+  ): Promise<CoreSignatureReceiptsPage> {
+    const data = await unwrapResponse(
+      platformClient.GET("/api/v1/core/signatures/receipts", {
         params: {
           query: {
-            user_id: params.user_id,
-            action: params.action,
-            document_id: params.document_id,
-            record_id: params.record_id,
-            entity_type: params.entity_type,
-            start_time: params.start_time || params.start_date,
-            end_time: params.end_time || params.end_date,
-            limit: params.limit,
-            offset: params.offset,
+            target_entity: params.target_entity || undefined,
+            target_entity_key: params.target_entity_key || undefined,
+            signer_id: params.signer_id || undefined,
+            from: normalizeDateBound(params.from, false),
+            to: normalizeDateBound(params.to, true),
+            limit: params.limit ?? 100,
           },
         },
         ...options,
       })
     );
+    return (
+      (data as unknown as CoreSignatureReceiptsPage) || {
+        items: [],
+        total_count: 0,
+        limit: params.limit ?? 100,
+      }
+    );
   },
 
-  /**
-   * Retrieves the PostgreSQL-backed execution ledger integrity verification.
-   */
+  async verifySignatureReceipt(
+    signatureId: string,
+    options: Record<string, unknown> = {}
+  ): Promise<CoreSignatureReceiptVerification> {
+    const data = await unwrapResponse(
+      platformClient.GET(
+        "/api/v1/core/signatures/receipts/{signatureId}/verify",
+        {
+          params: { path: { signatureId } },
+          ...options,
+        }
+      )
+    );
+    return data as unknown as CoreSignatureReceiptVerification;
+  },
+
   async getExecutionIntegrity(
     options: Record<string, unknown> = {}
   ): Promise<ExecutionIntegrityResult> {
     const data = await unwrapResponse(
-      openApiClient.GET("/api/v1/core/audit/integrity", {
-        ...options,
-      })
+      platformClient.GET("/api/v1/core/audit/integrity", { ...options })
     );
     return (data || {
       verified: false,
       status: "uninitialized_empty",
       message: "Verification status unavailable.",
+      schema_results: [],
     }) as unknown as ExecutionIntegrityResult;
   },
 
-  /**
-   * Lists persisted archival PDF/A-2b inspection binders from Assure.
-   */
   async listInspectionBinders(
     studyKey?: string,
     page = 1,
@@ -158,9 +210,6 @@ export const auditorService = {
     return (await response.json()) as InspectionBinderListPage;
   },
 
-  /**
-   * Assembles and persists a new 21 CFR Part 11 signed PDF/A-2b inspection binder.
-   */
   async assembleInspectionBinder(
     input: AssembleInspectionBinderInput
   ): Promise<InspectionBinderSummary> {
@@ -183,9 +232,6 @@ export const auditorService = {
     return (await response.json()) as InspectionBinderSummary;
   },
 
-  /**
-   * Executes live 1-byte tamper verification for a persisted inspection binder.
-   */
   async verifyInspectionBinder(
     binderId: string
   ): Promise<InspectionBinderVerificationResult> {
@@ -195,9 +241,6 @@ export const auditorService = {
     return (await response.json()) as InspectionBinderVerificationResult;
   },
 
-  /**
-   * Downloads the archival PDF/A-2b binary for a persisted inspection binder.
-   */
   async downloadInspectionBinder(binderId: string, binderCode?: string) {
     return requestGatewayStream(
       `/api/v1/assure/inspection-binders/${encodeURIComponent(binderId)}/download`,
@@ -205,25 +248,14 @@ export const auditorService = {
     );
   },
 
-  /**
-   * Generates watermarked content path or options.
-   */
   getWatermarkedDownloadUrl(documentId: string): string {
-    const baseUrl = getBaseUrl();
-    return `${baseUrl}/api/v1/etmf/documents/${documentId}/watermark`;
+    return `${getBaseUrl()}/api/v1/etmf/documents/${documentId}/watermark`;
   },
 
-  /**
-   * Initiates ZIP regulatory binder download for a clinical study.
-   */
   getBinderExportUrl(studyId: string, includeHistory = false): string {
-    const baseUrl = getBaseUrl();
-    return `${baseUrl}/api/v1/etmf/studies/${studyId}/binder?include_history=${includeHistory}`;
+    return `${getBaseUrl()}/api/v1/etmf/studies/${studyId}/binder?include_history=${includeHistory}`;
   },
 
-  /**
-   * Fetches authenticated watermarked text preview for an eTMF document.
-   */
   async fetchWatermarkedPreviewText(documentId: string): Promise<string> {
     const response = await requestGatewayResponse(
       `/api/v1/etmf/documents/${encodeURIComponent(documentId)}/watermark`
@@ -231,9 +263,6 @@ export const auditorService = {
     return response.text();
   },
 
-  /**
-   * Downloads authenticated watermarked binary content for an eTMF document.
-   */
   async downloadWatermarkedDocument(
     documentId: string,
     fallbackFilename = "watermarked_document.bin"
@@ -244,9 +273,6 @@ export const auditorService = {
     );
   },
 
-  /**
-   * Downloads the regulatory study binder ZIP archive via authenticated stream transport.
-   */
   async downloadStudyBinder(
     studyId: string,
     includeHistory = false,

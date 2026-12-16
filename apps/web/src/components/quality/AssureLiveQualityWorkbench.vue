@@ -28,6 +28,7 @@ const {
   tenantKey,
   signerDisplayName,
   canMutateStudy,
+  buildQualityAttestation,
   timezoneLabel,
 } = useAssureQualityScope();
 
@@ -167,25 +168,47 @@ async function executeSignedBinder(
   setBanner("success", "Inspection binder compiled and verified.");
 }
 
-async function handleSignatureSuccess(payload: {
-  sigToken?: string;
-  token?: string;
-  reason?: string;
-}): Promise<void> {
+const qualitySignConfig = computed(() => ({
+  url:
+    signatureAction.value === "lock"
+      ? studyKey.value
+        ? `/api/v1/assure/studies/${encodeURIComponent(studyKey.value)}/lock`
+        : ""
+      : "/api/v1/assure/inspection-binder",
+  semantic:
+    signatureAction.value === "lock"
+      ? "ASSURE_STUDY_LOCK"
+      : "ASSURE_INSPECTION_BINDER",
+  attestation: buildQualityAttestation(
+    signatureAction.value,
+    readiness.value?.evaluated_at_utc
+      ? `Snapshot ${readiness.value.evaluated_at_utc.slice(0, 19)}Z`
+      : undefined,
+    lockResult.value?.signature_receipt_id ||
+      binderResult.value?.binder_digest_sha256
+  ),
+}));
+
+async function handleSignedQualityAction(
+  sigToken: string,
+  _meaningCode: string,
+  metadata: { signingReason?: string; meaningLabel?: string }
+): Promise<unknown> {
   const action = signatureAction.value;
-  signatureAction.value = null;
-  const sigToken = (payload.sigToken || payload.token || "").trim();
-  if (!action || !sigToken || !studyKey.value || !tenantKey.value) return;
-  const reason = (payload.reason || "Governed quality action").trim();
-  try {
-    if (action === "lock") {
-      await executeSignedLock(sigToken, reason);
-    } else {
-      await executeSignedBinder(sigToken, reason);
-    }
-  } catch (err) {
-    setBanner("error", errorMessage(err, "Signed governance action failed."));
+  if (!action || !sigToken.trim() || !studyKey.value || !tenantKey.value) {
+    throw new Error("Missing study scope or Part 11 signature token.");
   }
+  const reason = (
+    metadata.signingReason ||
+    metadata.meaningLabel ||
+    "Governed quality action"
+  ).trim();
+  if (action === "lock") {
+    await executeSignedLock(sigToken.trim(), reason);
+    return lockResult.value;
+  }
+  await executeSignedBinder(sigToken.trim(), reason);
+  return binderResult.value;
 }
 </script>
 
@@ -233,7 +256,6 @@ async function handleSignatureSuccess(payload: {
         @open-capa-modal="capaModalOpen = true"
         @close-capa="closeCapaTarget = $event"
       />
-
       <AssureGovernanceRail
         :can-mutate-study="canMutateStudy"
         :readiness="readiness"
@@ -265,13 +287,12 @@ async function handleSignatureSuccess(payload: {
     <SignatureCaptureModal
       v-if="signatureAction"
       :is-open="Boolean(signatureAction)"
-      :meaning="
-        signatureAction === 'lock'
-          ? 'Approve Study Database Lock'
-          : 'Approve Regulatory Inspection Binder'
-      "
-      @close="signatureAction = null"
-      @signed="handleSignatureSuccess"
+      :attestation="qualitySignConfig.attestation"
+      :action-url="qualitySignConfig.url"
+      :semantic-action="qualitySignConfig.semantic"
+      :on-sign="handleSignedQualityAction"
+      @cancel="signatureAction = null"
+      @success="signatureAction = null"
     />
   </section>
 </template>
