@@ -27,14 +27,26 @@ public static class GxPProductPostgres
 
     /// <summary>
     /// Registers the scoped product context with tenant binding, optimistic concurrency, audit interception,
-    /// schema-bound <see cref="IGxPMerkleAuditService{TContext}"/>, and self-registering <see cref="IGxPProductAuditVerifier"/>.
+    /// schema-bound <see cref="IGxPMerkleAuditService{TContext}"/>, and optionally the default self-registering
+    /// <see cref="IGxPProductAuditVerifier"/>.
     /// </summary>
+    /// <typeparam name="TContext">Product module database context type.</typeparam>
+    /// <param name="services">Host service collection.</param>
+    /// <param name="configuration">Host configuration.</param>
+    /// <param name="schema">Dedicated PostgreSQL schema owned by the product module.</param>
+    /// <param name="configureOptions">Optional <see cref="DbContextOptionsBuilder"/> customization callback.</param>
+    /// <param name="migrationsHistoryTable">Optional EF Core migrations history table name override.</param>
+    /// <param name="registerDefaultAuditVerifier">
+    /// When <c>true</c> (default), registers <see cref="PostgresGxPProductAuditVerifier{TContext}"/>;
+    /// pass <c>false</c> when the product registers a custom <see cref="IGxPProductAuditVerifier"/>.
+    /// </param>
     public static IServiceCollection AddGxPProductPostgres<TContext>(
         this IServiceCollection services,
         IConfiguration configuration,
         string schema,
         Action<DbContextOptionsBuilder>? configureOptions = null,
-        string? migrationsHistoryTable = null)
+        string? migrationsHistoryTable = null,
+        bool registerDefaultAuditVerifier = true)
         where TContext : GxPModuleDbContext
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -51,7 +63,11 @@ public static class GxPProductPostgres
 
         services.Replace(ServiceDescriptor.Singleton<IGxPMerkleAuditService<TContext>, PostgresGxPMerkleAuditService<TContext>>());
         services.TryAddSingleton(new GxPProductAuditSchema<TContext>(normalizedSchema));
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IGxPProductAuditVerifier, PostgresGxPProductAuditVerifier<TContext>>());
+        if (registerDefaultAuditVerifier)
+        {
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IGxPProductAuditVerifier, PostgresGxPProductAuditVerifier<TContext>>());
+        }
+
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRecoverySchemaParticipant, PostgresGxPRecoverySchemaParticipant<TContext>>());
 
         return services;

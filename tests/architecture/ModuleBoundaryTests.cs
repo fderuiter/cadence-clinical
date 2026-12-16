@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using FluentAssertions;
 
@@ -201,7 +202,22 @@ public sealed class ModuleBoundaryTests
 
         source.Should().NotContain(
             ProductPrefix,
-            "Cadence.Platform.Host/Program.cs must compose product modules via AddCadenceProductModules/ConfigureCadenceProductModules/MapCadenceProductModules without per-product references");
+            "Cadence.Platform.Host/Program.cs must compose product modules via AddCadenceProductModules/ConfigureCadenceProductModules/UseCadenceProductModules/MapCadenceProductModules without per-product references");
+
+        source.Should().NotContain(
+            "/internal/v1/beacon",
+            "product-specific internal route prefixes belong inside the owning product module via ICadenceProductMiddlewareModule");
+
+        source.Should().NotContain(
+            "BeaconInternalEdge",
+            "product-specific authentication scheme literals belong inside the owning product module");
+
+        Regex.IsMatch(
+                source,
+                @"/(?:api|internal)/v1/(?:allocate|assure|atlas|beacon|blueprint|folio|lens|vigil)\b",
+                RegexOptions.IgnoreCase)
+            .Should().BeFalse(
+                "Cadence.Platform.Host/Program.cs must not hardcode product route prefixes");
     }
 
     private sealed class AllowedAssemblyDependencies(string owner) : ICustomRule

@@ -1489,7 +1489,7 @@
     "scorecard_link": null,
     "code_evidence": [
       "platform/core/Cadence.Core.GxP/Modules/GxPModules.cs",
-      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.Endpoints.cs",
       "platform/core/Cadence.Core.GxP/Security/HttpKernelTrustAuthorityBridge.cs",
       "platform/core/Cadence.Core.GxP/Security/IGxPAuthorityMutationPort.cs",
       "platform/core/Cadence.Core.GxP/Security/KernelTrustAuthorityBridge.cs",
@@ -1547,7 +1547,7 @@
     "scorecard_link": null,
     "code_evidence": [
       "platform/core/Cadence.Core.GxP/Modules/GxPModules.cs",
-      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.Endpoints.cs",
       "platform/core/Cadence.Core.GxP/Security/HttpKernelTrustAuthorityBridge.cs",
       "platform/core/Cadence.Core.GxP/Security/IGxPAuthorityMutationPort.cs",
       "platform/core/Cadence.Core.GxP/Security/KernelTrustAuthorityBridge.cs",
@@ -1605,7 +1605,7 @@
     "scorecard_link": null,
     "code_evidence": [
       "platform/core/Cadence.Core.GxP/Modules/GxPModules.cs",
-      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.Endpoints.cs",
       "platform/core/Cadence.Core.GxP/Security/HttpKernelTrustAuthorityBridge.cs",
       "platform/core/Cadence.Core.GxP/Security/IGxPAuthorityMutationPort.cs",
       "platform/core/Cadence.Core.GxP/Security/KernelTrustAuthorityBridge.cs",
