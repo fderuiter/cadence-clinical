@@ -807,6 +807,13 @@ function replaceMarkerRegion(document, beginMarker, endMarker, body) {
 }
 
 function injectBuildTimeCliDocs(cliEnv) {
+  const existingRegions = BUILD_TIME_CLI_DOC_REGIONS.filter((region) =>
+    fs.existsSync(path.join(repoRoot, region.relativePath))
+  );
+  if (existingRegions.length === 0) {
+    return;
+  }
+
   const generatedDir = getBuildTimeGeneratedDocsDir();
   runCommand(
     "node scripts/run-cli.js generate-cli-docs --output-dir docs/.generated",

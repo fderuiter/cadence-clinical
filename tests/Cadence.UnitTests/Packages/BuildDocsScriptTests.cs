@@ -458,6 +458,79 @@ public sealed class BuildDocsScriptTests : IDisposable
         AssertAllEightStagedRootDocsRemoved();
     }
 
+    [Fact]
+    public void BuildDocs_WhenCliAndCiDocsExist_SynthesizesFragmentsForVitePress_RestoresOriginals_AndCleansGeneratedDir()
+    {
+        const string initialCliDoc = """
+            # CLI Reference
+
+            <!-- quality-gates:begin (generated from packages/cli/src/Services/QualityGates.cs by `pnpm cadence generate-cli-docs`; do not edit) -->
+            _Synthesized at build time._
+            <!-- quality-gates:end -->
+
+            <!-- check-ports:begin (generated from packages/tooling_core/src/Services/PortCheckerService.cs by `pnpm cadence generate-cli-docs`; do not edit) -->
+            _Synthesized at build time._
+            <!-- check-ports:end -->
+            """;
+
+        const string initialCiDoc = """
+            # CI Reference
+
+            <!-- quality-gates:begin (generated from packages/cli/src/Services/QualityGates.cs by `pnpm cadence generate-cli-docs`; do not edit) -->
+            _Synthesized at build time._
+            <!-- quality-gates:end -->
+            """;
+
+        string cliDocPath = Path.Combine(_fixtureRoot, "docs", "cli.md");
+        string ciDocPath = Path.Combine(_fixtureRoot, "docs", "CI.md");
+        File.WriteAllText(cliDocPath, initialCliDoc);
+        File.WriteAllText(ciDocPath, initialCiDoc);
+
+        File.WriteAllText(
+            Path.Combine(_fixtureRoot, "scripts", "run-cli.js"),
+            """
+            const fs = require("fs");
+            const path = require("path");
+            const args = process.argv.slice(2).join(" ");
+            const rtmDraft = process.env.RTM_DRAFT ?? "";
+            const genDraft = process.env.GENERATE_RTM_DRAFT ?? "";
+            const root = path.resolve(__dirname, "..");
+            fs.appendFileSync(path.join(root, "cli-invocations.log"), `${args}|RTM_DRAFT=${rtmDraft}|GENERATE_RTM_DRAFT=${genDraft}\n`, "utf8");
+            if (args === "generate-cli-docs --output-dir docs/.generated") {
+              const outDir = path.join(root, "docs", ".generated");
+              fs.mkdirSync(outDir, { recursive: true });
+              fs.writeFileSync(path.join(outDir, "cli-quality-gates.md"), "| Gate | Summary |\n| --- | --- |\n| `cli-docs` | Synthesized CLI table |\n", "utf8");
+              fs.writeFileSync(path.join(outDir, "cli-check-ports.md"), "Probes 22 default ports.\n", "utf8");
+              fs.writeFileSync(path.join(outDir, "ci-quality-gates.md"), "| Gate | Summary |\n| --- | --- |\n| `cli-docs` | Synthesized CI table |\n", "utf8");
+            }
+            process.exit(0);
+            """);
+
+        string pnpmStubJs = Path.Combine(_fixtureRoot, "fake-bin", "pnpm-stub.js");
+        string existingStub = File.ReadAllText(pnpmStubJs);
+        File.WriteAllText(
+            pnpmStubJs,
+            existingStub.Replace(
+                "STAGED_ROOT_DOCS=${staged}\\nVITEPRESS_SECRETS=${secrets}\\n",
+                "STAGED_ROOT_DOCS=${staged}\\nVITEPRESS_SECRETS=${secrets}\\nCLI_DOC=${fs.readFileSync(path.join(root, 'docs', 'cli.md'), 'utf8')}\\nCI_DOC=${fs.readFileSync(path.join(root, 'docs', 'CI.md'), 'utf8')}\\n",
+                StringComparison.Ordinal));
+
+        var result = RunBuildDocs();
+
+        result.ExitCode.Should().Be(0, result.Output);
+        ReadCliLog().Should().Contain("generate-cli-docs --output-dir docs/.generated|RTM_DRAFT=|GENERATE_RTM_DRAFT=");
+
+        string snapshotDuringBuild = File.ReadAllText(Path.Combine(_fixtureRoot, "vitepress-snapshot.txt"));
+        snapshotDuringBuild.Should().Contain("Synthesized CLI table");
+        snapshotDuringBuild.Should().Contain("Probes 22 default ports.");
+        snapshotDuringBuild.Should().Contain("Synthesized CI table");
+
+        File.ReadAllText(cliDocPath).Should().Be(initialCliDoc);
+        File.ReadAllText(ciDocPath).Should().Be(initialCiDoc);
+        Directory.Exists(Path.Combine(_fixtureRoot, "docs", ".generated")).Should().BeFalse();
+        AssertTrackedDocsUnchangedAndTempDocsCleaned();
+    }
+
     private static readonly string[] AllEightStagedNames =
     [
         "README.md",

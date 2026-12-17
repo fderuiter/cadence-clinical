@@ -66,7 +66,13 @@
     <!-- Shared 90dvh peek bottom sheet & modals host -->
     <PortalPeekSheet />
     <SignatureModal />
-    <ReconsentModal />
+    <ReconsentModal
+      v-if="
+        consentStore.reconsentModalOpen &&
+        !sessionStore.pinSetup.isOpen &&
+        !sessionStore.pinUnlock.isOpen
+      "
+    />
     <PinSetupModal />
     <PinUnlockModal />
 
