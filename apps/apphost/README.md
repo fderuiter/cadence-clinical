@@ -45,10 +45,9 @@ routes answer as the service being down.
   | 8000 | gateway       | 8007 | ctms      | 8014 | imaging       |
   | 8001 | designer      | 8008 | safety    | 8015 | knowledge     |
   | 8003 | etmf          | 8009 | tickets   | 8016 | payments      |
-  | 8004 | interop       | 8010 | eisf      | 8018 | kernel        |
-  | 8005 | quality       | 8011 | econsent  | 8020 | platform-host |
-  | 8006 | notifications | 8012 | org       | 8021 | beacon-portal |
-  |      |               | 8013 | fileshare |      |               |
+  | 8004 | interop       | 8011 | econsent  | 8018 | kernel        |
+  | 8006 | notifications | 8013 | fileshare | 8020 | platform-host |
+  |      |               |      |           | 8021 | beacon-portal |
 
 - Every service except the gateway and designer references the `cadence` database
   (`ConnectionStrings:cadence`), waits for PostgreSQL, and applies its own migrations on start

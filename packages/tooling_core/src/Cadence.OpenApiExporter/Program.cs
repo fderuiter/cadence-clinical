@@ -1,7 +1,6 @@
 extern alias ctms;
 extern alias designer;
 extern alias econsent;
-extern alias eisf;
 extern alias etmf;
 extern alias fileshare;
 extern alias imaging;
@@ -9,10 +8,8 @@ extern alias interop;
 extern alias kernel;
 extern alias knowledge;
 extern alias notifications;
-extern alias org;
 extern alias payments;
 extern alias platform;
-extern alias quality;
 extern alias safety;
 extern alias tickets;
 
@@ -98,16 +95,13 @@ public static partial class Program
         {
             new("ctms", ToSchemaPrefix("ctms"), typeof(ctms::Cadence.Apps.Ctms.Program), Path.Combine(repoRoot, "apps", "ctms", "src")),
             new("econsent", ToSchemaPrefix("econsent"), typeof(econsent::Cadence.Apps.Econsent.Program), Path.Combine(repoRoot, "apps", "econsent", "src")),
-            new("eisf", ToSchemaPrefix("eisf"), typeof(eisf::Cadence.Apps.Eisf.Program), Path.Combine(repoRoot, "apps", "eisf", "src")),
             new("etmf", ToSchemaPrefix("etmf"), typeof(etmf::Cadence.Apps.Etmf.Program), Path.Combine(repoRoot, "apps", "etmf", "src")),
             new("fileshare", ToSchemaPrefix("fileshare"), typeof(fileshare::Cadence.Apps.Fileshare.Program), Path.Combine(repoRoot, "apps", "fileshare", "src")),
             new("imaging", ToSchemaPrefix("imaging"), typeof(imaging::Cadence.Apps.Imaging.Program), Path.Combine(repoRoot, "apps", "imaging", "src")),
             new("interop", ToSchemaPrefix("interop"), typeof(interop::Cadence.Apps.Interop.Program), Path.Combine(repoRoot, "apps", "interop", "src")),
             new("knowledge", ToSchemaPrefix("knowledge"), typeof(knowledge::Cadence.Apps.Knowledge.Program), Path.Combine(repoRoot, "apps", "knowledge", "src")),
             new("notifications", ToSchemaPrefix("notifications"), typeof(notifications::Cadence.Apps.Notifications.Program), Path.Combine(repoRoot, "apps", "notifications", "src")),
-            new("org", ToSchemaPrefix("org"), typeof(org::Cadence.Apps.Org.Program), Path.Combine(repoRoot, "apps", "org", "src")),
             new("payments", ToSchemaPrefix("payments"), typeof(payments::Cadence.Apps.Payments.Program), Path.Combine(repoRoot, "apps", "payments", "src")),
-            new("quality", ToSchemaPrefix("quality"), typeof(quality::Cadence.Apps.Quality.Program), Path.Combine(repoRoot, "apps", "quality", "src")),
             new("safety", ToSchemaPrefix("safety"), typeof(safety::Cadence.Apps.Safety.Program), Path.Combine(repoRoot, "apps", "safety", "src")),
             new("tickets", ToSchemaPrefix("tickets"), typeof(tickets::Cadence.Apps.Tickets.Program), Path.Combine(repoRoot, "apps", "tickets", "src")),
             new("designer", ToSchemaPrefix("designer"), typeof(designer::Cadence.Apps.Designer.Program), Path.Combine(repoRoot, "apps", "designer", "src")),

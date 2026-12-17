@@ -14,7 +14,6 @@ Each page lists the operations a .NET service or product module serves. The spec
 | [ctms](ctms.md) | `docs/openapi/ctms_openapi.json` |
 | [designer](designer.md) | `docs/openapi/designer_openapi.json` |
 | [econsent](econsent.md) | `docs/openapi/econsent_openapi.json` |
-| [eisf](eisf.md) | `docs/openapi/eisf_openapi.json` |
 | [etmf](etmf.md) | `docs/openapi/etmf_openapi.json` |
 | [execution_forms](execution_forms.md) | `docs/openapi/execution_forms_openapi.json` |
 | [fileshare](fileshare.md) | `docs/openapi/fileshare_openapi.json` |
@@ -26,10 +25,8 @@ Each page lists the operations a .NET service or product module serves. The spec
 | [knowledge](knowledge.md) | `docs/openapi/knowledge_openapi.json` |
 | [lens](lens.md) | `docs/openapi/lens_openapi.json` |
 | [notifications](notifications.md) | `docs/openapi/notifications_openapi.json` |
-| [org](org.md) | `docs/openapi/org_openapi.json` |
 | [payments](payments.md) | `docs/openapi/payments_openapi.json` |
 | [platform](platform.md) | `docs/openapi/platform_openapi.json` |
-| [quality](quality.md) | `docs/openapi/quality_openapi.json` |
 | [safety](safety.md) | `docs/openapi/safety_openapi.json` |
 | [tickets](tickets.md) | `docs/openapi/tickets_openapi.json` |
 | [vigil](vigil.md) | `docs/openapi/vigil_openapi.json` |

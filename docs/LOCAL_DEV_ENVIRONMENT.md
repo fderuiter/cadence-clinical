@@ -178,17 +178,17 @@ services started with `dotnet run` and the compose stack alike. Inside compose, 
 
 | Service                       | Host port | Database schema      | Service                                | Host port | Database schema                       |
 | ----------------------------- | --------- | -------------------- | -------------------------------------- | --------- | ------------------------------------- |
-| front proxy (nginx) → gateway | 8000      | none                 | econsent                               | 8011      | `econsent`                            |
-| designer                      | 8001      | none                 | org                                    | 8012      | `org`                                 |
-| etmf                          | 8003      | `etmf`               | fileshare                              | 8013      | `fileshare`                           |
-| interop                       | 8004      | `interop`            | imaging                                | 8014      | `imaging`                             |
-| quality                       | 8005      | `quality`            | knowledge                              | 8015      | `knowledge`                           |
-| notifications                 | 8006      | `notifications`      | payments                               | 8016      | `payments`                            |
-| ctms                          | 8007      | `ctms`               | kernel (`apps/kernel-api`)             | 8018      | `kernel`, `intelligence`, `execution` |
-| safety                        | 8008      | `safety`             | platform-host                          | 8020      | `platform-host`                       |
-| tickets                       | 8009      | `tickets`            | Keycloak                               | 8080      | (own store)                           |
-| eisf                          | 8010      | `eisf`               | web (`apps/web`)                       | 3000      | none                                  |
-| PostgreSQL                    | 5432      | `cadence` (database) | subject-portal (`apps/subject-portal`) | 5174      | none                                  |
+| front proxy (nginx) → gateway | 8000      | none                 | imaging                                | 8014      | `imaging`                             |
+| designer                      | 8001      | none                 | knowledge                              | 8015      | `knowledge`                           |
+| etmf                          | 8003      | `etmf`               | payments                               | 8016      | `payments`                            |
+| interop                       | 8004      | `interop`            | kernel (`apps/kernel-api`)             | 8018      | `kernel`, `intelligence`, `execution` |
+| notifications                 | 8006      | `notifications`      | platform-host                          | 8020      | `platform-host`                       |
+| ctms                          | 8007      | `ctms`               | Keycloak                               | 8080      | (own store)                           |
+| safety                        | 8008      | `safety`             | web (`apps/web`)                       | 3000      | none                                  |
+| tickets                       | 8009      | `tickets`            | subject-portal (`apps/subject-portal`) | 5174      | none                                  |
+| econsent                      | 8011      | `econsent`           |                                        |           |                                       |
+| fileshare                     | 8013      | `fileshare`          |                                        |           |                                       |
+| PostgreSQL                    | 5432      | `cadence` (database) |                                        |           |                                       |
 
 <!-- dev-service-ports:end -->
 

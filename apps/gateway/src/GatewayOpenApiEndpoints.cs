@@ -36,28 +36,6 @@ public static class GatewayOpenApiEndpoints
 
     private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
 
-    private static readonly IReadOnlyDictionary<string, (string ServiceName, string UpstreamDocument)> KernelModuleContracts =
-        new Dictionary<string, (string ServiceName, string UpstreamDocument)>(StringComparer.Ordinal)
-        {
-            ["kernel"] = ("kernel", "kernel"),
-            ["intelligence"] = ("kernel", "intelligence"),
-            ["execution_forms"] = ("kernel", "execution_forms"),
-        };
-
-    private static readonly IReadOnlyDictionary<string, (string ServiceName, string UpstreamDocument)> PlatformModuleContracts =
-        new Dictionary<string, (string ServiceName, string UpstreamDocument)>(StringComparer.Ordinal)
-        {
-            ["platform"] = ("platform-host", "platform"),
-            ["allocate"] = ("platform-host", "allocate"),
-            ["assure"] = ("platform-host", "assure"),
-            ["atlas"] = ("platform-host", "atlas"),
-            ["beacon"] = ("platform-host", "beacon"),
-            ["blueprint"] = ("platform-host", "blueprint"),
-            ["folio"] = ("platform-host", "folio"),
-            ["lens"] = ("platform-host", "lens"),
-            ["vigil"] = ("platform-host", "vigil"),
-        };
-
     public static WebApplicationBuilder AddGatewayDevelopmentOpenApi(this WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -90,7 +68,7 @@ public static class GatewayOpenApiEndpoints
 
     public static WebApplication MapGatewayDevelopmentOpenApi(
         this WebApplication app,
-        Func<CadenceService, string> resolveServiceUrl)
+        Func<CadenceService, string?> resolveServiceUrl)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(resolveServiceUrl);
@@ -163,7 +141,7 @@ public static class GatewayOpenApiEndpoints
     private static async Task<JsonObject?> LoadUnifiedSpecAsync(
         string? specDir,
         IReadOnlyList<string> contracts,
-        Func<CadenceService, string> resolveServiceUrl,
+        Func<CadenceService, string?> resolveServiceUrl,
         IHttpClientFactory httpClientFactory,
         CancellationToken ct)
     {
@@ -210,7 +188,7 @@ public static class GatewayOpenApiEndpoints
     private static async Task<JsonObject?> LoadContractSpecAsync(
         string? specDir,
         string contract,
-        Func<CadenceService, string> resolveServiceUrl,
+        Func<CadenceService, string?> resolveServiceUrl,
         IHttpClientFactory httpClientFactory,
         CancellationToken ct)
     {
@@ -245,18 +223,18 @@ public static class GatewayOpenApiEndpoints
 
     private static async Task<JsonObject?> FetchUpstreamContractSpecAsync(
         string contract,
-        Func<CadenceService, string> resolveServiceUrl,
+        Func<CadenceService, string?> resolveServiceUrl,
         IHttpClientFactory httpClientFactory,
         CancellationToken ct)
     {
         string serviceName;
         string upstreamDoc;
-        if (KernelModuleContracts.TryGetValue(contract, out var kernelRoute))
+        if (PlatformProductCatalog.KernelModuleContracts.TryGetValue(contract, out var kernelRoute))
         {
             serviceName = kernelRoute.ServiceName;
             upstreamDoc = kernelRoute.UpstreamDocument;
         }
-        else if (PlatformModuleContracts.TryGetValue(contract, out var platformRoute))
+        else if (PlatformProductCatalog.PlatformModuleContracts.TryGetValue(contract, out var platformRoute))
         {
             serviceName = platformRoute.ServiceName;
             upstreamDoc = platformRoute.UpstreamDocument;
@@ -273,7 +251,13 @@ public static class GatewayOpenApiEndpoints
             upstreamDoc = "v1";
         }
 
-        string baseUrl = resolveServiceUrl(ServiceTopology.Get(serviceName)).TrimEnd('/');
+        string? resolvedUrl = resolveServiceUrl(ServiceTopology.Get(serviceName));
+        if (string.IsNullOrWhiteSpace(resolvedUrl))
+        {
+            return null;
+        }
+
+        string baseUrl = resolvedUrl.TrimEnd('/');
         string targetUrl = $"{baseUrl}/openapi/{Uri.EscapeDataString(upstreamDoc)}.json";
         try
         {
@@ -301,12 +285,12 @@ public static class GatewayOpenApiEndpoints
             names.Add(service.Name);
         }
 
-        foreach (string moduleContract in KernelModuleContracts.Keys)
+        foreach (string moduleContract in PlatformProductCatalog.KernelModuleContracts.Keys)
         {
             names.Add(moduleContract);
         }
 
-        foreach (string platformContract in PlatformModuleContracts.Keys)
+        foreach (string platformContract in PlatformProductCatalog.PlatformModuleContracts.Keys)
         {
             names.Add(platformContract);
         }

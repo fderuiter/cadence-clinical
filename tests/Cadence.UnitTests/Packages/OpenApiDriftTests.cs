@@ -376,7 +376,7 @@ public sealed class OpenApiDriftTests : IDisposable
         var perServiceSpecs = specFiles
             .Where(f => !string.Equals(Path.GetFileName(f), "cadence_openapi.json", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        perServiceSpecs.Should().HaveCount(27);
+        perServiceSpecs.Should().HaveCount(24, "12 active legacy services + 3 kernel host contracts + 9 platform host contracts after Wave 1 retirement of eisf, org, and quality");
 
         foreach (string specFile in perServiceSpecs)
         {

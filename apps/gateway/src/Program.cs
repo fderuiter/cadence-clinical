@@ -20,6 +20,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 using Yarp.ReverseProxy.Configuration;
 
@@ -110,16 +111,22 @@ builder.Services.Configure<RateLimiterOptions>(options =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = SignatureTokenEndpoints.AttemptsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 
-// Each service's address. Only in Development does a missing address fall back to the local port; anywhere
-// else the gateway refuses to start rather than forwarding to localhost, and an address that is not an
-// absolute http(s) URL fails startup in every environment.
-string GetServiceUrl(CadenceService service)
+// Each service's address. In all environments, any configured URL that is not an absolute http(s) URI
+// fails startup immediately. Outside Development, ServiceTier.CoreHost URLs (kernel, platform-host) fail
+// closed when omitted, while ServiceTier.LegacyTransitional services are cleanly omitted when unconfigured.
+// In Development, missing URLs fall back to service.LocalUrl for local parity.
+string? TryResolveServiceUrl(CadenceService service)
 {
     if (builder.Configuration[service.UrlVariable] is not { Length: > 0 } url)
     {
-        return builder.Environment.IsDevelopment()
-            ? service.LocalUrl.ToString()
-            : throw new InvalidOperationException($"{service.UrlVariable} must be set to the service's base URL outside Development.");
+        if (builder.Environment.IsDevelopment())
+        {
+            return service.LocalUrl.ToString();
+        }
+
+        return service.Tier == ServiceTier.CoreHost
+            ? throw new InvalidOperationException($"{service.UrlVariable} must be set to the service's base URL outside Development.")
+            : null;
     }
 
     return Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
@@ -129,21 +136,35 @@ string GetServiceUrl(CadenceService service)
 
 // The routes and clusters come from the service topology manifest (#5315). Every route must lead to paths its service
 // maps; tests/Cadence.UnitTests/Gateway/GatewayRouteCoverageTests.cs checks both directions.
-var routes = ServiceTopology.Services
-    .SelectMany(service => service.RoutePrefixes.Select(prefix => new RouteConfig
+var resolvedServices = new List<(CadenceService Service, string Url)>(ServiceTopology.Services.Count);
+var omittedLegacyServices = new List<string>();
+foreach (CadenceService service in ServiceTopology.Services)
+{
+    string? resolvedUrl = TryResolveServiceUrl(service);
+    if (resolvedUrl is null)
     {
-        RouteId = $"{service.Name}-{prefix.Replace('/', '-')}-route",
-        ClusterId = service.ClusterId,
+        omittedLegacyServices.Add(service.Name);
+        continue;
+    }
+
+    resolvedServices.Add((service, resolvedUrl));
+}
+
+var routes = resolvedServices
+    .SelectMany(entry => entry.Service.RoutePrefixes.Select(prefix => new RouteConfig
+    {
+        RouteId = $"{entry.Service.Name}-{prefix.Replace('/', '-')}-route",
+        ClusterId = entry.Service.ClusterId,
         Match = new RouteMatch { Path = $"/api/v1/{prefix}/{{**catch-all}}" },
     }))
     .ToArray();
 
 builder.Services.AddGatewayClusterOptions(builder.Configuration);
-var clusterEndpoints = ServiceTopology.Services
-    .Select(service => (service.ClusterId, Url: GetServiceUrl(service)))
+var clusterEndpoints = resolvedServices
+    .Select(entry => (entry.Service.ClusterId, entry.Url))
     .ToArray();
 
-string kernelServiceUrl = GetServiceUrl(ServiceTopology.Get("kernel"));
+string kernelServiceUrl = TryResolveServiceUrl(ServiceTopology.Get(PlatformProductCatalog.KernelHostServiceName))!;
 builder.Services.AddHttpClient(GatewayTenantEntitlementCache.HttpClientName, client =>
 {
     client.BaseAddress = new Uri(kernelServiceUrl, UriKind.Absolute);
@@ -195,6 +216,14 @@ builder.Services.AddReverseProxy()
     .AddTransforms(GatewayIdentityForwarding.AddSignedIdentityTransform);
 
 var app = builder.Build();
+if (omittedLegacyServices.Count > 0)
+{
+    app.Logger.LogInformation(
+        "Omitted {OmittedCount} unconfigured LegacyTransitional gateway services outside Development: {OmittedServices}",
+        omittedLegacyServices.Count,
+        string.Join(", ", omittedLegacyServices));
+}
+
 app.UseCadenceWebDefaults();
 app.UseAuthentication();
 // After authentication, so each signed-in caller has their own limit; before authorization, so a flood of
@@ -216,7 +245,7 @@ api.MapGet("/status", () => TypedResults.Ok(new { mode = "Active", gateway = "Ca
     .WithSummary("Returns gateway dispatch status.")
     .AllowAnonymous();
 
-app.MapGatewayDevelopmentOpenApi(GetServiceUrl);
+app.MapGatewayDevelopmentOpenApi(TryResolveServiceUrl);
 app.MapSignatureTokenEndpoints();
 app.MapRefreshTokenEndpoints();
 app.MapReverseProxy();
