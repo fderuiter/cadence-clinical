@@ -60,7 +60,7 @@ public static partial class CodeMetadataCatalog
     [GeneratedRegex(@"public\s+const\s+int\s+GatewayPort\s*=\s*(\d+)\s*;")]
     private static partial Regex GatewayPortConstRegex();
 
-    [GeneratedRegex(@"new\s*\(\s*""([^""]+)""\s*,\s*""([^""]+)""\s*,\s*(\d+)\s*,\s*""([^""]+)""\s*,\s*\[([^\]]*)\]\s*,\s*Database:\s*(true|false)\s*,\s*Core:\s*(true|false)(?:,\s*ReadmeRelativePath:\s*""([^""]+)"")?\s*\)")]
+    [GeneratedRegex(@"new\s*\(\s*(?:""([^""]+)""|PlatformProductCatalog\.(KernelHostServiceName|PlatformHostServiceName))\s*,\s*""([^""]+)""\s*,\s*(\d+)\s*,\s*""([^""]+)""\s*,\s*(?:\[([^\]]*)\]|PlatformProductCatalog\.(KernelHostRoutePrefixes|PlatformHostRoutePrefixes))\s*,\s*Database:\s*(true|false)\s*,\s*Core:\s*(true|false)(?:,\s*Tier:\s*ServiceTier\.(CoreHost|LegacyTransitional))?(?:,\s*ReadmeRelativePath:\s*""([^""]+)"")?\s*\)")]
     private static partial Regex TopologyEntryRegex();
 
     [GeneratedRegex(@"""([^""]+)""")]
@@ -96,15 +96,32 @@ public static partial class CodeMetadataCatalog
             var parsedServices = new List<CadenceService>();
             foreach (GroupCollection groups in TopologyEntryRegex().Matches(topologySource).Select(m => m.Groups))
             {
-                string name = groups[1].Value;
-                string dir = groups[2].Value;
-                int port = int.Parse(groups[3].Value, CultureInfo.InvariantCulture);
-                string urlVar = groups[4].Value;
-                string[] routes = QuotedStringRegex().Matches(groups[5].Value).Select(q => q.Groups[1].Value).ToArray();
-                bool database = string.Equals(groups[6].Value, "true", StringComparison.Ordinal);
-                bool core = string.Equals(groups[7].Value, "true", StringComparison.Ordinal);
-                string? readmePath = groups[8].Success ? groups[8].Value : null;
-                parsedServices.Add(new CadenceService(name, dir, port, urlVar, routes, database, core, readmePath));
+                string name = groups[1].Success
+                    ? groups[1].Value
+                    : groups[2].Value switch
+                    {
+                        "KernelHostServiceName" => PlatformProductCatalog.KernelHostServiceName,
+                        "PlatformHostServiceName" => PlatformProductCatalog.PlatformHostServiceName,
+                        _ => throw new InvalidOperationException($"Unknown PlatformProductCatalog service name constant '{groups[2].Value}'."),
+                    };
+                string dir = groups[3].Value;
+                int port = int.Parse(groups[4].Value, CultureInfo.InvariantCulture);
+                string urlVar = groups[5].Value;
+                IReadOnlyList<string> routes = groups[6].Success
+                    ? QuotedStringRegex().Matches(groups[6].Value).Select(q => q.Groups[1].Value).ToArray()
+                    : groups[7].Value switch
+                    {
+                        "KernelHostRoutePrefixes" => PlatformProductCatalog.KernelHostRoutePrefixes,
+                        "PlatformHostRoutePrefixes" => PlatformProductCatalog.PlatformHostRoutePrefixes,
+                        _ => throw new InvalidOperationException($"Unknown PlatformProductCatalog route prefix constant '{groups[7].Value}'."),
+                    };
+                bool database = string.Equals(groups[8].Value, "true", StringComparison.Ordinal);
+                bool core = string.Equals(groups[9].Value, "true", StringComparison.Ordinal);
+                ServiceTier tier = groups[10].Success && string.Equals(groups[10].Value, nameof(ServiceTier.CoreHost), StringComparison.Ordinal)
+                    ? ServiceTier.CoreHost
+                    : ServiceTier.LegacyTransitional;
+                string? readmePath = groups[11].Success ? groups[11].Value : null;
+                parsedServices.Add(new CadenceService(name, dir, port, urlVar, routes, database, core, tier, readmePath));
             }
 
             if (parsedServices.Count > 0)

@@ -1,11 +1,4 @@
-import {
-  createOpenApiClient,
-  requestGatewayJson,
-  unwrapResponse,
-} from "./client";
-import type { paths } from "./generated/quality";
-
-const qualityClient = createOpenApiClient<paths>();
+import { requestGatewayJson } from "./client";
 
 export interface RactRiskFactorPayload {
   study_id?: string;
@@ -28,10 +21,6 @@ export interface CompileCsmDossierPayload {
 }
 
 export const qualityApi = {
-  getStatus() {
-    return unwrapResponse(qualityClient.GET("/api/v1/quality/status"));
-  },
-
   listRactFactors<T = unknown>(studyId: string): Promise<T[]> {
     return requestGatewayJson<T[]>(
       `/api/v1/quality/rbqm/ract/factors?study_id=${encodeURIComponent(studyId)}`

@@ -80,8 +80,10 @@ The claim set and checks are specified in `docs/SDLC/Signature_Token_Cryptograph
 Each route forwards a whole path prefix to one service. The routes, clusters and address keys come from the service
 topology manifest ([`packages/topology`](../../packages/topology/README.md), #5315). Service addresses come from `<SERVICE>_SERVICE_URL`. In
 Development a missing address defaults to `http://localhost:<port>` (the ports in
-[docs/LOCAL_DEV_ENVIRONMENT.md](../../docs/LOCAL_DEV_ENVIRONMENT.md)); in any other environment the gateway refuses to
-start without it. An address that is not an absolute http or https URL fails startup everywhere
+[docs/LOCAL_DEV_ENVIRONMENT.md](../../docs/LOCAL_DEV_ENVIRONMENT.md)). Outside Development, `ServiceTier.CoreHost`
+addresses (`KERNEL_SERVICE_URL`, `PLATFORM_HOST_SERVICE_URL`) are required and the gateway refuses to start without
+them, while omitted `ServiceTier.LegacyTransitional` addresses omit their cluster and routes cleanly. Any configured
+address that is not an absolute http or https URL fails startup everywhere
 (`tests/Cadence.UnitTests/Gateway/GatewayServiceUrlValidationTests.cs`).
 
 | Path prefix                  | Service                                                                                                | Address key                 |
@@ -100,14 +102,11 @@ start without it. An address that is not an absolute http or https URL fails sta
 | `/api/v1/lens/**`            | platform-host ([Cadence.Platform.Host](../../platform/host/Cadence.Platform.Host/README.md))           | `PLATFORM_HOST_SERVICE_URL` |
 | `/api/v1/etmf/**`            | etmf                                                                                                   | `ETMF_SERVICE_URL`          |
 | `/api/v1/interop/**`         | interop                                                                                                | `INTEROP_SERVICE_URL`       |
-| `/api/v1/quality/**`         | quality                                                                                                | `QUALITY_SERVICE_URL`       |
 | `/api/v1/notifications/**`   | notifications                                                                                          | `NOTIFICATIONS_SERVICE_URL` |
 | `/api/v1/ctms/**`            | ctms                                                                                                   | `CTMS_SERVICE_URL`          |
 | `/api/v1/safety/**`          | safety                                                                                                 | `SAFETY_SERVICE_URL`        |
 | `/api/v1/tickets/**`         | tickets                                                                                                | `TICKETS_SERVICE_URL`       |
-| `/api/v1/eisf/**`            | eisf                                                                                                   | `EISF_SERVICE_URL`          |
 | `/api/v1/econsent/**`        | econsent                                                                                               | `ECONSENT_SERVICE_URL`      |
-| `/api/v1/org/**`             | org                                                                                                    | `ORG_SERVICE_URL`           |
 | `/api/v1/fileshare/**`       | fileshare                                                                                              | `FILESHARE_SERVICE_URL`     |
 | `/api/v1/imaging/**`         | imaging                                                                                                | `IMAGING_SERVICE_URL`       |
 | `/api/v1/knowledge/**`       | knowledge                                                                                              | `KNOWLEDGE_SERVICE_URL`     |
