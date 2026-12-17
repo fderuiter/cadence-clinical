@@ -95,11 +95,12 @@ export function resolveSignatureFallbackTarget() {
 
 function handleSignatureModalKeydown(event) {
   if (!state.signatureModalOpen || event.defaultPrevented) return;
+  if (state.signatureBusy) return;
   const modal =
     typeof document !== "undefined"
       ? document.getElementById("portal-sign-modal")
       : null;
-  if (!modal) return;
+  if (!modal || isManagedByClinicalModal(modal)) return;
   const topModal = getTopActiveModalContainer();
   if (topModal && topModal !== modal) {
     return;

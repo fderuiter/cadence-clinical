@@ -146,7 +146,7 @@ async function handleOnlineEproSubmission(ctx) {
     cleanUsername,
     finalReason,
     toastMessage:
-      "Connection interrupted — diary saved securely offline. Please re-sign and sync when online.",
+      "Connection interrupted — diary saved offline; will sync automatically when online.",
     attemptImmediateSync: false,
     deps,
   });

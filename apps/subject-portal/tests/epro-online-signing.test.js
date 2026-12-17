@@ -11,6 +11,7 @@ import {
   openSignatureModal,
   verifyAndSubmitSignature,
 } from "../src/features/signature.js";
+import { syncOfflineQueue } from "../src/features/sync.js";
 import { pinia } from "../src/stores/pinia.js";
 import { state } from "../src/stores/state.js";
 import {
@@ -264,6 +265,115 @@ describe("Participant-edge direct online ePRO signing & promoted ClinicalSignatu
       "numeric"
     );
 
+    modal.unmount();
+  });
+
+  it("reconciles transient-fallback PENDING_SYNC diaries to COMPLETED via /offline-submissions without unsigned /epro/submissions calls", async () => {
+    const assignment = {
+      id: "assign_transient_sync_04",
+      instrument_id: "inst_pain_diary",
+      status: "PENDING",
+    };
+    state.assignments = [assignment];
+    state.activeQuestionnaire = {
+      assignment,
+      instrument: {
+        id: "inst_pain_diary",
+        name: "Daily Pain Diary",
+        items: { pain_score: { type: "number", label: "Pain Score" } },
+      },
+      answers: { pain_score: 5 },
+    };
+
+    const secretToken = "transient-sync-sig-token-123"; // pragma: allowlist secret
+    globalThis.fetch = vi.fn(async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api/v1/participant/auth/signature-verification")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ sig_token: secretToken }),
+        };
+      }
+      if (urlStr.includes("epro/submissions")) {
+        throw new TypeError("Failed to fetch");
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+
+    openSignatureModal("epro");
+    await verifyAndSubmitSignature({
+      username: "subject_epro_01",
+      password: "ParticipantSecret!42", // pragma: allowlist secret
+      meaningCode: "Initial Questionnaire Completion",
+    });
+
+    expect(assignment.status).toBe("PENDING_SYNC");
+
+    const syncCalls = [];
+    globalThis.fetch = vi.fn(async (url) => {
+      const urlStr = String(url);
+      syncCalls.push(urlStr);
+      if (urlStr.includes("offline-submissions")) {
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({
+            accepted: true,
+            wasDuplicateReplay: false,
+            receiptId: "offline-receipt-777",
+          }),
+        };
+      }
+      return {
+        ok: false,
+        status: 401,
+        json: async () => ({ error: "REAUTHENTICATION_REQUIRED" }),
+      };
+    });
+
+    await syncOfflineQueue(false, { noRetry: true });
+
+    expect(
+      syncCalls.filter((u) => u.includes("offline-submissions"))
+    ).toHaveLength(1);
+    expect(
+      syncCalls.filter((u) => u.includes("epro/submissions"))
+    ).toHaveLength(0);
+    expect(assignment.status).toBe("COMPLETED");
+  });
+
+  it("prevents Escape from dismissing lazy-loaded SignatureModal while signatureBusy is true", async () => {
+    state.activeQuestionnaire = {
+      assignment: { id: "assign_busy_05", status: "PENDING" },
+      instrument: {
+        id: "inst_pain_diary",
+        name: "Daily Pain Diary",
+        version: "Version 1.0",
+      },
+      answers: { pain_score: 2 },
+    };
+
+    // Simulate lazy defineAsyncComponent: openSignatureModal runs before #portal-sign-modal is in DOM
+    openSignatureModal("epro");
+    const modal = mountModal();
+    await nextTick();
+
+    state.signatureBusy = true;
+    await nextTick();
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+    );
+    await nextTick();
+
+    expect(state.signatureModalOpen).toBe(true);
+
+    state.signatureBusy = false;
+    await nextTick();
     modal.unmount();
   });
 });

@@ -196,6 +196,67 @@ public sealed class BeaconEproParticipantSigningTests : IClassFixture<WebApplica
         HttpResponseMessage offlineResp = await client.PostAsJsonAsync(
             $"/api/v1/participant/studies/{studyKey}/offline-submissions", offlineEnvelope, ct);
         offlineResp.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // 7. Raw JSON payload with plain string participantKey (Subject Portal wire format) succeeds end-to-end.
+        string rawStringToken = await ObtainStepUpTokenAsync(client, password, eproPath, "beacon.epro.submit", ct);
+        string rawStringPayload = JsonSerializer.Serialize(new
+        {
+            participantKey = participantKey.Value.ToString("D"),
+            diaryId = "DIARY-PAIN-01",
+            idempotencyKey = "idem-raw-string-pk-01",
+            consentRevision = "v1.0",
+            deviceTimestampUtc = SystemClock.Instance.UtcNow.AddSeconds(-30),
+            answersJson = "{\"pain_score\":3}",
+        });
+        using (var rawStringReq = new HttpRequestMessage(HttpMethod.Post, eproPath)
+        {
+            Content = new StringContent(rawStringPayload, Encoding.UTF8, "application/json"),
+        })
+        {
+            rawStringReq.Headers.Add(GatewayHeaders.SigToken, rawStringToken);
+            HttpResponseMessage rawStringResp = await client.SendAsync(rawStringReq, ct);
+            rawStringResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        // 8. Raw JSON payload with legacy {"value":"<guid>"} participantKey remains backwards-compatible.
+        string legacyObjectToken = await ObtainStepUpTokenAsync(client, password, eproPath, "beacon.epro.submit", ct);
+        string legacyObjectPayload = JsonSerializer.Serialize(new
+        {
+            participantKey = new { value = participantKey.Value.ToString("D") },
+            diaryId = "DIARY-PAIN-01",
+            idempotencyKey = "idem-legacy-obj-pk-01",
+            consentRevision = "v1.0",
+            deviceTimestampUtc = SystemClock.Instance.UtcNow.AddSeconds(-20),
+            answersJson = "{\"pain_score\":2}",
+        });
+        using (var legacyObjectReq = new HttpRequestMessage(HttpMethod.Post, eproPath)
+        {
+            Content = new StringContent(legacyObjectPayload, Encoding.UTF8, "application/json"),
+        })
+        {
+            legacyObjectReq.Headers.Add(GatewayHeaders.SigToken, legacyObjectToken);
+            HttpResponseMessage legacyObjectResp = await client.SendAsync(legacyObjectReq, ct);
+            legacyObjectResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        // 9. Raw JSON offline-submissions envelope with plain string participantKey succeeds without X-Sig-Token.
+        string rawOfflinePayload = JsonSerializer.Serialize(new
+        {
+            idempotencyKey = "idem-offline-raw-string-01",
+            consentRevision = "v1.0",
+            participantKey = participantKey.Value.ToString("D"),
+            capturedAtUtc = SystemClock.Instance.UtcNow.AddMinutes(-5),
+            payloadHash = "sha256:offline-ecoa-raw-1",
+            locale = "en-US",
+        });
+        using var rawOfflineReq = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"/api/v1/participant/studies/{studyKey}/offline-submissions")
+        {
+            Content = new StringContent(rawOfflinePayload, Encoding.UTF8, "application/json"),
+        };
+        HttpResponseMessage rawOfflineResp = await client.SendAsync(rawOfflineReq, ct);
+        rawOfflineResp.StatusCode.Should().Be(HttpStatusCode.Created);
     }
 
     private async Task SeedActiveParticipantConsentAsync(
