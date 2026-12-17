@@ -165,13 +165,13 @@ See [docs/LOCAL_DEV_ENVIRONMENT.md](docs/LOCAL_DEV_ENVIRONMENT.md) for machine b
 
 ```bash
 # 1. Install workspace dependencies and restore the .NET 11 solution
-pnpm install --frozen-lockfile && dotnet restore Cadence.sln
+pnpm install --frozen-lockfile && dotnet restore Cadence.slnx
 
 # 2. Boot the local platform (PostgreSQL 18, Keycloak, Aspire hosts, and web clients)
 pnpm cadence dev
 
 # 3. Verify solution build and architecture invariants
-dotnet build Cadence.sln && dotnet test tests/architecture/Cadence.Architecture.Tests.csproj
+dotnet build Cadence.slnx && dotnet test tests/architecture/Cadence.Architecture.Tests.csproj
 ```
 
 Services fail closed at startup without configured secrets (`GATEWAY_SECRET`, `OIDC_AUTHORITY`, `ConnectionStrings__cadence`, and `AUDIT_LOG_SECRET_KEY`). Local development templates live in [`.env.example`](.env.example), and full configuration references live in [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md). To run via Docker Compose instead of `.NET Aspire`, use `docker compose -f docker/docker-compose.yml up -d --build`.
@@ -181,7 +181,7 @@ Services fail closed at startup without configured secrets (`GATEWAY_SECRET`, `O
 
 | Task                                                   | Command                                                                        |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Full .NET solution build (warnings as errors)          | `dotnet build Cadence.sln`                                                     |
+| Full .NET solution build (warnings as errors)          | `dotnet build Cadence.slnx`                                                    |
 | Module architecture &amp; ADR governance tests         | `dotnet test tests/architecture/Cadence.Architecture.Tests.csproj`             |
 | Solution architecture sentinels                        | `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj` |
 | .NET unit test suite                                   | `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`                 |

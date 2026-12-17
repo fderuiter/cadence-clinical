@@ -24,7 +24,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
         string? dir = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(dir))
         {
-            if (File.Exists(Path.Combine(dir, "Cadence.sln")))
+            if (File.Exists(Path.Combine(dir, "Cadence.slnx")))
             {
                 return dir;
             }
@@ -32,7 +32,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             dir = Directory.GetParent(dir)?.FullName;
         }
 
-        throw new InvalidOperationException("Could not locate Cadence.sln from test base directory.");
+        throw new InvalidOperationException("Could not locate Cadence.slnx from test base directory.");
     }
 
     private static (int ExitCode, string StdOut, string StdErr) RunNodeVerifier(string repoRoot, params string[] arguments)

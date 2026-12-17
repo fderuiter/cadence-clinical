@@ -10,6 +10,7 @@ using Cadence.ArchitectureTests.Architecture;
 using Cadence.Core.Domain;
 using Cadence.Products.Beacon.Subjects;
 using Cadence.Testing;
+using Cadence.ToolingCore.Primitives;
 
 using FluentAssertions;
 
@@ -28,7 +29,7 @@ public partial class ArchitectureSentinelTests
         new(KernelBoundaryRules.LoadAllProductionCadenceAssemblies);
 
     /// <summary>
-    /// Enforces 100% solution coverage: every production <c>Cadence.*</c> project in <c>Cadence.sln</c>
+    /// Enforces 100% solution coverage: every production <c>Cadence.*</c> project in <c>Cadence.slnx</c>
     /// (excluding test and benchmark projects) must be referenced by <c>Cadence.ArchitectureTests.csproj</c>
     /// and deployed next to the architecture test binary so reflection, EF Core model, and Mono.Cecil IL
     /// sentinels never silently miss a new service, module, or package.
@@ -38,7 +39,7 @@ public partial class ArchitectureSentinelTests
     public void SolutionProductionProjectsMustAllBeLoadedByArchitectureTests()
     {
         string repoRoot = KernelBoundaryBaseline.RepositoryRoot();
-        string slnContent = File.ReadAllText(Path.Combine(repoRoot, "Cadence.sln"));
+        string slnxContent = File.ReadAllText(Path.Combine(repoRoot, SolutionManifestParser.DefaultSolutionFileName));
         string archTestCsproj = File.ReadAllText(
             Path.Combine(repoRoot, "tests", "Cadence.ArchitectureTests", "Cadence.ArchitectureTests.csproj"));
 
@@ -49,29 +50,34 @@ public partial class ArchitectureSentinelTests
 
         // Cadence.Cli outputs AssemblyName=cadence (cadence.dll), while all other Cadence.* projects match project name.
         var missing = EvaluateSolutionProjectCoverage(
-            slnContent,
+            slnxContent,
             archTestCsproj,
             deployedAssemblyPaths);
 
         missing.Should().BeEmpty(
-            "every production Cadence.* project in Cadence.sln must be referenced by tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj so architecture sentinels inspect 100% of production code");
+            "every production Cadence.* project in Cadence.slnx must be referenced by tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj so architecture sentinels inspect 100% of production code");
     }
 
     /// <summary>
-    /// Validates that adding an unreferenced production <c>Cadence.*</c> project to <c>Cadence.sln</c> fails the
+    /// Validates that adding an unreferenced production <c>Cadence.*</c> project to <c>Cadence.slnx</c> fails the
     /// solution coverage sentinel, while test and benchmark projects are ignored.
     /// </summary>
     [Fact(DisplayName = "SolutionProjectCoverage_Bites_WhenProductionProjectIsMissingReference")]
     [Trait("Category", "Architecture")]
     public void SolutionProjectCoverageBitesWhenProductionProjectIsMissingReference()
     {
-        const string syntheticSln = """
-            Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.Products.Folio.Ecrf", "products\folio\Cadence.Products.Folio.Ecrf\Cadence.Products.Folio.Ecrf.csproj", "{11111111-1111-1111-1111-111111111111}"
-            EndProject
-            Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.Apps.NewService", "apps\new-service\src\Cadence.Apps.NewService.csproj", "{22222222-2222-2222-2222-222222222222}"
-            EndProject
-            Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cadence.UnitTests", "tests\Cadence.UnitTests\Cadence.UnitTests.csproj", "{33333333-3333-3333-3333-333333333333}"
-            EndProject
+        const string syntheticSlnx = """
+            <Solution>
+              <Folder Name="/Products/">
+                <Project Path="products/folio/Cadence.Products.Folio.Ecrf/Cadence.Products.Folio.Ecrf.csproj" />
+              </Folder>
+              <Folder Name="/Apps/">
+                <Project Path="apps/new-service/src/Cadence.Apps.NewService.csproj" />
+              </Folder>
+              <Folder Name="/Tests/">
+                <Project Path="tests/Cadence.UnitTests/Cadence.UnitTests.csproj" />
+              </Folder>
+            </Solution>
             """;
 
         const string syntheticArchCsproj = """
@@ -83,7 +89,7 @@ public partial class ArchitectureSentinelTests
             """;
 
         var missing = EvaluateSolutionProjectCoverage(
-            syntheticSln,
+            syntheticSlnx,
             syntheticArchCsproj,
             new HashSet<string>(["Cadence.Products.Folio.Ecrf"], StringComparer.OrdinalIgnoreCase));
 
@@ -91,15 +97,15 @@ public partial class ArchitectureSentinelTests
     }
 
     internal static IReadOnlyList<string> EvaluateSolutionProjectCoverage(
-        string slnContent,
+        string slnxContent,
         string architectureTestsCsprojContent,
         IReadOnlySet<string> deployedBinaryNames)
     {
         var violations = new List<string>();
 
-        foreach (Match match in SolutionProjectRegex().Matches(slnContent))
+        foreach (string projectPath in SolutionManifestParser.ParseProjectPaths(slnxContent))
         {
-            string projectName = match.Groups["name"].Value;
+            string projectName = Path.GetFileNameWithoutExtension(projectPath);
             if (!projectName.StartsWith("Cadence.", StringComparison.Ordinal) ||
                 KernelBoundaryRules.NonProductionProjectNames.Contains(projectName))
             {
@@ -858,9 +864,6 @@ public partial class ArchitectureSentinelTests
         }
         return false;
     }
-
-    [GeneratedRegex(@"Project\(""\{[^""]+\}""\)\s*=\s*""(?<name>[^""]+)""\s*,\s*""(?<path>[^""]+\.csproj)""", RegexOptions.CultureInvariant)]
-    private static partial Regex SolutionProjectRegex();
 
     [GeneratedRegex(@"^Cadence\.Apps\.[A-Za-z0-9_]+\.Domain(?:\.|$)", RegexOptions.CultureInvariant)]
     private static partial Regex AppsDomainNamespaceRegex();
