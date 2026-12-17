@@ -289,7 +289,8 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             tenantId: tenantKey.ToString(),
             audience: BeaconPortalAuthOptions.DefaultOidcAudience,
             azp: "cadence-participant",
-            roles: ["participant"]);
+            roles: ["participant"],
+            studyIds: [studyKey.ToString()]);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", validParticipantJwt);
         HttpResponseMessage okResponse = await client.GetAsync($"/api/v1/participant/studies/{studyKey}/eligibility", ct);
         okResponse.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -370,7 +371,11 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
 
         // Authenticated participant: 3 permitted (returning 200), 4th returns 429 + Retry-After.
         var composite = (CompositeParticipantTokenValidator)rateLimitedFactory.Services.GetRequiredService<IParticipantTokenValidator>();
-        string token = composite.HmacValidator!.IssueParticipantToken(EdgeTenantId.New(), EdgeParticipantId.New());
+        string token = composite.HmacValidator!.IssueParticipantToken(
+            EdgeTenantId.New(),
+            EdgeParticipantId.New(),
+            displayName: null,
+            studyKey.ToString());
         using HttpClient authClient = rateLimitedFactory.CreateClient();
         authClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         for (int i = 0; i < 3; i++)
@@ -442,7 +447,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         await PinTemplateAsync(tenantKey, studyKey, ct);
         RegisterCredential(tenantKey, participantKey, password, "Jane Participant");
 
-        using HttpClient client = CreateParticipantClient(tenantKey, participantKey, "Jane Participant");
+        using HttpClient client = CreateParticipantClient(tenantKey, studyKey, participantKey, "Jane Participant");
 
         string comprehensionToken = await ObtainComprehensionTokenAsync(client, tenantKey, studyKey, participantKey, ct);
         string consentPath = $"/api/v1/participant/studies/{studyKey}/consent";
@@ -547,7 +552,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         await PinTemplateAsync(tenantKey, studyKey, ct);
         RegisterCredential(tenantKey, participantKey, password, "StepUp Participant");
 
-        using HttpClient client = CreateParticipantClient(tenantKey, participantKey, "StepUp Participant");
+        using HttpClient client = CreateParticipantClient(tenantKey, studyKey, participantKey, "StepUp Participant");
         string compToken = await ObtainComprehensionTokenAsync(client, tenantKey, studyKey, participantKey, ct);
         string livenessToken = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey);
 
@@ -646,7 +651,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         const string password = "participant-rate-pass-3!"; // # pragma: allowlist secret
 
         RegisterCredential(tenantKey, participantKey, password, "Rate Limited Participant");
-        using HttpClient client = CreateParticipantClient(tenantKey, participantKey, "Rate Limited Participant");
+        using HttpClient client = CreateParticipantClient(tenantKey, studyKey, participantKey, "Rate Limited Participant");
 
         string consentPath = $"/api/v1/participant/studies/{studyKey}/consent";
 
@@ -983,7 +988,10 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
 
         var validatorA = ((CompositeParticipantTokenValidator)replicaA.Services.GetRequiredService<IParticipantTokenValidator>()).HmacValidator!;
         string bearerToken = validatorA.IssueParticipantToken(
-            new EdgeTenantId(tenantKey.Value), new EdgeParticipantId(participantKey.Value), "Cross Replica Participant");
+            new EdgeTenantId(tenantKey.Value),
+            new EdgeParticipantId(participantKey.Value),
+            "Cross Replica Participant",
+            studyKey.ToString());
 
         using HttpClient clientA = replicaA.CreateClient();
         clientA.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
@@ -1035,6 +1043,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         byte[] keyBytes = Encoding.UTF8.GetBytes(TestSecurityContext.BeaconEdgeInternalKey);
         string tenantId = ClinicalTenantId.New().ToString();
         string participantId = ClinicalParticipantId.New().ToString();
+        string encodedDisplayName = BeaconInternalEdgeProtocol.EncodeDisplayName("Signed Participant");
         long ts = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
         byte[] signedBodyBytes = JsonSerializer.SerializeToUtf8Bytes(payload);
         string validSig = BeaconInternalEdgeProtocol.ComputeSignature(
@@ -1045,7 +1054,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             tenantId,
             participantId,
             string.Empty,
-            "Signed Participant",
+            encodedDisplayName,
             verifiedSigTokenId: null,
             bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(signedBodyBytes));
 
@@ -1060,7 +1069,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         byte[] pastBytes = JsonSerializer.SerializeToUtf8Bytes(pastPayload);
         string pastSig = BeaconInternalEdgeProtocol.ComputeSignature(
             keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts,
-            tenantId, participantId, string.Empty, "Signed Participant", verifiedSigTokenId: null,
+            tenantId, participantId, string.Empty, encodedDisplayName, verifiedSigTokenId: null,
             bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(pastBytes));
         using HttpRequestMessage pastReq = CreateSignedConsumeRequest(pastBytes, tenantId, participantId, ts, pastSig);
         HttpResponseMessage pastResponse = await anonClient.SendAsync(pastReq, ct);
@@ -1072,7 +1081,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         byte[] farFutureBytes = JsonSerializer.SerializeToUtf8Bytes(farFuturePayload);
         string farFutureSig = BeaconInternalEdgeProtocol.ComputeSignature(
             keyBytes, HttpMethod.Post.Method, BeaconInternalEdgeProtocol.SigTokenConsumePath, ts,
-            tenantId, participantId, string.Empty, "Signed Participant", verifiedSigTokenId: null,
+            tenantId, participantId, string.Empty, encodedDisplayName, verifiedSigTokenId: null,
             bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(farFutureBytes));
         using HttpRequestMessage farFutureReq = CreateSignedConsumeRequest(farFutureBytes, tenantId, participantId, ts, farFutureSig);
         HttpResponseMessage farFutureResponse = await anonClient.SendAsync(farFutureReq, ct);
@@ -1096,7 +1105,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         request.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);
         request.Headers.Add(BeaconInternalEdgeProtocol.SubjectHeader, participantId);
         request.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, string.Empty);
-        request.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, "Signed Participant");
+        request.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, BeaconInternalEdgeProtocol.EncodeDisplayName("Signed Participant"));
         request.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, timestamp.ToString());
         request.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, signature);
         return request;
@@ -1120,7 +1129,8 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         string tenantId,
         string audience,
         string azp,
-        IReadOnlyList<string> roles)
+        IReadOnlyList<string> roles,
+        IReadOnlyList<string>? studyIds = null)
     {
         DateTime now = SystemClock.Instance.UtcNow.UtcDateTime;
         var claims = new List<Claim>
@@ -1133,6 +1143,14 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         foreach (string role in roles)
         {
             claims.Add(new Claim("role", role));
+        }
+
+        if (studyIds is not null)
+        {
+            foreach (string studyId in studyIds)
+            {
+                claims.Add(new Claim("study_ids", studyId));
+            }
         }
 
         var descriptor = new SecurityTokenDescriptor
@@ -1182,11 +1200,16 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
 
     private HttpClient CreateParticipantClient(
         ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey,
         string displayName)
     {
         HmacParticipantTokenValidator validator = GetHmacValidator();
-        string token = validator.IssueParticipantToken(new EdgeTenantId(tenantKey.Value), new EdgeParticipantId(participantKey.Value), displayName);
+        string token = validator.IssueParticipantToken(
+            new EdgeTenantId(tenantKey.Value),
+            new EdgeParticipantId(participantKey.Value),
+            displayName,
+            studyKey.ToString());
         HttpClient client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
@@ -1289,7 +1312,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             ct);
 
         RegisterCredential(tenantKey, participantKey, "PortalEdgePass!99", "Elena Vance");
-        using HttpClient client = CreateParticipantClient(tenantKey, participantKey, "Elena Vance");
+        using HttpClient client = CreateParticipantClient(tenantKey, studyKey, participantKey, "Elena Vance");
 
         // 1. Fetch localized template with query string (?locale=es) through Portal BFF.
         HttpResponseMessage templateResponse = await client.GetAsync(
@@ -1453,7 +1476,7 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
             ct);
 
         RegisterCredential(tenantKey, participantKey, "ReconsentPass!99", "Alex Rivera");
-        using HttpClient client = CreateParticipantClient(tenantKey, participantKey, "Alex Rivera");
+        using HttpClient client = CreateParticipantClient(tenantKey, studyKey, participantKey, "Alex Rivera");
 
         // Confirm pending re-consent requirement is open before signing.
         HttpResponseMessage beforeEligibility = await client.GetAsync(

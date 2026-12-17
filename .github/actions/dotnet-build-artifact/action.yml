@@ -1,5 +1,5 @@
 name: Transfer .NET Build Artifact
-description: Package/upload or download/extract compiled .NET Release build outputs (bin/Release and obj) for --no-build downstream jobs.
+description: Package/upload or download/extract compiled .NET Release build outputs (bin/Release and lightweight obj NuGet restore manifests) for --no-build downstream jobs.
 
 inputs:
   mode:
@@ -68,9 +68,18 @@ runs:
         rm -rf "${OUT_DIR}"
         mkdir -p "${OUT_DIR}"
         LIST_FILE="${OUT_DIR}/paths.lst"
-        find apps packages platform products tests -maxdepth 8 -type d \( -path '*/bin/Release' -o -name obj \) ! -path '*/node_modules/*' ! -path '*/obj/*' -print0 > "${LIST_FILE}"
+        {
+          find apps packages platform products tests -maxdepth 8 -type d -path '*/bin/Release' ! -path '*/node_modules/*' ! -path '*/obj/*' -print0
+          find apps packages platform products tests -maxdepth 8 -type f \
+            \( -path '*/obj/project.assets.json' \
+               -o -path '*/obj/project.nuget.cache' \
+               -o -path '*/obj/*.csproj.nuget.dgspec.json' \
+               -o -path '*/obj/*.csproj.nuget.g.props' \
+               -o -path '*/obj/*.csproj.nuget.g.targets' \) \
+            ! -path '*/node_modules/*' -print0
+        } > "${LIST_FILE}"
         if [ ! -s "${LIST_FILE}" ]; then
-          echo "::error::No .NET Release build outputs (bin/Release or obj) found to package."
+          echo "::error::No .NET Release build outputs (bin/Release or obj restore manifests) found to package."
           exit 1
         fi
         if command -v zstd >/dev/null 2>&1; then

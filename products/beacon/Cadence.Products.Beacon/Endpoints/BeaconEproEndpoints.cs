@@ -19,21 +19,21 @@ namespace Cadence.Products.Beacon.Endpoints;
 /// </summary>
 internal static class BeaconEproEndpoints
 {
-    public static void MapBeaconStaffEproRoutes(this RouteGroupBuilder staff)
+    public static void MapBeaconStaffEproRoutes(this RouteGroupBuilder staffStudies)
     {
-        staff.MapGet("/studies/{studyKey:guid}/epro/submissions", ListStaffSubmissionsAsync)
+        staffStudies.MapGet("/epro/submissions", ListStaffSubmissionsAsync)
             .RequireGxPCapability("beacon.epro.read")
             .Produces<IReadOnlyList<BeaconEproSubmissionSummary>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        staff.MapGet("/studies/{studyKey:guid}/epro/quarantined", ListStaffQuarantinedAsync)
+        staffStudies.MapGet("/epro/quarantined", ListStaffQuarantinedAsync)
             .RequireGxPCapability("beacon.epro.read")
             .Produces<IReadOnlyList<BeaconEproQuarantineSummary>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        staff.MapGet("/studies/{studyKey:guid}/epro/defeated", ListStaffDefeatedAsync)
+        staffStudies.MapGet("/epro/defeated", ListStaffDefeatedAsync)
             .RequireGxPCapability("beacon.epro.read")
             .Produces<IReadOnlyList<BeaconEproDefeatedSummary>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

@@ -70,7 +70,7 @@ public sealed class BeaconConsentEligibilityGateTests
         ClinicalTenantId tenantId = ClinicalTenantId.New();
         ClinicalStudyId studyId = ClinicalStudyId.New();
         ClinicalParticipantId participantId = ClinicalParticipantId.New();
-        GxPCallerContext participant = ParticipantCaller(tenantId, participantId);
+        GxPCallerContext participant = ParticipantCaller(tenantId, studyId, participantId);
 
         // 1. Withdraw with ZERO prior beacon_consent_records.
         await using (BeaconDbContext db1 = CreateSqliteDb(sqlite))
@@ -151,7 +151,7 @@ public sealed class BeaconConsentEligibilityGateTests
         ClinicalSiteId siteId = ClinicalSiteId.New();
         ClinicalParticipantId participantId = ClinicalParticipantId.New();
         GxPCallerContext staff = StaffCaller(tenantId);
-        GxPCallerContext participant = ParticipantCaller(tenantId, participantId);
+        GxPCallerContext participant = ParticipantCaller(tenantId, studyId, participantId);
 
         string originalSigReceiptId;
         string originalAuditHash;
@@ -224,7 +224,7 @@ public sealed class BeaconConsentEligibilityGateTests
         var subjectId = new BeaconSubjectId(created.Value!.Id);
         ClinicalParticipantId participantId = subjectId.AsParticipantId();
 
-        GxPCallerContext participant = ParticipantCaller(tenantId, participantId);
+        GxPCallerContext participant = ParticipantCaller(tenantId, studyId, participantId);
         BeaconConsentService consent = CreateConsentService(db, sp, clock, replayCache);
         ParticipantConsentCaptureOutcome captured = await CaptureValidConsentAsync(
             consent, staff, participant, tenantId, studyId, siteId, participantId, "v1.0", ct);
@@ -381,13 +381,16 @@ public sealed class BeaconConsentEligibilityGateTests
             ParticipantSubject: null,
             DisplayName: "CRC Gate Test");
 
-    private static GxPCallerContext ParticipantCaller(ClinicalTenantId tenantId, ClinicalParticipantId participantId) =>
+    private static GxPCallerContext ParticipantCaller(
+        ClinicalTenantId tenantId,
+        ClinicalStudyId studyId,
+        ClinicalParticipantId participantId) =>
         new(
             participantId.ToString(),
             tenantId,
             new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyId.ToString()], StringComparer.OrdinalIgnoreCase),
             IsParticipant: true,
             ParticipantSubject: participantId.ToString(),
             DisplayName: "Gate Test Participant");

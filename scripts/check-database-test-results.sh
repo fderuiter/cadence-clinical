@@ -91,6 +91,84 @@ if [ -d "TestResults/gxp" ]; then
     exit 1
   fi
 
+  shard_manifests=()
+  while IFS= read -r line; do
+    if [ -n "$line" ]; then
+      shard_manifests+=("$line")
+    fi
+  done < <(find TestResults/gxp -maxdepth 2 -name 'shard-*.manifest.txt' 2>/dev/null | LC_ALL=C sort)
+
+  if [ "${#shard_manifests[@]}" -gt 0 ]; then
+    manifest_dir="$(dirname "${shard_manifests[0]}")"
+    expected_total=""
+    for mf in "${shard_manifests[@]}"; do
+      total_val="$(awk -F= '$1 == "total_integration_shards" { print $2; exit }' "$mf")"
+      if [ -n "$total_val" ]; then
+        if [ -z "$expected_total" ]; then
+          expected_total="$total_val"
+        elif [ "$expected_total" != "$total_val" ]; then
+          echo "::error::Inconsistent total_integration_shards across shard manifests ('${expected_total}' vs '${total_val}')."
+          exit 1
+        fi
+      fi
+    done
+
+    if ! [[ "$expected_total" =~ ^[1-9][0-9]*$ ]]; then
+      echo "::error::Shard manifests found under TestResults/gxp are missing a valid total_integration_shards header."
+      exit 1
+    fi
+
+    if [ ! -f "${manifest_dir}/shard-e2e.manifest.txt" ]; then
+      echo "::error::Missing required shard manifest 'shard-e2e.manifest.txt' under ${manifest_dir}."
+      exit 1
+    fi
+
+    shard_tmp="$(mktemp -d)"
+    trap 'rm -rf "$shard_tmp"' EXIT
+    baseline_discovered="${shard_tmp}/baseline_discovered.lst"
+    all_assigned="${shard_tmp}/all_assigned.lst"
+    : > "$all_assigned"
+
+    for ((idx = 0; idx < expected_total; idx++)); do
+      shard_mf="${manifest_dir}/shard-integration-${idx}.manifest.txt"
+      if [ ! -f "$shard_mf" ]; then
+        echo "::error::Missing required shard manifest 'shard-integration-${idx}.manifest.txt' under ${manifest_dir}."
+        exit 1
+      fi
+
+      cur_discovered="${shard_tmp}/discovered_${idx}.lst"
+      awk -F= '$1 == "discovered" { sub(/^discovered=/, ""); print }' "$shard_mf" | LC_ALL=C sort -u > "$cur_discovered"
+      if [ ! -s "$cur_discovered" ]; then
+        echo "::error::Shard manifest '${shard_mf}' recorded zero discovered integration test classes."
+        exit 1
+      fi
+
+      if [ "$idx" -eq 0 ]; then
+        cp "$cur_discovered" "$baseline_discovered"
+      elif ! cmp -s "$baseline_discovered" "$cur_discovered"; then
+        echo "::error::Shard manifest '${shard_mf}' discovered a different integration test class universe than shard-integration-0."
+        exit 1
+      fi
+
+      awk -F= '$1 == "assigned" { sub(/^assigned=/, ""); print }' "$shard_mf" >> "$all_assigned"
+    done
+
+    sorted_assigned="${shard_tmp}/sorted_assigned.lst"
+    unique_assigned="${shard_tmp}/unique_assigned.lst"
+    LC_ALL=C sort "$all_assigned" > "$sorted_assigned"
+    LC_ALL=C sort -u "$all_assigned" > "$unique_assigned"
+
+    if ! cmp -s "$sorted_assigned" "$unique_assigned"; then
+      echo "::error::Duplicate integration test class assignments detected across shard manifests under ${manifest_dir}."
+      exit 1
+    fi
+
+    if ! cmp -s "$baseline_discovered" "$unique_assigned"; then
+      echo "::error::Integration shard manifests under ${manifest_dir} do not cover 100% of discovered integration test classes."
+      exit 1
+    fi
+  fi
+
   db_trx=()
   for assembly in "${db_assemblies[@]}"; do
     matched=0

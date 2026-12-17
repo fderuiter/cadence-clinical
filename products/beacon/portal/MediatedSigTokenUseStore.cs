@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -172,13 +170,7 @@ public sealed class MediatedSigTokenUseStoreOptions
 /// Sends HMAC-authenticated atomic consume requests over HTTP when <see cref="MediatedSigTokenUseStoreOptions.SigTokenStoreEndpoint"/>
 /// is configured, and restricts process-local fallback strictly to Development.
 /// </summary>
-public sealed class MediatedSigTokenUseStore(
-    IHttpClientFactory httpClientFactory,
-    IOptions<MediatedSigTokenUseStoreOptions> options,
-    IOptions<BeaconInternalClientOptions> internalClientOptions,
-    IHttpContextAccessor httpContextAccessor,
-    IHostEnvironment environment,
-    IClock clock) : IDurableParticipantSigTokenUseStore
+public sealed class MediatedSigTokenUseStore : IDurableParticipantSigTokenUseStore
 {
     /// <summary>Named <see cref="HttpClient"/> registered for mediated token consumption calls.</summary>
     public const string HttpClientName = "BeaconPortalSigTokenStore";
@@ -186,13 +178,30 @@ public sealed class MediatedSigTokenUseStore(
     /// <summary>Default HTTP timeout for mediated signature-token consume calls.</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
-    private readonly IHttpClientFactory _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
-    private readonly IOptions<MediatedSigTokenUseStoreOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
-    private readonly IOptions<BeaconInternalClientOptions> _internalClientOptions = internalClientOptions ?? throw new ArgumentNullException(nameof(internalClientOptions));
-    private readonly IHttpContextAccessor _httpContextAccessor = httpContextAccessor ?? throw new ArgumentNullException(nameof(httpContextAccessor));
-    private readonly IHostEnvironment _environment = environment ?? throw new ArgumentNullException(nameof(environment));
-    private readonly IClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-    private readonly InMemoryParticipantSigTokenReplayCache _localFallback = new(clock ?? throw new ArgumentNullException(nameof(clock)));
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IOptions<MediatedSigTokenUseStoreOptions> _options;
+    private readonly BeaconInternalEdgeRequestBuilder _requestBuilder;
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IHostEnvironment _environment;
+    private readonly InMemoryParticipantSigTokenReplayCache _localFallback;
+
+    public MediatedSigTokenUseStore(
+        IHttpClientFactory httpClientFactory,
+        IOptions<MediatedSigTokenUseStoreOptions> options,
+        IOptions<BeaconInternalClientOptions> internalClientOptions,
+        IHttpContextAccessor httpContextAccessor,
+        IHostEnvironment environment,
+        IClock clock)
+    {
+        _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _requestBuilder = new BeaconInternalEdgeRequestBuilder(
+            internalClientOptions ?? throw new ArgumentNullException(nameof(internalClientOptions)),
+            clock ?? throw new ArgumentNullException(nameof(clock)));
+        _httpContextAccessor = httpContextAccessor ?? throw new ArgumentNullException(nameof(httpContextAccessor));
+        _environment = environment ?? throw new ArgumentNullException(nameof(environment));
+        _localFallback = new InMemoryParticipantSigTokenReplayCache(clock);
+    }
 
     public Task<bool> TryRecordFirstUseAsync(
         string tokenId,
@@ -233,50 +242,15 @@ public sealed class MediatedSigTokenUseStore(
             throw new InvalidOperationException($"BeaconPortal:SigTokenStoreEndpoint must be an absolute {expectedScheme} URI (was '{endpoint}').");
         }
 
-        byte[] keyBytes = _internalClientOptions.Value.GetKeyBytes();
-        if (keyBytes.Length < BeaconInternalEdgeProtocol.MinimumKeyLength)
-        {
-            throw new InvalidOperationException(
-                $"{BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} must be configured with at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters.");
-        }
-
         ParticipantCallerIdentity caller = ResolveCallerOrThrow();
-        long timestamp = _clock.UtcNow.ToUnixTimeSeconds();
-        string tenantId = caller.TenantId.ToString();
-        string subject = caller.ParticipantSubject;
-        string studies = string.Join(',', caller.AssignedStudies);
-        string displayName = caller.DisplayName;
-
         var payload = new EdgeSigTokenConsumeRequest(
             uses.Select(static u => new EdgeSigTokenConsumeItem(u.TokenId, u.RetainUntil)).ToArray());
         byte[] bodyBytes = JsonSerializer.SerializeToUtf8Bytes(payload); // deid-ignore
-        string bodySha256Hex = BeaconInternalEdgeProtocol.ComputeBodySha256Hex(bodyBytes);
 
-        string signature = BeaconInternalEdgeProtocol.ComputeSignature(
-            keyBytes,
-            HttpMethod.Post.Method,
-            uri.AbsolutePath,
-            timestamp,
-            tenantId,
-            subject,
-            studies,
-            displayName,
-            verifiedSigTokenId: null,
-            bodySha256Hex: bodySha256Hex);
-
-        var content = new ByteArrayContent(bodyBytes);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, uri)
-        {
-            Content = content,
-        };
-        request.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);
-        request.Headers.Add(BeaconInternalEdgeProtocol.SubjectHeader, subject);
-        request.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studies);
-        request.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, displayName);
-        request.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, timestamp.ToString(CultureInfo.InvariantCulture));
-        request.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, signature);
+        using HttpRequestMessage request = _requestBuilder.BuildJsonPostRequest(
+            caller,
+            uri,
+            bodyBytes);
 
         HttpClient client = _httpClientFactory.CreateClient(HttpClientName);
         using HttpResponseMessage response = await client

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
+using Cadence.Products.Beacon.Security;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -34,39 +35,43 @@ public static class BeaconEndpoints
         RouteGroupBuilder staff = endpoints.MapGroup("/api/v1/beacon")
             .WithTags("Beacon Staff");
 
-        staff.MapPost("/studies/{studyKey:guid}/templates", PinTemplateAsync)
+        RouteGroupBuilder staffStudies = staff.MapGroup("/studies/{studyKey:guid}")
+            .AddEndpointFilter(new StaffStudyScopeEndpointFilter());
+
+        staffStudies.MapPost("/templates", PinTemplateAsync)
             .RequireGxPCapability("beacon.templates.write")
             .Produces<ConsentTemplateSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        staff.MapGet("/studies/{studyKey:guid}/templates", ListTemplatesAsync)
+        staffStudies.MapGet("/templates", ListTemplatesAsync)
             .RequireGxPCapability("beacon.templates.read")
             .Produces<IReadOnlyList<ConsentTemplateSummary>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        staff.MapPost("/studies/{studyKey:guid}/participants/{participantKey:guid}/reconsent", RequireReconsentAsync)
+        staffStudies.MapPost("/participants/{participantKey:guid}/reconsent", RequireReconsentAsync)
             .RequireGxPCapability("beacon.consent.manage")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        staff.MapPost("/studies/{studyKey:guid}/participants/{participantKey:guid}/revoke-eligibility", RevokeEligibilityAsync)
+        staffStudies.MapPost("/participants/{participantKey:guid}/revoke-eligibility", RevokeEligibilityAsync)
             .RequireGxPCapability("beacon.consent.manage")
             .Produces<ParticipantEligibilityStatus>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        staff.MapGet("/studies/{studyKey:guid}/participants/{participantKey:guid}/eligibility", GetStaffEligibilityAsync)
+        staffStudies.MapGet("/participants/{participantKey:guid}/eligibility", GetStaffEligibilityAsync)
             .RequireGxPCapability("beacon.consent.read")
             .Produces<ParticipantEligibilityStatus>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        staffStudies.MapBeaconStaffEproRoutes();
+
         staff.MapBeaconCoordinatorFallbackRoutes();
         staff.MapBeaconSubjectRoutes();
-        staff.MapBeaconStaffEproRoutes();
         staff.MapBeaconDisclosureAuditRoutes();
 
         return endpoints;
@@ -435,6 +440,13 @@ public static class BeaconEndpoints
                     statusCode: StatusCodes.Status403Forbidden,
                     title: "Forbidden",
                     detail: "Participant portal routes require an authenticated participant-scoped identity.");
+            }
+
+            if (context.HttpContext.Request.RouteValues.ContainsKey("studyKey")
+                && (!BeaconRouteStudyKeyResolver.TryGetStudyKey(context.HttpContext, out Guid studyKey)
+                    || !BeaconStudyScopeGuard.CanParticipantAccessStudy(caller, studyKey)))
+            {
+                return BeaconStudyScopeGuard.ScopeDeniedProblem("Participant is not assigned to the requested study.");
             }
 
             return await next(context).ConfigureAwait(false);
