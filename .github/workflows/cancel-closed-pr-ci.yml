@@ -1,0 +1,21 @@
+name: Cancel Closed PR CI
+
+on:
+  pull_request:
+    types: [closed]
+
+concurrency:
+  group: CI-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  cancel-ci:
+    name: Cancel Closed PR CI
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: No-op cancellation placeholder
+        run: "true"

@@ -459,6 +459,37 @@ public sealed class RulesetServiceTests : IDisposable
     }
 
     [Fact]
+    public void Validate_PassesWhenConflictCheckGatesEditedEventsOnBaseBranchChanges()
+    {
+        Write(".github/workflows/conflict-check.yml", """
+            name: Conflict Check
+            on:
+              pull_request:
+                types: [opened, synchronize, reopened, edited]
+              merge_group:
+                branches: [main, release/*]
+            jobs:
+              conflict-check:
+                name: Check for Merge Conflicts
+                if: github.event_name != 'pull_request' || github.event.action != 'edited' || github.event.changes.base != null
+                runs-on: ubuntu-slim
+                steps:
+                  - run: |
+                      set -euo pipefail
+                      git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "+refs/pull/$PR_NUMBER/head:refs/remotes/origin/pr/$PR_NUMBER"
+                      if ! git merge-tree --write-tree "refs/remotes/origin/$BASE_REF" "refs/remotes/origin/pr/$PR_NUMBER"; then
+                        exit 1
+                      fi
+            """);
+        using var writer = new StringWriter();
+
+        int exitCode = RulesetService.Validate(_root, writer);
+
+        exitCode.Should().Be(0, writer.ToString());
+        writer.ToString().Should().Contain("Validated 3 declarative rulesets");
+    }
+
+    [Fact]
     public void Validate_FailsWhenConflictCheckOmitsEditedTrigger()
     {
         Write(".github/workflows/conflict-check.yml", """
