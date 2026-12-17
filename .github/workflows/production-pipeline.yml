@@ -274,6 +274,7 @@ jobs:
       attestations: read
     outputs:
       qualified_envelope_artifact_name: ${{ steps.upload_qualified_envelope.outcome == 'success' && format('qualified-release-envelope-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+      promote_matrix: ${{ steps.validate_envelope.outputs.promote_matrix }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -281,6 +282,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate Release Envelope Inputs and Qualification Evidence
+        id: validate_envelope
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -338,41 +340,44 @@ jobs:
             --source-ref "refs/tags/${QUALIFICATION_TAG}"
 
           OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
-          OWNER_LC="$OWNER_LC" QUALIFIED_FILE="$QUALIFIED_FILE" CANDIDATE_FILE="$CANDIDATE_FILE" node <<'NODE'
-            const fs = require("node:fs");
-            const qualified = JSON.parse(fs.readFileSync(process.env.QUALIFIED_FILE, "utf8"));
-            const digests = Array.isArray(qualified.image_digests) ? qualified.image_digests : [];
-            const owner = process.env.OWNER_LC;
-            const requiredTargets = ["gateway", "kernel-api", "sce-python", "sce-r"];
-            for (const target of requiredTargets) {
-              const pattern = new RegExp(`^ghcr\\.io/${owner}/cadence-${target}@sha256:[0-9a-f]{64}$`);
-              const matches = digests.filter((entry) => typeof entry === "string" && pattern.test(entry));
-              if (matches.length !== 1) {
-                console.error(`::error::Qualification envelope must contain exactly one digest-pinned reference for target '${target}' under ghcr.io/${owner}/ (found ${matches.length}).`);
+          PROMOTE_MATRIX="$(
+            OWNER_LC="$OWNER_LC" QUALIFIED_FILE="$QUALIFIED_FILE" CANDIDATE_FILE="$CANDIDATE_FILE" node <<'NODE'
+              const fs = require("node:fs");
+              const targets = JSON.parse(
+                fs.readFileSync("scripts/release-container-targets.json", "utf8")
+              );
+              if (!Array.isArray(targets) || targets.length === 0) {
+                console.error("::error::scripts/release-container-targets.json must define a non-empty array of targets.");
                 process.exit(1);
               }
-            }
-            const candidate = {
-              release_tag: process.env.TAG_NAME,
-              source_commit: process.env.COMMIT_SHA,
-              predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
-              image_digests: digests,
-              config_revision_id: process.env.CONFIG_REVISION_ID,
-              config_revision_sha256: process.env.CONFIG_REVISION_SHA256,
-              target_environment: "production",
-              compatibility_envelope: {
-                min_compatible_reader_version: process.env.RELEASE_MIN_COMPATIBLE_READER_VERSION,
-                max_writer_version: process.env.RELEASE_MAX_WRITER_VERSION,
-                accepted_state_format: process.env.RELEASE_ACCEPTED_STATE_FORMAT
-              }
-            };
-            fs.writeFileSync(process.env.CANDIDATE_FILE, JSON.stringify(candidate, null, 2) + "\n");
-          NODE
+              const qualified = JSON.parse(fs.readFileSync(process.env.QUALIFIED_FILE, "utf8"));
+              const digests = Array.isArray(qualified.image_digests) ? qualified.image_digests : [];
+              const candidate = {
+                release_tag: process.env.TAG_NAME,
+                source_commit: process.env.COMMIT_SHA,
+                predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
+                image_digests: digests,
+                config_revision_id: process.env.CONFIG_REVISION_ID,
+                config_revision_sha256: process.env.CONFIG_REVISION_SHA256,
+                target_environment: "production",
+                compatibility_envelope: {
+                  min_compatible_reader_version: process.env.RELEASE_MIN_COMPATIBLE_READER_VERSION,
+                  max_writer_version: process.env.RELEASE_MAX_WRITER_VERSION,
+                  accepted_state_format: process.env.RELEASE_ACCEPTED_STATE_FORMAT
+                }
+              };
+              fs.writeFileSync(process.env.CANDIDATE_FILE, JSON.stringify(candidate, null, 2) + "\n");
+              process.stdout.write(JSON.stringify({ target: targets.map((entry) => entry.target) }));
+            NODE
+          )"
 
           node scripts/verify-release-envelope.mjs --self-test
           node scripts/verify-release-envelope.mjs \
             --manifest "$CANDIDATE_FILE" \
-            --qualified "$QUALIFIED_FILE"
+            --qualified "$QUALIFIED_FILE" \
+            --owner "$OWNER_LC"
+
+          echo "promote_matrix=${PROMOTE_MATRIX}" >> "$GITHUB_OUTPUT"
 
       - name: Upload Verified Qualification Envelope
         id: upload_qualified_envelope
@@ -400,12 +405,7 @@ jobs:
       attestations: read
     strategy:
       fail-fast: false
-      matrix:
-        target:
-          - gateway
-          - kernel-api
-          - sce-python
-          - sce-r
+      matrix: ${{ fromJson(needs.preflight-release-envelope.outputs.promote_matrix) }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -593,7 +593,19 @@ jobs:
             -czf "tmp_etmf/${CLI_ARCHIVE}" .
 
           mkdir -p release-staging/ghcr-digests
-          for target in gateway kernel-api sce-python sce-r; do
+          mapfile -t TARGETS < <(node -e '
+            const fs = require("node:fs");
+            const targets = JSON.parse(fs.readFileSync("scripts/release-container-targets.json", "utf8"));
+            for (const entry of targets) {
+              console.log(entry.target);
+            }
+          ')
+          if [ "${#TARGETS[@]}" -eq 0 ]; then
+            echo "::error::No release container targets found in scripts/release-container-targets.json."
+            exit 1
+          fi
+          DIGEST_FILES=()
+          for target in "${TARGETS[@]}"; do
             latest_dir="$(
               find release-staging/ghcr-digests-raw -maxdepth 1 -mindepth 1 -type d \
                 -name "ghcr-digest-${target}-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-*" \
@@ -610,13 +622,9 @@ jobs:
               echo "::error::Invalid digest-pinned GHCR reference in $digest_file."
               exit 1
             fi
+            DIGEST_FILES+=("release-staging/ghcr-digests/ghcr-digest-${target}.txt")
           done
-          LC_ALL=C sort \
-            release-staging/ghcr-digests/ghcr-digest-gateway.txt \
-            release-staging/ghcr-digests/ghcr-digest-kernel-api.txt \
-            release-staging/ghcr-digests/ghcr-digest-sce-python.txt \
-            release-staging/ghcr-digests/ghcr-digest-sce-r.txt \
-            > tmp_etmf/GHCR_IMAGE_DIGESTS.txt
+          LC_ALL=C sort "${DIGEST_FILES[@]}" > tmp_etmf/GHCR_IMAGE_DIGESTS.txt
 
           for required_var in \
             CONFIG_REVISION_ID \
@@ -715,12 +723,14 @@ jobs:
             echo ""
             echo '```bash'
             echo "sha256sum -c SHA256SUMS"
-            echo "gh attestation verify ${CLI_ARCHIVE} --repo ${REPO}"
-            echo "gh attestation verify Requirements_Traceability_Matrix.md --repo ${REPO}"
-            echo "gh attestation verify IQ_OQ_PQ_Execution_Report.md --repo ${REPO}"
-            echo "gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO}"
+            echo "gh attestation verify ${CLI_ARCHIVE} --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
+            echo "gh attestation verify Requirements_Traceability_Matrix.md --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
+            echo "gh attestation verify IQ_OQ_PQ_Execution_Report.md --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
+            echo "gh attestation verify GHCR_IMAGE_DIGESTS.txt --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
+            echo "gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
             while IFS= read -r image_ref; do
-              echo "gh attestation verify oci://${image_ref} --repo ${REPO}"
+              [ -n "$image_ref" ] || continue
+              echo "gh attestation verify oci://${image_ref} --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-${TAG_NAME}\""
             done < tmp_etmf/GHCR_IMAGE_DIGESTS.txt
             echo '```'
           } > "$PROVENANCE_DOC"

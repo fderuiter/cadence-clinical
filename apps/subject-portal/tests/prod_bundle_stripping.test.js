@@ -109,6 +109,11 @@ describe("subject-portal non-demo production bundle stripping", () => {
       expect(combinedCode).not.toContain(
         "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91Jpz"
       );
+      expect(combinedCode).not.toContain("mock_token");
+      expect(combinedCode).not.toContain("mock_user_id");
+      expect(combinedCode).not.toContain("mock_study_id");
+      expect(combinedCode).not.toContain("mock_site_id");
+      expect(combinedCode).not.toContain("mock_tenant_id");
     } finally {
       if (previousDemoMode === undefined) {
         delete process.env.VITE_DEMO_MODE;

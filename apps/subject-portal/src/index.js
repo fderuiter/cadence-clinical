@@ -11,7 +11,11 @@
 //   widgets/    HTML-string form widgets, field errors, toast
 //   views/, components/, App.vue   the Vue shell and its views
 import { bootstrapTheme, subscribeThemeSync } from "ui";
-import { initializeApp } from "./bootstrap/initialize.js";
+import {
+  handlePortalIdleLock,
+  initializeApp,
+  stopPortalIdleLock,
+} from "./bootstrap/initialize.js";
 import { unmountApp } from "./bootstrap/mount.js";
 import {
   dispatchApi,
@@ -48,12 +52,14 @@ import { acknowledgeNotification, renderInbox } from "./features/inbox.js";
 import { showView } from "./features/navigation.js";
 import {
   MAX_PIN_UNLOCK_ATTEMPTS,
+  MIN_PIN_LENGTH,
   PENDING_OIDC_PIN_RESET_KEY,
   cancelPINReset,
   checkPINWrapper,
   confirmPINReset,
   handlePINSetupSubmit,
   handlePINUnlockSubmit,
+  hasVerifiedParticipantIdentity,
   reauthenticateForPINReset,
   requestPINReset,
 } from "./features/pin.js";
@@ -120,26 +126,15 @@ import {
 } from "./features/wallet.js";
 import { hydrateSessionScopeFromClaims } from "./features/auth.js";
 import { updateConsentReadinessGuidance } from "./features/consent.js";
-import {
-  closePeekRecord,
-  openCompliancePeek,
-  openExpenseClaimPeek,
-  openLedgerPeek,
-  openNotificationPeek,
-  openPeekFullView,
-  openPeekRecord,
-  openSyncSubmissionPeek,
-  openTransactionPeek,
-  syncPeekFromQuery,
-} from "./features/peek.js";
 import { isScreenAvailable } from "./router/availability.js";
 import {
   resetPortalRouterForTests,
   syncActiveRouteEntities,
 } from "./router/index.js";
-import { state } from "./stores/state.js";
+import { resetAllParticipantStores, state } from "./stores/state.js";
 import {
   clearAllSubmissions,
+  destroyParticipantDatabase,
   flagLockedEntriesForPinReset,
   getDraftAssignmentIds,
 } from "./sync-queue.js";
@@ -233,12 +228,18 @@ export {
   checkPINWrapper,
   handlePINSetupSubmit,
   handlePINUnlockSubmit,
+  hasVerifiedParticipantIdentity,
   requestPINReset,
   cancelPINReset,
   confirmPINReset,
   reauthenticateForPINReset,
+  MIN_PIN_LENGTH,
   MAX_PIN_UNLOCK_ATTEMPTS,
   PENDING_OIDC_PIN_RESET_KEY,
+  stopPortalIdleLock,
+  handlePortalIdleLock,
+  resetAllParticipantStores,
+  destroyParticipantDatabase,
   openReconsentModal,
   closeReconsentModal,
   checkPendingReconsent,
@@ -278,16 +279,6 @@ export {
   humanizeValidationError,
   hydrateSessionScopeFromClaims,
   updateConsentReadinessGuidance,
-  openPeekRecord,
-  closePeekRecord,
-  openPeekFullView,
-  openNotificationPeek,
-  openCompliancePeek,
-  openExpenseClaimPeek,
-  openTransactionPeek,
-  openLedgerPeek,
-  openSyncSubmissionPeek,
-  syncPeekFromQuery,
   syncActiveRouteEntities,
   resetPortalRouterForTests,
   PLAIN_OCR_HOLD_EXPLANATION,
@@ -297,3 +288,9 @@ export {
   formatConsentLanguageLabel,
   humanizeExpenseReviewNotes,
 };
+export * from "./features/peek.js";
+export {
+  PORTAL_IDLE_LOCK_MS,
+  allowStorageMockAuth,
+  startPortalIdleLock,
+} from "./infrastructure/session-security.js";

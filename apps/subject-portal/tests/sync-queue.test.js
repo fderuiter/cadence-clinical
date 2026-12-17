@@ -214,6 +214,7 @@ describe("sync-queue secure storage and sync capabilities", () => {
   });
 
   it("should save and retrieve assignments correctly", async () => {
+    await initSessionKey("test-vault-assignments-key");
     const mockAssignments = [
       { id: "assign_1", instrument_id: "inst_1", status: "PENDING" },
       { id: "assign_2", instrument_id: "inst_2", status: "COMPLETED" },
@@ -227,6 +228,7 @@ describe("sync-queue secure storage and sync capabilities", () => {
   });
 
   it("should save, retrieve and find instruments correctly", async () => {
+    await initSessionKey("test-vault-instruments-key");
     const mockInstruments = [
       { id: "inst_1", name: "Instrument One", items: {} },
       { id: "inst_2", name: "Instrument Two", items: {} },

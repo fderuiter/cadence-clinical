@@ -1,4 +1,5 @@
 // Participant-edge direct online ePRO signing with strictly in-memory X-Sig-Token.
+import { sha256 } from "ui";
 import { state } from "../stores/state.js";
 import { demoNowIso } from "../utils/demoMode.js";
 import { showToast } from "../widgets/toast.js";
@@ -214,12 +215,14 @@ export async function finalizeConfirmedOnlineEpro({
     showView,
   } = deps;
   await tryDeleteDraft(active.assignment.id);
+  const answersSha256 = await sha256(JSON.stringify(rawAnswers ?? {}));
   await logAuditRecord(
     "EPRO_SUBMIT",
     {
       diary_id: active.instrument.id,
-      answers: rawAnswers,
       assignment_id: active.assignment.id,
+      answer_count: Object.keys(rawAnswers || {}).length,
+      answers_sha256: answersSha256,
       record_id: recordId,
       semantic_action: BEACON_EPRO_SEMANTIC_ACTION,
     },

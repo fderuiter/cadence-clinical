@@ -22,6 +22,7 @@
       </p>
       <div
         v-if="sessionStore.pinSetup.error"
+        id="pin-setup-error"
         class="error-state pin-error-msg"
         role="status"
         aria-live="polite"
@@ -35,10 +36,19 @@
           v-model="sessionStore.pinSetup.pin"
           type="password"
           inputmode="numeric"
-          pattern="[0-9]*"
-          placeholder="••••"
+          pattern="[0-9]{6,}"
+          minlength="6"
+          placeholder="••••••"
+          :aria-describedby="
+            sessionStore.pinSetup.error
+              ? 'setup-pin-hint pin-setup-error'
+              : 'setup-pin-hint'
+          "
           required
         />
+        <p id="setup-pin-hint" class="field-hint">
+          Use at least 6 numeric digits.
+        </p>
       </div>
       <div class="form-group mb-12">
         <label for="confirm-setup-pin">Confirm Numeric PIN</label>
@@ -47,8 +57,14 @@
           v-model="sessionStore.pinSetup.confirmPin"
           type="password"
           inputmode="numeric"
-          pattern="[0-9]*"
-          placeholder="••••"
+          pattern="[0-9]{6,}"
+          minlength="6"
+          placeholder="••••••"
+          :aria-describedby="
+            sessionStore.pinSetup.error
+              ? 'setup-pin-hint pin-setup-error'
+              : 'setup-pin-hint'
+          "
           required
         />
       </div>

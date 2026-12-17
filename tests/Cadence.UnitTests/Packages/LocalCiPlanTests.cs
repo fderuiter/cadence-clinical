@@ -888,8 +888,13 @@ public partial class LocalCiPlanTests
             .And.Contain("severity: \"CRITICAL,HIGH\"")
             .And.Contain("limit-severities-for-sarif: true");
 
-        nightlyRaw.Should().Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
+        nightlyRaw.Should().Contain("container-scan-preflight:")
+            .And.Contain("needs: [container-scan-preflight]")
+            .And.Contain("docker compose -f docker/docker-compose.yml config -q")
+            .And.Contain("cache-from: type=gha,scope=dotnet-restore")
+            .And.Contain("cache-to: type=gha,scope=dotnet-restore,mode=max")
+            .And.Contain("type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=min")
             .And.Contain("cron: \"0 4 * * *\"")
             .And.Contain("cron: \"0 3 1 1,4,7,10 *\"")
             .And.Contain("annex11-rehearsal:");
@@ -1166,6 +1171,27 @@ public partial class LocalCiPlanTests
         githubReleaseJob.Steps.Single(s => s.Name == "Publish Immutable GitHub Release")
             .Run.Should().Contain("gh release create")
             .And.Contain("--verify-tag");
+
+        string catalogPath = Path.Combine(RepoRoot(), "scripts", "release-container-targets.json");
+        File.Exists(catalogPath).Should().BeTrue("release workflows must share a single canonical container target catalog");
+        using var catalogDoc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(catalogPath));
+        string[] catalogTargets = catalogDoc.RootElement
+            .EnumerateArray()
+            .Select(e => e.GetProperty("target").GetString() ?? string.Empty)
+            .ToArray();
+        catalogTargets.Should().Equal("beacon-portal", "gateway", "kernel-api", "platform-host", "sce-python", "sce-r");
+
+        raw.Should().Contain("scripts/release-container-targets.json")
+            .And.Contain("matrix: ${{ fromJson(needs.preflight-release-envelope.outputs.promote_matrix) }}");
+
+        string qualifyRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "qualify-release-candidate.yml"));
+        qualifyRaw.Should().Contain("scripts/release-container-targets.json")
+            .And.Contain("matrix: ${{ fromJson(needs.preflight-qualification.outputs.container_matrix) }}")
+            .And.Contain("docker/setup-buildx-action@")
+            .And.Contain("docker/build-push-action@")
+            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
+            .And.Contain("provenance: false");
     }
 
     [Fact]
@@ -1193,6 +1219,12 @@ public partial class LocalCiPlanTests
 
         string[] ciLines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         var docsBuildBlocks = ExtractJobStepBlocks(ciLines, "docs-build");
+        docsBuildBlocks.Should().NotContain(
+            b => b.Contains("setup-dotnet", StringComparison.Ordinal),
+            "docs-build runs pnpm docs:build:ci and the Native AOT CLI binary without needing the .NET SDK");
+        docsBuildBlocks.Should().ContainSingle(
+            b => b.Contains("- name: Run documentation compilation", StringComparison.Ordinal)
+                && b.Contains("run: pnpm docs:build:ci", StringComparison.Ordinal));
         string uploadDocsBlock = docsBuildBlocks.Single(b => b.Contains("- name: Upload VitePress Documentation Artifact", StringComparison.Ordinal));
         uploadDocsBlock.Should().Contain("actions/upload-artifact@")
             .And.Contain("name: vitepress-dist-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}")
@@ -1233,8 +1265,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(15);
-        cachedSetupDotnetCount.Should().Be(13);
+        setupDotnetCount.Should().Be(14);
+        cachedSetupDotnetCount.Should().Be(12);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
@@ -1274,7 +1306,7 @@ public partial class LocalCiPlanTests
         ];
 
         FindIncompleteSetupDotnetCaches("ci.yml", unpopulatedCacheWorkflow, out _, out _)
-            .Should().Equal("ci.yml:static-and-lint (sets cache: true without running dotnet or pnpm docs:build)");
+            .Should().Equal("ci.yml:static-and-lint (sets cache: true without running dotnet)");
     }
 
     [Fact]
@@ -1378,8 +1410,7 @@ public partial class LocalCiPlanTests
                 (s.Run is not null &&
                  (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
                   s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
-                  s.Run.Contains("scripts/run-postgres-test-shard.sh", StringComparison.Ordinal) ||
-                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal))) ||
+                  s.Run.Contains("scripts/run-postgres-test-shard.sh", StringComparison.Ordinal))) ||
                 string.Equals(s.Uses, "github/codeql-action/analyze", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
@@ -1396,8 +1427,7 @@ public partial class LocalCiPlanTests
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
                  s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
-                 s.Run.Contains("scripts/run-postgres-test-shard.sh", StringComparison.Ordinal) ||
-                 s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
+                 s.Run.Contains("scripts/run-postgres-test-shard.sh", StringComparison.Ordinal)));
 
             foreach (string block in ExtractJobStepBlocks(lines, job.Key))
             {
@@ -1418,7 +1448,7 @@ public partial class LocalCiPlanTests
                 {
                     if (hasCache || hasCachePaths)
                     {
-                        violations.Add($"{workflowFile}:{job.Key} (sets cache: true without running dotnet or pnpm docs:build)");
+                        violations.Add($"{workflowFile}:{job.Key} (sets cache: true without running dotnet)");
                     }
 
                     continue;
@@ -1745,7 +1775,7 @@ public partial class LocalCiPlanTests
         styleInstall.CoveredBy.Should().BeNull();
         styleInstall.Commands.Select(c => c.Display).Should().Equal("pnpm install --frozen-lockfile");
 
-        foreach (string coveredJob in new[] { "docs-build", "unit-tests", "e2e-static-a11y", "e2e-live-stack", "compliance" })
+        foreach (string coveredJob in new[] { "docs-build", "unit-tests", "e2e-static-a11y", "e2e-live-stack" })
         {
             var installStep = CiPlan.Jobs.Single(j => j.Key == coveredJob)
                 .Steps.Single(s => s.Name == "Set up Node.js and pnpm");
@@ -1757,6 +1787,16 @@ public partial class LocalCiPlanTests
             .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
         CiPlan.Jobs.Single(j => j.Key == "security")
             .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
+        CiPlan.Jobs.Single(j => j.Key == "compliance")
+            .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
+
+        var staticAndLintSteps = CiPlan.Jobs.Single(j => j.Key == "static-and-lint").Steps.ToList();
+        int buildIndex = staticAndLintSteps.FindIndex(s => s.Name == "Build frontend workspace");
+        int bundleCheckIndex = staticAndLintSteps.FindIndex(s => s.Name == "Enforce initial JavaScript budget");
+        buildIndex.Should().BeGreaterThanOrEqualTo(0);
+        bundleCheckIndex.Should().BeGreaterThan(buildIndex);
+        staticAndLintSteps[buildIndex].Commands.Select(c => c.Display).Should().Equal("pnpm build");
+        staticAndLintSteps[bundleCheckIndex].Commands.Select(c => c.Display).Should().Equal("pnpm frontend:bundle:check");
     }
 
     [Fact]

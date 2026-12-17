@@ -18,11 +18,6 @@ public static class PreflightPlanner
     public const string FileSizeSentinelFilter = "FullyQualifiedName~PackageFileSizeSentinelTests";
     public const int MaxScopedReleaseBuildProjects = 10;
 
-    private static readonly HashSet<string> JsTsExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue",
-    };
-
     private static readonly HashSet<string> GlobalMsBuildFiles = new(StringComparer.OrdinalIgnoreCase)
     {
         "Cadence.slnx",
@@ -31,6 +26,8 @@ public static class PreflightPlanner
         "Directory.Packages.props",
         "global.json",
         ".editorconfig",
+        "BannedSymbols.txt",
+        "NuGet.Config",
     };
 
     /// <summary>Builds a deterministic <see cref="PreflightPlan"/> from the given options and changed files.</summary>
@@ -90,19 +87,21 @@ public static class PreflightPlanner
 
         var releaseBuildTargets = ResolveReleaseBuildTargets(allChanged, hasGlobalMsBuild, environment);
 
-        bool hasJsTsFiles = allChanged.Any(IsJsTsFile);
-        var prettierFiles = hasJsTsFiles
-            ? existingFiles.Where(f => FrontendQualityGateService.SupportedPrettierExtensions.Contains(Path.GetExtension(f))).ToList()
-            : [];
-        var eslintFiles = hasJsTsFiles
-            ? existingFiles.Where(f => FrontendQualityGateService.SupportedEslintExtensions.Contains(Path.GetExtension(f))).ToList()
-            : [];
-        var typecheckFiles = hasJsTsFiles
-            ? existingFiles.Where(f => FrontendQualityGateService.SupportedTypecheckExtensions.Contains(Path.GetExtension(f))).ToList()
-            : [];
-        bool typecheckFullScope = hasJsTsFiles &&
-            (typecheckFiles.Count == 0 ||
-             deletedFiles.Any(f => FrontendQualityGateService.SupportedTypecheckExtensions.Contains(Path.GetExtension(f))));
+        var prettierFiles = existingFiles
+            .Where(f => FrontendQualityGateService.SupportedPrettierExtensions.Contains(Path.GetExtension(f)))
+            .ToList();
+        var eslintFiles = existingFiles
+            .Where(f => FrontendQualityGateService.SupportedEslintExtensions.Contains(Path.GetExtension(f)))
+            .ToList();
+        var typecheckFiles = existingFiles
+            .Where(f => FrontendQualityGateService.SupportedTypecheckExtensions.Contains(Path.GetExtension(f)))
+            .ToList();
+        bool typecheckFullScope = deletedFiles
+            .Any(f => FrontendQualityGateService.SupportedTypecheckExtensions.Contains(Path.GetExtension(f)));
+        bool runFrontendChecks = prettierFiles.Count > 0 ||
+                                 eslintFiles.Count > 0 ||
+                                 typecheckFiles.Count > 0 ||
+                                 typecheckFullScope;
 
         bool hasOpenApiDocChange = allChanged.Any(IsOpenApiArtifactPath);
         bool hasBackendOpenApiChange = (allChanged.Any(IsCSharpFile) || hasGlobalMsBuild || allChanged.Any(IsCsprojFile))
@@ -133,7 +132,7 @@ public static class PreflightPlanner
             ReleaseBuildTargets: releaseBuildTargets,
             RunFileSizeSentinel: true,
             RunSecurityAndDeid: true,
-            RunFrontendChecks: hasJsTsFiles,
+            RunFrontendChecks: runFrontendChecks,
             FrontendPrettierFiles: prettierFiles,
             FrontendEslintFiles: eslintFiles,
             FrontendTypecheckFiles: typecheckFiles,
@@ -212,9 +211,6 @@ public static class PreflightPlanner
 
     internal static bool IsCSharpFile(string relativePath) =>
         relativePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
-
-    internal static bool IsJsTsFile(string relativePath) =>
-        JsTsExtensions.Contains(Path.GetExtension(relativePath));
 
     internal static bool IsGlobalMsBuildFile(string relativePath)
     {

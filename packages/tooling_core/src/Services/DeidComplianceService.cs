@@ -108,7 +108,9 @@ public static partial class DeidComplianceService
         string? baseRef = null,
         string? pushBefore = null,
         string? eventName = null,
-        string? gitRef = null)
+        string? gitRef = null,
+        bool forceTrackedScope = false,
+        bool includeUntracked = false)
     {
         repoRoot ??= FindRepoRoot();
         Console.WriteLine("Executing DEID compliance scan...");
@@ -121,10 +123,11 @@ public static partial class DeidComplianceService
 
         bool updateBaseline = !preCommit &&
                               Environment.GetEnvironmentVariable("CADENCE_UPDATE_BASELINE") == "1";
-        bool forceFullTrackedScan = updateBaseline &&
-                                    files is null &&
-                                    string.IsNullOrWhiteSpace(baseRef) &&
-                                    string.IsNullOrWhiteSpace(pushBefore);
+        bool forceFullTrackedScan = forceTrackedScope ||
+                                    (updateBaseline &&
+                                     files is null &&
+                                     string.IsNullOrWhiteSpace(baseRef) &&
+                                     string.IsNullOrWhiteSpace(pushBefore));
 
         var reader = GitIndexReader.ResolvePreCommitReader(repoRoot, preCommit, indexReader, out var ownedReader);
         using (ownedReader)
@@ -132,7 +135,7 @@ public static partial class DeidComplianceService
             var detector = new DeidDetector();
             var scanned = new List<string>();
             var findings = new List<(DeidFinding Finding, string Key)>();
-            foreach (string relativePath in CandidateFiles(repoRoot, files, preCommit, baseRef, pushBefore, forceTrackedScan: forceFullTrackedScan, reader: reader, eventName: eventName, gitRef: gitRef))
+            foreach (string relativePath in CandidateFiles(repoRoot, files, preCommit, baseRef, pushBefore, forceTrackedScan: forceFullTrackedScan, reader: reader, eventName: eventName, gitRef: gitRef, includeUntracked: includeUntracked))
             {
                 string content;
                 if (reader is not null)

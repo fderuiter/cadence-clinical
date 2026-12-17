@@ -422,9 +422,9 @@ public static class CiPlan
                     Pnpm("--filter", "web", "exec", "vitest", "run", "src/modules/_reference/pages/VisitNotesReferencePage.test.ts"),
                 ],
             },
-            new("static-and-lint", "Build and enforce initial JavaScript budget")
+            new("static-and-lint", "Enforce initial JavaScript budget")
             {
-                Commands = [Pnpm("frontend:bundle")],
+                Commands = [Pnpm("frontend:bundle:check")],
             },
             new("static-and-lint", "Run Hadolint on Dockerfiles")
             {
@@ -540,7 +540,7 @@ public static class CiPlan
         [
             new("docs-build", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("docs-build", "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
-            new("docs-build", "Run documentation compilation") { Commands = [Pnpm("docs:build")] },
+            new("docs-build", "Run documentation compilation") { Commands = [Pnpm("docs:build:ci")] },
             new("docs-build", "Build and stage co-hosted interactive demos") { Commands = [Pnpm("docs:stage-demos")] },
             new("docs-build", "Verify public bundles")
             {
@@ -814,7 +814,6 @@ public static class CiPlan
 
         var compliance = new CiJob("compliance", "GxP Compliance & Qualification Reporting",
         [
-            new("compliance", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("compliance", "Verify Downloaded .NET TRX Evidence")
             {
                 NeedsPostgres = true,

@@ -5,7 +5,7 @@
  * rollback readability (CORE-FEAT-756, CORE-FEAT-757, CORE-NFR-707).
  *
  * Usage:
- *   node scripts/verify-release-envelope.mjs --manifest <path> --qualified <path> [--rollback-target <semver>]
+ *   node scripts/verify-release-envelope.mjs --manifest <path> --qualified <path> [--owner <owner>] [--rollback-target <semver>]
  *   node scripts/verify-release-envelope.mjs --verify-release-assets <sha256sums-path> <asset-path...>
  *   node scripts/verify-release-envelope.mjs --self-test
  */
@@ -13,10 +13,60 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 const SHA256_HEX = /^(?:sha256:)?[0-9a-f]{64}$/i;
 const GIT_COMMIT_SHA = /^[0-9a-f]{40}$/i;
 const SHA256SUMS_LINE = /^[0-9a-f]{64}\s+[* ]?(.+)$/i;
+const RELEASE_TARGETS_CATALOG_PATH = fileURLToPath(
+  new URL("./release-container-targets.json", import.meta.url)
+);
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function loadReleaseContainerTargets(
+  catalogPath = RELEASE_TARGETS_CATALOG_PATH
+) {
+  const resolved = path.resolve(catalogPath);
+  if (!fs.existsSync(resolved)) {
+    throw new Error(
+      `Missing canonical release container targets catalog: '${catalogPath}'.`
+    );
+  }
+  const parsed = JSON.parse(fs.readFileSync(resolved, "utf8"));
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    throw new Error(
+      "Canonical release container targets catalog must be a non-empty JSON array."
+    );
+  }
+  const targets = [];
+  const seen = new Set();
+  for (const entry of parsed) {
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      typeof entry.target !== "string" ||
+      entry.target.trim().length === 0
+    ) {
+      throw new Error(
+        "Every entry in release-container-targets.json must declare a non-empty string 'target'."
+      );
+    }
+    const target = entry.target.trim();
+    if (seen.has(target)) {
+      throw new Error(
+        `Duplicate target '${target}' in release-container-targets.json.`
+      );
+    }
+    seen.add(target);
+    targets.push(target);
+  }
+  return targets;
+}
+
+export const REQUIRED_RELEASE_TARGETS = loadReleaseContainerTargets();
 
 export function parseSemVer(raw) {
   if (typeof raw !== "string") return null;
@@ -47,6 +97,11 @@ export function verifyReleaseEnvelope(
 ) {
   const errors = [];
   const requireQualified = options.requireQualified ?? true;
+  const requiredTargets = options.requiredTargets ?? REQUIRED_RELEASE_TARGETS;
+  const expectedOwner =
+    typeof options.owner === "string" && options.owner.trim().length > 0
+      ? options.owner.trim().toLowerCase()
+      : null;
 
   if (!manifest || typeof manifest !== "object") {
     return {
@@ -83,15 +138,49 @@ export function verifyReleaseEnvelope(
 
   if (!Array.isArray(imageDigests) || imageDigests.length === 0) {
     errors.push(
-      "image_digests must contain at least one digest-pinned GHCR reference."
+      "image_digests must contain digest-pinned GHCR references for all required release targets."
     );
   } else {
+    const trimmedDigests = [];
     for (const ref of imageDigests) {
       if (
         typeof ref !== "string" ||
-        !/^ghcr\.io\/[^@]+@sha256:[0-9a-f]{64}$/i.test(ref.trim())
+        !/^ghcr\.io\/[^/@]+\/cadence-[a-z0-9-]+@sha256:[0-9a-f]{64}$/.test(
+          ref.trim()
+        )
       ) {
         errors.push(`Unpinned or invalid container image reference: '${ref}'.`);
+        continue;
+      }
+      const trimmed = ref.trim();
+      trimmedDigests.push(trimmed);
+      if (
+        expectedOwner &&
+        !trimmed.startsWith(`ghcr.io/${expectedOwner}/cadence-`)
+      ) {
+        errors.push(
+          `Container image reference '${trimmed}' does not belong to expected GHCR owner 'ghcr.io/${expectedOwner}/'.`
+        );
+      }
+    }
+
+    const ownerPattern = expectedOwner ? escapeRegExp(expectedOwner) : "[^/@]+";
+    const ownerSuffix = expectedOwner ? ` under ghcr.io/${expectedOwner}/` : "";
+    for (const target of requiredTargets) {
+      const targetPattern = new RegExp(
+        `^ghcr\\.io/${ownerPattern}/cadence-${escapeRegExp(target)}@sha256:[0-9a-f]{64}$`
+      );
+      const matches = trimmedDigests.filter((entry) =>
+        targetPattern.test(entry)
+      );
+      if (matches.length === 0) {
+        errors.push(
+          `Missing required container image digest for target '${target}'${ownerSuffix}.`
+        );
+      } else if (matches.length > 1) {
+        errors.push(
+          `Duplicate container image digest for target '${target}'${ownerSuffix} (found ${matches.length}).`
+        );
       }
     }
   }
@@ -300,8 +389,12 @@ function runSelfTest() {
     source_commit: "1".repeat(40),
     predecessor_version: "2.3.0",
     image_digests: [
-      "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + "a".repeat(64),
-      "ghcr.io/fderuiter/cadence-gateway@sha256:" + "b".repeat(64),
+      "ghcr.io/fderuiter/cadence-beacon-portal@sha256:" + "1".repeat(64),
+      "ghcr.io/fderuiter/cadence-gateway@sha256:" + "2".repeat(64),
+      "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + "3".repeat(64),
+      "ghcr.io/fderuiter/cadence-platform-host@sha256:" + "4".repeat(64),
+      "ghcr.io/fderuiter/cadence-sce-python@sha256:" + "5".repeat(64),
+      "ghcr.io/fderuiter/cadence-sce-r@sha256:" + "6".repeat(64),
     ],
     config_revision_id: "cfg-2026.12.12-001",
     config_revision_sha256: "c".repeat(64),
@@ -313,9 +406,57 @@ function runSelfTest() {
     },
   };
 
-  const pass = verifyReleaseEnvelope(base, base, "2.3.0");
+  const pass = verifyReleaseEnvelope(base, base, "2.3.0", {
+    owner: "fderuiter",
+  });
   if (!pass.ok)
     throw new Error(`Expected pass, got: ${pass.errors.join("; ")}`);
+
+  const missingPlatformHost = {
+    ...base,
+    image_digests: base.image_digests.filter(
+      (ref) => !ref.includes("/cadence-platform-host@")
+    ),
+  };
+  const missingPlatformHostResult = verifyReleaseEnvelope(
+    missingPlatformHost,
+    missingPlatformHost
+  );
+  if (missingPlatformHostResult.ok)
+    throw new Error("Expected missing platform-host target to fail closed.");
+
+  const missingBeaconPortal = {
+    ...base,
+    image_digests: base.image_digests.filter(
+      (ref) => !ref.includes("/cadence-beacon-portal@")
+    ),
+  };
+  const missingBeaconPortalResult = verifyReleaseEnvelope(
+    missingBeaconPortal,
+    missingBeaconPortal
+  );
+  if (missingBeaconPortalResult.ok)
+    throw new Error("Expected missing beacon-portal target to fail closed.");
+
+  const duplicateTarget = {
+    ...base,
+    image_digests: [
+      ...base.image_digests,
+      "ghcr.io/fderuiter/cadence-gateway@sha256:" + "9".repeat(64),
+    ],
+  };
+  const duplicateTargetResult = verifyReleaseEnvelope(
+    duplicateTarget,
+    duplicateTarget
+  );
+  if (duplicateTargetResult.ok)
+    throw new Error("Expected duplicate container target to fail closed.");
+
+  const wrongOwnerResult = verifyReleaseEnvelope(base, base, null, {
+    owner: "other-org",
+  });
+  if (wrongOwnerResult.ok)
+    throw new Error("Expected mismatched GHCR owner to fail closed.");
 
   const missingQualified = verifyReleaseEnvelope(base, null);
   if (missingQualified.ok)
@@ -368,7 +509,7 @@ function runSelfTest() {
       `Expected complete release assets to pass, got: ${completeAssets.errors.join("; ")}`
     );
 
-  console.log("verify-release-envelope self-test PASSED (8/8 scenarios).");
+  console.log("verify-release-envelope self-test PASSED (12/12 scenarios).");
 }
 
 function readJsonFile(filePath, label) {
@@ -437,7 +578,7 @@ function main() {
       "::error::Both --manifest <file> and --qualified <file> are required to verify a production release against independently retained qualification evidence."
     );
     console.error(
-      "Usage: node scripts/verify-release-envelope.mjs --manifest <file> --qualified <file> [--rollback-target <semver>]"
+      "Usage: node scripts/verify-release-envelope.mjs --manifest <file> --qualified <file> [--owner <owner>] [--rollback-target <semver>]"
     );
     process.exit(2);
   }
@@ -447,10 +588,12 @@ function main() {
     qualifiedPath,
     "qualification evidence envelope"
   );
+  const owner = getArg("--owner");
   const rollbackTarget = getArg("--rollback-target");
 
   const result = verifyReleaseEnvelope(manifest, qualified, rollbackTarget, {
     requireQualified: true,
+    owner,
   });
   if (!result.ok) {
     for (const err of result.errors) {

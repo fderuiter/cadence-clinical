@@ -7,6 +7,7 @@ import {
   ensureLiveParticipantScope,
   formatLocalReceiptTimestamp,
 } from "./consent-edge.js";
+import { maskParticipantIdentifier } from "./site-support.js";
 
 function isSyntheticLivenessDisallowed() {
   return (
@@ -108,7 +109,8 @@ export async function submitDemoConsentSignature({
       template_id: meta.templateCode,
       version_index: meta.versionIndex,
       consent_revision: meta.consentRevision,
-      subject_pseudonym: state.session.userId,
+      subject_pseudonym:
+        maskParticipantIdentifier(state.session.userId) || "authenticated",
     },
     `Informed Consent Signed and Verified (Demo Mode): "${cleanUsername}" with declaration: "${finalReason}"`
   );
@@ -227,7 +229,8 @@ export async function submitOnlineConsentSignature({
         template_id: templateCode,
         version_index: versionIndex,
         consent_revision: consentRevision,
-        subject_pseudonym: subjectPseudonym,
+        subject_pseudonym:
+          maskParticipantIdentifier(subjectPseudonym) || "authenticated",
       },
       `Informed Consent Signed and Verified: "${cleanUsername}" with declaration: "${finalReason}"`
     );

@@ -133,8 +133,35 @@ test.describe("Production Build Screen Gating & Zero-404 Guarantee", () => {
     });
 
     await page.addInitScript(() => {
-      sessionStorage.setItem("mock_user_id", "subject.site101");
-      sessionStorage.setItem("mock_token", "mock_jwt_token_prod_101"); // pragma: allowlist secret
+      window.Keycloak = class MockKeycloak {
+        constructor() {
+          this.authenticated = false;
+          this.subject = null;
+          this.token = null;
+          this.tokenParsed = null;
+        }
+        async init() {
+          this.authenticated = true;
+          this.subject = "subject.site101";
+          this.token = "oidc_stub_access_token_prod_101"; // pragma: allowlist secret
+          this.tokenParsed = {
+            sub: "subject.site101",
+            preferred_username: "subject.site101",
+            study_id: "CADENCE-101",
+            site_id: "SITE-101",
+          };
+          return true;
+        }
+        async updateToken() {
+          return false;
+        }
+        async logout() {
+          this.authenticated = false;
+          this.subject = null;
+          this.token = null;
+          this.tokenParsed = null;
+        }
+      };
     });
 
     await page.goto("");

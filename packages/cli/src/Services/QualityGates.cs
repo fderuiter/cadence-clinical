@@ -36,7 +36,9 @@ public sealed record GateContext(
     string? BaseRef = null,
     string? PushBefore = null,
     string? EventName = null,
-    string? GitRef = null)
+    string? GitRef = null,
+    bool ForceTrackedScope = false,
+    bool IncludeUntracked = false)
 {
     /// <summary>The target files (including an empty array when zero files are staged or a commit only deletes files), or <c>null</c> for the whole repository or Git revision scope.</summary>
     public string[]? Files => TargetFiles;
@@ -229,7 +231,7 @@ public static class QualityGates
         },
         new("security", ["audit-security", "detect-secrets", "secrets-scan"],
             "Scans changed or tracked files for hard-coded secrets, high-entropy strings, credentials, and tokens against sharded `baselines/secrets/` SHA-1 hashes",
-            ctx => SecurityAuditorService.AuditSecurity(ctx.TargetFiles, ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef) == 0)
+            ctx => SecurityAuditorService.AuditSecurity(ctx.TargetFiles, ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef, forceTrackedScope: ctx.ForceTrackedScope, includeUntracked: ctx.IncludeUntracked) == 0)
         {
             TakesFiles = true,
             PreCommit = PreCommitMode.Quick,
@@ -237,7 +239,7 @@ public static class QualityGates
         },
         new("deid", ["deid-compliance-scan"],
             "PHI/PII in changed or tracked files including authored `docs/`, root portal docs, `.vue` templates and `stores/` (vendored `docs/CDISC/`, `docs/NCI/`, `docs/SDLC/runs/` and `baselines/` excluded), ratcheted by per-unit `baselines/deid/<unit>.baseline.txt` shards; a line that is not PHI takes a `deid-ignore` comment",
-            ctx => DeidComplianceService.ScanDeidCompliance(ctx.Files, ctx.RepoRoot, preCommit: ctx.PreCommit, indexReader: ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef) == 0)
+            ctx => DeidComplianceService.ScanDeidCompliance(ctx.Files, ctx.RepoRoot, preCommit: ctx.PreCommit, indexReader: ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef, forceTrackedScope: ctx.ForceTrackedScope, includeUntracked: ctx.IncludeUntracked) == 0)
         { TakesFiles = true },
         new("openapi", ["auto-stage-openapi"], "`docs/openapi` matches what the .NET services serve, and `docs/api` matches `docs/openapi`",
             ctx => PreCommitOpenApiService.ExecutePreCommitOpenApi(ctx.RepoRoot, quick: ctx.PreCommit, targetFiles: ctx.TargetFiles, indexReader: ctx.IndexReader) == 0)
@@ -372,24 +374,17 @@ public static class QualityGates
         return commandsDocumented && tablesCurrent;
     }
 
-    private static readonly string[] FolderWhitespaceExcludes =
+    internal static readonly string[] FolderWhitespaceExcludes =
     [
-        "**/.git/**",
-        "**/.cadence/**",
-        "**/.claude/**",
-        "**/.venv/**",
-        "**/venv/**",
-        "**/.vs/**",
-        "**/bin/**",
-        "**/obj/**",
-        "**/node_modules/**",
-        "**/dist/**",
-        "**/build/**",
-        "**/coverage/**",
-        "**/TestResults/**",
-        "**/test-results/**",
-        "**/playwright-report/**",
+        "**/.git/**", "**/.cadence/**", "**/.claude/**", "**/.venv/**", "**/venv/**",
+        "**/.vs/**", "**/bin/**", "**/obj/**", "**/node_modules/**", "**/dist/**",
+        "**/build/**", "**/coverage/**", "**/TestResults/**", "**/test-results/**", "**/playwright-report/**",
     ];
+
+    internal static List<string> BuildFolderWhitespaceArgs(IReadOnlyList<string>? includeFiles = null) =>
+        includeFiles is { Count: > 0 }
+            ? ["format", "whitespace", ".", "--folder", "--verify-no-changes", "--include", .. includeFiles]
+            : ["format", "whitespace", ".", "--folder", "--verify-no-changes", "--exclude", .. FolderWhitespaceExcludes];
 
     private static bool CheckDotnetFormat(GateContext ctx, string subcommand)
     {
@@ -441,14 +436,10 @@ public static class QualityGates
                         materializePaths.AddRange(reader.Paths.Where(IsEditorConfigPath));
 
                         using var stagedWorkspace = reader.Materialize(materializePaths);
-                        var stagedWhitespaceArgs = new List<string> { "format", "whitespace", ".", "--folder", "--verify-no-changes", "--include" };
-                        stagedWhitespaceArgs.AddRange(csFiles);
-                        return RunProcess(stagedWorkspace.RootPath, "dotnet", [.. stagedWhitespaceArgs]) == 0;
+                        return RunProcess(stagedWorkspace.RootPath, "dotnet", [.. BuildFolderWhitespaceArgs(csFiles)]) == 0;
                     }
 
-                    var whitespaceArgs = new List<string> { "format", "whitespace", ".", "--folder", "--verify-no-changes", "--include" };
-                    whitespaceArgs.AddRange(csFiles);
-                    return RunProcess(ctx.RepoRoot, "dotnet", [.. whitespaceArgs]) == 0;
+                    return RunProcess(ctx.RepoRoot, "dotnet", [.. BuildFolderWhitespaceArgs(csFiles)]) == 0;
                 }
 
                 var groups = csFiles.GroupBy(f => FindNearestCsproj(ctx.RepoRoot, f), StringComparer.Ordinal).ToList();
@@ -492,17 +483,7 @@ public static class QualityGates
 
         if (string.Equals(subcommand, "whitespace", StringComparison.Ordinal))
         {
-            var folderArgs = new List<string>(FolderWhitespaceExcludes.Length + 6)
-            {
-                "format",
-                "whitespace",
-                ".",
-                "--folder",
-                "--verify-no-changes",
-                "--exclude",
-            };
-            folderArgs.AddRange(FolderWhitespaceExcludes);
-            return RunProcess(ctx.RepoRoot, "dotnet", [.. folderArgs]) == 0;
+            return RunProcess(ctx.RepoRoot, "dotnet", [.. BuildFolderWhitespaceArgs()]) == 0;
         }
 
         return RunProcess(ctx.RepoRoot, "dotnet", "format", subcommand, "Cadence.slnx", "--verify-no-changes", "--no-restore") == 0;

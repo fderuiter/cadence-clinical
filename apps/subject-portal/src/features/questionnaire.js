@@ -152,20 +152,13 @@ export async function saveActiveDraftProgress() {
     state.activeQuestionnaire.answers
   );
   state.activeQuestionnaire.answers = collected;
-
-  if (!hasAnyRecordedAnswer(collected)) {
-    return false;
-  }
-
+  if (!hasAnyRecordedAnswer(collected)) return false;
   const saved = await persistQuestionnaireDraftSnapshot(
     assignment.id,
     collected
   );
-  if (!saved) {
-    notifyDraftSaveFailure();
-    return false;
-  }
-  return true;
+  if (!saved) notifyDraftSaveFailure();
+  return saved;
 }
 
 export const debouncedSaveActiveDraft = debounce(saveActiveDraftProgress, 1500);
@@ -188,26 +181,30 @@ export async function flushActiveQuestionnaireDraft(options = {}) {
   );
   state.activeQuestionnaire.answers = collected;
 
-  if (clearActive) {
-    state.questionnaireCancelConfirmOpen = false;
-    state.activeQuestionnaire = null;
-  }
-
   if (!hasAnyRecordedAnswer(collected)) {
     if (clearActive) {
+      state.questionnaireCancelConfirmOpen = false;
+      state.activeQuestionnaire = null;
       renderTasks();
     }
     return false;
   }
-
   const saved = await persistQuestionnaireDraftSnapshot(
     assignment.id,
     collected
-  );
-  if (!saved && clearActive) {
-    showToast(DRAFT_SAVE_FAILURE_MESSAGE, { variant: "error" });
+  ).catch((err) => {
+    console.warn("Could not persist active questionnaire draft:", err);
+    return false;
+  });
+  if (!saved) {
+    notifyDraftSaveFailure();
+    return false;
   }
-  return saved;
+  if (clearActive) {
+    state.questionnaireCancelConfirmOpen = false;
+    state.activeQuestionnaire = null;
+  }
+  return true;
 }
 
 registerViewLeaveHandler("view-questionnaire", () => {
