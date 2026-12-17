@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -68,6 +69,8 @@ public static class BeaconInternalEdgeProtocol
     /// <summary>Lowercase hex HMAC-SHA256 signature header computed with <see cref="InternalKeyEnvironmentVariable"/>.</summary>
     public const string SignatureHeader = "X-Beacon-Edge-Signature";
 
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     /// <summary>Computes the lowercase hex SHA-256 digest of raw request body bytes.</summary>
     public static string ComputeBodySha256Hex(ReadOnlySpan<byte> bodyBytes)
     {
@@ -77,8 +80,98 @@ public static class BeaconInternalEdgeProtocol
     }
 
     /// <summary>
+    /// Deterministically encodes a participant display name as unpadded RFC 4648 UTF-8 Base64Url
+    /// so non-ASCII Unicode names are RFC 7230 HTTP header safe.
+    /// </summary>
+    /// <param name="displayName">Raw participant display name (null or whitespace yields empty string).</param>
+    /// <returns>ASCII-only Base64Url-encoded UTF-8 string, or <see cref="string.Empty"/> when blank.</returns>
+    public static string EncodeDisplayName(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            return string.Empty;
+        }
+
+        byte[] utf8Bytes = Encoding.UTF8.GetBytes(displayName.Trim());
+        return Base64Url.EncodeToString(utf8Bytes);
+    }
+
+    /// <summary>
+    /// Decodes a wire-encoded <see cref="DisplayNameHeader"/> value from unpadded UTF-8 Base64Url
+    /// back into the exact Unicode participant display name, failing closed on any malformed,
+    /// non-canonical, non-ASCII, or invalid UTF-8 input.
+    /// </summary>
+    /// <param name="encodedDisplayName">Wire header value from <see cref="DisplayNameHeader"/>.</param>
+    /// <param name="decodedDisplayName">Decoded Unicode display name, or <see cref="string.Empty"/> when blank or invalid.</param>
+    /// <returns><see langword="true"/> when blank or valid canonical UTF-8 Base64Url; otherwise <see langword="false"/>.</returns>
+    public static bool TryDecodeDisplayName(string? encodedDisplayName, out string decodedDisplayName)
+    {
+        if (string.IsNullOrWhiteSpace(encodedDisplayName))
+        {
+            decodedDisplayName = string.Empty;
+            return true;
+        }
+
+        string trimmed = encodedDisplayName.Trim();
+        if (trimmed.Length % 4 == 1)
+        {
+            decodedDisplayName = string.Empty;
+            return false;
+        }
+
+        foreach (char c in trimmed)
+        {
+            bool isBase64UrlChar = (c >= 'A' && c <= 'Z')
+                || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9')
+                || c == '-'
+                || c == '_';
+            if (!isBase64UrlChar)
+            {
+                decodedDisplayName = string.Empty;
+                return false;
+            }
+        }
+
+        int maxDecodedLength = Base64Url.GetMaxDecodedLength(trimmed.Length);
+        byte[] buffer = new byte[maxDecodedLength];
+        int bytesWritten;
+        try
+        {
+            if (!Base64Url.TryDecodeFromChars(trimmed, buffer, out bytesWritten))
+            {
+                decodedDisplayName = string.Empty;
+                return false;
+            }
+        }
+        catch (FormatException)
+        {
+            decodedDisplayName = string.Empty;
+            return false;
+        }
+
+        ReadOnlySpan<byte> decodedSlice = buffer.AsSpan(0, bytesWritten);
+        if (!string.Equals(Base64Url.EncodeToString(decodedSlice), trimmed, StringComparison.Ordinal))
+        {
+            decodedDisplayName = string.Empty;
+            return false;
+        }
+
+        try
+        {
+            decodedDisplayName = StrictUtf8.GetString(decodedSlice);
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            decodedDisplayName = string.Empty;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Computes the lowercase hex HMAC-SHA256 signature over the canonical internal edge request envelope,
-    /// including the SHA-256 digest of the raw request body.
+    /// binding the exact wire-encoded <see cref="DisplayNameHeader"/> value and the SHA-256 digest of the raw request body.
     /// </summary>
     /// <param name="keyBytes">UTF-8 bytes of the shared internal edge secret.</param>
     /// <param name="httpMethod">HTTP method (e.g. GET, POST).</param>
@@ -87,7 +180,7 @@ public static class BeaconInternalEdgeProtocol
     /// <param name="tenantId">Participant tenant GUID string.</param>
     /// <param name="participantSubject">Participant subject GUID string.</param>
     /// <param name="studies">Comma-separated assigned studies.</param>
-    /// <param name="displayName">Verified participant display name.</param>
+    /// <param name="displayName">Wire-encoded participant display name (<see cref="EncodeDisplayName"/>).</param>
     /// <param name="verifiedSigTokenId">Optional verified single-use signature token ID.</param>
     /// <param name="bodySha256Hex">Optional lowercase hex SHA-256 digest of the raw request body (defaults to <see cref="EmptyBodySha256Hex"/>).</param>
     /// <returns>Lowercase hexadecimal HMAC-SHA256 digest.</returns>

@@ -362,6 +362,7 @@ public partial class LocalCiPlanTests
         {
             "scripts/verify-release-envelope.mjs",
             "scripts/run-annex11-recovery-rehearsal.sh",
+            "scripts/run-postgres-test-shard.sh",
             "scripts/generate-adr-register.mjs",
             "scripts/setup_wizard.sh",
             "scripts/setup_wizard.ps1",

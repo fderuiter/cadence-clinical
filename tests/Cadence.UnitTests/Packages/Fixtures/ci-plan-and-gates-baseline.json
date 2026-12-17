@@ -955,8 +955,17 @@
                 "Cadence.slnx",
                 "--configuration",
                 "Release",
-                "--no-restore"
+                "--no-restore",
+                "-m",
+                "-p:BuildInParallel=true"
               ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "dotnet",
+              "Arguments": ["build-server", "shutdown"],
               "CiText": null,
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
@@ -2382,19 +2391,19 @@
       ]
     },
     {
-      "Key": "dotnet-test-postgres",
-      "Name": ".NET 11 PostgreSQL Integration & E2E Tests",
+      "Key": "dotnet-test-postgres-shard",
+      "Name": ".NET 11 PostgreSQL Tests (${{ matrix.shard }})",
       "Needs": ["classify", "dotnet-build"],
       "NeedsStep": {},
       "OnRequestOnly": null,
       "Steps": [
         {
-          "Job": "dotnet-test-postgres",
-          "Name": "Run Discovered .NET PostgreSQL Integration & E2E Tests",
+          "Job": "dotnet-test-postgres-shard",
+          "Name": "Run PostgreSQL Test Shard",
           "Always": true,
           "CoveredBy": null,
           "RequiredTool": "bash",
-          "ToolHint": "install bash to execute dynamically discovered PostgreSQL integration and E2E test projects",
+          "ToolHint": "install bash to execute deterministic PostgreSQL integration and E2E test shards",
           "NotRunLocally": null,
           "NeedsDocker": false,
           "NeedsPostgres": true,
@@ -2413,16 +2422,58 @@
             {
               "FileName": "bash",
               "Arguments": [
-                "scripts/run-dotnet-test-tier.sh",
-                "postgres",
+                "scripts/run-postgres-test-shard.sh",
+                "integration-0",
                 "TestResults/gxp"
               ],
-              "CiText": null,
+              "CiText": "bash scripts/run-postgres-test-shard.sh",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/run-postgres-test-shard.sh",
+                "integration-1",
+                "TestResults/gxp"
+              ],
+              "CiText": "bash scripts/run-postgres-test-shard.sh",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/run-postgres-test-shard.sh",
+                "integration-2",
+                "TestResults/gxp"
+              ],
+              "CiText": "bash scripts/run-postgres-test-shard.sh",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/run-postgres-test-shard.sh",
+                "e2e",
+                "TestResults/gxp"
+              ],
+              "CiText": "bash scripts/run-postgres-test-shard.sh",
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "Key": "dotnet-test-postgres",
+      "Name": ".NET 11 PostgreSQL Integration & E2E Tests",
+      "Needs": ["classify", "dotnet-build", "dotnet-test-postgres-shard"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
         {
           "Job": "dotnet-test-postgres",
           "Name": "Fail the run when a PostgreSQL test did not execute",

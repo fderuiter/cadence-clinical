@@ -199,11 +199,49 @@
       "RequiredTool": "bash",
       "ToolHint": "install bash to verify unit/architecture/consumer TRX evidence"
     },
-    "dotnet-test-postgres/Run Discovered .NET PostgreSQL Integration & E2E Tests": {
+    "dotnet-test-postgres-shard/Run PostgreSQL Test Shard": {
       "NeedsPostgres": true,
       "CleanDirectories": ["{RTM_RESULTS_DIR}"],
       "RequiredTool": "bash",
-      "ToolHint": "install bash to execute dynamically discovered PostgreSQL integration and E2E test projects"
+      "ToolHint": "install bash to execute deterministic PostgreSQL integration and E2E test shards",
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-0",
+            "{RTM_RESULTS_DIR}"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh"
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-1",
+            "{RTM_RESULTS_DIR}"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh"
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "integration-2",
+            "{RTM_RESULTS_DIR}"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh"
+        },
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/run-postgres-test-shard.sh",
+            "e2e",
+            "{RTM_RESULTS_DIR}"
+          ],
+          "CiText": "bash scripts/run-postgres-test-shard.sh"
+        }
+      ]
     },
     "dotnet-test-postgres/Fail the run when a PostgreSQL test did not execute": {
       "NeedsPostgres": true,

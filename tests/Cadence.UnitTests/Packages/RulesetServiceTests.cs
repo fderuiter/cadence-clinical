@@ -446,6 +446,7 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["DOTNET_BUILD_RESULT"] = dotnetBuildResult;
         psi.Environment["DOTNET_QUALITY_RESULT"] = dotnetQualityResult;
         psi.Environment["DOTNET_TEST_UNIT_RESULT"] = dotnetTestUnitResult;
+        psi.Environment["DOTNET_TEST_POSTGRES_SHARD_RESULT"] = dotnetTestPostgresResult;
         psi.Environment["DOTNET_TEST_POSTGRES_RESULT"] = dotnetTestPostgresResult;
         psi.Environment["UNIT_TESTS_RESULT"] = unitTestsResult;
         psi.Environment["DOCS_BUILD_RESULT"] = docsBuildResult;
@@ -1293,6 +1294,7 @@ public sealed class RulesetServiceTests : IDisposable
         "SECURITY_RESULT",
         "UNIT_TESTS_RESULT",
         "DOTNET_TEST_UNIT_RESULT",
+        "DOTNET_TEST_POSTGRES_SHARD_RESULT",
         "DOTNET_TEST_POSTGRES_RESULT",
         "E2E_STATIC_A11Y_RESULT",
         "E2E_LIVE_STACK_RESULT",

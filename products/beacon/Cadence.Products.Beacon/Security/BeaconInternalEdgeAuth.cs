@@ -135,11 +135,19 @@ public sealed class BeaconInternalEdgeAuthenticationHandler(
             return AuthenticateResult.Fail("Invalid or expired internal edge HMAC signature.");
         }
 
+        if (!BeaconInternalEdgeProtocol.TryDecodeDisplayName(displayNameRaw, out string decodedDisplayName))
+        {
+            return AuthenticateResult.Fail("Malformed encoded X-Participant-Display-Name header.");
+        }
+
         string subjectId = participantGuid.ToString("D");
-        string resolvedDisplayName = string.IsNullOrWhiteSpace(displayNameRaw) ? subjectId : displayNameRaw;
+        string resolvedDisplayName = string.IsNullOrWhiteSpace(decodedDisplayName) ? subjectId : decodedDisplayName;
         string[] studies = string.IsNullOrWhiteSpace(studiesRaw)
             ? []
-            : studiesRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            : [.. studiesRaw
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(static s => !string.Equals(s, "*", StringComparison.Ordinal))
+                .Distinct(StringComparer.OrdinalIgnoreCase)];
 
         var caller = new GxPCallerContext(
             ActorId: subjectId,

@@ -15,6 +15,7 @@ using Cadence.Core.GxP.Time;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Security;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -65,7 +66,8 @@ public sealed class BeaconEproIngestionService(
             || studyKey.Value == Guid.Empty
             || request.ParticipantKey.Value == Guid.Empty
             || !string.Equals(caller.ParticipantSubject, request.ParticipantKey.ToString(), StringComparison.OrdinalIgnoreCase)
-            || caller.TenantId != tenantKey)
+            || caller.TenantId != tenantKey
+            || !BeaconStudyScopeGuard.CanParticipantAccessStudy(caller, studyKey))
         {
             return Denied(diaryId, idempotencyKey, now, 403, "BEACON.PARTICIPANT_SCOPE_DENIED",
                 "ePRO submission caller does not match the authorized participant scope.");

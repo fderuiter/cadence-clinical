@@ -1,0 +1,62 @@
+name: Download and Verify PostgreSQL Shard Evidence
+description: Downloads all 4 verified PostgreSQL test shard artifacts for the current commit SHA and workflow run, validates shard provenance, and assembles them into TestResults/gxp.
+
+inputs:
+  path:
+    description: Destination directory for assembled PostgreSQL GxP test evidence.
+    required: false
+    default: "TestResults/gxp"
+
+runs:
+  using: composite
+  steps:
+    - name: Download PostgreSQL shard artifacts
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: gxp-test-evidence-shard-*-${{ github.sha }}-${{ github.run_id }}-*
+        path: ${{ runner.temp }}/gxp-shards
+        merge-multiple: false
+
+    - name: Verify provenance and assemble PostgreSQL shard artifacts
+      shell: bash
+      env:
+        TARGET_DIR: ${{ inputs.path }}
+        EXPECTED_SHA: ${{ github.sha }}
+        EXPECTED_RUN_ID: ${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        rm -rf "${TARGET_DIR}"
+        mkdir -p "${TARGET_DIR}"
+        SHARDS_ROOT="${RUNNER_TEMP}/gxp-shards"
+        for shard in integration-0 integration-1 integration-2 e2e; do
+          prefix="gxp-test-evidence-shard-${shard}-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-"
+          latest_dir=""
+          latest_attempt=-1
+          for candidate in "${SHARDS_ROOT}/${prefix}"*; do
+            [ -d "${candidate}" ] || continue
+            base="$(basename "${candidate}")"
+            attempt="${base#"${prefix}"}"
+            if [[ "${attempt}" =~ ^[0-9]+$ ]] && [ "${attempt}" -gt "${latest_attempt}" ]; then
+              latest_attempt="${attempt}"
+              latest_dir="${candidate}"
+            fi
+          done
+          if [ -z "${latest_dir}" ]; then
+            echo "::error::Missing verified shard artifact for '${shard}' (expected prefix '${prefix}<attempt>')."
+            exit 1
+          fi
+          meta_file="${latest_dir}/shard-meta.env"
+          if [ ! -f "${meta_file}" ]; then
+            echo "::error::Shard artifact '${latest_dir}' is missing provenance manifest shard-meta.env."
+            exit 1
+          fi
+          meta_sha="$(awk -F= '$1 == "GITHUB_SHA" { print $2; exit }' "${meta_file}")"
+          meta_run_id="$(awk -F= '$1 == "GITHUB_RUN_ID" { print $2; exit }' "${meta_file}")"
+          meta_shard="$(awk -F= '$1 == "SHARD" { print $2; exit }' "${meta_file}")"
+          if [ "${meta_sha}" != "${EXPECTED_SHA}" ] || [ "${meta_run_id}" != "${EXPECTED_RUN_ID}" ] || [ "${meta_shard}" != "${shard}" ]; then
+            echo "::error::Shard artifact provenance mismatch for '${shard}' (got sha='${meta_sha}', run_id='${meta_run_id}', shard='${meta_shard}')."
+            exit 1
+          fi
+          find "${latest_dir}" -maxdepth 1 -type f \( -name '*.trx' -o -name '*.database.txt' -o -name 'shard-*.manifest.txt' \) -exec cp -f {} "${TARGET_DIR}/" \;
+        done
+        rm -rf "${SHARDS_ROOT}"

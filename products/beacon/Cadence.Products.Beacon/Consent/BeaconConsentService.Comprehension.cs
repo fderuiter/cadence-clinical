@@ -11,6 +11,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Security;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -28,11 +29,12 @@ public sealed partial class BeaconConsentService
         ValidateAuthenticatedActor(caller);
 
         if (caller.IsParticipant
-            && !string.Equals(caller.ParticipantSubject, request.ParticipantKey.ToString(), StringComparison.OrdinalIgnoreCase))
+            && (!string.Equals(caller.ParticipantSubject, request.ParticipantKey.ToString(), StringComparison.OrdinalIgnoreCase)
+                || !BeaconStudyScopeGuard.IsParticipantAuthorizedForStudy(caller, request.TenantKey, request.StudyKey)))
         {
             return new ParticipantComprehensionAttemptOutcome(
                 false, 0, 0, null, null, "BEACON.SCOPE_DENIED",
-                "Participant caller may only submit comprehension attempts for their own participant record.", false);
+                "Participant caller is not authorized for the requested study or participant record.", false);
         }
 
         ParticipantEligibilityStatus status = await _gate

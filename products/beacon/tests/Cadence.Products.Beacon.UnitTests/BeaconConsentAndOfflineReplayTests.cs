@@ -122,6 +122,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
 
     private static GxPCallerContext ParticipantCaller(
         ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
         ClinicalParticipantId participantKey,
         string displayName = "Verified Participant") =>
         new(
@@ -129,7 +130,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
             tenantKey,
             new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyKey.ToString()], StringComparer.OrdinalIgnoreCase),
             IsParticipant: true,
             ParticipantSubject: participantKey.ToString(),
             DisplayName: displayName);
@@ -207,7 +208,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
         listed.Should().ContainSingle();
         listed[0].ComprehensionAnswerKey.Should().BeNull();
 
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Maria Garcia");
+        GxPCallerContext participant = ParticipantCaller(tenantKey, studyKey, participantKey, "Maria Garcia");
 
         // Failing server-graded comprehension attempt returns remediation and records audit entry without issuing a token.
         ParticipantComprehensionAttemptOutcome failedAttempt = await consent.SubmitComprehensionAttemptAsync(
@@ -292,7 +293,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
                 "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
             ct);
 
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey);
+        GxPCallerContext participant = ParticipantCaller(tenantKey, studyKey, participantKey);
         string validComp = await GradeComprehensionAsync(
             consent, participant, tenantKey, studyKey, participantKey,
             "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
@@ -414,7 +415,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
                 "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
             ct);
 
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey);
+        GxPCallerContext participant = ParticipantCaller(tenantKey, studyKey, participantKey);
 
         async Task<ParticipantConsentCaptureOutcome> TrySubmitWithLiveness(string livenessToken)
         {
@@ -483,7 +484,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
                 "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
             ct);
 
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Alex Rivera");
+        GxPCallerContext participant = ParticipantCaller(tenantKey, studyKey, participantKey, "Alex Rivera");
         string compToken = await GradeComprehensionAsync(
             consent, participant, tenantKey, studyKey, participantKey, "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
         string livenessToken = IssueLivenessToken(tenantKey, studyKey, siteKey, participantKey, clock.UtcNow, score: 0.98m);
@@ -553,8 +554,8 @@ public sealed class BeaconConsentAndOfflineReplayTests
                 "ICF-MAIN", "v1.0", "en-US", "P-1.0", SampleDigestV1, 80, false, clock.UtcNow, DefaultAnswerKey),
             ct);
 
-        GxPCallerContext callerA = ParticipantCaller(tenantKey, participantA, "Participant A");
-        GxPCallerContext callerB = ParticipantCaller(tenantKey, participantB, "Participant B");
+        GxPCallerContext callerA = ParticipantCaller(tenantKey, studyKey, participantA, "Participant A");
+        GxPCallerContext callerB = ParticipantCaller(tenantKey, studyKey, participantB, "Participant B");
 
         string compA = await GradeComprehensionAsync(
             consent, callerA, tenantKey, studyKey, participantA, "ICF-MAIN", "v1.0", "en-US", SampleDigestV1, ct);
@@ -620,7 +621,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
 
         GxPCallerContext staff = StaffCaller(tenantKey);
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Jordan Lee");
+        GxPCallerContext participant = ParticipantCaller(tenantKey, studyKey, participantKey, "Jordan Lee");
 
         await consent.PinTemplateAsync(
             staff, tenantKey, studyKey,
@@ -770,7 +771,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
                 ComprehensionQuestions: [new ConsentComprehensionQuestion("q1", "¿Es voluntaria su participación?", ["voluntary", "mandatory"])]),
             ct);
 
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Maria Garcia");
+        GxPCallerContext participant = ParticipantCaller(tenantKey, studyKey, participantKey, "Maria Garcia");
         ParticipantConsentTemplate? spanish = await consent.GetParticipantConsentTemplateAsync(
             participant, tenantKey, studyKey, "es", ct);
 
@@ -840,7 +841,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
-        GxPCallerContext participant = ParticipantCaller(tenantKey, participantKey, "Elena Vance");
+        GxPCallerContext participant = ParticipantCaller(tenantKey, studyKey, participantKey, "Elena Vance");
 
         await consent.PinTemplateAsync(
             StaffCaller(tenantKey), tenantKey, studyKey,
