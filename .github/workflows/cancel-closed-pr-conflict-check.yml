@@ -1,0 +1,21 @@
+name: Cancel Closed PR Conflict Check
+
+on:
+  pull_request:
+    types: [closed]
+
+concurrency:
+  group: Conflict Check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  cancel-conflict-check:
+    name: Cancel Closed PR Conflict Check
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: No-op cancellation placeholder
+        run: "true"

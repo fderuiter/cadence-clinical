@@ -598,8 +598,19 @@ public sealed partial class ContainerImagePinTests
             "dotnet-11-servicing must group dotnet-ef with $(DotNetServicingVersion)");
         OpenPullRequestsLimitLine().Matches(dependabot)
             .Select(m => int.Parse(m.Groups["limit"].Value, System.Globalization.CultureInfo.InvariantCulture))
-            .Should().Equal([5, 5, 1, 1, 1, 1, 2],
-                "dependabot.yml open-pull-requests-limit values must sum to 16 across nuget, npm, container, and github-actions blocks");
+            .Should().Equal([4, 4, 1, 1, 1, 1, 2],
+                "dependabot.yml open-pull-requests-limit values must sum to 14 across nuget, npm, container, and github-actions blocks");
+
+        ScheduleDayLine().Matches(dependabot)
+            .Select(m => m.Groups["day"].Value)
+            .Should().Equal(["monday", "tuesday", "wednesday", "thursday", "thursday", "wednesday", "friday"],
+                "dependabot.yml weekly schedules must be staggered across Monday-Friday so ecosystems do not collide");
+        ScheduleTimeUtcBlock().Matches(dependabot)
+            .Should().HaveCount(7,
+                "all 7 dependabot.yml update blocks must declare an explicit 06:00 UTC schedule");
+        CooldownDefaultDaysBlock().Matches(dependabot)
+            .Should().HaveCount(7,
+                "all 7 dependabot.yml update blocks must enforce a 7-day cooldown soak window");
 
         DotnetMajorIgnoreRule().IsMatch(dependabot).Should().BeTrue(
             "dependabot.yml must ignore version-update:semver-major for mcr.microsoft.com/dotnet/*");
@@ -1048,7 +1059,7 @@ public sealed partial class ContainerImagePinTests
 
         AssertMalformedManifestFails(
             ".github/dependabot.yml",
-            dependabotContent.Replace("    open-pull-requests-limit: 2", "    open-pull-requests-limit: 7", StringComparison.Ordinal));
+            dependabotContent.Replace("    open-pull-requests-limit: 2", "    open-pull-requests-limit: 9", StringComparison.Ordinal));
 
         VerifyPreCommitIndexValidation(buildPropsContent, packagesPropsContent, dependabotContent);
     }
@@ -1608,7 +1619,7 @@ public sealed partial class ContainerImagePinTests
 
             string excessiveLimitsDependabot = dependabotContent.Replace(
                 "    open-pull-requests-limit: 2",
-                "    open-pull-requests-limit: 7",
+                "    open-pull-requests-limit: 9",
                 StringComparison.Ordinal);
             File.WriteAllText(Path.Combine(tempGit, ".github", "dependabot.yml"), excessiveLimitsDependabot);
             RunGit(tempGit, "add", ".github/dependabot.yml");
@@ -1951,6 +1962,15 @@ public sealed partial class ContainerImagePinTests
 
     [GeneratedRegex(@"^\s*open-pull-requests-limit:\s*(?<limit>\d+)\s*$", RegexOptions.Multiline)]
     private static partial Regex OpenPullRequestsLimitLine();
+
+    [GeneratedRegex(@"^\s*day:\s*""(?<day>[a-z]+)""\s*$", RegexOptions.Multiline)]
+    private static partial Regex ScheduleDayLine();
+
+    [GeneratedRegex(@"^\s*time:\s*""06:00""\s*\r?\n\s*timezone:\s*""UTC""\s*$", RegexOptions.Multiline)]
+    private static partial Regex ScheduleTimeUtcBlock();
+
+    [GeneratedRegex(@"^\s*cooldown:\s*\r?\n\s*default-days:\s*7\s*$", RegexOptions.Multiline)]
+    private static partial Regex CooldownDefaultDaysBlock();
 
     [GeneratedRegex(@"dependency-name:\s*""r-base""\s*\r?\n\s*update-types:\s*\[\s*""version-update:semver-major"",\s*""version-update:semver-minor"",\s*""version-update:semver-patch"",?\s*\]")]
     private static partial Regex SceRIgnoreRule();

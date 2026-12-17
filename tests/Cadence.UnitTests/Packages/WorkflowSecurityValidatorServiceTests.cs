@@ -56,6 +56,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               build:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -76,6 +77,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               local-steps:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -95,6 +97,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               build:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -119,6 +122,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               scan:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -139,6 +143,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               scan:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -207,6 +212,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               build:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -242,6 +248,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               build:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 steps:
                   - uses: actions/setup-node@{{ValidSetupNodeSha}} # v7
             """);
@@ -256,6 +263,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               build:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 steps:
                   - uses: actions/setup-node@{{ValidSetupNodeSha}} # v7
             """);
@@ -270,6 +278,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               build:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions: write-all
                 steps:
                   - uses: actions/setup-node@{{ValidSetupNodeSha}} # v7
@@ -286,6 +295,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               automerge:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: write
                   pull-requests: write
@@ -310,6 +320,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
               sanitize:
                 if: github.event.issue.pull_request && contains(github.event.comment.body, '[CI/CD Fix Attempt ')
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   issues: write
                 steps:
@@ -332,6 +343,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
                   github.event.comment.user.type == 'Bot' &&
                   github.event.comment.user.login == 'github-actions[bot]'
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   issues: write
                   pull-requests: write
@@ -355,6 +367,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
                   github.event.comment.user.type == 'Bot' &&
                   github.event.comment.user.login == 'github-actions[bot]'
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   issues: write
                 steps:
@@ -377,6 +390,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               deploy:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                   pages: write
@@ -461,6 +475,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
                     github.event_name == 'pull_request'
                   )
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -489,6 +504,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -511,6 +527,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -537,6 +554,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -638,6 +656,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               conflict-check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -659,6 +678,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               conflict-check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -680,6 +700,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               conflict-check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -706,6 +727,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
               classify:
                 if: github.event_name == 'pull_request'
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                   pull-requests: write
@@ -727,6 +749,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
               classify:
                 if: github.event_name == 'pull_request'
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                   pull-requests: write
@@ -750,6 +773,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
               classify:
                 if: github.event_name == 'pull_request'
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                   pull-requests: write
@@ -775,6 +799,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -793,6 +818,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -810,6 +836,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             jobs:
               check:
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                 steps:
@@ -1007,6 +1034,7 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
               classify:
                 if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
                 runs-on: ubuntu-latest
+                timeout-minutes: 10
                 permissions:
                   contents: read
                   pull-requests: write
@@ -1026,6 +1054,115 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
             """);
 
         WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(expectedExitCode);
+    }
+
+    [Fact]
+    public void ValidateWorkflowSecurity_RejectsNonReusableJobMissingTimeout_EvenWhenStepSetsTimeout()
+    {
+        Write(".github/workflows/missing-timeout.yml", $$"""
+            name: Missing Timeout
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                permissions:
+                  contents: read
+                steps:
+                  - name: Step with timeout
+                    timeout-minutes: 10
+                    uses: actions/setup-node@{{ValidSetupNodeSha}} # v7
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("91")]
+    [InlineData("360")]
+    [InlineData("10.5")]
+    [InlineData("ten")]
+    [InlineData("${{ inputs.timeout }}")]
+    [InlineData("")]
+    public void ValidateWorkflowSecurity_RejectsInvalidOrOutOfRangeJobTimeouts(string timeoutValue)
+    {
+        Write(".github/workflows/bad-timeout.yml", $$"""
+            name: Bad Timeout
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                timeout-minutes: {{timeoutValue}}
+                permissions:
+                  contents: read
+                steps:
+                  - uses: actions/setup-node@{{ValidSetupNodeSha}} # v7
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("65")]
+    [InlineData("90")]
+    [InlineData("15 # bounded timeout")]
+    public void ValidateWorkflowSecurity_AcceptsBoundedJobTimeoutsAndInlineComments(string timeoutValue)
+    {
+        Write(".github/workflows/valid-timeout.yml", $$"""
+            name: Valid Timeout
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                timeout-minutes: {{timeoutValue}}
+                permissions:
+                  contents: read
+                steps:
+                  - uses: actions/setup-node@{{ValidSetupNodeSha}} # v7
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(0);
+    }
+
+    [Fact]
+    public void ValidateWorkflowSecurity_AllowsReusableCallerWithoutTimeout_AndRejectsCallerWithTimeout()
+    {
+        Write(".github/workflows/reusable-caller.yml", """
+            name: Reusable Caller
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              call-build:
+                permissions:
+                  contents: read
+                uses: ./.github/workflows/reusable.yml
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(0);
+
+        Write(".github/workflows/reusable-caller.yml", """
+            name: Reusable Caller With Timeout
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              call-build:
+                timeout-minutes: 10
+                permissions:
+                  contents: read
+                uses: ./.github/workflows/reusable.yml
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
     }
 
     private static string ExtractConflictCheckScript(string[] lines)
