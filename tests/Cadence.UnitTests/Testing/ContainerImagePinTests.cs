@@ -51,7 +51,13 @@ public sealed partial class ContainerImagePinTests
             match.Groups["digest"].Value.Should().HaveLength(64);
         }
 
-        DotnetEfVersionMajor().Match(dockerfile).Groups[1].Value.Should().Be(expectedMajor);
+        DotnetEfHardcodedVersion().IsMatch(dockerfile).Should().BeFalse(
+            "docker/Dockerfile.dotnet must derive dotnet-ef from .config/dotnet-tools.json instead of hardcoding a literal version");
+
+        using var toolsJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, ".config", "dotnet-tools.json")));
+        string dotnetEfVersion = toolsJson.RootElement.GetProperty("tools").GetProperty("dotnet-ef").GetProperty("version").GetString()!;
+        dotnetEfVersion.Split('.')[0].Should().Be(expectedMajor,
+            $".config/dotnet-tools.json dotnet-ef version must stay on .NET {expectedMajor}");
     }
 
     [Fact]
@@ -69,9 +75,12 @@ public sealed partial class ContainerImagePinTests
             "dotnet-ef must disable rollForward for deterministic CLI execution");
 
         string dockerfile = File.ReadAllText(Path.Combine(Root, "docker", "Dockerfile.dotnet"));
-        string dockerfileEfVersion = DotnetEfExactVersion().Match(dockerfile).Groups["version"].Value;
-        dockerfileEfVersion.Should().Be(servicingVersion,
-            "docker/Dockerfile.dotnet must install the same dotnet-ef version as .config/dotnet-tools.json and $(DotNetServicingVersion)");
+        DotnetEfHardcodedVersion().IsMatch(dockerfile).Should().BeFalse(
+            "docker/Dockerfile.dotnet must not hardcode a dotnet-ef --version literal");
+        dockerfile.Should().Contain("COPY .config/dotnet-tools.json",
+            "docker/Dockerfile.dotnet must copy .config/dotnet-tools.json before installing dotnet-ef")
+            .And.Contain("dotnet tool install --global dotnet-ef --version",
+                "docker/Dockerfile.dotnet must install global dotnet-ef using the version derived from .config/dotnet-tools.json");
     }
 
     [Fact]
@@ -271,14 +280,35 @@ public sealed partial class ContainerImagePinTests
     public void MsBuildPropsAndPackages_EliminateDuplicateCohortLiteralsAndAlignAppHost()
     {
         var propsDoc = XDocument.Load(Path.Combine(Root, "Directory.Build.props"));
-        ReadMsBuildProperty(propsDoc, "DotNetServicingVersion").Should().Be("11.0.0");
-        ReadMsBuildProperty(propsDoc, "AspireHostingVersion").Should().Be("17.0.1");
-        ReadMsBuildProperty(propsDoc, "IdentityModelVersion").Should().Be("8.23.0");
-        ReadMsBuildProperty(propsDoc, "DotNetAiVersion").Should().Be("10.11.1");
-        ReadMsBuildProperty(propsDoc, "OpenTelemetryVersion").Should().Be("1.20.1");
-        ReadMsBuildProperty(propsDoc, "OpenTelemetryInstrumentationVersion").Should().Be("1.20.2");
-        ReadMsBuildProperty(propsDoc, "MassTransitVersion").Should().Be("8.5.12");
-        ReadMsBuildProperty(propsDoc, "FluentValidationVersion").Should().Be("12.2.0");
+        string[] cohortProperties =
+        [
+            "DotNetServicingVersion",
+            "AspireHostingVersion",
+            "IdentityModelVersion",
+            "DotNetAiVersion",
+            "OpenTelemetryVersion",
+            "OpenTelemetryInstrumentationVersion",
+            "MassTransitVersion",
+            "FluentValidationVersion",
+            "NpgsqlVersion",
+        ];
+
+        var cohortValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string propertyName in cohortProperties)
+        {
+            string value = ReadMsBuildProperty(propsDoc, propertyName).Trim();
+            value.Should().NotBeNullOrWhiteSpace($"{propertyName} must be defined in Directory.Build.props");
+            value.Should().NotContain("$(", $"{propertyName} must declare a concrete semver value");
+            SemverVersion().IsMatch(value).Should().BeTrue($"{propertyName} ('{value}') must be a valid semantic version");
+            cohortValues[propertyName] = value;
+        }
+
+        cohortValues["DotNetServicingVersion"].Should().StartWith("11.0.",
+            "DotNetServicingVersion must remain on the .NET 11.0.x servicing line");
+        int.Parse(cohortValues["DotNetAiVersion"].Split('.')[0], System.Globalization.CultureInfo.InvariantCulture)
+            .Should().BeLessThan(12, "DotNetAiVersion must stay below 12.0 while targeting net11.0");
+        cohortValues["MassTransitVersion"].Should().StartWith("8.",
+            "MassTransitVersion must stay on Apache-2.0 8.x (ADR-2524)");
 
         var appHostDoc = XDocument.Load(Path.Combine(Root, "apps", "apphost", "src", "Cadence.AppHost.csproj"));
         string? appHostSdkVersion = appHostDoc.Descendants("Sdk")
@@ -318,6 +348,25 @@ public sealed partial class ContainerImagePinTests
             {
                 version.Should().Be("$(IdentityModelVersion)", $"{id} must reference $(IdentityModelVersion)");
             }
+            else if (id.StartsWith("OpenTelemetry", StringComparison.Ordinal))
+            {
+                version.Should().BeOneOf("$(OpenTelemetryVersion)", "$(OpenTelemetryInstrumentationVersion)");
+            }
+            else if (string.Equals(id, "MassTransit", StringComparison.Ordinal) ||
+                     id.StartsWith("MassTransit.", StringComparison.Ordinal))
+            {
+                version.Should().Be("$(MassTransitVersion)", $"{id} must reference $(MassTransitVersion)");
+            }
+            else if (string.Equals(id, "FluentValidation", StringComparison.Ordinal) ||
+                     id.StartsWith("FluentValidation.", StringComparison.Ordinal))
+            {
+                version.Should().Be("$(FluentValidationVersion)", $"{id} must reference $(FluentValidationVersion)");
+            }
+            else if (string.Equals(id, "Npgsql", StringComparison.Ordinal) ||
+                     id.StartsWith("Npgsql.", StringComparison.Ordinal))
+            {
+                version.Should().Be("$(NpgsqlVersion)", $"{id} must reference $(NpgsqlVersion)");
+            }
         }
 
         var literalVersions = packageVersions
@@ -327,9 +376,18 @@ public sealed partial class ContainerImagePinTests
         literalVersions.Should().OnlyHaveUniqueItems(
             "shared NuGet cohorts must use MSBuild properties in Directory.Build.props instead of repeating literal versions");
 
-        packageVersions.Should().Contain(("TngTech.ArchUnitNET.xUnitV3", "0.13.5"),
-            "Cadence.ArchitectureTests must bind ArchUnitNET through TngTech.ArchUnitNET.xUnitV3");
-        packageVersions.Should().Contain(("xunit.v3", "4.0.3"));
+        string archUnitVersion = packageVersions
+            .Single(p => string.Equals(p.Id, "TngTech.ArchUnitNET.xUnitV3", StringComparison.Ordinal))
+            .Version;
+        SemverVersion().IsMatch(archUnitVersion).Should().BeTrue(
+            "Cadence.ArchitectureTests must bind ArchUnitNET through a valid semver TngTech.ArchUnitNET.xUnitV3 pin");
+
+        string xunitV3Version = packageVersions
+            .Single(p => string.Equals(p.Id, "xunit.v3", StringComparison.Ordinal))
+            .Version;
+        SemverVersion().IsMatch(xunitV3Version).Should().BeTrue(
+            "xunit.v3 must declare a valid semver version in Directory.Packages.props");
+
         packageVersions.Select(p => p.Id).Should().NotContain(
             ["TngTech.ArchUnitNET.xUnit", "xunit", "xunit.assert", "xunit.core"],
             "legacy xunit v2 packages must never coexist with xunit.v3");
@@ -337,9 +395,9 @@ public sealed partial class ContainerImagePinTests
         string archAssetsPath = Path.Combine(Root, "tests", "Cadence.ArchitectureTests", "obj", "project.assets.json");
         File.Exists(archAssetsPath).Should().BeTrue("Cadence.ArchitectureTests must be restored before running tests");
         string archAssets = File.ReadAllText(archAssetsPath);
-        archAssets.Should().Contain("\"TngTech.ArchUnitNET.xUnitV3/0.13.5\"")
-            .And.Contain("\"TngTech.ArchUnitNET/0.13.5\"")
-            .And.Contain("\"xunit.v3.assert/4.0.3\"")
+        archAssets.Should().Contain($"\"TngTech.ArchUnitNET.xUnitV3/{archUnitVersion}\"")
+            .And.Contain($"\"TngTech.ArchUnitNET/{archUnitVersion}\"")
+            .And.Contain($"\"xunit.v3.assert/{xunitV3Version}\"")
             .And.NotContain("\"TngTech.ArchUnitNET.xUnit/")
             .And.NotContain("\"xunit.assert/");
 
@@ -515,6 +573,7 @@ public sealed partial class ContainerImagePinTests
             .And.Contain("opentelemetry:")
             .And.Contain("masstransit:")
             .And.Contain("fluentvalidation:")
+            .And.Contain("npgsql:")
             .And.Contain("dotnet-testing:")
             .And.Contain("analyzers:")
             .And.Contain("anthropic:")
@@ -550,6 +609,8 @@ public sealed partial class ContainerImagePinTests
             "dependabot.yml must ignore version-update:semver-major for Microsoft.EntityFrameworkCore*");
         NugetDotnetEfMajorIgnoreRule().IsMatch(dependabot).Should().BeTrue(
             "dependabot.yml must ignore version-update:semver-major for dotnet-ef");
+        NugetNpgsqlMajorIgnoreRule().IsMatch(dependabot).Should().BeTrue(
+            "dependabot.yml must ignore version-update:semver-major for Npgsql*");
         NugetXunitMajorIgnoreRule().IsMatch(dependabot).Should().BeTrue(
             "dependabot.yml must ignore version-update:semver-major for xunit*");
         NugetTestSdkMajorIgnoreRule().IsMatch(dependabot).Should().BeTrue(
@@ -825,19 +886,71 @@ public sealed partial class ContainerImagePinTests
                 "TngTech.ArchUnitNET.xUnit",
                 StringComparison.Ordinal));
 
+        string currentXunitV3Version = XDocument.Parse(packagesPropsContent)
+            .Descendants("PackageVersion")
+            .Single(e => string.Equals(e.Attribute("Include")?.Value, "xunit.v3", StringComparison.Ordinal))
+            .Attribute("Version")!.Value;
+        string mismatchedXunitV3Version = string.Equals(currentXunitV3Version, "4.0.0", StringComparison.Ordinal)
+            ? "4.0.1"
+            : "4.0.0";
+        string xunitV3Element = $"""<PackageVersion Include="xunit.v3" Version="{currentXunitV3Version}" />""";
+        string splitXunitPackages = packagesPropsContent.Replace(
+            xunitV3Element,
+            $"""
+            {xunitV3Element}
+            <PackageVersion Include="xunit.v3.assert" Version="{mismatchedXunitV3Version}" />
+            """,
+            StringComparison.Ordinal);
+        splitXunitPackages.Should().NotBe(packagesPropsContent, "split xunit.v3 mutation fixture must modify Directory.Packages.props");
+        AssertMsBuildCohortMutationFails(buildPropsContent, splitXunitPackages);
+
         AssertMsBuildCohortMutationFails(
             buildPropsContent,
             packagesPropsContent.Replace(
-                """<PackageVersion Include="xunit.v3" Version="4.0.3" />""",
-                """
-                <PackageVersion Include="xunit.v3" Version="4.0.3" />
-                <PackageVersion Include="xunit.v3.assert" Version="4.0.0" />
-                """,
+                """<PackageVersion Include="Npgsql" Version="$(NpgsqlVersion)" />""",
+                """<PackageVersion Include="Npgsql" Version="11.0.0" />""",
                 StringComparison.Ordinal));
+
+        AssertMsBuildCohortMutationFails(
+            buildPropsContent,
+            packagesPropsContent.Replace(
+                """<PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(NpgsqlVersion)" />""",
+                """<PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />""",
+                StringComparison.Ordinal));
+
+        string missingNpgsqlPropBuildProps = NpgsqlVersionElement().Replace(buildPropsContent, string.Empty);
+        missingNpgsqlPropBuildProps.Should().NotBe(buildPropsContent);
+        AssertMsBuildCohortMutationFails(missingNpgsqlPropBuildProps, packagesPropsContent);
+
+        string dockerfileContent = File.ReadAllText(Path.Combine(Root, "docker", "Dockerfile.dotnet"));
+        string hardcodedDockerfile = dockerfileContent.Replace(
+            "dotnet-ef --version \"${ef_version}\"",
+            "dotnet-ef --version 11.0.0",
+            StringComparison.Ordinal);
+        hardcodedDockerfile.Should().NotBe(dockerfileContent, "hardcoded dotnet-ef mutation fixture must modify docker/Dockerfile.dotnet");
+        AssertDockerfileMutationFails(buildPropsContent, hardcodedDockerfile);
+
+        string missingCopyDockerfile = dockerfileContent.Replace(
+            "COPY .config/dotnet-tools.json .config/dotnet-tools.json",
+            string.Empty,
+            StringComparison.Ordinal);
+        missingCopyDockerfile.Should().NotBe(dockerfileContent, "missing COPY mutation fixture must modify docker/Dockerfile.dotnet");
+        AssertDockerfileMutationFails(buildPropsContent, missingCopyDockerfile);
 
         AssertMalformedManifestFails(
             ".github/dependabot.yml",
             dependabotContent.Replace("dotnet-testing:", "legacy-testing-group:", StringComparison.Ordinal));
+
+        AssertMalformedManifestFails(
+            ".github/dependabot.yml",
+            dependabotContent.Replace("      npgsql:\n        patterns:\n          - \"Npgsql*\"\n", string.Empty, StringComparison.Ordinal));
+
+        AssertMalformedManifestFails(
+            ".github/dependabot.yml",
+            dependabotContent.Replace(
+                "- dependency-name: \"Npgsql*\"\n        update-types: [\"version-update:semver-major\"]",
+                string.Empty,
+                StringComparison.Ordinal));
 
         AssertMalformedManifestFails(
             ".github/dependabot.yml",
@@ -1395,6 +1508,24 @@ public sealed partial class ContainerImagePinTests
         }
     }
 
+    private static void AssertDockerfileMutationFails(string buildPropsContent, string mutatedDockerfileContent)
+    {
+        string tempDir = CreateTempDir();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir, "docker"));
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Build.props"), buildPropsContent);
+            File.WriteAllText(Path.Combine(tempDir, "docker", "Dockerfile.dotnet"), mutatedDockerfileContent);
+
+            DependencyValidatorService.ValidateDependencies(tempDir).Should().Be(1,
+                "DependencyValidatorService must fail closed when docker/Dockerfile.dotnet hardcodes dotnet-ef or omits .config/dotnet-tools.json derivation");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static void VerifyPreCommitIndexValidation(
         string buildPropsContent,
         string packagesPropsContent,
@@ -1733,11 +1864,14 @@ public sealed partial class ContainerImagePinTests
     [GeneratedRegex(@"^FROM mcr\.microsoft\.com/dotnet/(?<repo>sdk|aspnet):(?<major>\d+)\.\d+\.\d+@sha256:(?<digest>[0-9a-f]{64})\b", RegexOptions.Multiline)]
     private static partial Regex DotnetBaseImage();
 
-    [GeneratedRegex(@"dotnet-ef --version (\d+)\.")]
-    private static partial Regex DotnetEfVersionMajor();
+    [GeneratedRegex(@"dotnet-ef\s+--version\s+(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b")]
+    private static partial Regex DotnetEfHardcodedVersion();
 
-    [GeneratedRegex(@"dotnet-ef --version (?<version>\d+\.\d+\.\d+)\b")]
-    private static partial Regex DotnetEfExactVersion();
+    [GeneratedRegex(@"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")]
+    private static partial Regex SemverVersion();
+
+    [GeneratedRegex(@"<NpgsqlVersion>[^<]+</NpgsqlVersion>")]
+    private static partial Regex NpgsqlVersionElement();
 
     [GeneratedRegex(@"^FROM python:(?<version>\d+\.\d+)-slim@sha256:[0-9a-f]{64}(?:\s+AS\s+[A-Za-z0-9_-]+)?\s*$", RegexOptions.Multiline)]
     private static partial Regex ScePythonBaseImage();
@@ -1780,6 +1914,9 @@ public sealed partial class ContainerImagePinTests
 
     [GeneratedRegex(@"dependency-name:\s*""dotnet-ef""\s*\r?\n\s*update-types:\s*\[""version-update:semver-major""\]")]
     private static partial Regex NugetDotnetEfMajorIgnoreRule();
+
+    [GeneratedRegex(@"dependency-name:\s*""Npgsql\*""\s*\r?\n\s*update-types:\s*\[""version-update:semver-major""\]")]
+    private static partial Regex NugetNpgsqlMajorIgnoreRule();
 
     [GeneratedRegex(@"dependency-name:\s*""xunit\*""\s*\r?\n\s*update-types:\s*\[""version-update:semver-major""\]")]
     private static partial Regex NugetXunitMajorIgnoreRule();

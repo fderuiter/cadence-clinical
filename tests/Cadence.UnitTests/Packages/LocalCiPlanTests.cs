@@ -903,6 +903,7 @@ public partial class LocalCiPlanTests
         CiPlan.IsContainerScanTrigger(".editorconfig").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("BannedSymbols.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("tests/architecture/BannedSymbols.Http.txt").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".config/dotnet-tools.json").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("package.json").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("apps/web/package.json").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("pnpm-lock.yaml").Should().BeFalse();
@@ -1710,6 +1711,10 @@ public partial class LocalCiPlanTests
         var bannedSymbolsHttp = RunClassifyScript("tests/architecture/BannedSymbols.Http.txt");
         bannedSymbolsHttp["container_scan"].Should().Be("true");
         ExtractMatrixTargets(bannedSymbolsHttp["container_matrix"]).Should().Contain(["gateway", "platform-host", "beacon-portal", "kernel-api"]);
+
+        var dotnetTools = RunClassifyScript(".config/dotnet-tools.json");
+        dotnetTools["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(dotnetTools["container_matrix"]).Should().Contain(["gateway", "platform-host", "beacon-portal", "kernel-api"]);
     }
 
     [Fact]
