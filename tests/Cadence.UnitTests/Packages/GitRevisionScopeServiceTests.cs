@@ -531,6 +531,55 @@ public sealed class GitRevisionScopeServiceTests : IDisposable
         process.ExitCode.Should().Be(0, $"git {string.Join(' ', args)} failed: {error}");
     }
 
+    [Fact]
+    public void ResolveFileScanScope_ForceTrackedScope_ReturnsAllTrackedFilesOnFeatureBranch()
+    {
+        Write("tracked-on-main.txt", "main\n");
+        Commit("initial");
+        Git("checkout", "-b", "feature/forced-tracked");
+        Write("feature-change.txt", "feature\n");
+        Commit("feature");
+
+        var scope = GitRevisionScopeService.ResolveFileScanScope(
+            _dir,
+            baseRef: "main",
+            forceTrackedScope: true);
+
+        scope.Kind.Should().Be(GitScopeKind.TrackedFiles);
+        scope.UsedTrackedFallback.Should().BeFalse();
+        scope.Files.Should().Contain(["tracked-on-main.txt", "feature-change.txt"]);
+    }
+
+    [Fact]
+    public void ResolveFileScanScope_IncludeUntracked_IncludesUntrackedFilesInBranchDiffAndHeadFallback()
+    {
+        Write("tracked.txt", "initial\n");
+        Commit("initial");
+
+        // When HEAD == main, includeUntracked still surfaces untracked files alongside tracked files.
+        Write("untracked-on-main.txt", "untracked\n");
+        var headScopeDefault = GitRevisionScopeService.ResolveFileScanScope(_dir, baseRef: "main");
+        headScopeDefault.Files.Should().NotContain("untracked-on-main.txt");
+
+        var headScopeWithUntracked = GitRevisionScopeService.ResolveFileScanScope(_dir, baseRef: "main", includeUntracked: true);
+        headScopeWithUntracked.Files.Should().Contain(["tracked.txt", "untracked-on-main.txt"]);
+
+        // On a feature branch, includeUntracked includes untracked files in BranchDiff while default omits them.
+        Git("checkout", "-b", "feature/untracked");
+        Write("feature.txt", "feature\n");
+        Commit("feature");
+        Write("untracked-on-branch.txt", "new\n");
+
+        var branchDefault = GitRevisionScopeService.ResolveFileScanScope(_dir, baseRef: "main");
+        branchDefault.Kind.Should().Be(GitScopeKind.BranchDiff);
+        branchDefault.Files.Should().Contain("feature.txt");
+        branchDefault.Files.Should().NotContain("untracked-on-branch.txt");
+
+        var branchWithUntracked = GitRevisionScopeService.ResolveFileScanScope(_dir, baseRef: "main", includeUntracked: true);
+        branchWithUntracked.Kind.Should().Be(GitScopeKind.BranchDiff);
+        branchWithUntracked.Files.Should().Contain(["feature.txt", "untracked-on-branch.txt"]);
+    }
+
     private void Commit(string message)
     {
         Git("add", "-A");

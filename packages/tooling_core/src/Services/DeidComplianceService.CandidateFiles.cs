@@ -118,7 +118,8 @@ public static partial class DeidComplianceService
         bool forceTrackedScan = false,
         GitIndexReader? reader = null,
         string? eventName = null,
-        string? gitRef = null)
+        string? gitRef = null,
+        bool includeUntracked = false)
     {
         IEnumerable<string> relative;
         if (files is not null)
@@ -138,7 +139,9 @@ public static partial class DeidComplianceService
                 baseRef: baseRef,
                 pushBefore: pushBefore,
                 eventName: eventName,
-                gitRef: gitRef);
+                gitRef: gitRef,
+                forceTrackedScope: forceTrackedScan,
+                includeUntracked: includeUntracked);
             relative = scope.Kind == GitScopeKind.NonGitDirectory
                 ? TrackedFiles(repoRoot)
                 : scope.Files;
