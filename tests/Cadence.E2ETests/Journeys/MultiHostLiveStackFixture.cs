@@ -12,6 +12,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Database;
+using Cadence.Database.Audit;
 using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Application.Commands;
@@ -303,6 +304,9 @@ public sealed class MultiHostLiveStackFixture : IAsyncLifetime, IJourneyArranger
         using (IServiceScope scope = platform.Services.CreateScope())
         {
             using IDisposable tenantBind = platform.Services.GetRequiredService<ITenantScope>().Bind(tenant.Value);
+            using IDisposable actorBind = scope.ServiceProvider
+                .GetRequiredService<IAuditActorScope>()
+                .Begin("svc:live-e2e-seeder", "Seed Beacon consent templates and re-consent requirement for live E2E");
             IBeaconConsentService consentService = scope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
             var staffCaller = new GxPCallerContext(
                 JourneyStudy.Coordinator,

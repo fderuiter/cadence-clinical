@@ -221,11 +221,11 @@ public static class QualityGates
             PreCommitNote = "validates staged `apps/<service>` C# blobs and `cross-service-isolation.baseline.txt` against cross-service imports and reflection lookups",
         },
         new("permission-matrix", ["validate-permission-matrix", "rbac-matrix"],
-            "Static role-to-permission grants in `PermissionMatrix` and repository RBAC sources do not exceed the shrink-only `permission-matrix.baseline.txt` inventory",
+            "Static role-to-permission grants in `PermissionMatrix` and repository RBAC sources do not exceed the shrink-only `permission-matrix/` shards",
             ctx => PermissionMatrixRatchetService.Check(ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader) == 0)
         {
             PreCommit = PreCommitMode.Quick,
-            PreCommitNote = "checks staged RBAC sources and `permission-matrix.baseline.txt` against the shrink-only grant inventory",
+            PreCommitNote = "checks staged RBAC sources and `permission-matrix/` shards against the shrink-only grant inventory",
         },
         new("security", ["audit-security", "detect-secrets", "secrets-scan"],
             "Scans changed or tracked files for hard-coded secrets, high-entropy strings, credentials, and tokens against sharded `baselines/secrets/` SHA-1 hashes",

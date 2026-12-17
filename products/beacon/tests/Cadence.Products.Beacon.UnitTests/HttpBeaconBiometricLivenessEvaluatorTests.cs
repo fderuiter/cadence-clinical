@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Claims;
@@ -14,13 +15,16 @@ using Cadence.Beacon.Portal;
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
+using Cadence.Database;
 using Cadence.Products.Beacon;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Subjects;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -29,6 +33,8 @@ using Cadence.Testing.Time;
 
 using FluentAssertions;
 
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -293,7 +299,15 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         services.AddCadenceCoreGxP();
         using ServiceProvider sp = services.BuildServiceProvider();
 
-        var store = new BeaconWorkflowStore();
+        await using var sqlite = new SqliteConnection("Data Source=:memory:");
+        await sqlite.OpenAsync(CancellationToken.None);
+        DbContextOptions<BeaconDbContext> dbOptions = new DbContextOptionsBuilder<BeaconDbContext>()
+            .UseSqlite(sqlite)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.Sqlite)
+            .AddInterceptors(new GxPAuditInterceptor(() => "crc-coordinator-1", kernelClock))
+            .Options;
+        await using var db = new BeaconDbContext(dbOptions);
+        await db.Database.EnsureCreatedAsync(CancellationToken.None);
         var audit = new CapturingAuditService(sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>());
         IGxPESignatureService signatures = sp.GetRequiredService<IGxPESignatureService>();
         var sigTokenUseStore = new ReplayCache(kernelClock);
@@ -305,7 +319,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         });
 
         var consent = new BeaconConsentService(
-            store,
+            db,
             clock,
             audit,
             signatures,
@@ -323,8 +337,26 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         ClinicalParticipantId otherSiteParticipantKey = ClinicalParticipantId.New();
         ClinicalParticipantId unknownParticipantKey = ClinicalParticipantId.New();
 
-        store.RegisterParticipantEnrollment(tenant, studyKey, siteKey, participantKey);
-        store.RegisterParticipantEnrollment(tenant, studyKey, otherSiteKey, otherSiteParticipantKey);
+        db.ClinicalSubjects.AddRange(
+            ClinicalSubject.Create(
+                tenant,
+                new BeaconSubjectCode("SUBJ-001"),
+                new BeaconStudyCode(studyKey.ToString()),
+                new BeaconSiteCode(siteKey.ToString()),
+                1,
+                null,
+                null,
+                id: new BeaconSubjectId(participantKey.Value)),
+            ClinicalSubject.Create(
+                tenant,
+                new BeaconSubjectCode("SUBJ-002"),
+                new BeaconStudyCode(studyKey.ToString()),
+                new BeaconSiteCode(otherSiteKey.ToString()),
+                2,
+                null,
+                null,
+                id: new BeaconSubjectId(otherSiteParticipantKey.Value)));
+        await db.SaveChangesAsync(CancellationToken.None);
 
         var staffCaller = new GxPCallerContext(
             "crc-coordinator-1",
@@ -446,7 +478,10 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
 
         capture.Succeeded.Should().BeTrue();
 
-        IReadOnlyList<BeaconConsentRecord> storedRecords = store.GetConsentRecords(tenant, studyKey, participantKey);
+        List<BeaconConsentRecord> storedRecords = await db.ConsentRecords
+            .AsNoTracking()
+            .Where(r => r.TenantId == tenant && r.StudyKey == studyKey && r.ParticipantKey == participantKey)
+            .ToListAsync(CancellationToken.None);
         storedRecords.Should().ContainSingle();
         storedRecords[0].LivenessScore.Should().BeNull();
         storedRecords[0].LivenessMode.Should().Be(GxPAttestationConstants.CoordinatorFallbackLivenessMode);

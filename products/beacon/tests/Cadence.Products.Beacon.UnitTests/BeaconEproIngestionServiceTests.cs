@@ -184,21 +184,6 @@ public sealed class BeaconEproIngestionServiceTests
         IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
         IGxPESignatureService signatureService = sp.GetRequiredService<IGxPESignatureService>();
 
-        var store = new BeaconWorkflowStore();
-        var sigTokenUseStore = new ReplayCache(new FakeClock(FixedNow));
-        var comprehensionOptions = Options.Create(new BeaconComprehensionOptions
-        {
-            KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64,
-        });
-        var consentService = new BeaconConsentService(
-            store,
-            clock,
-            audit,
-            signatureService,
-            new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
-            new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
-            comprehensionOptions);
-
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseInMemoryDatabase($"BeaconEpro_{Guid.NewGuid():N}")
             .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.InMemoryIgnoringTransactions)
@@ -206,6 +191,20 @@ public sealed class BeaconEproIngestionServiceTests
             .AddInterceptors(new GxPAuditInterceptor(() => "participant-01", new FakeClock(FixedNow)))
             .Options;
         var db = new BeaconDbContext(options);
+
+        var sigTokenUseStore = new ReplayCache(new FakeClock(FixedNow));
+        var comprehensionOptions = Options.Create(new BeaconComprehensionOptions
+        {
+            KeyBase64 = TestSecurityContext.BeaconComprehensionKeyBase64,
+        });
+        var consentService = new BeaconConsentService(
+            db,
+            clock,
+            audit,
+            signatureService,
+            new SigTokenUseStoreGxPAdapter(sigTokenUseStore),
+            new BiometricLivenessGxPVerifier(TestSecurityContext.BiometricLivenessOptions),
+            comprehensionOptions);
 
         var tenantId = new ClinicalTenantId(Guid.CreateVersion7());
         var studyId = new ClinicalStudyId(Guid.CreateVersion7());
@@ -261,7 +260,7 @@ public sealed class BeaconEproIngestionServiceTests
             ct);
         consentOutcome.Succeeded.Should().BeTrue();
 
-        var eproService = new BeaconEproIngestionService(db, clock, consentService, audit);
+        var eproService = new BeaconEproIngestionService(db, clock, audit);
         return new TestHarness(db, sp, tenantId, studyId, participantId, staffCaller, participantCaller, consentService, eproService);
     }
 

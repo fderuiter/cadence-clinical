@@ -209,6 +209,7 @@ jobs:
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_USER_LOGIN: ${{ github.event.pull_request.user.login }}
         run: |
+          set -euo pipefail
           unset CADENCE_GXP_SNAPSHOT
           echo "Scoping repository quality sentinels at ${HEAD_SHA} (event=${EVENT_NAME}, ref=${REF_NAME})"
           SNAPSHOT_RANGE=""
@@ -671,6 +672,7 @@ jobs:
         id: run_tests
         if: always()
         run: |
+          set -euo pipefail
           pnpm -r test
           pnpm exec vitest run --config vitest.config.mjs
 

@@ -1,0 +1,42 @@
+# Static RBAC role-to-permission grant inventory baseline shard (PermissionMatrix.ROLE_PERMISSIONS).
+# One canonical grant per line: role|resource|action. Sorted ordinally. Shards may only shrink and empty shards are deleted.
+# Regenerate with CADENCE_UPDATE_BASELINE=1 (see tests/Cadence.ArchitectureTests/Architecture/PermissionMatrixSentinelTests.cs).
+admin|esource_candidate|ingest
+admin|esource_candidate|query
+admin|esource_candidate|read
+admin|esource_endpoint|configure
+admin|esource_endpoint|read
+auditor|esource_candidate|read
+authorized_er_physician|esource_candidate|ingest
+authorized_er_physician|esource_candidate|read
+authorized_er_physician|esource_candidate|reconcile
+authorized_er_physician|esource_endpoint|read
+cra|esource_candidate|query
+cra|esource_candidate|read
+cra|esource_endpoint|read
+crc|esource_candidate|ingest
+crc|esource_candidate|read
+crc|esource_candidate|reconcile
+crc|esource_endpoint|read
+investigator|esource_candidate|ingest
+investigator|esource_candidate|read
+investigator|esource_candidate|reconcile
+investigator|esource_endpoint|read
+lead_investigator|esource_candidate|ingest
+lead_investigator|esource_candidate|read
+lead_investigator|esource_candidate|reconcile
+lead_investigator|esource_endpoint|read
+monitor|esource_candidate|query
+monitor|esource_candidate|read
+principal_investigator|esource_candidate|ingest
+principal_investigator|esource_candidate|read
+principal_investigator|esource_candidate|reconcile
+principal_investigator|esource_endpoint|read
+sponsor_dm|esource_candidate|ingest
+sponsor_dm|esource_candidate|query
+sponsor_dm|esource_candidate|read
+sponsor_dm|esource_endpoint|configure
+sponsor_dm|esource_endpoint|read
+sysadmin|esource_candidate|ingest
+sysadmin|esource_endpoint|configure
+sysadmin|esource_endpoint|read
