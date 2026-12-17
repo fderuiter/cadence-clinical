@@ -11,7 +11,7 @@ namespace Cadence.ToolingCore.Services;
 /// (<c>.github/actions/**/action.{yml,yaml}</c>) for 40-character commit SHA pinning, inline version comments,
 /// <c>sha256:</c> digests on <c>docker://</c> references, <c>persist-credentials: false</c> on <c>actions/checkout</c>,
 /// least-privilege workflow token permissions, ref-guarded <c>workflow_dispatch</c> controls with typed inputs,
-/// and bot actor gating on <c>issue_comment</c> mutation jobs.
+/// bot actor gating on <c>issue_comment</c> mutation jobs, and explicit bounded job-level <c>timeout-minutes</c>.
 /// </summary>
 public static partial class WorkflowSecurityValidatorService
 {

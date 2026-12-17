@@ -244,8 +244,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(14);
-        cachedSetupDotnetCount.Should().Be(12);
+        setupDotnetCount.Should().Be(15);
+        cachedSetupDotnetCount.Should().Be(13);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
@@ -385,10 +385,12 @@ public partial class LocalCiPlanTests
         var violations = new List<string>();
         foreach (var job in CiWorkflowParser.ParseWorkflow(lines))
         {
+            var stepBlocks = ExtractJobStepBlocks(lines, job.Key);
             bool restoresNuGet = job.Steps.Any(s =>
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
-                 s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
+                 s.Run.Contains("pnpm docs:build", StringComparison.Ordinal))) ||
+                stepBlocks.Any(b => b.Contains("github/codeql-action/init@", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
                     s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true &&
@@ -403,7 +405,7 @@ public partial class LocalCiPlanTests
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
 
-            foreach (string block in ExtractJobStepBlocks(lines, job.Key))
+            foreach (string block in stepBlocks)
             {
                 bool usesComposite = block.Contains("./.github/actions/setup-dotnet", StringComparison.Ordinal);
                 bool usesDirect = block.Contains("actions/setup-dotnet@", StringComparison.Ordinal);

@@ -350,6 +350,12 @@ public static partial class WorkflowSecurityValidatorService
             return JobSection.None;
         }
 
+        if (string.Equals(propKey, "timeout-minutes", StringComparison.Ordinal))
+        {
+            currentJob.TimeoutMinutes = (lineNumber, UnquoteLiteral(cleanVal));
+            return JobSection.None;
+        }
+
         if (string.Equals(propKey, "permissions", StringComparison.Ordinal))
         {
             currentJob.PermissionsLine = lineNumber;
