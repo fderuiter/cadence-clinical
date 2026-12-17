@@ -141,7 +141,7 @@ public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatab
         ClinicalTenantId tenantId = ClinicalTenantId.New();
         ClinicalStudyId studyId = ClinicalStudyId.New();
         ClinicalParticipantId participantId = ClinicalParticipantId.New();
-        GxPCallerContext participant = ParticipantCaller(tenantId, participantId);
+        GxPCallerContext participant = ParticipantCaller(tenantId, studyId, participantId);
 
         // 1. Withdraw with zero prior consent rows under NOSUPERUSER NOBYPASSRLS role.
         await using (var ctx1 = new BeaconDbContext(CreateNpgsqlOptions(roleConn, tenantId)))
@@ -196,7 +196,7 @@ public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatab
         ClinicalSiteId siteId = ClinicalSiteId.New();
         ClinicalParticipantId participantId = ClinicalParticipantId.New();
         GxPCallerContext staff = StaffCaller(tenantId);
-        GxPCallerContext participant = ParticipantCaller(tenantId, participantId);
+        GxPCallerContext participant = ParticipantCaller(tenantId, studyId, participantId);
 
         // Seed active consent for participant under forced RLS role.
         await using (var setupCtx = new BeaconDbContext(CreateNpgsqlOptions(roleConn, tenantId)))
@@ -424,13 +424,16 @@ public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatab
             ParticipantSubject: null,
             DisplayName: "CRC PG Test");
 
-    private static GxPCallerContext ParticipantCaller(ClinicalTenantId tenantId, ClinicalParticipantId participantId) =>
+    private static GxPCallerContext ParticipantCaller(
+        ClinicalTenantId tenantId,
+        ClinicalStudyId studyId,
+        ClinicalParticipantId participantId) =>
         new(
             participantId.ToString(),
             tenantId,
             new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(["*"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyId.ToString()], StringComparer.OrdinalIgnoreCase),
             IsParticipant: true,
             ParticipantSubject: participantId.ToString(),
             DisplayName: "PG Test Participant");

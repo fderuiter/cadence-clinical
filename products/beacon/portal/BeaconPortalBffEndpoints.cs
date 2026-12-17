@@ -33,61 +33,64 @@ public static class BeaconPortalBffEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        participant.MapGet("/studies/{studyKey:guid}/eligibility", GetEligibilityAsync)
+        RouteGroupBuilder studyScoped = participant.MapGroup("/studies/{studyKey:guid}")
+            .AddEndpointFilter(new ParticipantStudyScopeEndpointFilter());
+
+        studyScoped.MapGet("/eligibility", GetEligibilityAsync)
             .Produces<EdgeParticipantEligibilityStatus>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        participant.MapGet("/studies/{studyKey:guid}/consent/template", GetConsentTemplateAsync)
+        studyScoped.MapGet("/consent/template", GetConsentTemplateAsync)
             .Produces<EdgeParticipantConsentTemplate>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        participant.MapPost("/studies/{studyKey:guid}/consent/comprehension-attempts", SubmitComprehensionAttemptAsync)
+        studyScoped.MapPost("/consent/comprehension-attempts", SubmitComprehensionAttemptAsync)
             .Produces<EdgeComprehensionAttemptOutcome>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        participant.MapPost("/studies/{studyKey:guid}/consent/comprehension", SubmitComprehensionAttemptAsync)
+        studyScoped.MapPost("/consent/comprehension", SubmitComprehensionAttemptAsync)
             .Produces<EdgeComprehensionAttemptOutcome>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        participant.MapPost("/studies/{studyKey:guid}/consent/liveness", VerifyLivenessAsync)
+        studyScoped.MapPost("/consent/liveness", VerifyLivenessAsync)
             .Produces<EdgeParticipantLivenessOutcome>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        participant.MapPost("/studies/{studyKey:guid}/consent", SubmitConsentAsync)
+        studyScoped.MapPost("/consent", SubmitConsentAsync)
             .Produces<EdgeConsentConfirmation>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        participant.MapPost("/studies/{studyKey:guid}/consent/withdraw", WithdrawConsentAsync)
+        studyScoped.MapPost("/consent/withdraw", WithdrawConsentAsync)
             .Produces<EdgeParticipantEligibilityStatus>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        participant.MapPost("/studies/{studyKey:guid}/offline-submissions", ReplayOfflineSubmissionAsync)
+        studyScoped.MapPost("/offline-submissions", ReplayOfflineSubmissionAsync)
             .Produces<EdgeOfflineSubmissionResult>(StatusCodes.Status200OK)
             .Produces<EdgeOfflineSubmissionResult>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        participant.MapGet("/studies/{studyKey:guid}/offline-submissions", ListOfflineSubmissionsAsync)
+        studyScoped.MapGet("/offline-submissions", ListOfflineSubmissionsAsync)
             .Produces<IReadOnlyList<EdgeOfflineSubmissionResult>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        participant.MapPost("/studies/{studyKey:guid}/epro/submissions", SubmitEproAsync)
+        studyScoped.MapPost("/epro/submissions", SubmitEproAsync)
             .Produces<EdgeEproIngestionResult>(StatusCodes.Status200OK)
             .Produces<EdgeEproIngestionResult>(StatusCodes.Status201Created)
             .Produces<EdgeEproIngestionResult>(StatusCodes.Status202Accepted)
@@ -96,7 +99,7 @@ public static class BeaconPortalBffEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-        participant.MapGet("/studies/{studyKey:guid}/epro/submissions", ListEproAsync)
+        studyScoped.MapGet("/epro/submissions", ListEproAsync)
             .Produces<IReadOnlyList<EdgeEproSubmissionSummary>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 

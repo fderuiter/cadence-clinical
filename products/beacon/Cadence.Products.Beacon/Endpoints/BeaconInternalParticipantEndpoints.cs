@@ -45,18 +45,22 @@ public static class BeaconInternalParticipantEndpoints
                 .RequireAuthenticatedUser());
 
         group.MapGet("/context", GetParticipantContextAsync);
-        group.MapGet("/studies/{studyKey:guid}/eligibility", GetParticipantEligibilityAsync);
-        group.MapGet("/studies/{studyKey:guid}/consent/template", GetConsentTemplateAsync);
-        group.MapPost("/studies/{studyKey:guid}/consent/comprehension-attempts", SubmitComprehensionAttemptAsync);
-        group.MapPost("/studies/{studyKey:guid}/consent/comprehension", SubmitComprehensionAttemptAsync);
-        group.MapPost("/studies/{studyKey:guid}/consent/liveness", VerifyLivenessAsync);
-        group.MapPost("/studies/{studyKey:guid}/consent", SubmitConsentAsync);
-        group.MapPost("/studies/{studyKey:guid}/consent/withdraw", WithdrawConsentAsync);
-        group.MapPost("/studies/{studyKey:guid}/offline-submissions", ReplayOfflineSubmissionAsync);
-        group.MapGet("/studies/{studyKey:guid}/offline-submissions", ListOfflineSubmissionsAsync);
-        group.MapPost("/studies/{studyKey:guid}/epro/submissions", SubmitEproAsync);
-        group.MapGet("/studies/{studyKey:guid}/epro/submissions", ListEproAsync);
         group.MapPost($"/{BeaconInternalEdgeProtocol.SigTokenConsumeSubPath}", ConsumeSigTokensAsync);
+
+        RouteGroupBuilder studyScoped = group.MapGroup("/studies/{studyKey:guid}")
+            .AddEndpointFilter(new InternalParticipantStudyScopeEndpointFilter());
+
+        studyScoped.MapGet("/eligibility", GetParticipantEligibilityAsync);
+        studyScoped.MapGet("/consent/template", GetConsentTemplateAsync);
+        studyScoped.MapPost("/consent/comprehension-attempts", SubmitComprehensionAttemptAsync);
+        studyScoped.MapPost("/consent/comprehension", SubmitComprehensionAttemptAsync);
+        studyScoped.MapPost("/consent/liveness", VerifyLivenessAsync);
+        studyScoped.MapPost("/consent", SubmitConsentAsync);
+        studyScoped.MapPost("/consent/withdraw", WithdrawConsentAsync);
+        studyScoped.MapPost("/offline-submissions", ReplayOfflineSubmissionAsync);
+        studyScoped.MapGet("/offline-submissions", ListOfflineSubmissionsAsync);
+        studyScoped.MapPost("/epro/submissions", SubmitEproAsync);
+        studyScoped.MapGet("/epro/submissions", ListEproAsync);
 
         return endpoints;
     }

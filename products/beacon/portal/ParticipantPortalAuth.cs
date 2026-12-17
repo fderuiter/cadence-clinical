@@ -153,11 +153,12 @@ public sealed class HmacParticipantTokenValidator(
         string[]? normalizedSites = assignedSites is { Count: > 0 }
             ? [.. assignedSites.Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => s.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)]
             : null;
+        string[] normalizedStudies = ParticipantStudyClaimNormalizer.Normalize(assignedStudies);
         var payload = new ParticipantTokenPayload(
             "participant",
             participantKey.ToString(),
             tenantKey.Value,
-            assignedStudies is { Length: > 0 } ? assignedStudies : ["*"],
+            normalizedStudies,
             expiry.ToUnixTimeSeconds(),
             string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim(),
             normalizedSites is { Length: > 0 } ? normalizedSites : null);
@@ -216,7 +217,7 @@ public sealed class HmacParticipantTokenValidator(
                 ActorId: subjectId,
                 TenantId: new EdgeTenantId(payload.tid),
                 Roles: new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
-                AssignedStudies: new HashSet<string>(payload.studies ?? [], StringComparer.OrdinalIgnoreCase),
+                AssignedStudies: new HashSet<string>(ParticipantStudyClaimNormalizer.Normalize(payload.studies), StringComparer.OrdinalIgnoreCase),
                 ParticipantSubject: subjectId,
                 DisplayName: verifiedDisplayName,
                 AssignedSites: assignedSites);
@@ -367,16 +368,10 @@ public sealed class OidcParticipantTokenValidator : IParticipantTokenValidator
                 return null;
             }
 
-            string[] studies = [.. principal.FindAll("study_ids")
-                .Concat(principal.FindAll("study_id"))
-                .Select(static c => c.Value)
-                .Where(static v => !string.IsNullOrWhiteSpace(v))
-                .Select(static v => v.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)];
-            if (studies.Length == 0)
-            {
-                studies = ["*"];
-            }
+            string[] studies = ParticipantStudyClaimNormalizer.Normalize(
+                principal.FindAll("study_ids")
+                    .Concat(principal.FindAll("study_id"))
+                    .Select(static c => c.Value));
 
             HashSet<string> sites = principal.FindAll("site_ids")
                 .Concat(principal.FindAll("site_id"))
@@ -492,5 +487,25 @@ public sealed class CompositeParticipantTokenValidator(
         }
 
         return oidcValidator.ValidateAsync(rawToken, cancellationToken);
+    }
+}
+
+/// <summary>
+/// Normalizes participant study claims fail-closed by stripping blank and wildcard (<c>*</c>) entries.
+/// </summary>
+internal static class ParticipantStudyClaimNormalizer
+{
+    public static string[] Normalize(IEnumerable<string>? rawStudies)
+    {
+        if (rawStudies is null)
+        {
+            return [];
+        }
+
+        return [.. rawStudies
+            .Where(static v => !string.IsNullOrWhiteSpace(v))
+            .Select(static v => v.Trim())
+            .Where(static v => !string.Equals(v, "*", StringComparison.Ordinal))
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 }

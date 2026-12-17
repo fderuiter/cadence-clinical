@@ -15,6 +15,7 @@ using Cadence.Core.GxP.Signatures;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Security;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -130,11 +131,12 @@ public sealed partial class BeaconConsentService(
         ValidateAuthenticatedActor(caller);
 
         if (caller.IsParticipant
-            && !string.Equals(caller.ParticipantSubject, request.ParticipantKey.ToString(), StringComparison.OrdinalIgnoreCase))
+            && (!string.Equals(caller.ParticipantSubject, request.ParticipantKey.ToString(), StringComparison.OrdinalIgnoreCase)
+                || !BeaconStudyScopeGuard.IsParticipantAuthorizedForStudy(caller, request.TenantKey, request.StudyKey)))
         {
             return new ParticipantConsentCaptureOutcome(
                 false, null, "BEACON.SCOPE_DENIED",
-                "Participant caller may only submit consent for their own participant record.", false);
+                "Participant caller is not authorized for the requested study or participant record.", false);
         }
 
         ParticipantEligibilityStatus initialStatus = await _gate
@@ -456,6 +458,7 @@ public sealed partial class BeaconConsentService(
     {
         ArgumentNullException.ThrowIfNull(caller);
         ValidateAuthenticatedActor(caller);
+        BeaconStudyScopeGuard.EnsureParticipantAuthorizedForStudy(caller, tenantKey, studyKey, participantKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
         DateTimeOffset now = _clock.UtcNow;

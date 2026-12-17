@@ -1649,6 +1649,21 @@
       "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.Demographics.cs",
       "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.QueriesAndMutations.cs",
       "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.cs",
+      "products/beacon/Cadence.Beacon.Edge.Contracts/BeaconInternalEdgeProtocol.cs",
+      "products/beacon/portal/ParticipantPortalAuth.cs",
+      "products/beacon/portal/ParticipantStudyScopeEndpointFilter.cs",
+      "products/beacon/portal/BeaconPortalBffEndpoints.cs",
+      "products/beacon/portal/BeaconInternalEdgeRequestBuilder.cs",
+      "products/beacon/portal/BeaconInternalParticipantClient.cs",
+      "products/beacon/portal/MediatedSigTokenUseStore.cs",
+      "products/beacon/portal/BeaconPortalForwardedHeadersOptions.cs",
+      "products/beacon/portal/Program.cs",
+      "products/beacon/Cadence.Products.Beacon/Security/BeaconStudyScopeGuard.cs",
+      "products/beacon/Cadence.Products.Beacon/Security/BeaconInternalEdgeAuth.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconStudyScopeFilters.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconInternalParticipantEndpoints.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEndpoints.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconEproEndpoints.cs",
       "apps/subject-portal/src/sync-queue.js",
       "apps/subject-portal/src/features/auth.js"
     ],
@@ -1656,6 +1671,8 @@
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconDemographicsEncryptionTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSubjectAndConsumerTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconStudyScopeAndEdgeCodecTests.cs",
+      "tests/Cadence.IntegrationTests/Beacon/BeaconStudyScopeAndEdgeHardeningTests.cs",
       "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs",
       "apps/subject-portal/tests/session-security-vault.test.js",
       "apps/subject-portal/tests/sync-queue.test.js"
@@ -2218,8 +2235,15 @@
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/beacon/Cadence.Beacon.Edge.Contracts/BeaconInternalEdgeProtocol.cs",
+      "products/beacon/portal/BeaconInternalEdgeRequestBuilder.cs",
+      "products/beacon/Cadence.Products.Beacon/Security/BeaconInternalEdgeAuth.cs"
+    ],
+    "test_evidence": [
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconStudyScopeAndEdgeCodecTests.cs",
+      "tests/Cadence.IntegrationTests/Beacon/BeaconStudyScopeAndEdgeHardeningTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],

@@ -225,7 +225,7 @@ public sealed class BeaconEproIngestionServiceTests
             tenantId,
             new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyId.ToString()], StringComparer.OrdinalIgnoreCase),
             IsParticipant: true,
             ParticipantSubject: participantId.ToString(),
             DisplayName: "Participant One");
