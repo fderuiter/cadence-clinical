@@ -277,7 +277,6 @@ jobs:
     timeout-minutes: 20
     env:
       MSBUILDDISABLENODEREUSE: "1"
-      UseSharedCompilation: "false"
       DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
     permissions:
       contents: read
@@ -297,7 +296,9 @@ jobs:
         run: dotnet restore Cadence.slnx
 
       - name: Build .NET 11 Solution
-        run: dotnet build Cadence.slnx --configuration Release --no-restore
+        run: |
+          dotnet build Cadence.slnx --configuration Release --no-restore -m -p:BuildInParallel=true
+          dotnet build-server shutdown
 
       - name: Upload .NET Build Artifact
         id: upload_build_artifact
@@ -764,8 +765,8 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
 
-  dotnet-test-postgres:
-    name: .NET 11 PostgreSQL Integration & E2E Tests
+  dotnet-test-postgres-shard:
+    name: .NET 11 PostgreSQL Tests (${{ matrix.shard }})
     needs: [classify, dotnet-build]
     if: >-
       always() && !cancelled() &&
@@ -783,14 +784,15 @@ jobs:
         ))
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     permissions:
       contents: read
-    outputs:
-      test_outcome: ${{ steps.run_postgres_tests.outcome == 'success' && steps.database_test_gate.outcome == 'success' && steps.upload_gxp_evidence.outcome == 'success' && 'success' || 'failure' }}
-      evidence_artifact_name: ${{ steps.upload_gxp_evidence.outcome == 'success' && format('gxp-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
-    # tests/Cadence.IntegrationTests and tests/Cadence.E2ETests run against this database; without
-    # CADENCE_TEST_POSTGRES they would be skipped (docs/TESTING.md).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [integration-0, integration-1, integration-2, e2e]
+    # Discovered integration and E2E projects run across 4 deterministic shards against isolated PostgreSQL 18 containers;
+    # without CADENCE_TEST_POSTGRES they would be skipped (docs/TESTING.md).
     services:
       postgres:
         # The image the tests qualify: PostgresTestImage.Image and docker/docker-compose.yml (ADR-2533).
@@ -830,27 +832,79 @@ jobs:
           mode: download
           artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
 
-      - name: Run Discovered .NET PostgreSQL Integration & E2E Tests
-        id: run_postgres_tests
+      - name: Run PostgreSQL Test Shard
+        id: run_postgres_shard
         if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
-        run: bash scripts/run-dotnet-test-tier.sh postgres TestResults/gxp
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: bash scripts/run-postgres-test-shard.sh "$SHARD" TestResults/gxp
 
-      - name: Upload .NET PostgreSQL TRX Test Report
+      - name: Upload .NET PostgreSQL Shard TRX Test Report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: trx-report-dotnet-postgres-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: trx-report-dotnet-postgres-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             TestResults/gxp/*.trx
             TestResults/gxp/*.database.txt
+            TestResults/gxp/shard-*.manifest.txt
           retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
+
+      - name: Upload Verified PostgreSQL Shard GxP Evidence
+        id: upload_shard_evidence
+        if: steps.run_postgres_shard.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gxp-test-evidence-shard-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp
+          if-no-files-found: error
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 7 || 90 }}
+
+  dotnet-test-postgres:
+    name: .NET 11 PostgreSQL Integration & E2E Tests
+    needs: [classify, dotnet-build, dotnet-test-postgres-shard]
+    if: >-
+      always() && !cancelled() &&
+      needs.dotnet-build.result == 'success' &&
+      needs.dotnet-test-postgres-shard.result == 'success' && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
+        )) ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
+          needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.ci_pipeline == 'true'
+        ))
+      )
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      test_outcome: ${{ steps.assemble_shards.outcome == 'success' && steps.database_test_gate.outcome == 'success' && steps.upload_gxp_evidence.outcome == 'success' && 'success' || 'failure' }}
+      evidence_artifact_name: ${{ steps.upload_gxp_evidence.outcome == 'success' && format('gxp-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Download and Verify PostgreSQL Shard Artifacts
+        id: assemble_shards
+        uses: ./.github/actions/download-postgres-shard-evidence
+        with:
+          path: TestResults/gxp
 
       # A database test that did not execute is skipped, not passed: the fixtures report it as NotExecuted when
       # CADENCE_TEST_POSTGRES is missing (#5325). test_outcome above waits on this step, so the compliance job is
       # blocked too.
       - name: Fail the run when a PostgreSQL test did not execute
         id: database_test_gate
-        if: steps.run_postgres_tests.outcome == 'success'
+        if: steps.assemble_shards.outcome == 'success'
         run: |
           bash scripts/test-check-database-test-results.sh
           bash scripts/check-database-test-results.sh
@@ -1312,6 +1366,7 @@ jobs:
         container-security,
         unit-tests,
         dotnet-test-unit,
+        dotnet-test-postgres-shard,
         dotnet-test-postgres,
         e2e-static-a11y,
         e2e-live-stack,
@@ -1344,6 +1399,7 @@ jobs:
           CONTAINER_SECURITY_RESULT: ${{ needs.container-security.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
           DOTNET_TEST_UNIT_RESULT: ${{ needs.dotnet-test-unit.result }}
+          DOTNET_TEST_POSTGRES_SHARD_RESULT: ${{ needs.dotnet-test-postgres-shard.result }}
           DOTNET_TEST_POSTGRES_RESULT: ${{ needs.dotnet-test-postgres.result }}
           E2E_STATIC_A11Y_RESULT: ${{ needs.e2e-static-a11y.result }}
           E2E_LIVE_STACK_RESULT: ${{ needs.e2e-live-stack.result }}
@@ -1472,6 +1528,7 @@ jobs:
           check_conditional "docs-build" "$DOCS_BUILD_RESULT" "$EXPECT_DOCS"
           check_conditional "unit-tests" "$UNIT_TESTS_RESULT" "$EXPECT_FRONTEND"
           check_conditional "dotnet-test-unit" "$DOTNET_TEST_UNIT_RESULT" "$EXPECT_DOTNET_UNIT"
+          check_conditional "dotnet-test-postgres-shard" "$DOTNET_TEST_POSTGRES_SHARD_RESULT" "$EXPECT_DOTNET_POSTGRES"
           check_conditional "dotnet-test-postgres" "$DOTNET_TEST_POSTGRES_RESULT" "$EXPECT_DOTNET_POSTGRES"
           check_conditional "e2e-static-a11y" "$E2E_STATIC_A11Y_RESULT" "$EXPECT_DOCS"
           check_conditional "e2e-live-stack" "$E2E_LIVE_STACK_RESULT" "$EXPECT_E2E_LIVE"
@@ -1646,7 +1703,7 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/discover-dotnet-test-projects.sh|scripts/run-dotnet-test-tier.sh|scripts/verify-test-extraction-equivalence.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
+              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/discover-dotnet-test-projects.sh|scripts/run-dotnet-test-tier.sh|scripts/run-postgres-test-shard.sh|scripts/verify-test-extraction-equivalence.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
                 DOTNET=true
                 ;;
             esac

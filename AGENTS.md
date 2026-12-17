@@ -98,7 +98,7 @@ the two densities and product accents.
 | Existing architecture tests                  | `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`                                                                                 |
 | .NET unit tests                              | `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`                                                                                                 |
 | Kernel consumer tests                        | `dotnet test packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj`                                                  |
-| Fast and integration suites                  | `pnpm cadence test --fast`, `pnpm cadence test --integration`                                                                                                  |
+| Fast and integration suites                  | `pnpm cadence test --fast`, `pnpm cadence test --integration`, `bash scripts/run-postgres-test-shard.sh <integration-0\|1\|2\|e2e> TestResults/gxp`            |
 | Frontend                                     | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test`                                                                                                       |
 | Real browser journeys                        | `pnpm --filter subject-portal test:e2e`, `pnpm --filter web test:e2e`, `pnpm --filter web test:e2e:workflows`                                                  |
 | Traceability                                 | `pnpm cadence check rtm`, `pnpm cadence gxp sync` after any requirement tag change                                                                             |

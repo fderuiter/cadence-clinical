@@ -38,6 +38,7 @@ public partial class LocalCiPlanTests
         "./.github/actions/setup-dotnet",
         "./.github/actions/fetch-cadence-cli",
         "./.github/actions/dotnet-build-artifact",
+        "./.github/actions/download-postgres-shard-evidence",
         "./.github/actions/download-verified-artifact",
         // pnpm is activated via Corepack per ADR-2508 rather than pnpm/action-setup.
         "actions/cache",
@@ -585,6 +586,7 @@ public partial class LocalCiPlanTests
             "container-security",
             "unit-tests",
             "dotnet-test-unit",
+            "dotnet-test-postgres-shard",
             "dotnet-test-postgres",
             "e2e-static-a11y",
             "e2e-live-stack",
@@ -606,6 +608,7 @@ public partial class LocalCiPlanTests
             "container-security",
             "unit-tests",
             "dotnet-test-unit",
+            "dotnet-test-postgres-shard",
             "dotnet-test-postgres",
             "e2e-static-a11y",
             "e2e-live-stack",
@@ -961,7 +964,7 @@ public partial class LocalCiPlanTests
     public void Select_AddsTheJobsANamedJobNeeds_InPlanOrder()
     {
         CiPlan.Select(["container-security"]).Select(j => j.Key).Should().Equal("container-security");
-        CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "dotnet-build", "docs-build", "unit-tests", "dotnet-test-unit", "dotnet-test-postgres", "e2e-static-a11y", "e2e-live-stack", "compliance");
+        CiPlan.Select(["compliance"]).Select(j => j.Key).Should().Equal("native-aot-build", "dotnet-build", "docs-build", "unit-tests", "dotnet-test-unit", "dotnet-test-postgres-shard", "dotnet-test-postgres", "e2e-static-a11y", "e2e-live-stack", "compliance");
         CiPlan.Select(["static-and-lint"]).Select(j => j.Key).Should().Equal("native-aot-build", "static-and-lint");
         CiPlan.Select(["repo-quality"]).Select(j => j.Key).Should().Equal("native-aot-build", "repo-quality");
         CiPlan.Select(["docs-build"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build");
@@ -969,7 +972,7 @@ public partial class LocalCiPlanTests
         CiPlan.Select(["e2e-static-a11y"]).Select(j => j.Key).Should().Equal("native-aot-build", "docs-build", "e2e-static-a11y");
         CiPlan.Select(["e2e-live-stack", "dotnet-quality"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-quality", "e2e-live-stack");
         CiPlan.Select(["dotnet-test-unit"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-test-unit");
-        CiPlan.Select(["dotnet-test-postgres"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-test-postgres");
+        CiPlan.Select(["dotnet-test-postgres"]).Select(j => j.Key).Should().Equal("dotnet-build", "dotnet-test-postgres-shard", "dotnet-test-postgres");
     }
 
     [Theory]

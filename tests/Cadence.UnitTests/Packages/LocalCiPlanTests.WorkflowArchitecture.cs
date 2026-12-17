@@ -417,12 +417,14 @@ public partial class LocalCiPlanTests
             bool restoresNuGet = job.Steps.Any(s =>
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
-                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal))) ||
+                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
+                 s.Run.Contains("scripts/run-postgres-test-shard.sh", StringComparison.Ordinal))) ||
                 stepBlocks.Any(b => b.Contains("github/codeql-action/init@", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
                     (s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true ||
-                     s.Run?.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) is true) &&
+                     s.Run?.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) is true ||
+                     s.Run?.Contains("scripts/run-postgres-test-shard.sh", StringComparison.Ordinal) is true) &&
                     !string.IsNullOrWhiteSpace(s.If) &&
                     !s.If.Trim().StartsWith("always()", StringComparison.Ordinal))
                 .Select(s => s.If!.Trim())
@@ -432,7 +434,8 @@ public partial class LocalCiPlanTests
                 (string.IsNullOrWhiteSpace(s.If) || s.If.Trim().StartsWith("always()", StringComparison.Ordinal)) &&
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
-                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal)));
+                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
+                 s.Run.Contains("scripts/run-postgres-test-shard.sh", StringComparison.Ordinal)));
 
             foreach (string block in stepBlocks)
             {
@@ -557,7 +560,7 @@ public partial class LocalCiPlanTests
         string repoSyncRaw = File.ReadAllText(Path.Combine(workflowsDir, "repo-sync.yml"));
         string stitchSyncRaw = File.ReadAllText(Path.Combine(workflowsDir, "stitch-sync.yml"));
 
-        Regex.Matches(ciRaw, @"runs-on: ubuntu-slim").Should().HaveCount(2);
+        Regex.Matches(ciRaw, @"runs-on: ubuntu-slim").Should().HaveCount(3);
         conflictRaw.Should().Contain("runs-on: ubuntu-slim")
             .And.Contain("name: Check for Merge Conflicts");
         Regex.Matches(repoSyncRaw, @"runs-on: ubuntu-slim").Should().HaveCount(4);
@@ -629,6 +632,12 @@ public partial class LocalCiPlanTests
             .And.Contain("retention-days: 7")
             .And.Contain("Re-run all jobs")
             .And.Contain("if-no-files-found: error")
+            .And.Contain("obj/project.assets.json")
+            .And.Contain("obj/*.csproj.nuget.dgspec.json")
+            .And.Contain("obj/*.csproj.nuget.g.props")
+            .And.Contain("obj/*.csproj.nuget.g.targets")
+            .And.NotContain("-o -name obj",
+                "dotnet-build-artifact must exclude heavy obj/Release intermediate outputs and package only NuGet restore manifests")
             .And.Contain("tar --zstd -m -xf")
             .And.Contain("tar -m -xzf");
 
@@ -636,12 +645,13 @@ public partial class LocalCiPlanTests
         buildJob.Needs.Should().Equal("classify");
         var buildBlocks = ExtractJobStepBlocks(lines, "dotnet-build");
         buildBlocks.Single(b => b.Contains("name: Build .NET 11 Solution", StringComparison.Ordinal))
-            .Should().Contain("dotnet build Cadence.slnx --configuration Release --no-restore");
+            .Should().Contain("dotnet build Cadence.slnx --configuration Release --no-restore -m -p:BuildInParallel=true")
+            .And.Contain("dotnet build-server shutdown");
         buildBlocks.Single(b => b.Contains("name: Upload .NET Build Artifact", StringComparison.Ordinal))
             .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
             .And.Contain("mode: upload");
 
-        foreach (string consumer in new[] { "dotnet-quality", "dotnet-test-unit", "dotnet-test-postgres", "e2e-live-stack" })
+        foreach (string consumer in new[] { "dotnet-quality", "dotnet-test-unit", "dotnet-test-postgres-shard", "e2e-live-stack" })
         {
             Workflow.Single(j => j.Key == consumer).Needs.Should().Equal("classify", "dotnet-build");
             Workflow.Single(j => j.Key == consumer).If.Should().Contain("needs.dotnet-build.result == 'success'");
@@ -677,9 +687,20 @@ public partial class LocalCiPlanTests
             .Should().Contain("bash scripts/test-check-dotnet-unit-test-results.sh")
             .And.Contain("bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp-unit");
 
+        var postgresShardBlocks = ExtractJobStepBlocks(lines, "dotnet-test-postgres-shard");
+        postgresShardBlocks.Single(b => b.Contains("name: Run PostgreSQL Test Shard", StringComparison.Ordinal))
+            .Should().Contain("bash scripts/run-postgres-test-shard.sh \"$SHARD\" TestResults/gxp");
+        postgresShardBlocks.Single(b => b.Contains("name: Upload .NET PostgreSQL Shard TRX Test Report", StringComparison.Ordinal))
+            .Should().Contain("name: trx-report-dotnet-postgres-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}");
+        postgresShardBlocks.Single(b => b.Contains("name: Upload Verified PostgreSQL Shard GxP Evidence", StringComparison.Ordinal))
+            .Should().Contain("name: gxp-test-evidence-shard-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}");
+
+        var postgresFanInJob = Workflow.Single(j => j.Key == "dotnet-test-postgres");
+        postgresFanInJob.Needs.Should().Equal("classify", "dotnet-build", "dotnet-test-postgres-shard");
         var postgresJobBlocks = ExtractJobStepBlocks(lines, "dotnet-test-postgres");
-        postgresJobBlocks.Single(b => b.Contains("name: Run Discovered .NET PostgreSQL Integration & E2E Tests", StringComparison.Ordinal))
-            .Should().Contain("bash scripts/run-dotnet-test-tier.sh postgres TestResults/gxp");
+        postgresJobBlocks.Single(b => b.Contains("name: Fail the run when a PostgreSQL test did not execute", StringComparison.Ordinal))
+            .Should().Contain("bash scripts/test-check-database-test-results.sh")
+            .And.Contain("bash scripts/check-database-test-results.sh");
 
         string root = RepoRoot();
         var unitProjects = Cadence.Compliance.SolutionTestDiscovery.DiscoverUnitGateProjects(root)
