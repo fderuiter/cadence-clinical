@@ -14,7 +14,7 @@
     <IsTestingPlatformApplication Condition="'$(IsTestingPlatformApplication)' == ''">false</IsTestingPlatformApplication>
 
     <!-- Lockstep Dependency Cohort Versions (ADR-2527) -->
-    <DotNetServicingVersion>11.0.0</DotNetServicingVersion>
+    <DotNetServicingVersion>11.0.1</DotNetServicingVersion>
     <AspireHostingVersion>17.0.1</AspireHostingVersion>
     <IdentityModelVersion>8.23.0</IdentityModelVersion>
     <DotNetAiVersion>10.11.1</DotNetAiVersion>
