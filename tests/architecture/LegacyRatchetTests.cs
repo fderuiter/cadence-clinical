@@ -51,7 +51,7 @@ public sealed partial class LegacyRatchetTests
 
         foreach (string child in Directory.EnumerateDirectories(directory))
         {
-            if (Path.GetFileName(child) is "bin" or "obj" or "node_modules"
+            if (Path.GetFileName(child) is "bin" or "obj" or "node_modules" or "tests"
                 || File.GetAttributes(child).HasFlag(FileAttributes.ReparsePoint))
             {
                 continue;

@@ -58,9 +58,11 @@ public sealed class MarkdownTestPathTests : IDisposable
     {
         var papers = Write("docs/migration/slices/s/03_tickets.md", "`tests/Execution/PlannedTests.cs`\n");
         var rtm = Write("docs/SDLC/Requirements_Traceability_Matrix.md", "`tests/Execution/OldTests.cs`\n");
-        var parityRtm = Write("docs/parity/01-foundation-parity-rtm.md", "`tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix.baseline.txt`\n");
+        var envVars = Write("docs/ENVIRONMENT_VARIABLES.md", "`tests/Cadence.TestSupport/Database/PostgresTestServer.cs`\n");
+        var parityRtm01 = Write("docs/parity/01-foundation-parity-rtm.md", "`tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix.baseline.txt`\n");
+        var parityRtm02 = Write("docs/parity/02-tier1-tier2-parity-rtm.md", "`tests/Cadence.UnitTests/Atlas/AtlasDelegationAndIsolationTests.cs`\n");
 
-        MarkdownParser.ValidateTestProjectPaths(_root, new[] { papers, rtm, parityRtm }.ToList()).Should().BeEmpty();
+        MarkdownParser.ValidateTestProjectPaths(_root, new[] { papers, rtm, envVars, parityRtm01, parityRtm02 }.ToList()).Should().BeEmpty();
     }
 
     [Fact]

@@ -273,6 +273,38 @@ public static partial class CiWorkflowParser
         return names.Select(MapContainerScanTarget).ToList();
     }
 
+    /// <summary>Parses the <c>case "$file" in</c> glob list that explicitly excludes paths from <c>container_scan=true</c> in <c>classify</c>.</summary>
+    public static IReadOnlyList<string> ParseContainerScanExcludedGlobs(string[] lines)
+    {
+        int marker = Array.FindIndex(lines, l => l.Contains("Container/dependency trigger file:", StringComparison.Ordinal));
+        if (marker <= 2)
+        {
+            return [];
+        }
+
+        // Walk backwards from the trigger pattern line to find any preceding no-op exclusion arm (`...)\n;;`) inside the same `case "$file" in` block.
+        var excluded = new List<string>();
+        for (int i = marker - 2; i >= 0; i--)
+        {
+            string trimmed = lines[i].Trim();
+            if (trimmed == "case \"$file\" in")
+            {
+                break;
+            }
+
+            if (trimmed == ";;" && i > 0)
+            {
+                string arm = lines[i - 1].Trim();
+                if (arm.EndsWith(')'))
+                {
+                    excluded.InsertRange(0, arm[..^1].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                }
+            }
+        }
+
+        return excluded;
+    }
+
     /// <summary>Parses the <c>case "$file" in</c> glob list that triggers <c>container_scan=true</c> in <c>classify</c>.</summary>
     public static IReadOnlyList<string> ParseContainerScanTriggerGlobs(string[] lines)
     {

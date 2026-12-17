@@ -199,12 +199,14 @@
       "ImageTag": "cadence-sce-r:latest"
     }
   ],
+  "ContainerScanExcludedGlobs": ["packages/cli/**/*.cs"],
   "ContainerScanTriggerGlobs": [
-    "docker/*",
+    "docker/Dockerfile.dotnet",
+    "docker/sce/python/*",
+    "docker/sce/r/*",
     "Dockerfile*",
     "*/Dockerfile*",
     ".dockerignore",
-    ".github/dependabot.yml",
     ".github/workflows/ci.yml",
     ".config/dotnet-tools.json",
     "Cadence.slnx",
@@ -596,6 +598,43 @@
             {
               "FileName": "node",
               "Arguments": ["scripts/run-cli.js", "check", "hadolint"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Validate Docker Compose configuration",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "docker",
+          "ToolHint": "install Docker CLI to validate Docker Compose files (docs/LOCAL_DEV_ENVIRONMENT.md)",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "compose",
+                "-f",
+                "docker/docker-compose.yml",
+                "config",
+                "-q"
+              ],
               "CiText": null,
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
@@ -1337,43 +1376,6 @@
       "NeedsStep": {},
       "OnRequestOnly": null,
       "Steps": [
-        {
-          "Job": "container-security",
-          "Name": "Validate Docker Compose configuration",
-          "Always": false,
-          "CoveredBy": null,
-          "RequiredTool": "docker",
-          "ToolHint": "install Docker and start the Docker daemon (docs/LOCAL_DEV_ENVIRONMENT.md)",
-          "NotRunLocally": null,
-          "NeedsDocker": true,
-          "NeedsPostgres": false,
-          "ScopedDatabaseTest": false,
-          "Files": "None",
-          "NoFilesMessage": null,
-          "CleanDirectories": [],
-          "Environment": {},
-          "EnvironmentIfPassed": [],
-          "RestoreFiles": [],
-          "HasInProcess": false,
-          "InProcessDisplay": null,
-          "InProcessCiText": null,
-          "InProcessForwardsBaseRef": false,
-          "Commands": [
-            {
-              "FileName": "docker",
-              "Arguments": [
-                "compose",
-                "-f",
-                "docker/docker-compose.yml",
-                "config",
-                "-q"
-              ],
-              "CiText": null,
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            }
-          ]
-        },
         {
           "Job": "container-security",
           "Name": "Build container image for security scan",
@@ -2300,11 +2302,11 @@
       "Steps": [
         {
           "Job": "dotnet-test-unit",
-          "Name": "Run Cadence.UnitTests",
+          "Name": "Run Discovered .NET Unit & Architecture Tests",
           "Always": true,
           "CoveredBy": null,
-          "RequiredTool": null,
-          "ToolHint": null,
+          "RequiredTool": "bash",
+          "ToolHint": "install bash to execute dynamically discovered unit and architecture test projects",
           "NotRunLocally": null,
           "NeedsDocker": false,
           "NeedsPostgres": false,
@@ -2323,154 +2325,11 @@
           "InProcessForwardsBaseRef": false,
           "Commands": [
             {
-              "FileName": "dotnet",
+              "FileName": "bash",
               "Arguments": [
-                "test",
-                "tests/Cadence.UnitTests/Cadence.UnitTests.csproj",
-                "--configuration",
-                "Release",
-                "--no-build",
-                "--blame-hang-timeout",
-                "3m",
-                "--results-directory",
-                "TestResults/gxp-unit",
-                "--logger",
-                "trx;LogFilePrefix=gxp_unit"
-              ],
-              "CiText": null,
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            }
-          ]
-        },
-        {
-          "Job": "dotnet-test-unit",
-          "Name": "Run Cadence.ArchitectureTests",
-          "Always": true,
-          "CoveredBy": null,
-          "RequiredTool": null,
-          "ToolHint": null,
-          "NotRunLocally": null,
-          "NeedsDocker": false,
-          "NeedsPostgres": false,
-          "ScopedDatabaseTest": false,
-          "Files": "None",
-          "NoFilesMessage": null,
-          "CleanDirectories": [],
-          "Environment": {
-            "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
-          },
-          "EnvironmentIfPassed": [],
-          "RestoreFiles": [],
-          "HasInProcess": false,
-          "InProcessDisplay": null,
-          "InProcessCiText": null,
-          "InProcessForwardsBaseRef": false,
-          "Commands": [
-            {
-              "FileName": "dotnet",
-              "Arguments": [
-                "test",
-                "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj",
-                "--configuration",
-                "Release",
-                "--no-build",
-                "--blame-hang-timeout",
-                "3m",
-                "--results-directory",
-                "TestResults/gxp-unit",
-                "--logger",
-                "trx;LogFilePrefix=gxp_arch"
-              ],
-              "CiText": null,
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            }
-          ]
-        },
-        {
-          "Job": "dotnet-test-unit",
-          "Name": "Run Cadence.Architecture.Tests",
-          "Always": true,
-          "CoveredBy": null,
-          "RequiredTool": null,
-          "ToolHint": null,
-          "NotRunLocally": null,
-          "NeedsDocker": false,
-          "NeedsPostgres": false,
-          "ScopedDatabaseTest": false,
-          "Files": "None",
-          "NoFilesMessage": null,
-          "CleanDirectories": [],
-          "Environment": {
-            "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
-          },
-          "EnvironmentIfPassed": [],
-          "RestoreFiles": [],
-          "HasInProcess": false,
-          "InProcessDisplay": null,
-          "InProcessCiText": null,
-          "InProcessForwardsBaseRef": false,
-          "Commands": [
-            {
-              "FileName": "dotnet",
-              "Arguments": [
-                "test",
-                "tests/architecture/Cadence.Architecture.Tests.csproj",
-                "--configuration",
-                "Release",
-                "--no-build",
-                "--blame-hang-timeout",
-                "3m",
-                "--results-directory",
-                "TestResults/gxp-unit",
-                "--logger",
-                "trx;LogFilePrefix=gxp_arch_mod"
-              ],
-              "CiText": null,
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            }
-          ]
-        },
-        {
-          "Job": "dotnet-test-unit",
-          "Name": "Run Cadence.Kernel.ConsumerTests",
-          "Always": true,
-          "CoveredBy": null,
-          "RequiredTool": null,
-          "ToolHint": null,
-          "NotRunLocally": null,
-          "NeedsDocker": false,
-          "NeedsPostgres": false,
-          "ScopedDatabaseTest": false,
-          "Files": "None",
-          "NoFilesMessage": null,
-          "CleanDirectories": [],
-          "Environment": {
-            "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
-          },
-          "EnvironmentIfPassed": [],
-          "RestoreFiles": [],
-          "HasInProcess": false,
-          "InProcessDisplay": null,
-          "InProcessCiText": null,
-          "InProcessForwardsBaseRef": false,
-          "Commands": [
-            {
-              "FileName": "dotnet",
-              "Arguments": [
-                "test",
-                "packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj",
-                "--configuration",
-                "Release",
-                "--no-build",
-                "--blame-hang-timeout",
-                "3m",
-                "--results-directory",
-                "TestResults/gxp-unit",
-                "--logger",
-                "trx;LogFilePrefix=gxp_kernel_consumer"
+                "scripts/run-dotnet-test-tier.sh",
+                "unit",
+                "TestResults/gxp-unit"
               ],
               "CiText": null,
               "AllowedExitCodes": null,
@@ -2530,11 +2389,11 @@
       "Steps": [
         {
           "Job": "dotnet-test-postgres",
-          "Name": "Run Cadence.IntegrationTests",
+          "Name": "Run Discovered .NET PostgreSQL Integration & E2E Tests",
           "Always": true,
           "CoveredBy": null,
-          "RequiredTool": null,
-          "ToolHint": null,
+          "RequiredTool": "bash",
+          "ToolHint": "install bash to execute dynamically discovered PostgreSQL integration and E2E test projects",
           "NotRunLocally": null,
           "NeedsDocker": false,
           "NeedsPostgres": true,
@@ -2551,66 +2410,13 @@
           "InProcessForwardsBaseRef": false,
           "Commands": [
             {
-              "FileName": "dotnet",
+              "FileName": "bash",
               "Arguments": [
-                "test",
-                "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj",
-                "--configuration",
-                "Release",
-                "-nologo",
-                "--no-build",
-                "--blame-hang-timeout",
-                "3m",
-                "--results-directory",
-                "TestResults/gxp",
-                "--logger",
-                "trx;LogFilePrefix=gxp_integration"
+                "scripts/run-dotnet-test-tier.sh",
+                "postgres",
+                "TestResults/gxp"
               ],
-              "CiText": "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger \"trx;LogFilePrefix=gxp_integration\"",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            }
-          ]
-        },
-        {
-          "Job": "dotnet-test-postgres",
-          "Name": "Run Cadence.E2ETests",
-          "Always": true,
-          "CoveredBy": null,
-          "RequiredTool": null,
-          "ToolHint": null,
-          "NotRunLocally": null,
-          "NeedsDocker": false,
-          "NeedsPostgres": true,
-          "ScopedDatabaseTest": false,
-          "Files": "None",
-          "NoFilesMessage": null,
-          "CleanDirectories": [],
-          "Environment": {},
-          "EnvironmentIfPassed": [],
-          "RestoreFiles": [],
-          "HasInProcess": false,
-          "InProcessDisplay": null,
-          "InProcessCiText": null,
-          "InProcessForwardsBaseRef": false,
-          "Commands": [
-            {
-              "FileName": "dotnet",
-              "Arguments": [
-                "test",
-                "tests/Cadence.E2ETests/Cadence.E2ETests.csproj",
-                "--configuration",
-                "Release",
-                "-nologo",
-                "--no-build",
-                "--blame-hang-timeout",
-                "3m",
-                "--results-directory",
-                "TestResults/gxp",
-                "--logger",
-                "trx;LogFilePrefix=gxp_e2e"
-              ],
-              "CiText": "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger \"trx;LogFilePrefix=gxp_e2e\"",
+              "CiText": null,
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
             }
@@ -2850,7 +2656,7 @@
     {
       "Key": "e2e-live-stack",
       "Name": "Live Stack & Workflow E2E Testing",
-      "Needs": ["classify"],
+      "Needs": ["classify", "dotnet-build"],
       "NeedsStep": {},
       "OnRequestOnly": null,
       "Steps": [
@@ -2970,6 +2776,7 @@
                 "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj",
                 "--configuration",
                 "Release",
+                "--no-build",
                 "--blame-hang-timeout",
                 "3m",
                 "--filter",
@@ -2979,7 +2786,7 @@
                 "--logger",
                 "trx;LogFilePrefix=gxp_browser"
               ],
-              "CiText": "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
+              "CiText": "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
             }
@@ -3016,6 +2823,7 @@
                 "tests/Cadence.E2ETests/Cadence.E2ETests.csproj",
                 "--configuration",
                 "Release",
+                "--no-build",
                 "--blame-hang-timeout",
                 "5m",
                 "--filter",
@@ -3025,7 +2833,7 @@
                 "--logger",
                 "trx;LogFilePrefix=gxp_live_browser"
               ],
-              "CiText": "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
+              "CiText": "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
             }
@@ -3675,7 +3483,7 @@
       "Index": 45,
       "Name": "architecture-tests",
       "Aliases": ["arch-tests"],
-      "Checks": "Hexagonal layering, direct-write IL sentinels, RBAC grant inventory, cross-service isolation, and kernel boundary invariants (`tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`)",
+      "Checks": "Hexagonal layering, direct-write IL sentinels, RBAC grant inventory, cross-service isolation, and kernel boundary invariants across all discovered architecture test projects",
       "PreCommit": "Quick",
       "PreCommitNote": "runs when staged files touch backend C#/MSBuild, architecture baselines, or test files; skips docs-only and non-test frontend asset commits",
       "TakesFiles": true,
@@ -3686,9 +3494,9 @@
       "Index": 46,
       "Name": "unit-tests",
       "Aliases": ["dotnet-unit-tests"],
-      "Checks": ".NET unit test suite (`tests/Cadence.UnitTests/Cadence.UnitTests.csproj`)",
+      "Checks": ".NET unit test suites dynamically discovered from Cadence.slnx (<CadenceTestTier>Unit</CadenceTestTier>)",
       "PreCommit": "Skipped",
-      "PreCommitNote": "full xUnit unit test suite; run by `cadence check` and CI's `dotnet-unit-tests` job",
+      "PreCommitNote": "full xUnit unit test suite; run by `cadence check` and CI's `dotnet-test-unit` job",
       "TakesFiles": false,
       "PostBuild": false,
       "PostBuildSkipNote": null

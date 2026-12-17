@@ -87,6 +87,12 @@ public partial class LocalCiPlanTests
             "pnpm-lock.yaml",
             "package.json",
             ".github/workflows/conflict-check.yml",
+            ".github/dependabot.yml",
+            "docker/docker-compose.yml",
+            "docker/docker-compose.tls.yml",
+            "docker/cadence-realm.json",
+            "docker/nginx/default.conf",
+            "packages/cli/src/Services/CiPlan.cs",
         })
         {
             var nonContainerResult = RunClassifyScript(nonContainerDependencyPath);
@@ -98,6 +104,8 @@ public partial class LocalCiPlanTests
         {
             "Directory.Packages.props",
             "docker/Dockerfile.dotnet",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "packages/tooling_core/src/Services/Sample.cs",
         })
         {
             var dotnetContainerResult = RunClassifyScript(dotnetContainerDependencyPath);
@@ -105,10 +113,17 @@ public partial class LocalCiPlanTests
             ExtractMatrixTargets(dotnetContainerResult["container_matrix"]).Should().BeEquivalentTo("gateway", "platform-host", "beacon-portal", "kernel-api");
         }
 
+        var scePython = RunClassifyScript("docker/sce/python/Dockerfile");
+        scePython["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(scePython["container_matrix"]).Should().BeEquivalentTo("sce-python");
+
+        var sceR = RunClassifyScript("docker/sce/r/Dockerfile");
+        sceR["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(sceR["container_matrix"]).Should().BeEquivalentTo("sce-r");
+
         foreach (string allContainerDependencyPath in new[]
         {
-            "docker/docker-compose.yml",
-            ".github/dependabot.yml",
+            ".dockerignore",
             ".github/workflows/ci.yml",
         })
         {

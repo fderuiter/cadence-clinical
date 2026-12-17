@@ -28,7 +28,7 @@ using Microsoft.Extensions.Options;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 public sealed class BeaconEproIngestionServiceTests
 {
@@ -187,7 +187,7 @@ public sealed class BeaconEproIngestionServiceTests
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseInMemoryDatabase($"BeaconEpro_{Guid.NewGuid():N}")
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.InMemoryIgnoringTransactions)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "participant-01", new FakeClock(FixedNow)))
             .Options;

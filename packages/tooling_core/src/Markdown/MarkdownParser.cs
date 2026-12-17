@@ -128,13 +128,24 @@ public static partial class MarkdownParser
         return issues;
     }
 
+    private static readonly HashSet<string> DerivedGovernanceMarkdownFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "docs/adr/README.md",
+        "docs/ENVIRONMENT_VARIABLES.md",
+        "docs/parity/README.md",
+        "docs/parity/protection-ledger.md",
+        "docs/parity/01-foundation-parity-rtm.md",
+        "docs/parity/02-tier1-tier2-parity-rtm.md",
+        "docs/parity/03-tier3-backend-parity-rtm.md"
+    };
+
     /// <summary>
     /// Reports every path into a .NET test project folder (<c>tests/Cadence.UnitTests/...</c>) that names a file or
     /// folder that does not exist, whether or not it is written as a link. Test files move when the test layout
     /// changes, and a stale path in a decision record or guide sends a reader to nothing. The migration working
     /// papers under <c>docs/migration/</c> record the tree as it was and are skipped, as are the generated RTM,
-    /// IQ/OQ/PQ report (which <c>gxp sync</c> rewrites), and derived parity governance views regenerated post-merge
-    /// by <c>.github/workflows/repo-sync.yml</c> (which feature PRs are forbidden from modifying).
+    /// IQ/OQ/PQ report (<c>gxp sync</c>), and post-merge <c>repo-sync.yml</c> derived governance views (which feature
+    /// PRs are forbidden from modifying; their canonical shards are validated directly).
     /// </summary>
     public static List<MarkdownValidationIssue> ValidateTestProjectPaths(
         string repoRoot,
@@ -152,11 +163,7 @@ public static partial class MarkdownParser
             if (relativeFile.StartsWith("docs/migration/", StringComparison.OrdinalIgnoreCase) ||
                 relativeFile.EndsWith("Requirements_Traceability_Matrix.md", StringComparison.OrdinalIgnoreCase) ||
                 relativeFile.EndsWith("IQ_OQ_PQ_Execution_Report.md", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(relativeFile, "docs/parity/01-foundation-parity-rtm.md", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(relativeFile, "docs/parity/02-tier1-tier2-parity-rtm.md", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(relativeFile, "docs/parity/03-tier3-backend-parity-rtm.md", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(relativeFile, "docs/parity/README.md", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(relativeFile, "docs/parity/protection-ledger.md", StringComparison.OrdinalIgnoreCase))
+                DerivedGovernanceMarkdownFiles.Contains(relativeFile))
             {
                 continue;
             }

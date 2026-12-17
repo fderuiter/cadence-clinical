@@ -18,6 +18,7 @@ public sealed record CiPlanSnapshot(
     IReadOnlyDictionary<string, string> GitHubOnlyJobs,
     IReadOnlyList<CiContainerScanTarget> ActiveContainerScanTargets,
     IReadOnlyList<CiContainerScanTarget> ContainerScanTargets,
+    IReadOnlyList<string> ContainerScanExcludedGlobs,
     IReadOnlyList<string> ContainerScanTriggerGlobs,
     IReadOnlyList<CiJob> Jobs);
 
@@ -60,6 +61,9 @@ public static class CiPlan
     /// <summary>Full container matrix targets scanned by <c>.github/workflows/nightly-assurance.yml</c> (and targeted by <c>ci.yml</c> when modified).</summary>
     public static IReadOnlyList<CiContainerScanTarget> ContainerScanTargets => DefaultSnapshot.Value.ContainerScanTargets;
 
+    /// <summary>File globs in <c>.github/workflows/ci.yml</c> (<c>classify</c>) explicitly excluded from <c>container_scan=true</c>.</summary>
+    public static IReadOnlyList<string> ContainerScanExcludedGlobs => DefaultSnapshot.Value.ContainerScanExcludedGlobs;
+
     /// <summary>File globs in <c>.github/workflows/ci.yml</c> (<c>classify</c>) that set <c>container_scan=true</c> on pull requests and merge-group runs.</summary>
     public static IReadOnlyList<string> ContainerScanTriggerGlobs => DefaultSnapshot.Value.ContainerScanTriggerGlobs;
 
@@ -88,6 +92,7 @@ public static class CiPlan
         var allTargets = CiWorkflowParser.ParseAllContainerScanTargets(workflowLines)
             .Select(t => new CiContainerScanTarget(t.Target, t.Context, t.Dockerfile, t.AppName))
             .ToList();
+        var excludedGlobs = CiWorkflowParser.ParseContainerScanExcludedGlobs(workflowLines);
         var triggerGlobs = CiWorkflowParser.ParseContainerScanTriggerGlobs(workflowLines);
 
         var workflowJobByKey = workflowJobs.ToDictionary(j => j.Key, StringComparer.Ordinal);
@@ -117,6 +122,7 @@ public static class CiPlan
             new Dictionary<string, string>(overrides.GitHubOnlyJobs, StringComparer.Ordinal),
             activeTargets,
             allTargets,
+            excludedGlobs,
             triggerGlobs,
             builtJobs);
     }
@@ -139,6 +145,14 @@ public static class CiPlan
         if (normalized.Length == 0)
         {
             return false;
+        }
+
+        foreach (string glob in ContainerScanExcludedGlobs)
+        {
+            if (MatchesBashGlob(normalized, glob))
+            {
+                return false;
+            }
         }
 
         foreach (string glob in ContainerScanTriggerGlobs)

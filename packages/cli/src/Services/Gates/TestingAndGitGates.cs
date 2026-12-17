@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 
 using Cadence.Cli.Services.Runners;
+using Cadence.Compliance;
 using Cadence.ToolingCore.Services;
 
 namespace Cadence.Cli.Services.Gates;
@@ -51,7 +52,7 @@ public static class TestingAndGitGates
             PreCommitNote = "skipped on commit so local work-in-progress commits stay offline; run by `cadence check` before push",
         },
         new("architecture-tests", ["arch-tests"],
-            "Hexagonal layering, direct-write IL sentinels, RBAC grant inventory, cross-service isolation, and kernel boundary invariants (`tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`)",
+            "Hexagonal layering, direct-write IL sentinels, RBAC grant inventory, cross-service isolation, and kernel boundary invariants across all discovered architecture test projects",
             DotnetTestGateRunner.CheckArchitectureTests)
         {
             TakesFiles = true,
@@ -59,11 +60,11 @@ public static class TestingAndGitGates
             PreCommitNote = "runs when staged files touch backend C#/MSBuild, architecture baselines, or test files; skips docs-only and non-test frontend asset commits",
         },
         new("unit-tests", ["dotnet-unit-tests"],
-            ".NET unit test suite (`tests/Cadence.UnitTests/Cadence.UnitTests.csproj`)",
-            ctx => DotnetTestGateRunner.CheckDotnetTestSuite(ctx.RepoRoot, "tests/Cadence.UnitTests/Cadence.UnitTests.csproj"))
+            ".NET unit test suites dynamically discovered from Cadence.slnx (<CadenceTestTier>Unit</CadenceTestTier>)",
+            ctx => DotnetTestGateRunner.CheckDotnetTestTier(ctx.RepoRoot, CadenceTestTier.Unit))
         {
             PreCommit = PreCommitMode.Skipped,
-            PreCommitNote = "full xUnit unit test suite; run by `cadence check` and CI's `dotnet-unit-tests` job",
+            PreCommitNote = "full xUnit unit test suite; run by `cadence check` and CI's `dotnet-test-unit` job",
         },
     ];
 }

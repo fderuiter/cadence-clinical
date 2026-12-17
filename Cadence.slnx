@@ -184,6 +184,10 @@
     <Project Path="products/atlas/Cadence.Products.Atlas.Contracts/Cadence.Products.Atlas.Contracts.csproj" />
     <Project Path="products/atlas/Cadence.Products.Atlas/Cadence.Products.Atlas.csproj" />
   </Folder>
+  <Folder Name="/products/atlas/tests/">
+    <Project Path="products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/Cadence.Products.Atlas.IntegrationTests.csproj" />
+    <Project Path="products/atlas/tests/Cadence.Products.Atlas.UnitTests/Cadence.Products.Atlas.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/products/beacon/">
     <Project Path="products/beacon/Cadence.Beacon.Edge.Contracts/Cadence.Beacon.Edge.Contracts.csproj" />
     <Project Path="products/beacon/Cadence.Products.Beacon.Contracts/Cadence.Products.Beacon.Contracts.csproj" />
@@ -191,6 +195,10 @@
   </Folder>
   <Folder Name="/products/beacon/portal/">
     <Project Path="products/beacon/portal/Cadence.Beacon.Portal.csproj" />
+  </Folder>
+  <Folder Name="/products/beacon/tests/">
+    <Project Path="products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/Cadence.Products.Beacon.IntegrationTests.csproj" />
+    <Project Path="products/beacon/tests/Cadence.Products.Beacon.UnitTests/Cadence.Products.Beacon.UnitTests.csproj" />
   </Folder>
   <Folder Name="/products/blueprint/">
     <Project Path="products/blueprint/Cadence.Products.Blueprint.Contracts/Cadence.Products.Blueprint.Contracts.csproj" />
@@ -229,6 +237,7 @@
       <Platform Solution="*|x86" Project="x86" />
     </Project>
     <Project Path="tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj" />
+    <Project Path="tests/Cadence.TestSupport.Core/Cadence.TestSupport.Core.csproj" />
     <Project Path="tests/Cadence.TestSupport/Cadence.TestSupport.csproj" />
     <Project Path="tests/Cadence.UnitTests/Cadence.UnitTests.csproj">
       <Platform Solution="*|x64" Project="x64" />

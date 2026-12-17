@@ -390,11 +390,13 @@ public partial class LocalCiPlanTests
             bool restoresNuGet = job.Steps.Any(s =>
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
+                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal))) ||
                 stepBlocks.Any(b => b.Contains("github/codeql-action/init@", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
-                    s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true &&
+                    (s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true ||
+                     s.Run?.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) is true) &&
                     !string.IsNullOrWhiteSpace(s.If) &&
                     !s.If.Trim().StartsWith("always()", StringComparison.Ordinal))
                 .Select(s => s.If!.Trim())
@@ -404,6 +406,7 @@ public partial class LocalCiPlanTests
                 (string.IsNullOrWhiteSpace(s.If) || s.If.Trim().StartsWith("always()", StringComparison.Ordinal)) &&
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
+                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
 
             foreach (string block in stepBlocks)
@@ -558,7 +561,7 @@ public partial class LocalCiPlanTests
         docsE2eStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter subject-portal test:e2e:docs-portal");
 
         var liveJob = CiPlan.Jobs.Single(j => j.Key == "e2e-live-stack");
-        liveJob.Needs.Should().Equal("classify");
+        liveJob.Needs.Should().Equal("classify", "dotnet-build");
         liveJob.Steps.Should().NotContain(s => s.Name == "Run Web Application E2E Workflow Tests",
             "e2e-live-stack gates solely on the multi-host PostgreSQL 18 live-stack E2E suite without DEMO_MODE=true MSW mocks");
 
@@ -613,7 +616,7 @@ public partial class LocalCiPlanTests
             .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
             .And.Contain("mode: upload");
 
-        foreach (string consumer in new[] { "dotnet-quality", "dotnet-test-unit", "dotnet-test-postgres" })
+        foreach (string consumer in new[] { "dotnet-quality", "dotnet-test-unit", "dotnet-test-postgres", "e2e-live-stack" })
         {
             Workflow.Single(j => j.Key == consumer).Needs.Should().Equal("classify", "dotnet-build");
             Workflow.Single(j => j.Key == consumer).If.Should().Contain("needs.dotnet-build.result == 'success'");
@@ -626,6 +629,13 @@ public partial class LocalCiPlanTests
                 .And.Contain("artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}");
         }
 
+        // e2e-live-stack must invoke dotnet test with --no-build against the downloaded .NET Build Artifact.
+        var liveStackBlocks = ExtractJobStepBlocks(lines, "e2e-live-stack");
+        liveStackBlocks.Single(b => b.Contains("name: Run Browser-to-Database Correction Integration Test", StringComparison.Ordinal))
+            .Should().Contain("dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build");
+        liveStackBlocks.Single(b => b.Contains("name: Run Live Postgres SigningProxy E2E Workflow Tests", StringComparison.Ordinal))
+            .Should().Contain("dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build");
+
         // Architecture suites execute once (in dotnet-test-unit) and are not duplicated in dotnet-quality.
         var qualityBlocks = ExtractJobStepBlocks(lines, "dotnet-quality");
         qualityBlocks.Should().NotContain(b => b.Contains("Cadence.ArchitectureTests.csproj", StringComparison.Ordinal),
@@ -633,43 +643,33 @@ public partial class LocalCiPlanTests
         qualityBlocks.Should().NotContain(b => b.Contains("Cadence.Architecture.Tests.csproj", StringComparison.Ordinal),
             "Cadence.Architecture.Tests runs once in dotnet-test-unit as the required execution and TRX evidence source");
 
-        // Verify failure-aware sharding: every planned xUnit project runs in its own step so one failing suite
-        // does not suppress subsequent suites or their TRX evidence, and TRX verification gates upload.
+        // Verify convention-driven dynamic discovery runner is used for both unit and postgres tiers.
         var unitJobBlocks = ExtractJobStepBlocks(lines, "dotnet-test-unit");
-        foreach (string stepName in new[] { "Run Cadence.UnitTests", "Run Cadence.ArchitectureTests", "Run Cadence.Architecture.Tests", "Run Cadence.Kernel.ConsumerTests" })
-        {
-            unitJobBlocks.Single(b => b.Contains($"name: {stepName}", StringComparison.Ordinal))
-                .Should().Contain("if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'");
-        }
+        unitJobBlocks.Single(b => b.Contains("name: Run Discovered .NET Unit & Architecture Tests", StringComparison.Ordinal))
+            .Should().Contain("bash scripts/run-dotnet-test-tier.sh unit TestResults/gxp-unit");
 
         unitJobBlocks.Single(b => b.Contains("name: Verify .NET Unit TRX Evidence", StringComparison.Ordinal))
             .Should().Contain("bash scripts/test-check-dotnet-unit-test-results.sh")
             .And.Contain("bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp-unit");
 
         var postgresJobBlocks = ExtractJobStepBlocks(lines, "dotnet-test-postgres");
-        foreach (string stepName in new[] { "Run Cadence.IntegrationTests", "Run Cadence.E2ETests" })
-        {
-            postgresJobBlocks.Single(b => b.Contains($"name: {stepName}", StringComparison.Ordinal))
-                .Should().Contain("if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'");
-        }
+        postgresJobBlocks.Single(b => b.Contains("name: Run Discovered .NET PostgreSQL Integration & E2E Tests", StringComparison.Ordinal))
+            .Should().Contain("bash scripts/run-dotnet-test-tier.sh postgres TestResults/gxp");
 
-        var unitProjects = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-unit")
-            .Steps.SelectMany(s => s.Commands)
-            .Where(c => c.FileName == "dotnet" && c.Arguments.Count > 1 && c.Arguments[0] == "test")
-            .Select(c => c.Arguments[1])
+        string root = RepoRoot();
+        var unitProjects = Cadence.Compliance.SolutionTestDiscovery.DiscoverUnitGateProjects(root)
+            .Select(p => p.RelativeProjectPath)
             .ToList();
-        var postgresProjects = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-postgres")
-            .Steps.SelectMany(s => s.Commands)
-            .Where(c => c.FileName == "dotnet" && c.Arguments.Count > 1 && c.Arguments[0] == "test")
-            .Select(c => c.Arguments[1])
+        var postgresProjects = Cadence.Compliance.SolutionTestDiscovery.DiscoverDatabaseProjects(root)
+            .Select(p => p.RelativeProjectPath)
             .ToList();
         unitProjects.Should().NotIntersectWith(postgresProjects);
 
         var allShardedProjects = unitProjects.Concat(postgresProjects).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        var slnTestProjects = SolutionManifestParser.ReadProjectPathsFromFile(Path.Combine(RepoRoot(), SolutionManifestParser.DefaultSolutionFileName))
+        var slnTestProjects = SolutionManifestParser.ReadProjectPathsFromFile(Path.Combine(root, SolutionManifestParser.DefaultSolutionFileName))
             .Where(rel =>
             {
-                string full = Path.Combine(RepoRoot(), rel);
+                string full = Path.Combine(root, rel);
                 return File.Exists(full) && File.ReadAllText(full).Contains("Microsoft.NET.Test.Sdk", StringComparison.Ordinal);
             })
             .OrderBy(p => p, StringComparer.Ordinal)

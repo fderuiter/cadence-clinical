@@ -6,46 +6,23 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
-using Cadence.Core.GxP.Time;
 using Cadence.Database.Audit;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
-using Cadence.Products.Atlas;
 using Cadence.Products.Atlas.Contracts;
-using Cadence.Products.Atlas.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
-using Cadence.Testing.Security;
 
 using FluentAssertions;
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using Npgsql;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Atlas;
-
-public sealed class AtlasPostgresFixture : IAsyncLifetime
-{
-    private readonly ThrowawayPostgresDatabase _database = new();
-
-    public string? ConnectionString => _database.ConnectionString;
-
-    public string? AdminDatabaseConnectionString => _database.AdminDatabaseConnectionString;
-
-    public void SkipIfUnavailable() => _database.SkipIfUnavailable();
-
-    public ValueTask InitializeAsync() => _database.InitializeAsync();
-
-    public ValueTask DisposeAsync() => _database.DisposeAsync();
-}
+namespace Cadence.Products.Atlas.IntegrationTests;
 
 /// <summary>
 /// Live PostgreSQL integration tests proving all four Atlas services persist durably to <c>atlas.*</c> tables,
@@ -66,37 +43,7 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
     public async Task AllFourAtlasServices_PersistDurablyToPostgres_EnforceForcedTenantRls_AndPreventSigTokenReplay()
     {
         fixture.SkipIfUnavailable();
-        string adminConnectionString = fixture.AdminDatabaseConnectionString!;
-
-        // 1. Run EF Core migrations for AtlasDbContext.
-        using (ServiceProvider migrationSp = BuildServiceProvider(adminConnectionString))
-        using (IServiceScope migrationScope = migrationSp.CreateScope())
-        {
-            AtlasDbContext migrationDb = migrationScope.ServiceProvider.GetRequiredService<AtlasDbContext>();
-            await migrationDb.Database.MigrateAsync(Ct);
-        }
-
-        // 2. Create a non-superuser role (NOSUPERUSER NOBYPASSRLS) so PostgreSQL RLS policies are strictly enforced.
-        string rlsRole = $"atlas_rls_{Guid.NewGuid():N}"[..24];
-        string rlsPassword = $"P@ss{Guid.NewGuid():N}";
-        await using (var adminConn = new NpgsqlConnection(adminConnectionString))
-        {
-            await adminConn.OpenAsync(Ct);
-            await using var cmd = adminConn.CreateCommand();
-            cmd.CommandText = $"""
-                CREATE ROLE "{rlsRole}" LOGIN PASSWORD '{rlsPassword}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-                GRANT USAGE ON SCHEMA atlas TO "{rlsRole}";
-                GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA atlas TO "{rlsRole}";
-                """;
-            await cmd.ExecuteNonQueryAsync(Ct);
-        }
-
-        var rlsConnBuilder = new NpgsqlConnectionStringBuilder(adminConnectionString)
-        {
-            Username = rlsRole,
-            Password = rlsPassword,
-        };
-        string rlsConnectionString = rlsConnBuilder.ConnectionString;
+        string rlsConnectionString = fixture.RlsConnectionString!;
 
         ClinicalTenantId tenantA = ClinicalTenantId.New();
         ClinicalTenantId tenantB = ClinicalTenantId.New();
@@ -116,8 +63,8 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
         Guid scheduledVisitId;
         string certifiedToken;
 
-        // 3. Persist data across all four Atlas services under Tenant A using the non-superuser RLS role.
-        using (ServiceProvider writeSp = BuildServiceProvider(rlsConnectionString))
+        // 1. Persist data across all four Atlas services under Tenant A using the non-superuser RLS role.
+        using (ServiceProvider writeSp = AtlasPostgresFixture.BuildServiceProvider(rlsConnectionString))
         using (IServiceScope writeScope = writeSp.CreateScope())
         using (writeScope.ServiceProvider.GetRequiredService<ITenantScope>().Bind(tenantA.Value))
         using (writeScope.ServiceProvider.GetRequiredService<IAuditActorScope>().Begin("svc:atlas-postgres-test", "Atlas Postgres persistence verification"))
@@ -220,8 +167,8 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
             certifiedToken = certified.GreenlightToken!;
         }
 
-        // 4. Reload from a brand new ServiceProvider + fresh AtlasDbContext to prove durable persistence.
-        using (ServiceProvider readSp = BuildServiceProvider(rlsConnectionString))
+        // 2. Reload from a brand new ServiceProvider + fresh AtlasDbContext to prove durable persistence.
+        using (ServiceProvider readSp = AtlasPostgresFixture.BuildServiceProvider(rlsConnectionString))
         using (IServiceScope readScope = readSp.CreateScope())
         using (readScope.ServiceProvider.GetRequiredService<ITenantScope>().Bind(tenantA.Value))
         using (readScope.ServiceProvider.GetRequiredService<IAuditActorScope>().Begin("svc:atlas-postgres-test", "Atlas Postgres persistence verification"))
@@ -269,7 +216,7 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
             reported.Findings.Should().ContainSingle();
         }
 
-        // 5. Verify PostgreSQL forced RLS directly via SQL under Tenant B on all four Atlas tables.
+        // 3. Verify PostgreSQL forced RLS directly via SQL under Tenant B on all four Atlas tables.
         await using (var rlsConn = new NpgsqlConnection(rlsConnectionString))
         {
             await rlsConn.OpenAsync(Ct);
@@ -297,8 +244,8 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
             await tx.CommitAsync(Ct);
         }
 
-        // 6. Verify single-use Part 11 signature token replay protection in atlas.consumed_signature_tokens.
-        using (ServiceProvider sigSp = BuildServiceProvider(rlsConnectionString))
+        // 4. Verify single-use Part 11 signature token replay protection in atlas.consumed_signature_tokens.
+        using (ServiceProvider sigSp = AtlasPostgresFixture.BuildServiceProvider(rlsConnectionString))
         using (IServiceScope sigScope = sigSp.CreateScope())
         {
             ISigTokenUseStore tokenStore = sigScope.ServiceProvider.GetRequiredService<ISigTokenUseStore>();
@@ -313,32 +260,5 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
         }
 
         filedDocumentId.Should().NotBeEmpty();
-    }
-
-    private static ServiceProvider BuildServiceProvider(string connectionString)
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton<IGxPClock>(new FakeGxPClock(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)));
-        services.AddCadenceCoreGxP();
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:cadence"] = connectionString,
-                ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-            })
-            .Build();
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddCadenceProductModule<AtlasModule>(configuration);
-        services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
-        return services.BuildServiceProvider();
-    }
-
-    private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
-    {
-        public Task<bool> IsWritableAsync(
-            string studyCode,
-            string? siteCode,
-            string? subjectCode,
-            CancellationToken cancellationToken) => Task.FromResult(true);
     }
 }

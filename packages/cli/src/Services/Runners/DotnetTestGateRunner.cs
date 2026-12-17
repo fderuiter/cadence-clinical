@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
+using Cadence.Compliance;
 using Cadence.ToolingCore.Services;
 
 namespace Cadence.Cli.Services.Runners;
@@ -33,7 +34,28 @@ public static class DotnetTestGateRunner
             return true;
         }
 
-        return CheckDotnetTestSuite(ctx.RepoRoot, "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj");
+        return CheckDotnetTestTier(ctx.RepoRoot, CadenceTestTier.Architecture);
+    }
+
+    public static bool CheckDotnetTestTier(string repoRoot, CadenceTestTier tier)
+    {
+        var projects = SolutionTestDiscovery.DiscoverByTiers(repoRoot, tier);
+        if (projects.Count == 0)
+        {
+            Console.WriteLine($"[ERROR] No .NET test projects discovered for tier '{tier}' in Cadence.slnx.");
+            return false;
+        }
+
+        bool allPassed = true;
+        foreach (var project in projects)
+        {
+            if (!CheckDotnetTestSuite(repoRoot, project.RelativeProjectPath))
+            {
+                allPassed = false;
+            }
+        }
+
+        return allPassed;
     }
 
     public static bool AffectsArchitectureTestsGate(string repoRoot, string file)

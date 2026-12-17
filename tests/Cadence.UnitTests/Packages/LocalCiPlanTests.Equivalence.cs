@@ -54,6 +54,7 @@ public partial class LocalCiPlanTests
                 t.AppName,
                 t.ImageTag,
             }).ToList(),
+            ContainerScanExcludedGlobs = CiPlan.ContainerScanExcludedGlobs.ToList(),
             ContainerScanTriggerGlobs = CiPlan.ContainerScanTriggerGlobs.ToList(),
             Jobs = CiPlan.Jobs.Select(j => new
             {

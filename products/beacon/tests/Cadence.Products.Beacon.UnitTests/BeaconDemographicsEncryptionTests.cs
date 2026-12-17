@@ -31,7 +31,7 @@ using NSubstitute;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 /// <summary>
 /// Unit tests proving per-tenant HKDF-SHA256 envelope encryption, per-record random DEKs,
@@ -293,7 +293,7 @@ public sealed class BeaconDemographicsEncryptionTests
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseSqlite(sqlite)
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => "crc-01", new FakeClock(clock.UtcNow)))
             .Options;
         await using var db = new BeaconDbContext(options);
@@ -394,7 +394,7 @@ public sealed class BeaconDemographicsEncryptionTests
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseSqlite(sqlite)
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => "crc-01", new FakeClock(clock.UtcNow)))
             .Options;
         await using var db = new BeaconDbContext(options);

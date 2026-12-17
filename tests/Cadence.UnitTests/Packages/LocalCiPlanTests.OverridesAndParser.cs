@@ -22,12 +22,15 @@ public partial class LocalCiPlanTests
 
         var activeTargets = CiWorkflowParser.ParseActiveContainerScanTargets(lines);
         var allTargets = CiWorkflowParser.ParseAllContainerScanTargets(lines);
+        var excludedGlobs = CiWorkflowParser.ParseContainerScanExcludedGlobs(lines);
         var triggerGlobs = CiWorkflowParser.ParseContainerScanTriggerGlobs(lines);
 
         activeTargets.Should().NotBeEmpty();
         allTargets.Should().HaveCountGreaterThanOrEqualTo(activeTargets.Count);
         allTargets.Select(t => t.Target).Should().Contain(activeTargets.Select(t => t.Target));
-        triggerGlobs.Should().Contain("docker/*");
+        excludedGlobs.Should().Contain("packages/cli/**/*.cs");
+        triggerGlobs.Should().Contain("docker/Dockerfile.dotnet")
+            .And.NotContain("docker/*");
     }
 
     [Fact]

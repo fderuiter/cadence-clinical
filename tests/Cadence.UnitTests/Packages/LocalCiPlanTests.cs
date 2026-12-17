@@ -816,11 +816,14 @@ public partial class LocalCiPlanTests
         CiPlan.ActiveContainerScanTargets.Should().HaveCount(6);
         CiPlan.ContainerScanTargets.Should().HaveCount(21);
 
-        var composeStep = containerJob.Steps.Single(s => s.Name == "Validate Docker Compose configuration");
+        var staticAndLintJob = CiPlan.Jobs.Single(j => j.Key == "static-and-lint");
+        var composeStep = staticAndLintJob.Steps.Single(s => s.Name == "Validate Docker Compose configuration");
         composeStep.RequiredTool.Should().Be("docker");
-        composeStep.NeedsDocker.Should().BeTrue();
+        composeStep.NeedsDocker.Should().BeFalse();
         composeStep.Commands.Select(c => c.Display).Should().Equal(
             "docker compose -f docker/docker-compose.yml config -q");
+
+        containerJob.Steps.Should().NotContain(s => s.Name == "Validate Docker Compose configuration");
 
         var buildStep = containerJob.Steps.Single(s => s.Name == "Build container image for security scan");
         buildStep.NeedsDocker.Should().BeTrue();
@@ -870,21 +873,40 @@ public partial class LocalCiPlanTests
             .And.Contain("annex11-rehearsal:");
         File.Exists(Path.Combine(RepoRoot(), ".github", "workflows", "annex11-recovery-rehearsal.yml")).Should().BeFalse();
 
+        var excludedLine = lines
+            .Select(l => l.Trim())
+            .Single(l => l.StartsWith("packages/cli/**/*.cs", StringComparison.Ordinal) && l.EndsWith(')'));
+        var workflowExcludedGlobs = excludedLine.TrimEnd(')').Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        CiPlan.ContainerScanExcludedGlobs.Should().Equal(workflowExcludedGlobs);
+
         var triggerLine = lines
             .Select(l => l.Trim())
-            .Single(l => l.StartsWith("docker/*|", StringComparison.Ordinal) && l.EndsWith(')'));
+            .Single(l => l.StartsWith("docker/Dockerfile.dotnet|docker/sce/python/*|", StringComparison.Ordinal) && l.EndsWith(')'));
         var workflowGlobs = triggerLine.TrimEnd(')').Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         CiPlan.ContainerScanTriggerGlobs.Should().Equal(workflowGlobs);
 
         CiPlan.IsContainerScanTrigger("apps/gateway/src/Program.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("packages/kernel/src/Cadence.Kernel.Domain/Entity.cs").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("packages/tooling_core/src/Services/Sample.cs").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("packages/cli/src/Cadence.Cli.csproj").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("platform/host/Cadence.Platform.Host/Program.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("products/beacon/portal/Program.cs").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("docker/Dockerfile.dotnet").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("docker/sce/python/Dockerfile").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("docker/sce/r/Dockerfile").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".dockerignore").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".github/workflows/ci.yml").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("Cadence.slnx").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".editorconfig").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("BannedSymbols.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("tests/architecture/BannedSymbols.Http.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".config/dotnet-tools.json").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".github/dependabot.yml").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("docker/docker-compose.yml").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("docker/docker-compose.tls.yml").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("docker/cadence-realm.json").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("docker/nginx/default.conf").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("packages/cli/src/Services/CiPlan.cs").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("package.json").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("apps/web/package.json").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("pnpm-lock.yaml").Should().BeFalse();
