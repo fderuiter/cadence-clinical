@@ -1756,7 +1756,6 @@
           "participant_key",
           "site_key",
           "recipient_id",
-          "outcome",
           "policy_id",
           "policy_version",
           "purpose_of_use",
@@ -1778,9 +1777,6 @@
           "recipient_id": {
             "type": "string"
           },
-          "outcome": {
-            "$ref": "#/components/schemas/Platform_ConsentDisclosureOutcome"
-          },
           "policy_id": {
             "type": "string"
           },
@@ -1793,12 +1789,6 @@
           "reason_for_change": {
             "type": "string"
           },
-          "consent_directive_id": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "data_categories": {
             "type": [
               "null",
@@ -1807,12 +1797,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "denial_code": {
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "delegated_client_id": {
             "type": [

@@ -3182,14 +3182,21 @@
       "products/beacon/portal/ParticipantSignatureVerification.cs",
       "products/beacon/portal/MediatedSigTokenUseStore.cs",
       "platform/core/Cadence.Core.GxP/Audit/ConsentDisclosureAudit.cs",
-      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconDisclosureAuditEndpoints.cs"
+      "products/beacon/Cadence.Products.Beacon/Persistence/BeaconConsentDisclosureAuditRecord.cs",
+      "products/beacon/Cadence.Products.Beacon/Persistence/BeaconDbContext.cs",
+      "products/beacon/Cadence.Products.Beacon/Audit/PostgresBeaconConsentDisclosureAuditService.cs",
+      "products/beacon/Cadence.Products.Beacon/Audit/BeaconConsentDisclosureEvaluator.cs",
+      "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconDisclosureAuditEndpoints.cs",
+      "products/beacon/Cadence.Products.Beacon/BeaconModule.cs"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
-      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs"
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs",
+      "tests/Cadence.IntegrationTests/Beacon/BeaconDisclosureAuditEndpointsTests.cs",
+      "tests/Cadence.IntegrationTests/Beacon/BeaconDisclosureAuditPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -3198,7 +3205,7 @@
     "amb_refs": [
       "CORE-AMB-731"
     ],
-    "gap_summary": "Closed: IConsentDisclosureAuditService records both permitted and policy-denied disclosure decisions in the Merkle audit chain with permitted policy context and zero-leak masked retrieval for unauthorized callers.",
+    "gap_summary": "Closed: PostgresBeaconConsentDisclosureAuditService durably persists server-evaluated consent disclosure decisions in RLS-enforced beacon.consent_disclosure_audit_records with Merkle chaining, beacon.consent.write separation, fail-closed site scoping, and canonical RBAC governance role normalization.",
     "pr_ref": null,
     "last_verified_sha": "90fd3df6d307"
   },

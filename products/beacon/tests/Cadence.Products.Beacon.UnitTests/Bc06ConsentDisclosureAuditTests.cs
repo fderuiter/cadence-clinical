@@ -182,4 +182,68 @@ public sealed class Bc06ConsentDisclosureAuditTests
 
         crossTenant.Items.Should().BeEmpty();
     }
+
+    [Fact]
+    public void QueryDecisions_FailsClosedWhenAuthorizedSiteKeysOmitted_UnlessSiteScopeUnrestricted()
+    {
+        var clock = new FixedGxPClock(new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var services = new ServiceCollection();
+        services.AddSingleton<IGxPClock>(clock);
+        services.AddCadenceCoreGxP();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        var auditService = provider.GetRequiredService<IConsentDisclosureAuditService>();
+
+        var tenant = ClinicalTenantId.New();
+        var study = Guid.CreateVersion7();
+        var siteA = Guid.CreateVersion7();
+        var siteB = Guid.CreateVersion7();
+
+        auditService.RecordDecision(new ConsentDisclosureEvaluationRequest(
+            TenantId: tenant,
+            StudyKey: study,
+            SiteKey: siteA,
+            ParticipantKey: Guid.CreateVersion7(),
+            ActorId: "user:crc-a",
+            RecipientId: "org:central-lab",
+            Outcome: ConsentDisclosureOutcome.Permitted,
+            PolicyContext: new ConsentDisclosurePolicyContext("POL-01", "1.0", "SafetyMonitoring", "DIR-A"),
+            ReasonForChange: "Site A disclosure"));
+
+        auditService.RecordDecision(new ConsentDisclosureEvaluationRequest(
+            TenantId: tenant,
+            StudyKey: study,
+            SiteKey: siteB,
+            ParticipantKey: Guid.CreateVersion7(),
+            ActorId: "user:crc-b",
+            RecipientId: "org:central-lab",
+            Outcome: ConsentDisclosureOutcome.Permitted,
+            PolicyContext: new ConsentDisclosurePolicyContext("POL-01", "1.0", "SafetyMonitoring", "DIR-B"),
+            ReasonForChange: "Site B disclosure"));
+
+        // Default SiteScopeUnrestricted = false with AuthorizedSiteKeys = null must fail closed (mask all rows)
+        ConsentDisclosureAuditQueryResult omittedSites = auditService.QueryDecisions(new ConsentDisclosureAuditQuery(
+            TenantId: tenant,
+            CallerActorId: "user:crc-a",
+            HasGovernanceAuditPrivilege: false,
+            StudyKey: study,
+            AuthorizedStudyKeys: new HashSet<Guid> { study },
+            AuthorizedSiteKeys: null));
+
+        omittedSites.Items.Should().BeEmpty();
+        omittedSites.Masked.Should().BeTrue();
+
+        // Explicit SiteScopeUnrestricted = true allows study-wide all-site staff to read all sites in study
+        ConsentDisclosureAuditQueryResult unrestricted = auditService.QueryDecisions(new ConsentDisclosureAuditQuery(
+            TenantId: tenant,
+            CallerActorId: "user:study-lead",
+            HasGovernanceAuditPrivilege: false,
+            StudyKey: study,
+            AuthorizedStudyKeys: new HashSet<Guid> { study },
+            AuthorizedSiteKeys: null,
+            SiteScopeUnrestricted: true));
+
+        unrestricted.Items.Should().HaveCount(2);
+        unrestricted.Masked.Should().BeFalse();
+    }
 }

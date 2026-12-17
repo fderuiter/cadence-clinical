@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
-using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
+using Cadence.Products.Beacon.Audit;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -23,14 +24,11 @@ internal static class BeaconDisclosureAuditEndpoints
         Guid ParticipantKey,
         Guid? SiteKey,
         string RecipientId,
-        ConsentDisclosureOutcome Outcome,
         string PolicyId,
         string PolicyVersion,
         string PurposeOfUse,
         string ReasonForChange,
-        string? ConsentDirectiveId = null,
         IReadOnlyList<string>? DataCategories = null,
-        string? DenialCode = null,
         string? DelegatedClientId = null);
 
     public sealed record DisclosureAuditResponse(
@@ -40,7 +38,7 @@ internal static class BeaconDisclosureAuditEndpoints
     {
         staff.MapPost("/studies/{studyKey:guid}/consent-disclosures/evaluate", EvaluateDisclosureAsync)
             .WithName("BeaconEvaluateConsentDisclosure")
-            .RequireGxPCapability("beacon.consent.read")
+            .RequireGxPCapability("beacon.consent.write")
             .Produces<ConsentDisclosureAuditRecord>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -54,20 +52,14 @@ internal static class BeaconDisclosureAuditEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized);
     }
 
-    private static readonly HashSet<string> GovernanceAuditRoles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "ComplianceAuditor",
-        "QualityAssurance",
-        "PrivacyOfficer",
-        "TenantAdmin"
-    };
-
-    private static IResult EvaluateDisclosureAsync(
+    private static async Task<IResult> EvaluateDisclosureAsync(
         Guid studyKey,
         [FromBody] EvaluateConsentDisclosureRequest request,
+        [FromServices] BeaconConsentDisclosureEvaluator evaluator,
         [FromServices] IConsentDisclosureAuditService auditService,
         [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext)
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
         if (caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(caller.ActorId) || caller.IsParticipant)
@@ -87,7 +79,7 @@ internal static class BeaconDisclosureAuditEndpoints
         }
 
         if (!scopeGuard.CanAccessStudy(caller, studyKey.ToString("D"))
-            || (request.SiteKey is { } siteKey && !scopeGuard.CanAccessSite(caller, siteKey.ToString("D"))))
+            || (request.SiteKey is { } requestedSite && requestedSite != Guid.Empty && !scopeGuard.CanAccessSite(caller, requestedSite.ToString("D"))))
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status403Forbidden,
@@ -107,21 +99,52 @@ internal static class BeaconDisclosureAuditEndpoints
                 detail: "RecipientId, PolicyId, PolicyVersion, PurposeOfUse, and ReasonForChange are required.");
         }
 
-        var record = auditService.RecordDecision(new ConsentDisclosureEvaluationRequest(
+        BeaconConsentDisclosureEvaluation evaluation = await evaluator
+            .EvaluateAsync(caller.TenantId, studyKey, request.ParticipantKey, request.SiteKey, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (evaluation.HasSiteConflict)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "BEACON.SITE_SCOPE_MISMATCH",
+                detail: "Requested SiteKey conflicts with the participant's recorded study site.");
+        }
+
+        bool hasAllSiteAccess = HasAllSiteAccess(caller);
+        if (evaluation.EffectiveSiteKey is { } effectiveSite)
+        {
+            if (!scopeGuard.CanAccessSite(caller, effectiveSite.ToString("D")))
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "BEACON.SCOPE_DENIED",
+                    detail: "Caller lacks site scope for the participant's recorded site.");
+            }
+        }
+        else if (!hasAllSiteAccess)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "BEACON.SCOPE_DENIED",
+                detail: "Participant site could not be determined for site-scoped caller.");
+        }
+
+        ConsentDisclosureAuditRecord record = auditService.RecordDecision(new ConsentDisclosureEvaluationRequest(
             TenantId: caller.TenantId,
             StudyKey: studyKey,
-            SiteKey: request.SiteKey,
+            SiteKey: evaluation.EffectiveSiteKey,
             ParticipantKey: request.ParticipantKey,
             ActorId: caller.ActorId,
             RecipientId: request.RecipientId,
-            Outcome: request.Outcome,
+            Outcome: evaluation.Outcome,
             PolicyContext: new ConsentDisclosurePolicyContext(
                 PolicyId: request.PolicyId,
                 PolicyVersion: request.PolicyVersion,
                 PurposeOfUse: request.PurposeOfUse,
-                ConsentDirectiveId: request.ConsentDirectiveId,
+                ConsentDirectiveId: evaluation.ConsentDirectiveId,
                 DataCategories: request.DataCategories,
-                DenialCode: request.DenialCode),
+                DenialCode: evaluation.DenialCode),
             ReasonForChange: request.ReasonForChange,
             DelegatedClientId: request.DelegatedClientId));
 
@@ -156,33 +179,90 @@ internal static class BeaconDisclosureAuditEndpoints
                 detail: "Query parameter 'from' must be less than or equal to 'to'.");
         }
 
+        bool hasGovernancePrivilege = HasGovernanceAuditPrivilege(caller);
+        if (hasGovernancePrivilege)
+        {
+            ConsentDisclosureAuditQueryResult governanceResult = auditService.QueryDecisions(new ConsentDisclosureAuditQuery(
+                TenantId: caller.TenantId,
+                CallerActorId: caller.ActorId,
+                HasGovernanceAuditPrivilege: true,
+                StudyKey: studyKey,
+                SiteKey: siteKey,
+                ParticipantKey: participantKey,
+                FromUtc: from,
+                ToUtc: to,
+                Limit: limit ?? 100,
+                SiteScopeUnrestricted: true));
+
+            return TypedResults.Ok(new DisclosureAuditResponse(governanceResult.Items));
+        }
+
         // Zero-leak masking: unauthorized or out-of-scope callers receive an empty list
         // without revealing whether protected disclosure decisions exist.
-        bool hasStudyAccess = scopeGuard.CanAccessStudy(caller, studyKey.ToString("D"));
-        bool hasSiteAccess = siteKey is null || scopeGuard.CanAccessSite(caller, siteKey.Value.ToString("D"));
-        bool hasGovernancePrivilege = caller.Roles.Any(GovernanceAuditRoles.Contains);
-
-        if (!hasGovernancePrivilege && (!hasStudyAccess || !hasSiteAccess))
+        if (!scopeGuard.CanAccessStudy(caller, studyKey.ToString("D")))
         {
             return TypedResults.Ok(new DisclosureAuditResponse([]));
         }
 
-        HashSet<Guid>? authorizedStudies = hasStudyAccess ? [studyKey] : [];
-        HashSet<Guid>? authorizedSites = siteKey is { } sk && hasSiteAccess ? [sk] : null;
+        bool hasAllSiteAccess = HasAllSiteAccess(caller);
+        HashSet<Guid>? authorizedSites;
+        bool siteScopeUnrestricted;
+
+        if (!hasAllSiteAccess)
+        {
+            HashSet<Guid> callerSiteIds = ParseAssignedSiteIds(caller.AssignedSites);
+            if (callerSiteIds.Count == 0
+                || (siteKey is { } requestedSite && !callerSiteIds.Contains(requestedSite)))
+            {
+                return TypedResults.Ok(new DisclosureAuditResponse([]));
+            }
+
+            authorizedSites = siteKey is { } sk ? [sk] : callerSiteIds;
+            siteScopeUnrestricted = false;
+        }
+        else
+        {
+            authorizedSites = siteKey is { } sk ? [sk] : null;
+            siteScopeUnrestricted = siteKey is null;
+        }
 
         ConsentDisclosureAuditQueryResult result = auditService.QueryDecisions(new ConsentDisclosureAuditQuery(
             TenantId: caller.TenantId,
             CallerActorId: caller.ActorId,
-            HasGovernanceAuditPrivilege: hasGovernancePrivilege,
+            HasGovernanceAuditPrivilege: false,
             StudyKey: studyKey,
             SiteKey: siteKey,
             ParticipantKey: participantKey,
-            AuthorizedStudyKeys: authorizedStudies,
+            AuthorizedStudyKeys: new HashSet<Guid> { studyKey },
             AuthorizedSiteKeys: authorizedSites,
             FromUtc: from,
             ToUtc: to,
-            Limit: limit ?? 100));
+            Limit: limit ?? 100,
+            SiteScopeUnrestricted: siteScopeUnrestricted));
 
         return TypedResults.Ok(new DisclosureAuditResponse(result.Items));
+    }
+
+    private static bool HasGovernanceAuditPrivilege(GxPCallerContext caller) =>
+        ConsentDisclosureAuditQuery.HasCanonicalGovernanceAuditPrivilege(caller.Roles);
+
+    private static bool HasAllSiteAccess(GxPCallerContext caller) =>
+        caller.AssignedSites.Contains("*")
+        || (caller.AssignedSites.Count == 0
+            && caller.AssignedStudies.Contains("*")
+            && !caller.IsParticipant);
+
+    private static HashSet<Guid> ParseAssignedSiteIds(IReadOnlySet<string> assignedSites)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (string raw in assignedSites)
+        {
+            if (Guid.TryParse(raw.Trim(), out Guid parsed) && parsed != Guid.Empty)
+            {
+                ids.Add(parsed);
+            }
+        }
+
+        return ids;
     }
 }

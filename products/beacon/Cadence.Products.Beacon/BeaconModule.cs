@@ -2,8 +2,10 @@ using System;
 using System.Net.Http;
 
 using Cadence.Beacon.Edge.Contracts;
+using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
+using Cadence.Products.Beacon.Audit;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Consumers;
 using Cadence.Products.Beacon.Contracts;
@@ -87,8 +89,16 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
         services.TryAddScoped<BeaconEligibilityGate>();
         RegisterBiometricLivenessEvaluator(services, configuration);
         services.TryAddScoped<IBeaconConsentService, BeaconConsentService>();
+        services.TryAddScoped<BeaconConsentDisclosureEvaluator>();
         services.TryAddScoped<IBeaconOfflineReplayService, BeaconOfflineReplayService>();
         services.TryAddScoped<IBeaconEproIngestionService, BeaconEproIngestionService>();
+
+        string? configuredConnectionString = configuration.GetConnectionString("cadence")
+            ?? configuration["POSTGRES_CONNECTION_STRING"];
+        if (!string.IsNullOrWhiteSpace(configuredConnectionString))
+        {
+            services.Replace(ServiceDescriptor.Singleton<IConsentDisclosureAuditService, PostgresBeaconConsentDisclosureAuditService>());
+        }
     }
 
     public void ConfigureMassTransit(IBusRegistrationConfigurator bus, IConfiguration configuration)
