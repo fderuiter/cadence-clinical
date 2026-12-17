@@ -1,0 +1,44 @@
+[
+  {
+    "target": "beacon-portal",
+    "context": ".",
+    "dockerfile": "docker/Dockerfile.dotnet",
+    "app_name": "beacon-portal",
+    "build_target": "runtime"
+  },
+  {
+    "target": "gateway",
+    "context": ".",
+    "dockerfile": "docker/Dockerfile.dotnet",
+    "app_name": "gateway",
+    "build_target": "runtime"
+  },
+  {
+    "target": "kernel-api",
+    "context": ".",
+    "dockerfile": "docker/Dockerfile.dotnet",
+    "app_name": "kernel-api",
+    "build_target": "runtime"
+  },
+  {
+    "target": "platform-host",
+    "context": ".",
+    "dockerfile": "docker/Dockerfile.dotnet",
+    "app_name": "platform-host",
+    "build_target": "runtime"
+  },
+  {
+    "target": "sce-python",
+    "context": "docker/sce/python",
+    "dockerfile": "docker/sce/python/Dockerfile",
+    "app_name": "",
+    "build_target": ""
+  },
+  {
+    "target": "sce-r",
+    "context": "docker/sce/r",
+    "dockerfile": "docker/sce/r/Dockerfile",
+    "app_name": "",
+    "build_target": ""
+  }
+]

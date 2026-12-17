@@ -1168,6 +1168,27 @@ public partial class LocalCiPlanTests
         githubReleaseJob.Steps.Single(s => s.Name == "Publish Immutable GitHub Release")
             .Run.Should().Contain("gh release create")
             .And.Contain("--verify-tag");
+
+        string catalogPath = Path.Combine(RepoRoot(), "scripts", "release-container-targets.json");
+        File.Exists(catalogPath).Should().BeTrue("release workflows must share a single canonical container target catalog");
+        using var catalogDoc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(catalogPath));
+        string[] catalogTargets = catalogDoc.RootElement
+            .EnumerateArray()
+            .Select(e => e.GetProperty("target").GetString() ?? string.Empty)
+            .ToArray();
+        catalogTargets.Should().Equal("beacon-portal", "gateway", "kernel-api", "platform-host", "sce-python", "sce-r");
+
+        raw.Should().Contain("scripts/release-container-targets.json")
+            .And.Contain("matrix: ${{ fromJson(needs.preflight-release-envelope.outputs.promote_matrix) }}");
+
+        string qualifyRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "qualify-release-candidate.yml"));
+        qualifyRaw.Should().Contain("scripts/release-container-targets.json")
+            .And.Contain("matrix: ${{ fromJson(needs.preflight-qualification.outputs.container_matrix) }}")
+            .And.Contain("docker/setup-buildx-action@")
+            .And.Contain("docker/build-push-action@")
+            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
+            .And.Contain("provenance: false");
     }
 
     [Fact]
