@@ -1,0 +1,29 @@
+# Static RBAC role-to-permission grant inventory baseline shard (PermissionMatrix.ROLE_PERMISSIONS).
+# One canonical grant per line: role|resource|action. Sorted ordinally. Shards may only shrink and empty shards are deleted.
+# Regenerate with CADENCE_UPDATE_BASELINE=1 (see tests/Cadence.ArchitectureTests/Architecture/PermissionMatrixSentinelTests.cs).
+admin|imaging_adjudication|read
+admin|imaging_adjudication|submit
+admin|imaging_study|read
+admin|imaging_study|upload
+auditor|imaging_adjudication|read
+auditor|imaging_study|read
+authorized_er_physician|imaging_study|read
+authorized_er_physician|imaging_study|upload
+cra|imaging_study|read
+crc|imaging_study|read
+crc|imaging_study|upload
+investigator|imaging_study|read
+investigator|imaging_study|upload
+lead_investigator|imaging_study|read
+lead_investigator|imaging_study|upload
+monitor|imaging_study|read
+principal_investigator|imaging_study|read
+principal_investigator|imaging_study|upload
+sponsor_dm|imaging_adjudication|read
+sponsor_dm|imaging_adjudication|submit
+sponsor_dm|imaging_study|read
+sponsor_dm|imaging_study|upload
+sponsor_mm|imaging_adjudication|adjudicate
+sponsor_mm|imaging_adjudication|read
+sponsor_mm|imaging_adjudication|submit
+sponsor_mm|imaging_study|read
