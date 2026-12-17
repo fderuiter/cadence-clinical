@@ -93,6 +93,8 @@ public static partial class WorkflowSecurityValidatorService
 
         public UsesEntry? ReusableWorkflowUses { get; set; }
 
+        public (int LineNumber, string RawValue)? TimeoutMinutes { get; set; }
+
         public List<ParsedStep> Steps { get; } = [];
 
         public string IfExpression => _ifBuilder.ToString();
