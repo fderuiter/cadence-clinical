@@ -872,14 +872,11 @@ export interface components {
       /** Format: uuid */
       site_key: null | string;
       recipient_id: string;
-      outcome: components["schemas"]["Platform_ConsentDisclosureOutcome"];
       policy_id: string;
       policy_version: string;
       purpose_of_use: string;
       reason_for_change: string;
-      consent_directive_id?: null | string;
       data_categories?: null | string[];
-      denial_code?: null | string;
       delegated_client_id?: null | string;
     };
     Platform_ParticipantEligibilityStatus: {
