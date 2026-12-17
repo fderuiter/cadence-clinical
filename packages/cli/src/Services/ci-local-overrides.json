@@ -1,0 +1,402 @@
+{
+  "GitHubOnlyJobs": {
+    "ci-gate": "aggregates pull-request and merge-group validation job outcomes into one required branch ruleset status check",
+    "classify": "classifies changed paths on pull requests and merge-group runs and labels same-repository pull requests through the GitHub API",
+    "deploy-docs": "deploys the documentation portal to GitHub Pages on pushes or ref-guarded dispatches to main",
+    "qualify-release-candidate": "calls the qualification producer workflow on pushes or ref-guarded dispatches to qualification-v* tags",
+    "release-and-archive": "calls the production pipeline on pushes or ref-guarded dispatches to main, release/* and v* tags"
+  },
+  "Jobs": {
+    "compliance": {
+      "NeedsStep": {
+        "unit-tests": "unit-tests/Run frontend unit tests"
+      }
+    }
+  },
+  "Steps": {
+    "native-aot-build/Publish the CLI as Native AOT": {
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "publish",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "-c",
+            "Release",
+            "-r",
+            "{AOT_RID}",
+            "-o",
+            "./bin"
+          ],
+          "CiText": "dotnet publish packages/cli/src/Cadence.Cli.csproj -c Release -r linux-x64 -o ./bin"
+        }
+      ]
+    },
+    "static-and-lint/Run actionlint": {
+      "RequiredTool": "actionlint",
+      "ToolHint": "provision actionlint {ACTIONLINT_VERSION} into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "static-and-lint/Run frontend style and lint": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ],
+      "CommandCiTextOverrides": {
+        "0": "pnpm exec prettier --check --ignore-path .prettierignore \"**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,json,css,md,yaml,yml}\""
+      }
+    },
+    "static-and-lint/Run Hadolint on Dockerfiles": {
+      "RequiredTool": "hadolint",
+      "ToolHint": "provision hadolint {HADOLINT_VERSION} into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "static-and-lint/Run ShellCheck on shell scripts": {
+      "RequiredTool": "shellcheck",
+      "ToolHint": "provision shellcheck {SHELLCHECK_VERSION} into .cadence/bin via 'pnpm cadence doctor --auto-fix' (or pass --allow-missing-tools to skip)",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "static-and-lint/Run installer checksum tests": {
+      "RequiredTool": "bash",
+      "ToolHint": "install bash (Git for Windows includes it)"
+    },
+    "static-and-lint/Run Markdown validation": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "static-and-lint/Validate web API clients against OpenAPI types": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "repo-quality/Guard against dirty derived governance artifacts": {
+      "NotRunLocally": "pull_request-only GitHub guard inspects github.base_ref and github.head_ref against derived governance outputs",
+      "Commands": []
+    },
+    "repo-quality/Run repository quality sentinels": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "docs-build/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "docs-build/Build UI package": {
+      "CoveredBy": "static-and-lint/Build frontend workspace"
+    },
+    "docs-build/Verify public bundles": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "security/Run dependency audit": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "security/Run secret detection": {
+      "CoveredBy": "repo-quality/Run repository quality sentinels",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "security/Run DEID compliance scan": {
+      "CoveredBy": "repo-quality/Run repository quality sentinels",
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "container-security/Validate Docker Compose configuration": {
+      "RequiredTool": "docker",
+      "NeedsDocker": true,
+      "ToolHint": "install Docker and start the Docker daemon (docs/LOCAL_DEV_ENVIRONMENT.md)"
+    },
+    "container-security/Build container image for security scan": {
+      "NeedsDocker": true,
+      "ExpandContainerTargets": "docker-build"
+    },
+    "container-security/Run container vulnerability scan": {
+      "RequiredTool": "trivy",
+      "NeedsDocker": true,
+      "ToolHint": "install Trivy on PATH (for example 'brew install trivy' or your system package manager)",
+      "ExpandContainerTargets": "trivy-image"
+    },
+    "container-security/Upload Trivy scan results to GitHub Security tab": {
+      "NotRunLocally": "uploads Trivy SARIF files to GitHub Code Scanning",
+      "Commands": []
+    },
+    "unit-tests/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "unit-tests/Build UI package": {
+      "CoveredBy": "static-and-lint/Build frontend workspace"
+    },
+    "unit-tests/Run frontend unit tests": {
+      "CleanDirectories": ["TestResults/gxp-frontend"],
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-frontend"
+      }
+    },
+    "dotnet-test-unit/Run Cadence.UnitTests": {
+      "CleanDirectories": ["TestResults/gxp-unit"],
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
+      }
+    },
+    "dotnet-test-unit/Run Cadence.ArchitectureTests": {
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
+      }
+    },
+    "dotnet-test-unit/Run Cadence.Architecture.Tests": {
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
+      }
+    },
+    "dotnet-test-unit/Run Cadence.Kernel.ConsumerTests": {
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
+      }
+    },
+    "dotnet-test-unit/Verify .NET Unit TRX Evidence": {
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to verify unit/architecture/consumer TRX evidence"
+    },
+    "dotnet-test-postgres/Run Cadence.IntegrationTests": {
+      "NeedsPostgres": true,
+      "CleanDirectories": ["{RTM_RESULTS_DIR}"],
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "test",
+            "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj",
+            "--configuration",
+            "Release",
+            "-nologo",
+            "--no-build",
+            "--blame-hang-timeout",
+            "3m",
+            "--results-directory",
+            "{RTM_RESULTS_DIR}",
+            "--logger",
+            "trx;LogFilePrefix=gxp_integration"
+          ],
+          "CiText": "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RTM_RESULTS_DIR} --logger \"trx;LogFilePrefix=gxp_integration\""
+        }
+      ]
+    },
+    "dotnet-test-postgres/Run Cadence.E2ETests": {
+      "NeedsPostgres": true,
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "test",
+            "tests/Cadence.E2ETests/Cadence.E2ETests.csproj",
+            "--configuration",
+            "Release",
+            "-nologo",
+            "--no-build",
+            "--blame-hang-timeout",
+            "3m",
+            "--results-directory",
+            "{RTM_RESULTS_DIR}",
+            "--logger",
+            "trx;LogFilePrefix=gxp_e2e"
+          ],
+          "CiText": "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory {RTM_RESULTS_DIR} --logger \"trx;LogFilePrefix=gxp_e2e\""
+        }
+      ]
+    },
+    "dotnet-test-postgres/Fail the run when a PostgreSQL test did not execute": {
+      "NeedsPostgres": true,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to run the shell gate self-test; SyncGxPService.VerifyDatabaseEvidence checks TRX and *.database.txt reports",
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": ["scripts/test-check-database-test-results.sh"]
+        }
+      ],
+      "InProcessHandler": "verify-database-evidence",
+      "InProcessDisplay": "verify no PostgreSQL test in {RTM_RESULTS_DIR} was skipped and *.database.txt evidence was recorded",
+      "InProcessCiText": "bash scripts/check-database-test-results.sh"
+    },
+    "e2e-static-a11y/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "e2e-static-a11y/Install Playwright Browsers": {
+      "NotRunLocally": "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+      "Commands": []
+    },
+    "e2e-static-a11y/Build UI package": {
+      "CoveredBy": "static-and-lint/Build frontend workspace"
+    },
+    "e2e-static-a11y/Run Documentation Portal E2E Accessibility Tests": {
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "{RTM_RESULTS_DIR}"
+      }
+    },
+    "e2e-static-a11y/Run Subject Portal E2E Accessibility Tests": {
+      "Environment": {
+        "CADENCE_TEST_EVIDENCE_DIR": "{RTM_RESULTS_DIR}"
+      }
+    },
+    "e2e-static-a11y/Run Web Application E2E Accessibility Tests": {
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1",
+        "CADENCE_TEST_EVIDENCE_DIR": "{RTM_RESULTS_DIR}"
+      }
+    },
+    "e2e-live-stack/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "e2e-live-stack/Install Playwright Browsers": {
+      "NotRunLocally": "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+      "Commands": []
+    },
+    "e2e-live-stack/Build UI package": {
+      "CoveredBy": "static-and-lint/Build frontend workspace"
+    },
+    "e2e-live-stack/Run Browser-to-Database Correction Integration Test": {
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": true,
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1"
+      },
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "test",
+            "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj",
+            "--configuration",
+            "Release",
+            "--blame-hang-timeout",
+            "3m",
+            "--filter",
+            "FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason",
+            "--results-directory",
+            "{RTM_RESULTS_DIR}",
+            "--logger",
+            "trx;LogFilePrefix=gxp_browser"
+          ],
+          "CiText": "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\""
+        }
+      ]
+    },
+    "e2e-live-stack/Run Live Postgres SigningProxy E2E Workflow Tests": {
+      "NeedsPostgres": true,
+      "ScopedDatabaseTest": true,
+      "Environment": {
+        "CADENCE_TEST_BROWSER": "1"
+      },
+      "Commands": [
+        {
+          "FileName": "dotnet",
+          "Arguments": [
+            "test",
+            "tests/Cadence.E2ETests/Cadence.E2ETests.csproj",
+            "--configuration",
+            "Release",
+            "--blame-hang-timeout",
+            "5m",
+            "--filter",
+            "FullyQualifiedName~LiveStackBrowserE2ETests",
+            "--results-directory",
+            "{RTM_RESULTS_DIR}",
+            "--logger",
+            "trx;LogFilePrefix=gxp_live_browser"
+          ],
+          "CiText": "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\""
+        }
+      ]
+    },
+    "compliance/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
+    "compliance/Verify Downloaded .NET TRX Evidence": {
+      "NeedsPostgres": true,
+      "RequiredTool": "bash",
+      "ToolHint": "install bash to verify .NET unit and PostgreSQL TRX evidence before compliance reporting",
+      "Commands": [
+        {
+          "FileName": "bash",
+          "Arguments": [
+            "scripts/check-dotnet-unit-test-results.sh",
+            "TestResults/gxp-unit"
+          ],
+          "CiText": "bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit"
+        },
+        {
+          "FileName": "bash",
+          "Arguments": ["scripts/check-database-test-results.sh"]
+        }
+      ]
+    },
+    "compliance/Generate Compliance Reports": {
+      "Commands": [],
+      "InProcessHandler": "generate-compliance-reports",
+      "InProcessDisplay": "generate the RTM and IQ/OQ/PQ report from {RTM_RESULTS_DIR} into {GXP_PREVIEW_DIR} (docs/SDLC with {GXP_SNAPSHOT_ENV}=1) and validate tags, results, and PostgreSQL evidence; nothing is staged",
+      "InProcessCiText": "node scripts/run-cli.js gxp sync --results-dir TestResults/gxp"
+    },
+    "compliance/Check GxP Snapshot Policy": {
+      "Commands": [],
+      "InProcessHandler": "check-gxp-snapshot-policy",
+      "InProcessDisplay": "refuse branch changes to the generated GxP snapshot ({GXP_SNAPSHOT_ENV}=1: compare the regenerated documents with it)",
+      "InProcessCiText": "node scripts/run-cli.js check gxp-snapshot",
+      "InProcessForwardsBaseRef": true
+    }
+  }
+}

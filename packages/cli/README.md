@@ -72,7 +72,7 @@ Validation commands such as `validate-readmes`, `validate-markdown`, `validate-i
 - `tests/Cadence.UnitTests/Packages/CliDocsParityTests.cs`: the `cli-docs` gate's command discovery.
 - `tests/Cadence.UnitTests/Packages/QualityGateRegistryTests.cs`: runs every gate in the registry against a fixture
   that must make it fail, checks that gate names are unique, and that the generated gate tables are current.
-- `tests/Cadence.UnitTests/Packages/PreCommitGuardrailsTests.cs`: covers the consolidated pre-commit guardrails
+- `tests/Cadence.UnitTests/Packages/Guardrails/`: covers the domain-sharded pre-commit guardrails
   (`.githooks/pre-commit`, `DOTNET_ROOT` host runtime guards, `GitIndexReader` and `StagedBlobWorkspace`,
   deletion/clean-merge `TargetFiles = []` preservation, `CliLinterGateService` fail-closed `actionlint`, `hadolint`,
   and `shellcheck` gates, `WorkflowSecurityValidatorService`, `YamlSyntaxValidatorService`, `FileHygieneValidatorService`,

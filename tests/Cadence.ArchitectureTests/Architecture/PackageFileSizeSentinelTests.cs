@@ -25,11 +25,7 @@ public partial class PackageFileSizeSentinelTests
         "ddf",
     };
 
-    private static readonly HashSet<string> ExemptDeclarativeRegistries = new(StringComparer.Ordinal)
-    {
-        "packages/cli/src/Services/QualityGates.cs",
-        "packages/cli/src/Services/CiPlan.cs",
-    };
+    private static readonly HashSet<string> ExemptDeclarativeRegistries = new(StringComparer.Ordinal);
 
     [GeneratedRegex(@"\bprivate\s+static\s+string\s+FindRepoRoot\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex PrivateFindRepoRootRegex();
@@ -40,9 +36,8 @@ public partial class PackageFileSizeSentinelTests
     {
         string repoRoot = KernelBoundaryBaseline.RepositoryRoot();
 
-        ExemptDeclarativeRegistries.Should().HaveCount(
-            2,
-            "zero new exemptions may be added beyond packages/cli/src/Services/QualityGates.cs and packages/cli/src/Services/CiPlan.cs");
+        ExemptDeclarativeRegistries.Should().BeEmpty(
+            "zero exemptions are allowed now that CiPlan.cs and QualityGates.cs stay within the 500 non-empty line ceiling");
 
         foreach (string exemptPath in ExemptDeclarativeRegistries)
         {
@@ -151,7 +146,9 @@ public partial class PackageFileSizeSentinelTests
         var violations = EvaluateFileSizeCeiling(syntheticFiles);
         violations.Should().Equal(
             "apps/knowledge/src/Application/OverLimitSeeder.cs (501 non-empty lines > 500)",
+            "packages/cli/src/Services/CiPlan.cs (900 non-empty lines > 500)",
             "packages/cli/src/Services/NonExemptCliService.cs (501 non-empty lines > 500)",
+            "packages/cli/src/Services/QualityGates.cs (900 non-empty lines > 500)",
             "packages/compliance/src/OverLimitScanner.cs (501 non-empty lines > 500)",
             "packages/deid/src/OverLimitDeidentifier.cs (501 non-empty lines > 500)",
             "packages/security/src/Rbac/OverLimitMatrix.cs (501 non-empty lines > 500)",

@@ -61,7 +61,10 @@ public class CliDocsParityTests
         string tempRoot = Path.Combine(Path.GetTempPath(), $"gate-docs-parity-{Guid.NewGuid():N}");
         try
         {
-            foreach (string relPath in GateDocs.AllRegions.Select(r => r.RelativePath).Distinct(StringComparer.Ordinal))
+            var allPaths = GateDocs.AllRegions.Select(r => r.RelativePath)
+                .Concat(GateDocs.BuildTimeRegions.Select(r => r.RelativePath))
+                .Distinct(StringComparer.Ordinal);
+            foreach (string relPath in allPaths)
             {
                 string dest = Path.Combine(tempRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
@@ -77,12 +80,25 @@ public class CliDocsParityTests
 
             GateDocs.Check(tempRoot).Should().BeTrue();
 
+            // Mutating a committed region fails closed.
+            string localDevDoc = Path.Combine(tempRoot, "docs", "LOCAL_DEV_ENVIRONMENT.md");
+            string originalLocalDev = File.ReadAllText(localDevDoc);
+            File.WriteAllText(localDevDoc, originalLocalDev.Replace("8018", "8019", StringComparison.Ordinal));
+            GateDocs.Check(tempRoot).Should().BeFalse();
+            File.WriteAllText(localDevDoc, originalLocalDev);
+            GateDocs.Check(tempRoot).Should().BeTrue();
+
+            // Removing a build-time marker in docs/cli.md fails closed.
             string cliDoc = Path.Combine(tempRoot, "docs", "cli.md");
             string originalCli = File.ReadAllText(cliDoc);
-            File.WriteAllText(cliDoc, originalCli.Replace("8018", "8019", StringComparison.Ordinal));
-            GateDocs.Check(tempRoot).Should().BeFalse();
-
             File.WriteAllText(cliDoc, originalCli.Replace("<!-- check-ports:end -->", "", StringComparison.Ordinal));
+            GateDocs.Check(tempRoot).Should().BeFalse();
+            File.WriteAllText(cliDoc, originalCli);
+
+            // Removing a build-time marker in docs/CI.md fails closed.
+            string ciDoc = Path.Combine(tempRoot, "docs", "CI.md");
+            string originalCi = File.ReadAllText(ciDoc);
+            File.WriteAllText(ciDoc, originalCi.Replace("<!-- quality-gates:end -->", "", StringComparison.Ordinal));
             GateDocs.Check(tempRoot).Should().BeFalse();
         }
         finally
@@ -90,6 +106,37 @@ public class CliDocsParityTests
             if (Directory.Exists(tempRoot))
             {
                 Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void GateDocsWriteBuildTime_EmitsCliAndCiFragmentsContainingAllGatesAndDefaultPorts()
+    {
+        string realRoot = FindRepoRoot();
+        string tempOut = Path.Combine(Path.GetTempPath(), $"gate-docs-buildtime-{Guid.NewGuid():N}");
+        try
+        {
+            GateDocs.WriteBuildTime(realRoot, tempOut).Should().Be(0);
+
+            string cliGates = File.ReadAllText(Path.Combine(tempOut, "cli-quality-gates.md"));
+            string cliPorts = File.ReadAllText(Path.Combine(tempOut, "cli-check-ports.md"));
+            string ciGates = File.ReadAllText(Path.Combine(tempOut, "ci-quality-gates.md"));
+
+            foreach (var gate in QualityGates.All)
+            {
+                cliGates.Should().Contain($"`{gate.Name}`");
+                ciGates.Should().Contain($"`{gate.Name}`");
+            }
+
+            ciGates.Should().Contain($"runs these {QualityGates.All.Count} gates");
+            cliPorts.Should().Contain(PortCheckerService.FormatPortRanges(PortCheckerService.DefaultPorts));
+        }
+        finally
+        {
+            if (Directory.Exists(tempOut))
+            {
+                Directory.Delete(tempOut, recursive: true);
             }
         }
     }

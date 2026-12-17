@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding, ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary
-- **Enforced-By:** tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs, tests/Cadence.UnitTests/Gateway/GatewayOpenApiTests.cs, tests/Cadence.UnitTests/Packages/PreCommitGuardrailsTests.cs, apps/web/tests/api/generated_types.test.js
+- **Enforced-By:** tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs, tests/Cadence.UnitTests/Gateway/GatewayOpenApiTests.cs, tests/Cadence.UnitTests/Packages/Guardrails/OpenApiAndContractsGuardrailsTests.cs, apps/web/tests/api/generated_types.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
