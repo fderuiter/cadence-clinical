@@ -48,6 +48,9 @@ public static partial class DependencyValidatorService
         "docker/docker-compose.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/production-pipeline.yml",
+        ".github/workflows/qualify-release-candidate.yml",
+        ".github/workflows/nightly-assurance.yml",
+        "scripts/run-annex11-recovery-rehearsal.sh",
         "apps/apphost/src/Program.cs",
     ];
 
