@@ -48,6 +48,8 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
 
     public DbSet<BeaconEproDefeatedSubmission> EproDefeatedSubmissions => Set<BeaconEproDefeatedSubmission>();
 
+    public DbSet<BeaconConsentDisclosureAuditRecord> ConsentDisclosureAuditRecords => Set<BeaconConsentDisclosureAuditRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -113,6 +115,7 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
         ConfigureClinicalSubjects(modelBuilder);
         ConfigureSubjectConsents(modelBuilder);
         ConfigureEproTables(modelBuilder);
+        ConfigureConsentDisclosureAuditRecords(modelBuilder);
         modelBuilder.ConfigureGxPProductSignatureTokens();
         modelBuilder.AddInboxStateEntity();
         modelBuilder.AddOutboxMessageEntity();
@@ -295,6 +298,40 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.DiaryId });
+        });
+    }
+
+    private static void ConfigureConsentDisclosureAuditRecords(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<BeaconConsentDisclosureAuditRecord>(entity =>
+        {
+            entity.ToTable("consent_disclosure_audit_records", BeaconSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.SiteKey).HasColumnName("site_key").HasColumnType("uuid");
+            entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.AuditEntryId).HasColumnName("audit_entry_id").HasColumnType("uuid").IsRequired();
+            entity.Property(e => e.ActorId).HasColumnName("actor_id").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.DelegatedClientId).HasColumnName("delegated_client_id").HasMaxLength(256);
+            entity.Property(e => e.RecipientId).HasColumnName("recipient_id").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.Outcome).HasColumnName("outcome").HasMaxLength(32).IsRequired();
+            entity.Property(e => e.PolicyId).HasColumnName("policy_id").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.PolicyVersion).HasColumnName("policy_version").HasMaxLength(64).IsRequired();
+            entity.Property(e => e.PurposeOfUse).HasColumnName("purpose_of_use").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.ConsentDirectiveId).HasColumnName("consent_directive_id").HasMaxLength(128);
+            entity.Property(e => e.DataCategoriesJson).HasColumnName("data_categories_json").HasColumnType("jsonb");
+            entity.Property(e => e.DenialCode).HasColumnName("denial_code").HasMaxLength(128);
+            entity.Property(e => e.ReasonForChange).HasColumnName("reason_for_change").HasMaxLength(512).IsRequired();
+            entity.Property(e => e.EvaluatedAtUtc).HasColumnName("evaluated_at_utc").HasColumnType("timestamptz").IsRequired();
+            entity.Property(e => e.PredecessorHash).HasColumnName("predecessor_hash").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.BlockHash).HasColumnName("block_hash").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.VersionIndex).HasColumnName("version_index").IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.EvaluatedAtUtc });
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.SiteKey, e.ParticipantKey });
         });
     }
 
