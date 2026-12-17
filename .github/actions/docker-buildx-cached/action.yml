@@ -1,0 +1,115 @@
+name: Docker Buildx Cached Build
+description: Configure pinned Docker Buildx, pre-warm the shared .NET restore cache, or build container images with dotnet-restore cache consumption and mode=min per-target exports.
+
+inputs:
+  mode:
+    description: Execution mode ('preflight-restore' or 'build')
+    required: true
+  target-name:
+    description: Logical container target name used to scope per-target Buildx cache (img-<target-name>); required in build mode
+    required: false
+    default: ""
+  context:
+    description: Docker build context path
+    required: false
+    default: "."
+  file:
+    description: Dockerfile path
+    required: false
+    default: "docker/Dockerfile.dotnet"
+  target:
+    description: Optional Dockerfile build stage target
+    required: false
+    default: ""
+  build-args:
+    description: Optional newline-separated Docker build arguments
+    required: false
+    default: ""
+  tags:
+    description: Newline-separated container image tags; required in build mode
+    required: false
+    default: ""
+  load:
+    description: Whether to load the built image into the local Docker daemon
+    required: false
+    default: "false"
+  push:
+    description: Whether to push the built image to a container registry
+    required: false
+    default: "false"
+  provenance:
+    description: Optional BuildKit provenance attestation setting (for example, 'false')
+    required: false
+    default: ""
+
+outputs:
+  digest:
+    description: Immutable sha256 digest of the built container image (populated in build mode)
+    value: ${{ steps.build_image.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate Buildx cache action inputs
+      shell: bash
+      env:
+        BUILDX_MODE: ${{ inputs.mode }}
+        TARGET_NAME: ${{ inputs.target-name }}
+        DOCKERFILE_PATH: ${{ inputs.file }}
+        IMAGE_TAGS: ${{ inputs.tags }}
+      run: |
+        set -euo pipefail
+        if [ "${BUILDX_MODE}" != "preflight-restore" ] && [ "${BUILDX_MODE}" != "build" ]; then
+          echo "::error::Unsupported docker-buildx-cached mode '${BUILDX_MODE}'. Expected 'preflight-restore' or 'build'."
+          exit 1
+        fi
+        if [ "${BUILDX_MODE}" = "build" ]; then
+          if [ -z "${TARGET_NAME}" ]; then
+            echo "::error::Missing required 'target-name' input for docker-buildx-cached in 'build' mode."
+            exit 1
+          fi
+          if [ -z "${DOCKERFILE_PATH}" ]; then
+            echo "::error::Missing required 'file' input for docker-buildx-cached in 'build' mode."
+            exit 1
+          fi
+          if [ -z "${IMAGE_TAGS}" ]; then
+            echo "::error::Missing required 'tags' input for docker-buildx-cached in 'build' mode."
+            exit 1
+          fi
+        fi
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        driver-opts: |
+          image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+
+    - name: Pre-warm shared .NET restore cache
+      if: inputs.mode == 'preflight-restore'
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        file: docker/Dockerfile.dotnet
+        target: restore
+        load: false
+        push: false
+        cache-from: type=gha,scope=dotnet-restore
+        cache-to: type=gha,scope=dotnet-restore,mode=max
+
+    - name: Build container image with shared Buildx cache
+      id: build_image
+      if: inputs.mode == 'build'
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.file }}
+        target: ${{ inputs.target }}
+        build-args: ${{ inputs.build-args }}
+        tags: ${{ inputs.tags }}
+        load: ${{ inputs.load }}
+        push: ${{ inputs.push }}
+        provenance: ${{ inputs.provenance }}
+        cache-from: |
+          ${{ inputs.file == 'docker/Dockerfile.dotnet' && 'type=gha,scope=dotnet-restore' || '' }}
+          type=gha,scope=img-${{ inputs.target-name }}
+        cache-to: type=gha,scope=img-${{ inputs.target-name }},mode=min

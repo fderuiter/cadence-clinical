@@ -28,6 +28,7 @@ public partial class LocalCiPlanTests
         {
             ".github/workflows/ci.yml",
             ".github/actions/setup-dotnet/action.yml",
+            ".github/actions/docker-buildx-cached/action.yml",
         })
         {
             var ciPipelineResult = RunClassifyScript(ciPipelinePath);

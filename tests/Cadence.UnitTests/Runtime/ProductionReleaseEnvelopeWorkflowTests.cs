@@ -483,12 +483,14 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
 
         int preflightIdx = qualWorkflow.IndexOf("preflight-qualification:", StringComparison.Ordinal);
         int rehearsalIdx = qualWorkflow.IndexOf("annex11-recovery-rehearsal:", StringComparison.Ordinal);
+        int prewarmIdx = qualWorkflow.IndexOf("prewarm-dotnet-restore:", StringComparison.Ordinal);
         int buildIdx = qualWorkflow.IndexOf("build-qualified-images:", StringComparison.Ordinal);
         int publishIdx = qualWorkflow.IndexOf("publish-qualification-envelope:", StringComparison.Ordinal);
 
         preflightIdx.Should().BeGreaterThan(0);
         rehearsalIdx.Should().BeGreaterThan(preflightIdx);
-        buildIdx.Should().BeGreaterThan(rehearsalIdx);
+        prewarmIdx.Should().BeGreaterThan(rehearsalIdx);
+        buildIdx.Should().BeGreaterThan(prewarmIdx);
         publishIdx.Should().BeGreaterThan(buildIdx);
 
         string catalogPath = Path.Combine(repoRoot, "scripts", "release-container-targets.json");
@@ -512,17 +514,31 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.NotContain(".env.example")
             .And.NotContain("kernel-v1");
 
+        string prewarmBlock = qualWorkflow[prewarmIdx..buildIdx];
+        prewarmBlock.Should().Contain("needs: [preflight-qualification]")
+            .And.Contain("if: startsWith(github.ref, 'refs/tags/qualification-v')")
+            .And.Contain("persist-credentials: false")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: preflight-restore")
+            .And.NotContain("packages: write")
+            .And.NotContain("attestations: write");
+
         string buildBlock = qualWorkflow[buildIdx..publishIdx];
-        buildBlock.Should().Contain("needs: [preflight-qualification, annex11-recovery-rehearsal]")
+        buildBlock.Should().Contain("preflight-qualification,")
+            .And.Contain("annex11-recovery-rehearsal,")
+            .And.Contain("prewarm-dotnet-restore,")
             .And.Contain("matrix: ${{ fromJson(needs.preflight-qualification.outputs.container_matrix) }}")
-            .And.Contain("docker/setup-buildx-action@")
-            .And.Contain("docker/build-push-action@")
-            .And.Contain("push: true")
-            .And.Contain("provenance: false")
-            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: build")
+            .And.Contain("target-name: ${{ matrix.target }}")
+            .And.Contain("push: \"true\"")
+            .And.Contain("provenance: \"false\"")
+            .And.Contain("steps.build_push.outputs.digest")
             .And.Contain("actions/attest-build-provenance@")
             .And.Contain("push-to-registry: true")
+            .And.NotContain("docker/setup-buildx-action@")
+            .And.NotContain("docker/build-push-action@")
+            .And.NotContain("mode=max")
             .And.NotContain("docker build ")
             .And.NotContain("docker push ");
 
