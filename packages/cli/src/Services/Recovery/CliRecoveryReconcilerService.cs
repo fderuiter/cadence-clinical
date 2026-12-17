@@ -78,6 +78,7 @@ public sealed class CliRecoveryReconcilerService(
         var receiptOutcomes = new List<ReceiptReconciliationEntry>();
         var versionOutcomes = new List<VersionReconciliationEntry>();
         var schemaSummaries = new List<SchemaReconciliationSummary>();
+        var productWriteReceiptOutcomes = new List<ProductWriteReceiptReconciliationEntry>();
         long totalAuditEntries = 0;
 
         await using var connection = new NpgsqlConnection(candidateConnectionString);
@@ -158,22 +159,32 @@ public sealed class CliRecoveryReconcilerService(
                 }
             }
 
-            if (_governedSchemas.Count > 0 || schemaWatermarksByKey.Count > 0 || signatureWatermarksByTenant.Count > 0)
-            {
-                var verifiedAuditRefs = auditsByActivity.Values
-                    .SelectMany(static list => list)
-                    .Where(static a => !string.IsNullOrWhiteSpace(a.AggregateType) && !string.IsNullOrWhiteSpace(a.AggregateId))
-                    .Select(static a => new VerifiedSchemaAuditReference(
-                        "kernel", a.AggregateType!, a.AggregateId!, a.AggregateVersion ?? 0, a.Outcome, a.Hash))
-                    .ToList();
+            var (durableProductReceipts, blindedReceiptsWithheld) =
+                await CliMultiSchemaRecoveryRunner.ReadDurableProductWriteReceiptsAsync(
+                    connection, tx, caller, tenantId, cancellationToken).ConfigureAwait(false);
 
+            var effectiveSchemas = _governedSchemas
+                .Concat(durableProductReceipts.Select(static r => r.SchemaName))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(static s => s, StringComparer.Ordinal)
+                .ToList();
+
+            var verifiedAuditRefs = auditsByActivity.Values
+                .SelectMany(static list => list)
+                .Where(static a => !string.IsNullOrWhiteSpace(a.AggregateType) && !string.IsNullOrWhiteSpace(a.AggregateId))
+                .Select(static a => new VerifiedSchemaAuditReference(
+                    "kernel", a.AggregateType!, a.AggregateId!, a.AggregateVersion ?? 0, a.Outcome, a.Hash))
+                .ToList();
+
+            if (effectiveSchemas.Count > 0 || schemaWatermarksByKey.Count > 0 || signatureWatermarksByTenant.Count > 0)
+            {
                 signatureWatermarksByTenant.TryGetValue(tenantId, out var expectedSigWm);
                 var (tenantSchemaSummaries, extraAuditEntries) = await CliMultiSchemaRecoveryRunner.ReconcileTenantAsync(
                     connection,
                     tx,
                     caller,
                     tenantId,
-                    _governedSchemas,
+                    effectiveSchemas,
                     schemaWatermarksByKey,
                     expectedSigWm,
                     verifiedAuditRefs,
@@ -182,6 +193,33 @@ public sealed class CliRecoveryReconcilerService(
                     cancellationToken).ConfigureAwait(false);
                 schemaSummaries.AddRange(tenantSchemaSummaries);
                 totalAuditEntries += extraAuditEntries;
+            }
+
+            if (blindedReceiptsWithheld)
+            {
+                var withheldOutcome = CliMultiSchemaRecoveryRunner.CreateBlindedReceiptsWithheldOutcome(tenantId);
+                productWriteReceiptOutcomes.Add(withheldOutcome);
+                blockingReasons.Add(withheldOutcome.Discrepancy!);
+            }
+
+            if (durableProductReceipts.Count > 0)
+            {
+                var tenantProductOutcomes = await CliMultiSchemaRecoveryRunner.ReconcileProductWriteReceiptsAsync(
+                    connection,
+                    tx,
+                    caller,
+                    tenantId,
+                    durableProductReceipts,
+                    verifiedAuditRefs,
+                    cancellationToken).ConfigureAwait(false);
+                foreach (var outcome in tenantProductOutcomes)
+                {
+                    productWriteReceiptOutcomes.Add(outcome);
+                    if (!outcome.HasMatchingAuditTransition)
+                    {
+                        blockingReasons.Add(outcome.Discrepancy ?? $"Product write receipt for schema '{outcome.SchemaName}' failed reconciliation.");
+                    }
+                }
             }
 
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -201,7 +239,7 @@ public sealed class CliRecoveryReconcilerService(
         return RecoverySharedLogic.BuildReconciliationResult(
             reportId, manifest, candidateDigest, reconciledAt, caller.Actor.Id, manifestSealValid,
             tenantSummaries, receiptOutcomes, versionOutcomes, blockingReasons, totalAuditEntries,
-            signer.ComputeCertificateSignature, schemaSummaries);
+            signer.ComputeCertificateSignature, schemaSummaries, productWriteReceiptOutcomes);
     }
 
     /// <summary>Verifies every artifact listed in <paramref name="manifest"/> against its on-disk SHA-256 digest.</summary>
@@ -334,6 +372,28 @@ public sealed class CliRecoveryReconcilerService(
         foreach (var t in report.Tenants)
         {
             sb.AppendLine($"| `{t.TenantId}` | {t.AuditChainIntact} | {t.AuditEntriesChecked} | {t.LatestSealSequence} | {t.SealCoversHead} | {t.AcknowledgedReceiptsChecked} | {t.PersistedVersionsChecked} | {t.DiscrepancyCount} |");
+        }
+
+        if (report.ProductWriteReceiptOutcomes is { Count: > 0 } productOutcomes)
+        {
+            int verifiedCount = productOutcomes.Count(static o => o.HasMatchingAuditTransition);
+            int unmatchedCount = productOutcomes.Count - verifiedCount;
+            sb.AppendLine();
+            sb.AppendLine("## Product Write Receipt Reconciliation");
+            sb.AppendLine();
+            sb.AppendLine($"- **Verified Product Write Receipts:** `{verifiedCount}`");
+            sb.AppendLine($"- **Unmatched Product Write Receipts:** `{unmatchedCount}`");
+            sb.AppendLine();
+            sb.AppendLine("| Tenant ID | Schema | Entity | Entity ID | Version | Matched | Discrepancy |");
+            sb.AppendLine("| --- | --- | --- | --- | ---: | --- | --- |");
+            foreach (var o in productOutcomes)
+            {
+                bool isBlinded = string.Equals(o.SchemaName, "allocate", StringComparison.Ordinal);
+                string entityName = isBlinded ? "[REDACTED]" : CliRecoveryRedactor.RedactOperatorText(o.EntityName);
+                string entityId = isBlinded ? "[REDACTED]" : CliRecoveryRedactor.RedactOperatorText(o.EntityId);
+                string discrepancy = o.Discrepancy is null ? string.Empty : CliRecoveryRedactor.RedactOperatorText(o.Discrepancy);
+                sb.AppendLine($"| `{o.TenantId}` | `{o.SchemaName}` | `{entityName}` | `{entityId}` | {o.VersionIndex} | {o.HasMatchingAuditTransition} | {discrepancy} |");
+            }
         }
 
         if (report.BlockingReasons.Count > 0)
