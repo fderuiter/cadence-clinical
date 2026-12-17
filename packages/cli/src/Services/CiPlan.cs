@@ -422,9 +422,9 @@ public static class CiPlan
                     Pnpm("--filter", "web", "exec", "vitest", "run", "src/modules/_reference/pages/VisitNotesReferencePage.test.ts"),
                 ],
             },
-            new("static-and-lint", "Build and enforce initial JavaScript budget")
+            new("static-and-lint", "Enforce initial JavaScript budget")
             {
-                Commands = [Pnpm("frontend:bundle")],
+                Commands = [Pnpm("frontend:bundle:check")],
             },
             new("static-and-lint", "Run Hadolint on Dockerfiles")
             {
@@ -797,7 +797,6 @@ public static class CiPlan
 
         var compliance = new CiJob("compliance", "GxP Compliance & Qualification Reporting",
         [
-            new("compliance", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("compliance", "Verify Downloaded .NET TRX Evidence")
             {
                 NeedsPostgres = true,
