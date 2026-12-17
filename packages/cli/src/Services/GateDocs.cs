@@ -17,7 +17,7 @@ namespace Cadence.Cli.Services;
 /// <c>GxPAuditInterceptor</c> host registrations). Rewritten by <c>cadence generate-cli-docs</c> and <c>cadence fix</c>;
 /// checked fail-closed by the <c>cli-docs</c> quality gate.
 /// </summary>
-public static class GateDocs
+public static partial class GateDocs
 {
     public sealed record GeneratedRegion(
         string RelativePath,
@@ -99,12 +99,9 @@ public static class GateDocs
         ("docs/CI.md", RenderCiTable),
     ];
 
-    /// <summary>All synthesized documentation regions across portal, architecture, database, and SDLC guides.</summary>
+    /// <summary>Committed synthesized documentation regions across architecture, local dev, database, and SDLC guides.</summary>
     public static IReadOnlyList<GeneratedRegion> AllRegions { get; } =
     [
-        new("docs/cli.md", "quality-gates", BeginMarker, EndMarker, _ => RenderCliTable()),
-        new("docs/cli.md", "check-ports", CheckPortsBeginMarker, CheckPortsEndMarker, RenderCliCheckPortsRegion),
-        new("docs/CI.md", "quality-gates", BeginMarker, EndMarker, _ => RenderCiTable()),
         new("docs/LOCAL_DEV_ENVIRONMENT.md", "dev-service-ports", DevServicePortsBeginMarker, DevServicePortsEndMarker, RenderLocalDevPortsTable),
         new("ARCHITECTURE.md", "running-services", RunningServicesBeginMarker, RunningServicesEndMarker, RenderArchitectureServicesTable),
         new("ARCHITECTURE.md", "runtime-components", RuntimeComponentsBeginMarker, RuntimeComponentsEndMarker, RenderArchitectureRuntimeComponentsTable),
@@ -424,6 +421,11 @@ public static class GateDocs
                     passed = false;
                 }
             }
+        }
+
+        if (!CheckBuildTimeRegions(repoRoot))
+        {
+            passed = false;
         }
 
         return passed;

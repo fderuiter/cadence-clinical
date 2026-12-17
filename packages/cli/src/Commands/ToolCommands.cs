@@ -78,10 +78,21 @@ public static class ToolCommands
         {
             Description = "Only check that docs/cli.md documents every command and that all synthesized doc regions match code metadata",
         };
+        var outputDir = new Option<string?>("--output-dir")
+        {
+            Description = "Write build-time synthesized CLI/CI reference fragments into the given directory without modifying committed docs",
+        };
         command.Options.Add(check);
+        command.Options.Add(outputDir);
         command.SetAction(result =>
         {
             string repoRoot = QualityGateOrchestrator.FindRepoRoot();
+            string? targetDir = result.GetValue(outputDir);
+            if (!string.IsNullOrWhiteSpace(targetDir))
+            {
+                return GateDocs.WriteBuildTime(repoRoot, targetDir);
+            }
+
             if (result.GetValue(check))
             {
                 return QualityGates.Find("cli-docs")!.Run(new GateContext(repoRoot)) ? 0 : 1;
