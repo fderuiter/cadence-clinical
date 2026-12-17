@@ -83,7 +83,7 @@ jobs:
           github.event_name == 'push' ||
           github.event_name == 'workflow_dispatch' ||
           needs.classify.outputs.frontend == 'true' ||
-          needs.classify.outputs.workflows == 'true'
+          needs.classify.outputs.ci_pipeline == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
@@ -99,7 +99,7 @@ jobs:
           github.event_name == 'push' ||
           github.event_name == 'workflow_dispatch' ||
           needs.classify.outputs.frontend == 'true' ||
-          needs.classify.outputs.workflows == 'true'
+          needs.classify.outputs.ci_pipeline == 'true'
         run: |
           pnpm frontend:test-rules
           pnpm --filter ui exec vitest run tests/clinical-primitives.test.ts tests/clinical-workflows.test.ts
@@ -110,7 +110,7 @@ jobs:
           github.event_name == 'push' ||
           github.event_name == 'workflow_dispatch' ||
           needs.classify.outputs.frontend == 'true' ||
-          needs.classify.outputs.workflows == 'true'
+          needs.classify.outputs.ci_pipeline == 'true'
         run: pnpm frontend:bundle
 
       - name: Run Hadolint on Dockerfiles
@@ -265,6 +265,7 @@ jobs:
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.ci_pipeline == 'true' ||
           needs.classify.outputs.workflows == 'true'
         ))
       )
@@ -315,6 +316,7 @@ jobs:
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.ci_pipeline == 'true' ||
           needs.classify.outputs.workflows == 'true'
         ))
       )
@@ -411,7 +413,7 @@ jobs:
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.docs == 'true' ||
           needs.classify.outputs.frontend == 'true' ||
-          needs.classify.outputs.workflows == 'true'
+          needs.classify.outputs.ci_pipeline == 'true'
         ))
       )
     runs-on: ubuntu-latest
@@ -638,7 +640,7 @@ jobs:
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.frontend == 'true' ||
-          needs.classify.outputs.workflows == 'true'
+          needs.classify.outputs.ci_pipeline == 'true'
         ))
       )
     runs-on: ubuntu-latest
@@ -696,6 +698,7 @@ jobs:
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.ci_pipeline == 'true' ||
           needs.classify.outputs.workflows == 'true'
         ))
       )
@@ -788,7 +791,7 @@ jobs:
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
-          needs.classify.outputs.workflows == 'true'
+          needs.classify.outputs.ci_pipeline == 'true'
         ))
       )
     runs-on: ubuntu-latest
@@ -895,7 +898,7 @@ jobs:
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.docs == 'true' ||
           needs.classify.outputs.frontend == 'true' ||
-          needs.classify.outputs.workflows == 'true'
+          needs.classify.outputs.ci_pipeline == 'true'
         ))
       )
     runs-on: ubuntu-latest
@@ -1006,7 +1009,7 @@ jobs:
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
           needs.classify.outputs.frontend == 'true' ||
-          needs.classify.outputs.workflows == 'true'
+          needs.classify.outputs.ci_pipeline == 'true'
         ))
       )
     runs-on: ubuntu-latest
@@ -1155,6 +1158,7 @@ jobs:
             needs.classify.outputs.dotnet == 'true' ||
             needs.classify.outputs.frontend == 'true' ||
             needs.classify.outputs.docs == 'true' ||
+            needs.classify.outputs.ci_pipeline == 'true' ||
             needs.classify.outputs.workflows == 'true'
           ) &&
           (needs.unit-tests.result == 'skipped' || needs.unit-tests.outputs.test_outcome == 'success') &&
@@ -1333,6 +1337,7 @@ jobs:
           CLASSIFY_DOTNET: ${{ needs.classify.outputs.dotnet }}
           CLASSIFY_FRONTEND: ${{ needs.classify.outputs.frontend }}
           CLASSIFY_DOCS: ${{ needs.classify.outputs.docs }}
+          CLASSIFY_CI_PIPELINE: ${{ needs.classify.outputs.ci_pipeline }}
           CLASSIFY_WORKFLOWS: ${{ needs.classify.outputs.workflows }}
           CLASSIFY_CONTAINER_SCAN: ${{ needs.classify.outputs.container_scan }}
           STATIC_AND_LINT_RESULT: ${{ needs.static-and-lint.result }}
@@ -1366,7 +1371,7 @@ jobs:
           fi
 
           if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
-            echo "classify: ${CLASSIFY_RESULT:-<empty>} (dotnet=${CLASSIFY_DOTNET:-false}, frontend=${CLASSIFY_FRONTEND:-false}, docs=${CLASSIFY_DOCS:-false}, workflows=${CLASSIFY_WORKFLOWS:-false}, container_scan=${CLASSIFY_CONTAINER_SCAN:-false})"
+            echo "classify: ${CLASSIFY_RESULT:-<empty>} (dotnet=${CLASSIFY_DOTNET:-false}, frontend=${CLASSIFY_FRONTEND:-false}, docs=${CLASSIFY_DOCS:-false}, ci_pipeline=${CLASSIFY_CI_PIPELINE:-false}, workflows=${CLASSIFY_WORKFLOWS:-false}, container_scan=${CLASSIFY_CONTAINER_SCAN:-false})"
             if [ "${CLASSIFY_RESULT:-}" != "success" ]; then
               echo "::error::Change classification job 'classify' did not succeed on $EVENT_NAME (result: ${CLASSIFY_RESULT:-<empty>})."
               FAILED=1
@@ -1423,28 +1428,33 @@ jobs:
             fi
           }
 
-          EXPECT_DOTNET="false"
-          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
-            EXPECT_DOTNET="true"
+          EXPECT_DOTNET_UNIT="false"
+          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_CI_PIPELINE:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+            EXPECT_DOTNET_UNIT="true"
+          fi
+
+          EXPECT_DOTNET_POSTGRES="false"
+          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_CI_PIPELINE:-}" = "true" ]; then
+            EXPECT_DOTNET_POSTGRES="true"
           fi
 
           EXPECT_FRONTEND="false"
-          if [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+          if [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_CI_PIPELINE:-}" = "true" ]; then
             EXPECT_FRONTEND="true"
           fi
 
           EXPECT_DOCS="false"
-          if [ "${CLASSIFY_DOCS:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+          if [ "${CLASSIFY_DOCS:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_CI_PIPELINE:-}" = "true" ]; then
             EXPECT_DOCS="true"
           fi
 
           EXPECT_E2E_LIVE="false"
-          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_CI_PIPELINE:-}" = "true" ]; then
             EXPECT_E2E_LIVE="true"
           fi
 
           EXPECT_COMPLIANCE="false"
-          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_DOCS:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_DOCS:-}" = "true" ] || [ "${CLASSIFY_CI_PIPELINE:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
             EXPECT_COMPLIANCE="true"
           fi
 
@@ -1458,12 +1468,12 @@ jobs:
           check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
           check_required "security" "$SECURITY_RESULT"
 
-          check_conditional "dotnet-build" "$DOTNET_BUILD_RESULT" "$EXPECT_DOTNET"
-          check_conditional "dotnet-quality" "$DOTNET_QUALITY_RESULT" "$EXPECT_DOTNET"
+          check_conditional "dotnet-build" "$DOTNET_BUILD_RESULT" "$EXPECT_DOTNET_UNIT"
+          check_conditional "dotnet-quality" "$DOTNET_QUALITY_RESULT" "$EXPECT_DOTNET_UNIT"
           check_conditional "docs-build" "$DOCS_BUILD_RESULT" "$EXPECT_DOCS"
           check_conditional "unit-tests" "$UNIT_TESTS_RESULT" "$EXPECT_FRONTEND"
-          check_conditional "dotnet-test-unit" "$DOTNET_TEST_UNIT_RESULT" "$EXPECT_DOTNET"
-          check_conditional "dotnet-test-postgres" "$DOTNET_TEST_POSTGRES_RESULT" "$EXPECT_DOTNET"
+          check_conditional "dotnet-test-unit" "$DOTNET_TEST_UNIT_RESULT" "$EXPECT_DOTNET_UNIT"
+          check_conditional "dotnet-test-postgres" "$DOTNET_TEST_POSTGRES_RESULT" "$EXPECT_DOTNET_POSTGRES"
           check_conditional "e2e-static-a11y" "$E2E_STATIC_A11Y_RESULT" "$EXPECT_DOCS"
           check_conditional "e2e-live-stack" "$E2E_LIVE_STACK_RESULT" "$EXPECT_E2E_LIVE"
           check_conditional "compliance" "$COMPLIANCE_RESULT" "$EXPECT_COMPLIANCE"
@@ -1481,7 +1491,7 @@ jobs:
               echo "- **Ref:** \`${REF_NAME}\`"
               echo "- **Gate:** **${GATE_STATUS}**"
               if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
-                echo "- **Domains:** \`dotnet=${CLASSIFY_DOTNET:-false}\`, \`frontend=${CLASSIFY_FRONTEND:-false}\`, \`docs=${CLASSIFY_DOCS:-false}\`, \`workflows=${CLASSIFY_WORKFLOWS:-false}\`, \`container_scan=${CLASSIFY_CONTAINER_SCAN:-false}\`"
+                echo "- **Domains:** \`dotnet=${CLASSIFY_DOTNET:-false}\`, \`frontend=${CLASSIFY_FRONTEND:-false}\`, \`docs=${CLASSIFY_DOCS:-false}\`, \`ci_pipeline=${CLASSIFY_CI_PIPELINE:-false}\`, \`workflows=${CLASSIFY_WORKFLOWS:-false}\`, \`container_scan=${CLASSIFY_CONTAINER_SCAN:-false}\`"
               fi
               echo ""
               echo "| Job | Mode | Result | Gate |"
@@ -1507,6 +1517,7 @@ jobs:
       frontend: ${{ steps.classify.outputs.frontend }}
       docs: ${{ steps.classify.outputs.docs }}
       containers: ${{ steps.classify.outputs.containers }}
+      ci_pipeline: ${{ steps.classify.outputs.ci_pipeline }}
       workflows: ${{ steps.classify.outputs.workflows }}
       container_scan: ${{ steps.classify.outputs.container_scan }}
       container_matrix: ${{ steps.classify.outputs.container_matrix }}
@@ -1554,6 +1565,7 @@ jobs:
               echo "frontend=true"
               echo "docs=true"
               echo "containers=false"
+              echo "ci_pipeline=true"
               echo "workflows=true"
               echo "container_scan=false"
               echo 'container_matrix={"include":[]}'
@@ -1565,6 +1577,7 @@ jobs:
           DOTNET=false
           FRONTEND=false
           DOCS=false
+          CI_PIPELINE=false
           WORKFLOWS=false
           CONTAINER_SCAN=false
           declare -A SELECTED_TARGETS=()
@@ -1610,7 +1623,11 @@ jobs:
             fi
 
             case "$file" in
-              .github/workflows/*|.github/actions/*|.github/rulesets/*|.github/dependabot.yml|.github/CODEOWNERS)
+              .github/workflows/ci.yml|.github/actions/*)
+                CI_PIPELINE=true
+                WORKFLOWS=true
+                ;;
+              .github/workflows/*|.github/rulesets/*|.github/dependabot.yml|.github/CODEOWNERS)
                 WORKFLOWS=true
                 ;;
             esac
@@ -1719,7 +1736,7 @@ jobs:
             CONTAINER_MATRIX=""
           fi
 
-          echo "Classified domains: dotnet=${DOTNET}, frontend=${FRONTEND}, docs=${DOCS}, containers=${CONTAINER_SCAN}, workflows=${WORKFLOWS}"
+          echo "Classified domains: dotnet=${DOTNET}, frontend=${FRONTEND}, docs=${DOCS}, containers=${CONTAINER_SCAN}, ci_pipeline=${CI_PIPELINE}, workflows=${WORKFLOWS}"
           echo "Selected container targets (${#MATRIX_ITEMS[@]}): ${CONTAINER_MATRIX:-<none>}"
           {
             echo "is_safe=$SAFE"
@@ -1727,6 +1744,7 @@ jobs:
             echo "frontend=$FRONTEND"
             echo "docs=$DOCS"
             echo "containers=$CONTAINER_SCAN"
+            echo "ci_pipeline=$CI_PIPELINE"
             echo "workflows=$WORKFLOWS"
             echo "container_scan=$CONTAINER_SCAN"
             echo "container_matrix=$CONTAINER_MATRIX"

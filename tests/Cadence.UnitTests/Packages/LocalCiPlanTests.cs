@@ -1309,14 +1309,11 @@ public partial class LocalCiPlanTests
         var violations = new List<string>();
         foreach (var job in ParseWorkflow(lines))
         {
-            var jobBlocks = ExtractJobStepBlocks(lines, job.Key);
-            bool runsCodeQlAutobuild = jobBlocks.Any(b =>
-                b.Contains("github/codeql-action/init@", StringComparison.Ordinal) &&
-                b.Contains("build-mode:", StringComparison.Ordinal));
-            bool restoresNuGet = runsCodeQlAutobuild || job.Steps.Any(s =>
-                s.Run is not null &&
-                (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
-                 s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
+            bool restoresNuGet = job.Steps.Any(s =>
+                (s.Run is not null &&
+                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
+                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal))) ||
+                string.Equals(s.Uses, "github/codeql-action/analyze", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
                     s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true &&
@@ -1325,13 +1322,13 @@ public partial class LocalCiPlanTests
                 .Select(s => s.If!.Trim())
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
-            bool hasUnconditionalRestore = runsCodeQlAutobuild || job.Steps.Any(s =>
+            bool hasUnconditionalRestore = job.Steps.Any(s =>
                 (string.IsNullOrWhiteSpace(s.If) || s.If.Trim().StartsWith("always()", StringComparison.Ordinal)) &&
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
 
-            foreach (string block in jobBlocks)
+            foreach (string block in ExtractJobStepBlocks(lines, job.Key))
             {
                 bool usesComposite = block.Contains("./.github/actions/setup-dotnet", StringComparison.Ordinal);
                 bool usesDirect = block.Contains("actions/setup-dotnet@", StringComparison.Ordinal);
@@ -1686,8 +1683,31 @@ public partial class LocalCiPlanTests
             return;
         }
 
-        var codeowners = RunClassifyScript(".github/CODEOWNERS");
-        codeowners["workflows"].Should().Be("true", ".github/CODEOWNERS must trigger WORKFLOWS=true");
+        foreach (string ciPipelinePath in new[]
+        {
+            ".github/workflows/ci.yml",
+            ".github/actions/setup-dotnet/action.yml",
+        })
+        {
+            var ciPipelineResult = RunClassifyScript(ciPipelinePath);
+            ciPipelineResult["ci_pipeline"].Should().Be("true", $"'{ciPipelinePath}' must trigger CI_PIPELINE=true");
+            ciPipelineResult["workflows"].Should().Be("true", $"'{ciPipelinePath}' must trigger WORKFLOWS=true");
+        }
+
+        foreach (string auxiliaryWorkflowPath in new[]
+        {
+            ".github/CODEOWNERS",
+            ".github/dependabot.yml",
+            ".github/workflows/codeql.yml",
+            ".github/workflows/conflict-check.yml",
+            ".github/workflows/cancel-closed-pr-ci.yml",
+            ".github/rulesets/main-branch.json",
+        })
+        {
+            var auxiliaryResult = RunClassifyScript(auxiliaryWorkflowPath);
+            auxiliaryResult["workflows"].Should().Be("true", $"'{auxiliaryWorkflowPath}' must trigger WORKFLOWS=true");
+            auxiliaryResult["ci_pipeline"].Should().Be("false", $"'{auxiliaryWorkflowPath}' is an auxiliary .github path and must keep CI_PIPELINE=false");
+        }
 
         var compose = RunClassifyScript("docker/docker-compose.yml");
         compose["dotnet"].Should().Be("true", "docker/docker-compose.yml must trigger DOTNET=true for PostgresVersionPinTests");
