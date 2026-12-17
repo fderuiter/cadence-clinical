@@ -15,10 +15,7 @@ import {
 } from "ui";
 import { watch } from "vue";
 
-import {
-  allowStorageMockAuth,
-  runLogoutHooks,
-} from "../infrastructure/session-security.js";
+import { runLogoutHooks } from "../infrastructure/session-security.js";
 import { resetAllParticipantStores, state } from "../stores/state.js";
 import {
   clearInMemoryKey,
@@ -37,6 +34,12 @@ import {
 } from "../sync-queue.js";
 import { isDemoBuild, isDemoModeActive } from "../utils/demoMode.js";
 import { showToast } from "../widgets/toast.js";
+import {
+  clearMockStorageAuthKeys,
+  hasInjectedMockStorageAuth,
+  readMockStorageCredentials,
+  readStoredScopeIds,
+} from "./auth-storage.js";
 import { renderCompliance } from "./compliance.js";
 import { renderInbox } from "./inbox.js";
 import { checkPINWrapper, clearPendingResetMasterKey } from "./pin.js";
@@ -216,31 +219,11 @@ function readScopeFromCurrentUrl() {
   return { studyId, siteId };
 }
 
-function readStoredScopeIds() {
-  try {
-    if (
-      (import.meta.env.MODE !== "production" || isDemoBuild()) &&
-      allowStorageMockAuth()
-    ) {
-      const readKey = (k1, k2) =>
-        sessionStorage.getItem(k1) ||
-        localStorage.getItem(k1) ||
-        (k2 && localStorage.getItem(k2)) ||
-        null;
-      return {
-        storedTenantId: readKey("mock_tenant_id", "oidc_tenant_id"),
-        storedStudyId: readKey("mock_study_id", "oidc_study_id"),
-        storedSiteId: readKey("mock_site_id", "oidc_site_id"),
-      };
-    }
-    return {
-      storedTenantId: localStorage.getItem("oidc_tenant_id") || null,
-      storedStudyId: localStorage.getItem("oidc_study_id") || null,
-      storedSiteId: localStorage.getItem("oidc_site_id") || null,
-    };
-  } catch {
-    return { storedTenantId: null, storedStudyId: null, storedSiteId: null };
-  }
+function getAuthStoragePort() {
+  return {
+    session: typeof sessionStorage !== "undefined" ? sessionStorage : null,
+    local: typeof localStorage !== "undefined" ? localStorage : null,
+  };
 }
 
 export function hydrateSessionScopeFromClaims(
@@ -254,7 +237,8 @@ export function hydrateSessionScopeFromClaims(
   const claimSiteId =
     extractPrimarySiteId(claimsSource) || extractPrimarySiteId(fallbackToken);
   const urlScope = readScopeFromCurrentUrl();
-  const { storedTenantId, storedStudyId, storedSiteId } = readStoredScopeIds();
+  const { storedTenantId, storedStudyId, storedSiteId } =
+    readStoredScopeIds(getAuthStoragePort());
 
   const nextTenantId =
     (isCanonicalGuid(claimTenantId) ? claimTenantId : null) ||
@@ -386,29 +370,6 @@ export async function refreshPortalSessionOnUnauthorized({ returnUrl } = {}) {
   return { ok: false, refreshed: false, token: null };
 }
 
-function hasInjectedMockStorageAuth() {
-  if (
-    (import.meta.env.MODE === "production" && !isDemoBuild()) ||
-    !allowStorageMockAuth()
-  ) {
-    return false;
-  }
-  if (typeof window === "undefined" || window.__MOCK_TEST_ENV__) {
-    return false;
-  }
-  try {
-    const u =
-      sessionStorage.getItem("mock_user_id") ||
-      localStorage.getItem("mock_user_id");
-    const t =
-      sessionStorage.getItem("mock_token") ||
-      localStorage.getItem("mock_token");
-    return Boolean(u && t);
-  } catch {
-    return false;
-  }
-}
-
 // Restores the cached user identity without persisting or pre-populating unwrapped keys in production.
 export async function restoreSession() {
   let cachedUserId = null;
@@ -425,7 +386,7 @@ export async function restoreSession() {
   transitionParticipantScope(state.session.userId);
   await clearSessionKeyFromDB(state.session.userId);
 
-  if (!hasInjectedMockStorageAuth()) {
+  if (!hasInjectedMockStorageAuth(getAuthStoragePort())) {
     await ensureEphemeralDemoSessionKey();
   }
 }
@@ -436,39 +397,23 @@ export async function signIn() {
   state.authError = "";
 
   if (typeof window !== "undefined" && !window.__MOCK_TEST_ENV__) {
-    if (
-      (import.meta.env.MODE !== "production" || isDemoBuild()) &&
-      allowStorageMockAuth()
-    ) {
-      let storageUser = null;
-      let storageToken = null;
-      try {
-        storageUser =
-          sessionStorage.getItem("mock_user_id") ||
-          localStorage.getItem("mock_user_id");
-        storageToken =
-          sessionStorage.getItem("mock_token") ||
-          localStorage.getItem("mock_token");
-      } catch (e) {
-        console.warn("Storage access failed:", e);
+    const { userId: storageUser, token: storageToken } =
+      readMockStorageCredentials(getAuthStoragePort(), { warnOnError: true });
+    if (storageUser && storageToken) {
+      if (state.session.userId !== storageUser) {
+        clearInMemoryKey();
       }
-
-      if (storageUser && storageToken) {
-        if (state.session.userId !== storageUser) {
-          clearInMemoryKey();
-        }
-        state.session.userId = storageUser;
-        state.session.token = storageToken;
-        state.session.isOfflineMode = false;
-        state.session.isDemoMode = false;
-        state.session.sessionExpired = false;
-        hydrateSessionScopeFromClaims(null, storageToken);
-        portalSessionCoordinator.markAuthenticated(storageToken);
-        transitionParticipantScope(storageUser);
-        await ensureEphemeralDemoSessionKey();
-        applyRestoredReturnUrl(portalSessionCoordinator.consumeReturnUrl());
-        return;
-      }
+      state.session.userId = storageUser;
+      state.session.token = storageToken;
+      state.session.isOfflineMode = false;
+      state.session.isDemoMode = false;
+      state.session.sessionExpired = false;
+      hydrateSessionScopeFromClaims(null, storageToken);
+      portalSessionCoordinator.markAuthenticated(storageToken);
+      transitionParticipantScope(storageUser);
+      await ensureEphemeralDemoSessionKey();
+      applyRestoredReturnUrl(portalSessionCoordinator.consumeReturnUrl());
+      return;
     }
 
     if (isDemoBuild()) {
@@ -609,42 +554,21 @@ export async function login(options = {}) {
     portalSessionCoordinator.peekReturnUrl();
 
   try {
-    if (
-      (import.meta.env.MODE !== "production" || isDemoBuild()) &&
-      allowStorageMockAuth()
-    ) {
-      let storageUser = null;
-      let storageToken = null;
-      try {
-        storageUser =
-          (typeof sessionStorage !== "undefined" &&
-            sessionStorage.getItem("mock_user_id")) ||
-          (typeof localStorage !== "undefined" &&
-            localStorage.getItem("mock_user_id"));
-        storageToken =
-          (typeof sessionStorage !== "undefined" &&
-            sessionStorage.getItem("mock_token")) ||
-          (typeof localStorage !== "undefined" &&
-            localStorage.getItem("mock_token"));
-      } catch {
-        storageUser = null;
-        storageToken = null;
-      }
-
-      if (storageToken && (storageUser || state.session.userId)) {
-        const resolvedUser = storageUser || state.session.userId;
-        state.session.userId = resolvedUser;
-        state.session.token = storageToken;
-        state.session.isOfflineMode = false;
-        state.session.isDemoMode = false;
-        state.session.sessionExpired = false;
-        hydrateSessionScopeFromClaims(null, storageToken);
-        portalSessionCoordinator.markAuthenticated(storageToken);
-        transitionParticipantScope(resolvedUser);
-        await ensureEphemeralDemoSessionKey();
-        applyRestoredReturnUrl(portalSessionCoordinator.consumeReturnUrl());
-        return;
-      }
+    const { userId: storageUser, token: storageToken } =
+      readMockStorageCredentials(getAuthStoragePort());
+    if (storageToken && (storageUser || state.session.userId)) {
+      const resolvedUser = storageUser || state.session.userId;
+      state.session.userId = resolvedUser;
+      state.session.token = storageToken;
+      state.session.isOfflineMode = false;
+      state.session.isDemoMode = false;
+      state.session.sessionExpired = false;
+      hydrateSessionScopeFromClaims(null, storageToken);
+      portalSessionCoordinator.markAuthenticated(storageToken);
+      transitionParticipantScope(resolvedUser);
+      await ensureEphemeralDemoSessionKey();
+      applyRestoredReturnUrl(portalSessionCoordinator.consumeReturnUrl());
+      return;
     }
 
     if (isDemoBuild()) {
@@ -755,21 +679,7 @@ function clearPortalStorageOnLogout() {
       localStorage.removeItem(k);
     }
     sessionStorage.removeItem("oidc_pending_pin_reset");
-    if (
-      (import.meta.env.MODE !== "production" || isDemoBuild()) &&
-      allowStorageMockAuth()
-    ) {
-      for (const k of [
-        "mock_user_id",
-        "mock_token",
-        "mock_study_id",
-        "mock_site_id",
-        "mock_tenant_id",
-      ]) {
-        localStorage.removeItem(k);
-        sessionStorage.removeItem(k);
-      }
-    }
+    clearMockStorageAuthKeys(getAuthStoragePort());
   } catch (err) {
     console.warn("Failed to clear session storage keys on logout:", err);
   }

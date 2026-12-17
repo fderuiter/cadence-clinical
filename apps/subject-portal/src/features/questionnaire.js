@@ -152,20 +152,13 @@ export async function saveActiveDraftProgress() {
     state.activeQuestionnaire.answers
   );
   state.activeQuestionnaire.answers = collected;
-
-  if (!hasAnyRecordedAnswer(collected)) {
-    return false;
-  }
-
+  if (!hasAnyRecordedAnswer(collected)) return false;
   const saved = await persistQuestionnaireDraftSnapshot(
     assignment.id,
     collected
   );
-  if (!saved) {
-    notifyDraftSaveFailure();
-    return false;
-  }
-  return true;
+  if (!saved) notifyDraftSaveFailure();
+  return saved;
 }
 
 export const debouncedSaveActiveDraft = debounce(saveActiveDraftProgress, 1500);
@@ -196,25 +189,22 @@ export async function flushActiveQuestionnaireDraft(options = {}) {
     }
     return false;
   }
-
-  let saved;
-  try {
-    saved = await persistQuestionnaireDraftSnapshot(assignment.id, collected);
-  } catch (err) {
+  const saved = await persistQuestionnaireDraftSnapshot(
+    assignment.id,
+    collected
+  ).catch((err) => {
     console.warn("Could not persist active questionnaire draft:", err);
-    saved = false;
+    return false;
+  });
+  if (!saved) {
+    notifyDraftSaveFailure();
+    return false;
   }
-
-  if (saved) {
-    if (clearActive) {
-      state.questionnaireCancelConfirmOpen = false;
-      state.activeQuestionnaire = null;
-    }
-    return true;
+  if (clearActive) {
+    state.questionnaireCancelConfirmOpen = false;
+    state.activeQuestionnaire = null;
   }
-
-  notifyDraftSaveFailure();
-  return false;
+  return true;
 }
 
 registerViewLeaveHandler("view-questionnaire", () => {

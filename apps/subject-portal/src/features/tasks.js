@@ -353,7 +353,7 @@ export async function retryTasks() {
     state.assignments = [];
     try {
       const cachedAssignments = await getAssignmentsFromDB();
-      if (cachedAssignments && cachedAssignments.length > 0) {
+      if (cachedAssignments?.length) {
         state.assignments = cachedAssignments;
         state.tasksError = null;
         state.assignmentsError = false;
@@ -362,11 +362,8 @@ export async function retryTasks() {
       console.warn("Could not read assignments from IndexedDB:", dbErr);
     }
     try {
-      const cachedInstruments = await getInstrumentsFromDB();
-      if (cachedInstruments && cachedInstruments.length > 0) {
-        cachedInstruments.forEach((inst) => {
-          state.instruments[inst.id] = inst;
-        });
+      for (const inst of (await getInstrumentsFromDB()) || []) {
+        state.instruments[inst.id] = inst;
       }
     } catch (dbErr) {
       console.warn("Could not read instruments from IndexedDB:", dbErr);
@@ -375,22 +372,14 @@ export async function retryTasks() {
     state.tasksLoading = false;
     renderTasks();
     if (startedInFailure) {
-      if (state.tasksError || state.assignmentsError) {
-        void handoffFocus([
-          "#btn-retry-tasks",
-          "#tasks-view-heading",
-          "#main-content",
-        ]);
-      } else {
-        void handoffFocus([
-          () =>
-            document.querySelector(
-              "#tasks-list-container button:not([disabled]), #tasks-list-container a[href], #tasks-list-container input:not([disabled])"
-            ),
-          "#tasks-view-heading",
-          "#main-content",
-        ]);
-      }
+      const firstTarget =
+        state.tasksError || state.assignmentsError
+          ? "#btn-retry-tasks"
+          : () =>
+              document.querySelector(
+                "#tasks-list-container button:not([disabled]), #tasks-list-container a[href], #tasks-list-container input:not([disabled])"
+              );
+      void handoffFocus([firstTarget, "#tasks-view-heading", "#main-content"]);
     }
   }
 }

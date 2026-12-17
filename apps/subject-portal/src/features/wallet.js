@@ -40,15 +40,11 @@ function generateIdempotencyKey(prefix = "idem") {
 function readStoredIdempotencyRecord(storageKey) {
   try {
     const raw = globalThis.sessionStorage?.getItem(storageKey);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.key === "string" && parsed.key.trim()) {
-      return parsed;
-    }
+    const p = raw ? JSON.parse(raw) : null;
+    return p && typeof p.key === "string" && p.key.trim() ? p : null;
   } catch {
-    // Ignore storage read errors in restricted contexts
+    return null;
   }
-  return null;
 }
 
 function writeStoredIdempotencyRecord(storageKey, fingerprint, key) {

@@ -10,17 +10,11 @@ import {
   MOCK_NOTIFICATIONS,
 } from "../data/mock-data.js";
 import { logAuditRecord, renderLedger } from "../features/audit.js";
-import {
-  expirePortalSession,
-  restoreSession,
-  signIn,
-  watchUserIdentity,
-} from "../features/auth.js";
+import { restoreSession, signIn, watchUserIdentity } from "../features/auth.js";
 import { loadCompliance, renderCompliance } from "../features/compliance.js";
 import { loadNotifications, renderInbox } from "../features/inbox.js";
 import { showView } from "../features/navigation.js";
 import { checkPINWrapper } from "../features/pin.js";
-import { flushActiveQuestionnaireDraft } from "../features/questionnaire.js";
 import {
   checkPendingReconsent,
   resolveReconsentStudyId,
@@ -52,49 +46,14 @@ import {
   resolveDefaultPortalRoute,
   syncActiveRouteEntities,
 } from "../router/index.js";
-import {
-  PORTAL_IDLE_LOCK_MS,
-  startPortalIdleLock,
-} from "../infrastructure/session-security.js";
 import { state } from "../stores/state.js";
-import {
-  clearInMemoryKey,
-  getAssignmentsFromDB,
-  getInstrumentsFromDB,
-  getWrappedMasterKeyConfig,
-} from "../sync-queue.js";
+import { getAssignmentsFromDB, getInstrumentsFromDB } from "../sync-queue.js";
 import { isDemoModeActive } from "../utils/demoMode.js";
 import { bindPortalControls } from "./controls.js";
+import { initPortalIdleLock } from "./idle-lock.js";
 import { mountPortal } from "./mount.js";
 
-let activeIdleLockController = null;
-
-export function stopPortalIdleLock() {
-  if (activeIdleLockController) {
-    activeIdleLockController.stop();
-    activeIdleLockController = null;
-  }
-}
-
-export async function handlePortalIdleLock() {
-  try {
-    await flushActiveQuestionnaireDraft({ clearActive: false });
-  } catch (err) {
-    console.warn("Could not flush active draft before idle lock:", err);
-  }
-  clearInMemoryKey();
-  const config = await getWrappedMasterKeyConfig().catch(() => ({
-    wrappedKey: null,
-  }));
-  if (config?.wrappedKey) {
-    await checkPINWrapper();
-  } else {
-    expirePortalSession({
-      message:
-        "Your session was locked after 15 minutes of inactivity. Sign in again to continue — your local survey drafts remain saved on this device.",
-    });
-  }
-}
+export { handlePortalIdleLock, stopPortalIdleLock } from "./idle-lock.js";
 
 // Bootstrap Initialization
 export async function initializeApp() {
@@ -315,32 +274,15 @@ export async function initializeApp() {
     window.addEventListener("load", () => {
       navigator.serviceWorker
         .register(`${swBase}sw.js`, { scope: swBase })
-        .then((reg) => {
-          console.log("Service Worker registered with scope:", reg.scope);
-        })
-        .catch((err) => {
-          console.error("Service Worker registration failed:", err);
-        });
+        .then((reg) => console.log("Service Worker registered:", reg.scope))
+        .catch((err) => console.error("Service Worker failed:", err));
     });
   }
 
   // Switch database context and prompt PIN unlock/setup before running startup sync
   watchUserIdentity();
   await checkPINWrapper();
-
-  // Start 15-minute wall-clock idle lock monitor (BEAC-NFR-702)
-  stopPortalIdleLock();
-  activeIdleLockController = startPortalIdleLock({
-    timeoutMs: PORTAL_IDLE_LOCK_MS,
-    isSessionActive: () =>
-      Boolean(
-        !isDemoModeActive() &&
-        (isAuthenticatedSession() || state.session.userId) &&
-        !state.pinUnlock.isOpen &&
-        !state.pinSetup.isOpen
-      ),
-    onIdleLock: handlePortalIdleLock,
-  });
+  initPortalIdleLock();
 
   // Initial sync & sync queue rendering (stipend evaluation runs for authenticated or demo sessions)
   await syncOfflineQueue(false, {
@@ -350,9 +292,7 @@ export async function initializeApp() {
   // Attach online/offline listener
   if (typeof window !== "undefined") {
     window.addEventListener("online", () => {
-      if (!isScreenAvailable("tasks")) {
-        return;
-      }
+      if (!isScreenAvailable("tasks")) return;
       console.log("[App] Network online detected. Triggering sync...");
       syncOfflineQueue(false, {
         autoDisburse: isAuthenticatedSession() || isDemoModeActive(),
