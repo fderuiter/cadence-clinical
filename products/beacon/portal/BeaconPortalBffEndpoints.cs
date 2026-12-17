@@ -92,6 +92,7 @@ public static class BeaconPortalBffEndpoints
             .Produces<EdgeEproIngestionResult>(StatusCodes.Status201Created)
             .Produces<EdgeEproIngestionResult>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
@@ -363,25 +364,36 @@ public static class BeaconPortalBffEndpoints
             cancellationToken);
     }
 
-    private static Task<IResult> SubmitEproAsync(
+    private static async Task<IResult> SubmitEproAsync(
         Guid studyKey,
         [FromBody] EdgeEproSubmissionRequest request,
+        [FromServices] ParticipantSigTokenVerifier sigTokenVerifier,
         [FromServices] BeaconInternalParticipantClient client,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         if (!TryGetCaller(httpContext, out ParticipantCallerIdentity caller))
         {
-            return Task.FromResult(ForbiddenScope());
+            return ForbiddenScope();
         }
 
-        return client.ForwardPostAsync<EdgeEproSubmissionRequest, EdgeEproIngestionResult>(
+        string action = httpContext.Request.Path.Value ?? string.Empty;
+        string? rawSigToken = httpContext.Request.Headers[ParticipantSigTokenVerifier.HeaderName].ToString();
+        VerifiedParticipantSigToken? verified = await sigTokenVerifier
+            .VerifyAndConsumeAsync(rawSigToken, caller.ParticipantSubject, action, "beacon.epro.submit", cancellationToken)
+            .ConfigureAwait(false);
+        if (verified is null)
+        {
+            return ReauthenticationRequiredProblem();
+        }
+
+        return await client.ForwardPostAsync<EdgeEproSubmissionRequest, EdgeEproIngestionResult>(
             caller,
             $"studies/{studyKey:D}/epro/submissions",
             request,
-            verifiedDisplayNameOverride: null,
-            verifiedSigTokenId: null,
-            cancellationToken);
+            verified.VerifiedDisplayName,
+            verified.TokenId,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static Task<IResult> ListEproAsync(

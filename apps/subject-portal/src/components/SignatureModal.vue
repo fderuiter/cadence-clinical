@@ -1,148 +1,85 @@
 <template>
-  <ClinicalModal
-    id="portal-sign-modal"
-    overlay-id="portal-sign-modal-backdrop"
-    keep-mounted
-    :teleport="false"
-    :is-open="ui.signatureModalOpen"
-    :show-close="false"
-    :close-on-backdrop="false"
-    dialog-class="portal-modal"
-    footer-class="modal-footer-wrap"
-    aria-labelledby="portal-modal-title"
-    :style="{ display: ui.signatureModalOpen ? 'flex' : 'none' }"
-    :restore-focus="restoreSignatureFocus"
-    :fallback-focus="restoreSignatureFallbackFocus"
-    @close="closeSignatureModal"
-  >
-    <template #header>
-      <h2 id="portal-modal-title" class="modal-title">Confirm and Sign</h2>
-    </template>
-
-    <form id="sign-modal-form" @submit.prevent>
-      <p id="sign-modal-instructions">
-        {{ modalInstructionText }}
-      </p>
-      <!-- Accessible modal live error region -->
-      <div
-        id="modal-error-banner"
-        style="
-          display: none;
-          padding: 8px;
-          border-radius: 4px;
-          background-color: var(--semantic-color-error-bg);
-          color: var(--semantic-color-error);
-          margin-bottom: 12px;
-          font-size: 13px;
-          font-weight: 600;
-        "
-        role="status"
-        aria-live="polite"
-      />
-
-      <div class="form-group mb-12">
-        <label for="sign-reason">Reason for Signing</label>
-        <select id="sign-reason" @change="onReasonChange">
-          <option value="Initial Questionnaire Completion">
-            Initial Questionnaire Completion
-          </option>
-          <option value="Correction of previous entry">
-            Correction of previous entry
-          </option>
-          <option value="Requested update by study coordinator">
-            Requested update by study coordinator
-          </option>
-          <option value="Acknowledge important reminder">
-            Acknowledge important reminder
-          </option>
-          <option value="Other">Other (specify below)</option>
-        </select>
-      </div>
-      <div class="form-group mb-12">
-        <label id="sign-reason-custom-label" for="sign-reason-custom">
-          {{
-            isOtherReason
-              ? "Additional Note (Required)"
-              : "Additional Note (Optional)"
-          }}
-        </label>
-        <textarea
-          id="sign-reason-custom"
-          :required="isOtherReason || undefined"
-          :aria-required="isOtherReason ? 'true' : undefined"
-          placeholder="Add a brief note if you selected 'Other'..."
-        />
-      </div>
-      <div class="form-group mb-12">
-        <label for="sign-username">Participant ID</label>
-        <input
-          id="sign-username"
-          type="text"
-          autocomplete="username"
-          placeholder="Enter your participant ID..."
-          required
-        />
-      </div>
-      <div class="form-group">
-        <label id="sign-password-label" for="sign-password">{{
-          credentialLabel
-        }}</label>
-        <input
-          id="sign-password"
-          v-bind="credentialInputAttrs"
-          :placeholder="credentialPlaceholder"
-          required
-        />
-      </div>
-    </form>
-
-    <template #footer>
-      <button id="btn-modal-cancel" type="button" class="btn btn-secondary">
-        Cancel
-      </button>
-      <button
-        id="btn-modal-sign"
-        type="submit"
-        form="sign-modal-form"
-        class="btn btn-primary"
-      >
-        Sign and Confirm
-      </button>
-    </template>
-  </ClinicalModal>
+  <div class="portal-signature-modal-host">
+    <ClinicalSignatureModal
+      id="portal-sign-modal"
+      :is-open="ui.signatureModalOpen"
+      :attestation="attestationContext"
+      :title="modalTitle"
+      :busy="ui.signatureBusy"
+      :error="ui.modalError"
+      :show-totp="false"
+      :credential-mode="isOfflinePinMode ? 'pin' : 'password'"
+      :allow-custom-reason="true"
+      custom-reason-label="Additional Note"
+      :default-meaning-code="defaultMeaningCode"
+      :teleport="false"
+      :restore-focus="restoreSignatureFocus"
+      :fallback-focus="restoreSignatureFallbackFocus"
+      @submit="handleSignatureSubmit"
+      @cancel="closeSignatureModal"
+      @dismiss-error="clearModalError"
+    />
+  </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import {
-  ClinicalModal,
-  SIGNATURE_PASSWORD_INPUT_ATTRS,
-  requiresCustomSignatureReason,
-} from "ui";
+import { ClinicalSignatureModal } from "ui/components";
 
-import { isAuthenticatedSession } from "../api/client.js";
 import {
   closeSignatureModal,
   resolveSignatureFallbackTarget,
   resolveSignatureRestoreTarget,
+  verifyAndSubmitSignature,
 } from "../features/signature.js";
 import { checkOnline } from "../features/sync-status.js";
+import { useConsentStore } from "../stores/consent.js";
 import { useSessionStore } from "../stores/session.js";
+import { useTasksStore } from "../stores/tasks.js";
 import { useUiStore } from "../stores/ui.js";
 
-const OFFLINE_SECURITY_PIN_INPUT_ATTRS = Object.freeze({
-  type: "password",
-  inputmode: "numeric",
-  pattern: "[0-9]*",
-  autocomplete: "off",
-  autocapitalize: "off",
-  autocorrect: "off",
-  spellcheck: "false",
-});
+const EPRO_SIGNING_MEANINGS = Object.freeze([
+  {
+    code: "Initial Questionnaire Completion",
+    label: "Initial Questionnaire Completion",
+  },
+  {
+    code: "Correction of previous entry",
+    label: "Correction of previous entry",
+  },
+  {
+    code: "Requested update by study coordinator",
+    label: "Requested update by study coordinator",
+  },
+  {
+    code: "Acknowledge important reminder",
+    label: "Acknowledge important reminder",
+  },
+  {
+    code: "Other",
+    label: "Other (specify below)",
+  },
+]);
 
-const selectedReason = ref("Initial Questionnaire Completion");
+const CONSENT_SIGNING_MEANINGS = Object.freeze([
+  {
+    code: "Enrollment Confirmation and Consent",
+    label: "Enrollment Confirmation and Consent",
+  },
+  {
+    code: "Re-consent on amended protocol version",
+    label: "Re-consent on amended protocol version",
+  },
+  {
+    code: "Other",
+    label: "Other (specify below)",
+  },
+]);
+
 const isBrowserOnline = ref(checkOnline());
 const sessionStore = useSessionStore();
+const consentStore = useConsentStore();
+const tasksStore = useTasksStore();
 const ui = useUiStore();
 
 function refreshOnlineState() {
@@ -164,50 +101,103 @@ onBeforeUnmount(() => {
   }
 });
 
+const isConsentAction = computed(() => ui.pendingSignableAction === "consent");
+
 const isOfflinePinMode = computed(() => {
-  void sessionStore.session?.token;
-  void sessionStore.session?.isOfflineMode;
-  void sessionStore.session?.isDemoMode;
+  const session = sessionStore.session;
   void ui.signatureModalOpen;
-  const onlineNow = isBrowserOnline.value && checkOnline();
-  return (
-    ui.pendingSignableAction === "epro" &&
-    (!isAuthenticatedSession() || !onlineNow)
+  if (isConsentAction.value) return false;
+  const isAuthenticated = Boolean(
+    session?.token && !session?.isOfflineMode && !session?.isDemoMode
   );
+  const onlineNow = isBrowserOnline.value && checkOnline();
+  return !isAuthenticated || !onlineNow;
 });
 
-const credentialLabel = computed(() =>
-  isOfflinePinMode.value ? "Security PIN" : "Account Password"
+const modalTitle = computed(() =>
+  isConsentAction.value
+    ? "eConsent Electronic Signature & Verification"
+    : "Electronic Signature & Identity Verification"
 );
 
-const credentialPlaceholder = computed(() =>
-  isOfflinePinMode.value
-    ? "Enter your numeric security PIN..."
-    : "Enter your account password..."
+const defaultMeaningCode = computed(() =>
+  isConsentAction.value
+    ? "Enrollment Confirmation and Consent"
+    : "Initial Questionnaire Completion"
 );
 
-const credentialInputAttrs = computed(() =>
-  isOfflinePinMode.value
-    ? OFFLINE_SECURITY_PIN_INPUT_ATTRS
-    : SIGNATURE_PASSWORD_INPUT_ATTRS
-);
-
-const modalInstructionText = computed(() => {
-  if (ui.pendingSignableAction === "consent") {
-    return "Please confirm your electronic consent by selecting a signing reason below and entering your participant ID and account password.";
+function resolveSiteTimezone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
   }
-  if (isOfflinePinMode.value) {
-    return "Please confirm that these answers are your own by choosing a reason below and entering your participant ID and numeric security PIN.";
+}
+
+function formatInstrumentVersion(instrument) {
+  const candidate = instrument?.version || instrument?.instrument_version || "";
+  if (typeof candidate === "string" && candidate.trim()) {
+    return candidate.trim();
   }
-  return "Please confirm that these answers are your own by choosing a reason below and entering your participant ID and account password.";
+  if (instrument?.version_index != null) {
+    return `Version ${instrument.version_index}.0`;
+  }
+  return "Version 1.0";
+}
+
+function buildConsentAttestation(signerId, timeZone) {
+  const tpl = consentStore.consentContent;
+  const title = tpl?.template_name || "Main Informed Consent Form";
+  const revision =
+    tpl?.consent_revision || `Version ${tpl?.version_index ?? 1}.0`;
+  return {
+    recordTitle: title,
+    recordType: "Informed Consent",
+    recordScope: title,
+    recordVersion: revision,
+    siteTimezone: timeZone,
+    authenticatedSigner: {
+      fullName: "",
+      username: signerId || "Participant",
+    },
+    verifiedRole: "Participant",
+    meaningOptions: CONSENT_SIGNING_MEANINGS,
+  };
+}
+
+function buildEproAttestation(signerId, timeZone) {
+  const instrument = tasksStore.activeQuestionnaire?.instrument;
+  const diaryTitle =
+    instrument?.title || instrument?.name || "Participant Symptom Diary";
+  return {
+    recordTitle: diaryTitle,
+    recordType: "ePRO Diary",
+    recordScope: diaryTitle,
+    recordVersion: formatInstrumentVersion(instrument),
+    siteTimezone: timeZone,
+    authenticatedSigner: {
+      fullName: "",
+      username: signerId || "Participant",
+    },
+    verifiedRole: "Participant",
+    meaningOptions: EPRO_SIGNING_MEANINGS,
+  };
+}
+
+const attestationContext = computed(() => {
+  const signerId = String(sessionStore.session?.userId || "").trim();
+  const timeZone = resolveSiteTimezone();
+  return isConsentAction.value
+    ? buildConsentAttestation(signerId, timeZone)
+    : buildEproAttestation(signerId, timeZone);
 });
 
-const isOtherReason = computed(() =>
-  requiresCustomSignatureReason(selectedReason.value)
-);
+async function handleSignatureSubmit(payload) {
+  await verifyAndSubmitSignature(payload);
+}
 
-function onReasonChange(event) {
-  selectedReason.value = event?.target?.value || "";
+function clearModalError() {
+  ui.modalError = "";
 }
 
 function restoreSignatureFocus() {
@@ -218,3 +208,11 @@ function restoreSignatureFallbackFocus() {
   return resolveSignatureFallbackTarget();
 }
 </script>
+
+<style scoped>
+.portal-signature-modal-host :deep(.sig-btn-primary) {
+  background: var(--color-cadence-beacon);
+  border-color: var(--color-cadence-beacon);
+  color: var(--semantic-color-text-on-solid);
+}
+</style>

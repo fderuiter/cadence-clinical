@@ -896,7 +896,7 @@ export interface Part11AttestationContext {
   recordScope?: string;
   siteTimezone?: string;
   authenticatedSigner: { fullName: string; username: string };
-  verifiedRole: CanonicalSignerRole;
+  verifiedRole: CanonicalSignerRole | "Participant";
   meaningOptions: ReadonlyArray<Part11SigningMeaning>;
   allowRoleSelection?: boolean;
   availability?: Part11SigningAvailability;
@@ -910,6 +910,7 @@ export interface ClinicalSignatureSubmitPayload {
   signerRole: string;
   meaningCode: string;
   meaningLabel: string;
+  customReason?: string;
 }
 
 export const ClinicalSignatureModal: DefineComponent<
@@ -922,12 +923,24 @@ export const ClinicalSignatureModal: DefineComponent<
     busy?: boolean;
     error?: string | Error | null;
     teleport?: boolean | string;
+    restoreFocus?:
+      | import("vue").Ref<HTMLElement | null>
+      | (() => HTMLElement | null)
+      | HTMLElement
+      | string
+      | null;
     fallbackFocus?:
       | import("vue").Ref<HTMLElement | null>
       | (() => HTMLElement | null)
+      | HTMLElement
       | string
       | null;
+    backdropClass?: string;
     showTotp?: boolean;
+    credentialMode?: "password" | "pin";
+    allowCustomReason?: boolean;
+    customReasonLabel?: string;
+    defaultMeaningCode?: string;
     attestationTimestamp?: Date | string | number;
     allowLegacyIdentityEdit?: boolean;
     showLegacyUsername?: boolean;

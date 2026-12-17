@@ -381,13 +381,22 @@ public static class BeaconInternalParticipantEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        string? verifiedSigTokenId = BeaconInternalEdgeContext.ResolveVerifiedSigTokenId(httpContext);
+        if (string.IsNullOrWhiteSpace(verifiedSigTokenId))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "REAUTHENTICATION_REQUIRED",
+                detail: "Online ePRO submission requires a verified single-use step-up signature token.");
+        }
+
         if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out _))
         {
             return ForbiddenScope("Invalid participant subject scope.");
         }
 
         BeaconEproIngestionResult result = await eproService
-            .IngestSubmissionAsync(caller, caller.TenantId, new ClinicalStudyId(studyKey), request, cancellationToken)
+            .IngestSubmissionAsync(caller, caller.TenantId, new ClinicalStudyId(studyKey), request, verifiedSigTokenId, cancellationToken)
             .ConfigureAwait(false);
 
         if (result.Accepted)
