@@ -1751,7 +1751,7 @@ public partial class LocalCiPlanTests
         styleInstall.CoveredBy.Should().BeNull();
         styleInstall.Commands.Select(c => c.Display).Should().Equal("pnpm install --frozen-lockfile");
 
-        foreach (string coveredJob in new[] { "docs-build", "unit-tests", "e2e-static-a11y", "e2e-live-stack", "compliance" })
+        foreach (string coveredJob in new[] { "docs-build", "unit-tests", "e2e-static-a11y", "e2e-live-stack" })
         {
             var installStep = CiPlan.Jobs.Single(j => j.Key == coveredJob)
                 .Steps.Single(s => s.Name == "Set up Node.js and pnpm");
@@ -1763,6 +1763,16 @@ public partial class LocalCiPlanTests
             .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
         CiPlan.Jobs.Single(j => j.Key == "security")
             .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
+        CiPlan.Jobs.Single(j => j.Key == "compliance")
+            .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
+
+        var staticAndLintSteps = CiPlan.Jobs.Single(j => j.Key == "static-and-lint").Steps.ToList();
+        int buildIndex = staticAndLintSteps.FindIndex(s => s.Name == "Build frontend workspace");
+        int bundleCheckIndex = staticAndLintSteps.FindIndex(s => s.Name == "Enforce initial JavaScript budget");
+        buildIndex.Should().BeGreaterThanOrEqualTo(0);
+        bundleCheckIndex.Should().BeGreaterThan(buildIndex);
+        staticAndLintSteps[buildIndex].Commands.Select(c => c.Display).Should().Equal("pnpm build");
+        staticAndLintSteps[bundleCheckIndex].Commands.Select(c => c.Display).Should().Equal("pnpm frontend:bundle:check");
     }
 
     [Fact]
