@@ -92,8 +92,8 @@ const reuseCiDemoBuild =
 
 const demoPreviewServer = {
   command: reuseCiDemoBuild
-    ? "exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-demo --host 127.0.0.1 --port 3001 --strictPort"
-    : "./node_modules/.bin/vite build --mode demo --outDir node_modules/.e2e-demo && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-demo --host 127.0.0.1 --port 3001 --strictPort",
+    ? "exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-demo --host 127.0.0.1 --port 3001 --strictPort --bypass-lock"
+    : "./node_modules/.bin/vite build --mode demo --outDir node_modules/.e2e-demo && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-demo --host 127.0.0.1 --port 3001 --strictPort --bypass-lock",
   url: demoPreviewUrl,
   reuseExistingServer: false,
   timeout: 120000,
@@ -105,7 +105,7 @@ const demoPreviewServer = {
 
 const liveNonDemoPreviewServer = {
   command:
-    "./node_modules/.bin/vite build --outDir node_modules/.e2e-live && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-live --host 127.0.0.1 --port 3001 --strictPort",
+    "./node_modules/.bin/vite build --outDir node_modules/.e2e-live && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-live --host 127.0.0.1 --port 3001 --strictPort --bypass-lock",
   url: livePreviewUrl,
   reuseExistingServer: false,
   timeout: 120000,
@@ -124,7 +124,7 @@ const liveNonDemoPreviewServer = {
 
 const liveSubjectPortalPreviewServer = {
   command:
-    "pnpm --filter subject-portal exec vite build --outDir node_modules/.e2e-live && exec pnpm --filter subject-portal exec vite preview --outDir node_modules/.e2e-live --host 127.0.0.1 --port 5174 --strictPort",
+    "pnpm --filter subject-portal exec vite build --outDir node_modules/.e2e-live && exec pnpm --filter subject-portal exec vite preview --outDir node_modules/.e2e-live --host 127.0.0.1 --port 5174 --strictPort --bypass-lock",
   url: "http://127.0.0.1:5174/subject-portal/",
   reuseExistingServer: false,
   timeout: 120000,
@@ -139,7 +139,7 @@ const liveSubjectPortalPreviewServer = {
 
 const stagedDemoPreviewServer = {
   command:
-    "./node_modules/.bin/vite build --mode demo --outDir node_modules/.e2e-staged-demo && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-staged-demo --host 127.0.0.1 --port 3002 --strictPort",
+    "./node_modules/.bin/vite build --mode demo --outDir node_modules/.e2e-staged-demo && exec ./node_modules/.bin/vite preview --outDir node_modules/.e2e-staged-demo --host 127.0.0.1 --port 3002 --strictPort --bypass-lock",
   url: stagedDemoPreviewUrl,
   reuseExistingServer: false,
   timeout: 120000,
