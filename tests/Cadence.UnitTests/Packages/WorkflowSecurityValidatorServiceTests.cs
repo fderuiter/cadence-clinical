@@ -568,6 +568,149 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("${{ github.head_ref }}")]
+    [InlineData("${{ GITHUB.HEAD_REF }}")]
+    [InlineData("${{ github.event.pull_request.title }}")]
+    [InlineData("${{ GitHub.Event.Pull_Request.Title }}")]
+    [InlineData("${{ github.event.pull_request.body }}")]
+    [InlineData("${{ github.event.pull_request.head.ref }}")]
+    [InlineData("${{ github.event.pull_request.head.label }}")]
+    [InlineData("${{ github.event.pull_request.head.repo.default_branch }}")]
+    [InlineData("${{ github.event.issue.title }}")]
+    [InlineData("${{ github.event.issue.body }}")]
+    [InlineData("${{ github.event.comment.body }}")]
+    [InlineData("${{ github.event.review.body }}")]
+    [InlineData("${{ github.event.review_comment.body }}")]
+    [InlineData("${{ github.event.discussion.title }}")]
+    [InlineData("${{ github.event.discussion.body }}")]
+    [InlineData("${{ github.event.pages.*.page_name }}")]
+    [InlineData("${{ github.event.pages[0].page_name }}")]
+    [InlineData("${{ github.event.head_commit.message }}")]
+    [InlineData("${{ github.event.head_commit.author.email }}")]
+    [InlineData("${{ github.event.head_commit.author.name }}")]
+    [InlineData("${{ github.event.commits.*.message }}")]
+    [InlineData("${{ github.event.commits[0].message }}")]
+    [InlineData("${{ github.event.commits[0].author.email }}")]
+    [InlineData("${{ github.event.commits[0].author.name }}")]
+    [InlineData("${{ github.event.workflow_run.head_branch }}")]
+    [InlineData("${{ github.event.workflow_run.head_commit.message }}")]
+    [InlineData("${{ github.event.workflow_run.head_commit.author.email }}")]
+    [InlineData("${{ github.event.workflow_run.head_commit.author.name }}")]
+    [InlineData("${{ github.event.pull_request.title || 'untitled' }}")]
+    [InlineData("${{ format('{0}', github.event.pull_request.title) }}")]
+    [InlineData("${{ toJSON(github.event.commits[0].message) }}")]
+    [InlineData("${{ format('{0}', inputs.target) }}")]
+    [InlineData("${{ format('{0}', github.event.inputs.target) }}")]
+    [InlineData("${{ inputs['target'] }}")]
+    public void ValidateWorkflowSecurity_RejectsUntrustedEventContextAndNestedInputInterpolationInRunScripts(string runExpression)
+    {
+        Write(".github/workflows/untrusted.yml", $$"""
+            name: Untrusted Context
+            on:
+              pull_request:
+            permissions:
+              contents: read
+            jobs:
+              check:
+                runs-on: ubuntu-latest
+                timeout-minutes: 10
+                permissions:
+                  contents: read
+                steps:
+                  - name: Unsafe run
+                    run: echo "{{runExpression}}"
+            """);
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+    }
+
+    [Fact]
+    public void ValidateWorkflowSecurity_RejectsUntrustedInterpolationInCompositeActionAndCommentedRunLines()
+    {
+        // 1. Composite action run: block with untrusted event context fails
+        Write(".github/actions/sample/action.yml", """
+            name: Sample Action
+            runs:
+              using: composite
+              steps:
+                - shell: bash
+                  run: echo "${{ github.event.pull_request.title }}"
+            """);
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+
+        // 2. Composite action run: block with nested inputs.* fails
+        Write(".github/actions/sample/action.yml", """
+            name: Sample Action
+            runs:
+              using: composite
+              steps:
+                - shell: bash
+                  run: echo "${{ format('{0}', inputs.target) }}"
+            """);
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+
+        // 3. Clean composite action passes, while commented line inside workflow run: | with untrusted expression fails
+        Write(".github/actions/sample/action.yml", """
+            name: Sample Action
+            runs:
+              using: composite
+              steps:
+                - shell: bash
+                  env:
+                    TARGET: ${{ inputs.target }}
+                  run: echo "$TARGET"
+            """);
+        Write(".github/workflows/commented-run.yml", """
+            name: Commented Run Interpolation
+            on:
+              pull_request:
+            permissions:
+              contents: read
+            jobs:
+              check:
+                runs-on: ubuntu-latest
+                timeout-minutes: 10
+                permissions:
+                  contents: read
+                steps:
+                  - name: Commented untrusted interpolation
+                    run: |
+                      # PR title: ${{ github.event.pull_request.title }}
+                      echo "ok"
+            """);
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+    }
+
+    [Fact]
+    public void ValidateWorkflowSecurity_AllowsSafeExpressionsStringLiteralsAndEnvBindingsForUntrustedContexts()
+    {
+        Write(".github/workflows/safe-contexts.yml", """
+            name: Safe Contexts
+            on:
+              pull_request:
+            permissions:
+              contents: read
+            jobs:
+              check:
+                runs-on: ubuntu-latest
+                timeout-minutes: 10
+                permissions:
+                  contents: read
+                steps:
+                  - name: Safe env bindings and expressions
+                    env:
+                      HEAD_REF: ${{ github.head_ref }}
+                      PR_TITLE: ${{ github.event.pull_request.title }}
+                      COMMENT_BODY: ${{ github.event.comment.body }}
+                    run: |
+                      echo "repo=${{ github.repository }} sha=${{ github.sha }}"
+                      echo "pr=${{ github.event.pull_request.number }} fallback=${{ github.event.pull_request.number || '0' }}"
+                      echo "literal=${{ 'github.head_ref' }} literal2=${{ 'inputs.target' }} escaped=${{ 'it''s github.event.pull_request.title' }}"
+                      echo "$HEAD_REF $PR_TITLE $COMMENT_BODY"
+            """);
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(0);
+    }
+
+    [Theory]
     [InlineData("docs/.vitepress/config.mjs", false)]
     [InlineData("docs/.vitepress/README.md", false)]
     [InlineData("docs/SDLC/01_Product_Requirements_Document_PRD.md", false)]
