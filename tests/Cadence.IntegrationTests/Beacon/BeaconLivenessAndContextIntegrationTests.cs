@@ -465,7 +465,7 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
         using (IServiceScope captureScope = _platformFactory.Services.CreateScope())
         {
             IBeaconConsentService consentService = captureScope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
-            BeaconWorkflowStore workflowStore = captureScope.ServiceProvider.GetRequiredService<BeaconWorkflowStore>();
+            BeaconDbContext beaconDb = captureScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
 
             var participantCaller = new GxPCallerContext(
                 participantId.ToString(),
@@ -508,13 +508,15 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
                 ct);
             capture.Succeeded.Should().BeTrue();
 
-            IReadOnlyList<BeaconConsentRecord> records = workflowStore.GetConsentRecords(tenantId, studyId, participantId);
+            List<BeaconConsentRecord> records = await beaconDb.ConsentRecords
+                .AsNoTracking()
+                .Where(r => r.TenantId == tenantId && r.StudyKey == studyId && r.ParticipantKey == participantId)
+                .ToListAsync(ct);
             records.Should().ContainSingle();
             records[0].LivenessScore.Should().BeNull();
             records[0].LivenessMode.Should().Be(GxPAttestationConstants.CoordinatorFallbackLivenessMode);
             records[0].LivenessAttestedBy.Should().Be("crc-fallback-staff");
 
-            BeaconDbContext beaconDb = captureScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
             var captureAudits = await beaconDb.AuditLogEntries
                 .AsNoTracking()
                 .ToListAsync(ct);

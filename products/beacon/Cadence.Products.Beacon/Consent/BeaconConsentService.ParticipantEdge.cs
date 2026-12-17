@@ -47,7 +47,7 @@ public sealed partial class BeaconConsentService
     /// <summary>Maximum cumulative decoded byte size across all camera frames in a single request (8 MiB).</summary>
     public const int MaxLivenessTotalFrameBytes = 8 * 1024 * 1024;
 
-    public Task<ParticipantConsentTemplate?> GetParticipantConsentTemplateAsync(
+    public async Task<ParticipantConsentTemplate?> GetParticipantConsentTemplateAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
@@ -62,10 +62,11 @@ public sealed partial class BeaconConsentService
             throw new ArgumentException("TenantKey and StudyKey must be non-empty.");
         }
 
-        IReadOnlyList<ConsentTemplateSummary> allStudyTemplates = _store.ListTemplates(tenantKey, studyKey, locale: null);
+        IReadOnlyList<ConsentTemplateSummary> allStudyTemplates = await ListTemplatesAsync(tenantKey, studyKey, locale: null, cancellationToken)
+            .ConfigureAwait(false);
         if (allStudyTemplates.Count == 0)
         {
-            return Task.FromResult<ParticipantConsentTemplate?>(null);
+            return null;
         }
 
         string requestedLocale = string.IsNullOrWhiteSpace(locale) ? "en" : locale.Trim();
@@ -83,7 +84,7 @@ public sealed partial class BeaconConsentService
 
         if (selected is null)
         {
-            return Task.FromResult<ParticipantConsentTemplate?>(null);
+            return null;
         }
 
         string resolvedTitle = string.IsNullOrWhiteSpace(selected.TemplateTitle)
@@ -97,9 +98,10 @@ public sealed partial class BeaconConsentService
             ? selected.ComprehensionQuestions
             : [];
 
-        Guid? resolvedSiteKey = ResolveParticipantSiteKey(caller, tenantKey, studyKey);
+        Guid? resolvedSiteKey = await ResolveParticipantSiteKeyAsync(caller, tenantKey, studyKey, cancellationToken)
+            .ConfigureAwait(false);
 
-        var result = new ParticipantConsentTemplate(
+        return new ParticipantConsentTemplate(
             TemplateCode: selected.TemplateCode,
             TemplateTitle: resolvedTitle,
             ConsentRevision: selected.ConsentRevision,
@@ -116,14 +118,13 @@ public sealed partial class BeaconConsentService
             TenantKey: new Cadence.Kernel.TenantId(tenantKey.Value),
             StudyKey: new Cadence.Kernel.StudyId(studyKey.Value),
             SiteKey: resolvedSiteKey.HasValue ? new Cadence.Kernel.SiteId(resolvedSiteKey.Value) : null);
-
-        return Task.FromResult<ParticipantConsentTemplate?>(result);
     }
 
-    private Guid? ResolveParticipantSiteKey(
+    private async Task<Guid?> ResolveParticipantSiteKeyAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey)
+        ClinicalStudyId studyKey,
+        CancellationToken cancellationToken)
     {
         foreach (string site in caller.AssignedSites)
         {
@@ -135,17 +136,12 @@ public sealed partial class BeaconConsentService
 
         if (Guid.TryParse(caller.ParticipantSubject, out Guid participantGuid) && participantGuid != Guid.Empty)
         {
-            IReadOnlyList<BeaconConsentRecord> records = _store.GetConsentRecords(
-                tenantKey,
-                studyKey,
-                new ClinicalParticipantId(participantGuid));
-            BeaconConsentRecord? latestWithSite = records
-                .Where(static r => !r.SiteKey.IsEmpty)
-                .OrderByDescending(static r => r.SignedAtUtc)
-                .FirstOrDefault();
-            if (latestWithSite is not null)
+            ClinicalSiteId? enrolledSite = await _gate
+                .ResolveEnrolledSiteAsync(tenantKey, studyKey, new ClinicalParticipantId(participantGuid), cancellationToken)
+                .ConfigureAwait(false);
+            if (enrolledSite is { IsEmpty: false } siteId)
             {
-                return latestWithSite.SiteKey.Value;
+                return siteId.Value;
             }
         }
 
@@ -169,16 +165,18 @@ public sealed partial class BeaconConsentService
                 "Participant caller may only verify biometric liveness for their own participant record.");
         }
 
-        if (_store.IsIneligible(request.TenantKey, request.StudyKey, request.ParticipantKey))
+        ParticipantEligibilityStatus status = await _gate
+            .EvaluateEligibilityAsync(request.TenantKey, request.StudyKey, request.ParticipantKey, acquireLock: false, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!status.IsEligible)
         {
             return new ParticipantLivenessVerificationOutcome(
                 false, 0m, null, null, "REJECTED", "BEACON.PARTICIPANT_INELIGIBLE",
                 "Participant eligibility has been revoked; biometric liveness verification is blocked.");
         }
 
-        IReadOnlyList<BeaconConsentRecord> existing = _store.GetConsentRecords(
-            request.TenantKey, request.StudyKey, request.ParticipantKey);
-        if (existing.Any(static r => string.Equals(r.Status, "Withdrawn", StringComparison.Ordinal)))
+        if (status.IsWithdrawn)
         {
             return new ParticipantLivenessVerificationOutcome(
                 false, 0m, null, null, "REJECTED", "BEACON.CONSENT_WITHDRAWN",

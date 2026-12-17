@@ -30,6 +30,10 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
 
     public DbSet<BeaconConsentRecord> ConsentRecords => Set<BeaconConsentRecord>();
 
+    public DbSet<BeaconParticipantEligibility> ParticipantEligibilities => Set<BeaconParticipantEligibility>();
+
+    public DbSet<BeaconConsentTemplate> ConsentTemplates => Set<BeaconConsentTemplate>();
+
     public DbSet<BeaconOfflineSubmissionReceipt> OfflineSubmissionReceipts => Set<BeaconOfflineSubmissionReceipt>();
 
     public DbSet<BeaconReconsentRequirement> ReconsentRequirements => Set<BeaconReconsentRequirement>();
@@ -59,9 +63,9 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.Property(e => e.TemplateCode).HasMaxLength(128).IsRequired();
             entity.Property(e => e.ConsentRevision).HasMaxLength(64).IsRequired();
             entity.Property(e => e.Locale).HasMaxLength(32).IsRequired();
-            entity.Ignore(e => e.LivenessScore);
-            entity.Ignore(e => e.LivenessMode);
-            entity.Ignore(e => e.LivenessAttestedBy);
+            entity.Property(e => e.LivenessScore).HasPrecision(5, 4);
+            entity.Property(e => e.LivenessMode).HasMaxLength(64).IsRequired().HasDefaultValue("camera");
+            entity.Property(e => e.LivenessAttestedBy).HasMaxLength(256);
             entity.Property(e => e.LivenessTokenHash).HasMaxLength(128).IsRequired();
             entity.Property(e => e.DocumentDigestSha256).HasMaxLength(128).IsRequired();
             entity.Property(e => e.SignatureReceiptId).HasMaxLength(128).IsRequired();
@@ -105,6 +109,7 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey, e.RequiredRevision }).IsUnique();
         });
 
+        ConfigureParticipantEligibilitiesAndTemplates(modelBuilder);
         ConfigureClinicalSubjects(modelBuilder);
         ConfigureSubjectConsents(modelBuilder);
         ConfigureEproTables(modelBuilder);
@@ -114,6 +119,50 @@ public sealed class BeaconDbContext(DbContextOptions<BeaconDbContext> options)
         modelBuilder.AddOutboxStateEntity();
 
         base.OnModelCreating(modelBuilder);
+    }
+
+    private static void ConfigureParticipantEligibilitiesAndTemplates(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<BeaconParticipantEligibility>(entity =>
+        {
+            entity.ToTable("beacon_participant_eligibilities", BeaconSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.ParticipantKey).HasColumnName("participant_key").HasColumnType("uuid").HasConversion(ParticipantConverter).IsRequired();
+            entity.Property(e => e.IsWithdrawn).HasColumnName("is_withdrawn").IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.WithdrawnAtUtc).HasColumnName("withdrawn_at_utc");
+            entity.Property(e => e.WithdrawalReason).HasColumnName("withdrawal_reason").HasMaxLength(512);
+            entity.Property(e => e.IsEligible).HasColumnName("is_eligible").IsRequired().HasDefaultValue(true);
+            entity.Property(e => e.RevokedAtUtc).HasColumnName("revoked_at_utc");
+            entity.Property(e => e.RevocationReason).HasColumnName("revocation_reason").HasMaxLength(512);
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).HasColumnName("version_index").IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ParticipantKey }).IsUnique();
+        });
+
+        modelBuilder.Entity<BeaconConsentTemplate>(entity =>
+        {
+            entity.ToTable("beacon_consent_templates", BeaconSchemaName);
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.TemplateCode).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.ConsentRevision).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.Locale).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.ProtocolVersion).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.DocumentDigestSha256).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.TemplateTitle).HasMaxLength(256);
+            entity.Property(e => e.ChangeSummary).HasMaxLength(1024);
+            entity.Property(e => e.ClausesJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.ComprehensionQuestionsJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.ComprehensionAnswerKeyJson).HasColumnType("jsonb");
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.TemplateCode, e.ConsentRevision, e.Locale }).IsUnique();
+        });
     }
 
     private static void ConfigureClinicalSubjects(ModelBuilder modelBuilder)

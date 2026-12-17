@@ -61,9 +61,10 @@ public static class BeaconInternalParticipantEndpoints
         return endpoints;
     }
 
-    private static IResult GetParticipantContextAsync(
-        [FromServices] BeaconWorkflowStore workflowStore,
-        HttpContext httpContext)
+    private static async Task<IResult> GetParticipantContextAsync(
+        [FromServices] BeaconEligibilityGate eligibilityGate,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
     {
         if (!TryResolveParticipant(httpContext, out GxPCallerContext caller, out ClinicalParticipantId participantKey))
         {
@@ -97,7 +98,8 @@ public static class BeaconInternalParticipantEndpoints
         if (hasWildcardStudy || studies.Count == 0 || sites.Count == 0)
         {
             (IReadOnlyList<Guid> resolvedStudies, IReadOnlyList<Guid> resolvedSites) =
-                workflowStore.ResolveParticipantContextScopes(caller.TenantId, participantKey);
+                await eligibilityGate.ResolveParticipantContextScopesAsync(caller.TenantId, participantKey, cancellationToken)
+                    .ConfigureAwait(false);
             if (hasWildcardStudy || studies.Count == 0)
             {
                 foreach (Guid s in resolvedStudies)
