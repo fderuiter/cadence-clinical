@@ -104,7 +104,7 @@ the two densities and product accents.
 | Traceability                                 | `pnpm cadence check rtm`, `pnpm cadence gxp sync` after any requirement tag change                                                                             |
 | Quality gates and local CI                   | `pnpm cadence check`, `pnpm cadence ci`                                                                                                                        |
 | Migrations                                   | `pnpm cadence migrations add <module> <MigrationName>`, `pnpm cadence migrations verify [module\|all]`, `pnpm cadence generate-schema-doc` after model changes |
-| Docs and ADRs                                | `pnpm cadence generate-doc-index`, `pnpm cadence check adrs`                                                                                                   |
+| Docs and ADRs                                | `pnpm docs:build` (local full checks; CI uses `pnpm docs:build:ci`), `pnpm cadence generate-doc-index`, `pnpm cadence check adrs`                              |
 
 For ADR changes, preserve IDs, paths and original dates. Use the [template](docs/adr/TEMPLATE.md),
 update both ends of supersession edges, and validate with `node scripts/generate-adr-register.mjs --dry-run` (derived `docs/adr/README.md` and `docs/adr/adr-registry.json` are synced post-merge by `.github/workflows/repo-sync.yml`).
