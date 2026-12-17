@@ -6,7 +6,11 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 4
     labels:
       - "dependencies"
     groups:
@@ -103,8 +107,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
+      day: "tuesday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 4
     labels:
       - "dependencies"
       - "nodejs"
@@ -150,7 +158,11 @@ updates:
     directory: "/docker"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "wednesday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     labels:
       - "dependencies"
@@ -171,7 +183,11 @@ updates:
     directory: "/docker/sce/python"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "thursday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     labels:
       - "dependencies"
@@ -185,7 +201,11 @@ updates:
     directory: "/docker/sce/r"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "thursday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     labels:
       - "dependencies"
@@ -204,7 +224,11 @@ updates:
     directory: "/docker"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "wednesday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
     labels:
       - "dependencies"
@@ -222,7 +246,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "friday"
+      time: "06:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     labels:
       - "dependencies"

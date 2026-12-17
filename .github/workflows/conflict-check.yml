@@ -16,6 +16,7 @@ permissions:
 jobs:
   conflict-check:
     name: Check for Merge Conflicts
+    if: github.event_name != 'pull_request' || github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
