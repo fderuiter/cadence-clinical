@@ -19,22 +19,18 @@ public static partial class PermissionMatrix
     {
         AddEdcGrants();
         AddRandomizationGrants();
-        AddLaboratoryGrants();
         AddSupplyGrants();
         AddSiteComplianceGrants();
-        AddAdjudicationGrants();
     }
 
-    /// <summary>Subjects, eCRF forms, observations, SDV and medical-coding synonyms.</summary>
+    /// <summary>Subjects, eCRF forms and SDV.</summary>
     private static void AddEdcGrants()
     {
-        // Subject and eCRF reads beyond the sponsor, site and CRA roles that already hold them: monitors need them for
+        // Subject reads beyond the sponsor, site and CRA roles that already hold them: monitors need them for
         // SDV, auditors and inspectors read everything, the unblinded pharmacist dispenses against a subject, and the
         // unblinded statistician inspects study participant enrollment and unblinded allocation details (ADR-2640).
         Grant("monitor", "subject_enrollment", "read");
-        Grant("monitor", "ecrf_data_entry", "read");
         Grant(RoleNormalization.ROLE_AUDITOR_CANONICAL, "subject_enrollment", "read");
-        Grant(RoleNormalization.ROLE_AUDITOR_CANONICAL, "ecrf_data_entry", "read");
         Grant(RoleNormalization.ROLE_PHARMACIST, "subject_enrollment", "read");
         Grant(RoleNormalization.ROLE_UNBLINDED_STATISTICIAN, "subject_enrollment", "read");
 
@@ -47,14 +43,6 @@ public static partial class PermissionMatrix
         foreach (string role in new[] { RoleNormalization.ROLE_SPONSOR_DM, RoleNormalization.ROLE_EXTERNAL_MONITOR })
         {
             Grant(role, "sdv", "read", "update", "flag");
-        }
-
-        // Synonym dictionaries: imported and deactivated by data managers and study designers (the roles the
-        // endpoint's own check admits); read by everyone who reads coding.
-        Grant(RoleNormalization.ROLE_SPONSOR_DESIGNER, "medical_coding", "read");
-        foreach (string role in new[] { RoleNormalization.ROLE_SPONSOR_DM, RoleNormalization.ROLE_SPONSOR_DESIGNER })
-        {
-            Grant(role, "medical_coding", "manage_synonyms");
         }
     }
 
@@ -71,84 +59,11 @@ public static partial class PermissionMatrix
         Grant(RoleNormalization.ROLE_TRIAL_COORDINATOR, "subject_enrollment", "randomize");
     }
 
-    /// <summary>Lab reference ranges, bulk range imports and toxicity review.</summary>
-    private static void AddLaboratoryGrants()
-    {
-        Grant(RoleNormalization.ROLE_AUDITOR_CANONICAL, "lab_range", "read");
-
-        // Bulk reference-range imports replace reference data for a whole study, so previewing and committing one is a
-        // sponsor data-management operation; auditors read the import history.
-        foreach (string role in new[] { RoleNormalization.ROLE_SYSADMIN, RoleNormalization.ROLE_SPONSOR_DM })
-        {
-            Grant(role, "lab_range_import", "read", "preview", "commit");
-        }
-
-        Grant(RoleNormalization.ROLE_AUDITOR_CANONICAL, "lab_range_import", "read");
-
-        // Grade 3/4 toxicity triggers are staged for the investigator, who confirms, dismisses or escalates them.
-        foreach (string role in new[]
-        {
-            RoleNormalization.ROLE_SYSADMIN, RoleNormalization.ROLE_SPONSOR_DM, RoleNormalization.ROLE_SPONSOR_MM,
-            RoleNormalization.ROLE_INVESTIGATOR, RoleNormalization.ROLE_CRC, RoleNormalization.ROLE_CRA_CANONICAL, "monitor",
-            RoleNormalization.ROLE_AUDITOR_CANONICAL,
-        })
-        {
-            Grant(role, "lab_toxicity_review", "read");
-        }
-
-        Grant(RoleNormalization.ROLE_INVESTIGATOR, "lab_toxicity_review", "review");
-    }
-
-    /// <summary>IP kits, investigational devices and cell and gene therapy chain of custody.</summary>
+    /// <summary>IP kits and cell and gene therapy chain of custody.</summary>
     private static void AddSupplyGrants()
     {
         // IP kit reconciliation and blinded inventory seeding are restricted to the unblinded pharmacist role (PLAT-FEAT-704).
         Grant(RoleNormalization.ROLE_PHARMACIST, "ip_kit_inventory", "seed");
-
-        // Investigational device accountability.
-        foreach (string role in new[]
-        {
-            RoleNormalization.ROLE_SYSADMIN, RoleNormalization.ROLE_SPONSOR_DM, RoleNormalization.ROLE_SPONSOR_MM,
-            RoleNormalization.ROLE_INVESTIGATOR, RoleNormalization.ROLE_CRC, RoleNormalization.ROLE_CRA_CANONICAL, "monitor",
-            RoleNormalization.ROLE_PHARMACIST, RoleNormalization.ROLE_AUDITOR_CANONICAL,
-        })
-        {
-            Grant(role, "device_accountability", "read");
-        }
-
-        // Registering serialized inventory is supply management.
-        foreach (string role in new[] { RoleNormalization.ROLE_SYSADMIN, RoleNormalization.ROLE_SPONSOR_DM, RoleNormalization.ROLE_PHARMACIST })
-        {
-            Grant(role, "device_accountability", "register");
-        }
-
-        // Dispensing to a participant is site work.
-        foreach (string role in new[] { RoleNormalization.ROLE_INVESTIGATOR, RoleNormalization.ROLE_CRC, RoleNormalization.ROLE_PHARMACIST })
-        {
-            Grant(role, "device_accountability", "dispense");
-        }
-
-        // Anyone who handles or oversees a device may report a deficiency.
-        foreach (string role in new[]
-        {
-            RoleNormalization.ROLE_INVESTIGATOR, RoleNormalization.ROLE_CRC, RoleNormalization.ROLE_PHARMACIST,
-            RoleNormalization.ROLE_CRA_CANONICAL, "monitor", RoleNormalization.ROLE_SPONSOR_MM,
-        })
-        {
-            Grant(role, "device_accountability", "report_deficiency");
-        }
-
-        // Placing a device in quarantine: the pharmacy, sponsor safety and operations. Releasing one back to use is a
-        // sponsor safety decision, never the site's.
-        foreach (string role in new[] { RoleNormalization.ROLE_PHARMACIST, RoleNormalization.ROLE_SPONSOR_MM, RoleNormalization.ROLE_SYSADMIN })
-        {
-            Grant(role, "device_accountability", "quarantine");
-        }
-
-        foreach (string role in new[] { RoleNormalization.ROLE_SPONSOR_MM, RoleNormalization.ROLE_SYSADMIN })
-        {
-            Grant(role, "device_accountability", "release");
-        }
 
         // Cell and gene therapy chain of custody: collection, bedside verification, infusion, returns and destruction
         // are recorded by the site and the pharmacy; sponsor, monitoring and audit roles read the trace.
@@ -188,20 +103,5 @@ public static partial class PermissionMatrix
         // The eTMF completeness webhook is called service to service. Only the eTMF service's signed identity holds
         // the role, so no person can mark a site's TMF complete and unblock its activation.
         Grant(EtmfServiceRole, "site_compliance", "etmf_sync");
-    }
-
-    /// <summary>Clinical endpoint adjudication (CEC).</summary>
-    private static void AddAdjudicationGrants()
-    {
-        // The CEC chair's binding ruling is signed as CEC_CHAIR; nobody else may finalize a dossier.
-        Grant(CecChairRole, "cec_adjudication", "read", "adjudicate");
-        foreach (string role in new[]
-        {
-            RoleNormalization.ROLE_SYSADMIN, RoleNormalization.ROLE_SPONSOR_DM, RoleNormalization.ROLE_SPONSOR_MM,
-            RoleNormalization.ROLE_AUDITOR_CANONICAL,
-        })
-        {
-            Grant(role, "cec_adjudication", "read");
-        }
     }
 }

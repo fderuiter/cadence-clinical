@@ -14,6 +14,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 
 using Microsoft.EntityFrameworkCore;
@@ -97,6 +98,13 @@ public sealed partial class BeaconSubjectService
             if (targetState == SubjectState.Unblinded)
             {
                 subject.RecordUnblinding(caller.ActorId, trimmedReason, now);
+            }
+
+            if (targetState is SubjectState.Withdrawn or SubjectState.ScreenFailed)
+            {
+                await new BeaconEligibilityGate(db)
+                    .SynchronizeSubjectStateAsync(subject, targetState, caller.ActorId, trimmedReason, now, token)
+                    .ConfigureAwait(false);
             }
 
             if (subject.KernelEnrollmentId is { } enrollmentId

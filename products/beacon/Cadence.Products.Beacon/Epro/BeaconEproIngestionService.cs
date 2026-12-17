@@ -12,6 +12,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
+using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
 
@@ -21,14 +22,14 @@ namespace Cadence.Products.Beacon.Epro;
 
 /// <summary>
 /// Durable ePRO ingestion service backed by <see cref="BeaconDbContext"/> in schema <c>beacon</c>.
-/// Enforces participant scope, active consent, re-consent gates, quarantine, and conflict-resolution durability.
+/// Enforces participant scope, transactional active consent, re-consent gates, quarantine, and conflict-resolution durability.
 /// </summary>
 public sealed class BeaconEproIngestionService(
     BeaconDbContext db,
     IGxPClock clock,
-    IBeaconConsentService consentService,
     IGxPMerkleAuditService<BeaconDbContext> auditService) : IBeaconEproIngestionService
 {
+    private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
     public async Task<BeaconEproIngestionResult> IngestSubmissionAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
@@ -62,26 +63,24 @@ public sealed class BeaconEproIngestionService(
                 "DiaryId and IdempotencyKey are required for durable ePRO submission.");
         }
 
-        ParticipantEligibilityStatus status = await consentService
-            .GetEligibilityStatusAsync(tenantKey, studyKey, request.ParticipantKey, cancellationToken)
-            .ConfigureAwait(false);
-
-        BeaconEproIngestionResult? gateFailure = ValidateConsentGate(status, request.ConsentRevision, diaryId, idempotencyKey, now);
-        if (gateFailure is not null)
-        {
-            await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission), idempotencyKey,
-                $"ePRO submission denied: {gateFailure.DenialCode}", new { diary_id = diaryId, code = gateFailure.DenialCode }, now, cancellationToken).ConfigureAwait(false);
-            return gateFailure;
-        }
-
         string answersJson = string.IsNullOrWhiteSpace(request.AnswersJson) ? "{}" : request.AnswersJson.Trim();
         string markersJson = string.IsNullOrWhiteSpace(request.OfflineSyncMarkersJson) ? "{}" : request.OfflineSyncMarkersJson.Trim();
-        string revision = request.ConsentRevision.Trim();
+        string revision = request.ConsentRevision?.Trim() ?? string.Empty;
 
         List<string> validationErrors = CollectValidationErrors(answersJson, request.ValidationErrors);
 
-        return await db.ExecuteGxPProductWriteAsync(async ct =>
+        BeaconEproIngestionResult result = await db.ExecuteGxPProductWriteAsync(async ct =>
         {
+            ParticipantEligibilityStatus status = await _gate
+                .EvaluateEligibilityAsync(tenantKey, studyKey, request.ParticipantKey, acquireLock: true, ct)
+                .ConfigureAwait(false);
+
+            BeaconGateDenial? denial = BeaconEligibilityGate.EvaluateEproGate(status, revision);
+            if (denial is not null)
+            {
+                return Denied(diaryId, idempotencyKey, now, denial.StatusCode, denial.Code, denial.Detail);
+            }
+
             if (validationErrors.Count > 0)
             {
                 var quarantined = new BeaconEproQuarantinedSubmission
@@ -183,6 +182,14 @@ public sealed class BeaconEproIngestionService(
             return new BeaconEproIngestionResult(true, false, "ACCEPTED", submission.Id,
                 diaryId, idempotencyKey, now, 201, null, null);
         }, cancellationToken).ConfigureAwait(false);
+
+        if (string.Equals(result.Outcome, "DENIED", StringComparison.Ordinal))
+        {
+            await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission), idempotencyKey,
+                $"ePRO submission denied: {result.DenialCode}", new { diary_id = diaryId, code = result.DenialCode }, now, cancellationToken).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     public async Task<IReadOnlyList<BeaconEproSubmissionSummary>> ListSubmissionsAsync(
@@ -293,48 +300,6 @@ public sealed class BeaconEproIngestionService(
 
         return new BeaconEproIngestionResult(false, false, "DEFEATED", defeated.Id, diaryId, idempotencyKey,
             now, 409, "BEACON.EPRO_CONFLICT_DEFEATED", reason);
-    }
-
-    private static BeaconEproIngestionResult? ValidateConsentGate(
-        ParticipantEligibilityStatus status,
-        string? consentRevision,
-        string diaryId,
-        string idempotencyKey,
-        DateTimeOffset now)
-    {
-        if (status.IsWithdrawn)
-        {
-            return Denied(diaryId, idempotencyKey, now, 403, "BEACON.CONSENT_WITHDRAWN",
-                "Participant consent has been withdrawn; new ePRO submissions are rejected.");
-        }
-
-        if (!status.IsEligible)
-        {
-            return Denied(diaryId, idempotencyKey, now, 403, "BEACON.PARTICIPANT_INELIGIBLE",
-                "Participant eligibility has been revoked; new ePRO submissions are rejected.");
-        }
-
-        if (!status.HasActiveConsent)
-        {
-            return Denied(diaryId, idempotencyKey, now, 403, "BEACON.CONSENT_REQUIRED",
-                "Active informed consent is required prior to submitting ePRO diaries.");
-        }
-
-        if (status.PendingReconsentRevisions.Count > 0)
-        {
-            return Denied(diaryId, idempotencyKey, now, 409, "BEACON.RECONSENT_REQUIRED",
-                $"Pending protocol amendment re-consent required ({string.Join(", ", status.PendingReconsentRevisions)}).");
-        }
-
-        string revision = consentRevision?.Trim() ?? string.Empty;
-        if (revision.Length == 0
-            || !string.Equals(status.ActiveConsentRevision, revision, StringComparison.OrdinalIgnoreCase))
-        {
-            return Denied(diaryId, idempotencyKey, now, 409, "BEACON.CONSENT_REVISION_MISMATCH",
-                "The ePRO submission must reference the participant's active signed consent revision.");
-        }
-
-        return null;
     }
 
     private static List<string> CollectValidationErrors(string answersJson, IReadOnlyList<string>? reportedErrors)

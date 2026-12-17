@@ -1150,7 +1150,8 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
 
     private async Task PinTemplateAsync(ClinicalTenantId tenantKey, ClinicalStudyId studyKey, CancellationToken ct)
     {
-        IBeaconConsentService consentService = _platformFactory.Services.GetRequiredService<IBeaconConsentService>();
+        using IServiceScope scope = _platformFactory.Services.CreateScope();
+        IBeaconConsentService consentService = scope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
         var staffCaller = new GxPCallerContext(
             "crc-portal-test",
             tenantKey,
@@ -1264,7 +1265,8 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
 
-        IBeaconConsentService consentService = _platformFactory.Services.GetRequiredService<IBeaconConsentService>();
+        using IServiceScope consentScope = _platformFactory.Services.CreateScope();
+        IBeaconConsentService consentService = consentScope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
         var staffCaller = new GxPCallerContext(
             "crc-portal-edge",
             tenantKey,
@@ -1422,7 +1424,8 @@ public sealed class BeaconPortalPerimeterTests : IClassFixture<WebApplicationFac
         ClinicalSiteId siteKey = ClinicalSiteId.New();
         ClinicalParticipantId participantKey = ClinicalParticipantId.New();
 
-        IBeaconConsentService consentService = _platformFactory.Services.GetRequiredService<IBeaconConsentService>();
+        using IServiceScope consentScope = _platformFactory.Services.CreateScope();
+        IBeaconConsentService consentService = consentScope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
         GxPCallerContext staffCaller = new(
             "pi-reconsent-1",
             tenantKey,

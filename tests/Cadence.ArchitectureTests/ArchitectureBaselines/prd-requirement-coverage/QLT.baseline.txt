@@ -1,0 +1,13 @@
+# Canonical PRD-* requirements with no automated backend or frontend test tag yet.
+# One requirement ID per line, sorted ordinally. Shards may only shrink and empty shards are deleted:
+# tag a test that proves a listed requirement ([GxPRequirement('PRD-...')] or @req:PRD-...) and run
+# CADENCE_UPDATE_BASELINE=1 dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --filter FullyQualifiedName~PrdRequirementCoverageTests.
+PRD-QLT-001
+PRD-QLT-002
+PRD-QLT-003
+PRD-QLT-004
+PRD-QLT-005
+PRD-QLT-006
+PRD-QLT-007
+PRD-QLT-008
+PRD-QLT-009

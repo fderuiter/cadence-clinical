@@ -121,6 +121,9 @@ Entity: `BeaconConsentRecord`
 | `CreatedAt` | `timestamp with time zone` | no |  |  |
 | `CreatedBy` | `character varying(256)` | no |  |  |
 | `DocumentDigestSha256` | `character varying(128)` | no |  |  |
+| `LivenessAttestedBy` | `character varying(256)` | yes |  |  |
+| `LivenessMode` | `character varying(64)` | no | `camera` |  |
+| `LivenessScore` | `numeric(5,4)` | yes |  |  |
 | `LivenessTokenHash` | `character varying(128)` | no |  |  |
 | `Locale` | `character varying(32)` | no |  |  |
 | `ReasonForChange` | `character varying(512)` | no |  |  |
@@ -138,6 +141,37 @@ Entity: `BeaconConsentRecord`
 Indexes:
 
 - `IX_beacon_consent_records_tenant_id_study_key_participant_key`: (`tenant_id`, `study_key`, `participant_key`)
+
+## beacon.beacon_consent_templates
+
+Entity: `BeaconConsentTemplate`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `ChangeSummary` | `character varying(1024)` | yes |  |  |
+| `ClausesJson` | `jsonb` | no |  |  |
+| `ComprehensionAnswerKeyJson` | `jsonb` | yes |  |  |
+| `ComprehensionQuestionsJson` | `jsonb` | no |  |  |
+| `ConsentRevision` | `character varying(64)` | no |  |  |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `DocumentDigestSha256` | `character varying(128)` | no |  |  |
+| `Locale` | `character varying(32)` | no |  |  |
+| `MinimumComprehensionScore` | `integer` | no |  |  |
+| `ProtocolVersion` | `character varying(128)` | no |  |  |
+| `PublishedAtUtc` | `timestamp with time zone` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `RequiresReconsent` | `boolean` | no |  |  |
+| `TemplateCode` | `character varying(128)` | no |  |  |
+| `TemplateTitle` | `character varying(256)` | yes |  |  |
+| `VersionIndex` | `bigint` | no |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+
+Indexes:
+
+- `IX_beacon_consent_templates_tenant_id_study_key_TemplateCode_C~`: unique (`tenant_id`, `study_key`, `TemplateCode`, `ConsentRevision`, `Locale`)
 
 ## beacon.beacon_epro_defeated_submissions
 
@@ -246,6 +280,31 @@ Entity: `BeaconOfflineSubmissionReceipt`
 Indexes:
 
 - `IX_beacon_offline_submission_receipts_tenant_id_participant_ke~`: unique (`tenant_id`, `participant_key`, `IdempotencyKey`)
+
+## beacon.beacon_participant_eligibilities
+
+Entity: `BeaconParticipantEligibility`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `Id` | `uuid` | no |  | PK |
+| `CreatedAt` | `timestamp with time zone` | no |  |  |
+| `CreatedBy` | `character varying(256)` | no |  |  |
+| `ReasonForChange` | `character varying(512)` | no |  |  |
+| `is_eligible` | `boolean` | no | `True` |  |
+| `is_withdrawn` | `boolean` | no | `False` |  |
+| `participant_key` | `uuid` | no |  |  |
+| `revocation_reason` | `character varying(512)` | yes |  |  |
+| `revoked_at_utc` | `timestamp with time zone` | yes |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `version_index` | `bigint` | no |  |  |
+| `withdrawal_reason` | `character varying(512)` | yes |  |  |
+| `withdrawn_at_utc` | `timestamp with time zone` | yes |  |  |
+
+Indexes:
+
+- `IX_beacon_participant_eligibilities_tenant_id_study_key_partic~`: unique (`tenant_id`, `study_key`, `participant_key`)
 
 ## beacon.beacon_reconsent_requirements
 

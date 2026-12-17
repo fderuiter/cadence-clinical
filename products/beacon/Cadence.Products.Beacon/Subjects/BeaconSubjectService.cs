@@ -15,6 +15,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Products.Atlas.Contracts;
+using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Products.Beacon.Security;
@@ -389,6 +390,10 @@ public sealed partial class BeaconSubjectService(
                     subject.ReasonForChange = reason;
                 }
             }
+
+            await new BeaconEligibilityGate(db)
+                .SynchronizeSubjectReconsentAsync(subject, pvRef.VersionTag, requiresReconsent: !request.IcfSigned, caller.ActorId, reason, now, token)
+                .ConfigureAwait(false);
 
             await RecordAuditAsync(caller, "AMENDMENT_RECONSENT", nameof(SubjectConsent), saved.Id.ToString(), reason, new
             {

@@ -237,9 +237,9 @@ public sealed class QualityGateRegistryTests : IDisposable
         },
         ["permission-matrix"] = () =>
         {
-            Write(
-                PermissionMatrixRatchetService.BaselineRelativePath,
-                "# Shrink-only RBAC baseline\n" + string.Join('\n', PermissionMatrixRatchetService.GetRuntimeGrants()) + "\n");
+            PermissionMatrixRatchetService.WriteShards(
+                PermissionMatrixRatchetService.GetRuntimeGrants(),
+                Path.Combine(_root, PermissionMatrixRatchetService.BaselineDirectory));
             Write(
                 "packages/security/src/Rbac/PermissionMatrix.Shadow.cs",
                 "namespace Cadence.Security.Rbac;\npublic static partial class PermissionMatrix\n{\n    static void Extra() => Grant(\"crc\", \"shadow_resource\", \"escalate\");\n}\n");
@@ -873,9 +873,9 @@ public sealed class QualityGateRegistryTests : IDisposable
         QualityGates.Find("imports")!.Run(Context())
             .Should().BeFalse("cross-service reflection string literals must fail the imports gate when unbaselined");
 
-        Write(
-            PermissionMatrixRatchetService.BaselineRelativePath,
-            "# baseline\n" + string.Join('\n', PermissionMatrixRatchetService.GetRuntimeGrants()) + "\n");
+        PermissionMatrixRatchetService.WriteShards(
+            PermissionMatrixRatchetService.GetRuntimeGrants(),
+            Path.Combine(_root, PermissionMatrixRatchetService.BaselineDirectory));
         var permissionGate = QualityGates.Find("permission-matrix")!;
         permissionGate.Run(Context()).Should().BeTrue("runtime PermissionMatrix grants matching the baseline must pass");
 

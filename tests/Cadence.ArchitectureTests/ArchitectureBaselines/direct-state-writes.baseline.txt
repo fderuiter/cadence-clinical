@@ -2,5 +2,3 @@
 # One compiled IL call site per line: Assembly|OuterType.LogicalMethod->TargetMethod[#N]. Sorted ordinally. The list may only shrink.
 # Regenerate with CADENCE_UPDATE_BASELINE=1 (see tests/Cadence.ArchitectureTests/Architecture/DirectStateWriteSentinelTests.cs).
 Cadence.Database|Cadence.Database.Signatures.PostgresSigTokenUseStore`1.TryRecordFirstUseAsync->DbContext.SaveChangesAsync
-Cadence.Kernel.Persistence|Cadence.Kernel.Persistence.Activity.KernelActivityProjector.ProjectBatchAsync->DbContext.SaveChangesAsync
-Cadence.Kernel.Persistence|Cadence.Kernel.Persistence.Activity.KernelActivityProjector.ProjectIndividuallyAsync->DbContext.SaveChangesAsync
