@@ -547,8 +547,10 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
   it("AC3 & AC6 (Req 4, 9 & 10): separates online Account Password from offline Security PIN, enforces username match, verifies online passwords & offline PINs, and wipes credentials", async () => {
     const userId = "subj_auth_01";
     state.session.userId = userId;
+    state.session.studyId = "STUDY-101";
     state.session.token = "valid-oidc-token"; // pragma: allowlist secret
     state.session.isOfflineMode = false;
+    state.consentContent = null;
     setActiveUserId(userId);
 
     // Setup wrapped PIN ("654321") for local encryption & offline PIN verification
@@ -573,28 +575,35 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
     // Online authenticated ePRO -> Account Password (text inputmode)
     openSignatureModal("epro");
     await settle();
+    expect(sigWrapper.query("#sign-username")).toBeNull();
     expect(
-      sigWrapper.query('label[for="sign-password"]')?.textContent
+      sigWrapper.query('[data-testid="sig-authenticated-signer"]')?.textContent
+    ).toContain(userId);
+    expect(
+      sigWrapper.query('label[for="sig-password"]')?.textContent
     ).toContain("Account Password");
     expect(
-      sigWrapper.query('label[for="sign-password"]')?.textContent
+      sigWrapper.query('label[for="sig-password"]')?.textContent
     ).not.toContain("Security PIN");
-    expect(sigWrapper.query("#sign-password")?.getAttribute("inputmode")).toBe(
+    expect(sigWrapper.query("#sig-password")?.getAttribute("inputmode")).toBe(
       "text"
     );
 
     // Reject mismatched username and wipe password immediately
-    sigWrapper.query("#sign-username").value = "other_subject";
-    sigWrapper.query("#sign-password").value = "WrongUserSecret!"; // pragma: allowlist secret
-    await verifyAndSubmitSignature();
-    expect(sigWrapper.query("#sign-password").value).toBe("");
-    expect(sigWrapper.query("#modal-error-banner")?.textContent).toMatch(
-      /must match the signed-in participant/i
-    );
+    sigWrapper.query("#sig-password").value = "WrongUserSecret!"; // pragma: allowlist secret
+    await verifyAndSubmitSignature({
+      username: "other_subject",
+      password: "WrongUserSecret!", // pragma: allowlist secret
+      meaningCode: "Initial Questionnaire Completion",
+    });
+    expect(sigWrapper.query("#sig-password").value).toBe("");
+    expect(state.modalError).toMatch(/must match the signed-in participant/i);
 
-    // Reject invalid online Account Password via /api/v1/auth/signature-verification
+    // Reject invalid online Account Password via /api/v1/participant/auth/signature-verification
     globalThis.fetch = vi.fn(async (url) => {
-      if (String(url).includes("api/v1/auth/signature-verification")) {
+      if (
+        String(url).includes("api/v1/participant/auth/signature-verification")
+      ) {
         return {
           ok: false,
           status: 401,
@@ -603,32 +612,45 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
       }
       return { ok: true, status: 200, json: async () => ({}) };
     });
-    sigWrapper.query("#sign-username").value = userId;
-    sigWrapper.query("#sign-password").value = "WrongPassword!"; // pragma: allowlist secret
-    await verifyAndSubmitSignature();
-    expect(sigWrapper.query("#sign-password").value).toBe("");
+    sigWrapper.query("#sig-password").value = "WrongPassword!"; // pragma: allowlist secret
+    await verifyAndSubmitSignature({
+      username: userId,
+      password: "WrongPassword!", // pragma: allowlist secret
+      meaningCode: "Initial Questionnaire Completion",
+    });
+    expect(sigWrapper.query("#sig-password").value).toBe("");
     expect(state.signatureModalOpen).toBe(true);
-    expect(sigWrapper.query("#modal-error-banner")?.textContent).toMatch(
+    expect(state.modalError).toMatch(
       /Invalid account credentials|Signature Verification Failed/i
     );
 
-    // Valid online Account Password -> verifies step-up token, queues & syncs with autoDisburse
+    // Valid online Account Password -> verifies participant-edge step-up token, posts directly to epro/submissions with X-Sig-Token, and triggers autoDisburse
+    state.session.studyId = "STUDY-101";
     const onlineEndpoints = [];
     globalThis.fetch = vi.fn(async (url, init) => {
       const urlStr = String(url);
-      onlineEndpoints.push({ url: urlStr, body: init?.body });
-      if (urlStr.includes("api/v1/auth/signature-verification")) {
+      onlineEndpoints.push({
+        url: urlStr,
+        body: init?.body,
+        headers: init?.headers,
+      });
+      if (urlStr.includes("api/v1/participant/auth/signature-verification")) {
         return {
           ok: true,
           status: 200,
           json: async () => ({ sig_token: "epro-sig-jwt-01" }),
         };
       }
-      if (urlStr.includes("offline-submissions")) {
+      if (
+        urlStr.includes("api/v1/participant/studies/STUDY-101/epro/submissions")
+      ) {
         return {
           ok: true,
-          status: 200,
-          json: async () => ({ results: [{ status: "CREATED" }] }),
+          status: 201,
+          json: async () => ({
+            recordId: "rec-online-01",
+            status: "ACCEPTED",
+          }),
         };
       }
       if (urlStr.includes("payments/participant/me/diary-stipend")) {
@@ -641,9 +663,12 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
       return { ok: true, status: 200, json: async () => [] };
     });
 
-    sigWrapper.query("#sign-username").value = userId;
-    sigWrapper.query("#sign-password").value = "CorrectOidcPassword!"; // pragma: allowlist secret
-    await verifyAndSubmitSignature();
+    sigWrapper.query("#sig-password").value = "CorrectOidcPassword!"; // pragma: allowlist secret
+    await verifyAndSubmitSignature({
+      username: userId,
+      password: "CorrectOidcPassword!", // pragma: allowlist secret
+      meaningCode: "Initial Questionnaire Completion",
+    });
 
     await vi.waitFor(() => {
       expect(state.signatureModalOpen).toBe(false);
@@ -654,14 +679,19 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
       ).toBe(true);
     });
     const stepUpCall = onlineEndpoints.find((c) =>
-      c.url.includes("api/v1/auth/signature-verification")
+      c.url.includes("api/v1/participant/auth/signature-verification")
     );
     expect(stepUpCall).toBeDefined();
     expect(JSON.parse(stepUpCall.body)).toMatchObject({
       username: userId,
-      action: "/api/v1/interop/epro/submit",
-      semantic_action: "collection.sign",
+      action: "/api/v1/participant/studies/STUDY-101/epro/submissions",
+      semantic_action: "beacon.epro.submit",
     });
+    const directSubmitCall = onlineEndpoints.find((c) =>
+      c.url.includes("api/v1/participant/studies/STUDY-101/epro/submissions")
+    );
+    expect(directSubmitCall).toBeDefined();
+    expect(directSubmitCall.headers?.["X-Sig-Token"]).toBe("epro-sig-jwt-01");
 
     // Offline ePRO mode -> Security PIN (numeric inputmode) + PBKDF2 wrapped key verification
     state.session.isOfflineMode = true;
@@ -682,29 +712,35 @@ describe("Harden Offline Shell, PIN Sync, Guarded Sign-Out, Split Signatures, Re
     openSignatureModal("epro");
     await settle();
     expect(
-      sigWrapper.query('label[for="sign-password"]')?.textContent
+      sigWrapper.query('label[for="sig-password"]')?.textContent
     ).toContain("Security PIN");
     expect(
-      sigWrapper.query('label[for="sign-password"]')?.textContent
+      sigWrapper.query('label[for="sig-password"]')?.textContent
     ).not.toContain("Account Password");
-    expect(sigWrapper.query("#sign-password")?.getAttribute("inputmode")).toBe(
+    expect(sigWrapper.query("#sig-password")?.getAttribute("inputmode")).toBe(
       "numeric"
     );
 
     // Wrong offline PIN is rejected and wiped
-    sigWrapper.query("#sign-username").value = userId;
-    sigWrapper.query("#sign-password").value = "000000";
-    await verifyAndSubmitSignature();
-    expect(sigWrapper.query("#sign-password").value).toBe("");
+    sigWrapper.query("#sig-password").value = "000000";
+    await verifyAndSubmitSignature({
+      username: userId,
+      password: "000000",
+      meaningCode: "Initial Questionnaire Completion",
+    });
+    expect(sigWrapper.query("#sig-password").value).toBe("");
     expect(state.signatureModalOpen).toBe(true);
-    expect(sigWrapper.query("#modal-error-banner")?.textContent).toMatch(
+    expect(state.modalError).toMatch(
       /Incorrect Security PIN|Invalid Security PIN/i
     );
 
     // Correct offline PIN ("654321") signs and queues encrypted submission locally
-    sigWrapper.query("#sign-username").value = userId;
-    sigWrapper.query("#sign-password").value = "654321";
-    await verifyAndSubmitSignature();
+    sigWrapper.query("#sig-password").value = "654321";
+    await verifyAndSubmitSignature({
+      username: userId,
+      password: "654321",
+      meaningCode: "Initial Questionnaire Completion",
+    });
     await settle();
     expect(state.signatureModalOpen).toBe(false);
     const allSubs = await getAllSubmissions();

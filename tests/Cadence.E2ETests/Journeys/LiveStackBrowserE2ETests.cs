@@ -311,7 +311,7 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
         string? dir = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(dir))
         {
-            if (File.Exists(Path.Combine(dir, "Cadence.sln")))
+            if (File.Exists(Path.Combine(dir, "Cadence.slnx")))
             {
                 return dir;
             }
@@ -319,6 +319,6 @@ public sealed class LiveStackBrowserE2ETests(MultiHostLiveStackFixture fixture) 
             dir = Directory.GetParent(dir)?.FullName;
         }
 
-        throw new InvalidOperationException("Could not locate Cadence.sln from test base directory.");
+        throw new InvalidOperationException("Could not locate Cadence.slnx from test base directory.");
     }
 }

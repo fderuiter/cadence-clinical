@@ -144,7 +144,7 @@ public sealed class DoctorCommandTests : IDisposable
                     string objDir = Path.Combine(workingDir, "packages", "sample", "obj");
                     Directory.CreateDirectory(objDir);
                     File.WriteAllText(Path.Combine(objDir, "project.assets.json"), "{ \"version\": 3 }\n");
-                    return new ProcessExecutionResult(0, "Restored Cadence.sln", string.Empty);
+                    return new ProcessExecutionResult(0, "Restored Cadence.slnx", string.Empty);
                 }
 
                 if (fileName == "dotnet" && args.SequenceEqual(["tool", "run", "dotnet-ef", "--version"]))
@@ -374,7 +374,7 @@ public sealed class DoctorCommandTests : IDisposable
 
                 if (fileName == "dotnet" && args.Count == 2 && args[0] == "restore")
                 {
-                    return new ProcessExecutionResult(0, "Restored Cadence.sln", string.Empty);
+                    return new ProcessExecutionResult(0, "Restored Cadence.slnx", string.Empty);
                 }
 
                 if (fileName == "node" && args.SequenceEqual(["--version"]))
@@ -543,7 +543,7 @@ public sealed class DoctorCommandTests : IDisposable
 
                 if (fileName == "dotnet" && args.Count == 2 && args[0] == "restore")
                 {
-                    return new ProcessExecutionResult(0, "Restored Cadence.sln", string.Empty);
+                    return new ProcessExecutionResult(0, "Restored Cadence.slnx", string.Empty);
                 }
 
                 if (fileName == "node" && args.SequenceEqual(["--version"]))
@@ -663,9 +663,18 @@ public sealed class DoctorCommandTests : IDisposable
         File.WriteAllText(
             Path.Combine(secondProjectDir, "Cadence.Apps.Gateway.csproj"),
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n");
-        File.AppendAllText(
-            Path.Combine(repoRoot, "Cadence.sln"),
-            "\nProject(\"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}\") = \"Cadence.Apps.Gateway\", \"apps\\gateway\\src\\Cadence.Apps.Gateway.csproj\", \"{22222222-2222-2222-2222-222222222222}\"\nEndProject\n");
+        File.WriteAllText(
+            Path.Combine(repoRoot, "Cadence.slnx"),
+            """
+            <Solution>
+              <Folder Name="/Packages/">
+                <Project Path="packages/sample/Cadence.Sample.csproj" />
+              </Folder>
+              <Folder Name="/Apps/">
+                <Project Path="apps/gateway/src/Cadence.Apps.Gateway.csproj" />
+              </Folder>
+            </Solution>
+            """ + "\n");
 
         int missingExit = DoctorCommand.Execute(autoFix: false, repoRoot: repoRoot, runtime: runtime);
         missingExit.Should().Be(1);
@@ -915,13 +924,13 @@ public sealed class DoctorCommandTests : IDisposable
         Directory.CreateDirectory(Path.Combine(repoRoot, "packages", "sample"));
 
         File.WriteAllText(
-            Path.Combine(repoRoot, "Cadence.sln"),
+            Path.Combine(repoRoot, "Cadence.slnx"),
             """
-            Microsoft Visual Studio Solution File, Format Version 12.00
-            Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Packages", "Packages", "{F9DF34EE-B937-4EBE-B5AE-48566FFDFE73}"
-            EndProject
-            Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Cadence.Sample", "packages\sample\Cadence.Sample.csproj", "{11111111-1111-1111-1111-111111111111}"
-            EndProject
+            <Solution>
+              <Folder Name="/Packages/">
+                <Project Path="packages/sample/Cadence.Sample.csproj" />
+              </Folder>
+            </Solution>
             """ + "\n");
         File.WriteAllText(
             Path.Combine(repoRoot, "packages", "sample", "Cadence.Sample.csproj"),

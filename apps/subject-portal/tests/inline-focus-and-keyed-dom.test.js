@@ -331,12 +331,17 @@ describe("Subject Portal Inline Focus Handoffs, Visible Inbox, and Keyed DOM Upd
     };
     showView("view-questionnaire");
     await settle();
-    openSignatureModal({ vssbp: 120 }, false);
+    openSignatureModal("epro");
+    await vi.waitFor(() => {
+      expect(document.getElementById("sig-password")).not.toBeNull();
+    });
     await settle();
 
-    document.getElementById("sign-username").value = "subject_mocked_001";
-    document.getElementById("sign-password").value = "ValidPin123!";
-    await verifyAndSubmitSignature();
+    await verifyAndSubmitSignature({
+      username: "subject_mocked_001",
+      password: "ValidPin123!", // pragma: allowlist secret
+      meaningCode: "Initial Questionnaire Completion",
+    });
     await vi.waitFor(() => {
       expect(state.currentView).toBe("view-tasks");
       expect(document.activeElement?.id).toBe("tasks-view-heading");

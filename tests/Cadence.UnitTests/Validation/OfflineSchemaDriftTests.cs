@@ -21,7 +21,7 @@ public class OfflineSchemaDriftTests
     private static string GetRepoRoot()
     {
         var dir = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "Cadence.slnx")))
         {
             var parent = Directory.GetParent(dir);
             if (parent == null) break;

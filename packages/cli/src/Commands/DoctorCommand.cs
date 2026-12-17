@@ -4,21 +4,18 @@ using System.CommandLine;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 using Cadence.Cli.Services;
+using Cadence.ToolingCore.Primitives;
 using Cadence.ToolingCore.Services;
 
 using Spectre.Console;
 
 namespace Cadence.Cli.Commands;
 
-public static partial class DoctorCommand
+public static class DoctorCommand
 {
-    [GeneratedRegex(@"^\s*Project\(""\{[^}]+\}""\)\s*=\s*""[^""]+"",\s*""(?<path>[^""]+\.csproj)""", RegexOptions.CultureInvariant)]
-    private static partial Regex SolutionCsprojEntryRegex();
-
     public static void Configure(Command command)
     {
         var autoFixOption = new Option<bool>("--auto-fix", "-f")
@@ -139,13 +136,13 @@ public static partial class DoctorCommand
 
     private static bool CheckDotnetRestoreAssets(string repoRoot, Func<string, string?> getEnvironmentVariable)
     {
-        string solutionPath = Path.Combine(repoRoot, "Cadence.sln");
+        string solutionPath = Path.Combine(repoRoot, SolutionManifestParser.DefaultSolutionFileName);
         if (!File.Exists(solutionPath))
         {
             return true;
         }
 
-        var csprojRelativePaths = ReadSolutionProjectPaths(solutionPath);
+        var csprojRelativePaths = SolutionManifestParser.ReadProjectPathsFromFile(solutionPath);
         if (csprojRelativePaths.Count == 0)
         {
             return true;
@@ -164,7 +161,7 @@ public static partial class DoctorCommand
 
         if (missingProjects.Count == 0)
         {
-            AnsiConsole.MarkupLine($"  NuGet Restore Assets (Cadence.sln): [green]Restored ({csprojRelativePaths.Count} projects)[/]");
+            AnsiConsole.MarkupLine($"  NuGet Restore Assets (Cadence.slnx): [green]Restored ({csprojRelativePaths.Count} projects)[/]");
             return true;
         }
 
@@ -175,23 +172,8 @@ public static partial class DoctorCommand
         }
 
         AnsiConsole.MarkupLine(
-            $"  NuGet Restore Assets (Cadence.sln): [red]Missing project.assets.json for {missingProjects.Count}/{csprojRelativePaths.Count} project(s) ({Markup.Escape(sample)})[/] (run 'dotnet restore Cadence.sln' or 'pnpm cadence doctor --auto-fix')");
+            $"  NuGet Restore Assets (Cadence.slnx): [red]Missing project.assets.json for {missingProjects.Count}/{csprojRelativePaths.Count} project(s) ({Markup.Escape(sample)})[/] (run 'dotnet restore Cadence.slnx' or 'pnpm cadence doctor --auto-fix')");
         return false;
-    }
-
-    private static List<string> ReadSolutionProjectPaths(string solutionPath)
-    {
-        var paths = new List<string>();
-        foreach (string line in File.ReadLines(solutionPath))
-        {
-            var match = SolutionCsprojEntryRegex().Match(line);
-            if (match.Success)
-            {
-                paths.Add(match.Groups["path"].Value);
-            }
-        }
-
-        return paths;
     }
 
     private static bool HasProjectAssetsJson(

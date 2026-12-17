@@ -174,7 +174,7 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
 
     private static void CloneMinimalDevEnvWorkspace(string sourceRoot, string destRoot)
     {
-        CopyRelativeFile(sourceRoot, destRoot, "Cadence.sln");
+        CopyRelativeFile(sourceRoot, destRoot, "Cadence.slnx");
         CopyRelativeFile(sourceRoot, destRoot, "docs/LOCAL_DEV_ENVIRONMENT.md");
         CopyRelativeFile(sourceRoot, destRoot, "packages/topology/src/ServiceTopology.cs");
         CopyRelativeFile(sourceRoot, destRoot, "apps/gateway/src/Program.cs");
@@ -204,7 +204,7 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         string current = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(current))
         {
-            if (File.Exists(Path.Combine(current, "Cadence.sln")))
+            if (File.Exists(Path.Combine(current, "Cadence.slnx")))
             {
                 return current;
             }
@@ -212,7 +212,7 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
             current = Directory.GetParent(current)?.FullName ?? string.Empty;
         }
 
-        throw new InvalidOperationException("Cadence.sln not found.");
+        throw new InvalidOperationException("Cadence.slnx not found.");
     }
 
     private void SetupMockRepo(
@@ -224,7 +224,7 @@ public sealed class DevEnvironmentValidatorServiceTests : IDisposable
         int? appHostWebPort = null,
         int? appHostSubjectPortalPort = null)
     {
-        File.WriteAllText(Path.Combine(_tempRoot, "Cadence.sln"), "");
+        File.WriteAllText(Path.Combine(_tempRoot, "Cadence.slnx"), "");
 
         string docsDir = Path.Combine(_tempRoot, "docs");
         Directory.CreateDirectory(docsDir);

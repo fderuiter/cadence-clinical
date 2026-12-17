@@ -347,7 +347,7 @@ public class PreflightTests
             .Should().OnlyContain(r => r.Outcome == PreflightOutcome.Skipped);
 
         harness.Processes.Should().Equal(
-            "dotnet format whitespace Cadence.sln --no-restore --verify-no-changes --include packages/cli/src/Commands/PreflightCommand.cs",
+            "dotnet format whitespace Cadence.slnx --no-restore --verify-no-changes --include packages/cli/src/Commands/PreflightCommand.cs",
             "dotnet build packages/cli/src/Cadence.Cli.csproj -c Release -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true --nologo",
             "dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --nologo --filter FullyQualifiedName~PackageFileSizeSentinelTests");
         harness.Gates.Should().Equal(
@@ -389,7 +389,7 @@ public class PreflightTests
             r.Outcome == PreflightOutcome.Passed &&
             r.Note == PreflightPlanner.SolutionFile);
         harness.Processes.Should().Contain(
-            "dotnet format whitespace Cadence.sln --no-restore --verify-no-changes");
+            "dotnet format whitespace Cadence.slnx --no-restore --verify-no-changes");
         harness.Processes.Should().NotContain(cmd => cmd.Contains("--include", StringComparison.Ordinal));
     }
 
@@ -564,7 +564,7 @@ public class PreflightTests
     public void BuildPlan_DeletedCsproj_WidensReleaseBuildToSolution()
     {
         var harness = new FakeEnvHarness();
-        harness.ExistingFiles.Add("Cadence.sln");
+        harness.ExistingFiles.Add("Cadence.slnx");
 
         var env = harness.Build();
         var plan = PreflightPlanner.BuildPlan(
@@ -665,15 +665,14 @@ public class PreflightTests
                   </PropertyGroup>
                 </Project>
                 """;
-            const string sln = """
-                Microsoft Visual Studio Solution File, Format Version 12.00
-                Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectA", "src\Shared\ProjectA.csproj", "{11111111-1111-1111-1111-111111111111}"
-                EndProject
-                Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectB", "src\Shared\ProjectB.csproj", "{22222222-2222-2222-2222-222222222222}"
-                EndProject
+            const string slnx = """
+                <Solution>
+                  <Project Path="src/Shared/ProjectA.csproj" />
+                  <Project Path="src/Shared/ProjectB.csproj" />
+                </Solution>
                 """;
 
-            File.WriteAllText(Path.Combine(tempRepo, "Cadence.sln"), sln + "\n");
+            File.WriteAllText(Path.Combine(tempRepo, "Cadence.slnx"), slnx + "\n");
             File.WriteAllText(Path.Combine(sharedDir, "ProjectA.csproj"), projectA + "\n");
             File.WriteAllText(Path.Combine(sharedDir, "ProjectB.csproj"), projectB + "\n");
             File.WriteAllText(Path.Combine(sharedDir, "SharedModel.cs"), "namespace Shared;\npublic sealed class SharedModel { }\n");

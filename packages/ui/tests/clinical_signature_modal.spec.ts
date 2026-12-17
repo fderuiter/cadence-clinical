@@ -249,6 +249,96 @@ describe("ClinicalSignatureModal", () => {
     expect(passwordInput.value).toBe("");
   });
 
+  it("supports participant offline PIN mode with showTotp=false, defaultMeaningCode, and required customReason when Other is selected", async () => {
+    const onSubmit = vi.fn();
+    const host = mountModal({
+      isOpen: true,
+      showTotp: false,
+      credentialMode: "pin",
+      allowCustomReason: true,
+      customReasonLabel: "Additional Note",
+      defaultMeaningCode: "Initial Questionnaire Completion",
+      attestation: buildAttestation({
+        recordTitle: "Daily Symptom Diary",
+        recordType: "ePRO Diary",
+        authenticatedSigner: {
+          fullName: "",
+          username: "subject_001",
+        },
+        verifiedRole: "Participant",
+        meaningOptions: [
+          {
+            code: "Initial Questionnaire Completion",
+            label: "Initial Questionnaire Completion",
+          },
+          { code: "Other", label: "Other (specify below)" },
+        ],
+      }),
+      onSubmit,
+    });
+
+    // TOTP hidden, zero editable username input, PIN inputmode & label applied
+    expect(host.querySelector("#sig-totp")).toBeNull();
+    expect(host.querySelector("#sign-username")).toBeNull();
+    expect(
+      host.querySelector('label[for="sig-password"]')?.textContent
+    ).toContain("Security PIN");
+
+    const pinInput = host.querySelector<HTMLInputElement>("#sig-password")!;
+    expect(pinInput.getAttribute("inputmode")).toBe("numeric");
+    expect(pinInput.getAttribute("autocomplete")).toBe("off");
+
+    const meaningSelect = host.querySelector<HTMLSelectElement>("#sig-reason")!;
+    expect(meaningSelect.value).toBe("Initial Questionnaire Completion");
+
+    // Switching to "Other" requires non-blank customReason before submitting
+    meaningSelect.value = "Other";
+    meaningSelect.dispatchEvent(new Event("change"));
+    await nextTick();
+
+    const customReason =
+      host.querySelector<HTMLTextAreaElement>("#sig-reason-custom")!;
+    expect(customReason.getAttribute("aria-required")).toBe("true");
+
+    pinInput.value = "246810";
+    pinInput.dispatchEvent(new Event("input"));
+    customReason.value = "   ";
+    customReason.dispatchEvent(new Event("input"));
+    await nextTick();
+
+    const confirmBtn =
+      host.querySelector<HTMLButtonElement>("#btn-confirm-sig")!;
+    confirmBtn.click();
+    await nextTick();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(
+      /custom signing reason/i
+    );
+
+    customReason.value = "Corrected morning blood pressure entry";
+    customReason.dispatchEvent(new Event("input"));
+    await nextTick();
+
+    confirmBtn.click();
+    await nextTick();
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith({
+      username: "subject_001",
+      password: "246810",
+      totp: null,
+      signerName: "subject_001",
+      signerRole: "Participant",
+      meaningCode: "Other",
+      meaningLabel: "Other (specify below)",
+      customReason: "Corrected morning blood pressure entry",
+    });
+
+    // Both PIN and custom reason scrubbed immediately on submit
+    expect(pinInput.value).toBe("");
+    expect(customReason.value).toBe("");
+  });
+
   it("has zero axe-core accessibility violations in active and unavailable states", async () => {
     const activeHost = mountModal({
       isOpen: true,

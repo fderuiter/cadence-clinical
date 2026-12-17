@@ -587,7 +587,7 @@ public class EnvVarExtractorServiceTests
         string current = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(current))
         {
-            if (File.Exists(Path.Combine(current, "Cadence.sln"))) return current;
+            if (File.Exists(Path.Combine(current, "Cadence.slnx"))) return current;
             string? parent = Directory.GetParent(current)?.FullName;
             if (parent == current) break;
             current = parent ?? "";

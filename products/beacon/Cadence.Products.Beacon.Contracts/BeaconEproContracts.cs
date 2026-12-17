@@ -89,6 +89,19 @@ public interface IBeaconEproIngestionService
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         BeaconEproSubmissionRequest request,
+        CancellationToken cancellationToken = default) =>
+        IngestSubmissionAsync(caller, tenantKey, studyKey, request, verifiedSigTokenId: null, cancellationToken);
+
+    /// <summary>
+    /// Ingests a participant ePRO submission with scope, active consent, re-consent, quarantine, conflict-resolution checks,
+    /// and optional verified 21 CFR Part 11 step-up signature token linkage for immutable auditability.
+    /// </summary>
+    Task<BeaconEproIngestionResult> IngestSubmissionAsync(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        BeaconEproSubmissionRequest request,
+        string? verifiedSigTokenId,
         CancellationToken cancellationToken = default);
 
     /// <summary>

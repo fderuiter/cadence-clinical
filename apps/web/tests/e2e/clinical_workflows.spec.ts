@@ -470,9 +470,32 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
         }),
       };
 
-      const eproUrl = `http://127.0.0.1:5174/api/v1/participant/studies/${encodeURIComponent(liveStudyKey)}/epro/submissions`;
+      const eproPath = `/api/v1/participant/studies/${encodeURIComponent(liveStudyKey)}/epro/submissions`;
+      const eproUrl = `http://127.0.0.1:5174${eproPath}`;
+      const mintEproSigToken = async () => {
+        const resp = await page.request.post(
+          "http://127.0.0.1:5174/api/v1/participant/auth/signature-verification",
+          {
+            headers: authHeaders,
+            data: {
+              username: liveParticipantId,
+              password: liveParticipantPassword,
+              action: eproPath,
+              semantic_action: "beacon.epro.submit",
+            },
+          }
+        );
+        expect(resp.status()).toBe(200);
+        const body = await resp.json();
+        expect(typeof body.sig_token).toBe("string");
+        return body.sig_token as string;
+      };
+
       const firstResp = await page.request.post(eproUrl, {
-        headers: authHeaders,
+        headers: {
+          ...authHeaders,
+          "X-Sig-Token": await mintEproSigToken(),
+        },
         data: firstSubmissionPayload,
       });
       expect(firstResp.status()).toBe(201);
@@ -482,7 +505,10 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
       expect(firstBody.recordId).toBeTruthy();
 
       const secondResp = await page.request.post(eproUrl, {
-        headers: authHeaders,
+        headers: {
+          ...authHeaders,
+          "X-Sig-Token": await mintEproSigToken(),
+        },
         data: secondSubmissionPayload,
       });
       expect(secondResp.status()).toBe(201);
@@ -493,7 +519,10 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
 
       // 6. Duplicate replay returns 200 DUPLICATE_REPLAY with the original recordId
       const duplicateResp = await page.request.post(eproUrl, {
-        headers: authHeaders,
+        headers: {
+          ...authHeaders,
+          "X-Sig-Token": await mintEproSigToken(),
+        },
         data: firstSubmissionPayload,
       });
       expect(duplicateResp.status()).toBe(200);
@@ -505,7 +534,10 @@ test.describe("Clinical Workflows and ePRO Portal Tests", () => {
 
       // 7. Invalid ePRO submission is server-quarantined (202 QUARANTINED)
       const quarantineResp = await page.request.post(eproUrl, {
-        headers: authHeaders,
+        headers: {
+          ...authHeaders,
+          "X-Sig-Token": await mintEproSigToken(),
+        },
         data: {
           participantKey: { value: liveParticipantId },
           diaryId: "inst_daily_diary",

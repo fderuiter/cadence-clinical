@@ -108,7 +108,7 @@ public class CliDocsParityTests
         string current = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(current))
         {
-            if (File.Exists(Path.Combine(current, "Cadence.sln")))
+            if (File.Exists(Path.Combine(current, "Cadence.slnx")))
             {
                 return current;
             }
@@ -116,6 +116,6 @@ public class CliDocsParityTests
             current = Directory.GetParent(current)?.FullName ?? string.Empty;
         }
 
-        throw new InvalidOperationException("Cadence.sln not found.");
+        throw new InvalidOperationException("Cadence.slnx not found.");
     }
 }

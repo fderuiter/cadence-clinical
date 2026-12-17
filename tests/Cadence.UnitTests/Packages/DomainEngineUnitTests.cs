@@ -532,13 +532,13 @@ public class DomainEngineUnitTests
         string? dir = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(dir))
         {
-            if (File.Exists(Path.Combine(dir, "Cadence.sln")))
+            if (File.Exists(Path.Combine(dir, "Cadence.slnx")))
             {
                 return dir;
             }
             dir = Directory.GetParent(dir)?.FullName;
         }
-        throw new InvalidOperationException("Could not locate Cadence.sln repository root.");
+        throw new InvalidOperationException("Could not locate Cadence.slnx repository root.");
     }
 
     [Fact]

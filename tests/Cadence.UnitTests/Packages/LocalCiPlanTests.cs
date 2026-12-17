@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 using Cadence.Cli.Services;
+using Cadence.ToolingCore.Primitives;
 
 using FluentAssertions;
 
@@ -682,7 +683,7 @@ public partial class LocalCiPlanTests
             new CiJob("sample", "Sample",
             [
                 new CiStep("sample", "Run actionlint") { Commands = [new CiCommand("node", ["scripts/run-cli.js", "check", "actionlint"])] },
-                new CiStep("sample", "Check") { Commands = [new CiCommand("dotnet", ["build", "Cadence.sln"])] },
+                new CiStep("sample", "Check") { Commands = [new CiCommand("dotnet", ["build", "Cadence.slnx"])] },
             ]),
         };
 
@@ -898,7 +899,7 @@ public partial class LocalCiPlanTests
         CiPlan.IsContainerScanTrigger("packages/kernel/src/Cadence.Kernel.Domain/Entity.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("platform/host/Cadence.Platform.Host/Program.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("products/beacon/portal/Program.cs").Should().BeTrue();
-        CiPlan.IsContainerScanTrigger("Cadence.sln").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("Cadence.slnx").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".editorconfig").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("BannedSymbols.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("tests/architecture/BannedSymbols.Http.txt").Should().BeTrue();
@@ -1168,8 +1169,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(14);
-        cachedSetupDotnetCount.Should().Be(12);
+        setupDotnetCount.Should().Be(15);
+        cachedSetupDotnetCount.Should().Be(13);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
@@ -1189,7 +1190,7 @@ public partial class LocalCiPlanTests
             "            Directory.Packages.props",
             "            **/*.csproj",
             "      - name: Build",
-            "        run: dotnet build Cadence.sln",
+            "        run: dotnet build Cadence.slnx",
         ];
 
         FindIncompleteSetupDotnetCaches("sample.yml", driftedWorkflow, out int driftedCount, out int driftedCachedCount)
@@ -1310,9 +1311,10 @@ public partial class LocalCiPlanTests
         foreach (var job in ParseWorkflow(lines))
         {
             bool restoresNuGet = job.Steps.Any(s =>
-                s.Run is not null &&
-                (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
-                 s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
+                (s.Run is not null &&
+                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
+                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal))) ||
+                string.Equals(s.Uses, "github/codeql-action/analyze", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
                     s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true &&
@@ -1529,7 +1531,7 @@ public partial class LocalCiPlanTests
         buildJob.Needs.Should().Equal("classify");
         var buildBlocks = ExtractJobStepBlocks(lines, "dotnet-build");
         buildBlocks.Single(b => b.Contains("name: Build .NET 11 Solution", StringComparison.Ordinal))
-            .Should().Contain("dotnet build Cadence.sln --configuration Release --no-restore");
+            .Should().Contain("dotnet build Cadence.slnx --configuration Release --no-restore");
         buildBlocks.Single(b => b.Contains("name: Upload .NET Build Artifact", StringComparison.Ordinal))
             .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
             .And.Contain("mode: upload");
@@ -1539,8 +1541,8 @@ public partial class LocalCiPlanTests
             Workflow.Single(j => j.Key == consumer).Needs.Should().Equal("classify", "dotnet-build");
             Workflow.Single(j => j.Key == consumer).If.Should().Contain("needs.dotnet-build.result == 'success'");
             var blocks = ExtractJobStepBlocks(lines, consumer);
-            blocks.Should().NotContain(b => b.Contains("dotnet build Cadence.sln", StringComparison.Ordinal),
-                $"{consumer} must reuse the compiled Release build artifact instead of rebuilding Cadence.sln");
+            blocks.Should().NotContain(b => b.Contains("dotnet build Cadence.slnx", StringComparison.Ordinal),
+                $"{consumer} must reuse the compiled Release build artifact instead of rebuilding Cadence.slnx");
             blocks.Single(b => b.Contains("name: Download .NET Build Artifact", StringComparison.Ordinal))
                 .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
                 .And.Contain("mode: download")
@@ -1587,9 +1589,7 @@ public partial class LocalCiPlanTests
         unitProjects.Should().NotIntersectWith(postgresProjects);
 
         var allShardedProjects = unitProjects.Concat(postgresProjects).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        string slnContent = File.ReadAllText(Path.Combine(RepoRoot(), "Cadence.sln"));
-        var slnTestProjects = Regex.Matches(slnContent, @"Project\(""[^""]+""\)\s*=\s*""[^""]+"",\s*""([^""]+\.csproj)""")
-            .Select(m => m.Groups[1].Value.Replace('\\', '/'))
+        var slnTestProjects = SolutionManifestParser.ReadProjectPathsFromFile(Path.Combine(RepoRoot(), SolutionManifestParser.DefaultSolutionFileName))
             .Where(rel =>
             {
                 string full = Path.Combine(RepoRoot(), rel);
@@ -1599,7 +1599,7 @@ public partial class LocalCiPlanTests
             .ToList();
 
         allShardedProjects.Should().Equal(slnTestProjects,
-            "the union of dotnet-test-unit and dotnet-test-postgres must execute 100% of runnable xUnit test projects in Cadence.sln with zero omissions and zero duplicates");
+            "the union of dotnet-test-unit and dotnet-test-postgres must execute 100% of runnable xUnit test projects in Cadence.slnx with zero omissions and zero duplicates");
     }
 
     [Fact]
@@ -1682,8 +1682,31 @@ public partial class LocalCiPlanTests
             return;
         }
 
-        var codeowners = RunClassifyScript(".github/CODEOWNERS");
-        codeowners["workflows"].Should().Be("true", ".github/CODEOWNERS must trigger WORKFLOWS=true");
+        foreach (string ciPipelinePath in new[]
+        {
+            ".github/workflows/ci.yml",
+            ".github/actions/setup-dotnet/action.yml",
+        })
+        {
+            var ciPipelineResult = RunClassifyScript(ciPipelinePath);
+            ciPipelineResult["ci_pipeline"].Should().Be("true", $"'{ciPipelinePath}' must trigger CI_PIPELINE=true");
+            ciPipelineResult["workflows"].Should().Be("true", $"'{ciPipelinePath}' must trigger WORKFLOWS=true");
+        }
+
+        foreach (string auxiliaryWorkflowPath in new[]
+        {
+            ".github/CODEOWNERS",
+            ".github/dependabot.yml",
+            ".github/workflows/codeql.yml",
+            ".github/workflows/conflict-check.yml",
+            ".github/workflows/cancel-closed-pr-ci.yml",
+            ".github/rulesets/main-branch.json",
+        })
+        {
+            var auxiliaryResult = RunClassifyScript(auxiliaryWorkflowPath);
+            auxiliaryResult["workflows"].Should().Be("true", $"'{auxiliaryWorkflowPath}' must trigger WORKFLOWS=true");
+            auxiliaryResult["ci_pipeline"].Should().Be("false", $"'{auxiliaryWorkflowPath}' is an auxiliary .github path and must keep CI_PIPELINE=false");
+        }
 
         var compose = RunClassifyScript("docker/docker-compose.yml");
         compose["dotnet"].Should().Be("true", "docker/docker-compose.yml must trigger DOTNET=true for PostgresVersionPinTests");
@@ -2008,9 +2031,9 @@ public partial class LocalCiPlanTests
     private static string RepoRoot()
     {
         var dir = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!File.Exists(Path.Combine(dir, SolutionManifestParser.DefaultSolutionFileName)))
         {
-            dir = Directory.GetParent(dir)?.FullName ?? throw new InvalidOperationException("Cadence.sln not found above the test output.");
+            dir = Directory.GetParent(dir)?.FullName ?? throw new InvalidOperationException("Cadence.slnx not found above the test output.");
         }
 
         return dir;

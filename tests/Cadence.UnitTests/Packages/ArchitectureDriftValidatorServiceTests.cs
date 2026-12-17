@@ -58,7 +58,7 @@ public sealed class ArchitectureDriftValidatorServiceTests : IDisposable
 
     private static void SeedMirrorWorkspace(string realRoot, string destRoot)
     {
-        CopyFile(realRoot, destRoot, "Cadence.sln");
+        CopyFile(realRoot, destRoot, "Cadence.slnx");
         CopyFile(realRoot, destRoot, "docker/docker-compose.yml");
         CopyFile(realRoot, destRoot, "ARCHITECTURE.md");
         CopyFile(realRoot, destRoot, "docs/OPERATIONAL_DATABASE.md");
@@ -101,7 +101,7 @@ public sealed class ArchitectureDriftValidatorServiceTests : IDisposable
         string current = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(current))
         {
-            if (File.Exists(Path.Combine(current, "Cadence.sln")))
+            if (File.Exists(Path.Combine(current, "Cadence.slnx")))
             {
                 return current;
             }
@@ -109,6 +109,6 @@ public sealed class ArchitectureDriftValidatorServiceTests : IDisposable
             current = Directory.GetParent(current)?.FullName ?? string.Empty;
         }
 
-        throw new InvalidOperationException("Cadence.sln not found.");
+        throw new InvalidOperationException("Cadence.slnx not found.");
     }
 }
