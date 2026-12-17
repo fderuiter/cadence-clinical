@@ -1,0 +1,35 @@
+.workspace {
+  padding: 16px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+
+.workspace > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.stage-overview h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.stage-scope,
+.stage-empty,
+.stage-section-description {
+  color: var(--neutral-dark);
+}
+
+.stage-sections {
+  padding-left: 18px;
+}
+
+@media (max-width: 960px) {
+  .workspace {
+    border-left: 0;
+    border-right: 0;
+  }
+}

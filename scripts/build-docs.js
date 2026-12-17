@@ -806,6 +806,17 @@ function replaceMarkerRegion(document, beginMarker, endMarker, body) {
   return `${text.slice(0, bodyStart)}\n${body.trimEnd()}\n${text.slice(end)}`;
 }
 
+function readUtf8OrThrow(filePath, missingMessage) {
+  try {
+    return fs.readFileSync(filePath, "utf8");
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      throw new Error(missingMessage, { cause: err });
+    }
+    throw err;
+  }
+}
+
 function injectBuildTimeCliDocs(cliEnv) {
   const existingRegions = BUILD_TIME_CLI_DOC_REGIONS.filter((region) =>
     fs.existsSync(path.join(repoRoot, region.relativePath))
@@ -823,41 +834,50 @@ function injectBuildTimeCliDocs(cliEnv) {
   for (const region of BUILD_TIME_CLI_DOC_REGIONS) {
     const targetPath = path.join(repoRoot, region.relativePath);
     const fragmentPath = path.join(generatedDir, region.fragmentFile);
-    if (!fs.existsSync(targetPath)) {
-      throw new Error(
-        `Build-time doc target not found: ${region.relativePath}`
-      );
-    }
-    if (!fs.existsSync(fragmentPath)) {
-      throw new Error(
-        `Generated CLI doc fragment not found: ${path.relative(repoRoot, fragmentPath)}`
-      );
+    const fragment = readUtf8OrThrow(
+      fragmentPath,
+      `Generated CLI doc fragment not found: ${path.relative(repoRoot, fragmentPath)}`
+    );
+
+    let fd;
+    try {
+      fd = fs.openSync(targetPath, "r+");
+    } catch (err) {
+      if (err && err.code === "ENOENT") {
+        throw new Error(
+          `Build-time doc target not found: ${region.relativePath}`,
+          { cause: err }
+        );
+      }
+      throw err;
     }
 
-    const currentContent = fs.readFileSync(targetPath, "utf8");
-    if (!originalFilesMap.has(targetPath)) {
-      originalFilesMap.set(targetPath, currentContent);
+    try {
+      const currentContent = fs.readFileSync(fd, "utf8");
+      if (!originalFilesMap.has(targetPath)) {
+        originalFilesMap.set(targetPath, currentContent);
+      }
+      const updated = replaceMarkerRegion(
+        currentContent,
+        region.beginMarker,
+        region.endMarker,
+        fragment
+      );
+      fs.ftruncateSync(fd, 0);
+      fs.writeSync(fd, updated, 0, "utf8");
+    } finally {
+      fs.closeSync(fd);
     }
-    const fragment = fs.readFileSync(fragmentPath, "utf8");
-    const updated = replaceMarkerRegion(
-      currentContent,
-      region.beginMarker,
-      region.endMarker,
-      fragment
-    );
-    fs.writeFileSync(targetPath, updated, "utf8");
   }
 }
 
 function cleanupBuildTimeGeneratedDocs() {
   const generatedDir = getBuildTimeGeneratedDocsDir();
-  if (fs.existsSync(generatedDir)) {
-    try {
-      fs.rmSync(generatedDir, { recursive: true, force: true });
-      console.log(`Cleaned up ${generatedDir}`);
-    } catch (err) {
-      console.warn(`Could not clean up ${generatedDir}:`, err);
-    }
+  try {
+    fs.rmSync(generatedDir, { recursive: true, force: true });
+    console.log(`Cleaned up ${generatedDir}`);
+  } catch (err) {
+    console.warn(`Could not clean up ${generatedDir}:`, err);
   }
 }
 
