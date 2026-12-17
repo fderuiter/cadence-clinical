@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
+using Cadence.Database;
 using Cadence.Products.Atlas;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Testing;
@@ -53,10 +54,13 @@ public sealed class AtlasPostgresFixture : IAsyncLifetime
 
         string adminConnectionString = _database.AdminDatabaseConnectionString;
 
-        using (ServiceProvider migrationSp = BuildServiceProvider(adminConnectionString))
-        using (IServiceScope migrationScope = migrationSp.CreateScope())
+        string atlasMigrationConn = CadenceDatabaseExtensions.WithModuleSchema(adminConnectionString, AtlasDbContext.AtlasSchemaName);
+        DbContextOptions<AtlasDbContext> migrateOptions = new DbContextOptionsBuilder<AtlasDbContext>()
+            .UseNpgsql(atlasMigrationConn, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", AtlasDbContext.AtlasSchemaName))
+            .Options;
+
+        await using (var migrationDb = new AtlasDbContext(migrateOptions))
         {
-            AtlasDbContext migrationDb = migrationScope.ServiceProvider.GetRequiredService<AtlasDbContext>();
             await migrationDb.Database.MigrateAsync().ConfigureAwait(false);
         }
 
