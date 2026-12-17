@@ -911,6 +911,45 @@ public partial class LocalCiPlanTests
     }
 
     [Fact]
+    public void NightlyAssuranceAndCodeQl_BoundMatrixParallelismIsolateJobConcurrencyAndStaggerSchedule()
+    {
+        string nightlyRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "nightly-assurance.yml"));
+        string codeqlRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "codeql.yml"));
+
+        int legacyStart = nightlyRaw.IndexOf("  legacy-container-scan:", StringComparison.Ordinal);
+        int annexStart = nightlyRaw.IndexOf("  annex11-rehearsal:", StringComparison.Ordinal);
+        legacyStart.Should().BeGreaterThan(0);
+        annexStart.Should().BeGreaterThan(legacyStart);
+
+        string headerSection = nightlyRaw[..legacyStart];
+        string legacySection = nightlyRaw[legacyStart..annexStart];
+        string annexSection = nightlyRaw[annexStart..];
+
+        headerSection.Should().NotContain("concurrency:");
+        headerSection.Should().NotContain("run_annex11_rehearsal");
+        headerSection.Should().Contain("target_suite:")
+            .And.Contain("type: choice")
+            .And.Contain("default: container-scan")
+            .And.Contain("- container-scan")
+            .And.Contain("- annex11-rehearsal")
+            .And.Contain("- all");
+
+        legacySection.Should().Contain("max-parallel: 6")
+            .And.Contain("fail-fast: false")
+            .And.Contain("timeout-minutes: 30")
+            .And.Contain("group: nightly-assurance-container-scan-${{ github.ref }}")
+            .And.Contain("cancel-in-progress: false")
+            .And.Contain("(inputs.target_suite == 'container-scan' || inputs.target_suite == 'all')");
+
+        annexSection.Should().Contain("group: nightly-assurance-annex11-rehearsal-${{ github.ref }}")
+            .And.Contain("cancel-in-progress: false")
+            .And.Contain("(inputs.target_suite == 'annex11-rehearsal' || inputs.target_suite == 'all')")
+            .And.NotContain("run_annex11_rehearsal");
+
+        codeqlRaw.Should().Contain("cron: \"17 6 * * 1\"");
+    }
+
+    [Fact]
     public void Select_AddsTheJobsANamedJobNeeds_InPlanOrder()
     {
         CiPlan.Select(["container-security"]).Select(j => j.Key).Should().Equal("container-security");
