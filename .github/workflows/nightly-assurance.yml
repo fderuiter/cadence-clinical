@@ -8,29 +8,33 @@ on:
     - cron: "0 3 1 1,4,7,10 *"
   workflow_dispatch:
     inputs:
-      run_annex11_rehearsal:
-        description: "Run timed Annex 11 disaster recovery rehearsal"
+      target_suite:
+        description: "Nightly assurance suite to execute"
         required: false
-        type: boolean
-        default: false
+        type: choice
+        default: container-scan
+        options:
+          - container-scan
+          - annex11-rehearsal
+          - all
 
 permissions:
   contents: read
-
-concurrency:
-  group: nightly-assurance-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   legacy-container-scan:
     name: Nightly Full Container Matrix Scan
     if: >-
       (github.event_name != 'workflow_dispatch' && github.event.schedule == '0 4 * * *') ||
-      (github.event_name == 'workflow_dispatch' && (
+      (github.event_name == 'workflow_dispatch' &&
+        (inputs.target_suite == 'container-scan' || inputs.target_suite == 'all') && (
         github.ref == 'refs/heads/main' ||
         startsWith(github.ref, 'refs/heads/release/') ||
         startsWith(github.ref, 'refs/tags/v')
       ))
+    concurrency:
+      group: nightly-assurance-container-scan-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -38,6 +42,7 @@ jobs:
       security-events: write
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         include:
           - target: gateway
@@ -178,6 +183,7 @@ jobs:
           cache-to: type=gha,scope=img-${{ matrix.target }},mode=max
 
       - name: Run container vulnerability scan
+        id: trivy_scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: "cadence-${{ matrix.target }}:latest"
@@ -190,7 +196,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload Trivy scan results to GitHub Security tab
-        if: (success() || failure()) && steps.build_image.outcome == 'success' && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != ''
+        if: (success() || failure()) && steps.build_image.outcome == 'success' && (steps.trivy_scan.outcome == 'success' || steps.trivy_scan.outcome == 'failure') && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != ''
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: "trivy-results-${{ matrix.target }}.sarif"
@@ -200,11 +206,15 @@ jobs:
     name: Timed Annex 11 Recovery Rehearsal
     if: >-
       (github.event_name != 'workflow_dispatch' && github.event.schedule == '0 3 1 1,4,7,10 *') ||
-      (github.event_name == 'workflow_dispatch' && inputs.run_annex11_rehearsal == true && (
+      (github.event_name == 'workflow_dispatch' &&
+        (inputs.target_suite == 'annex11-rehearsal' || inputs.target_suite == 'all') && (
         github.ref == 'refs/heads/main' ||
         startsWith(github.ref, 'refs/heads/release/') ||
         startsWith(github.ref, 'refs/tags/v')
       ))
+    concurrency:
+      group: nightly-assurance-annex11-rehearsal-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 65
     permissions:
