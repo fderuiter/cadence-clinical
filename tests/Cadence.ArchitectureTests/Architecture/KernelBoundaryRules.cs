@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
+using Cadence.Compliance;
 using Cadence.Security.FieldProtection;
 
 using Microsoft.EntityFrameworkCore;
@@ -61,18 +62,9 @@ public static partial class KernelBoundaryRules
         "StudyId", "SiteId", "ParticipantId", "SubjectId", "TenantId",
     ];
 
-    /// <summary>Test and benchmark projects in Cadence.slnx that are not production runtime/tooling assemblies.</summary>
-    public static readonly IReadOnlySet<string> NonProductionProjectNames = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Cadence.ArchitectureTests",
-        "Cadence.Architecture.Tests",
-        "Cadence.UnitTests",
-        "Cadence.IntegrationTests",
-        "Cadence.E2ETests",
-        "Cadence.TestSupport",
-        "Cadence.Kernel.ConsumerTests",
-        "Cadence.Rules.Benchmarks",
-    };
+    /// <summary>Test, test-support, and benchmark projects in Cadence.slnx that are not production runtime/tooling assemblies.</summary>
+    public static readonly IReadOnlySet<string> NonProductionProjectNames =
+        SolutionTestDiscovery.DiscoverNonProductionProjectNames(KernelBoundaryBaseline.RepositoryRoot());
 
     /// <summary>
     /// Build-time developer tools that read or migrate the kernel's EF model out of process. They are never deployed

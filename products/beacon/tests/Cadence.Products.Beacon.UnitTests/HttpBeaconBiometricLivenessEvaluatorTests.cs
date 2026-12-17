@@ -44,7 +44,7 @@ using Microsoft.IdentityModel.Tokens;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 public sealed class HttpBeaconBiometricLivenessEvaluatorTests
 {
@@ -303,7 +303,7 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
         await sqlite.OpenAsync(CancellationToken.None);
         DbContextOptions<BeaconDbContext> dbOptions = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseSqlite(sqlite)
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => "crc-coordinator-1", kernelClock))
             .Options;
         await using var db = new BeaconDbContext(dbOptions);

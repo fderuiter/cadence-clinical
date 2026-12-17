@@ -199,7 +199,11 @@ export const noUnscopedNavigationRule = {
     );
     const isStudyCanvasView =
       filename === "apps/web/src/views/StudyCanvasView.vue" ||
-      filename.endsWith("/apps/web/src/views/StudyCanvasView.vue");
+      filename.endsWith("/apps/web/src/views/StudyCanvasView.vue") ||
+      filename === "apps/web/src/components/canvas/StudyCanvasTopbar.vue" ||
+      filename.endsWith(
+        "/apps/web/src/components/canvas/StudyCanvasTopbar.vue"
+      );
     const isAvailabilityCatalog =
       filename === "apps/web/src/router/availability.js" ||
       filename.endsWith("/apps/web/src/router/availability.js");

@@ -62,7 +62,7 @@ COPY products/ products/
 
 RUN set -eu; \
     mkdir -p /manifests; \
-    find apps packages platform products -type f \( -name '*.csproj' -o -name 'Directory.Build.props' -o -name 'Directory.Build.targets' \) -exec cp --parents {} /manifests/ \;; \
+    find apps packages platform products -path '*/tests/*' -prune -o -type f \( -name '*.csproj' -o -name 'Directory.Build.props' -o -name 'Directory.Build.targets' \) -exec cp --parents {} /manifests/ \;; \
     find /manifests -type d -exec chmod 0755 {} +; \
     find /manifests -type f -exec chmod 0644 {} +; \
     find /manifests -exec touch -h -d '2026-01-01T00:00:00Z' {} +

@@ -1,0 +1,231 @@
+.open-study {
+  max-width: 54rem;
+  padding: 32px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.open-study h1 {
+  margin: 0;
+}
+
+.open-study-note {
+  color: var(--neutral-dark);
+}
+
+.open-study-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.open-study-form label {
+  font-weight: 600;
+}
+
+.open-study-form input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--semantic-color-border-control);
+  border-radius: 4px;
+}
+
+#open-study-code,
+#create-study-code,
+#create-study-sponsor-code,
+.study-card-code {
+  font-family: var(--semantic-font-mono);
+}
+
+.directory-status,
+.study-card-sponsor {
+  font-variant-numeric: tabular-nums;
+}
+
+.directory-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--semantic-color-surface);
+}
+
+.directory-section h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.directory-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.directory-status {
+  font-size: 0.85rem;
+  color: var(--neutral-dark);
+}
+
+.visible-studies-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.study-directory-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--semantic-color-surface-muted);
+}
+
+.study-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.study-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.study-card-code {
+  font-size: 0.98rem;
+}
+
+.study-phase-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--semantic-color-primary-light);
+  color: var(--semantic-color-primary-dark);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.study-card-title {
+  font-size: 0.9rem;
+}
+
+.study-card-sponsor {
+  font-size: 0.8rem;
+  color: var(--neutral-dark);
+}
+
+.study-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inline-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.inline-banner-progress {
+  background: var(--semantic-color-info-bg);
+  border: 1px solid var(--semantic-color-info-border);
+  color: var(--semantic-color-info);
+}
+
+.inline-banner-success {
+  background: var(--semantic-color-success-bg-soft);
+  border: 1px solid var(--semantic-color-success-border-soft);
+  color: var(--semantic-color-success-dark);
+}
+
+.inline-banner-error {
+  background: var(--semantic-color-error-bg-soft);
+  border: 1px solid var(--semantic-color-error-border-soft);
+  color: var(--semantic-color-error-text-dark);
+}
+
+.create-study-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.create-study-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.create-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.create-field-wide {
+  grid-column: 1 / -1;
+}
+
+.create-field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.create-field input:not(.sr-only),
+.create-field select {
+  padding: 8px 10px;
+  border: 1px solid var(--semantic-color-border-control);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.9rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.create-file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.create-file-note {
+  font-size: 0.85rem;
+  color: var(--neutral-dark);
+}
+
+.sr-only {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

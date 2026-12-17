@@ -835,11 +835,14 @@ public partial class LocalCiPlanTests
         CiPlan.ActiveContainerScanTargets.Should().HaveCount(6);
         CiPlan.ContainerScanTargets.Should().HaveCount(21);
 
-        var composeStep = containerJob.Steps.Single(s => s.Name == "Validate Docker Compose configuration");
+        var staticAndLintJob = CiPlan.Jobs.Single(j => j.Key == "static-and-lint");
+        var composeStep = staticAndLintJob.Steps.Single(s => s.Name == "Validate Docker Compose configuration");
         composeStep.RequiredTool.Should().Be("docker");
-        composeStep.NeedsDocker.Should().BeTrue();
+        composeStep.NeedsDocker.Should().BeFalse();
         composeStep.Commands.Select(c => c.Display).Should().Equal(
             "docker compose -f docker/docker-compose.yml config -q");
+
+        containerJob.Steps.Should().NotContain(s => s.Name == "Validate Docker Compose configuration");
 
         var buildStep = containerJob.Steps.Single(s => s.Name == "Build container image for security scan");
         buildStep.NeedsDocker.Should().BeTrue();
@@ -889,25 +892,83 @@ public partial class LocalCiPlanTests
             .And.Contain("annex11-rehearsal:");
         File.Exists(Path.Combine(RepoRoot(), ".github", "workflows", "annex11-recovery-rehearsal.yml")).Should().BeFalse();
 
+        var excludedLine = lines
+            .Select(l => l.Trim())
+            .Single(l => l.StartsWith("packages/cli/**/*.cs", StringComparison.Ordinal) && l.EndsWith(')'));
+        var workflowExcludedGlobs = excludedLine.TrimEnd(')').Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        CiPlan.ContainerScanExcludedGlobs.Should().Equal(workflowExcludedGlobs);
+
         var triggerLine = lines
             .Select(l => l.Trim())
-            .Single(l => l.StartsWith("docker/*|", StringComparison.Ordinal) && l.EndsWith(')'));
+            .Single(l => l.StartsWith("docker/Dockerfile.dotnet|docker/sce/python/*|", StringComparison.Ordinal) && l.EndsWith(')'));
         var workflowGlobs = triggerLine.TrimEnd(')').Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         CiPlan.ContainerScanTriggerGlobs.Should().Equal(workflowGlobs);
 
         CiPlan.IsContainerScanTrigger("apps/gateway/src/Program.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("packages/kernel/src/Cadence.Kernel.Domain/Entity.cs").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("packages/tooling_core/src/Services/Sample.cs").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("packages/cli/src/Cadence.Cli.csproj").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("platform/host/Cadence.Platform.Host/Program.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("products/beacon/portal/Program.cs").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("docker/Dockerfile.dotnet").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("docker/sce/python/Dockerfile").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("docker/sce/r/Dockerfile").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".dockerignore").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".github/workflows/ci.yml").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("Cadence.slnx").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".editorconfig").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("BannedSymbols.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("tests/architecture/BannedSymbols.Http.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".config/dotnet-tools.json").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".github/dependabot.yml").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("docker/docker-compose.yml").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("docker/docker-compose.tls.yml").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("docker/cadence-realm.json").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("docker/nginx/default.conf").Should().BeFalse();
+        CiPlan.IsContainerScanTrigger("packages/cli/src/Services/CiPlan.cs").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("package.json").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("apps/web/package.json").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("pnpm-lock.yaml").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("tests/Cadence.UnitTests/SampleTests.cs").Should().BeFalse();
+    }
+
+    [Fact]
+    public void NightlyAssuranceAndCodeQl_BoundMatrixParallelismIsolateJobConcurrencyAndStaggerSchedule()
+    {
+        string nightlyRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "nightly-assurance.yml"));
+        string codeqlRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "codeql.yml"));
+
+        int legacyStart = nightlyRaw.IndexOf("  legacy-container-scan:", StringComparison.Ordinal);
+        int annexStart = nightlyRaw.IndexOf("  annex11-rehearsal:", StringComparison.Ordinal);
+        legacyStart.Should().BeGreaterThan(0);
+        annexStart.Should().BeGreaterThan(legacyStart);
+
+        string headerSection = nightlyRaw[..legacyStart];
+        string legacySection = nightlyRaw[legacyStart..annexStart];
+        string annexSection = nightlyRaw[annexStart..];
+
+        headerSection.Should().NotContain("concurrency:");
+        headerSection.Should().NotContain("run_annex11_rehearsal");
+        headerSection.Should().Contain("target_suite:")
+            .And.Contain("type: choice")
+            .And.Contain("default: container-scan")
+            .And.Contain("- container-scan")
+            .And.Contain("- annex11-rehearsal")
+            .And.Contain("- all");
+
+        legacySection.Should().Contain("max-parallel: 6")
+            .And.Contain("fail-fast: false")
+            .And.Contain("timeout-minutes: 30")
+            .And.Contain("group: nightly-assurance-container-scan-${{ github.ref }}")
+            .And.Contain("cancel-in-progress: false")
+            .And.Contain("(inputs.target_suite == 'container-scan' || inputs.target_suite == 'all')");
+
+        annexSection.Should().Contain("group: nightly-assurance-annex11-rehearsal-${{ github.ref }}")
+            .And.Contain("cancel-in-progress: false")
+            .And.Contain("(inputs.target_suite == 'annex11-rehearsal' || inputs.target_suite == 'all')")
+            .And.NotContain("run_annex11_rehearsal");
+
+        codeqlRaw.Should().Contain("cron: \"17 6 * * 1\"");
     }
 
     [Fact]
@@ -1313,11 +1374,13 @@ public partial class LocalCiPlanTests
             bool restoresNuGet = job.Steps.Any(s =>
                 (s.Run is not null &&
                  (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
+                  s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
                   s.Run.Contains("pnpm docs:build", StringComparison.Ordinal))) ||
                 string.Equals(s.Uses, "github/codeql-action/analyze", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
-                    s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true &&
+                    (s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true ||
+                     s.Run?.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) is true) &&
                     !string.IsNullOrWhiteSpace(s.If) &&
                     !s.If.Trim().StartsWith("always()", StringComparison.Ordinal))
                 .Select(s => s.If!.Trim())
@@ -1327,6 +1390,7 @@ public partial class LocalCiPlanTests
                 (string.IsNullOrWhiteSpace(s.If) || s.If.Trim().StartsWith("always()", StringComparison.Ordinal)) &&
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
+                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
 
             foreach (string block in ExtractJobStepBlocks(lines, job.Key))
@@ -1481,7 +1545,7 @@ public partial class LocalCiPlanTests
         docsE2eStep.Commands.Select(c => c.Display).Should().Equal("pnpm --filter subject-portal test:e2e:docs-portal");
 
         var liveJob = CiPlan.Jobs.Single(j => j.Key == "e2e-live-stack");
-        liveJob.Needs.Should().Equal("classify");
+        liveJob.Needs.Should().Equal("classify", "dotnet-build");
         liveJob.Steps.Should().NotContain(s => s.Name == "Run Web Application E2E Workflow Tests",
             "e2e-live-stack gates solely on the multi-host PostgreSQL 18 live-stack E2E suite without DEMO_MODE=true MSW mocks");
 
@@ -1536,7 +1600,7 @@ public partial class LocalCiPlanTests
             .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
             .And.Contain("mode: upload");
 
-        foreach (string consumer in new[] { "dotnet-quality", "dotnet-test-unit", "dotnet-test-postgres" })
+        foreach (string consumer in new[] { "dotnet-quality", "dotnet-test-unit", "dotnet-test-postgres", "e2e-live-stack" })
         {
             Workflow.Single(j => j.Key == consumer).Needs.Should().Equal("classify", "dotnet-build");
             Workflow.Single(j => j.Key == consumer).If.Should().Contain("needs.dotnet-build.result == 'success'");
@@ -1549,6 +1613,13 @@ public partial class LocalCiPlanTests
                 .And.Contain("artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}");
         }
 
+        // e2e-live-stack must invoke dotnet test with --no-build against the downloaded .NET Build Artifact.
+        var liveStackBlocks = ExtractJobStepBlocks(lines, "e2e-live-stack");
+        liveStackBlocks.Single(b => b.Contains("name: Run Browser-to-Database Correction Integration Test", StringComparison.Ordinal))
+            .Should().Contain("dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build");
+        liveStackBlocks.Single(b => b.Contains("name: Run Live Postgres SigningProxy E2E Workflow Tests", StringComparison.Ordinal))
+            .Should().Contain("dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build");
+
         // Architecture suites execute once (in dotnet-test-unit) and are not duplicated in dotnet-quality.
         var qualityBlocks = ExtractJobStepBlocks(lines, "dotnet-quality");
         qualityBlocks.Should().NotContain(b => b.Contains("Cadence.ArchitectureTests.csproj", StringComparison.Ordinal),
@@ -1556,43 +1627,33 @@ public partial class LocalCiPlanTests
         qualityBlocks.Should().NotContain(b => b.Contains("Cadence.Architecture.Tests.csproj", StringComparison.Ordinal),
             "Cadence.Architecture.Tests runs once in dotnet-test-unit as the required execution and TRX evidence source");
 
-        // Verify failure-aware sharding: every planned xUnit project runs in its own step so one failing suite
-        // does not suppress subsequent suites or their TRX evidence, and TRX verification gates upload.
+        // Verify convention-driven dynamic discovery runner is used for both unit and postgres tiers.
         var unitJobBlocks = ExtractJobStepBlocks(lines, "dotnet-test-unit");
-        foreach (string stepName in new[] { "Run Cadence.UnitTests", "Run Cadence.ArchitectureTests", "Run Cadence.Architecture.Tests", "Run Cadence.Kernel.ConsumerTests" })
-        {
-            unitJobBlocks.Single(b => b.Contains($"name: {stepName}", StringComparison.Ordinal))
-                .Should().Contain("if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'");
-        }
+        unitJobBlocks.Single(b => b.Contains("name: Run Discovered .NET Unit & Architecture Tests", StringComparison.Ordinal))
+            .Should().Contain("bash scripts/run-dotnet-test-tier.sh unit TestResults/gxp-unit");
 
         unitJobBlocks.Single(b => b.Contains("name: Verify .NET Unit TRX Evidence", StringComparison.Ordinal))
             .Should().Contain("bash scripts/test-check-dotnet-unit-test-results.sh")
             .And.Contain("bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp-unit");
 
         var postgresJobBlocks = ExtractJobStepBlocks(lines, "dotnet-test-postgres");
-        foreach (string stepName in new[] { "Run Cadence.IntegrationTests", "Run Cadence.E2ETests" })
-        {
-            postgresJobBlocks.Single(b => b.Contains($"name: {stepName}", StringComparison.Ordinal))
-                .Should().Contain("if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'");
-        }
+        postgresJobBlocks.Single(b => b.Contains("name: Run Discovered .NET PostgreSQL Integration & E2E Tests", StringComparison.Ordinal))
+            .Should().Contain("bash scripts/run-dotnet-test-tier.sh postgres TestResults/gxp");
 
-        var unitProjects = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-unit")
-            .Steps.SelectMany(s => s.Commands)
-            .Where(c => c.FileName == "dotnet" && c.Arguments.Count > 1 && c.Arguments[0] == "test")
-            .Select(c => c.Arguments[1])
+        string root = RepoRoot();
+        var unitProjects = Cadence.Compliance.SolutionTestDiscovery.DiscoverUnitGateProjects(root)
+            .Select(p => p.RelativeProjectPath)
             .ToList();
-        var postgresProjects = CiPlan.Jobs.Single(j => j.Key == "dotnet-test-postgres")
-            .Steps.SelectMany(s => s.Commands)
-            .Where(c => c.FileName == "dotnet" && c.Arguments.Count > 1 && c.Arguments[0] == "test")
-            .Select(c => c.Arguments[1])
+        var postgresProjects = Cadence.Compliance.SolutionTestDiscovery.DiscoverDatabaseProjects(root)
+            .Select(p => p.RelativeProjectPath)
             .ToList();
         unitProjects.Should().NotIntersectWith(postgresProjects);
 
         var allShardedProjects = unitProjects.Concat(postgresProjects).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        var slnTestProjects = SolutionManifestParser.ReadProjectPathsFromFile(Path.Combine(RepoRoot(), SolutionManifestParser.DefaultSolutionFileName))
+        var slnTestProjects = SolutionManifestParser.ReadProjectPathsFromFile(Path.Combine(root, SolutionManifestParser.DefaultSolutionFileName))
             .Where(rel =>
             {
-                string full = Path.Combine(RepoRoot(), rel);
+                string full = Path.Combine(root, rel);
                 return File.Exists(full) && File.ReadAllText(full).Contains("Microsoft.NET.Test.Sdk", StringComparison.Ordinal);
             })
             .OrderBy(p => p, StringComparer.Ordinal)
@@ -1745,6 +1806,12 @@ public partial class LocalCiPlanTests
             "pnpm-lock.yaml",
             "package.json",
             ".github/workflows/conflict-check.yml",
+            ".github/dependabot.yml",
+            "docker/docker-compose.yml",
+            "docker/docker-compose.tls.yml",
+            "docker/cadence-realm.json",
+            "docker/nginx/default.conf",
+            "packages/cli/src/Services/CiPlan.cs",
         })
         {
             var nonContainerResult = RunClassifyScript(nonContainerDependencyPath);
@@ -1756,6 +1823,8 @@ public partial class LocalCiPlanTests
         {
             "Directory.Packages.props",
             "docker/Dockerfile.dotnet",
+            "packages/cli/src/Cadence.Cli.csproj",
+            "packages/tooling_core/src/Services/Sample.cs",
         })
         {
             var dotnetContainerResult = RunClassifyScript(dotnetContainerDependencyPath);
@@ -1763,10 +1832,17 @@ public partial class LocalCiPlanTests
             ExtractMatrixTargets(dotnetContainerResult["container_matrix"]).Should().BeEquivalentTo("gateway", "platform-host", "beacon-portal", "kernel-api");
         }
 
+        var scePython = RunClassifyScript("docker/sce/python/Dockerfile");
+        scePython["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(scePython["container_matrix"]).Should().BeEquivalentTo("sce-python");
+
+        var sceR = RunClassifyScript("docker/sce/r/Dockerfile");
+        sceR["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(sceR["container_matrix"]).Should().BeEquivalentTo("sce-r");
+
         foreach (string allContainerDependencyPath in new[]
         {
-            "docker/docker-compose.yml",
-            ".github/dependabot.yml",
+            ".dockerignore",
             ".github/workflows/ci.yml",
         })
         {

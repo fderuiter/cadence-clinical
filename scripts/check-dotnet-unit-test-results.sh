@@ -6,13 +6,20 @@
 set -euo pipefail
 
 results_dir="${1:-TestResults/gxp-unit}"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="${2:-$(cd "$script_dir/.." && pwd)}"
 
-required_assemblies=(
-  "Cadence.UnitTests.dll"
-  "Cadence.ArchitectureTests.dll"
-  "Cadence.Architecture.Tests.dll"
-  "Cadence.Kernel.ConsumerTests.dll"
-)
+required_assemblies=()
+while IFS= read -r line; do
+  if [ -n "$line" ]; then
+    required_assemblies+=("$line")
+  fi
+done < <(bash "$script_dir/discover-dotnet-test-projects.sh" unit --format=assembly --root="$repo_root")
+
+if [ "${#required_assemblies[@]}" -eq 0 ]; then
+  echo "::error::No required .NET unit/architecture test assemblies discovered under '$repo_root'."
+  exit 1
+fi
 
 if [ ! -d "$results_dir" ]; then
   echo "::error::Unit test TRX directory '$results_dir' does not exist."

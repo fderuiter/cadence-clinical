@@ -7,7 +7,7 @@ on:
     branches: [main, release/*]
     types: [opened, synchronize, reopened]
   schedule:
-    - cron: "17 4 * * 1"
+    - cron: "17 6 * * 1"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request && github.event.pull_request.number || github.ref }}

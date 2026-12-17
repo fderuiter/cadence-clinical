@@ -558,7 +558,7 @@
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs"
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -658,8 +658,8 @@
       "apps/subject-portal/src/views/ConsentView.vue"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs",
-      "tests/Cadence.UnitTests/Beacon/HttpBeaconBiometricLivenessEvaluatorTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/HttpBeaconBiometricLivenessEvaluatorTests.cs",
       "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
       "apps/subject-portal/tests/portal_econsent.test.js",
       "apps/subject-portal/tests/portal-guards-and-pin-security.test.js"
@@ -713,8 +713,8 @@
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs",
-      "tests/Cadence.UnitTests/Beacon/HttpBeaconBiometricLivenessEvaluatorTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/HttpBeaconBiometricLivenessEvaluatorTests.cs",
       "apps/subject-portal/tests/portal_econsent.test.js",
       "apps/subject-portal/tests/offline-shell-pin-sync-signatures.test.js"
     ],
@@ -1653,9 +1653,9 @@
       "apps/subject-portal/src/features/auth.js"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Beacon/BeaconDemographicsEncryptionTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconDemographicsEncryptionTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconSubjectAndConsumerTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSubjectAndConsumerTests.cs",
       "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs",
       "apps/subject-portal/tests/session-security-vault.test.js",
       "apps/subject-portal/tests/sync-queue.test.js"
@@ -1747,7 +1747,7 @@
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconEproIngestionServiceTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconEproIngestionServiceTests.cs",
       "packages/ui/tests/clinical_signature_modal.spec.ts",
       "apps/subject-portal/tests/epro-online-signing.test.js",
       "apps/subject-portal/tests/offline-shell-pin-sync-signatures.test.js",
@@ -1790,8 +1790,8 @@
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Beacon/BeaconConsentEligibilityGateTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentAndOfflineReplayTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconEproIngestionServiceTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconEproIngestionServiceTests.cs",
       "tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs",
       "apps/subject-portal/tests/epro-online-signing.test.js"
     ],
@@ -1831,7 +1831,7 @@
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconSubjectAndConsumerTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSubjectAndConsumerTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconConsentEligibilityGateTests.cs",
       "tests/Cadence.IntegrationTests/Beacon/BeaconConsentEligibilityPostgresTests.cs",
       "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs"
@@ -1907,7 +1907,7 @@
       "apps/subject-portal/src/features/questionnaire.js"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Beacon/BeaconDemographicsEncryptionTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconDemographicsEncryptionTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
       "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs",
       "apps/subject-portal/tests/session-security-vault.test.js"

@@ -34,7 +34,7 @@ using Microsoft.Extensions.Options;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 public sealed class BeaconConsentAndOfflineReplayTests
 {
@@ -68,7 +68,7 @@ public sealed class BeaconConsentAndOfflineReplayTests
     {
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseInMemoryDatabase(databaseName ?? $"BeaconConsent_{Guid.NewGuid():N}")
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.InMemoryIgnoringTransactions)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new GxPAuditInterceptor(() => "beacon-test-actor", new FakeClock(now ?? new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero))))
             .Options;

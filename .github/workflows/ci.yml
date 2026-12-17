@@ -116,6 +116,9 @@ jobs:
       - name: Run Hadolint on Dockerfiles
         run: node scripts/run-cli.js check hadolint
 
+      - name: Validate Docker Compose configuration
+        run: docker compose -f docker/docker-compose.yml config -q
+
       - name: Run ShellCheck on shell scripts
         run: node scripts/run-cli.js check shellcheck
 
@@ -265,6 +268,7 @@ jobs:
         )) ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && (
           needs.classify.outputs.dotnet == 'true' ||
+          needs.classify.outputs.frontend == 'true' ||
           needs.classify.outputs.ci_pipeline == 'true' ||
           needs.classify.outputs.workflows == 'true'
         ))
@@ -585,9 +589,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate Docker Compose configuration
-        run: docker compose -f docker/docker-compose.yml config -q
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -612,6 +613,7 @@ jobs:
           cache-to: type=gha,scope=img-${{ matrix.target }},mode=${{ github.event_name == 'pull_request' && 'min' || 'max' }}
 
       - name: Run container vulnerability scan
+        id: trivy_scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: "cadence-${{ matrix.target }}:latest"
@@ -624,7 +626,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload Trivy scan results to GitHub Security tab
-        if: (success() || failure()) && steps.build_image.outcome == 'success' && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != '' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        if: (success() || failure()) && steps.build_image.outcome == 'success' && (steps.trivy_scan.outcome == 'success' || steps.trivy_scan.outcome == 'failure') && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != '' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: "trivy-results-${{ matrix.target }}.sarif"
@@ -711,7 +713,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      test_outcome: ${{ steps.run_unit_tests.outcome == 'success' && steps.run_arch_tests.outcome == 'success' && steps.run_arch_mod_tests.outcome == 'success' && steps.run_kernel_consumer_tests.outcome == 'success' && steps.verify_unit_trx.outcome == 'success' && steps.upload_gxp_unit_evidence.outcome == 'success' && 'success' || 'failure' }}
+      test_outcome: ${{ steps.run_unit_tests.outcome == 'success' && steps.verify_unit_trx.outcome == 'success' && steps.upload_gxp_unit_evidence.outcome == 'success' && 'success' || 'failure' }}
       evidence_artifact_name: ${{ steps.upload_gxp_unit_evidence.outcome == 'success' && format('gxp-dotnet-unit-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     env:
       CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-unit
@@ -735,25 +737,10 @@ jobs:
           mode: download
           artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
 
-      - name: Run Cadence.UnitTests
+      - name: Run Discovered .NET Unit & Architecture Tests
         id: run_unit_tests
         if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
-        run: dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_unit"
-
-      - name: Run Cadence.ArchitectureTests
-        id: run_arch_tests
-        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
-        run: dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_arch"
-
-      - name: Run Cadence.Architecture.Tests
-        id: run_arch_mod_tests
-        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
-        run: dotnet test tests/architecture/Cadence.Architecture.Tests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_arch_mod"
-
-      - name: Run Cadence.Kernel.ConsumerTests
-        id: run_kernel_consumer_tests
-        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
-        run: dotnet test packages/kernel/consumer-tests/Cadence.Kernel.ConsumerTests/Cadence.Kernel.ConsumerTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp-unit --logger "trx;LogFilePrefix=gxp_kernel_consumer"
+        run: bash scripts/run-dotnet-test-tier.sh unit TestResults/gxp-unit
 
       - name: Upload .NET Unit TRX Test Report
         if: always()
@@ -765,7 +752,7 @@ jobs:
 
       - name: Verify .NET Unit TRX Evidence
         id: verify_unit_trx
-        if: steps.run_unit_tests.outcome == 'success' && steps.run_arch_tests.outcome == 'success' && steps.run_arch_mod_tests.outcome == 'success' && steps.run_kernel_consumer_tests.outcome == 'success'
+        if: steps.run_unit_tests.outcome == 'success'
         run: |
           bash scripts/test-check-dotnet-unit-test-results.sh
           bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp-unit
@@ -803,7 +790,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      test_outcome: ${{ steps.run_integration_tests.outcome == 'success' && steps.run_e2e_tests.outcome == 'success' && steps.database_test_gate.outcome == 'success' && steps.upload_gxp_evidence.outcome == 'success' && 'success' || 'failure' }}
+      test_outcome: ${{ steps.run_postgres_tests.outcome == 'success' && steps.database_test_gate.outcome == 'success' && steps.upload_gxp_evidence.outcome == 'success' && 'success' || 'failure' }}
       evidence_artifact_name: ${{ steps.upload_gxp_evidence.outcome == 'success' && format('gxp-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     # tests/Cadence.IntegrationTests and tests/Cadence.E2ETests run against this database; without
     # CADENCE_TEST_POSTGRES they would be skipped (docs/TESTING.md).
@@ -846,15 +833,10 @@ jobs:
           mode: download
           artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
 
-      - name: Run Cadence.IntegrationTests
-        id: run_integration_tests
+      - name: Run Discovered .NET PostgreSQL Integration & E2E Tests
+        id: run_postgres_tests
         if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
-        run: dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp_integration"
-
-      - name: Run Cadence.E2ETests
-        id: run_e2e_tests
-        if: always() && !cancelled() && steps.download_build_artifact.outcome == 'success'
-        run: dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 3m --results-directory TestResults/gxp --logger "trx;LogFilePrefix=gxp_e2e"
+        run: bash scripts/run-dotnet-test-tier.sh postgres TestResults/gxp
 
       - name: Upload .NET PostgreSQL TRX Test Report
         if: always()
@@ -871,7 +853,7 @@ jobs:
       # blocked too.
       - name: Fail the run when a PostgreSQL test did not execute
         id: database_test_gate
-        if: steps.run_integration_tests.outcome == 'success' && steps.run_e2e_tests.outcome == 'success'
+        if: steps.run_postgres_tests.outcome == 'success'
         run: |
           bash scripts/test-check-database-test-results.sh
           bash scripts/check-database-test-results.sh
@@ -1000,9 +982,10 @@ jobs:
 
   e2e-live-stack:
     name: Live Stack & Workflow E2E Testing
-    needs: [classify]
+    needs: [classify, dotnet-build]
     if: >-
-      always() && !cancelled() && (
+      always() && !cancelled() &&
+      needs.dotnet-build.result == 'success' && (
         github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
@@ -1094,13 +1077,20 @@ jobs:
       - name: Setup .NET SDK
         uses: ./.github/actions/setup-dotnet
 
+      - name: Download .NET Build Artifact
+        id: download_build_artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
+          artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
+
       - name: Run Browser-to-Database Correction Integration Test
         id: run_browser_correction_test
-        run: dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_browser"
+        run: dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_browser"
 
       - name: Run Live Postgres SigningProxy E2E Workflow Tests
         id: run_live_stack_browser_tests
-        run: dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_live_browser"
+        run: dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_live_browser"
 
       - name: Upload Browser TRX Test Report
         if: always()
@@ -1432,6 +1422,11 @@ jobs:
             fi
           }
 
+          EXPECT_DOTNET_BUILD="false"
+          if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_FRONTEND:-}" = "true" ] || [ "${CLASSIFY_CI_PIPELINE:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
+            EXPECT_DOTNET_BUILD="true"
+          fi
+
           EXPECT_DOTNET_UNIT="false"
           if [ "${CLASSIFY_DOTNET:-}" = "true" ] || [ "${CLASSIFY_CI_PIPELINE:-}" = "true" ] || [ "${CLASSIFY_WORKFLOWS:-}" = "true" ]; then
             EXPECT_DOTNET_UNIT="true"
@@ -1472,7 +1467,7 @@ jobs:
           check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
           check_required "security" "$SECURITY_RESULT"
 
-          check_conditional "dotnet-build" "$DOTNET_BUILD_RESULT" "$EXPECT_DOTNET_UNIT"
+          check_conditional "dotnet-build" "$DOTNET_BUILD_RESULT" "$EXPECT_DOTNET_BUILD"
           check_conditional "dotnet-quality" "$DOTNET_QUALITY_RESULT" "$EXPECT_DOTNET_UNIT"
           check_conditional "docs-build" "$DOCS_BUILD_RESULT" "$EXPECT_DOCS"
           check_conditional "unit-tests" "$UNIT_TESTS_RESULT" "$EXPECT_FRONTEND"
@@ -1651,13 +1646,15 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
+              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/discover-dotnet-test-projects.sh|scripts/run-dotnet-test-tier.sh|scripts/verify-test-extraction-equivalence.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
                 DOTNET=true
                 ;;
             esac
 
             case "$file" in
-              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              packages/cli/**/*.cs)
+                ;;
+              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)

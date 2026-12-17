@@ -19,6 +19,9 @@ public sealed class WorkflowConcurrencyContractTests
     private const string PullRequestOnlyCancelInProgressExpression =
         "${{ github.event_name == 'pull_request' }}";
 
+    private const string PullRequestWithEditedCancelInProgressExpression =
+        "${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null) }}";
+
     private const string CancelWorkflowPrefix = "cancel-closed-pr-";
 
     public static TheoryData<string> NonCancellationPullRequestWorkflows()
@@ -78,8 +81,8 @@ public sealed class WorkflowConcurrencyContractTests
             SourceConcurrencyGroupExpression,
             $"workflow '{sourceWorkflowFile}' must use the standard workflow/PR concurrency group expression");
         source.ConcurrencyCancelInProgress.Should().Be(
-            PullRequestOnlyCancelInProgressExpression,
-            $"workflow '{sourceWorkflowFile}' must cancel in-progress runs only for pull_request events");
+            ExpectedCancelInProgressExpression(source),
+            $"workflow '{sourceWorkflowFile}' must cancel in-progress runs only for superseding pull_request events");
 
         foreach (string prTrigger in new[] { "pull_request", "pull_request_target" })
         {
@@ -142,8 +145,13 @@ public sealed class WorkflowConcurrencyContractTests
         var source = ParseWorkflow(sourceWorkflowFile);
 
         source.ConcurrencyGroup.Should().Be(SourceConcurrencyGroupExpression);
-        source.ConcurrencyCancelInProgress.Should().Be(PullRequestOnlyCancelInProgressExpression);
+        source.ConcurrencyCancelInProgress.Should().Be(ExpectedCancelInProgressExpression(source));
         source.Triggers.Should().ContainKey("merge_group");
+
+        if (string.Equals(sourceWorkflowFile, "conflict-check.yml", StringComparison.Ordinal))
+        {
+            source.ConcurrencyCancelInProgress.Should().Be(PullRequestWithEditedCancelInProgressExpression);
+        }
 
         if (string.Equals(sourceWorkflowFile, "ci.yml", StringComparison.Ordinal))
         {
@@ -192,6 +200,16 @@ public sealed class WorkflowConcurrencyContractTests
 
     private static string WorkflowsDirectory() => Path.Combine(RepoRoot(), ".github", "workflows");
 
+    private static string ExpectedCancelInProgressExpression(ParsedWorkflowSummary source) =>
+        HasEditedPullRequestTrigger(source)
+            ? PullRequestWithEditedCancelInProgressExpression
+            : PullRequestOnlyCancelInProgressExpression;
+
+    private static bool HasEditedPullRequestTrigger(ParsedWorkflowSummary source) =>
+        source.Triggers.TryGetValue("pull_request", out var triggerProps) &&
+        triggerProps.TryGetValue("types", out string? rawTypes) &&
+        ParseYamlSequence(rawTypes).Contains("edited", StringComparer.Ordinal);
+
     private static bool IsCancellationWorkflow(string fileName) =>
         fileName.StartsWith(CancelWorkflowPrefix, StringComparison.Ordinal);
 
@@ -221,12 +239,12 @@ public sealed class WorkflowConcurrencyContractTests
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cadence.sln")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cadence.slnx")))
         {
             dir = dir.Parent;
         }
 
-        dir.Should().NotBeNull("tests must run inside the repository tree containing Cadence.sln");
+        dir.Should().NotBeNull("tests must run inside the repository tree containing Cadence.slnx");
         return dir!.FullName;
     }
 

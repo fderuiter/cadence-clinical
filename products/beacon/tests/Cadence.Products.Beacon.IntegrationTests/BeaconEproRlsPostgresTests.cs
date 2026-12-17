@@ -3,7 +3,6 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
-using Cadence.IntegrationTests.Database;
 using Cadence.Products.Beacon.Persistence;
 
 using FluentAssertions;
@@ -14,61 +13,24 @@ using Npgsql;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Beacon;
+namespace Cadence.Products.Beacon.IntegrationTests;
 
 /// <summary>
 /// Live PostgreSQL durability and forced tenant RLS verification for Beacon durable ePRO tables
 /// under a per-test <c>NOSUPERUSER NOBYPASSRLS</c> role.
 /// </summary>
-public sealed class BeaconEproRlsPostgresTests(ThrowawayPostgresDatabase db) : IClassFixture<ThrowawayPostgresDatabase>
+public sealed class BeaconEproRlsPostgresTests(BeaconPostgresFixture fixture) : IClassFixture<BeaconPostgresFixture>
 {
     [Fact]
     public async Task BeaconEproTables_EnforceForcedTenantRls_UnderNoBypassRlsRole()
     {
-        db.SkipIfUnavailable();
+        fixture.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        string adminConn = db.AdminDatabaseConnectionString!;
-
-        // Ensure kernel.current_tenant_id() exists for Beacon RLS policies.
-        await using (var setupConn = new NpgsqlConnection(adminConn))
-        {
-            await setupConn.OpenAsync(ct);
-            await using var cmd = new NpgsqlCommand(
-                """
-                CREATE SCHEMA IF NOT EXISTS "kernel";
-                CREATE OR REPLACE FUNCTION "kernel".current_tenant_id() RETURNS uuid
-                    LANGUAGE sql STABLE
-                    AS $$ SELECT NULLIF(current_setting('cadence.current_tenant_id', true), '')::uuid $$;
-                """,
-                setupConn);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
+        string adminConn = fixture.AdminDatabaseConnectionString!;
 
         DbContextOptions<BeaconDbContext> migrateOptions = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseNpgsql(adminConn, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BeaconDbContext.BeaconSchemaName))
             .Options;
-
-        await using (var migrateCtx = new BeaconDbContext(migrateOptions))
-        {
-            await migrateCtx.Database.MigrateAsync(ct);
-        }
-
-        string roleName = $"beacon_epro_rls_{Guid.NewGuid():N}"[..30];
-        string rolePassword = System.Security.Cryptography.RandomNumberGenerator.GetHexString(32, lowercase: true);
-        await using (var grantConn = new NpgsqlConnection(adminConn))
-        {
-            await grantConn.OpenAsync(ct);
-            await using var cmd = new NpgsqlCommand(
-                $"""
-                CREATE ROLE "{roleName}" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{rolePassword}';
-                GRANT USAGE ON SCHEMA "kernel" TO "{roleName}";
-                GRANT EXECUTE ON FUNCTION "kernel".current_tenant_id() TO "{roleName}";
-                GRANT USAGE ON SCHEMA "beacon" TO "{roleName}";
-                GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "beacon" TO "{roleName}";
-                """,
-                grantConn);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
 
         var tenantA = new ClinicalTenantId(Guid.CreateVersion7());
         var tenantB = new ClinicalTenantId(Guid.CreateVersion7());
@@ -137,13 +99,7 @@ public sealed class BeaconEproRlsPostgresTests(ThrowawayPostgresDatabase db) : I
             await seedCtx.SaveChangesAsync(ct);
         }
 
-        var roleBuilder = new NpgsqlConnectionStringBuilder(adminConn)
-        {
-            Username = roleName,
-            Password = rolePassword,
-        };
-
-        await using var rlsConn = new NpgsqlConnection(roleBuilder.ConnectionString);
+        await using var rlsConn = new NpgsqlConnection(fixture.RlsConnectionString!);
         await rlsConn.OpenAsync(ct);
 
         await using (var setTenant = new NpgsqlCommand("SELECT set_config('cadence.current_tenant_id', @tid, false);", rlsConn))

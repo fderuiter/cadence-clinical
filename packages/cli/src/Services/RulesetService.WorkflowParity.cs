@@ -361,6 +361,12 @@ public static partial class RulesetService
             errors.Add($".github/workflows/{ConflictCheckWorkflowFile}: job '{conflictJob.Key}' must have 'name: {ConflictCheckName}' (found '{conflictJob.Name}').");
         }
 
+        if (!string.IsNullOrWhiteSpace(conflictJob.IfCondition) && !IsUnconditionalJobIf(conflictJob.IfCondition))
+        {
+            errors.Add(
+                $".github/workflows/{ConflictCheckWorkflowFile}: job '{conflictJob.Key}' must not define a skipping job-level 'if:' condition because GitHub Rulesets treat a skipped '{ConflictCheckName}' check as passing.");
+        }
+
         if (!conflictJob.OnPullRequest || !conflictJob.PullRequestTrigger.HasExplicitTypes)
         {
             errors.Add($".github/workflows/{ConflictCheckWorkflowFile}: 'on.pull_request.types' must explicitly include 'opened', 'synchronize', 'reopened', and 'edited' so base-branch edits re-run '{ConflictCheckName}'.");
@@ -388,5 +394,12 @@ public static partial class RulesetService
         {
             errors.Add($".github/workflows/{ConflictCheckWorkflowFile}: '{conflictJob.Key}' must not poll 'gh pr view' or mask 'UNKNOWN' mergeability states.");
         }
+    }
+
+    private static bool IsUnconditionalJobIf(string condition)
+    {
+        string normalized = WorkflowExpressionPrimitives.CollapseWhitespace(
+            WorkflowExpressionPrimitives.UnwrapExpression(condition));
+        return normalized is "always()" or "success()" or "true";
     }
 }
