@@ -506,7 +506,14 @@ public static class CiPlan
         var dotnetBuild = new CiJob("dotnet-build", ".NET 11 Solution Build",
         [
             new("dotnet-build", "Restore NuGet Packages") { Commands = [Dotnet("restore", "Cadence.slnx")] },
-            new("dotnet-build", "Build .NET 11 Solution") { Commands = [Dotnet("build", "Cadence.slnx", "--configuration", "Release", "--no-restore")] },
+            new("dotnet-build", "Build .NET 11 Solution")
+            {
+                Commands =
+                [
+                    Dotnet("build", "Cadence.slnx", "--configuration", "Release", "--no-restore", "-m", "-p:BuildInParallel=true"),
+                    Dotnet("build-server", "shutdown"),
+                ],
+            },
         ])
         {
             Needs = ["classify"],
@@ -668,9 +675,9 @@ public static class CiPlan
             Needs = ["classify", "dotnet-build"],
         };
 
-        var dotnetTestPostgres = new CiJob("dotnet-test-postgres", ".NET 11 PostgreSQL Integration & E2E Tests",
+        var dotnetTestPostgresShard = new CiJob("dotnet-test-postgres-shard", ".NET 11 PostgreSQL Tests (${{ matrix.shard }})",
         [
-            new("dotnet-test-postgres", "Run Discovered .NET PostgreSQL Integration & E2E Tests")
+            new("dotnet-test-postgres-shard", "Run PostgreSQL Test Shard")
             {
                 // The TRX files go where 'gxp sync' writes them, so the compliance job builds the RTM from this run
                 // instead of running every test a second time.
@@ -678,12 +685,22 @@ public static class CiPlan
                 NeedsPostgres = true,
                 CleanDirectories = [RtmGeneratorService.DefaultResultsDir],
                 RequiredTool = "bash",
-                ToolHint = "install bash to execute dynamically discovered PostgreSQL integration and E2E test projects",
+                ToolHint = "install bash to execute deterministic PostgreSQL integration and E2E test shards",
                 Commands =
                 [
-                    new CiCommand("bash", ["scripts/run-dotnet-test-tier.sh", "postgres", RtmGeneratorService.DefaultResultsDir]),
+                    new CiCommand("bash", ["scripts/run-postgres-test-shard.sh", "integration-0", RtmGeneratorService.DefaultResultsDir], CiText: "bash scripts/run-postgres-test-shard.sh"),
+                    new CiCommand("bash", ["scripts/run-postgres-test-shard.sh", "integration-1", RtmGeneratorService.DefaultResultsDir], CiText: "bash scripts/run-postgres-test-shard.sh"),
+                    new CiCommand("bash", ["scripts/run-postgres-test-shard.sh", "integration-2", RtmGeneratorService.DefaultResultsDir], CiText: "bash scripts/run-postgres-test-shard.sh"),
+                    new CiCommand("bash", ["scripts/run-postgres-test-shard.sh", "e2e", RtmGeneratorService.DefaultResultsDir], CiText: "bash scripts/run-postgres-test-shard.sh"),
                 ],
             },
+        ])
+        {
+            Needs = ["classify", "dotnet-build"],
+        };
+
+        var dotnetTestPostgres = new CiJob("dotnet-test-postgres", ".NET 11 PostgreSQL Integration & E2E Tests",
+        [
             new("dotnet-test-postgres", "Fail the run when a PostgreSQL test did not execute")
             {
                 // Runs the shell gate self-test and invokes SyncGxPService.VerifyDatabaseEvidence in-process so unit-only
@@ -707,7 +724,7 @@ public static class CiPlan
             },
         ])
         {
-            Needs = ["classify", "dotnet-build"],
+            Needs = ["classify", "dotnet-build", "dotnet-test-postgres-shard"],
         };
 
         var e2eStaticA11y = new CiJob(E2eStaticA11yJob, "Static & Accessibility E2E Testing",
@@ -890,7 +907,7 @@ public static class CiPlan
             },
         };
 
-        return [nativeAotBuild, staticAndLint, repoQuality, dotnetBuild, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTestUnit, dotnetTestPostgres, e2eStaticA11y, e2eLiveStack, compliance];
+        return [nativeAotBuild, staticAndLint, repoQuality, dotnetBuild, dotnetQuality, docsBuild, security, containerSecurity, frontend, dotnetTestUnit, dotnetTestPostgresShard, dotnetTestPostgres, e2eStaticA11y, e2eLiveStack, compliance];
     }
 
     /// <summary>
