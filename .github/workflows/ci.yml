@@ -621,7 +621,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload Trivy scan results to GitHub Security tab
-        if: (success() || failure()) && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        if: (success() || failure()) && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != '' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: "trivy-results-${{ matrix.target }}.sarif"
@@ -1639,7 +1639,7 @@ jobs:
             esac
 
             case "$file" in
-              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)
@@ -1648,7 +1648,7 @@ jobs:
                   docker/sce/r/*)
                     add_target "sce-r"
                     ;;
-                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
+                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|.config/dotnet-tools.json|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
                     add_active_dotnet_targets
                     ;;
                   platform/host/Cadence.Platform.Host/*)

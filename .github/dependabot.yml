@@ -39,6 +39,9 @@ updates:
       fluentvalidation:
         patterns:
           - "FluentValidation*"
+      npgsql:
+        patterns:
+          - "Npgsql*"
       dotnet-testing:
         patterns:
           - "xunit*"
@@ -72,6 +75,8 @@ updates:
       - dependency-name: "dotnet-ef"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Aspire.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
         update-types: ["version-update:semver-major"]
       # Test frameworks, analyzers, and AI provider SDKs upgrade majors only as locally verified lockstep migrations.
       - dependency-name: "xunit*"
