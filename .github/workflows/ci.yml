@@ -567,11 +567,7 @@ jobs:
           startsWith(github.ref, 'refs/tags/qualification-v')
         )) ||
         (github.event_name == 'merge_group' && needs.classify.outputs.container_scan == 'true') ||
-        (github.event_name == 'pull_request' && (
-          needs.classify.outputs.container_scan == 'true' ||
-          github.actor == 'dependabot[bot]' ||
-          contains(github.event.pull_request.labels.*.name, 'dependencies')
-        ))
+        (github.event_name == 'pull_request' && needs.classify.outputs.container_scan == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1339,7 +1335,6 @@ jobs:
           CLASSIFY_DOCS: ${{ needs.classify.outputs.docs }}
           CLASSIFY_WORKFLOWS: ${{ needs.classify.outputs.workflows }}
           CLASSIFY_CONTAINER_SCAN: ${{ needs.classify.outputs.container_scan }}
-          PR_DEPENDENCY_FORCE: ${{ github.event_name == 'pull_request' && (github.actor == 'dependabot[bot]' || contains(github.event.pull_request.labels.*.name, 'dependencies')) }}
           STATIC_AND_LINT_RESULT: ${{ needs.static-and-lint.result }}
           REPO_QUALITY_RESULT: ${{ needs.repo-quality.result }}
           DOTNET_BUILD_RESULT: ${{ needs.dotnet-build.result }}
@@ -1454,7 +1449,7 @@ jobs:
           fi
 
           EXPECT_CONTAINERS="false"
-          if [ "${CLASSIFY_CONTAINER_SCAN:-}" = "true" ] || [ "${PR_DEPENDENCY_FORCE:-}" = "true" ]; then
+          if [ "${CLASSIFY_CONTAINER_SCAN:-}" = "true" ]; then
             EXPECT_CONTAINERS="true"
           fi
 

@@ -1716,6 +1716,41 @@ public partial class LocalCiPlanTests
         var dotnetTools = RunClassifyScript(".config/dotnet-tools.json");
         dotnetTools["container_scan"].Should().Be("true");
         ExtractMatrixTargets(dotnetTools["container_matrix"]).Should().Contain(["gateway", "platform-host", "beacon-portal", "kernel-api"]);
+
+        foreach (string nonContainerDependencyPath in new[]
+        {
+            "pnpm-lock.yaml",
+            "package.json",
+            ".github/workflows/conflict-check.yml",
+        })
+        {
+            var nonContainerResult = RunClassifyScript(nonContainerDependencyPath);
+            nonContainerResult["container_scan"].Should().Be("false", $"'{nonContainerDependencyPath}' does not affect container images and must not trigger container-security");
+            nonContainerResult["container_matrix"].Should().BeEmpty();
+        }
+
+        foreach (string dotnetContainerDependencyPath in new[]
+        {
+            "Directory.Packages.props",
+            "docker/Dockerfile.dotnet",
+        })
+        {
+            var dotnetContainerResult = RunClassifyScript(dotnetContainerDependencyPath);
+            dotnetContainerResult["container_scan"].Should().Be("true", $"'{dotnetContainerDependencyPath}' must trigger container-security for active .NET images");
+            ExtractMatrixTargets(dotnetContainerResult["container_matrix"]).Should().BeEquivalentTo("gateway", "platform-host", "beacon-portal", "kernel-api");
+        }
+
+        foreach (string allContainerDependencyPath in new[]
+        {
+            "docker/docker-compose.yml",
+            ".github/dependabot.yml",
+            ".github/workflows/ci.yml",
+        })
+        {
+            var allContainerResult = RunClassifyScript(allContainerDependencyPath);
+            allContainerResult["container_scan"].Should().Be("true", $"'{allContainerDependencyPath}' must trigger container-security for all active images");
+            ExtractMatrixTargets(allContainerResult["container_matrix"]).Should().BeEquivalentTo("gateway", "platform-host", "beacon-portal", "kernel-api", "sce-python", "sce-r");
+        }
     }
 
     [Fact]
