@@ -12,6 +12,8 @@ Generated from `docs/openapi/platform_openapi.json` by `pnpm cadence generate-ap
 | `GET` | `/api/v1/core/operations/incidents` | ListCoreOperationalIncidents | Returns authorized tenant-scoped historical operational incidents with privacy-safe correlation IDs. |
 | `GET` | `/api/v1/core/operations/readiness` | GetCoreOperationalReadiness | Returns authorized per-operation-family readiness and active deployment identity. |
 | `POST` | `/api/v1/core/operations/requalify` | RequalifyCoreOperationFamily | Triggers fresh readiness requalification for a degraded operation family. |
+| `GET` | `/api/v1/core/signatures/receipts` | ListCoreSignatureReceipts | Lists tenant-scoped 21 CFR Part 11 electronic signature receipts with bounded filtering. |
+| `GET` | `/api/v1/core/signatures/receipts/{signatureId}/verify` | VerifyCoreSignatureReceipt | Verifies keyed HMAC-SHA256 integrity of a persisted 21 CFR Part 11 signature receipt. |
 | `GET` | `/api/v1/core/telemetry/signals` | GetCoreTelemetrySignals | Returns authorized, tenant-scoped, post-sanitization operational telemetry correlation signals. |
 | `GET` | `/api/v1/platform/status` | PlatformStatus | Returns the Cadence Platform Host operational status. |
 | `GET` | `/healthz` | PlatformHealthCheck | Cadence Platform modular monolith health probe. |

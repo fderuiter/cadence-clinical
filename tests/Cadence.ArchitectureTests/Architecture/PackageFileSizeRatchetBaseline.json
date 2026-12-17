@@ -1,5 +1,5 @@
 {
-  "packages/cli/src/Services/CiPlan.cs": 897,
+  "packages/cli/src/Services/CiPlan.cs": 899,
   "packages/cli/src/Services/QualityGates.cs": 839,
   "packages/ddf/src/OdmDesignImporter.cs": 1704,
   "packages/ddf/src/OdmFormalExpressionParser.cs": 793,

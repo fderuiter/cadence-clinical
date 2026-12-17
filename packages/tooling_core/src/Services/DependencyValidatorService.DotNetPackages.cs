@@ -26,13 +26,20 @@ public static partial class DependencyValidatorService
         "OpenTelemetryInstrumentationVersion",
         "MassTransitVersion",
         "FluentValidationVersion",
+        "NpgsqlVersion",
     ];
 
     [GeneratedRegex(@"^(?i)(?:xunit(?:$|\.(?!v3(?:$|\.)|analyzers(?:$|\.)|runner\.visualstudio$))|TngTech\.ArchUnitNET\.xUnit$)", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyXunitPackageRegex();
 
-    [GeneratedRegex(@"dotnet-ef\s+--version\s+(?<version>\d+\.\d+\.\d+)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"dotnet-ef\s+--version\s+(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b", RegexOptions.CultureInvariant)]
     private static partial Regex DockerfileDotnetEfRegex();
+
+    [GeneratedRegex(@"^\s*COPY\s+[^\r\n]*\.config/dotnet-tools\.json\b", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex DockerfileCopyDotnetToolsRegex();
+
+    [GeneratedRegex(@"dotnet\s+tool\s+install\s+--global\s+dotnet-ef\s+--version\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex DockerfileDotnetEfInstallRegex();
 
     private static int ValidateDirectoryBuildProps(
         RepoSnapshot snapshot,
@@ -155,12 +162,19 @@ public static partial class DependencyValidatorService
             return 1;
         }
 
-        var match = DockerfileDotnetEfRegex().Match(dockerfile);
-        if (!match.Success || !string.Equals(match.Groups["version"].Value, servicingVersion, StringComparison.Ordinal))
+        var hardcodedMatch = DockerfileDotnetEfRegex().Match(dockerfile);
+        if (hardcodedMatch.Success)
         {
-            string actual = match.Success ? match.Groups["version"].Value : "<missing>";
             Console.WriteLine(
-                $"[DEPENDENCY VIOLATION] {dockerfilePath} dotnet-ef version ('{actual}') must match $(DotNetServicingVersion) ('{servicingVersion}') in Directory.Build.props.");
+                $"[DEPENDENCY VIOLATION] {dockerfilePath} must derive the dotnet-ef version from .config/dotnet-tools.json instead of hardcoding '--version {hardcodedMatch.Groups["version"].Value}'.");
+            return 1;
+        }
+
+        if (!DockerfileCopyDotnetToolsRegex().IsMatch(dockerfile) ||
+            !DockerfileDotnetEfInstallRegex().IsMatch(dockerfile))
+        {
+            Console.WriteLine(
+                $"[DEPENDENCY VIOLATION] {dockerfilePath} must copy .config/dotnet-tools.json and install global dotnet-ef using the version derived from that manifest (aligned with $(DotNetServicingVersion) '{servicingVersion}').");
             return 1;
         }
 
@@ -402,6 +416,12 @@ public static partial class DependencyValidatorService
             packageId.StartsWith("FluentValidation.", StringComparison.Ordinal))
         {
             return "$(FluentValidationVersion)";
+        }
+
+        if (string.Equals(packageId, "Npgsql", StringComparison.Ordinal) ||
+            packageId.StartsWith("Npgsql.", StringComparison.Ordinal))
+        {
+            return "$(NpgsqlVersion)";
         }
 
         return null;

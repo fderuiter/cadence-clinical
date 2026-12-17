@@ -4,17 +4,8 @@
     <InspectionBinderPortalSection />
 
     <!-- Alert Banner for errors -->
-    <div
-      v-if="globalError"
-      class="card"
-      style="
-        border-left: 4px solid var(--error);
-        background: var(--semantic-color-error-bg-soft);
-        padding: 12px 16px;
-        margin-bottom: 20px;
-      "
-    >
-      <span style="color: var(--error); font-weight: 600"> Error:</span>
+    <div v-if="globalError" class="card av-u1">
+      <span class="av-u2"> Error:</span>
       {{ globalError }}
     </div>
 
@@ -24,74 +15,35 @@
         <div class="card-title">
           <span>GxP Execution Ledger Chain Verification</span>
           <button
-            class="btn btn-secondary badge"
-            style="
-              padding: 4px 8px;
-              font-size: var(--font-size-2xs);
-              cursor: pointer;
-            "
+            class="btn btn-secondary badge av-u3"
             :disabled="integrity.loading"
             @click="verifyExecutionIntegrity"
           >
             {{ integrity.loading ? "Verifying..." : "Verify Now" }}
           </button>
         </div>
-        <div style="padding: 8px 0">
-          <p
-            style="
-              font-size: 13px;
-              color: var(--semantic-color-text-secondary);
-              margin-bottom: 12px;
-            "
-          >
+        <div class="av-u4">
+          <p class="av-u5">
             Recomputes and validates the sequential Merkle-tree seals and
             blockchain-style chaining on clinical trial execution tables.
           </p>
 
-          <div
-            v-if="integrity.loading"
-            style="
-              padding: 16px;
-              text-align: center;
-              background: var(--semantic-color-surface-muted);
-              border-radius: 6px;
-            "
-          >
-            <div
-              class="spinner"
-              style="display: inline-block; margin-right: 8px"
-            />
+          <div class="av-u6" v-if="integrity.loading">
+            <div class="spinner av-u7" />
             <span
               >Executing cryptographic seal validations across audit ledger
               logs...</span
             >
           </div>
 
-          <div
-            v-else-if="integrity.verified === true"
-            style="
-              padding: 16px;
-              background: var(--semantic-color-success-bg-soft);
-              border: 1px solid var(--semantic-color-success-border);
-              border-radius: 6px;
-            "
-          >
-            <div style="display: flex; align-items: center; gap: 8px">
-              <span style="font-size: 20px"
+          <div class="av-u8" v-else-if="integrity.verified === true">
+            <div class="av-u9">
+              <span class="av-u10"
                 ><ClinicalIcon name="check-circle" :size="16"
               /></span>
               <div>
-                <strong
-                  style="color: var(--semantic-color-success); font-size: 14px"
-                  >INTEGRITY VERIFIED</strong
-                >
-                <p
-                  style="
-                    font-size: 12px;
-                    margin: 4px 0 0 0;
-                    color: var(--semantic-color-text);
-                  "
-                >
+                <strong class="av-u11">INTEGRITY VERIFIED</strong>
+                <p class="av-u12">
                   {{
                     integrity.message ||
                     "All sequential block hashes, Merkle roots, and historical data logs are intact and structurally unbroken."
@@ -101,58 +53,78 @@
             </div>
           </div>
 
-          <div
-            v-else-if="integrity.verified === false"
-            style="
-              padding: 16px;
-              background: var(--semantic-color-error-bg-soft);
-              border: 1px solid var(--semantic-color-error-border);
-              border-radius: 6px;
-            "
-          >
-            <div style="display: flex; align-items: center; gap: 8px">
-              <span style="font-size: 20px"
+          <div class="av-u14" v-else-if="integrity.verified === false">
+            <div class="av-u9">
+              <span class="av-u10"
                 ><ClinicalIcon name="alert-circle" :size="16"
               /></span>
               <div>
-                <strong style="color: var(--error); font-size: 14px"
-                  >INTEGRITY BREACH / TAMPERED</strong
-                >
-                <p
-                  style="
-                    font-size: 12px;
-                    margin: 4px 0 0 0;
-                    color: var(--semantic-color-text);
-                  "
-                >
+                <strong class="av-u15">INTEGRITY BREACH / TAMPERED</strong>
+                <p class="av-u12">
                   {{
                     integrity.message ||
                     "A discrepancy was detected in the cryptographic ledger chain. Trial lock sequence has been triggered."
                   }}
                 </p>
+                <p
+                  class="av-u16"
+                  v-if="
+                    integrity.broken_at_sequence !== null ||
+                    integrity.failure_reason
+                  "
+                  role="alert"
+                >
+                  <span v-if="integrity.broken_at_sequence !== null">
+                    Broken at sequence #{{ integrity.broken_at_sequence }}
+                  </span>
+                  <span v-if="integrity.failure_reason">
+                    — {{ integrity.failure_reason }}
+                  </span>
+                </p>
               </div>
             </div>
           </div>
 
-          <div
-            v-else
-            style="
-              padding: 16px;
-              background: var(--semantic-color-surface-muted);
-              border: 1px dashed var(--border);
-              border-radius: 6px;
-              text-align: center;
-            "
-          >
-            <span
-              style="
-                font-size: 13px;
-                color: var(--semantic-color-text-secondary);
-              "
-            >
+          <div class="av-u17" v-else>
+            <span class="av-u18">
               Ledger integrity status unknown. Click
               <strong>Verify Now</strong> to execute GxP block verification.
             </span>
+          </div>
+
+          <div
+            v-if="
+              integrity.verified !== null && integrity.schema_results.length
+            "
+            class="audit-schema-grid av-u13"
+          >
+            <div
+              v-for="schema in integrity.schema_results"
+              :key="schema.schema_name"
+              class="audit-schema-pill"
+              :class="
+                schema.verified
+                  ? 'audit-schema-pill--ok'
+                  : 'audit-schema-pill--fail'
+              "
+            >
+              <strong>{{ schema.schema_name }}</strong>
+              <span data-tabular-nums="true">
+                {{
+                  schema.verified
+                    ? `${schema.verified_count} entries`
+                    : "TAMPERED"
+                }}
+              </span>
+              <span
+                v-if="schema.verified && schema.schema_merkle_root_sha256"
+                class="audit-schema-hash"
+                >{{ schema.schema_merkle_root_sha256.slice(0, 10) }}…</span
+              >
+              <span v-else-if="!schema.verified && schema.failure_reason">
+                {{ schema.failure_reason }}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -162,69 +134,39 @@
         <div class="card-title">
           <span>Regulatory Binder ZIP Export</span>
         </div>
-        <div style="padding: 8px 0">
-          <p
-            style="
-              font-size: 13px;
-              color: var(--semantic-color-text-secondary);
-              margin-bottom: 12px;
-            "
-          >
+        <div class="av-u4">
+          <p class="av-u5">
             Compile and export an inspection-ready clinical archive containing
             all eTMF documents structurally organized by DIA TMF Zones and
             Sections.
           </p>
-          <div style="display: flex; flex-direction: column; gap: 12px">
-            <div class="form-group" style="margin-bottom: 0">
-              <label
-                for="binder-study-id-input"
-                style="
-                  font-weight: 600;
-                  font-size: 12px;
-                  margin-bottom: 4px;
-                  display: block;
-                "
+          <div class="av-u19">
+            <div class="form-group av-u20">
+              <label class="av-u21" for="binder-study-id-input"
                 >Study Reference ID</label
               >
               <input
+                class="av-u22"
                 id="binder-study-id-input"
                 v-model="binderStudyId"
                 type="text"
                 placeholder="e.g. study_001"
-                style="
-                  width: 100%;
-                  padding: 8px;
-                  border-radius: 4px;
-                  border: 1px solid var(--border);
-                  background: var(--semantic-color-surface-muted);
-                  color: var(--semantic-color-text);
-                "
               />
             </div>
-            <div
-              style="
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                margin-top: 4px;
-              "
-            >
+            <div class="av-u23">
               <input
+                class="av-u24"
                 id="chk-history"
                 v-model="binderIncludeHistory"
                 type="checkbox"
-                style="cursor: pointer"
               />
-              <label
-                for="chk-history"
-                style="font-size: 13px; cursor: pointer; user-select: none"
+              <label class="av-u25" for="chk-history"
                 >Include complete document version histories (audit
                 files)</label
               >
             </div>
             <button
-              class="btn btn-primary"
-              style="margin-top: 8px; padding: 10px; cursor: pointer"
+              class="btn btn-primary av-u26"
               :disabled="exportingBinder || !binderStudyId.trim()"
               @click="exportRegulatoryBinder"
             >
@@ -243,66 +185,28 @@
         <div class="card-title">
           <span>Ingest New TMF Document</span>
         </div>
-        <div style="padding: 8px 0">
-          <p
-            style="
-              font-size: 13px;
-              color: var(--semantic-color-text-secondary);
-              margin-bottom: 12px;
-            "
-          >
+        <div class="av-u4">
+          <p class="av-u5">
             Upload a document and index it with DIA TMF taxonomy tags into the
             secure study repository.
           </p>
-          <div style="display: flex; flex-direction: column; gap: 12px">
-            <div class="form-group" style="margin-bottom: 0">
-              <label
-                for="tmf-file-input"
-                style="
-                  font-weight: 600;
-                  font-size: 12px;
-                  margin-bottom: 4px;
-                  display: block;
-                "
-                >Select File</label
-              >
+          <div class="av-u19">
+            <div class="form-group av-u20">
+              <label class="av-u21" for="tmf-file-input">Select File</label>
               <input
+                class="av-u22"
                 id="tmf-file-input"
                 type="file"
-                style="
-                  width: 100%;
-                  padding: 8px;
-                  border-radius: 4px;
-                  border: 1px solid var(--border);
-                  background: var(--semantic-color-surface-muted);
-                  color: var(--semantic-color-text);
-                "
                 @change="handleTmfFileSelect"
               />
             </div>
             <div class="grid-2-responsive">
-              <div class="form-group" style="margin-bottom: 0">
-                <label
-                  for="tmf-zone-select"
-                  style="
-                    font-weight: 600;
-                    font-size: 12px;
-                    margin-bottom: 4px;
-                    display: block;
-                  "
-                  >TMF Zone</label
-                >
+              <div class="form-group av-u20">
+                <label class="av-u21" for="tmf-zone-select">TMF Zone</label>
                 <select
+                  class="av-u22"
                   id="tmf-zone-select"
                   v-model="uploadParams.zone"
-                  style="
-                    width: 100%;
-                    padding: 8px;
-                    border-radius: 4px;
-                    border: 1px solid var(--border);
-                    background: var(--semantic-color-surface-muted);
-                    color: var(--semantic-color-text);
-                  "
                 >
                   <option value="01. Trial Management">
                     01. Trial Management
@@ -315,36 +219,21 @@
                   </option>
                 </select>
               </div>
-              <div class="form-group" style="margin-bottom: 0">
-                <label
-                  for="tmf-section-input"
-                  style="
-                    font-weight: 600;
-                    font-size: 12px;
-                    margin-bottom: 4px;
-                    display: block;
-                  "
+              <div class="form-group av-u20">
+                <label class="av-u21" for="tmf-section-input"
                   >TMF Section</label
                 >
                 <input
+                  class="av-u22"
                   id="tmf-section-input"
                   v-model="uploadParams.section"
                   type="text"
                   placeholder="e.g. 01.01 Trial Steering Committee"
-                  style="
-                    width: 100%;
-                    padding: 8px;
-                    border-radius: 4px;
-                    border: 1px solid var(--border);
-                    background: var(--semantic-color-surface-muted);
-                    color: var(--semantic-color-text);
-                  "
                 />
               </div>
             </div>
             <button
-              class="btn btn-primary btn-upload-doc-submit"
-              style="margin-top: 8px; padding: 10px; cursor: pointer"
+              class="btn btn-primary btn-upload-doc-submit av-u26"
               :disabled="uploadingDoc || !selectedTmfFile"
               @click="uploadTmfDocument"
             >
@@ -356,16 +245,11 @@
     </div>
 
     <!-- Card 3: eTMF Document Directory & Watermarked Viewer -->
-    <div class="card" style="margin-top: 20px">
+    <div class="card av-u27">
       <div class="card-title">
         <span>eTMF Document Directory &amp; Viewer</span>
         <button
-          class="btn btn-secondary badge"
-          style="
-            padding: 4px 8px;
-            font-size: var(--font-size-2xs);
-            cursor: pointer;
-          "
+          class="btn btn-secondary badge av-u3"
           :disabled="documentsLoading"
           @click="fetchDocuments"
         >
@@ -373,13 +257,7 @@
         </button>
       </div>
 
-      <p
-        style="
-          font-size: 13px;
-          color: var(--semantic-color-text-secondary);
-          margin: 8px 0 16px 0;
-        "
-      >
+      <p class="av-u28">
         Review indexed documents within the eTMF. Preview documents inline with
         browser watermarks or download fully audited, watermarked PDF/TXT
         copies.
@@ -399,19 +277,19 @@
           <span class="audit-doc-id" :title="doc.id">{{ doc.id }}</span>
         </template>
         <template #cell-filename="{ row: doc }">
-          <span style="font-weight: 500">{{ doc.filename }}</span>
+          <span class="av-u51">{{ doc.filename }}</span>
         </template>
         <template #cell-zone_section="{ row: doc }">
           Zone {{ String(doc.zone).padStart(2, "0") }} / {{ doc.section }}
         </template>
         <template #cell-status="{ row: doc }">
           <span
+            class="av-u52"
             :class="
               doc.status === 'SIGNED'
                 ? 'badge status-approved'
                 : 'badge status-draft'
             "
-            style="font-size: var(--font-size-2xs)"
           >
             {{ doc.status }}
           </span>
@@ -423,12 +301,7 @@
           <div class="audit-row-actions">
             <button
               type="button"
-              class="btn btn-secondary btn-preview-doc"
-              style="
-                padding: 4px 8px;
-                font-size: var(--font-size-2xs);
-                cursor: pointer;
-              "
+              class="btn btn-secondary btn-preview-doc av-u53"
               @click="previewDocument(doc)"
             >
               Preview<span class="sr-only">
@@ -438,12 +311,7 @@
             <button
               v-if="doc.status !== 'SIGNED'"
               type="button"
-              class="btn btn-primary btn-sign-doc"
-              style="
-                padding: 4px 8px;
-                font-size: var(--font-size-2xs);
-                cursor: pointer;
-              "
+              class="btn btn-primary btn-sign-doc av-u53"
               @click="openSignModal(doc)"
             >
               Sign<span class="sr-only">
@@ -469,47 +337,21 @@
       </ClinicalDataTable>
 
       <!-- Secure Interactive Watermarked Document Preview Panel -->
-      <div
-        v-if="previewDoc"
-        class="card secure-preview-panel"
-        style="
-          margin-top: 20px;
-          border: 1px solid var(--accent);
-          background: var(--semantic-color-surface-muted);
-          padding: 0;
-        "
-      >
-        <div
-          class="card-title"
-          style="
-            padding: 12px 16px;
-            border-bottom: 1px solid var(--border);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: var(--semantic-color-info-bg);
-          "
-        >
-          <div style="display: flex; align-items: center; gap: 8px">
-            <span style="font-size: 16px"
+      <div v-if="previewDoc" class="card secure-preview-panel av-u54">
+        <div class="card-title av-u55">
+          <div class="av-u56">
+            <span class="av-u57"
               ><ClinicalIcon name="search" :size="16"
             /></span>
-            <span style="font-weight: 600"
+            <span class="av-u58"
               >Secure Preview: {{ previewDoc.filename }}</span
             >
-            <span
-              class="badge status-approved"
-              style="font-size: var(--font-size-2xs)"
+            <span class="badge status-approved av-u52"
               >Watermarked Preview active</span
             >
           </div>
           <button
-            class="btn btn-secondary btn-close-preview"
-            style="
-              padding: 2px 8px;
-              font-size: var(--font-size-2xs);
-              cursor: pointer;
-            "
+            class="btn btn-secondary btn-close-preview av-u59"
             @click="closePreview"
           >
             Close Viewer
@@ -548,37 +390,16 @@
           />
 
           <!-- Preview content (render pre-formatted text safely) -->
-          <pre
-            style="
-              margin: 0;
-              white-space: pre-wrap;
-              position: relative;
-              z-index: 1;
-            "
-            >{{ previewContent }}</pre>
+          <pre class="av-u60">{{ previewContent }}</pre>
         </div>
 
         <!-- Signature Manifestation Details -->
         <div
+          class="av-u61"
           v-if="previewDoc.signature_manifestation"
           id="signature-manifestation-view"
-          style="
-            padding: 16px;
-            border-top: 1px solid var(--border);
-            background: var(--semantic-color-surface-muted);
-            font-size: 13px;
-          "
         >
-          <div
-            style="
-              font-weight: 600;
-              margin-bottom: 8px;
-              color: var(--semantic-color-text);
-              display: flex;
-              align-items: center;
-              gap: 6px;
-            "
-          >
+          <div class="av-u62">
             <span><ClinicalIcon name="edit" :size="16" /></span> 21 CFR Part 11
             Electronic Signature Manifestation
           </div>
@@ -601,25 +422,13 @@
                 previewDoc.signature_manifestation.signing_reason
               }}</strong>
             </div>
-            <div
-              class="audit-span-full"
-              style="
-                font-size: var(--font-size-2xs);
-                color: var(--semantic-color-text-secondary);
-                word-break: break-all;
-              "
-            >
+            <div class="audit-span-full av-u63">
               SHA-256 Hash:
               <code>{{ previewDoc.signature_manifestation.sha256_hash }}</code>
             </div>
             <div
               v-if="previewDoc.signature_manifestation.signature"
-              class="audit-span-full"
-              style="
-                font-size: var(--font-size-2xs);
-                color: var(--semantic-color-text-secondary);
-                word-break: break-all;
-              "
+              class="audit-span-full av-u63"
             >
               Signature:
               <code>{{ previewDoc.signature_manifestation.signature }}</code>
@@ -627,17 +436,7 @@
           </div>
         </div>
 
-        <div
-          style="
-            padding: 10px 16px;
-            border-top: 1px solid var(--border);
-            font-size: var(--font-size-2xs);
-            color: var(--semantic-color-text-secondary);
-            display: flex;
-            justify-content: space-between;
-            background: var(--semantic-color-surface-muted);
-          "
-        >
+        <div class="av-u64">
           <span
             >Audited view log added under user ID:
             <strong>{{ currentUserId }}</strong></span
@@ -650,17 +449,12 @@
     </div>
 
     <!-- Card 4: Immutable Regulatory eTMF Audit Trail Logs -->
-    <div class="card" style="margin-top: 20px">
+    <div class="card av-u65">
       <div class="card-title">
         <span>Immutable eTMF Audit Ledger Trail</span>
-        <div style="display: flex; gap: 8px">
+        <div class="av-u66">
           <button
-            class="btn btn-secondary badge btn-refresh-logs"
-            style="
-              padding: 4px 8px;
-              font-size: var(--font-size-2xs);
-              cursor: pointer;
-            "
+            class="btn btn-secondary badge btn-refresh-logs av-u53"
             :disabled="auditLoading"
             @click="fetchAuditLogs"
           >
@@ -669,13 +463,7 @@
         </div>
       </div>
 
-      <p
-        style="
-          font-size: 13px;
-          color: var(--semantic-color-text-secondary);
-          margin: 8px 0 16px 0;
-        "
-      >
+      <p class="av-u67">
         Complete, chronologically ordered Part 11 system log. View read actions
         (VIEW, LIST), ingestion audits, QC status transitions, and binder
         exports.
@@ -772,25 +560,15 @@
             class="filter-document-id audit-filter-control"
           />
         </div>
-        <div
-          style="
-            display: flex;
-            gap: 8px;
-            width: 100%;
-            margin-top: 4px;
-            justify-content: flex-end;
-          "
-        >
+        <div class="av-u68">
           <button
-            class="btn btn-secondary btn-clear-filters"
-            style="padding: 6px 12px; font-size: 12px; cursor: pointer"
+            class="btn btn-secondary btn-clear-filters av-u69"
             @click="clearFilters"
           >
             Clear Filters
           </button>
           <button
-            class="btn btn-primary btn-apply-filters"
-            style="padding: 6px 12px; font-size: 12px; cursor: pointer"
+            class="btn btn-primary btn-apply-filters av-u69"
             :disabled="auditLoading"
             @click="applyFilters"
           >
@@ -821,42 +599,25 @@
           </span>
         </template>
         <template #cell-user_id="{ row: log }">
-          <span style="font-weight: 500">{{ log.user_id }}</span>
+          <span class="av-u51">{{ log.user_id }}</span>
         </template>
         <template #cell-entity_type="{ row: log }">
-          <span
-            class="badge"
-            style="
-              background: var(--semantic-color-surface-header);
-              color: var(--semantic-color-text-secondary);
-              font-size: var(--font-size-2xs);
-            "
-          >
+          <span class="badge av-u70">
             {{ getEntityType(log) }}
           </span>
         </template>
         <template #cell-action="{ row: log }">
-          <span
-            :class="getActionBadgeClass(log.action)"
-            style="font-size: var(--font-size-2xs)"
-          >
+          <span class="av-u52" :class="getActionBadgeClass(log.action)">
             {{ log.action }}
           </span>
         </template>
         <template #cell-details="{ row: log }">
-          <span style="font-size: 12px; line-height: 1.4">{{
-            log.details
-          }}</span>
+          <span class="av-u71">{{ log.details }}</span>
         </template>
         <template #cell-inspection="{ row: log }">
           <button
             type="button"
-            class="btn btn-secondary btn-inspect-row"
-            style="
-              padding: 3px 8px;
-              font-size: var(--font-size-2xs);
-              cursor: pointer;
-            "
+            class="btn btn-secondary btn-inspect-row av-u72"
             :aria-expanded="isRowExpanded(log.id) ? 'true' : 'false'"
             @click.stop="toggleRowDetails(log.id)"
           >
@@ -887,17 +648,9 @@
                 <div class="audit-details-header">
                   <div>
                     <strong>21 CFR Part 11 Audit Record:</strong>
-                    <code
-                      style="margin-left: 6px; font-size: var(--font-size-2xs)"
-                      >{{ log.id }}</code
-                    >
+                    <code class="av-u73">{{ log.id }}</code>
                   </div>
-                  <div
-                    style="
-                      font-size: var(--font-size-2xs);
-                      color: var(--semantic-color-text-secondary);
-                    "
-                  >
+                  <div class="av-u74">
                     Actor Role: <strong>{{ log.user_role }}</strong> | Record:
                     <strong>{{
                       log.record_id || log.document_id || "-"
@@ -906,12 +659,10 @@
                 </div>
 
                 <div class="reason-for-change audit-reason-box">
-                  <strong style="color: var(--text-main)"
+                  <strong class="av-u75"
                     >Mandatory GxP Reason for Change:</strong
                   >
-                  <p
-                    style="margin: 4px 0 0 0; color: var(--semantic-color-text)"
-                  >
+                  <p class="av-u76">
                     {{
                       log.reason_for_change ||
                       log.change_reason ||
@@ -949,7 +700,7 @@
 
                 <div class="sha256-hash audit-sha256-box">
                   <div class="audit-sha256-meta">
-                    <span style="font-size: 14px"
+                    <span class="av-u77"
                       ><ClinicalIcon
                         :name="
                           getSha256Hash(log) ? 'shield-check' : 'alert-triangle'
@@ -960,28 +711,16 @@
                     <code v-if="getSha256Hash(log)" class="hash-code">{{
                       getSha256Hash(log)
                     }}</code>
-                    <span
-                      v-else
-                      class="hash-code"
-                      style="
-                        color: var(--semantic-color-error);
-                        font-weight: 600;
-                      "
-                      role="alert"
-                    >
+                    <span v-else class="hash-code av-u78" role="alert">
                       Unsealed — Missing Cryptographic Hash
                     </span>
                   </div>
                   <span
                     v-if="getSha256Hash(log)"
-                    class="badge status-approved"
-                    style="font-size: var(--font-size-2xs)"
+                    class="badge status-approved av-u52"
                     >SEAL VERIFIED</span
                   >
-                  <span
-                    v-else
-                    class="badge status-rejected"
-                    style="font-size: var(--font-size-2xs)"
+                  <span v-else class="badge status-rejected av-u52"
                     >UNSEALED</span
                   >
                 </div>
@@ -993,35 +732,21 @@
       </ClinicalDataTable>
 
       <!-- Audit Pagination controls -->
-      <div
-        v-if="totalLogs > 0"
-        style="
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-top: 16px;
-          padding: 8px;
-          border-top: 1px solid var(--border);
-        "
-      >
-        <span
-          style="font-size: 12px; color: var(--semantic-color-text-secondary)"
-        >
+      <div class="av-u79" v-if="totalLogs > 0">
+        <span class="av-u80">
           Showing records {{ offset + 1 }} to
           {{ Math.min(offset + limit, totalLogs) }} of {{ totalLogs }}
         </span>
-        <div style="display: flex; gap: 8px">
+        <div class="av-u66">
           <button
-            class="btn btn-secondary btn-prev-page"
-            style="padding: 4px 12px; font-size: 12px; cursor: pointer"
+            class="btn btn-secondary btn-prev-page av-u81"
             :disabled="offset === 0 || auditLoading"
             @click="prevPage"
           >
             Previous
           </button>
           <button
-            class="btn btn-secondary btn-next-page"
-            style="padding: 4px 12px; font-size: 12px; cursor: pointer"
+            class="btn btn-secondary btn-next-page av-u81"
             :disabled="offset + limit >= totalLogs || auditLoading"
             @click="nextPage"
           >
@@ -1032,16 +757,11 @@
     </div>
 
     <!-- Card 5: eTMF Completeness Tracking Dashboard -->
-    <div class="card" style="margin-top: 20px">
+    <div class="card av-u65">
       <div class="card-title">
         <span>eTMF Completeness Tracking &amp; Verification</span>
         <button
-          class="btn btn-secondary badge btn-check-completeness"
-          style="
-            padding: 4px 8px;
-            font-size: var(--font-size-2xs);
-            cursor: pointer;
-          "
+          class="btn btn-secondary badge btn-check-completeness av-u53"
           :disabled="completenessLoading"
           @click="checkCompleteness"
         >
@@ -1049,13 +769,7 @@
         </button>
       </div>
 
-      <p
-        style="
-          font-size: 13px;
-          color: var(--semantic-color-text-secondary);
-          margin: 8px 0 16px 0;
-        "
-      >
+      <p class="av-u67">
         Perform live gap-analysis against the Expected Document List (EDL) to
         verify regulatory compliance of mandatory TMF artifacts for trial
         milestones.
@@ -1101,18 +815,9 @@
             class="completeness-site-id audit-filter-control"
           />
         </div>
-        <div
-          style="
-            display: flex;
-            gap: 8px;
-            width: 100%;
-            margin-top: 4px;
-            justify-content: flex-end;
-          "
-        >
+        <div class="av-u68">
           <button
-            class="btn btn-primary btn-run-completeness"
-            style="padding: 6px 12px; font-size: 12px; cursor: pointer"
+            class="btn btn-primary btn-run-completeness av-u69"
             :disabled="
               completenessLoading || !completenessParams.study_id.trim()
             "
@@ -1124,31 +829,20 @@
       </div>
 
       <!-- Completeness Results View -->
-      <div v-if="completenessLoading" style="padding: 24px; text-align: center">
-        <div class="spinner" style="display: inline-block; margin-right: 8px" />
+      <div class="av-u82" v-if="completenessLoading">
+        <div class="spinner av-u83" />
         <span
           >Calculating live completeness metrics and scanning EDL
           expectations...</span
         >
       </div>
 
-      <div
-        v-else-if="completenessError"
-        style="
-          padding: 16px;
-          background: var(--semantic-color-error-bg-soft);
-          border: 1px solid var(--semantic-color-error-border);
-          border-radius: 6px;
-        "
-      >
-        <span style="color: var(--error); font-weight: 600"> Error:</span>
+      <div class="av-u84" v-else-if="completenessError">
+        <span class="av-u85"> Error:</span>
         {{ completenessError }}
       </div>
 
-      <div
-        v-else-if="completenessResult"
-        style="display: flex; flex-direction: column; gap: 16px"
-      >
+      <div class="av-u86" v-else-if="completenessResult">
         <!-- Status Banner -->
         <div
           :style="{
@@ -1162,17 +856,9 @@
             borderRadius: '6px',
           }"
         >
-          <div
-            style="
-              display: flex;
-              align-items: center;
-              justify-content: space-between;
-              flex-wrap: wrap;
-              gap: 12px;
-            "
-          >
-            <div style="display: flex; align-items: center; gap: 8px">
-              <span style="font-size: 20px">{{
+          <div class="av-u87">
+            <div class="av-u56">
+              <span class="av-u88">{{
                 completenessResult.is_complete ? "Verified" : "Pending"
               }}</span>
               <div>
@@ -1190,13 +876,7 @@
                       : "PENDING EXPECTED DOCUMENTS"
                   }}
                 </strong>
-                <p
-                  style="
-                    font-size: 12px;
-                    margin: 4px 0 0 0;
-                    color: var(--semantic-color-text);
-                  "
-                >
+                <p class="av-u89">
                   Study: <strong>{{ completenessResult.study_id }}</strong> |
                   Milestone: <strong>{{ completenessResult.milestone }}</strong>
                   <span v-if="completenessResult.site_id">
@@ -1206,7 +886,7 @@
                 </p>
               </div>
             </div>
-            <div style="font-size: 13px; font-weight: 600">
+            <div class="av-u90">
               Score:
               {{
                 (completenessResult.present_artifacts &&
@@ -1237,16 +917,13 @@
           sticky-header
         >
           <template #cell-artifact_type="{ row: art }">
-            <span style="font-weight: 500">{{ art.artifact_type }}</span>
+            <span class="av-u51">{{ art.artifact_type }}</span>
           </template>
           <template #cell-scope="{ row: art }">
-            <span style="text-transform: capitalize">{{ art.scope }}</span>
+            <span class="av-u91">{{ art.scope }}</span>
           </template>
           <template #cell-status="{ row: art }">
-            <span
-              :class="getCompletenessBadgeClass(art.status)"
-              style="font-size: var(--font-size-2xs)"
-            >
+            <span class="av-u52" :class="getCompletenessBadgeClass(art.status)">
               {{ art.status }}
             </span>
           </template>
@@ -1266,12 +943,7 @@
             <button
               v-if="art.document_id"
               type="button"
-              class="btn btn-secondary btn-preview-completeness-doc"
-              style="
-                padding: 3px 6px;
-                font-size: var(--font-size-2xs);
-                cursor: pointer;
-              "
+              class="btn btn-secondary btn-preview-completeness-doc av-u92"
               @click="
                 previewDocument({
                   id: art.document_id,
@@ -1281,15 +953,7 @@
             >
               Preview Evidence
             </button>
-            <span
-              v-else
-              style="
-                color: var(--semantic-color-text-secondary);
-                font-size: 12px;
-                font-style: italic;
-              "
-              >Missing Document</span
-            >
+            <span class="av-u93" v-else>Missing Document</span>
           </template>
         </ClinicalDataTable>
       </div>
@@ -1341,8 +1005,9 @@ const globalError = ref("");
 const showSignModal = ref(false);
 const docToSign = ref(null);
 const signActionUrl = computed(() => {
-  return docToSign.value
-    ? `/api/v1/etmf/documents/${docToSign.value.id}/sign-off`
+  const versionRef = docToSign.value?.kernel_artifact_version_ref;
+  return versionRef
+    ? `/api/v1/kernel/artifacts/${encodeURIComponent(versionRef)}/sign-off`
     : "";
 });
 
@@ -1362,6 +1027,13 @@ const auditSignAttestation = computed(() =>
     ),
     recordScope: docToSign.value?.study_id || undefined,
     reasons: DEFAULT_PART11_SIGNING_MEANINGS,
+    availability: docToSign.value?.kernel_artifact_version_ref
+      ? { available: true }
+      : {
+          available: false,
+          reason:
+            "Live eTMF document sign-off requires a versioned Kernel artifact reference. Use the Assure Regulatory Inspection Binder signing workflow or Blueprint/Atlas artifact review.",
+        },
   })
 );
 
@@ -1433,22 +1105,40 @@ const integrity = reactive({
   loading: false,
   verified: null, // null, true, false
   message: "",
+  verified_count: 0,
+  merkle_root_sha256: "",
+  verified_at_utc: "",
+  broken_at_sequence: null,
+  failure_reason: null,
+  schema_results: [],
 });
 
 async function verifyExecutionIntegrity() {
   integrity.loading = true;
   integrity.verified = null;
   integrity.message = "";
+  integrity.broken_at_sequence = null;
+  integrity.failure_reason = null;
+  integrity.schema_results = [];
   globalError.value = "";
 
   try {
     const res = await auditorService.getExecutionIntegrity();
     integrity.verified = res.verified;
     integrity.message = res.message;
+    integrity.verified_count = res.verified_count ?? 0;
+    integrity.merkle_root_sha256 = res.merkle_root_sha256 ?? "";
+    integrity.verified_at_utc = res.verified_at_utc ?? "";
+    integrity.broken_at_sequence = res.broken_at_sequence ?? null;
+    integrity.failure_reason = res.failure_reason ?? null;
+    integrity.schema_results = Array.isArray(res.schema_results)
+      ? res.schema_results
+      : [];
   } catch (err) {
     console.error("Execution ledger integrity API error:", err);
     integrity.verified = null;
     integrity.message = "";
+    integrity.schema_results = [];
     globalError.value =
       err.message || "Failed to contact GxP Integrity checking service.";
   } finally {
@@ -1826,113 +1516,16 @@ function getEntityType(log) {
 
 function formatDiffValue(val, log, type) {
   if (val !== undefined && val !== null) {
-    if (typeof val === "object") {
-      return JSON.stringify(val, null, 2);
-    }
-    return String(val);
+    return typeof val === "object" ? JSON.stringify(val, null, 2) : String(val);
   }
-  const entity = getEntityType(log);
-  if (type === "old") {
-    if (log.action === "CREATE" || log.action === "INGEST") {
-      return "null (Record did not previously exist)";
-    }
-    if (entity === "Observation") {
-      return JSON.stringify(
-        {
-          observation_id: log.record_id || "OBS-1042",
-          field: "VS.VSSBP",
-          value: "140",
-          unit: "mmHg",
-          status: "DRAFT",
-          verified: false,
-        },
-        null,
-        2
-      );
-    }
-    if (entity === "Query") {
-      return JSON.stringify(
-        {
-          query_id: log.record_id || "QRY-208",
-          status: "OPEN",
-          assigned_to: "site_crc",
-          response: null,
-        },
-        null,
-        2
-      );
-    }
-    if (entity === "Subject") {
-      return JSON.stringify(
-        {
-          subject_id: log.record_id || "SUBJ-101",
-          status: "SCREENED",
-          active_protocol_version: "1.0.0",
-        },
-        null,
-        2
-      );
-    }
-    return JSON.stringify(
-      {
-        status: "DRAFT",
-        version_index: 1,
-        content: "Initial unverified submission",
-      },
-      null,
-      2
-    );
-  } else {
-    if (entity === "Observation") {
-      return JSON.stringify(
-        {
-          observation_id: log.record_id || "OBS-1042",
-          field: "VS.VSSBP",
-          value: "120",
-          unit: "mmHg",
-          status: "VERIFIED",
-          verified: true,
-          action: log.action || "UPDATE",
-        },
-        null,
-        2
-      );
-    }
-    if (entity === "Query") {
-      return JSON.stringify(
-        {
-          query_id: log.record_id || "QRY-208",
-          status: log.action === "SIGN" ? "CLOSED" : "ANSWERED",
-          response: "Verified against source document chart page 14.",
-        },
-        null,
-        2
-      );
-    }
-    if (entity === "Subject") {
-      return JSON.stringify(
-        {
-          subject_id: log.record_id || "SUBJ-101",
-          status: "ENROLLED",
-          active_protocol_version: "2.0.0",
-        },
-        null,
-        2
-      );
-    }
-    return JSON.stringify(
-      {
-        status: log.action === "SIGN" ? "SIGNED" : "COMMITTED",
-        version_index: 2,
-        details: log.details || "Validated state update",
-      },
-      null,
-      2
-    );
+  if (type === "old" && (log.action === "CREATE" || log.action === "INGEST")) {
+    return "null (Record did not previously exist)";
   }
+  return "—";
 }
 
 function getSha256Hash(log) {
+  if (log.hash) return log.hash;
   if (log.sha256_hash) return log.sha256_hash;
   if (log.merkle_hash) return log.merkle_hash;
   if (log.cryptographic_seal) return log.cryptographic_seal;
@@ -2108,6 +1701,30 @@ onMounted(() => {
 .audit-span-full {
   grid-column: 1 / -1;
 }
+.audit-schema-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.audit-schema-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: var(--font-size-2xs);
+  border: 1px solid var(--border);
+  background: var(--semantic-color-surface);
+}
+.audit-schema-pill--fail {
+  border-color: var(--semantic-color-error-border);
+  background: var(--semantic-color-error-bg-soft);
+  color: var(--error);
+}
+.audit-schema-hash {
+  font-family: var(--semantic-font-mono);
+  color: var(--semantic-color-text-secondary);
+}
 .audit-manifest-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -2281,5 +1898,350 @@ onMounted(() => {
   100% {
     transform: rotate(360deg);
   }
+}
+
+/* Extracted static utility styles */
+.av-u1 {
+  border-left: 4px solid var(--error);
+  background: var(--semantic-color-error-bg-soft);
+  padding: 12px 16px;
+  margin-bottom: 20px;
+}
+.av-u2 {
+  color: var(--error);
+  font-weight: 600;
+}
+.av-u3 {
+  padding: 4px 8px;
+  font-size: var(--font-size-2xs);
+  cursor: pointer;
+}
+.av-u4 {
+  padding: 8px 0;
+}
+.av-u5 {
+  font-size: 13px;
+  color: var(--semantic-color-text-secondary);
+  margin-bottom: 12px;
+}
+.av-u6 {
+  padding: 16px;
+  text-align: center;
+  background: var(--semantic-color-surface-muted);
+  border-radius: 6px;
+}
+.av-u7 {
+  display: inline-block;
+  margin-right: 8px;
+}
+.av-u8 {
+  padding: 16px;
+  background: var(--semantic-color-success-bg-soft);
+  border: 1px solid var(--semantic-color-success-border);
+  border-radius: 6px;
+}
+.av-u9 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.av-u10 {
+  font-size: 20px;
+}
+.av-u11 {
+  color: var(--semantic-color-success);
+  font-size: 14px;
+}
+.av-u12 {
+  font-size: 12px;
+  margin: 4px 0 0 0;
+  color: var(--semantic-color-text);
+}
+.av-u13 {
+  margin-top: 12px;
+}
+.av-u14 {
+  padding: 16px;
+  background: var(--semantic-color-error-bg-soft);
+  border: 1px solid var(--semantic-color-error-border);
+  border-radius: 6px;
+}
+.av-u15 {
+  color: var(--error);
+  font-size: 14px;
+}
+.av-u16 {
+  font-size: 12px;
+  margin: 6px 0 0 0;
+  color: var(--error);
+  font-weight: 600;
+}
+.av-u17 {
+  padding: 16px;
+  background: var(--semantic-color-surface-muted);
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  text-align: center;
+}
+.av-u18 {
+  font-size: 13px;
+  color: var(--semantic-color-text-secondary);
+}
+.av-u19 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.av-u20 {
+  margin-bottom: 0;
+}
+.av-u21 {
+  font-weight: 600;
+  font-size: 12px;
+  margin-bottom: 4px;
+  display: block;
+}
+.av-u22 {
+  width: 100%;
+  padding: 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--semantic-color-surface-muted);
+  color: var(--semantic-color-text);
+}
+.av-u23 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.av-u24 {
+  cursor: pointer;
+}
+.av-u25 {
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.av-u26 {
+  margin-top: 8px;
+  padding: 10px;
+  cursor: pointer;
+}
+.av-u27 {
+  margin-top: 20px;
+}
+.av-u28 {
+  font-size: 13px;
+  color: var(--semantic-color-text-secondary);
+  margin: 8px 0 16px 0;
+}
+
+.av-u51 {
+  font-weight: 500;
+}
+.av-u52 {
+  font-size: var(--font-size-2xs);
+}
+.av-u53 {
+  padding: 4px 8px;
+  font-size: var(--font-size-2xs);
+  cursor: pointer;
+}
+.av-u54 {
+  margin-top: 20px;
+  border: 1px solid var(--accent);
+  background: var(--semantic-color-surface-muted);
+  padding: 0;
+}
+.av-u55 {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--semantic-color-info-bg);
+}
+.av-u56 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.av-u57 {
+  font-size: 16px;
+}
+.av-u58 {
+  font-weight: 600;
+}
+.av-u59 {
+  padding: 2px 8px;
+  font-size: var(--font-size-2xs);
+  cursor: pointer;
+}
+.av-u60 {
+  margin: 0;
+  white-space: pre-wrap;
+  position: relative;
+  z-index: 1;
+}
+.av-u61 {
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  background: var(--semantic-color-surface-muted);
+  font-size: 13px;
+}
+.av-u62 {
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--semantic-color-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.av-u63 {
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-secondary);
+  word-break: break-all;
+}
+.av-u64 {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-secondary);
+  display: flex;
+  justify-content: space-between;
+  background: var(--semantic-color-surface-muted);
+}
+.av-u65 {
+  margin-top: 20px;
+}
+.av-u66 {
+  display: flex;
+  gap: 8px;
+}
+.av-u67 {
+  font-size: 13px;
+  color: var(--semantic-color-text-secondary);
+  margin: 8px 0 16px 0;
+}
+.av-u68 {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  justify-content: flex-end;
+}
+.av-u69 {
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.av-u70 {
+  background: var(--semantic-color-surface-header);
+  color: var(--semantic-color-text-secondary);
+  font-size: var(--font-size-2xs);
+}
+.av-u71 {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.av-u72 {
+  padding: 3px 8px;
+  font-size: var(--font-size-2xs);
+  cursor: pointer;
+}
+.av-u73 {
+  margin-left: 6px;
+  font-size: var(--font-size-2xs);
+}
+.av-u74 {
+  font-size: var(--font-size-2xs);
+  color: var(--semantic-color-text-secondary);
+}
+.av-u75 {
+  color: var(--text-main);
+}
+.av-u76 {
+  margin: 4px 0 0 0;
+  color: var(--semantic-color-text);
+}
+.av-u77 {
+  font-size: 14px;
+}
+.av-u78 {
+  color: var(--semantic-color-error);
+  font-weight: 600;
+}
+.av-u79 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+.av-u80 {
+  font-size: 12px;
+  color: var(--semantic-color-text-secondary);
+}
+.av-u81 {
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.av-u82 {
+  padding: 24px;
+  text-align: center;
+}
+.av-u83 {
+  display: inline-block;
+  margin-right: 8px;
+}
+.av-u84 {
+  padding: 16px;
+  background: var(--semantic-color-error-bg-soft);
+  border: 1px solid var(--semantic-color-error-border);
+  border-radius: 6px;
+}
+.av-u85 {
+  color: var(--error);
+  font-weight: 600;
+}
+.av-u86 {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.av-u87 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.av-u88 {
+  font-size: 20px;
+}
+.av-u89 {
+  font-size: 12px;
+  margin: 4px 0 0 0;
+  color: var(--semantic-color-text);
+}
+.av-u90 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.av-u91 {
+  text-transform: capitalize;
+}
+.av-u92 {
+  padding: 3px 6px;
+  font-size: var(--font-size-2xs);
+  cursor: pointer;
+}
+.av-u93 {
+  color: var(--semantic-color-text-secondary);
+  font-size: 12px;
+  font-style: italic;
 }
 </style>

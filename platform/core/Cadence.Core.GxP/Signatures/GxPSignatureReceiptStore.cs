@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -99,6 +101,34 @@ public sealed class ElectronicSignatureReceiptConfiguration : IEntityTypeConfigu
 }
 
 /// <summary>
+/// Bounded filter criteria for querying tenant-scoped 21 CFR Part 11 signature receipts from
+/// <c>core.electronic_signature_receipts</c> without cross-schema SQL joins.
+/// </summary>
+/// <param name="TargetEntity">Optional exact logical entity type filter.</param>
+/// <param name="TargetEntityKey">Optional exact logical entity key filter.</param>
+/// <param name="SignerId">Optional exact verified signer identifier filter.</param>
+/// <param name="FromUtc">Optional inclusive UTC lower bound on <see cref="GxPSignatureReceipt.SignedAtUtc"/>.</param>
+/// <param name="ToUtc">Optional inclusive UTC upper bound on <see cref="GxPSignatureReceipt.SignedAtUtc"/>.</param>
+/// <param name="Limit">Maximum number of receipts to return (clamped to <c>[1, MaxLimit]</c>).</param>
+public sealed record GxPSignatureReceiptQuery(
+    string? TargetEntity = null,
+    string? TargetEntityKey = null,
+    string? SignerId = null,
+    DateTimeOffset? FromUtc = null,
+    DateTimeOffset? ToUtc = null,
+    int Limit = GxPSignatureReceiptQuery.DefaultLimit)
+{
+    /// <summary>Default bounded page size for signature receipt queries.</summary>
+    public const int DefaultLimit = 50;
+
+    /// <summary>Maximum allowed page size for signature receipt queries.</summary>
+    public const int MaxLimit = 200;
+
+    /// <summary>Returns <see cref="Limit"/> clamped to <c>[1, MaxLimit]</c>.</summary>
+    public int EffectiveLimit => Math.Clamp(Limit, 1, MaxLimit);
+}
+
+/// <summary>
 /// Persists and retrieves 21 CFR Part 11 <see cref="GxPSignatureReceipt"/> records. When invoked inside an active
 /// <c>GxPProductWriteTransaction</c>, writes enlist into the same relational transaction so receipts roll back
 /// atomically if the mutation fails.
@@ -113,6 +143,15 @@ public interface IGxPSignatureReceiptStore
 
     /// <summary>Loads a persisted receipt by <paramref name="signatureId"/>, or <see langword="null"/> if not found.</summary>
     Task<GxPSignatureReceipt?> GetAsync(Guid signatureId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists tenant-scoped persisted signature receipts matching <paramref name="query"/>, ordered newest-first
+    /// and bounded to at most <see cref="GxPSignatureReceiptQuery.MaxLimit"/> rows.
+    /// </summary>
+    Task<IReadOnlyList<GxPSignatureReceipt>> ListAsync(
+        ClinicalTenantId tenantId,
+        GxPSignatureReceiptQuery query,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>Process-local fallback <see cref="IGxPSignatureReceiptStore"/> used when PostgreSQL Core storage is not wired.</summary>
@@ -141,6 +180,67 @@ public sealed class InMemoryGxPSignatureReceiptStore : IGxPSignatureReceiptStore
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(_receipts.TryGetValue(signatureId, out GxPSignatureReceipt? found) ? found : null);
     }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<GxPSignatureReceipt>> ListAsync(
+        ClinicalTenantId tenantId,
+        GxPSignatureReceiptQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(query);
+        if (tenantId.IsEmpty)
+        {
+            return Task.FromResult<IReadOnlyList<GxPSignatureReceipt>>([]);
+        }
+
+        IReadOnlyList<GxPSignatureReceipt> results = FilterInMemory(_receipts.Values, tenantId, query);
+        return Task.FromResult(results);
+    }
+
+    internal static IReadOnlyList<GxPSignatureReceipt> FilterInMemory(
+        IEnumerable<GxPSignatureReceipt> source,
+        ClinicalTenantId tenantId,
+        GxPSignatureReceiptQuery query)
+    {
+        string? targetEntity = NormalizeFilter(query.TargetEntity);
+        string? targetEntityKey = NormalizeFilter(query.TargetEntityKey);
+        string? signerId = NormalizeFilter(query.SignerId);
+
+        IEnumerable<GxPSignatureReceipt> filtered = source.Where(r => r.TenantId == tenantId);
+        if (targetEntity is not null)
+        {
+            filtered = filtered.Where(r => string.Equals(r.TargetEntity, targetEntity, StringComparison.Ordinal));
+        }
+
+        if (targetEntityKey is not null)
+        {
+            filtered = filtered.Where(r => string.Equals(r.TargetEntityKey, targetEntityKey, StringComparison.Ordinal));
+        }
+
+        if (signerId is not null)
+        {
+            filtered = filtered.Where(r => string.Equals(r.SignerId, signerId, StringComparison.Ordinal));
+        }
+
+        if (query.FromUtc is { } fromUtc)
+        {
+            filtered = filtered.Where(r => r.SignedAtUtc >= fromUtc);
+        }
+
+        if (query.ToUtc is { } toUtc)
+        {
+            filtered = filtered.Where(r => r.SignedAtUtc <= toUtc);
+        }
+
+        return [.. filtered
+            .OrderByDescending(r => r.SignedAtUtc)
+            .ThenByDescending(r => r.SignatureId)
+            .Take(query.EffectiveLimit)];
+    }
+
+    private static string? NormalizeFilter(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
 /// <summary>
@@ -221,6 +321,67 @@ public sealed class PostgresGxPSignatureReceiptStore(IServiceScopeFactory scopes
             .ConfigureAwait(false);
 
         return row is null ? null : MapToReceipt(row);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<GxPSignatureReceipt>> ListAsync(
+        ClinicalTenantId tenantId,
+        GxPSignatureReceiptQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (tenantId.IsEmpty)
+        {
+            return [];
+        }
+
+        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+        CoreSignatureTokenDbContext? db = scope.ServiceProvider.GetService<CoreSignatureTokenDbContext>();
+        if (db is null || !db.Database.IsRelational())
+        {
+            return InMemoryGxPSignatureReceiptStore.FilterInMemory(_inMemoryFallback.Values, tenantId, query);
+        }
+
+        IQueryable<ElectronicSignatureReceiptRecord> rows = db.ElectronicSignatureReceipts
+            .AsNoTracking()
+            .Where(r => r.TenantId == tenantId);
+
+        if (!string.IsNullOrWhiteSpace(query.TargetEntity))
+        {
+            string targetEntity = query.TargetEntity.Trim();
+            rows = rows.Where(r => r.TargetEntity == targetEntity);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.TargetEntityKey))
+        {
+            string targetEntityKey = query.TargetEntityKey.Trim();
+            rows = rows.Where(r => r.TargetEntityKey == targetEntityKey);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.SignerId))
+        {
+            string signerId = query.SignerId.Trim();
+            rows = rows.Where(r => r.SignerId == signerId);
+        }
+
+        if (query.FromUtc is { } fromUtc)
+        {
+            rows = rows.Where(r => r.SignedAtUtc >= fromUtc);
+        }
+
+        if (query.ToUtc is { } toUtc)
+        {
+            rows = rows.Where(r => r.SignedAtUtc <= toUtc);
+        }
+
+        List<ElectronicSignatureReceiptRecord> matches = await rows
+            .OrderByDescending(r => r.SignedAtUtc)
+            .ThenByDescending(r => r.SignatureId)
+            .Take(query.EffectiveLimit)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return [.. matches.Select(MapToReceipt)];
     }
 
     private void PersistStandalone(GxPSignatureReceipt receipt)
