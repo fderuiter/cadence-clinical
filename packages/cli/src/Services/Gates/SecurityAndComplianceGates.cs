@@ -36,7 +36,7 @@ public static class SecurityAndComplianceGates
         },
         new("security", ["audit-security", "detect-secrets", "secrets-scan"],
             "Scans changed or tracked files for hard-coded secrets, high-entropy strings, credentials, and tokens against sharded `baselines/secrets/` SHA-1 hashes",
-            ctx => SecurityAuditorService.AuditSecurity(ctx.TargetFiles, ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef) == 0)
+            ctx => SecurityAuditorService.AuditSecurity(ctx.TargetFiles, ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef, forceTrackedScope: ctx.ForceTrackedScope, includeUntracked: ctx.IncludeUntracked) == 0)
         {
             TakesFiles = true,
             PreCommit = PreCommitMode.Quick,
@@ -44,7 +44,7 @@ public static class SecurityAndComplianceGates
         },
         new("deid", ["deid-compliance-scan"],
             "PHI/PII in changed or tracked files including authored `docs/`, root portal docs, `.vue` templates and `stores/` (vendored `docs/CDISC/`, `docs/NCI/`, `docs/SDLC/runs/` and `baselines/` excluded), ratcheted by per-unit `baselines/deid/<unit>.baseline.txt` shards; a line that is not PHI takes a `deid-ignore` comment",
-            ctx => DeidComplianceService.ScanDeidCompliance(ctx.Files, ctx.RepoRoot, preCommit: ctx.PreCommit, indexReader: ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef) == 0)
+            ctx => DeidComplianceService.ScanDeidCompliance(ctx.Files, ctx.RepoRoot, preCommit: ctx.PreCommit, indexReader: ctx.IndexReader, baseRef: ctx.BaseRef, pushBefore: ctx.PushBefore, eventName: ctx.EventName, gitRef: ctx.GitRef, forceTrackedScope: ctx.ForceTrackedScope, includeUntracked: ctx.IncludeUntracked) == 0)
         { TakesFiles = true },
     ];
 }

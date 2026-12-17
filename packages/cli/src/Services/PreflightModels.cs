@@ -66,6 +66,14 @@ public sealed record PreflightPlan(
     bool RunApiClients,
     bool ApiClientsFullScope);
 
+/// <summary>Executes an in-process <c>cadence check</c> quality gate from <c>cadence preflight</c>.</summary>
+public delegate int PreflightQualityGateRunner(
+    string gateName,
+    string[]? targetFiles,
+    string? baseRef,
+    bool forceTrackedScope = false,
+    bool includeUntracked = false);
+
 /// <summary>Side effects for <c>cadence preflight</c>, replaceable in unit tests.</summary>
 public sealed class PreflightEnvironment
 {
@@ -98,7 +106,7 @@ public sealed class PreflightEnvironment
     public required Func<string, IReadOnlyList<string>, int> RunProcess { get; init; }
 
     /// <summary>Runs a named <c>cadence check</c> quality gate in-process and returns its exit code.</summary>
-    public required Func<string, string[]?, string?, int> RunQualityGate { get; init; }
+    public required PreflightQualityGateRunner RunQualityGate { get; init; }
 
     /// <summary>Optional callback invoked right before each check runs.</summary>
     public Action<string, string>? OnCheckStarting { get; init; }
@@ -114,8 +122,14 @@ public sealed class PreflightEnvironment
         AffectsApiClients = file => ApiClientValidatorService.AffectsApiClients(repoRoot, file),
         FileExists = rel => File.Exists(Path.Combine(repoRoot, rel.Replace('/', Path.DirectorySeparatorChar))),
         RunProcess = (fileName, args) => ExecuteProcess(repoRoot, fileName, args),
-        RunQualityGate = (gateName, targetFiles, baseRef) =>
-            QualityGateOrchestrator.RunQualityGates(gateName, targetFiles: targetFiles, repoRoot: repoRoot, baseRef: baseRef),
+        RunQualityGate = (gateName, targetFiles, baseRef, forceTrackedScope, includeUntracked) =>
+            QualityGateOrchestrator.RunQualityGates(
+                gateName,
+                targetFiles: targetFiles,
+                repoRoot: repoRoot,
+                baseRef: baseRef,
+                forceTrackedScope: forceTrackedScope,
+                includeUntracked: includeUntracked),
         OnCheckStarting = onCheckStarting,
     };
 

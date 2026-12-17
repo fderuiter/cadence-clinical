@@ -33,7 +33,9 @@ public sealed record GateContext(
     string? BaseRef = null,
     string? PushBefore = null,
     string? EventName = null,
-    string? GitRef = null)
+    string? GitRef = null,
+    bool ForceTrackedScope = false,
+    bool IncludeUntracked = false)
 {
     /// <summary>The target files (including an empty array when zero files are staged or a commit only deletes files), or <c>null</c> for the whole repository or Git revision scope.</summary>
     public string[]? Files => TargetFiles;
@@ -94,6 +96,11 @@ public static class QualityGates
 
     /// <summary>The short names, comma-separated, for help text.</summary>
     public static string NameList => string.Join(", ", All.Select(g => g.Name));
+
+    internal static string[] FolderWhitespaceExcludes => DotnetFormatGateRunner.FolderWhitespaceExcludes;
+
+    internal static List<string> BuildFolderWhitespaceArgs(IReadOnlyList<string>? includeFiles = null) =>
+        DotnetFormatGateRunner.BuildFolderWhitespaceArgs(includeFiles);
 
     internal static bool AffectsArchitectureTestsGate(string repoRoot, string file) =>
         DotnetTestGateRunner.AffectsArchitectureTestsGate(repoRoot, file);

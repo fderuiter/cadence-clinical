@@ -23,7 +23,9 @@ public static class QualityGateOrchestrator
         string? pushBefore = null,
         bool? failFast = null,
         string? eventName = null,
-        string? gitRef = null)
+        string? gitRef = null,
+        bool forceTrackedScope = false,
+        bool includeUntracked = false)
     {
         AnsiConsole.MarkupLine("[bold cyan]Executing Cadence Quality Sentinels & Policy Gates...[/]\n");
 
@@ -56,7 +58,7 @@ public static class QualityGateOrchestrator
         }
 
         using var indexReader = preCommit ? GitIndexReader.TryOpen(repoRoot) : null;
-        var context = new GateContext(repoRoot, targetFiles, preCommit, indexReader, baseRef, pushBefore, eventName, gitRef);
+        var context = new GateContext(repoRoot, targetFiles, preCommit, indexReader, baseRef, pushBefore, eventName, gitRef, forceTrackedScope, includeUntracked);
 
         if (!string.IsNullOrEmpty(gateName))
         {

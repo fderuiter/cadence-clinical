@@ -311,9 +311,6 @@
         }
       ]
     },
-    "compliance/Set up Node.js and pnpm": {
-      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
-    },
     "compliance/Verify Downloaded .NET TRX Evidence": {
       "NeedsPostgres": true,
       "RequiredTool": "bash",

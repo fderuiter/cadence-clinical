@@ -538,7 +538,7 @@
         },
         {
           "Job": "static-and-lint",
-          "Name": "Build and enforce initial JavaScript budget",
+          "Name": "Enforce initial JavaScript budget",
           "Always": false,
           "CoveredBy": null,
           "RequiredTool": null,
@@ -560,8 +560,8 @@
           "Commands": [
             {
               "FileName": "pnpm",
-              "Arguments": ["frontend:bundle"],
-              "CiText": "pnpm frontend:bundle",
+              "Arguments": ["frontend:bundle:check"],
+              "CiText": "pnpm frontend:bundle:check",
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
             }
@@ -1158,8 +1158,8 @@
           "Commands": [
             {
               "FileName": "pnpm",
-              "Arguments": ["docs:build"],
-              "CiText": "pnpm docs:build",
+              "Arguments": ["docs:build:ci"],
+              "CiText": "pnpm docs:build:ci",
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
             }
@@ -2858,37 +2858,6 @@
       },
       "OnRequestOnly": null,
       "Steps": [
-        {
-          "Job": "compliance",
-          "Name": "Set up Node.js and pnpm",
-          "Always": false,
-          "CoveredBy": "static-and-lint/Set up Node.js and pnpm",
-          "RequiredTool": null,
-          "ToolHint": null,
-          "NotRunLocally": null,
-          "NeedsDocker": false,
-          "NeedsPostgres": false,
-          "ScopedDatabaseTest": false,
-          "Files": "None",
-          "NoFilesMessage": null,
-          "CleanDirectories": [],
-          "Environment": {},
-          "EnvironmentIfPassed": [],
-          "RestoreFiles": [],
-          "HasInProcess": false,
-          "InProcessDisplay": null,
-          "InProcessCiText": null,
-          "InProcessForwardsBaseRef": false,
-          "Commands": [
-            {
-              "FileName": "pnpm",
-              "Arguments": ["install", "--frozen-lockfile"],
-              "CiText": "pnpm install --frozen-lockfile",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            }
-          ]
-        },
         {
           "Job": "compliance",
           "Name": "Verify Downloaded .NET TRX Evidence",

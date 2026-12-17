@@ -105,13 +105,13 @@ jobs:
           pnpm --filter ui exec vitest run tests/clinical-primitives.test.ts tests/clinical-workflows.test.ts
           pnpm --filter web exec vitest run src/modules/_reference/pages/VisitNotesReferencePage.test.ts
 
-      - name: Build and enforce initial JavaScript budget
+      - name: Enforce initial JavaScript budget
         if: >-
           github.event_name == 'push' ||
           github.event_name == 'workflow_dispatch' ||
           needs.classify.outputs.frontend == 'true' ||
           needs.classify.outputs.ci_pipeline == 'true'
-        run: pnpm frontend:bundle
+        run: pnpm frontend:bundle:check
 
       - name: Run Hadolint on Dockerfiles
         run: node scripts/run-cli.js check hadolint
@@ -436,9 +436,6 @@ jobs:
       - name: Set up Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
 
-      - name: Setup .NET SDK
-        uses: ./.github/actions/setup-dotnet
-
       - name: Fetch Cadence CLI
         uses: ./.github/actions/fetch-cadence-cli
         with:
@@ -448,7 +445,7 @@ jobs:
         run: pnpm --filter ui build
 
       - name: Run documentation compilation
-        run: pnpm docs:build
+        run: pnpm docs:build:ci
 
       - name: Build and stage co-hosted interactive demos
         run: pnpm docs:stage-demos
@@ -1183,6 +1180,9 @@ jobs:
 
       - name: Set up Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
+        with:
+          enable-corepack: "false"
+          install-dependencies: "false"
 
       - name: Download .NET Unit Test Evidence
         if: needs.dotnet-test-unit.result == 'success'

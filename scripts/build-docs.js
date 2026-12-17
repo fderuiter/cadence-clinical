@@ -584,7 +584,7 @@ async function getMermaidValidator(docsDir, workspaceRoot) {
 
 /**
  * Validates every `mermaid` / `mmd` diagram across portal Markdown sources using the internal compiler.
- * Runs unconditionally in `pnpm docs:build` even when `CADENCE_DOCS_SKIP_CHECKS=1` is set.
+ * Runs unconditionally in `pnpm docs:build` and `pnpm docs:build:ci` (including with `--skip-prechecks`).
  * @param {string} docsDir - Portal `docs/` directory.
  * @param {{ repoRoot?: string, includeUnstagedRootDocs?: boolean, silent?: boolean }} [options]
  * @returns {Promise<{ filesScanned: number, pagesWithMermaid: number, diagramCount: number }>}
@@ -988,22 +988,29 @@ if (require.main !== module) {
       .filter((arg) => arg !== "--dev" && arg !== "--");
     runDevServer(extraArgs);
   } else {
+    const skipPrechecks = process.argv.includes("--skip-prechecks");
+
     async function runDocsBuild() {
       // Run preflight checks before Step 1
       runPreflightChecks();
 
-      const cliEnv = buildRtmEnv(process.env);
-
       try {
-        // 1. Run validation scripts
-        console.log("--- Step 1: Pre-Build Validation ---");
-        runCommand("node scripts/run-cli.js check openapi", cliEnv);
-        runCommand("node scripts/run-cli.js check schema-doc", cliEnv);
-        runCommand("node scripts/run-cli.js check markdown", cliEnv);
+        const cliEnv = buildRtmEnv(process.env);
+        if (skipPrechecks) {
+          console.log(
+            "--- Skipping Steps 1–2 (--skip-prechecks): pre-build CLI validation gates are delegated to dedicated CI jobs ---"
+          );
+        } else {
+          // 1. Run validation scripts
+          console.log("--- Step 1: Pre-Build Validation ---");
+          runCommand("node scripts/run-cli.js check openapi", cliEnv);
+          runCommand("node scripts/run-cli.js check schema-doc", cliEnv);
+          runCommand("node scripts/run-cli.js check markdown", cliEnv);
 
-        // 2. Validate committed GxP snapshot without mutation
-        console.log("--- Step 2: Validating GxP Compliance Snapshot ---");
-        runCommand("node scripts/run-cli.js check rtm", cliEnv);
+          // 2. Validate committed GxP snapshot without mutation
+          console.log("--- Step 2: Validating GxP Compliance Snapshot ---");
+          runCommand("node scripts/run-cli.js check rtm", cliEnv);
+        }
 
         // 3. Prepare files for VitePress
         console.log("--- Step 3: Preparing Documentation Files ---");

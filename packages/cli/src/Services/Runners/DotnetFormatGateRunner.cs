@@ -10,24 +10,17 @@ namespace Cadence.Cli.Services.Runners;
 /// <summary>Runs the <c>dotnet-format</c> (whitespace) and <c>dotnet-format-style</c> (Roslyn style) quality gates.</summary>
 public static class DotnetFormatGateRunner
 {
-    private static readonly string[] FolderWhitespaceExcludes =
+    internal static readonly string[] FolderWhitespaceExcludes =
     [
-        "**/.git/**",
-        "**/.cadence/**",
-        "**/.claude/**",
-        "**/.venv/**",
-        "**/venv/**",
-        "**/.vs/**",
-        "**/bin/**",
-        "**/obj/**",
-        "**/node_modules/**",
-        "**/dist/**",
-        "**/build/**",
-        "**/coverage/**",
-        "**/TestResults/**",
-        "**/test-results/**",
-        "**/playwright-report/**",
+        "**/.git/**", "**/.cadence/**", "**/.claude/**", "**/.venv/**", "**/venv/**",
+        "**/.vs/**", "**/bin/**", "**/obj/**", "**/node_modules/**", "**/dist/**",
+        "**/build/**", "**/coverage/**", "**/TestResults/**", "**/test-results/**", "**/playwright-report/**",
     ];
+
+    internal static List<string> BuildFolderWhitespaceArgs(IReadOnlyList<string>? includeFiles = null) =>
+        includeFiles is { Count: > 0 }
+            ? ["format", "whitespace", ".", "--folder", "--verify-no-changes", "--include", .. includeFiles]
+            : ["format", "whitespace", ".", "--folder", "--verify-no-changes", "--exclude", .. FolderWhitespaceExcludes];
 
     public static bool CheckDotnetFormat(GateContext ctx, string subcommand)
     {
@@ -79,14 +72,10 @@ public static class DotnetFormatGateRunner
                         materializePaths.AddRange(reader.Paths.Where(IsEditorConfigPath));
 
                         using var stagedWorkspace = reader.Materialize(materializePaths);
-                        var stagedWhitespaceArgs = new List<string> { "format", "whitespace", ".", "--folder", "--verify-no-changes", "--include" };
-                        stagedWhitespaceArgs.AddRange(csFiles);
-                        return GateProcessRunner.RunProcess(stagedWorkspace.RootPath, "dotnet", [.. stagedWhitespaceArgs]) == 0;
+                        return GateProcessRunner.RunProcess(stagedWorkspace.RootPath, "dotnet", [.. BuildFolderWhitespaceArgs(csFiles)]) == 0;
                     }
 
-                    var whitespaceArgs = new List<string> { "format", "whitespace", ".", "--folder", "--verify-no-changes", "--include" };
-                    whitespaceArgs.AddRange(csFiles);
-                    return GateProcessRunner.RunProcess(ctx.RepoRoot, "dotnet", [.. whitespaceArgs]) == 0;
+                    return GateProcessRunner.RunProcess(ctx.RepoRoot, "dotnet", [.. BuildFolderWhitespaceArgs(csFiles)]) == 0;
                 }
 
                 var groups = csFiles.GroupBy(f => PreCommitOpenApiService.FindNearestCsproj(ctx.RepoRoot, f), StringComparer.Ordinal).ToList();
@@ -130,17 +119,7 @@ public static class DotnetFormatGateRunner
 
         if (string.Equals(subcommand, "whitespace", StringComparison.Ordinal))
         {
-            var folderArgs = new List<string>(FolderWhitespaceExcludes.Length + 6)
-            {
-                "format",
-                "whitespace",
-                ".",
-                "--folder",
-                "--verify-no-changes",
-                "--exclude",
-            };
-            folderArgs.AddRange(FolderWhitespaceExcludes);
-            return GateProcessRunner.RunProcess(ctx.RepoRoot, "dotnet", [.. folderArgs]) == 0;
+            return GateProcessRunner.RunProcess(ctx.RepoRoot, "dotnet", [.. BuildFolderWhitespaceArgs()]) == 0;
         }
 
         return GateProcessRunner.RunProcess(ctx.RepoRoot, "dotnet", "format", subcommand, "Cadence.slnx", "--verify-no-changes", "--no-restore") == 0;
