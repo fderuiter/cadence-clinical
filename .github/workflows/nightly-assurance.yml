@@ -178,6 +178,7 @@ jobs:
           cache-to: type=gha,scope=img-${{ matrix.target }},mode=max
 
       - name: Run container vulnerability scan
+        id: trivy_scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: "cadence-${{ matrix.target }}:latest"
@@ -190,7 +191,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload Trivy scan results to GitHub Security tab
-        if: (success() || failure()) && steps.build_image.outcome == 'success' && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != ''
+        if: (success() || failure()) && steps.build_image.outcome == 'success' && (steps.trivy_scan.outcome == 'success' || steps.trivy_scan.outcome == 'failure') && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != ''
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: "trivy-results-${{ matrix.target }}.sarif"

@@ -1566,12 +1566,16 @@ const thresholdAmount = ref(600);
     it("applies --semantic-font-mono and tabular-nums across non-table clinical & subject-portal views while preserving fixed DOM IDs", () => {
       const requiredTypographyTargets = [
         {
-          file: path.join(webSrcDir, "views/StudyCanvasView.vue"),
-          monoSelectors: [
-            "#zoom-study",
-            "#zoom-participant",
-            ".study-card-code",
-          ],
+          file: path.join(webSrcDir, "components/canvas/StudyCanvasTopbar.vue"),
+          monoSelectors: ["#zoom-study", "#zoom-participant"],
+          tabularSelectors: [],
+        },
+        {
+          file: path.join(
+            webSrcDir,
+            "components/canvas/StudyDirectoryPanel.vue"
+          ),
+          monoSelectors: [".study-card-code"],
           tabularSelectors: [".directory-status", ".study-card-sponsor"],
         },
         {
@@ -1744,13 +1748,27 @@ const thresholdAmount = ref(600);
         },
       ];
 
+      const readSfcStyleText = (filePath) => {
+        const content = fs.readFileSync(filePath, "utf-8");
+        const dir = path.dirname(filePath);
+        return Array.from(
+          content.matchAll(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi),
+          (m) => {
+            const attrs = m[1] || "";
+            const inlineCss = m[2] || "";
+            const srcMatch = attrs.match(/\bsrc=["']([^"']+)["']/i);
+            const externalCss = srcMatch
+              ? fs.readFileSync(path.resolve(dir, srcMatch[1]), "utf-8")
+              : "";
+            return `${externalCss}\n${inlineCss}`;
+          }
+        ).join("\n");
+      };
+
       for (const target of requiredTypographyTargets) {
         const rel = path.relative(repoRoot, target.file);
         const content = fs.readFileSync(target.file, "utf-8");
-        const styleText = Array.from(
-          content.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi),
-          (m) => m[1]
-        ).join("\n");
+        const styleText = readSfcStyleText(target.file);
         const rules = styleText.match(/[^{}]+\{[^{}]*\}/g) || [];
 
         for (const sel of target.monoSelectors) {
@@ -2983,10 +3001,19 @@ const save = () => {};
         path.join(webSrcDir, "components/AppShell.vue"),
         "utf-8"
       );
-      const studyCanvas = fs.readFileSync(
-        path.join(webSrcDir, "views/StudyCanvasView.vue"),
-        "utf-8"
-      );
+      const studyCanvasPath = path.join(webSrcDir, "views/StudyCanvasView.vue");
+      const studyCanvasRaw = fs.readFileSync(studyCanvasPath, "utf-8");
+      const studyCanvasExternalCss = Array.from(
+        studyCanvasRaw.matchAll(
+          /<style\b[^>]*\bsrc=["']([^"']+)["'][^>]*><\/style>/gi
+        ),
+        (m) =>
+          fs.readFileSync(
+            path.resolve(path.dirname(studyCanvasPath), m[1]),
+            "utf-8"
+          )
+      ).join("\n");
+      const studyCanvas = `${studyCanvasRaw}\n${studyCanvasExternalCss}`;
       const portalStyle = fs.readFileSync(
         path.join(portalSrcDir, "style.css"),
         "utf-8"
