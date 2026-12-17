@@ -1632,7 +1632,7 @@ jobs:
             esac
 
             case "$file" in
-              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/generate-env-registry.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/generate-env-registry.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|scripts/setup-git-hooks.js|docs/openapi/*)
                 FRONTEND=true
                 ;;
             esac
@@ -1646,7 +1646,7 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/discover-dotnet-test-projects.sh|scripts/run-dotnet-test-tier.sh|scripts/verify-test-extraction-equivalence.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
+              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/discover-dotnet-test-projects.sh|scripts/run-dotnet-test-tier.sh|scripts/verify-test-extraction-equivalence.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|scripts/release-container-targets.json|scripts/verify-release-envelope.mjs|scripts/run-annex11-recovery-rehearsal.sh|scripts/generate-adr-register.mjs|scripts/setup_wizard.sh|scripts/setup_wizard.ps1|scripts/claude_session_start.sh|scripts/migrate_service_wizard.sh|scripts/migrate_service_wizard.ps1|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
                 DOTNET=true
                 ;;
             esac
@@ -1654,7 +1654,7 @@ jobs:
             case "$file" in
               packages/cli/**/*.cs)
                 ;;
-              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|scripts/release-container-targets.json|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)
