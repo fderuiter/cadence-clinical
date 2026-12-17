@@ -80,10 +80,17 @@ describe("Persistent Local PIN Wrapper Cryptographic & Flow Tests", () => {
     expect(state.pinSetup.error).toBe("Please fill in both PIN fields.");
 
     // 3. Non-numeric PIN
-    state.pinSetup.pin = "abcd";
-    state.pinSetup.confirmPin = "abcd";
+    state.pinSetup.pin = "abcdef";
+    state.pinSetup.confirmPin = "abcdef";
     await handlePINSetupSubmit();
     expect(state.pinSetup.error).toBe("PIN must be numeric-only.");
+
+    // 4. Too short (< 6 digits)
+    state.pinSetup.pin = "1234";
+    state.pinSetup.confirmPin = "1234";
+    await handlePINSetupSubmit();
+    expect(state.pinSetup.error).toContain("at least 6 numeric digits");
+    expect(getInMemorySessionKey()).toBeNull();
   });
 
   it("should securely wrap generated master key during valid setup and clear UI/memory", async () => {
@@ -119,8 +126,8 @@ describe("Persistent Local PIN Wrapper Cryptographic & Flow Tests", () => {
 
   it("should successfully decrypt wrapped key with valid PIN", async () => {
     // Setup PIN
-    state.pinSetup.pin = "9999";
-    state.pinSetup.confirmPin = "9999";
+    state.pinSetup.pin = "999999";
+    state.pinSetup.confirmPin = "999999";
     await handlePINSetupSubmit();
 
     const originalKey = getInMemorySessionKey();
@@ -137,7 +144,7 @@ describe("Persistent Local PIN Wrapper Cryptographic & Flow Tests", () => {
     expect(getInMemorySessionKey()).toBeNull();
 
     // Simulate unlock flow
-    state.pinUnlock.pin = "9999";
+    state.pinUnlock.pin = "999999";
     await handlePINUnlockSubmit();
 
     expect(state.pinUnlock.error).toBe("");
@@ -158,15 +165,15 @@ describe("Persistent Local PIN Wrapper Cryptographic & Flow Tests", () => {
 
   it("should return explicit decryption failure and block access with invalid PIN", async () => {
     // Setup PIN
-    state.pinSetup.pin = "9999";
-    state.pinSetup.confirmPin = "9999";
+    state.pinSetup.pin = "999999";
+    state.pinSetup.confirmPin = "999999";
     await handlePINSetupSubmit();
 
     // Clear memory
     clearInMemoryKey();
 
     // Simulate unlock with incorrect PIN
-    state.pinUnlock.pin = "1111";
+    state.pinUnlock.pin = "111111";
     await handlePINUnlockSubmit();
 
     expect(state.pinUnlock.error).toBe(

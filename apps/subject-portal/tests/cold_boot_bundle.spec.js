@@ -275,8 +275,8 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
         `Subject-portal production chunk ${fileName} (${rawBytes} B) exceeded 320 KiB cap`
       ).toBeLessThanOrEqual(320 * 1024);
     }
-    // Includes lazy-loaded promoted ClinicalSignatureModal + epro-online-signing chunks (outside cold boot).
-    expect(totalProdJsBytes).toBeLessThanOrEqual(545 * 1024);
+    // Includes lazy-loaded promoted ClinicalSignatureModal + epro-online-signing + encrypted vault/idle-lock chunks (outside cold boot).
+    expect(totalProdJsBytes).toBeLessThanOrEqual(555 * 1024);
   });
 
   it("keeps routeIcons.js and MSW worker chunk outside cold boot and enforces byte caps in demo builds", () => {
