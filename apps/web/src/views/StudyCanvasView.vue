@@ -218,6 +218,11 @@ const {
 } = ctrl;
 const { studyCode, stage, section } = s;
 const { navigatorCollapsed } = ly;
+
+defineExpose({
+  formWorkspaceDirty: ctrl.formWorkspaceDirty,
+  observationWorkspaceDirty: ctrl.observationWorkspaceDirty,
+});
 </script>
 
 <style scoped src="./studyCanvasView.css"></style>
