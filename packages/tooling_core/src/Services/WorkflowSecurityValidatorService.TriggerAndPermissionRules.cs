@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -7,6 +8,8 @@ namespace Cadence.ToolingCore.Services;
 
 public static partial class WorkflowSecurityValidatorService
 {
+    private const int MaxJobTimeoutMinutes = 90;
+
     [GeneratedRegex(@"(?:github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository|github\.repository\s*==\s*github\.event\.pull_request\.head\.repo\.full_name)")]
     private static partial Regex SameRepoForkGuardRegex();
 
@@ -57,6 +60,38 @@ public static partial class WorkflowSecurityValidatorService
                 triggersIssueComment,
                 triggersWorkflowDispatch,
                 errors);
+            ValidateJobTimeout(relativePath, job, errors);
+        }
+    }
+
+    private static void ValidateJobTimeout(
+        string relativePath,
+        ParsedJob job,
+        List<string> errors)
+    {
+        if (job.ReusableWorkflowUses is not null)
+        {
+            if (job.TimeoutMinutes is { } callerTimeout)
+            {
+                errors.Add(
+                    $"{relativePath}:{callerTimeout.LineNumber}: Reusable workflow caller job '{job.Key}' must not set 'timeout-minutes'; configure timeouts on the called workflow's jobs instead.");
+            }
+
+            return;
+        }
+
+        if (job.TimeoutMinutes is not { } timeout)
+        {
+            errors.Add(
+                $"{relativePath}:{job.LineNumber}: Job '{job.Key}' is missing 'timeout-minutes'; declare an explicit integer timeout between 1 and {MaxJobTimeoutMinutes} minutes.");
+            return;
+        }
+
+        if (!int.TryParse(timeout.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes) ||
+            minutes is < 1 or > MaxJobTimeoutMinutes)
+        {
+            errors.Add(
+                $"{relativePath}:{timeout.LineNumber}: Job '{job.Key}' sets invalid 'timeout-minutes' value '{timeout.RawValue}'; declare an integer between 1 and {MaxJobTimeoutMinutes} minutes.");
         }
     }
 
