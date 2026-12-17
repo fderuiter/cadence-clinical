@@ -324,8 +324,12 @@ public sealed class RulesetServiceTests : IDisposable
         string raw = string.Join('\n', lines);
 
         raw.Should().Contain("(github.event_name == 'merge_group' && needs.classify.outputs.container_scan == 'true')")
+            .And.Contain("(github.event_name == 'pull_request' && needs.classify.outputs.container_scan == 'true')")
             .And.Contain("github.event_name == 'push'")
-            .And.Contain("github.event_name == 'workflow_dispatch'");
+            .And.Contain("github.event_name == 'workflow_dispatch'")
+            .And.NotContain("dependabot[bot]")
+            .And.NotContain("contains(github.event.pull_request.labels.*.name, 'dependencies')")
+            .And.NotContain("PR_DEPENDENCY_FORCE");
 
         string ciGateScript = ExtractCiGateScript(lines);
         var psi = new ProcessStartInfo("bash")
@@ -345,7 +349,6 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOCS"] = "false";
         psi.Environment["CLASSIFY_WORKFLOWS"] = "false";
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
-        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
         psi.Environment["CONTAINER_SECURITY_RESULT"] = containerSecurityResult;
         foreach (string requiredResultVar in RequiredCiGateEnvVars)
         {
@@ -426,7 +429,6 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOCS"] = docs;
         psi.Environment["CLASSIFY_WORKFLOWS"] = workflows;
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
-        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
         psi.Environment["STATIC_AND_LINT_RESULT"] = "success";
         psi.Environment["REPO_QUALITY_RESULT"] = "success";
         psi.Environment["NATIVE_AOT_BUILD_RESULT"] = "success";
@@ -1258,7 +1260,6 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOCS"] = "false";
         psi.Environment["CLASSIFY_WORKFLOWS"] = "false";
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
-        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
         psi.Environment["CONTAINER_SECURITY_RESULT"] = "skipped";
         foreach (string requiredResultVar in RequiredCiGateEnvVars)
         {
