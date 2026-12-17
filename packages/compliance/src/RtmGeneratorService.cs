@@ -482,7 +482,7 @@ public static partial class RtmGeneratorService
         string current = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(current))
         {
-            if (File.Exists(Path.Combine(current, "Cadence.sln")))
+            if (File.Exists(Path.Combine(current, "Cadence.slnx")))
             {
                 return current;
             }

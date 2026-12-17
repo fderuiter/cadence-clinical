@@ -28,7 +28,7 @@ public static class TestCommand
             var integrationProjects = SolutionTestDiscovery.DiscoverByTiers(repoRoot, CadenceTestTier.Integration);
             if (integrationProjects.Count == 0)
             {
-                AnsiConsole.MarkupLine("[red]No integration test projects discovered in Cadence.sln.[/]");
+                AnsiConsole.MarkupLine("[red]No integration test projects discovered in Cadence.slnx.[/]");
                 return 1;
             }
 
@@ -46,7 +46,7 @@ public static class TestCommand
         }
 
         string filter = fast ? "--filter \"Category!=Integration\"" : "";
-        return RunDotnetTest(repoRoot, "Cadence.sln", filter);
+        return RunDotnetTest(repoRoot, "Cadence.slnx", filter);
     }
 
     private static int RunDotnetTest(string repoRoot, string target, string filter)

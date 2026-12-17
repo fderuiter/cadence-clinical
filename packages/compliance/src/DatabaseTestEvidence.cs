@@ -44,7 +44,7 @@ public static class DatabaseTestEvidence
         return FallbackDatabaseProjects;
     }
 
-    /// <summary>The test assemblies whose tests all need PostgreSQL, discovered from <c>Cadence.sln</c>.</summary>
+    /// <summary>The test assemblies whose tests all need PostgreSQL, discovered from <c>Cadence.slnx</c>.</summary>
     public static IReadOnlySet<string> DatabaseAssemblies =>
         new HashSet<string>(ResolveDatabaseProjects().Select(p => p.AssemblyFileName), StringComparer.OrdinalIgnoreCase);
 

@@ -66,7 +66,7 @@ public class TestLayoutTests
     {
         string root = KernelBoundaryBaseline.RepositoryRoot();
         var projectDirs = DiscoverTestProjectDirectories(root);
-        projectDirs.Should().NotBeEmpty("Cadence.sln must contain test projects");
+        projectDirs.Should().NotBeEmpty("Cadence.slnx must contain test projects");
 
         foreach (string relDir in projectDirs)
         {

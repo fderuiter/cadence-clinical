@@ -26,7 +26,7 @@ write_trx() {
 EOF
 }
 
-# Discover all required assemblies dynamically from Cadence.sln.
+# Discover all required assemblies dynamically from Cadence.slnx.
 required_assemblies=()
 while IFS= read -r line; do
   if [ -n "$line" ]; then

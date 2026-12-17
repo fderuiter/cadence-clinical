@@ -346,7 +346,7 @@ public static class QualityGates
             PreCommitNote = "runs when staged files touch backend C#/MSBuild, architecture baselines, or test files; skips docs-only and non-test frontend asset commits",
         },
         new("unit-tests", ["dotnet-unit-tests"],
-            ".NET unit test suites dynamically discovered from Cadence.sln (<CadenceTestTier>Unit</CadenceTestTier>)",
+            ".NET unit test suites dynamically discovered from Cadence.slnx (<CadenceTestTier>Unit</CadenceTestTier>)",
             ctx => CheckDotnetTestTier(ctx.RepoRoot, CadenceTestTier.Unit))
         {
             PreCommit = PreCommitMode.Skipped,
@@ -468,16 +468,16 @@ public static class QualityGates
                     }
                 }
 
-                if (!ctx.PreCommit && groups.Count >= 3 && File.Exists(Path.Combine(ctx.RepoRoot, "Cadence.sln")))
+                if (!ctx.PreCommit && groups.Count >= 3 && File.Exists(Path.Combine(ctx.RepoRoot, "Cadence.slnx")))
                 {
-                    var slnArgs = new List<string> { "format", subcommand, "Cadence.sln", "--verify-no-changes", "--no-restore", "--include" };
+                    var slnArgs = new List<string> { "format", subcommand, "Cadence.slnx", "--verify-no-changes", "--no-restore", "--include" };
                     slnArgs.AddRange(csFiles);
                     return RunProcess(ctx.RepoRoot, "dotnet", [.. slnArgs]) == 0;
                 }
 
                 foreach (var group in groups)
                 {
-                    string workspace = group.Key ?? "Cadence.sln";
+                    string workspace = group.Key ?? "Cadence.slnx";
                     var args = new List<string> { "format", subcommand, workspace, "--verify-no-changes", "--no-restore", "--include" };
                     args.AddRange(group);
                     if (RunProcess(ctx.RepoRoot, "dotnet", [.. args]) != 0)
@@ -505,7 +505,7 @@ public static class QualityGates
             return RunProcess(ctx.RepoRoot, "dotnet", [.. folderArgs]) == 0;
         }
 
-        return RunProcess(ctx.RepoRoot, "dotnet", "format", subcommand, "Cadence.sln", "--verify-no-changes", "--no-restore") == 0;
+        return RunProcess(ctx.RepoRoot, "dotnet", "format", subcommand, "Cadence.slnx", "--verify-no-changes", "--no-restore") == 0;
     }
 
     private static bool IsEditorConfigPath(string relativePath)
@@ -758,7 +758,7 @@ public static class QualityGates
         var projects = SolutionTestDiscovery.DiscoverByTiers(repoRoot, tier);
         if (projects.Count == 0)
         {
-            Console.WriteLine($"[ERROR] No .NET test projects discovered for tier '{tier}' in Cadence.sln.");
+            Console.WriteLine($"[ERROR] No .NET test projects discovered for tier '{tier}' in Cadence.slnx.");
             return false;
         }
 

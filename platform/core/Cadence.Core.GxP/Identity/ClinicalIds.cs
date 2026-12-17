@@ -1,11 +1,55 @@
 using System;
+using System.Text.Json.Serialization;
+
+using Cadence.Kernel.Serialization;
 
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Cadence.Core.GxP.Identity;
 
+/// <summary>JSON converter for <see cref="ClinicalTenantId"/>.</summary>
+public sealed class ClinicalTenantIdJsonConverter : GuidValueObjectJsonConverter<ClinicalTenantId>
+{
+    /// <inheritdoc />
+    protected override ClinicalTenantId Create(Guid value) => new(value);
+
+    /// <inheritdoc />
+    protected override Guid GetValue(ClinicalTenantId id) => id.Value;
+}
+
+/// <summary>JSON converter for <see cref="ClinicalStudyId"/>.</summary>
+public sealed class ClinicalStudyIdJsonConverter : GuidValueObjectJsonConverter<ClinicalStudyId>
+{
+    /// <inheritdoc />
+    protected override ClinicalStudyId Create(Guid value) => new(value);
+
+    /// <inheritdoc />
+    protected override Guid GetValue(ClinicalStudyId id) => id.Value;
+}
+
+/// <summary>JSON converter for <see cref="ClinicalSiteId"/>.</summary>
+public sealed class ClinicalSiteIdJsonConverter : GuidValueObjectJsonConverter<ClinicalSiteId>
+{
+    /// <inheritdoc />
+    protected override ClinicalSiteId Create(Guid value) => new(value);
+
+    /// <inheritdoc />
+    protected override Guid GetValue(ClinicalSiteId id) => id.Value;
+}
+
+/// <summary>JSON converter for <see cref="ClinicalParticipantId"/>.</summary>
+public sealed class ClinicalParticipantIdJsonConverter : GuidValueObjectJsonConverter<ClinicalParticipantId>
+{
+    /// <inheritdoc />
+    protected override ClinicalParticipantId Create(Guid value) => new(value);
+
+    /// <inheritdoc />
+    protected override Guid GetValue(ClinicalParticipantId id) => id.Value;
+}
+
 /// <summary>Strongly-typed tenant identifier for GxP product modules (K-ID-1).</summary>
 /// <param name="Value">The underlying UUID value.</param>
+[JsonConverter(typeof(ClinicalTenantIdJsonConverter))]
 public readonly record struct ClinicalTenantId(Guid Value)
 {
     /// <summary>Creates a new time-ordered UUIDv7 tenant identifier.</summary>
@@ -20,6 +64,7 @@ public readonly record struct ClinicalTenantId(Guid Value)
 
 /// <summary>Strongly-typed study identifier for GxP product modules (K-ID-1).</summary>
 /// <param name="Value">The underlying UUID value.</param>
+[JsonConverter(typeof(ClinicalStudyIdJsonConverter))]
 public readonly record struct ClinicalStudyId(Guid Value)
 {
     /// <summary>Creates a new time-ordered UUIDv7 study identifier.</summary>
@@ -34,6 +79,7 @@ public readonly record struct ClinicalStudyId(Guid Value)
 
 /// <summary>Strongly-typed clinical site identifier for GxP product modules (K-ID-1).</summary>
 /// <param name="Value">The underlying UUID value.</param>
+[JsonConverter(typeof(ClinicalSiteIdJsonConverter))]
 public readonly record struct ClinicalSiteId(Guid Value)
 {
     /// <summary>Creates a new time-ordered UUIDv7 clinical site identifier.</summary>
@@ -48,6 +94,7 @@ public readonly record struct ClinicalSiteId(Guid Value)
 
 /// <summary>Strongly-typed pseudonymous participant identifier for GxP product modules (K-ID-1).</summary>
 /// <param name="Value">The underlying UUID value.</param>
+[JsonConverter(typeof(ClinicalParticipantIdJsonConverter))]
 public readonly record struct ClinicalParticipantId(Guid Value)
 {
     /// <summary>Creates a new time-ordered UUIDv7 participant identifier.</summary>

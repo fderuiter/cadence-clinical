@@ -12,7 +12,7 @@ cd "$root"
 
 db_assemblies=()
 db_dirs=()
-if [ -f "$root/Cadence.sln" ]; then
+if [ -f "$root/Cadence.slnx" ]; then
   while IFS= read -r line; do
     if [ -n "$line" ]; then
       db_assemblies+=("$line")

@@ -341,10 +341,10 @@
 </template>
 
 <script setup>
+import { defineAsyncComponent } from "vue";
 import { ClinicalDropzone, ClinicalIcon, EntityLink } from "ui";
 
 import SiteContactLinks from "../components/SiteContactLinks.vue";
-import WalletDisburseModal from "../components/wallet/WalletDisburseModal.vue";
 import WalletExpenseClaimsCard from "../components/wallet/WalletExpenseClaimsCard.vue";
 import WalletExpenseReimbursementCard from "../components/wallet/WalletExpenseReimbursementCard.vue";
 import WalletW9ComplianceBanners from "../components/wallet/WalletW9ComplianceBanners.vue";
@@ -354,6 +354,10 @@ import {
   txDisplayTitle,
 } from "../components/wallet/walletFormatters.js";
 import { openTransactionPeek } from "../features/peek.js";
+
+const WalletDisburseModal = defineAsyncComponent(
+  () => import("../components/wallet/WalletDisburseModal.vue")
+);
 
 const {
   disburseDescribedBy,

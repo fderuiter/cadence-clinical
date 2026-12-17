@@ -1041,7 +1041,7 @@ public sealed class KernelEvidenceCompliancePortsTests
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "Cadence.sln")))
+            if (File.Exists(Path.Combine(dir.FullName, "Cadence.slnx")))
             {
                 return dir.FullName;
             }
@@ -1049,7 +1049,7 @@ public sealed class KernelEvidenceCompliancePortsTests
             dir = dir.Parent;
         }
 
-        throw new InvalidOperationException("Could not locate Cadence.sln");
+        throw new InvalidOperationException("Could not locate Cadence.slnx");
     }
 
     private sealed class RetentionTestDbContext(DbContextOptions<RetentionTestDbContext> options) : DbContext(options)

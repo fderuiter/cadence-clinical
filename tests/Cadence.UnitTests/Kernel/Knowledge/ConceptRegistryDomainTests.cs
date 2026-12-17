@@ -211,12 +211,12 @@ public class ConceptRegistryDomainTests
     private static string RepositoryRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cadence.sln")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cadence.slnx")))
         {
             dir = dir.Parent;
         }
 
-        return dir?.FullName ?? throw new InvalidOperationException("Cadence.sln not found above the test output.");
+        return dir?.FullName ?? throw new InvalidOperationException("Cadence.slnx not found above the test output.");
     }
 
     /// <summary>

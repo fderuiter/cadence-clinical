@@ -93,7 +93,7 @@ the two densities and product accents.
 
 | Check                                        | Command                                                                                                                                                        |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Solution                                     | `dotnet build Cadence.sln`                                                                                                                                     |
+| Solution                                     | `dotnet build Cadence.slnx`                                                                                                                                    |
 | Module architecture and ADR governance tests | `dotnet test tests/architecture/Cadence.Architecture.Tests.csproj`                                                                                             |
 | Existing architecture tests                  | `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj`                                                                                 |
 | .NET unit tests                              | `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`                                                                                                 |
@@ -137,7 +137,7 @@ Use the [parity audit skill](.agents/skills/cadence-parity-audit/SKILL.md) for S
 - Cloud-VM Pre-PR Checklist: work from the Loop-Mapped Next-Up Queue in
   `docs/parity/README.md`, update only the relevant shard(s) under
   `docs/parity/ledger/<product>.json`, `docs/parity/amb-disposition/<product>.json`, or `docs/env/<domain>.json`,
-  run `dotnet build Cadence.sln`, architecture tests, `--dry-run` for `scripts/generate-parity-views.mjs`,
+  run `dotnet build Cadence.slnx`, architecture tests, `--dry-run` for `scripts/generate-parity-views.mjs`,
   `scripts/generate-adr-register.mjs`, and `scripts/generate-env-registry.mjs` (never commit derived
   `docs/parity/*.md`, `docs/adr/{README.md,adr-registry.json}`, `docs/ENVIRONMENT_VARIABLES.md`, or `.env.example`;
   `.github/workflows/repo-sync.yml` regenerates them post-merge on `main`), `pnpm -r typecheck`,

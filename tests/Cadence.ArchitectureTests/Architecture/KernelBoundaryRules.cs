@@ -62,7 +62,7 @@ public static partial class KernelBoundaryRules
         "StudyId", "SiteId", "ParticipantId", "SubjectId", "TenantId",
     ];
 
-    /// <summary>Test, test-support, and benchmark projects in Cadence.sln that are not production runtime/tooling assemblies.</summary>
+    /// <summary>Test, test-support, and benchmark projects in Cadence.slnx that are not production runtime/tooling assemblies.</summary>
     public static readonly IReadOnlySet<string> NonProductionProjectNames =
         SolutionTestDiscovery.DiscoverNonProductionProjectNames(KernelBoundaryBaseline.RepositoryRoot());
 
@@ -86,7 +86,7 @@ public static partial class KernelBoundaryRules
     /// <summary>
     /// Every <c>Cadence.*</c> production assembly (including <c>cadence.dll</c> from <c>Cadence.Cli</c>) deployed next
     /// to the test binaries, excluding the kernel libraries and test/benchmark assemblies. Coverage is enforced across
-    /// 100% of <c>Cadence.sln</c> by
+    /// 100% of <c>Cadence.slnx</c> by
     /// <c>ArchitectureSentinelTests.SolutionProductionProjectsMustAllBeLoadedByArchitectureTests</c>.
     /// </summary>
     public static IReadOnlyList<Assembly> LoadNonKernelCadenceAssemblies()

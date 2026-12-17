@@ -296,14 +296,14 @@ describe("Portal Availability Guards and PIN Security", () => {
     expect(state.consentLivenessToken).toBeNull();
 
     openSignatureModal("consent");
-    document.getElementById("sign-username").value = "subject_guard_01";
-    document.getElementById("sign-password").value = "secret-pass"; // pragma: allowlist secret
-    await verifyAndSubmitSignature();
+    await verifyAndSubmitSignature({
+      username: "subject_guard_01",
+      password: "secret-pass", // pragma: allowlist secret
+      meaningCode: "Enrollment Confirmation and Consent",
+    });
 
     expect(state.consentSigned).toBe(false);
-    expect(
-      document.getElementById("modal-error-banner")?.textContent
-    ).toContain("Nothing was saved");
+    expect(state.modalError).toContain("Nothing was saved");
 
     // 2. Authenticated consent signing sends gateway-compliant step-up payload and refuses if persistence fails
     state.session.userId = "subject_guard_01";
@@ -333,9 +333,11 @@ describe("Portal Availability Guards and PIN Security", () => {
     });
 
     openSignatureModal("consent");
-    document.getElementById("sign-username").value = "subject_guard_01";
-    document.getElementById("sign-password").value = "secret-pass"; // pragma: allowlist secret
-    await verifyAndSubmitSignature();
+    await verifyAndSubmitSignature({
+      username: "subject_guard_01",
+      password: "secret-pass", // pragma: allowlist secret
+      meaningCode: "Enrollment Confirmation and Consent",
+    });
 
     expect(fetchCalls.length).toBe(2);
     const stepUpBody = JSON.parse(fetchCalls[0].opts.body);
@@ -344,9 +346,7 @@ describe("Portal Availability Guards and PIN Security", () => {
     );
     expect(stepUpBody.semantic_action).toBe("beacon.consent.capture");
     expect(state.consentSigned).toBe(false);
-    expect(
-      document.getElementById("modal-error-banner")?.textContent
-    ).toContain("Signature Verification Rejected");
+    expect(state.modalError).toContain("Signature Verification Rejected");
 
     // 3. Re-consent refuses when step-up or persistence fails and preserves pendingReconsent
     openReconsentModal();
@@ -355,7 +355,9 @@ describe("Portal Availability Guards and PIN Security", () => {
     state.reconsentForm.password = "secret-pass"; // pragma: allowlist secret
 
     globalThis.fetch = vi.fn().mockImplementation(async (url) => {
-      if (String(url).includes("/api/v1/auth/signature-verification")) {
+      if (
+        String(url).includes("/api/v1/participant/auth/signature-verification")
+      ) {
         return {
           ok: true,
           json: async () => ({}), // Missing sig_token!
@@ -394,9 +396,11 @@ describe("Portal Availability Guards and PIN Security", () => {
     expect(validateActiveQuestionnaire()).toBe(true);
     openSignatureModal("epro");
 
-    document.getElementById("sign-username").value = "subject_001";
-    document.getElementById("sign-password").value = "246810";
-    await verifyAndSubmitSignature();
+    await verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "246810",
+      meaningCode: "Initial Questionnaire Completion",
+    });
 
     const assign = state.assignments.find((a) => a.id === "assign_01");
     expect(assign.status).toBe("PENDING_SYNC");

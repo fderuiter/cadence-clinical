@@ -21,7 +21,7 @@ public sealed class SharedPrimitivesAndSliceMergeTests
         Directory.CreateDirectory(Path.Combine(tempRoot, "nested", "deep"));
         try
         {
-            File.WriteAllText(Path.Combine(tempRoot, "Cadence.sln"), "");
+            File.WriteAllText(Path.Combine(tempRoot, "Cadence.slnx"), "");
             string nestedDir = Path.Combine(tempRoot, "nested", "deep");
             WorkspacePrimitives.FindRepoRoot(nestedDir).Should().Be(tempRoot);
 

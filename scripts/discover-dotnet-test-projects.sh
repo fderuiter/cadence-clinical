@@ -1,5 +1,5 @@
 #!/bin/bash
-# Discovers runnable .NET xUnit test projects from Cadence.sln using <IsTestProject> and <CadenceTestTier> metadata.
+# Discovers runnable .NET xUnit test projects from Cadence.slnx using <IsTestProject> and <CadenceTestTier> metadata.
 # Matches Cadence.Compliance.SolutionTestDiscovery semantics so shell gates, CI jobs, and C# tooling stay in lockstep.
 #
 # Usage: scripts/discover-dotnet-test-projects.sh <unit|postgres|architecture|integration|e2e|all> [--format=path|assembly|dir] [--root=<repo-root>]
@@ -26,9 +26,9 @@ if [ -z "$repo_root" ]; then
   repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fi
 
-sln_path="$repo_root/Cadence.sln"
-if [ ! -f "$sln_path" ]; then
-  echo "::error::Cadence.sln not found under '$repo_root'." >&2
+slnx_path="$repo_root/Cadence.slnx"
+if [ ! -f "$slnx_path" ]; then
+  echo "::error::Cadence.slnx not found under '$repo_root'." >&2
   exit 1
 fi
 
@@ -123,7 +123,7 @@ while IFS= read -r raw_path; do
       exit 1
       ;;
   esac
-done < <(sed -n 's/^Project("[^"]*") = "[^"]*", "\([^"]*\.csproj\)".*/\1/p' "$sln_path" | tr -d '\r')
+done < <(sed -n 's/.*<Project[[:space:]][^>]*Path="\([^"]*\.csproj\)".*/\1/p' "$slnx_path" | tr -d '\r')
 
 if [ "${#results[@]}" -gt 0 ]; then
   printf '%s\n' "${results[@]}" | LC_ALL=C sort

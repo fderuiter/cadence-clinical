@@ -215,33 +215,35 @@ describe("Subject Portal OIDC Session Resilience, Draft-Safe Logout & Part 11 Mo
   });
 
   it("uses alphanumeric password inputs and rejects blank custom reason when 'Other' is selected in SignatureModal and ReconsentModal", async () => {
+    openSignatureModal("consent");
     const sigWrapper = mountComponent(SignatureModal);
     await nextTick();
 
-    const sigPwd = sigWrapper.query("#sign-password");
+    expect(sigWrapper.query("#sign-username")).toBeNull();
+    const sigPwd = sigWrapper.query("#sig-password");
     expect(sigPwd.getAttribute("type")).toBe("password");
     expect(sigPwd.getAttribute("inputmode")).toBe("text");
     expect(sigPwd.getAttribute("autocomplete")).toBe("current-password");
 
-    openSignatureModal("consent");
-    const reasonEl = document.getElementById("sign-reason");
+    const reasonEl = sigWrapper.query("#sig-reason");
     reasonEl.value = "Other";
-    reasonEl.dispatchEvent(new Event("change"));
+    reasonEl.dispatchEvent(new Event("change", { bubbles: true }));
     await nextTick();
 
     expect(
-      sigWrapper.query("#sign-reason-custom").getAttribute("aria-required")
+      sigWrapper.query("#sig-reason-custom").getAttribute("aria-required")
     ).toBe("true");
-    document.getElementById("sign-username").value = "subject.site101";
-    document.getElementById("sign-password").value = "Alphanumeric!Pass9"; // pragma: allowlist secret
-    document.getElementById("sign-reason-custom").value = "   ";
+    sigPwd.value = "Alphanumeric!Pass9"; // pragma: allowlist secret
+    sigPwd.dispatchEvent(new Event("input", { bubbles: true }));
+    const customReasonEl = sigWrapper.query("#sig-reason-custom");
+    customReasonEl.value = "   ";
+    customReasonEl.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
 
     globalThis.fetch = vi.fn();
     await verifyAndSubmitSignature();
     expect(globalThis.fetch).not.toHaveBeenCalled();
-    expect(document.getElementById("modal-error-banner").textContent).toMatch(
-      /custom signing reason/i
-    );
+    expect(state.modalError).toMatch(/custom signing reason/i);
     sigWrapper.unmount();
 
     openReconsentModal();

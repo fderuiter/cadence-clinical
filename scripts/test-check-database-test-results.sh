@@ -129,18 +129,20 @@ mkdir -p "$snap_with_failed_browser/TestResults/gxp/browser"
 printf '%s\n' "$gxp_browser_fail" > "$snap_with_failed_browser/TestResults/gxp/browser/gxp_browser.trx"
 expect_snapshot "snapshot fails when browser shard TRX records Failed" 1 "$snap_with_failed_browser"
 
-# Dynamic discovery via Cadence.sln + <CadenceTestTier>Integration</CadenceTestTier>:
+# Dynamic discovery via Cadence.slnx + <CadenceTestTier>Integration</CadenceTestTier>:
 # adding a per-product integration project must fail closed when its TRX is missing and pass when present.
 dyn_root="$work/dynamic_product_integration"
 mkdir -p "$dyn_root/tests/Cadence.IntegrationTests" "$dyn_root/tests/Cadence.E2ETests" "$dyn_root/products/beacon/tests/Cadence.Products.Beacon.IntegrationTests" "$dyn_root/TestResults/gxp"
-cat > "$dyn_root/Cadence.sln" <<'EOF'
-Microsoft Visual Studio Solution File, Format Version 12.00
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Cadence.IntegrationTests", "tests\Cadence.IntegrationTests\Cadence.IntegrationTests.csproj", "{88813EA4-06C9-4F6D-96FD-92703B9AF608}"
-EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Cadence.E2ETests", "tests\Cadence.E2ETests\Cadence.E2ETests.csproj", "{C3333333-3333-3333-3333-333333333333}"
-EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Cadence.Products.Beacon.IntegrationTests", "products\beacon\tests\Cadence.Products.Beacon.IntegrationTests\Cadence.Products.Beacon.IntegrationTests.csproj", "{11111111-2222-3333-4444-555555555555}"
-EndProject
+cat > "$dyn_root/Cadence.slnx" <<'EOF'
+<Solution>
+  <Folder Name="/Tests/">
+    <Project Path="tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj" />
+    <Project Path="tests/Cadence.E2ETests/Cadence.E2ETests.csproj" />
+  </Folder>
+  <Folder Name="/products/beacon/tests/">
+    <Project Path="products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/Cadence.Products.Beacon.IntegrationTests.csproj" />
+  </Folder>
+</Solution>
 EOF
 printf '<Project><PropertyGroup><IsTestProject>true</IsTestProject><CadenceTestTier>Integration</CadenceTestTier></PropertyGroup></Project>\n' > "$dyn_root/tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj"
 printf '<Project><PropertyGroup><IsTestProject>true</IsTestProject><CadenceTestTier>E2E</CadenceTestTier></PropertyGroup></Project>\n' > "$dyn_root/tests/Cadence.E2ETests/Cadence.E2ETests.csproj"
@@ -148,11 +150,11 @@ printf '<Project><PropertyGroup><IsTestProject>true</IsTestProject><CadenceTestT
 printf '%s\n' "$gxp_integration_pass" > "$dyn_root/TestResults/gxp/gxp_integration.trx"
 printf '%s\n' "$gxp_e2e_pass" > "$dyn_root/TestResults/gxp/gxp_e2e.trx"
 printf '%s\n' "$gxp_db_txt" > "$dyn_root/TestResults/gxp/kernel.database.txt"
-expect "dynamic Cadence.sln discovery fails closed when per-product integration TRX is missing" 1 "$dyn_root"
+expect "dynamic Cadence.slnx discovery fails closed when per-product integration TRX is missing" 1 "$dyn_root"
 
 gxp_beacon_pass='<TestRun><TestDefinitions><UnitTest id="10"><TestMethod codeBase="/bin/Cadence.Products.Beacon.IntegrationTests.dll" className="Beacon" name="RlsPasses" /></UnitTest></TestDefinitions><Results><UnitTestResult testId="10" testName="Beacon.RlsPasses" outcome="Passed" /></Results></TestRun>'
 printf '%s\n' "$gxp_beacon_pass" > "$dyn_root/TestResults/gxp/gxp_beacon_integration.trx"
-expect "dynamic Cadence.sln discovery passes when per-product integration TRX is present" 0 "$dyn_root"
+expect "dynamic Cadence.slnx discovery passes when per-product integration TRX is present" 0 "$dyn_root"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures gate case(s) failed"

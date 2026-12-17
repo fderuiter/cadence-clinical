@@ -27,14 +27,14 @@ public static class SelfHealService
         var changedFiles = PreCommitOpenApiService.GetChangedFilesForSelfHeal(repoRoot);
 
         Console.WriteLine("  1. Auto-formatting C# Codebase...");
-        string slnPath = Path.Combine(repoRoot, "Cadence.sln");
+        string slnPath = Path.Combine(repoRoot, "Cadence.slnx");
         if (File.Exists(slnPath))
         {
             ok &= FormatCSharp(repoRoot, changedFiles, full);
         }
         else
         {
-            Console.WriteLine($"     Cadence.sln not found in '{repoRoot}', skipping C# format.");
+            Console.WriteLine($"     Cadence.slnx not found in '{repoRoot}', skipping C# format.");
         }
 
         Console.WriteLine("\n  2. Synchronizing Synthesized Documentation Regions...");
@@ -141,7 +141,7 @@ public static class SelfHealService
 
             if (csFiles.Count == 0)
             {
-                Console.WriteLine("     No changed C# files detected; skipping C# format (pass --full to format Cadence.sln).");
+                Console.WriteLine("     No changed C# files detected; skipping C# format (pass --full to format Cadence.slnx).");
                 return true;
             }
 
@@ -152,7 +152,7 @@ public static class SelfHealService
             var groups = csFiles.GroupBy(f => PreCommitOpenApiService.FindNearestCsproj(repoRoot, f), StringComparer.Ordinal).ToList();
             if (groups.Count >= 3)
             {
-                var slnArgs = new List<string> { "format", "style", "Cadence.sln", "--no-restore", "--include" };
+                var slnArgs = new List<string> { "format", "style", "Cadence.slnx", "--no-restore", "--include" };
                 slnArgs.AddRange(csFiles);
                 ok &= FrontendQualityGateService.RunProcess(repoRoot, "dotnet", slnArgs) == 0;
                 return ok;
@@ -160,7 +160,7 @@ public static class SelfHealService
 
             foreach (var group in groups)
             {
-                string workspace = group.Key ?? "Cadence.sln";
+                string workspace = group.Key ?? "Cadence.slnx";
                 var styleArgs = new List<string> { "format", "style", workspace, "--no-restore", "--include" };
                 styleArgs.AddRange(group);
                 ok &= FrontendQualityGateService.RunProcess(repoRoot, "dotnet", styleArgs) == 0;
@@ -169,8 +169,8 @@ public static class SelfHealService
             return ok;
         }
 
-        bool whitespaceOk = FrontendQualityGateService.RunProcess(repoRoot, "dotnet", ["format", "whitespace", "Cadence.sln", "--no-restore"]) == 0;
-        bool styleOk = FrontendQualityGateService.RunProcess(repoRoot, "dotnet", ["format", "style", "Cadence.sln", "--no-restore"]) == 0;
+        bool whitespaceOk = FrontendQualityGateService.RunProcess(repoRoot, "dotnet", ["format", "whitespace", "Cadence.slnx", "--no-restore"]) == 0;
+        bool styleOk = FrontendQualityGateService.RunProcess(repoRoot, "dotnet", ["format", "style", "Cadence.slnx", "--no-restore"]) == 0;
         return whitespaceOk && styleOk;
     }
 

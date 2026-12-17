@@ -854,7 +854,7 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     await submitBtn.click();
 
     const sigModal = page.locator("#portal-sign-modal");
-    const sigPassword = page.locator("#sign-password");
+    const sigPassword = page.locator("#sig-password");
     await expect(sigModal).toBeVisible();
 
     await expect
@@ -877,7 +877,13 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
 
     await page.keyboard.press("Escape");
     await expect(sigModal).toBeHidden();
+    await expect(sigPassword).toHaveCount(0);
+    await expect(submitBtn).toBeFocused();
+    await submitBtn.click();
+    await expect(sigModal).toBeVisible();
     await expect(sigPassword).toHaveValue("");
+    await page.keyboard.press("Escape");
+    await expect(sigModal).toBeHidden();
     await expect(submitBtn).toBeFocused();
   });
 
@@ -1117,9 +1123,8 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
     await page.fill("#vsdpb", "76");
     await page.fill("#vshr", "68");
     await page.click("#btn-submit-questionnaire");
-    await page.fill("#sign-username", "subject_mocked_001");
-    await page.fill("#sign-password", "246810");
-    await page.click("#btn-modal-sign");
+    await page.fill("#sig-password", "246810");
+    await page.click("#btn-confirm-sig");
     await expect(page.locator("#portal-sign-modal")).toBeHidden();
     await page.context().setOffline(false);
 
@@ -1633,20 +1638,20 @@ test.describe("Subject Portal Headless Accessibility Testing Suite", () => {
       const signModal = page.locator("#portal-sign-modal");
       await expect(signModal).toBeVisible();
       await expectButtonReachableInViewport(
-        "#btn-modal-cancel",
+        "#btn-cancel-sig",
         viewport.width,
         viewport.height
       );
       await expectButtonReachableInViewport(
-        "#btn-modal-sign",
+        "#btn-confirm-sig",
         viewport.width,
         viewport.height
       );
-      await page.locator("#sign-password").scrollIntoViewIfNeeded();
-      await page.fill("#sign-password", "TempPin999!");
+      await page.locator("#sig-password").scrollIntoViewIfNeeded();
+      await page.fill("#sig-password", "TempPin999!");
       await page.keyboard.press("Escape");
       await expect(signModal).toBeHidden();
-      await expect(page.locator("#sign-password")).toHaveValue("");
+      await expect(page.locator("#sig-password")).toHaveCount(0);
 
       // 5. #wallet-disburse-modal + #btn-disburse-full-amount wrapping
       await page.click("#btn-tab-btn-wallet");

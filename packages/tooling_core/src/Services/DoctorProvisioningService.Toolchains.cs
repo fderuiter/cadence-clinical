@@ -146,7 +146,7 @@ public static partial class DoctorProvisioningService
                 "Local .NET tools restored from .config/dotnet-tools.json."));
         }
 
-        string solutionPath = Path.Combine(repoRoot, "Cadence.sln");
+        string solutionPath = Path.Combine(repoRoot, "Cadence.slnx");
         if (File.Exists(solutionPath))
         {
             var slnRestore = runtime.RunProcess("dotnet", ["restore", solutionPath], repoRoot, 300_000);
@@ -156,7 +156,7 @@ public static partial class DoctorProvisioningService
                     "dotnet-restore",
                     Succeeded: false,
                     Blocking: true,
-                    $"dotnet restore Cadence.sln failed: {slnRestore.CombinedOutput}"));
+                    $"dotnet restore Cadence.slnx failed: {slnRestore.CombinedOutput}"));
                 return;
             }
 
@@ -164,7 +164,7 @@ public static partial class DoctorProvisioningService
                 "dotnet-restore",
                 Succeeded: true,
                 Blocking: true,
-                "Restored NuGet packages for Cadence.sln."));
+                "Restored NuGet packages for Cadence.slnx."));
         }
     }
 

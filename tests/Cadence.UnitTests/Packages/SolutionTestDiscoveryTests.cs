@@ -130,7 +130,7 @@ public sealed class SolutionTestDiscoveryTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "Cadence.sln")))
+            if (File.Exists(Path.Combine(dir.FullName, "Cadence.slnx")))
             {
                 return dir.FullName;
             }
@@ -138,6 +138,6 @@ public sealed class SolutionTestDiscoveryTests
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("Could not locate Cadence.sln above AppContext.BaseDirectory.");
+        throw new DirectoryNotFoundException("Could not locate Cadence.slnx above AppContext.BaseDirectory.");
     }
 }

@@ -2,14 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
 namespace Cadence.Compliance;
 
 /// <summary>
-/// Declarative execution tier declared via <c>&lt;CadenceTestTier&gt;</c> on runnable xUnit test projects in <c>Cadence.sln</c>.
+/// Declarative execution tier declared via <c>&lt;CadenceTestTier&gt;</c> on runnable xUnit test projects in <c>Cadence.slnx</c>.
 /// </summary>
 public enum CadenceTestTier
 {
@@ -26,7 +25,7 @@ public enum CadenceTestTier
     E2E,
 }
 
-/// <summary>Metadata for a runnable .NET test project discovered from <c>Cadence.sln</c>.</summary>
+/// <summary>Metadata for a runnable .NET test project discovered from <c>Cadence.slnx</c>.</summary>
 /// <param name="Name">The project/assembly name (without <c>.dll</c>).</param>
 /// <param name="AssemblyFileName">The compiled test assembly file name (e.g., <c>Cadence.UnitTests.dll</c>).</param>
 /// <param name="RelativeProjectPath">Repository-relative forward-slash path to the <c>.csproj</c>.</param>
@@ -48,27 +47,27 @@ public sealed record DiscoveredTestProject(
 
 /// <summary>
 /// Convention-driven MSBuild discovery for runnable xUnit test projects and non-production support/benchmark projects
-/// declared in <c>Cadence.sln</c>. Shared by <c>Cadence.Cli</c>, <c>Cadence.Compliance</c>, and architecture tests so
+/// declared in <c>Cadence.slnx</c>. Shared by <c>Cadence.Cli</c>, <c>Cadence.Compliance</c>, and architecture tests so
 /// adding a new per-product test project requires zero manual CI or compliance wiring.
 /// </summary>
-public static partial class SolutionTestDiscovery
+public static class SolutionTestDiscovery
 {
+    /// <summary>The canonical XML solution file name at repository root.</summary>
+    public const string DefaultSolutionFileName = "Cadence.slnx";
+
     /// <summary>The MSBuild property declaring a test project's execution tier.</summary>
     public const string TierPropertyName = "CadenceTestTier";
 
-    [GeneratedRegex(@"Project\(""[^""]+""\)\s*=\s*""(?<name>[^""]+)"",\s*""(?<path>[^""]+\.csproj)""", RegexOptions.CultureInvariant)]
-    private static partial Regex SolutionProjectRegex();
-
     /// <summary>
     /// Walks upward from <paramref name="startDirectory"/> (or <see cref="AppContext.BaseDirectory"/>) to locate the
-    /// directory containing <c>Cadence.sln</c>, returning <see langword="null"/> if not found.
+    /// directory containing <c>Cadence.slnx</c>, returning <see langword="null"/> if not found.
     /// </summary>
     public static string? TryResolveSolutionRoot(string? startDirectory = null)
     {
         var dir = new DirectoryInfo(startDirectory ?? AppContext.BaseDirectory);
         while (dir is not null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "Cadence.sln")))
+            if (File.Exists(Path.Combine(dir.FullName, DefaultSolutionFileName)))
             {
                 return dir.FullName;
             }
@@ -80,25 +79,23 @@ public static partial class SolutionTestDiscovery
     }
 
     /// <summary>
-    /// Discovers every runnable test project declared in <c>Cadence.sln</c> under <paramref name="repoRoot"/>, ordered
+    /// Discovers every runnable test project declared in <c>Cadence.slnx</c> under <paramref name="repoRoot"/>, ordered
     /// deterministically by <see cref="DiscoveredTestProject.RelativeProjectPath"/>.
     /// </summary>
     public static IReadOnlyList<DiscoveredTestProject> Discover(string repoRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
 
-        string slnPath = Path.Combine(repoRoot, "Cadence.sln");
-        if (!File.Exists(slnPath))
+        string slnxPath = Path.Combine(repoRoot, DefaultSolutionFileName);
+        if (!File.Exists(slnxPath))
         {
             return [];
         }
 
-        string slnContent = File.ReadAllText(slnPath);
         var discovered = new List<DiscoveredTestProject>();
 
-        foreach (Match match in SolutionProjectRegex().Matches(slnContent))
+        foreach (string relPath in ReadSolutionProjectPaths(slnxPath))
         {
-            string relPath = match.Groups["path"].Value.Replace('\\', '/');
             string fullPath = Path.Combine(repoRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(fullPath))
             {
@@ -132,7 +129,7 @@ public static partial class SolutionTestDiscovery
         DiscoverByTiers(repoRoot, CadenceTestTier.Integration, CadenceTestTier.E2E);
 
     /// <summary>
-    /// Discovers all non-production project assembly names in <c>Cadence.sln</c>: runnable test projects,
+    /// Discovers all non-production project assembly names in <c>Cadence.slnx</c>: runnable test projects,
     /// <c>&lt;IsTestProject&gt;false&lt;/IsTestProject&gt;</c> test-support libraries under <c>tests/</c>, and
     /// benchmark projects under <c>benchmarks/</c>.
     /// </summary>
@@ -140,17 +137,15 @@ public static partial class SolutionTestDiscovery
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
 
-        string slnPath = Path.Combine(repoRoot, "Cadence.sln");
+        string slnxPath = Path.Combine(repoRoot, DefaultSolutionFileName);
         var names = new HashSet<string>(StringComparer.Ordinal);
-        if (!File.Exists(slnPath))
+        if (!File.Exists(slnxPath))
         {
             return names;
         }
 
-        string slnContent = File.ReadAllText(slnPath);
-        foreach (Match match in SolutionProjectRegex().Matches(slnContent))
+        foreach (string relPath in ReadSolutionProjectPaths(slnxPath))
         {
-            string relPath = match.Groups["path"].Value.Replace('\\', '/');
             string fullPath = Path.Combine(repoRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(fullPath))
             {
@@ -177,6 +172,36 @@ public static partial class SolutionTestDiscovery
         }
 
         return names;
+    }
+
+    private static List<string> ReadSolutionProjectPaths(string slnxPath)
+    {
+        var doc = XDocument.Load(slnxPath);
+        var paths = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var element in doc.Descendants())
+        {
+            if (!string.Equals(element.Name.LocalName, "Project", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string? rawPath = element.Attribute("Path")?.Value?.Trim();
+            if (string.IsNullOrWhiteSpace(rawPath) ||
+                !rawPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string normalized = rawPath.Replace('\\', '/');
+            if (seen.Add(normalized))
+            {
+                paths.Add(normalized);
+            }
+        }
+
+        return paths;
     }
 
     private static bool TryParseTestProject(string relativeProjectPath, string fullPath, out DiscoveredTestProject? project)

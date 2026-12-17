@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Verifies test extraction equivalence and product-test isolation invariants:
-#   1. Discovers 100% of runnable .NET test projects from Cadence.sln.
+#   1. Discovers 100% of runnable .NET test projects from Cadence.slnx.
 #   2. Lists all test cases via `dotnet test --configuration Release --no-build --list-tests`.
 #   3. Verifies zero duplicate test IDs across projects and (when a baseline file is provided)
 #      that total discovered test count is >= baseline (zero dropped tests).

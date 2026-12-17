@@ -27,7 +27,7 @@ public partial class WallClockAssertionTests
             .Where(Directory.Exists)
             .ToList();
 
-        unitTestDirs.Should().NotBeEmpty("Cadence.sln must contain Unit tier test projects");
+        unitTestDirs.Should().NotBeEmpty("Cadence.slnx must contain Unit tier test projects");
 
         var offenders = unitTestDirs
             .SelectMany(dir => Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))

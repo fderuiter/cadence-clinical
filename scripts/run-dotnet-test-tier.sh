@@ -29,7 +29,7 @@ while IFS= read -r line; do
 done < <(bash "$repo_root/scripts/discover-dotnet-test-projects.sh" "$tier" --format=path --root="$repo_root")
 
 if [ "${#projects[@]}" -eq 0 ]; then
-  echo "::error::No .NET test projects discovered for tier '$tier' in Cadence.sln." >&2
+  echo "::error::No .NET test projects discovered for tier '$tier' in Cadence.slnx." >&2
   exit 1
 fi
 

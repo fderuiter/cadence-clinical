@@ -564,7 +564,11 @@ import {
   buildWorkspaceAttestation,
   formatShortRevisionLabel,
 } from "../../features/signatures/attestation";
-import SignatureCaptureModal from "../SignatureCaptureModal.vue";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
+
+const SignatureCaptureModal = defineLazyOverlay(
+  () => import("../SignatureCaptureModal.vue")
+);
 
 type FindingActionMode =
   "investigate" | "classify" | "accept" | "explain" | "reopen";
