@@ -13,7 +13,7 @@ namespace Cadence.Cli.Commands;
 
 /// <summary>
 /// <c>cadence preflight</c>: one-command local pre-PR gate that runs the exact formatting, Release analyzer build,
-/// file-size sentinel, security/deid, JS/TS, and OpenAPI/API-client checks scoped to <c>--base</c> (or <c>--all</c>).
+/// file-size sentinel, security/deid, frontend-governed, and OpenAPI/API-client checks scoped to <c>--base</c> (or <c>--all</c>).
 /// </summary>
 public static class PreflightCommand
 {
@@ -26,7 +26,7 @@ public static class PreflightCommand
         };
         var all = new Option<bool>("--all")
         {
-            Description = "Run full-solution preflight checks (Cadence.slnx whitespace/Release build and all JS/TS and OpenAPI checks).",
+            Description = "Run full-solution preflight checks (Cadence.slnx whitespace/Release build and all security/deid, frontend, and OpenAPI checks).",
         };
         var failFast = new Option<bool>("--fail-fast")
         {
@@ -106,17 +106,17 @@ public static class PreflightCommand
         ("file-size-sentinel", plan.RunFileSizeSentinel,
             "PackageFileSizeSentinelTests",
             "skipped"),
-        ("security", plan.RunSecurityAndDeid, $"--base {plan.EffectiveBaseRef}", "skipped"),
-        ("deid", plan.RunSecurityAndDeid, $"--base {plan.EffectiveBaseRef}", "skipped"),
+        ("security", plan.RunSecurityAndDeid, plan.IsFullScope ? "all" : $"--base {plan.EffectiveBaseRef}", "skipped"),
+        ("deid", plan.RunSecurityAndDeid, plan.IsFullScope ? "all" : $"--base {plan.EffectiveBaseRef}", "skipped"),
         ("prettier", plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendPrettierFiles.Count > 0),
             plan.IsFullScope ? "all" : $"{plan.FrontendPrettierFiles.Count} file(s)",
-            "no JS/TS files touched"),
+            "no Prettier-governed files touched"),
         ("eslint", plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendEslintFiles.Count > 0),
             plan.IsFullScope ? "all" : $"{plan.FrontendEslintFiles.Count} file(s)",
-            "no JS/TS files touched"),
+            "no ESLint-governed files touched"),
         ("typecheck", plan.RunFrontendChecks && (plan.IsFullScope || plan.TypecheckFullScope || plan.FrontendTypecheckFiles.Count > 0),
             plan.IsFullScope || plan.TypecheckFullScope ? "all" : $"{plan.FrontendTypecheckFiles.Count} file(s)",
-            "no JS/TS files touched"),
+            "no typecheck-governed files touched"),
         ("openapi", plan.RunOpenApi,
             plan.IsFullScope || plan.OpenApiFullScope ? "all" : $"{plan.ExistingChangedFiles.Count} changed file(s)",
             "no OpenAPI or API files touched"),

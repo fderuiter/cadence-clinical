@@ -48,11 +48,17 @@ public static class PreflightRunner
             return results;
         }
 
+        bool releaseBuildSucceeded = false;
         if (!Execute(
                 "release-build",
                 plan.ReleaseBuildTargets.Count > 0,
                 "no .NET projects touched",
-                () => RunReleaseBuilds(plan, environment)))
+                () =>
+                {
+                    var buildResult = RunReleaseBuilds(plan, environment);
+                    releaseBuildSucceeded = buildResult.ExitCode == 0;
+                    return buildResult;
+                }))
         {
             return results;
         }
@@ -61,7 +67,7 @@ public static class PreflightRunner
                 "file-size-sentinel",
                 plan.RunFileSizeSentinel,
                 "skipped",
-                () => RunFileSizeSentinel(environment)))
+                () => RunFileSizeSentinel(plan, releaseBuildSucceeded, environment)))
         {
             return results;
         }
@@ -70,7 +76,13 @@ public static class PreflightRunner
                 "security",
                 plan.RunSecurityAndDeid,
                 "skipped",
-                () => RunGate("security", null, plan.EffectiveBaseRef, environment)))
+                () => RunGate(
+                    "security",
+                    targetFiles: null,
+                    baseRef: plan.IsFullScope ? null : plan.EffectiveBaseRef,
+                    environment,
+                    forceTrackedScope: plan.IsFullScope,
+                    includeUntracked: !plan.IsFullScope)))
         {
             return results;
         }
@@ -79,7 +91,13 @@ public static class PreflightRunner
                 "deid",
                 plan.RunSecurityAndDeid,
                 "skipped",
-                () => RunGate("deid", null, plan.EffectiveBaseRef, environment)))
+                () => RunGate(
+                    "deid",
+                    targetFiles: null,
+                    baseRef: plan.IsFullScope ? null : plan.EffectiveBaseRef,
+                    environment,
+                    forceTrackedScope: plan.IsFullScope,
+                    includeUntracked: !plan.IsFullScope)))
         {
             return results;
         }
@@ -87,7 +105,7 @@ public static class PreflightRunner
         if (!Execute(
                 "prettier",
                 plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendPrettierFiles.Count > 0),
-                "no JS/TS files touched",
+                "no Prettier-governed files touched",
                 () => RunGate("prettier", plan.IsFullScope ? null : [.. plan.FrontendPrettierFiles], null, environment)))
         {
             return results;
@@ -96,7 +114,7 @@ public static class PreflightRunner
         if (!Execute(
                 "eslint",
                 plan.RunFrontendChecks && (plan.IsFullScope || plan.FrontendEslintFiles.Count > 0),
-                "no JS/TS files touched",
+                "no ESLint-governed files touched",
                 () => RunGate("eslint", plan.IsFullScope ? null : [.. plan.FrontendEslintFiles], null, environment)))
         {
             return results;
@@ -105,7 +123,7 @@ public static class PreflightRunner
         if (!Execute(
                 "typecheck",
                 plan.RunFrontendChecks && (plan.IsFullScope || plan.TypecheckFullScope || plan.FrontendTypecheckFiles.Count > 0),
-                "no JS/TS files touched",
+                "no typecheck-governed files touched",
                 () => RunGate("typecheck", plan.IsFullScope || plan.TypecheckFullScope ? null : [.. plan.FrontendTypecheckFiles], null, environment)))
         {
             return results;
@@ -131,20 +149,10 @@ public static class PreflightRunner
 
     private static (int ExitCode, string Note) RunWhitespaceFormat(PreflightPlan plan, PreflightEnvironment environment)
     {
-        var args = new List<string>
-        {
-            "format",
-            "whitespace",
-            PreflightPlanner.SolutionFile,
-            "--no-restore",
-            "--verify-no-changes",
-        };
-
-        if (!plan.FormatEntireSolution && plan.CSharpFormatFiles.Count > 0)
-        {
-            args.Add("--include");
-            args.AddRange(plan.CSharpFormatFiles);
-        }
+        bool fullFolderScope = plan.FormatEntireSolution || plan.CSharpFormatFiles.Count == 0;
+        List<string> args = fullFolderScope
+            ? QualityGates.BuildFolderWhitespaceArgs()
+            : QualityGates.BuildFolderWhitespaceArgs(plan.CSharpFormatFiles);
 
         string display = $"dotnet {string.Join(' ', args)}";
         environment.OnCheckStarting?.Invoke("dotnet-format", display);
@@ -154,7 +162,7 @@ public static class PreflightRunner
         {
             note = $"exited {exitCode}";
         }
-        else if (plan.FormatEntireSolution || plan.CSharpFormatFiles.Count == 0)
+        else if (fullFolderScope)
         {
             note = PreflightPlanner.SolutionFile;
         }
@@ -195,16 +203,30 @@ public static class PreflightRunner
         return (0, summary);
     }
 
-    private static (int ExitCode, string Note) RunFileSizeSentinel(PreflightEnvironment environment)
+    private static (int ExitCode, string Note) RunFileSizeSentinel(
+        PreflightPlan plan,
+        bool releaseBuildSucceeded,
+        PreflightEnvironment environment)
     {
         var args = new List<string>
         {
             "test",
             PreflightPlanner.ArchitectureTestsProject,
             "--nologo",
+            "-c",
+            "Release",
             "--filter",
             PreflightPlanner.FileSizeSentinelFilter,
         };
+
+        bool alreadyBuiltArchTests = releaseBuildSucceeded &&
+            plan.ReleaseBuildTargets.Any(static target =>
+                string.Equals(target, PreflightPlanner.SolutionFile, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(target, PreflightPlanner.ArchitectureTestsProject, StringComparison.OrdinalIgnoreCase));
+        if (alreadyBuiltArchTests)
+        {
+            args.Add("--no-build");
+        }
 
         environment.OnCheckStarting?.Invoke("file-size-sentinel", $"dotnet {string.Join(' ', args)}");
         int exitCode = environment.RunProcess("dotnet", args);
@@ -215,7 +237,9 @@ public static class PreflightRunner
         string gateName,
         string[]? targetFiles,
         string? baseRef,
-        PreflightEnvironment environment)
+        PreflightEnvironment environment,
+        bool forceTrackedScope = false,
+        bool includeUntracked = false)
     {
         string display;
         if (baseRef is not null)
@@ -232,7 +256,7 @@ public static class PreflightRunner
         }
 
         environment.OnCheckStarting?.Invoke(gateName, display);
-        int exitCode = environment.RunQualityGate(gateName, targetFiles, baseRef);
+        int exitCode = environment.RunQualityGate(gateName, targetFiles, baseRef, forceTrackedScope, includeUntracked);
         string note;
         if (exitCode != 0)
         {
@@ -245,6 +269,10 @@ public static class PreflightRunner
         else if (targetFiles is { Length: > 0 })
         {
             note = $"{targetFiles.Length} file(s)";
+        }
+        else if (forceTrackedScope)
+        {
+            note = "all";
         }
         else
         {

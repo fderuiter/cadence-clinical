@@ -236,30 +236,30 @@ See [CI.md](CI.md#quality-gates) for the list of gates and what each one checks.
 
 ### `cadence preflight`
 
-Runs the fast local pre-PR gate covering the checks that most commonly cause post-PR CI fix round-trips, scoped to files changed against `--base <ref>` (default `origin/main`, including staged, unstaged, and untracked edits), or across the full solution with `--all`.
+Runs the fast local pre-PR gate covering the checks that most commonly cause post-PR CI fix round-trips, scoped to files changed against `--base <ref>` (default `origin/main`, including staged, unstaged, and untracked edits), or across the full repository with `--all`.
 
 ```bash
 pnpm cadence preflight                        # scoped to changes against origin/main
 pnpm cadence preflight --base HEAD~1          # scoped to changes against HEAD~1
-pnpm cadence preflight --all                  # full-solution scope (Cadence.sln + all JS/TS & OpenAPI checks)
+pnpm cadence preflight --all                  # full-solution scope (Cadence.slnx + full security/deid, frontend & OpenAPI checks)
 pnpm cadence preflight --fail-fast            # stop after the first failing check
 pnpm cadence preflight --list                 # print the planned checks without running them
 ```
 
-| Option         | Description                                                                                                                  |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `--base <ref>` | Base Git ref to scope changed files against (default: `origin/main`, falling back to `refs/heads/main` when absent).         |
-| `--all`        | Run full-solution scope (`Cadence.sln` whitespace formatting and Release analyzer build, plus all JS/TS and OpenAPI checks). |
-| `--fail-fast`  | Stop after the first failing preflight check and exit `1`.                                                                   |
-| `--list`       | Print the planned preflight checks for the current scope and exit `0` without executing them.                                |
+| Option         | Description                                                                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--base <ref>` | Base Git ref to scope changed files against (default: `origin/main`, falling back to `refs/heads/main` when absent).                                                 |
+| `--all`        | Run full-solution scope (`Cadence.slnx` whitespace formatting and Release analyzer build, full tracked-file `security`/`deid`, and all frontend and OpenAPI checks). |
+| `--fail-fast`  | Stop after the first failing preflight check and exit `1`.                                                                                                           |
+| `--list`       | Print the planned preflight checks for the current scope and exit `0` without executing them.                                                                        |
 
 Checks run in order:
 
-1. `dotnet-format`: `dotnet format whitespace Cadence.sln --no-restore --verify-no-changes` (scoped with `--include` to changed C# files unless `--all` or global MSBuild/editorconfig files changed).
-2. `release-build`: `dotnet build <target> -c Release -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true` on touched `.csproj` files expanded with their transitive reverse `<ProjectReference>` dependents from the project graph (automatically promoting to `Cadence.sln` when `--all` is passed, global MSBuild files change, project ownership is unresolvable, or more than 10 projects are affected).
-3. `file-size-sentinel`: `PackageFileSizeSentinelTests` (`<= 500` non-empty lines under `apps/*/src`, `packages/*/src`, `platform/**`, `products/**`).
-4. `security` and `deid`: `cadence check security --base <ref>` and `cadence check deid --base <ref>`.
-5. `prettier`, `eslint`, and `typecheck`: run when JS/TS/Vue files are touched (or `--all`).
+1. `dotnet-format`: restore-free `dotnet format whitespace . --folder --verify-no-changes` (scoped with `--include` to changed C# files, or `--exclude` with `QualityGates.FolderWhitespaceExcludes` when `--all` or global MSBuild/editorconfig files such as `BannedSymbols.txt` or `NuGet.Config` changed; does not require pre-existing `obj/project.assets.json`).
+2. `release-build`: `dotnet build <target> -c Release -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true` on touched `.csproj` files expanded with their transitive reverse `<ProjectReference>` dependents from the project graph (automatically promoting to `Cadence.slnx` when `--all` is passed, global MSBuild files including `BannedSymbols.txt` and `NuGet.Config` change, project ownership is unresolvable, or more than 10 projects are affected).
+3. `file-size-sentinel`: `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj --nologo -c Release --filter FullyQualifiedName~PackageFileSizeSentinelTests` (`<= 500` non-empty lines under `apps/*/src`, `packages/*/src`, `platform/**`, `products/**`), appending `--no-build` whenever `release-build` already built `Cadence.slnx` or `tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj` in the same run.
+4. `security` and `deid`: scoped to `--base <ref>` including untracked working-tree files by default, or scanning all Git-tracked files (`all`) when `--all` is passed.
+5. `prettier`, `eslint`, and `typecheck`: scheduled independently from `FrontendQualityGateService` extensions (Prettier across JS/TS/Vue/CSS/JSON/Markdown/YAML, ESLint across JS/TS/Vue/CSS, and typecheck across JS/TS/Vue/JSON/YAML) or across the full workspace with `--all`.
 6. `openapi` and `api-clients`: run when OpenAPI docs, backend API contracts, or frontend API client inputs are touched (or `--all`).
 
 ### `cadence test`

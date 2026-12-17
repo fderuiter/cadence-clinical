@@ -308,7 +308,9 @@ public static partial class GitRevisionScopeService
         string? pushBefore = null,
         string? eventName = null,
         string? gitRef = null,
-        Func<string, string?>? environment = null)
+        Func<string, string?>? environment = null,
+        bool forceTrackedScope = false,
+        bool includeUntracked = false)
     {
         string effectiveBaseRef = NormalizeBaseRef(baseRef);
 
@@ -340,6 +342,18 @@ public static partial class GitRevisionScopeService
             return new GitRevisionScope(GitScopeKind.NonGitDirectory, null, null, effectiveBaseRef, []);
         }
 
+        if (forceTrackedScope)
+        {
+            var allTracked = TryGetTrackedFiles(repoRoot) ?? [];
+            return new GitRevisionScope(
+                GitScopeKind.TrackedFiles,
+                null,
+                TryResolveCommitSha(repoRoot, "HEAD"),
+                effectiveBaseRef,
+                allTracked,
+                UsedTrackedFallback: false);
+        }
+
         var eventScope = ResolveEventScope(repoRoot, effectiveBaseRef, pushBefore, eventName, gitRef, environment);
         string? headCommit = eventScope.HeadCommit;
 
@@ -357,7 +371,7 @@ public static partial class GitRevisionScopeService
 
         if (eventScope.Kind == GitEventScopeKind.PushCommitRange && !string.IsNullOrEmpty(eventScope.CompareBase))
         {
-            var pushFiles = CollectChangedFilesSinceCommit(repoRoot, eventScope.CompareBase, includeDeletions: false, includeUntracked: false);
+            var pushFiles = CollectChangedFilesSinceCommit(repoRoot, eventScope.CompareBase, includeDeletions: false, includeUntracked: includeUntracked);
             return new GitRevisionScope(
                 GitScopeKind.PushRange,
                 eventScope.CompareBase,
@@ -372,7 +386,7 @@ public static partial class GitRevisionScopeService
                 !string.IsNullOrEmpty(eventScope.CompareBase) &&
                 !string.Equals(eventScope.CompareBase, headCommit, StringComparison.Ordinal))
             {
-                var newBranchFiles = CollectChangedFilesSinceCommit(repoRoot, eventScope.CompareBase, includeDeletions: false, includeUntracked: false);
+                var newBranchFiles = CollectChangedFilesSinceCommit(repoRoot, eventScope.CompareBase, includeDeletions: false, includeUntracked: includeUntracked);
                 return new GitRevisionScope(
                     GitScopeKind.BranchDiff,
                     eventScope.CompareBase,
@@ -395,6 +409,11 @@ public static partial class GitRevisionScopeService
         if (string.IsNullOrEmpty(compareBase) || string.Equals(compareBase, headCommit, StringComparison.Ordinal))
         {
             var tracked = TryGetTrackedFiles(repoRoot) ?? [];
+            if (includeUntracked)
+            {
+                tracked = MergeUntrackedFiles(repoRoot, tracked);
+            }
+
             return new GitRevisionScope(
                 GitScopeKind.TrackedFiles,
                 compareBase,
@@ -404,13 +423,30 @@ public static partial class GitRevisionScopeService
                 UsedTrackedFallback: true);
         }
 
-        var branchFiles = CollectChangedFilesSinceCommit(repoRoot, compareBase, includeDeletions: false, includeUntracked: false);
+        var branchFiles = CollectChangedFilesSinceCommit(repoRoot, compareBase, includeDeletions: false, includeUntracked: includeUntracked);
         return new GitRevisionScope(
             GitScopeKind.BranchDiff,
             compareBase,
             headCommit,
             effectiveBaseRef,
             branchFiles);
+    }
+
+    private static List<string> MergeUntrackedFiles(string repoRoot, IReadOnlyList<string> trackedFiles)
+    {
+        var untracked = RunGitNullTerminated(repoRoot, "ls-files", "--others", "--exclude-standard", "-z");
+        if (untracked is null || untracked.Count == 0)
+        {
+            return [.. trackedFiles];
+        }
+
+        var combined = new SortedSet<string>(trackedFiles, StringComparer.Ordinal);
+        foreach (string path in NormalizePaths(untracked))
+        {
+            combined.Add(path);
+        }
+
+        return [.. combined];
     }
 
     /// <summary>
