@@ -1,14 +1,10 @@
-using System;
-using System.Globalization;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.Beacon.Edge.Contracts;
 using Cadence.Kernel.Time;
 
 using Microsoft.AspNetCore.Http;
@@ -58,20 +54,17 @@ public sealed class BeaconInternalParticipantClient(
         PropertyNameCaseInsensitive = true,
     };
 
+    private readonly HttpClient _httpClient = httpClient;
+    private readonly BeaconInternalEdgeRequestBuilder _requestBuilder = new(options, clock);
+
     public async Task<IResult> ForwardGetAsync<TResponse>(
         ParticipantCallerIdentity caller,
         string internalSubPath,
         CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = BuildSignedRequest(
-            HttpMethod.Get,
-            caller,
-            internalSubPath,
-            verifiedDisplayNameOverride: null,
-            verifiedSigTokenId: null,
-            bodySha256Hex: BeaconInternalEdgeProtocol.EmptyBodySha256Hex);
+        using HttpRequestMessage request = _requestBuilder.BuildGetRequest(caller, internalSubPath);
 
-        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
     }
 
@@ -80,15 +73,9 @@ public sealed class BeaconInternalParticipantClient(
         string internalSubPath,
         CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = BuildSignedRequest(
-            HttpMethod.Get,
-            caller,
-            internalSubPath,
-            verifiedDisplayNameOverride: null,
-            verifiedSigTokenId: null,
-            bodySha256Hex: BeaconInternalEdgeProtocol.EmptyBodySha256Hex);
+        using HttpRequestMessage request = _requestBuilder.BuildGetRequest(caller, internalSubPath);
 
-        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             return default;
@@ -108,75 +95,16 @@ public sealed class BeaconInternalParticipantClient(
         CancellationToken cancellationToken)
     {
         byte[] bodyBytes = JsonSerializer.SerializeToUtf8Bytes(body, PlatformHostJsonOptions); // deid-ignore
-        string bodySha256Hex = BeaconInternalEdgeProtocol.ComputeBodySha256Hex(bodyBytes);
 
-        using HttpRequestMessage request = BuildSignedRequest(
-            HttpMethod.Post,
+        using HttpRequestMessage request = _requestBuilder.BuildJsonPostRequest(
             caller,
             internalSubPath,
+            bodyBytes,
             verifiedDisplayNameOverride,
-            verifiedSigTokenId,
-            bodySha256Hex);
+            verifiedSigTokenId);
 
-        var content = new ByteArrayContent(bodyBytes);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
-        request.Content = content;
-
-        using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await RelayResponseAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
-    }
-
-    private HttpRequestMessage BuildSignedRequest(
-        HttpMethod method,
-        ParticipantCallerIdentity caller,
-        string internalSubPath,
-        string? verifiedDisplayNameOverride,
-        string? verifiedSigTokenId,
-        string bodySha256Hex)
-    {
-        byte[] keyBytes = options.Value.GetKeyBytes();
-        if (keyBytes.Length < BeaconInternalEdgeProtocol.MinimumKeyLength)
-        {
-            throw new InvalidOperationException(
-                $"{BeaconInternalEdgeProtocol.InternalKeyEnvironmentVariable} must be configured with at least {BeaconInternalEdgeProtocol.MinimumKeyLength} characters.");
-        }
-
-        string fullPathAndQuery = $"{BeaconInternalEdgeProtocol.InternalRoutePrefix}/{internalSubPath.TrimStart('/')}";
-        int queryIndex = fullPathAndQuery.IndexOf('?', StringComparison.Ordinal);
-        string canonicalPath = queryIndex >= 0 ? fullPathAndQuery[..queryIndex] : fullPathAndQuery;
-        long timestamp = clock.UtcNow.ToUnixTimeSeconds();
-        string tenantId = caller.TenantId.ToString();
-        string subject = caller.ParticipantSubject;
-        string studies = string.Join(',', caller.AssignedStudies);
-        string displayName = string.IsNullOrWhiteSpace(verifiedDisplayNameOverride)
-            ? caller.DisplayName
-            : verifiedDisplayNameOverride.Trim();
-
-        string signature = BeaconInternalEdgeProtocol.ComputeSignature(
-            keyBytes,
-            method.Method,
-            canonicalPath,
-            timestamp,
-            tenantId,
-            subject,
-            studies,
-            displayName,
-            verifiedSigTokenId,
-            bodySha256Hex);
-
-        var request = new HttpRequestMessage(method, fullPathAndQuery);
-        request.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantId);
-        request.Headers.Add(BeaconInternalEdgeProtocol.SubjectHeader, subject);
-        request.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studies);
-        request.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, displayName);
-        request.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, timestamp.ToString(CultureInfo.InvariantCulture));
-        request.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, signature);
-        if (!string.IsNullOrWhiteSpace(verifiedSigTokenId))
-        {
-            request.Headers.Add(BeaconInternalEdgeProtocol.VerifiedSigTokenIdHeader, verifiedSigTokenId.Trim());
-        }
-
-        return request;
     }
 
     private static async Task<IResult> RelayResponseAsync<TResponse>(

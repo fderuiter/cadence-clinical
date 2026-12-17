@@ -97,7 +97,11 @@ public sealed class BeaconEproParticipantSigningTests : IClassFixture<WebApplica
         HmacParticipantTokenValidator validator =
             ((CompositeParticipantTokenValidator)_factory.Services.GetRequiredService<IParticipantTokenValidator>())
             .HmacValidator!;
-        string bearerToken = validator.IssueParticipantToken(new EdgeTenantId(tenantKey.Value), new EdgeParticipantId(participantKey.Value), displayName);
+        string bearerToken = validator.IssueParticipantToken(
+            new EdgeTenantId(tenantKey.Value),
+            new EdgeParticipantId(participantKey.Value),
+            displayName,
+            studyKey.ToString());
         using HttpClient client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
 
@@ -157,6 +161,8 @@ public sealed class BeaconEproParticipantSigningTests : IClassFixture<WebApplica
         string rawBody = JsonSerializer.Serialize(BuildEproBody("idem-internal-no-sig"));
         byte[] bodyBytes = Encoding.UTF8.GetBytes(rawBody);
         long nowUnix = SystemClock.Instance.UtcNow.ToUnixTimeSeconds();
+        string encodedDisplayName = BeaconInternalEdgeProtocol.EncodeDisplayName(displayName);
+        string studiesHeader = studyKey.ToString();
         string edgeSig = BeaconInternalEdgeProtocol.ComputeSignature(
             Encoding.UTF8.GetBytes(TestSecurityContext.BeaconEdgeInternalKey),
             "POST",
@@ -164,8 +170,8 @@ public sealed class BeaconEproParticipantSigningTests : IClassFixture<WebApplica
             nowUnix,
             tenantKey.ToString(),
             participantKey.ToString(),
-            string.Empty,
-            displayName,
+            studiesHeader,
+            encodedDisplayName,
             verifiedSigTokenId: null,
             bodySha256Hex: BeaconInternalEdgeProtocol.ComputeBodySha256Hex(bodyBytes));
 
@@ -177,7 +183,8 @@ public sealed class BeaconEproParticipantSigningTests : IClassFixture<WebApplica
         {
             internalReq.Headers.Add(BeaconInternalEdgeProtocol.TenantIdHeader, tenantKey.ToString());
             internalReq.Headers.Add(BeaconInternalEdgeProtocol.SubjectHeader, participantKey.ToString());
-            internalReq.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, displayName);
+            internalReq.Headers.Add(BeaconInternalEdgeProtocol.StudiesHeader, studiesHeader);
+            internalReq.Headers.Add(BeaconInternalEdgeProtocol.DisplayNameHeader, encodedDisplayName);
             internalReq.Headers.Add(BeaconInternalEdgeProtocol.TimestampHeader, nowUnix.ToString(System.Globalization.CultureInfo.InvariantCulture));
             internalReq.Headers.Add(BeaconInternalEdgeProtocol.SignatureHeader, edgeSig);
             HttpResponseMessage internalResp = await internalClient.SendAsync(internalReq, ct);
@@ -284,7 +291,7 @@ public sealed class BeaconEproParticipantSigningTests : IClassFixture<WebApplica
             tenantKey,
             new HashSet<string>(["participant"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyKey.ToString()], StringComparer.OrdinalIgnoreCase),
             IsParticipant: true,
             ParticipantSubject: participantKey.ToString(),
             DisplayName: displayName);

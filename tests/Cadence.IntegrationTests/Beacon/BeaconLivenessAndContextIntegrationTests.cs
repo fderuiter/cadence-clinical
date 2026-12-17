@@ -361,8 +361,12 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
         wildcardCtx.ParticipantId.Value.Should().Be(participantId.Value);
         wildcardCtx.AssignedStudies.Should().Contain(studyId.Value);
 
-        // 3. Template response echoes canonical tenant_id and study_id
-        HttpResponseMessage templateRes = await wildcardClient.GetAsync(
+        // 3. Wildcard-only token fails closed with 403 on study-scoped routes, while explicit study token succeeds and echoes canonical tenant_id/study_id.
+        HttpResponseMessage wildcardTemplateRes = await wildcardClient.GetAsync(
+            $"/api/v1/participant/studies/{studyId}/consent/template?locale=en", ct);
+        wildcardTemplateRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        HttpResponseMessage templateRes = await explicitClient.GetAsync(
             $"/api/v1/participant/studies/{studyId}/consent/template?locale=en", ct);
         templateRes.StatusCode.Should().Be(HttpStatusCode.OK);
         EdgeParticipantConsentTemplate? template = await templateRes.Content.ReadFromJsonAsync<EdgeParticipantConsentTemplate>(ct);

@@ -20,6 +20,11 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Services.TryAddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddHttpContextAccessor();
 
+// Trusted reverse-proxy forwarded headers resolved before anonymous ingress rate limiting.
+BeaconPortalForwardedHeadersOptions forwardedHeadersConfig = new();
+builder.Configuration.GetSection(BeaconPortalForwardedHeadersOptions.SectionName).Bind(forwardedHeadersConfig);
+builder.Services.Configure<ForwardedHeadersOptions>(options => forwardedHeadersConfig.ApplyTo(options));
+
 // Configure OIDC and optional explicit HMAC participant token authentication (fail-closed if neither is configured).
 builder.Services.AddOptions<BeaconPortalAuthOptions>()
     .Configure<IConfiguration>((options, cfg) =>
@@ -197,6 +202,7 @@ builder.Services.AddRateLimiter(options =>
 
 WebApplication app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseMiddleware<ParticipantPortalPerimeterMiddleware>();
 app.UseRateLimiter();
 app.UseMiddleware<ParticipantAuthEnforcementMiddleware>();
