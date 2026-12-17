@@ -2,6 +2,7 @@
   "GitHubOnlyJobs": {
     "ci-gate": "aggregates pull-request and merge-group validation job outcomes into one required branch ruleset status check",
     "classify": "classifies changed paths on pull requests and merge-group runs and labels same-repository pull requests through the GitHub API",
+    "container-security-preflight": "pre-warms the shared GitHub Actions Buildx dotnet-restore cache (type=gha,scope=dotnet-restore) before parallel container-security builds; local cadence ci uses the local Docker daemon layer cache",
     "deploy-docs": "deploys the documentation portal to GitHub Pages on pushes or ref-guarded dispatches to main",
     "qualify-release-candidate": "calls the qualification producer workflow on pushes or ref-guarded dispatches to qualification-v* tags",
     "release-and-archive": "calls the production pipeline on pushes or ref-guarded dispatches to main, release/* and v* tags"
@@ -1381,7 +1382,7 @@
     {
       "Key": "container-security",
       "Name": "Container Build & Vulnerability Scan",
-      "Needs": ["classify"],
+      "Needs": ["classify", "container-security-preflight"],
       "NeedsStep": {},
       "OnRequestOnly": null,
       "Steps": [

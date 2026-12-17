@@ -21,6 +21,9 @@ public static partial class RulesetService
     [GeneratedRegex(@"^needs\.classify\.outputs\.[A-Za-z0-9_-]+\s*==\s*['""]true['""]$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ClassifyOutputTrueRegex();
 
+    [GeneratedRegex(@"^contains\(\s*needs\.classify\.outputs\.[A-Za-z0-9_-]+\s*,\s*['""][^'""]+['""]\s*\)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex ClassifyOutputContainsRegex();
+
     [GeneratedRegex(@"^needs\.[A-Za-z0-9_-]+\.(?:result|outputs\.[A-Za-z0-9_-]+)\s*==\s*['""]success['""]$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex NeedsSuccessRegex();
 
@@ -128,7 +131,7 @@ public static partial class RulesetService
             return op == "==" ? matches : !matches;
         }
 
-        if (ClassifyOutputTrueRegex().IsMatch(normalized))
+        if (ClassifyOutputTrueRegex().IsMatch(normalized) || ClassifyOutputContainsRegex().IsMatch(normalized))
         {
             return classifyOutputTrue;
         }

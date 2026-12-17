@@ -26,6 +26,7 @@ public partial class LocalCiPlanTests
     {
         // Container build and Trivy scan actions map directly to local CLI commands.
         ["docker/build-push-action"] = "docker build",
+        ["./.github/actions/docker-buildx-cached"] = "docker build",
         ["aquasecurity/trivy-action"] = "trivy image",
     };
 
@@ -605,6 +606,7 @@ public partial class LocalCiPlanTests
             "native-aot-build",
             "docs-build",
             "security",
+            "container-security-preflight",
             "container-security",
             "unit-tests",
             "dotnet-test-unit",
@@ -815,7 +817,7 @@ public partial class LocalCiPlanTests
         string nightlyRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "nightly-assurance.yml"));
 
         var containerJob = CiPlan.Jobs.Single(j => j.Key == CiPlan.ContainerSecurityJobKey);
-        containerJob.Needs.Should().Equal("classify");
+        containerJob.Needs.Should().Equal("classify", "container-security-preflight");
         CiPlan.ActiveContainerScanTargets.Should().HaveCount(6);
         CiPlan.ContainerScanTargets.Should().HaveCount(21);
 
@@ -858,11 +860,27 @@ public partial class LocalCiPlanTests
             nightlyRaw.Should().Contain($"dockerfile: {target.Dockerfile}");
         }
 
-        raw.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
-            .And.Contain("docker/setup-buildx-action@")
+        string buildxActionRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "actions", "docker-buildx-cached", "action.yml"));
+        buildxActionRaw.Should().Contain("docker/setup-buildx-action@")
+            .And.Contain("mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:")
             .And.Contain("docker/build-push-action@")
-            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=${{ github.event_name == 'pull_request' && 'min' || 'max' }}")
+            .And.Contain("cache-from: type=gha,scope=dotnet-restore")
+            .And.Contain("cache-to: type=gha,scope=dotnet-restore,mode=max")
+            .And.Contain("inputs.file == 'docker/Dockerfile.dotnet' && 'type=gha,scope=dotnet-restore' || ''")
+            .And.Contain("type=gha,scope=img-${{ inputs.target-name }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ inputs.target-name }},mode=min");
+
+        raw.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
+            .And.Contain("container-security-preflight:")
+            .And.Contain("needs: [classify, container-security-preflight]")
+            .And.Contain("needs.container-security-preflight.result == 'success' || needs.container-security-preflight.result == 'skipped'")
+            .And.Contain("contains(needs.classify.outputs.container_matrix, 'docker/Dockerfile.dotnet')")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: preflight-restore")
+            .And.Contain("mode: build")
+            .And.Contain("target-name: ${{ matrix.target }}")
+            .And.NotContain("docker/setup-buildx-action@")
+            .And.NotContain("docker/build-push-action@")
             .And.Contain("exit-code: \"1\"")
             .And.Contain("ignore-unfixed: true")
             .And.Contain("vuln-type: \"os,library\"")
@@ -872,10 +890,12 @@ public partial class LocalCiPlanTests
         nightlyRaw.Should().Contain("container-scan-preflight:")
             .And.Contain("needs: [container-scan-preflight]")
             .And.Contain("docker compose -f docker/docker-compose.yml config -q")
-            .And.Contain("cache-from: type=gha,scope=dotnet-restore")
-            .And.Contain("cache-to: type=gha,scope=dotnet-restore,mode=max")
-            .And.Contain("type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=min")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: preflight-restore")
+            .And.Contain("mode: build")
+            .And.Contain("target-name: ${{ matrix.target }}")
+            .And.NotContain("docker/setup-buildx-action@")
+            .And.NotContain("docker/build-push-action@")
             .And.Contain("cron: \"0 4 * * *\"")
             .And.Contain("cron: \"0 3 1 1,4,7,10 *\"")
             .And.Contain("annex11-rehearsal:");

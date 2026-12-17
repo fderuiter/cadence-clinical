@@ -453,6 +453,7 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["E2E_STATIC_A11Y_RESULT"] = e2eStaticResult;
         psi.Environment["E2E_LIVE_STACK_RESULT"] = e2eLiveResult;
         psi.Environment["COMPLIANCE_RESULT"] = complianceResult;
+        psi.Environment["CONTAINER_SECURITY_PREFLIGHT_RESULT"] = eventName == "push" ? "success" : "skipped";
         psi.Environment["CONTAINER_SECURITY_RESULT"] = eventName == "push" ? "success" : "skipped";
 
         psi.ArgumentList.Add("-eo");
@@ -1292,6 +1293,7 @@ public sealed class RulesetServiceTests : IDisposable
         "NATIVE_AOT_BUILD_RESULT",
         "DOCS_BUILD_RESULT",
         "SECURITY_RESULT",
+        "CONTAINER_SECURITY_PREFLIGHT_RESULT",
         "UNIT_TESTS_RESULT",
         "DOTNET_TEST_UNIT_RESULT",
         "DOTNET_TEST_POSTGRES_SHARD_RESULT",
