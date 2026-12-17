@@ -2,6 +2,7 @@
 import { DEFAULT_DEMO_SITE, DEMO_STUDY } from "demo-fixtures";
 import { handoffFocus } from "ui";
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
+import { registerLogoutHook } from "../infrastructure/session-security.js";
 import { state } from "../stores/state.js";
 import {
   demoNowIso,
@@ -22,6 +23,8 @@ export function hasAttemptedWalletHydration() {
 export function resetWalletHydrationAttempt() {
   lastHydratedAttemptKey = "";
 }
+
+registerLogoutHook(resetWalletHydrationAttempt);
 
 function generateIdempotencyKey(prefix = "idem") {
   if (isDemoModeActive()) {

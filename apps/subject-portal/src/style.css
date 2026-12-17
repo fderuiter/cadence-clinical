@@ -967,6 +967,10 @@ textarea {
   color: var(--semantic-color-text-inverse-muted);
 }
 
+.portal-footer .loading-state {
+  color: var(--semantic-color-text-inverse-muted);
+}
+
 .ledger-timeline {
   display: flex;
   flex-direction: column;

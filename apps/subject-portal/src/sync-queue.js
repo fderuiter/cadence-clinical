@@ -285,6 +285,14 @@ export async function initSessionKey(sessionMaterial, userId) {
   await clearSessionKeyFromDB(userId);
 }
 
+function getIndexedDbRef() {
+  try {
+    return indexedDB;
+  } catch {
+    return null;
+  }
+}
+
 export function openDatabase(userId) {
   const dbName = resolveDbName(
     userId === undefined ? currentUserId : userId || currentUserId
@@ -300,7 +308,7 @@ export function openDatabase(userId) {
 
   const openPromise = new Promise((resolve, reject) => {
     try {
-      const request = indexedDB.open(dbName, 2);
+      const request = getIndexedDbRef().open(dbName, 2);
       /* v8 ignore start */
       request.onupgradeneeded = (event) => {
         try {
@@ -393,49 +401,86 @@ export function openDatabase(userId) {
   return openPromise;
 }
 
-export async function saveAssignmentsToDB(assignments) {
+const vaultEncoder = new TextEncoder();
+
+async function encryptVaultItem(prefix, item, cryptoKey) {
+  const aad = vaultEncoder.encode(`${prefix}:${item.id}`);
+  const payload = await encryptAESGCM(item, cryptoKey, 1, aad);
+  return { id: item.id, encrypted: true, payload };
+}
+
+async function decryptVaultItem(prefix, record, cryptoKey) {
+  if (
+    !record ||
+    record.encrypted !== true ||
+    typeof record.payload !== "string"
+  ) {
+    return null;
+  }
   try {
-    const plainAssignments = JSON.parse(JSON.stringify(assignments));
+    const aad = vaultEncoder.encode(`${prefix}:${record.id}`);
+    return await decryptAESGCM(record.payload, cryptoKey, 1, aad);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAssignmentsToDB(assignments) {
+  const cryptoKey = await getActiveCryptoKey();
+  if (!cryptoKey) {
+    return false;
+  }
+  try {
+    const plainAssignments = JSON.parse(JSON.stringify(assignments || []));
+    const encryptedRecords = await Promise.all(
+      plainAssignments
+        .filter((a) => a && a.id !== undefined)
+        .map((assignment) =>
+          encryptVaultItem("assignment", assignment, cryptoKey)
+        )
+    );
     const db = await openDatabase();
-    return new Promise((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const tx = db.transaction("assignments", "readwrite");
       const store = tx.objectStore("assignments");
       store.clear();
-      for (const assignment of plainAssignments) {
-        store.put(assignment);
+      for (const record of encryptedRecords) {
+        store.put(record);
       }
-      tx.oncomplete = () => {
-        resolve();
-      };
+      tx.oncomplete = () => resolve();
       /* v8 ignore start */
-      tx.onerror = () => {
-        reject(tx.error);
-      };
+      tx.onerror = () => reject(tx.error);
       /* v8 ignore stop */
     });
+    return true;
   } catch (err) {
     /* v8 ignore start */
     console.error("Failed to save assignments to IndexedDB:", err);
+    return false;
     /* v8 ignore stop */
   }
 }
 
 export async function getAssignmentsFromDB() {
+  const cryptoKey = await getActiveCryptoKey();
+  if (!cryptoKey) {
+    return [];
+  }
   try {
     const db = await openDatabase();
-    return new Promise((resolve, reject) => {
+    const rawRecords = await new Promise((resolve, reject) => {
       const tx = db.transaction("assignments", "readonly");
       const store = tx.objectStore("assignments");
       const req = store.getAll();
-      req.onsuccess = () => {
-        resolve(req.result);
-      };
+      req.onsuccess = () => resolve(req.result || []);
       /* v8 ignore start */
-      req.onerror = () => {
-        reject(req.error);
-      };
+      req.onerror = () => reject(req.error);
       /* v8 ignore stop */
     });
+    const decrypted = await Promise.all(
+      rawRecords.map((rec) => decryptVaultItem("assignment", rec, cryptoKey))
+    );
+    return decrypted.filter(Boolean);
   } catch (err) {
     /* v8 ignore start */
     console.error("Failed to retrieve assignments from IndexedDB:", err);
@@ -445,47 +490,60 @@ export async function getAssignmentsFromDB() {
 }
 
 export async function saveInstrumentsToDB(instruments) {
+  const cryptoKey = await getActiveCryptoKey();
+  if (!cryptoKey) {
+    return false;
+  }
   try {
-    const plainInstruments = JSON.parse(JSON.stringify(instruments));
+    const plainInstruments = JSON.parse(JSON.stringify(instruments || []));
+    const encryptedRecords = await Promise.all(
+      plainInstruments
+        .filter((inst) => inst && inst.id !== undefined)
+        .map((instrument) =>
+          encryptVaultItem("instrument", instrument, cryptoKey)
+        )
+    );
     const db = await openDatabase();
-    return new Promise((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const tx = db.transaction("instruments", "readwrite");
       const store = tx.objectStore("instruments");
-      for (const instrument of plainInstruments) {
-        store.put(instrument);
+      for (const record of encryptedRecords) {
+        store.put(record);
       }
-      tx.oncomplete = () => {
-        resolve();
-      };
+      tx.oncomplete = () => resolve();
       /* v8 ignore start */
-      tx.onerror = () => {
-        reject(tx.error);
-      };
+      tx.onerror = () => reject(tx.error);
       /* v8 ignore stop */
     });
+    return true;
   } catch (err) {
     /* v8 ignore start */
     console.error("Failed to save instruments to IndexedDB:", err);
+    return false;
     /* v8 ignore stop */
   }
 }
 
 export async function getInstrumentsFromDB() {
+  const cryptoKey = await getActiveCryptoKey();
+  if (!cryptoKey) {
+    return [];
+  }
   try {
     const db = await openDatabase();
-    return new Promise((resolve, reject) => {
+    const rawRecords = await new Promise((resolve, reject) => {
       const tx = db.transaction("instruments", "readonly");
       const store = tx.objectStore("instruments");
       const req = store.getAll();
-      req.onsuccess = () => {
-        resolve(req.result);
-      };
+      req.onsuccess = () => resolve(req.result || []);
       /* v8 ignore start */
-      req.onerror = () => {
-        reject(req.error);
-      };
+      req.onerror = () => reject(req.error);
       /* v8 ignore stop */
     });
+    const decrypted = await Promise.all(
+      rawRecords.map((rec) => decryptVaultItem("instrument", rec, cryptoKey))
+    );
+    return decrypted.filter(Boolean);
   } catch (err) {
     /* v8 ignore start */
     console.error("Failed to retrieve instruments from IndexedDB:", err);
@@ -495,21 +553,22 @@ export async function getInstrumentsFromDB() {
 }
 
 export async function getInstrumentFromDB(id) {
+  const cryptoKey = await getActiveCryptoKey();
+  if (!cryptoKey) {
+    return null;
+  }
   try {
     const db = await openDatabase();
-    return new Promise((resolve, reject) => {
+    const rawRecord = await new Promise((resolve, reject) => {
       const tx = db.transaction("instruments", "readonly");
       const store = tx.objectStore("instruments");
       const req = store.get(id);
-      req.onsuccess = () => {
-        resolve(req.result || null);
-      };
+      req.onsuccess = () => resolve(req.result || null);
       /* v8 ignore start */
-      req.onerror = () => {
-        reject(req.error);
-      };
+      req.onerror = () => reject(req.error);
       /* v8 ignore stop */
     });
+    return await decryptVaultItem("instrument", rawRecord, cryptoKey);
   } catch (err) {
     /* v8 ignore start */
     console.error(`Failed to retrieve instrument ${id} from IndexedDB:`, err);
@@ -1057,17 +1116,84 @@ export async function clearWrappedMasterKeyConfig(userId) {
   });
 }
 
+export async function getPinLockoutState(userId) {
+  try {
+    const db = await openDatabase(userId);
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("config", "readonly");
+      const req = tx.objectStore("config").get("pin_lockout_state");
+      req.onsuccess = () => {
+        const value = req.result?.value;
+        resolve({
+          failedAttempts:
+            typeof value?.failedAttempts === "number"
+              ? value.failedAttempts
+              : 0,
+          isLockedOut: Boolean(value?.isLockedOut),
+          lockedAt: value?.lockedAt || null,
+        });
+      };
+      /* v8 ignore start */
+      req.onerror = () => reject(req.error);
+      /* v8 ignore stop */
+    });
+  } catch {
+    return { failedAttempts: 0, isLockedOut: false, lockedAt: null };
+  }
+}
+
+export async function savePinLockoutState(lockoutState, userId) {
+  const db = await openDatabase(userId);
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("config", "readwrite");
+    tx.objectStore("config").put({
+      key: "pin_lockout_state",
+      value: {
+        failedAttempts: Number(lockoutState?.failedAttempts) || 0,
+        isLockedOut: Boolean(lockoutState?.isLockedOut),
+        lockedAt: lockoutState?.lockedAt || null,
+      },
+    });
+    tx.oncomplete = () => resolve();
+    /* v8 ignore start */
+    tx.onerror = () => reject(tx.error);
+    /* v8 ignore stop */
+  });
+}
+
+export async function clearPinLockoutState(userId) {
+  try {
+    const db = await openDatabase(userId);
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("config", "readwrite");
+      tx.objectStore("config").delete("pin_lockout_state");
+      tx.oncomplete = () => resolve();
+      /* v8 ignore start */
+      tx.onerror = () => reject(tx.error);
+      /* v8 ignore stop */
+    });
+  } catch {
+    // Ignore cleanup errors when database is unavailable
+  }
+}
+
 export async function clearLockedOfflineData(userId) {
   clearInMemoryKey();
   const db = await openDatabase(userId);
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(["submissions", "drafts", "config"], "readwrite");
+    const tx = db.transaction(
+      ["submissions", "drafts", "assignments", "instruments", "config"],
+      "readwrite"
+    );
     tx.objectStore("submissions").clear();
     tx.objectStore("drafts").clear();
+    tx.objectStore("assignments").clear();
+    tx.objectStore("instruments").clear();
     const configStore = tx.objectStore("config");
     configStore.delete("wrapped_master_key");
     configStore.delete("pbkdf2_salt");
     configStore.delete("session_key");
+    configStore.delete("pin_lockout_state");
     tx.oncomplete = () => {
       hasPotentialUnsyncedLocalRecords = false;
       clearDecryptedSubmissionCache(db.name);
@@ -1081,17 +1207,65 @@ export async function clearLockedOfflineData(userId) {
   });
 }
 
+export async function destroyParticipantDatabase(userId) {
+  const dbName = resolveDbName(userId);
+  try {
+    await clearLockedOfflineData(userId);
+  } catch {
+    clearInMemoryKey();
+  }
+  closeDatabase(userId);
+  const idb = getIndexedDbRef();
+  if (!idb || typeof idb.deleteDatabase !== "function") {
+    return false;
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (deleted) => {
+      if (!settled) {
+        settled = true;
+        resolve(deleted);
+      }
+    };
+    const timer = setTimeout(() => finish(false), 500);
+    try {
+      const req = idb.deleteDatabase(dbName);
+      req.onsuccess = () => {
+        clearTimeout(timer);
+        finish(true);
+      };
+      req.onerror = () => {
+        clearTimeout(timer);
+        finish(false);
+      };
+      req.onblocked = () => {
+        clearTimeout(timer);
+        finish(false);
+      };
+    } catch {
+      clearTimeout(timer);
+      finish(false);
+    }
+  });
+}
+
 export async function flagLockedEntriesForPinReset(userId) {
   clearInMemoryKey();
   const db = await openDatabase(userId);
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(["submissions", "drafts", "config"], "readwrite");
+    const tx = db.transaction(
+      ["submissions", "drafts", "assignments", "instruments", "config"],
+      "readwrite"
+    );
     const submissionsStore = tx.objectStore("submissions");
     tx.objectStore("drafts").clear();
+    tx.objectStore("assignments").clear();
+    tx.objectStore("instruments").clear();
     const configStore = tx.objectStore("config");
     configStore.delete("wrapped_master_key");
     configStore.delete("pbkdf2_salt");
     configStore.delete("session_key");
+    configStore.delete("pin_lockout_state");
 
     let flaggedCount = 0;
     const getAllReq = submissionsStore.getAll();

@@ -1648,13 +1648,17 @@
       "products/beacon/Cadence.Products.Beacon/Security/HkdfDemographicsKeyProvider.cs",
       "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.Demographics.cs",
       "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.QueriesAndMutations.cs",
-      "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.cs"
+      "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.cs",
+      "apps/subject-portal/src/sync-queue.js",
+      "apps/subject-portal/src/features/auth.js"
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Beacon/BeaconDemographicsEncryptionTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconSubjectAndConsumerTests.cs",
-      "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs"
+      "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs",
+      "apps/subject-portal/tests/session-security-vault.test.js",
+      "apps/subject-portal/tests/sync-queue.test.js"
     ],
     "req_ids": [
       "PRD-SUB-001"
@@ -1679,21 +1683,34 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Partial",
+    "assertions_passed": 2,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "In-Progress",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "apps/subject-portal/src/infrastructure/session-security.js",
+      "apps/subject-portal/src/features/auth.js",
+      "apps/subject-portal/src/features/pin.js",
+      "apps/subject-portal/src/stores/state.js",
+      "apps/subject-portal/src/sync-queue.js",
+      "apps/subject-portal/src/bootstrap/initialize.js",
+      "apps/subject-portal/src/components/PinSetupModal.vue"
+    ],
+    "test_evidence": [
+      "apps/subject-portal/tests/session-security-vault.test.js",
+      "apps/subject-portal/tests/prod_bundle_stripping.test.js",
+      "apps/subject-portal/tests/pin-wrapper.test.js",
+      "apps/subject-portal/tests/e2e/production-screen-gating.spec.js"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": null,
+    "gap_summary": "Participant portal session boundary verified: production builds strip storage mock_token/mock_user_id auth bypass at compile time, enforce 6-digit PIN with IndexedDB-persisted lockout, trigger 15-minute wall-clock idle lock with atomic draft flush before key zeroization, reset all 9 Pinia stores, and destroy participant IndexedDB on logout. Remaining gap: privileged staff MFA/step-up backend verification.",
     "pr_ref": null,
     "last_verified_sha": null
   },
@@ -1724,14 +1741,17 @@
       "apps/subject-portal/src/components/SignatureModal.vue",
       "apps/subject-portal/src/api/signatureVerification.js",
       "apps/subject-portal/src/features/epro-online-signing.js",
-      "apps/subject-portal/src/features/signature.js"
+      "apps/subject-portal/src/features/signature.js",
+      "apps/subject-portal/src/features/epro-offline-queue.js",
+      "apps/subject-portal/src/features/consent-online-signing.js"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconEproIngestionServiceTests.cs",
       "packages/ui/tests/clinical_signature_modal.spec.ts",
       "apps/subject-portal/tests/epro-online-signing.test.js",
-      "apps/subject-portal/tests/offline-shell-pin-sync-signatures.test.js"
+      "apps/subject-portal/tests/offline-shell-pin-sync-signatures.test.js",
+      "apps/subject-portal/tests/session-security-vault.test.js"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1881,12 +1901,16 @@
       "products/beacon/Cadence.Products.Beacon/Security/HkdfDemographicsKeyProvider.cs",
       "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.Demographics.cs",
       "products/beacon/Cadence.Products.Beacon/Subjects/ClinicalSubject.cs",
-      "products/beacon/Cadence.Products.Beacon/Subjects/SubjectErrors.cs"
+      "products/beacon/Cadence.Products.Beacon/Subjects/SubjectErrors.cs",
+      "apps/subject-portal/src/sync-queue.js",
+      "apps/subject-portal/src/stores/state.js",
+      "apps/subject-portal/src/features/questionnaire.js"
     ],
     "test_evidence": [
       "tests/Cadence.UnitTests/Beacon/BeaconDemographicsEncryptionTests.cs",
       "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
-      "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs"
+      "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs",
+      "apps/subject-portal/tests/session-security-vault.test.js"
     ],
     "req_ids": [
       "PRD-SUB-001"
@@ -2091,21 +2115,31 @@
     "csa_risk": "Medium",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Partial",
+    "assertions_passed": 2,
+    "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "In-Progress",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "apps/subject-portal/src/infrastructure/session-security.js",
+      "apps/subject-portal/src/features/auth.js",
+      "apps/subject-portal/src/features/epro-online-signing.js",
+      "apps/subject-portal/src/features/epro-offline-queue.js",
+      "apps/subject-portal/src/features/consent-online-signing.js",
+      "apps/subject-portal/src/stores/state.js"
+    ],
+    "test_evidence": [
+      "apps/subject-portal/tests/prod_bundle_stripping.test.js",
+      "apps/subject-portal/tests/session-security-vault.test.js"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
-    "gap_summary": null,
+    "gap_summary": "Participant portal production bundle verified to contain zero mock_token/mock_user_id credential markers, EPRO_SUBMIT audit records emit SHA-256 digests and answer counts without raw answers, SIGN_CONSENT masks participant identifiers, and logout revokes blob URLs. Remaining gap: backend export content scanning.",
     "pr_ref": null,
     "last_verified_sha": null
   },

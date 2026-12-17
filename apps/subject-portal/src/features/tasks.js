@@ -10,6 +10,7 @@ import {
   fetchAssignments,
   isAuthenticatedSession,
 } from "../api/client.js";
+import { registerVaultUnlockHook } from "../infrastructure/session-security.js";
 import { state } from "../stores/state.js";
 import {
   getAssignmentsFromDB,
@@ -393,3 +394,8 @@ export async function retryTasks() {
     }
   }
 }
+
+registerVaultUnlockHook(async () => {
+  await hydrateDraftPresence(state.session.userId);
+  renderTasks();
+});

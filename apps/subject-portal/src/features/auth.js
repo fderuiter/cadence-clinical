@@ -15,11 +15,16 @@ import {
 } from "ui";
 import { watch } from "vue";
 
-import { state } from "../stores/state.js";
+import {
+  allowStorageMockAuth,
+  runLogoutHooks,
+} from "../infrastructure/session-security.js";
+import { resetAllParticipantStores, state } from "../stores/state.js";
 import {
   clearInMemoryKey,
   clearSessionKeyFromDB,
   closeDatabase,
+  destroyParticipantDatabase,
   getActiveUserId,
   getAllSubmissions,
   getDraftAssignmentIds,
@@ -85,6 +90,9 @@ export async function prepareSignOutGuardState() {
     lastInspectedSignOutState.draftCount > 0 ||
     lastInspectedSignOutState.unsyncedCount > 0;
   setTrackedLocalQueueActivity(hasPersistedPending);
+  if (lastInspectedSignOutState.draftCount === 0) {
+    state.draftPresence = {};
+  }
   if (!hasUnsavedQuestionnaireDrafts() && Array.isArray(state.assignments)) {
     if (lastInspectedSignOutState.draftCount === 0) {
       state.assignments.forEach((a) => {
@@ -208,6 +216,33 @@ function readScopeFromCurrentUrl() {
   return { studyId, siteId };
 }
 
+function readStoredScopeIds() {
+  try {
+    if (
+      (import.meta.env.MODE !== "production" || isDemoBuild()) &&
+      allowStorageMockAuth()
+    ) {
+      const readKey = (k1, k2) =>
+        sessionStorage.getItem(k1) ||
+        localStorage.getItem(k1) ||
+        (k2 && localStorage.getItem(k2)) ||
+        null;
+      return {
+        storedTenantId: readKey("mock_tenant_id", "oidc_tenant_id"),
+        storedStudyId: readKey("mock_study_id", "oidc_study_id"),
+        storedSiteId: readKey("mock_site_id", "oidc_site_id"),
+      };
+    }
+    return {
+      storedTenantId: localStorage.getItem("oidc_tenant_id") || null,
+      storedStudyId: localStorage.getItem("oidc_study_id") || null,
+      storedSiteId: localStorage.getItem("oidc_site_id") || null,
+    };
+  } catch {
+    return { storedTenantId: null, storedStudyId: null, storedSiteId: null };
+  }
+}
+
 export function hydrateSessionScopeFromClaims(
   claimsSource = null,
   fallbackToken = null
@@ -219,22 +254,7 @@ export function hydrateSessionScopeFromClaims(
   const claimSiteId =
     extractPrimarySiteId(claimsSource) || extractPrimarySiteId(fallbackToken);
   const urlScope = readScopeFromCurrentUrl();
-
-  let storedTenantId = null;
-  let storedStudyId = null;
-  let storedSiteId = null;
-  try {
-    const readKey = (k1, k2) =>
-      (typeof sessionStorage !== "undefined" && sessionStorage.getItem(k1)) ||
-      (typeof localStorage !== "undefined" &&
-        (localStorage.getItem(k1) || (k2 && localStorage.getItem(k2)))) ||
-      null;
-    storedTenantId = readKey("mock_tenant_id", "oidc_tenant_id");
-    storedStudyId = readKey("mock_study_id", "oidc_study_id");
-    storedSiteId = readKey("mock_site_id", "oidc_site_id");
-  } catch {
-    // Ignore storage read errors in restricted environments.
-  }
+  const { storedTenantId, storedStudyId, storedSiteId } = readStoredScopeIds();
 
   const nextTenantId =
     (isCanonicalGuid(claimTenantId) ? claimTenantId : null) ||
@@ -366,6 +386,29 @@ export async function refreshPortalSessionOnUnauthorized({ returnUrl } = {}) {
   return { ok: false, refreshed: false, token: null };
 }
 
+function hasInjectedMockStorageAuth() {
+  if (
+    (import.meta.env.MODE === "production" && !isDemoBuild()) ||
+    !allowStorageMockAuth()
+  ) {
+    return false;
+  }
+  if (typeof window === "undefined" || window.__MOCK_TEST_ENV__) {
+    return false;
+  }
+  try {
+    const u =
+      sessionStorage.getItem("mock_user_id") ||
+      localStorage.getItem("mock_user_id");
+    const t =
+      sessionStorage.getItem("mock_token") ||
+      localStorage.getItem("mock_token");
+    return Boolean(u && t);
+  } catch {
+    return false;
+  }
+}
+
 // Restores the cached user identity without persisting or pre-populating unwrapped keys in production.
 export async function restoreSession() {
   let cachedUserId = null;
@@ -382,60 +425,50 @@ export async function restoreSession() {
   transitionParticipantScope(state.session.userId);
   await clearSessionKeyFromDB(state.session.userId);
 
-  // Only explicit demo sessions with no PIN wrapper and no injected auth token initialize an ephemeral in-memory demo key.
-  let hasInjectedAuth = false;
-  if (typeof window !== "undefined" && !window.__MOCK_TEST_ENV__) {
-    try {
-      const storageUser =
-        sessionStorage.getItem("mock_user_id") ||
-        localStorage.getItem("mock_user_id");
-      const storageToken =
-        sessionStorage.getItem("mock_token") ||
-        localStorage.getItem("mock_token");
-      hasInjectedAuth = Boolean(storageUser && storageToken);
-    } catch {
-      hasInjectedAuth = false;
-    }
-  }
-  if (!hasInjectedAuth) {
+  if (!hasInjectedMockStorageAuth()) {
     await ensureEphemeralDemoSessionKey();
   }
 }
 
-// Signs in through injected storage credentials or Keycloak (check-sso).
+// Signs in through injected storage credentials (non-prod/demo only) or Keycloak (check-sso).
 // Outside explicit demo builds, never silently falls back to demo mode or a synthetic user ID.
 export async function signIn() {
   state.authError = "";
 
   if (typeof window !== "undefined" && !window.__MOCK_TEST_ENV__) {
-    let storageUser = null;
-    let storageToken = null;
-    try {
-      storageUser =
-        sessionStorage.getItem("mock_user_id") ||
-        localStorage.getItem("mock_user_id");
-      storageToken =
-        sessionStorage.getItem("mock_token") ||
-        localStorage.getItem("mock_token");
-    } catch (e) {
-      console.warn("Storage access failed:", e);
-    }
-
-    if (storageUser && storageToken) {
-      if (state.session.userId !== storageUser) {
-        clearInMemoryKey();
+    if (
+      (import.meta.env.MODE !== "production" || isDemoBuild()) &&
+      allowStorageMockAuth()
+    ) {
+      let storageUser = null;
+      let storageToken = null;
+      try {
+        storageUser =
+          sessionStorage.getItem("mock_user_id") ||
+          localStorage.getItem("mock_user_id");
+        storageToken =
+          sessionStorage.getItem("mock_token") ||
+          localStorage.getItem("mock_token");
+      } catch (e) {
+        console.warn("Storage access failed:", e);
       }
-      state.session.userId = storageUser;
-      state.session.token = storageToken;
-      state.session.isOfflineMode = false;
-      state.session.isDemoMode = false;
-      state.session.sessionExpired = false;
-      hydrateSessionScopeFromClaims(null, storageToken);
-      portalSessionCoordinator.markAuthenticated(storageToken);
-      transitionParticipantScope(storageUser);
-      await ensureEphemeralDemoSessionKey();
-      applyRestoredReturnUrl(portalSessionCoordinator.consumeReturnUrl());
-      return;
+
+      if (storageUser && storageToken) {
+        if (state.session.userId !== storageUser) {
+          clearInMemoryKey();
+        }
+        state.session.userId = storageUser;
+        state.session.token = storageToken;
+        state.session.isOfflineMode = false;
+        state.session.isDemoMode = false;
+        state.session.sessionExpired = false;
+        hydrateSessionScopeFromClaims(null, storageToken);
+        portalSessionCoordinator.markAuthenticated(storageToken);
+        transitionParticipantScope(storageUser);
+        await ensureEphemeralDemoSessionKey();
+        applyRestoredReturnUrl(portalSessionCoordinator.consumeReturnUrl());
+        return;
+      }
     }
 
     if (isDemoBuild()) {
@@ -576,37 +609,42 @@ export async function login(options = {}) {
     portalSessionCoordinator.peekReturnUrl();
 
   try {
-    let storageUser = null;
-    let storageToken = null;
-    try {
-      storageUser =
-        (typeof sessionStorage !== "undefined" &&
-          sessionStorage.getItem("mock_user_id")) ||
-        (typeof localStorage !== "undefined" &&
-          localStorage.getItem("mock_user_id"));
-      storageToken =
-        (typeof sessionStorage !== "undefined" &&
-          sessionStorage.getItem("mock_token")) ||
-        (typeof localStorage !== "undefined" &&
-          localStorage.getItem("mock_token"));
-    } catch {
-      storageUser = null;
-      storageToken = null;
-    }
+    if (
+      (import.meta.env.MODE !== "production" || isDemoBuild()) &&
+      allowStorageMockAuth()
+    ) {
+      let storageUser = null;
+      let storageToken = null;
+      try {
+        storageUser =
+          (typeof sessionStorage !== "undefined" &&
+            sessionStorage.getItem("mock_user_id")) ||
+          (typeof localStorage !== "undefined" &&
+            localStorage.getItem("mock_user_id"));
+        storageToken =
+          (typeof sessionStorage !== "undefined" &&
+            sessionStorage.getItem("mock_token")) ||
+          (typeof localStorage !== "undefined" &&
+            localStorage.getItem("mock_token"));
+      } catch {
+        storageUser = null;
+        storageToken = null;
+      }
 
-    if (storageToken && (storageUser || state.session.userId)) {
-      const resolvedUser = storageUser || state.session.userId;
-      state.session.userId = resolvedUser;
-      state.session.token = storageToken;
-      state.session.isOfflineMode = false;
-      state.session.isDemoMode = false;
-      state.session.sessionExpired = false;
-      hydrateSessionScopeFromClaims(null, storageToken);
-      portalSessionCoordinator.markAuthenticated(storageToken);
-      transitionParticipantScope(resolvedUser);
-      await ensureEphemeralDemoSessionKey();
-      applyRestoredReturnUrl(portalSessionCoordinator.consumeReturnUrl());
-      return;
+      if (storageToken && (storageUser || state.session.userId)) {
+        const resolvedUser = storageUser || state.session.userId;
+        state.session.userId = resolvedUser;
+        state.session.token = storageToken;
+        state.session.isOfflineMode = false;
+        state.session.isDemoMode = false;
+        state.session.sessionExpired = false;
+        hydrateSessionScopeFromClaims(null, storageToken);
+        portalSessionCoordinator.markAuthenticated(storageToken);
+        transitionParticipantScope(resolvedUser);
+        await ensureEphemeralDemoSessionKey();
+        applyRestoredReturnUrl(portalSessionCoordinator.consumeReturnUrl());
+        return;
+      }
     }
 
     if (isDemoBuild()) {
@@ -706,11 +744,42 @@ export function watchUserIdentity() {
   );
 }
 
+function clearPortalStorageOnLogout() {
+  try {
+    for (const k of [
+      "oidc_user_id",
+      "oidc_study_id",
+      "oidc_site_id",
+      "oidc_tenant_id",
+    ]) {
+      localStorage.removeItem(k);
+    }
+    sessionStorage.removeItem("oidc_pending_pin_reset");
+    if (
+      (import.meta.env.MODE !== "production" || isDemoBuild()) &&
+      allowStorageMockAuth()
+    ) {
+      for (const k of [
+        "mock_user_id",
+        "mock_token",
+        "mock_study_id",
+        "mock_site_id",
+        "mock_tenant_id",
+      ]) {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to clear session storage keys on logout:", err);
+  }
+}
+
 // User logout clears cached OIDC identity, active in-memory PIN key, and session state.
 export async function logout(options = {}) {
   const confirmed = Boolean(options?.confirmed || options?.force);
   if (!confirmed && hasUnsavedOrUnsyncedLocalData()) {
-    if (!hasUnsavedQuestionnaireDrafts() && typeof indexedDB !== "undefined") {
+    if (!state.activeQuestionnaire) {
       await prepareSignOutGuardState();
     }
     if (hasUnsavedOrUnsyncedLocalData()) {
@@ -728,93 +797,33 @@ export async function logout(options = {}) {
   state.signOutGuardOpen = false;
   portalSessionCoordinator.beginVoluntaryLogout();
   const wasDemo = Boolean(state.session.isDemoMode);
-  state.authError = "";
-  state.session.sessionExpired = false;
-
-  try {
-    localStorage.removeItem("oidc_user_id");
-    localStorage.removeItem("oidc_study_id");
-    localStorage.removeItem("oidc_site_id");
-    localStorage.removeItem("mock_user_id");
-    localStorage.removeItem("mock_token");
-    localStorage.removeItem("mock_study_id");
-    localStorage.removeItem("mock_site_id");
-    localStorage.removeItem("mock_tenant_id");
-    localStorage.removeItem("oidc_tenant_id");
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.removeItem("mock_user_id");
-      sessionStorage.removeItem("mock_token");
-      sessionStorage.removeItem("mock_tenant_id");
-      sessionStorage.removeItem("mock_study_id");
-      sessionStorage.removeItem("mock_site_id");
-      sessionStorage.removeItem("oidc_pending_pin_reset");
-    }
-  } catch (err) {
-    console.warn("Failed to clear session storage keys on logout:", err);
-  }
-
+  const prevView = state.currentView;
   const prevUserId = state.session.userId;
+
+  clearPortalStorageOnLogout();
   clearPendingResetMasterKey();
   clearInMemoryKey();
-
-  state.pinSetup.isOpen = false;
-  state.pinSetup.pin = "";
-  state.pinSetup.confirmPin = "";
-  state.pinSetup.error = "";
-
-  state.pinUnlock.isOpen = false;
-  state.pinUnlock.pin = "";
-  state.pinUnlock.error = "";
-  state.pinUnlock.confirmingReset = false;
-  state.pinUnlock.failedAttempts = 0;
-  state.pinUnlock.isLockedOut = false;
-  state.pinUnlock.requiresReauth = false;
-
-  state.activeQuestionnaire = null;
-  state.draftPresence = {};
-  state.walletBalance = null;
+  resetAllParticipantStores({ preserveDemoDefaults: wasDemo });
 
   if (wasDemo) {
-    const demoUserId = DEFAULT_DEMO_PARTICIPANT?.subjectCode || null;
-    state.session.userId = demoUserId;
-    state.session.tenantId = null;
-    state.session.studyId = DEMO_STUDY?.code || null;
-    state.session.siteId = DEFAULT_DEMO_SITE?.code || null;
-    state.session.sponsorCode = DEMO_SPONSOR?.code || null;
-    state.session.token = null;
-    state.session.isOfflineMode = true;
-    state.session.isDemoMode = true;
-    setActiveUserId(demoUserId);
+    setActiveUserId(state.session.userId);
+    runLogoutHooks();
+    await clearSessionKeyFromDB(prevUserId);
+    if ((prevUserId || null) !== (state.session.userId || null)) {
+      closeDatabase(prevUserId);
+    }
   } else {
-    state.session.userId = null;
-    state.session.tenantId = null;
-    state.session.studyId = null;
-    state.session.siteId = null;
-    state.session.sponsorCode = null;
-    state.session.token = null;
-    state.session.isOfflineMode = false;
-    state.session.isDemoMode = false;
-    state.assignments = [];
-    state.notifications = [];
-    state.compliance = null;
-    state.submissions = [];
     void renderSyncQueueList([]);
     setActiveUserId(null);
     renderTasks();
     renderCompliance();
     renderInbox();
-    if (
-      state.currentView === "view-wallet" ||
-      state.currentView === "view-tasks"
-    ) {
+    runLogoutHooks();
+    if (prevView === "view-wallet" || prevView === "view-tasks") {
       state.unavailableScreen = null;
       showView("view-tasks");
     }
-  }
-
-  await clearSessionKeyFromDB(prevUserId);
-  if ((prevUserId || null) !== (state.session.userId || null)) {
-    closeDatabase(prevUserId);
+    await destroyParticipantDatabase(prevUserId);
   }
 
   if (

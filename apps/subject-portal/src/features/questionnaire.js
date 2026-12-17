@@ -188,26 +188,33 @@ export async function flushActiveQuestionnaireDraft(options = {}) {
   );
   state.activeQuestionnaire.answers = collected;
 
-  if (clearActive) {
-    state.questionnaireCancelConfirmOpen = false;
-    state.activeQuestionnaire = null;
-  }
-
   if (!hasAnyRecordedAnswer(collected)) {
     if (clearActive) {
+      state.questionnaireCancelConfirmOpen = false;
+      state.activeQuestionnaire = null;
       renderTasks();
     }
     return false;
   }
 
-  const saved = await persistQuestionnaireDraftSnapshot(
-    assignment.id,
-    collected
-  );
-  if (!saved && clearActive) {
-    showToast(DRAFT_SAVE_FAILURE_MESSAGE, { variant: "error" });
+  let saved;
+  try {
+    saved = await persistQuestionnaireDraftSnapshot(assignment.id, collected);
+  } catch (err) {
+    console.warn("Could not persist active questionnaire draft:", err);
+    saved = false;
   }
-  return saved;
+
+  if (saved) {
+    if (clearActive) {
+      state.questionnaireCancelConfirmOpen = false;
+      state.activeQuestionnaire = null;
+    }
+    return true;
+  }
+
+  notifyDraftSaveFailure();
+  return false;
 }
 
 registerViewLeaveHandler("view-questionnaire", () => {

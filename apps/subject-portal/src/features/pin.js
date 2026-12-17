@@ -9,16 +9,27 @@ import {
 import { nextTick } from "vue";
 
 import { isAuthenticatedSession } from "../api/client.js";
+import {
+  allowStorageMockAuth,
+  runVaultUnlockHooks,
+} from "../infrastructure/session-security.js";
 import { state } from "../stores/state.js";
 import {
+  clearPinLockoutState,
   createNonExtractableCryptoKey,
   flagLockedEntriesForPinReset,
+  getAssignmentsFromDB,
   getInMemorySessionKey,
+  getInstrumentsFromDB,
+  getPinLockoutState,
   getWrappedMasterKeyConfig,
+  saveAssignmentsToDB,
+  saveInstrumentsToDB,
+  savePinLockoutState,
   saveWrappedMasterKeyConfig,
   setInMemorySessionKey,
 } from "../sync-queue.js";
-import { isDemoModeActive } from "../utils/demoMode.js";
+import { isDemoBuild, isDemoModeActive } from "../utils/demoMode.js";
 import { logAuditRecord } from "./audit.js";
 import {
   hasUnsavedOrUnsyncedLocalData,
@@ -30,6 +41,7 @@ import { maskParticipantIdentifier } from "./site-support.js";
 import { syncOfflineQueue } from "./sync.js";
 import { checkOnline, refreshSyncViews } from "./sync-status.js";
 
+export const MIN_PIN_LENGTH = 6;
 export const MAX_PIN_UNLOCK_ATTEMPTS = 5;
 export const PENDING_OIDC_PIN_RESET_KEY = "oidc_pending_pin_reset";
 
@@ -62,15 +74,57 @@ export function hasVerifiedParticipantIdentity() {
   if (state.session.isOfflineMode || !state.session.userId) {
     return false;
   }
+  if (
+    (import.meta.env.MODE !== "production" || isDemoBuild()) &&
+    allowStorageMockAuth()
+  ) {
+    try {
+      const storedToken =
+        (typeof sessionStorage !== "undefined" &&
+          sessionStorage.getItem("mock_token")) ||
+        (typeof localStorage !== "undefined" &&
+          localStorage.getItem("mock_token"));
+      return Boolean(storedToken);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function syncAssignmentsVault() {
+  if (Array.isArray(state.assignments) && state.assignments.length > 0) {
+    await saveAssignmentsToDB(state.assignments);
+    return;
+  }
+  const cached = await getAssignmentsFromDB();
+  if (Array.isArray(cached) && cached.length > 0) {
+    state.assignments = cached;
+  }
+}
+
+async function syncInstrumentsVault() {
+  const loaded = Object.values(state.instruments || {});
+  if (loaded.length > 0) {
+    await saveInstrumentsToDB(loaded);
+    return;
+  }
+  const cached = await getInstrumentsFromDB();
+  if (!Array.isArray(cached) || cached.length === 0) return;
+  const next = { ...(state.instruments || {}) };
+  for (const inst of cached) {
+    if (inst?.id) next[inst.id] = inst;
+  }
+  state.instruments = next;
+}
+
+async function hydrateEncryptedOfflineVault() {
   try {
-    const storedToken =
-      (typeof sessionStorage !== "undefined" &&
-        sessionStorage.getItem("mock_token")) ||
-      (typeof localStorage !== "undefined" &&
-        localStorage.getItem("mock_token"));
-    return Boolean(storedToken);
-  } catch {
-    return false;
+    await syncAssignmentsVault();
+    await syncInstrumentsVault();
+    await runVaultUnlockHooks();
+  } catch (err) {
+    console.warn("Could not hydrate encrypted offline vault:", err);
   }
 }
 
@@ -104,6 +158,22 @@ function consumePendingOidcResetFlag() {
   return false;
 }
 
+async function hydratePersistedLockout() {
+  const lockout = await getPinLockoutState();
+  const maxAttempts = state.pinUnlock.maxAttempts || MAX_PIN_UNLOCK_ATTEMPTS;
+  state.pinUnlock.failedAttempts = Math.max(
+    state.pinUnlock.failedAttempts || 0,
+    lockout.failedAttempts || 0
+  );
+  state.pinUnlock.isLockedOut =
+    Boolean(lockout.isLockedOut) ||
+    state.pinUnlock.failedAttempts >= maxAttempts;
+  if (state.pinUnlock.isLockedOut && !state.pinUnlock.error) {
+    state.pinUnlock.error =
+      "Too many failed PIN attempts (5 of 5). PIN unlock is paused — please sign in to reset your PIN, sign out, or contact your study site.";
+  }
+}
+
 export async function checkPINWrapper() {
   ensurePinUnlockState();
 
@@ -121,6 +191,7 @@ export async function checkPINWrapper() {
 
   const config = await getWrappedMasterKeyConfig();
   if (config.wrappedKey) {
+    await hydratePersistedLockout();
     state.pinSetup.isOpen = false;
     state.pinUnlock.confirmingReset = false;
     state.pinUnlock.isOpen = true;
@@ -163,6 +234,11 @@ export async function handlePINSetupSubmit() {
     return;
   }
 
+  if (pin.length < MIN_PIN_LENGTH) {
+    state.pinSetup.error = `Security PIN must be at least ${MIN_PIN_LENGTH} numeric digits.`;
+    return;
+  }
+
   try {
     const masterKey =
       pendingResetMasterKey ||
@@ -178,6 +254,7 @@ export async function handlePINSetupSubmit() {
       wrappedPayload.masterKey.fill(0);
     }
     await saveWrappedMasterKeyConfig(wrappedKeyStr, salt);
+    await clearPinLockoutState();
     pendingResetMasterKey = null;
     await activateMasterKeyInMemory(masterKey);
     state.pinSetup.isOpen = false;
@@ -186,6 +263,7 @@ export async function handlePINSetupSubmit() {
     state.pinUnlock.failedAttempts = 0;
     state.pinUnlock.isLockedOut = false;
     state.pinUnlock.requiresReauth = false;
+    await hydrateEncryptedOfflineVault();
     await refreshSyncViews();
   } catch (err) {
     state.pinSetup.error = `Error setting up PIN: ${err.message}`;
@@ -242,6 +320,7 @@ export async function handlePINUnlockSubmit() {
       decrypted.masterKey.fill(0);
     }
     await activateMasterKeyInMemory(masterKey);
+    await clearPinLockoutState();
     state.pinUnlock.failedAttempts = 0;
     state.pinUnlock.isLockedOut = false;
     state.pinUnlock.requiresReauth = false;
@@ -249,6 +328,7 @@ export async function handlePINUnlockSubmit() {
     state.pinUnlock.confirmingReset = false;
     state.pinUnlock.error = "";
 
+    await hydrateEncryptedOfflineVault();
     const unlockedSnapshot = await refreshSyncViews();
     if (checkOnline()) {
       await syncOfflineQueue(false, {
@@ -258,7 +338,17 @@ export async function handlePINUnlockSubmit() {
     }
   } catch {
     state.pinUnlock.failedAttempts += 1;
-    if (state.pinUnlock.failedAttempts >= maxAttempts) {
+    const lockedOut = state.pinUnlock.failedAttempts >= maxAttempts;
+    try {
+      await savePinLockoutState({
+        failedAttempts: state.pinUnlock.failedAttempts,
+        isLockedOut: lockedOut,
+        lockedAt: lockedOut ? new Date().toISOString() : null,
+      });
+    } catch (persistErr) {
+      console.warn("Could not persist PIN lockout state:", persistErr);
+    }
+    if (lockedOut) {
       state.pinUnlock.isLockedOut = true;
       state.pinUnlock.error =
         "Too many failed PIN attempts (5 of 5). PIN unlock is paused — please sign in to reset your PIN, sign out, or contact your study site.";
