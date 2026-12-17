@@ -5,12 +5,12 @@ on:
     branches: [main, release/*]
   pull_request:
     branches: [main, release/*]
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened]
   schedule:
     - cron: "17 4 * * 1"
 
 concurrency:
-  group: CodeQL-${{ github.event.pull_request && github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request && github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
@@ -20,7 +20,6 @@ jobs:
     name: Classify CodeQL Languages
     if: >-
       github.event_name == 'pull_request' &&
-      github.event.action != 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
     timeout-minutes: 10
@@ -129,8 +128,7 @@ jobs:
     name: Analyze (${{ matrix.language }})
     needs: [classify]
     if: >-
-      always() && !cancelled() &&
-      github.event.action != 'closed' && (
+      always() && !cancelled() && (
         github.event_name != 'pull_request' || (
           github.event.pull_request.head.repo.full_name == github.repository &&
           needs.classify.result == 'success' &&

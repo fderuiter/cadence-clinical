@@ -1,0 +1,21 @@
+name: Cancel Closed PR CodeQL
+
+on:
+  pull_request:
+    types: [closed]
+
+concurrency:
+  group: CodeQL-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  cancel-codeql:
+    name: Cancel Closed PR CodeQL
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: No-op cancellation placeholder
+        run: "true"
