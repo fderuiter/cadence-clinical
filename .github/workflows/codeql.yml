@@ -1,0 +1,169 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main, release/*]
+  pull_request:
+    branches: [main, release/*]
+    types: [opened, synchronize, reopened, closed]
+  schedule:
+    - cron: "17 4 * * 1"
+
+concurrency:
+  group: CodeQL-${{ github.event.pull_request && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  classify:
+    name: Classify CodeQL Languages
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    outputs:
+      csharp: ${{ steps.classify.outputs.csharp }}
+      javascript-typescript: ${{ steps.classify.outputs.javascript-typescript }}
+      actions: ${{ steps.classify.outputs.actions }}
+      has_languages: ${{ steps.classify.outputs.has_languages }}
+      matrix: ${{ steps.classify.outputs.matrix }}
+    permissions:
+      contents: read
+    steps:
+      - name: Classify changed pull request files
+        id: classify
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          : > changed_files.tmp
+
+          gh api "repos/${REPO_FULL_NAME}/pulls/${PR_NUMBER}/files" \
+            --paginate \
+            --jq '.[] | .filename, (select(has("previous_filename")) | .previous_filename)' \
+            > changed_files.tmp
+
+          sort -u changed_files.tmp > changed_files.txt
+          cat changed_files.txt
+
+          if [ ! -s changed_files.txt ]; then
+            echo "No changed files detected; failing safe to run full CodeQL language matrix."
+            {
+              echo "csharp=true"
+              echo "javascript-typescript=true"
+              echo "actions=true"
+              echo "has_languages=true"
+              echo 'matrix={"include":[{"language":"csharp","build-mode":"autobuild"},{"language":"javascript-typescript","build-mode":"none"},{"language":"actions","build-mode":"none"}]}'
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CSHARP=false
+          JS_TS=false
+          ACTIONS=false
+
+          while IFS= read -r file; do
+            if [ "$file" = ".github/workflows/codeql.yml" ]; then
+              CSHARP=true
+              JS_TS=true
+              ACTIONS=true
+              continue
+            fi
+
+            case "$file" in
+              .github/workflows/*|.github/actions/*)
+                ACTIONS=true
+                ;;
+            esac
+
+            case "$file" in
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/*.js|scripts/*.mjs|scripts/*.cjs|scripts/*.ts|scripts/eslint/*|scripts/playwright-*|scripts/vite-*|scripts/tests/*|*.js|*.mjs|*.cjs|*.ts|*.tsx|*.jsx|*.vue)
+                JS_TS=true
+                ;;
+            esac
+
+            case "$file" in
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|*.md)
+                ;;
+              Cadence.sln|Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|platform/*|products/*|tests/*|apps/*|packages/*|.config/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor)
+                CSHARP=true
+                ;;
+            esac
+          done < changed_files.txt
+
+          MATRIX_ITEMS=()
+          if [ "$CSHARP" = "true" ]; then
+            MATRIX_ITEMS+=('{"language":"csharp","build-mode":"autobuild"}')
+          fi
+          if [ "$JS_TS" = "true" ]; then
+            MATRIX_ITEMS+=('{"language":"javascript-typescript","build-mode":"none"}')
+          fi
+          if [ "$ACTIONS" = "true" ]; then
+            MATRIX_ITEMS+=('{"language":"actions","build-mode":"none"}')
+          fi
+
+          if [ "${#MATRIX_ITEMS[@]}" -gt 0 ]; then
+            HAS_LANGUAGES=true
+            MATRIX="$(printf '%s\n' "${MATRIX_ITEMS[@]}" | jq -cs '{include: .}')"
+          else
+            HAS_LANGUAGES=false
+            MATRIX=""
+          fi
+
+          echo "Classified CodeQL languages: csharp=${CSHARP}, javascript-typescript=${JS_TS}, actions=${ACTIONS}"
+          echo "Selected CodeQL matrix (${#MATRIX_ITEMS[@]}): ${MATRIX:-<none>}"
+          {
+            echo "csharp=${CSHARP}"
+            echo "javascript-typescript=${JS_TS}"
+            echo "actions=${ACTIONS}"
+            echo "has_languages=${HAS_LANGUAGES}"
+            echo "matrix=${MATRIX}"
+          } >> "$GITHUB_OUTPUT"
+
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    needs: [classify]
+    if: >-
+      always() && !cancelled() &&
+      github.event.action != 'closed' && (
+        github.event_name != 'pull_request' || (
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          needs.classify.result == 'success' &&
+          needs.classify.outputs.has_languages == 'true'
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.classify.outputs.matrix || '{"include":[{"language":"csharp","build-mode":"autobuild"},{"language":"javascript-typescript","build-mode":"none"},{"language":"actions","build-mode":"none"}]}') }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET SDK
+        if: matrix.language == 'csharp'
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: "/language:${{ matrix.language }}"
