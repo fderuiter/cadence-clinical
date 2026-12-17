@@ -21,7 +21,7 @@ using Microsoft.IdentityModel.Tokens;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 public sealed class KeycloakParticipantCredentialVerifierTests
 {

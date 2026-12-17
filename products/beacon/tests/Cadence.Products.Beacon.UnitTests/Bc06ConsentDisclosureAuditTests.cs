@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 /// <summary>
 /// BC-06 Phase 3 verification (CORE-FEAT-785, CORE-AMB-731):

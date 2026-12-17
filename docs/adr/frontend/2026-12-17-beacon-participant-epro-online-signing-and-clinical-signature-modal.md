@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract
 - **Related-ADRs:** None
-- **Enforced-By:** tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs, tests/Cadence.UnitTests/Beacon/BeaconEproIngestionServiceTests.cs, apps/subject-portal/tests/epro-online-signing.test.js, packages/ui/tests/clinical_signature_modal.spec.ts
+- **Enforced-By:** tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs, products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconEproIngestionServiceTests.cs, apps/subject-portal/tests/epro-online-signing.test.js, packages/ui/tests/clinical_signature_modal.spec.ts
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

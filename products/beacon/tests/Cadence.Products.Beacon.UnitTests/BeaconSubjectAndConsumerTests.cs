@@ -32,7 +32,7 @@ using Microsoft.Extensions.Options;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 public sealed class BeaconSubjectAndConsumerTests
 {
@@ -74,7 +74,7 @@ public sealed class BeaconSubjectAndConsumerTests
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseSqlite(sqlite)
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => "crc-01", new FakeClock(clock.UtcNow)))
             .Options;
         await using var db = new BeaconDbContext(options);
@@ -157,7 +157,7 @@ public sealed class BeaconSubjectAndConsumerTests
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseSqlite(sqlite)
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => EConsentCompletedConsumer.ServiceActorId, new FakeClock(clock.UtcNow)))
             .Options;
         await using var db = new BeaconDbContext(options);

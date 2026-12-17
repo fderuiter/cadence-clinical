@@ -17,7 +17,7 @@ namespace Cadence.Compliance;
 public static partial class RtmGeneratorService
 {
     /// <summary>Directories scanned for C# and JS/TS test cases.</summary>
-    public static readonly string[] TestSearchDirs = ["tests", "apps/web/tests", "apps/subject-portal/tests", "packages"];
+    public static readonly string[] TestSearchDirs = ["tests", "apps/web/tests", "apps/subject-portal/tests", "packages", "products", "platform"];
 
     /// <summary>
     /// Where <c>gxp sync</c>, <c>gxp snapshot</c> and <c>cadence ci</c> write TRX and JUnit XML files (gitignored).

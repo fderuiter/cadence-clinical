@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-SECURITY-20261128-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens
-- **Enforced-By:** tests/Cadence.UnitTests/Beacon/HttpBeaconBiometricLivenessEvaluatorTests.cs, tests/Cadence.IntegrationTests/Beacon/BeaconLivenessAndContextIntegrationTests.cs, packages/ui/tests/shared-portal-primitives.test.js, apps/subject-portal/tests/portal_econsent.test.js
+- **Enforced-By:** products/beacon/tests/Cadence.Products.Beacon.UnitTests/HttpBeaconBiometricLivenessEvaluatorTests.cs, tests/Cadence.IntegrationTests/Beacon/BeaconLivenessAndContextIntegrationTests.cs, packages/ui/tests/shared-portal-primitives.test.js, apps/subject-portal/tests/portal_econsent.test.js
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -164,7 +164,7 @@
     },
     {
       "key": "CADENCE_TEST_POSTGRES",
-      "read_by": "`tests/Cadence.IntegrationTests/Database/ThrowawayPostgresDatabase.cs` (Npgsql connection string to an existing PostgreSQL server; without it or `CADENCE_TEST_DOCKER`, PostgreSQL tests are skipped). `cadence ci` (`packages/cli/src/Services/LocalCiRunner.cs`) opens the connection string once before the .NET tests and fails when neither is usable, unless `--allow-skip` is given",
+      "read_by": "`tests/Cadence.TestSupport.Core/Database/ThrowawayPostgresDatabaseCore.cs` (Npgsql connection string to an existing PostgreSQL server; without it or `CADENCE_TEST_DOCKER`, PostgreSQL tests are skipped). `cadence ci` (`packages/cli/src/Services/LocalCiRunner.cs`) opens the connection string once before the .NET tests and fails when neither is usable, unless `--allow-skip` is given",
       "default": "none",
       "example_value": "",
       "example_comment": [
@@ -173,13 +173,13 @@
     },
     {
       "key": "CADENCE_TEST_DOCKER",
-      "read_by": "`tests/Cadence.IntegrationTests/Database/ThrowawayPostgresDatabase.cs` and `tests/Cadence.TestSupport/Database/PostgresTestServer.cs` (the kernel fixtures) (`1` starts a Testcontainers container of `PostgresTestImage.Image`, PostgreSQL 18)",
+      "read_by": "`tests/Cadence.TestSupport.Core/Database/ThrowawayPostgresDatabaseCore.cs` and `tests/Cadence.TestSupport.Core/Database/PostgresTestServer.cs` (the kernel fixtures) (`1` starts a Testcontainers container of `PostgresTestImage.Image`, PostgreSQL 18)",
       "default": "none",
       "example_value": ""
     },
     {
       "key": "CADENCE_TEST_EVIDENCE_DIR",
-      "read_by": "`tests/Cadence.TestSupport/Database/PostgresTestEvidence.cs`, `vitest.config.mjs`, `apps/web/vitest.config.js`, `apps/subject-portal/vite.config.js`, `packages/usdm-schemas/vitest.config.ts`, `apps/web/playwright.config.ts`, `apps/subject-portal/playwright.config.js`, and `apps/subject-portal/playwright.docs-portal.config.js` (directory where database fixtures record the server version, extensions, latest migration and application-role attributes, and where Vitest and Playwright emit JUnit XML test evidence; `gxp sync`, `gxp snapshot` and `cadence ci` set it to `TestResults/gxp` or `TestResults/gxp-frontend`)",
+      "read_by": "`tests/Cadence.TestSupport.Core/Database/PostgresTestEvidence.cs`, `vitest.config.mjs`, `apps/web/vitest.config.js`, `apps/subject-portal/vite.config.js`, `packages/usdm-schemas/vitest.config.ts`, `apps/web/playwright.config.ts`, `apps/subject-portal/playwright.config.js`, and `apps/subject-portal/playwright.docs-portal.config.js` (directory where database fixtures record the server version, extensions, latest migration and application-role attributes, and where Vitest and Playwright emit JUnit XML test evidence; `gxp sync`, `gxp snapshot` and `cadence ci` set it to `TestResults/gxp` or `TestResults/gxp-frontend`)",
       "default": "none",
       "example_value": ""
     },

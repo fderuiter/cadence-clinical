@@ -38,7 +38,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Atlas;
+namespace Cadence.Products.Atlas.UnitTests;
 
 public sealed class AtlasDelegationAndIsolationTests
 {
@@ -63,7 +63,7 @@ public sealed class AtlasDelegationAndIsolationTests
         services.AddDbContext<AtlasDbContext>(options =>
         {
             options.UseInMemoryDatabase(dbName);
-            options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
+            options.UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.InMemoryIgnoringTransactions);
             options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
         });
 
@@ -529,7 +529,7 @@ public sealed class AtlasDelegationAndIsolationTests
     {
         DbContextOptions<AtlasDbContext> options = new DbContextOptionsBuilder<AtlasDbContext>()
             .UseInMemoryDatabase($"atlas-schema-test-{Guid.NewGuid():N}")
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemory)
+            .UseInternalServiceProvider(Cadence.TestSupport.Database.TestEfServiceProviders.InMemory)
             .Options;
 
         using var db = new AtlasDbContext(options);

@@ -351,6 +351,12 @@ public static partial class PreCommitOpenApiService
     public static string? ResolveServiceFromPath(string file)
     {
         string normalized = file.Replace('\\', '/');
+        if (normalized.StartsWith("tests/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/tests/", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
         if (normalized.StartsWith(FolioEcrfModuleDirectory + "/", StringComparison.OrdinalIgnoreCase))
         {
             return "execution_forms";

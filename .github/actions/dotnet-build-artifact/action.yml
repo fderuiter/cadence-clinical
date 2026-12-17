@@ -68,7 +68,7 @@ runs:
         rm -rf "${OUT_DIR}"
         mkdir -p "${OUT_DIR}"
         LIST_FILE="${OUT_DIR}/paths.lst"
-        find apps packages platform products tests -maxdepth 6 -type d \( -path '*/bin/Release' -o -name obj \) ! -path '*/node_modules/*' ! -path '*/obj/*' -print0 > "${LIST_FILE}"
+        find apps packages platform products tests -maxdepth 8 -type d \( -path '*/bin/Release' -o -name obj \) ! -path '*/node_modules/*' ! -path '*/obj/*' -print0 > "${LIST_FILE}"
         if [ ! -s "${LIST_FILE}" ]; then
           echo "::error::No .NET Release build outputs (bin/Release or obj) found to package."
           exit 1

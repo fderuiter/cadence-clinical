@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Cadence.TestSupport.Core\Cadence.TestSupport.Core.csproj" />
     <ProjectReference Include="..\..\packages\testing\src\Cadence.Testing.csproj" />
     <ProjectReference Include="..\..\packages\topology\src\Cadence.Topology.csproj" />
     <ProjectReference Include="..\..\packages\kernel\src\Cadence.Kernel.Domain\Cadence.Kernel.Domain.csproj" />
@@ -39,8 +40,6 @@
   <ItemGroup>
     <!-- Pins EF Core Relational to the central version; see InMemorySubjectRepository for the conflict it avoids. -->
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <!-- PostgresTestServer: CADENCE_TEST_DOCKER=1 starts a Testcontainers PostgreSQL. -->
-    <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
 
 </Project>

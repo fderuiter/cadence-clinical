@@ -20,18 +20,44 @@ public sealed record SkippedDatabaseTest(string FullName, string Assembly, strin
 /// </summary>
 public static class DatabaseTestEvidence
 {
-    /// <summary>The test assemblies whose tests all need PostgreSQL.</summary>
-    public static readonly IReadOnlySet<string> DatabaseAssemblies =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Cadence.IntegrationTests.dll", "Cadence.E2ETests.dll" };
+    private static readonly IReadOnlyList<DiscoveredTestProject> FallbackDatabaseProjects =
+    [
+        new("Cadence.IntegrationTests", "Cadence.IntegrationTests.dll", "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj", "tests/Cadence.IntegrationTests/", CadenceTestTier.Integration),
+        new("Cadence.E2ETests", "Cadence.E2ETests.dll", "tests/Cadence.E2ETests/Cadence.E2ETests.csproj", "tests/Cadence.E2ETests/", CadenceTestTier.E2E),
+    ];
+
+    /// <summary>Resolves all PostgreSQL-backed test projects from <paramref name="repoRoot"/> (or the enclosing solution root).</summary>
+    public static IReadOnlyList<DiscoveredTestProject> ResolveDatabaseProjects(string? repoRoot = null)
+    {
+        string? root = !string.IsNullOrWhiteSpace(repoRoot)
+            ? repoRoot
+            : SolutionTestDiscovery.TryResolveSolutionRoot();
+        if (!string.IsNullOrWhiteSpace(root))
+        {
+            var discovered = SolutionTestDiscovery.DiscoverDatabaseProjects(root);
+            if (discovered.Count > 0)
+            {
+                return discovered;
+            }
+        }
+
+        return FallbackDatabaseProjects;
+    }
+
+    /// <summary>The test assemblies whose tests all need PostgreSQL, discovered from <c>Cadence.slnx</c>.</summary>
+    public static IReadOnlySet<string> DatabaseAssemblies =>
+        new HashSet<string>(ResolveDatabaseProjects().Select(p => p.AssemblyFileName), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The test project directories (repository-relative, forward slashes) whose tests all need PostgreSQL.</summary>
-    public static readonly IReadOnlyList<string> DatabaseTestDirectories = ["tests/Cadence.IntegrationTests/", "tests/Cadence.E2ETests/"];
+    public static IReadOnlyList<string> DatabaseTestDirectories =>
+        [.. ResolveDatabaseProjects().Select(p => p.RelativeDirectory)];
 
     /// <summary>True when <paramref name="relativePath"/> is a source file of a test project whose tests all need PostgreSQL.</summary>
-    public static bool IsDatabaseTestFile(string relativePath)
+    public static bool IsDatabaseTestFile(string relativePath, string? repoRoot = null)
     {
         string path = relativePath.Replace('\\', '/');
-        return DatabaseTestDirectories.Any(dir => path.StartsWith(dir, StringComparison.OrdinalIgnoreCase));
+        return ResolveDatabaseProjects(repoRoot)
+            .Any(project => path.StartsWith(project.RelativeDirectory, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The 10M-edge lineage benchmark opt-in test (<c>CADENCE_LINEAGE_BENCHMARK=1</c>).</summary>
@@ -98,6 +124,8 @@ public static class DatabaseTestEvidence
     {
         bool enforceBrowser = requireBrowserEvidence ?? GxpSnapshotPolicy.IsSnapshotMode();
         IReadOnlySet<string> activeOptInTests = enforceBrowser ? SnapshotOptInTests : OptInTests;
+        var databaseProjects = ResolveDatabaseProjects(repoRoot);
+        var databaseAssemblies = new HashSet<string>(databaseProjects.Select(p => p.AssemblyFileName), StringComparer.OrdinalIgnoreCase);
 
         string[] trxFiles = [];
         if (File.Exists(resultsPath))
@@ -132,7 +160,7 @@ public static class DatabaseTestEvidence
                 var method = unitTest.Element(ns + "TestMethod");
                 string id = unitTest.Attribute("id")?.Value ?? "";
                 string assembly = Path.GetFileName(method?.Attribute("codeBase")?.Value ?? unitTest.Attribute("storage")?.Value ?? "");
-                if (method is not null && id.Length > 0 && DatabaseAssemblies.Contains(assembly))
+                if (method is not null && id.Length > 0 && databaseAssemblies.Contains(assembly))
                 {
                     definitions[id] = ($"{method.Attribute("className")?.Value}.{method.Attribute("name")?.Value}", assembly);
                 }
@@ -201,7 +229,7 @@ public static class DatabaseTestEvidence
 
         if (!string.IsNullOrWhiteSpace(repoRoot))
         {
-            string[] searchDirs = [.. DatabaseTestDirectories.Select(d => d.TrimEnd('/'))];
+            string[] searchDirs = [.. databaseProjects.Select(p => p.RelativeDirectory.TrimEnd('/'))];
             var discovered = RequirementTagScanner.ScanDirectories(repoRoot, searchDirs);
             if (discovered.Count > 0)
             {
@@ -216,9 +244,10 @@ public static class DatabaseTestEvidence
                     if (!recordedResults.TryGetValue(test.FullName, out var info)
                         || info.Status is not (TestStatus.Passed or TestStatus.Failed))
                     {
-                        string assembly = test.File.Replace('\\', '/').StartsWith("tests/Cadence.E2ETests/", StringComparison.OrdinalIgnoreCase)
-                            ? "Cadence.E2ETests.dll"
-                            : "Cadence.IntegrationTests.dll";
+                        string normalizedFile = test.File.Replace('\\', '/');
+                        string assembly = databaseProjects
+                            .FirstOrDefault(p => normalizedFile.StartsWith(p.RelativeDirectory, StringComparison.OrdinalIgnoreCase))
+                            ?.AssemblyFileName ?? "Cadence.IntegrationTests.dll";
                         string reason = info is null ? "No TRX result recorded for mandatory database test." : $"Outcome: {info.Status}";
                         skipped.TryAdd(test.FullName, new SkippedDatabaseTest(test.FullName, assembly, reason));
                     }

@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching, ADR-2664
-- **Enforced-By:** tests/Cadence.UnitTests/Beacon/Bc06ConsentDisclosureAuditTests.cs, tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs
+- **Enforced-By:** products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs, tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -63,4 +63,4 @@
 ## 6. Implementation & Verification
 
 - **Implementation:** `platform/core/Cadence.Core.GxP/Audit/ConsentDisclosureAudit.cs`, `platform/core/Cadence.Core.GxP/Modules/GxPModules.cs`, and `products/beacon/Cadence.Products.Beacon/Endpoints/BeaconDisclosureAuditEndpoints.cs`.
-- **Verification:** `tests/Cadence.UnitTests/Beacon/Bc06ConsentDisclosureAuditTests.cs` verifies Merkle-chained recording of permitted and policy-denied disclosures and zero-leak masked retrieval for unrelated/unauthorized callers.
+- **Verification:** `products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs` verifies Merkle-chained recording of permitted and policy-denied disclosures and zero-leak masked retrieval for unrelated/unauthorized callers.
