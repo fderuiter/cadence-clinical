@@ -43,6 +43,7 @@
     "build:demo": "pnpm --filter ui build && pnpm --filter web build:demo && pnpm --filter subject-portal build:demo",
     "docs:dev": "node scripts/build-docs.js --dev",
     "docs:build": "node scripts/build-docs.js",
+    "docs:build:ci": "node scripts/build-docs.js --skip-prechecks",
     "docs:stage-demos": "node scripts/stage-portal-demos.js",
     "docs:test:a11y": "pnpm --filter subject-portal test:e2e:docs-portal",
     "portal:build": "pnpm --filter ui build && pnpm docs:build && node scripts/stage-portal-demos.js",

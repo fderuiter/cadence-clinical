@@ -436,9 +436,6 @@ jobs:
       - name: Set up Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
 
-      - name: Setup .NET SDK
-        uses: ./.github/actions/setup-dotnet
-
       - name: Fetch Cadence CLI
         uses: ./.github/actions/fetch-cadence-cli
         with:
@@ -448,7 +445,7 @@ jobs:
         run: pnpm --filter ui build
 
       - name: Run documentation compilation
-        run: pnpm docs:build
+        run: pnpm docs:build:ci
 
       - name: Build and stage co-hosted interactive demos
         run: pnpm docs:stage-demos

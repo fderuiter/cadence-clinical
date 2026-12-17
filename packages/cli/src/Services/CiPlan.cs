@@ -533,7 +533,7 @@ public static class CiPlan
         [
             new("docs-build", "Set up Node.js and pnpm") { CoveredBy = StyleNodeInstall, Commands = [Pnpm("install", "--frozen-lockfile")] },
             new("docs-build", "Build UI package") { CoveredBy = StyleFrontendBuild, Commands = [Pnpm("--filter", "ui", "build")] },
-            new("docs-build", "Run documentation compilation") { Commands = [Pnpm("docs:build")] },
+            new("docs-build", "Run documentation compilation") { Commands = [Pnpm("docs:build:ci")] },
             new("docs-build", "Build and stage co-hosted interactive demos") { Commands = [Pnpm("docs:stage-demos")] },
             new("docs-build", "Verify public bundles")
             {

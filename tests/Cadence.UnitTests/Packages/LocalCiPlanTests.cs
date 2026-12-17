@@ -1216,6 +1216,12 @@ public partial class LocalCiPlanTests
 
         string[] ciLines = File.ReadAllLines(Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml"));
         var docsBuildBlocks = ExtractJobStepBlocks(ciLines, "docs-build");
+        docsBuildBlocks.Should().NotContain(
+            b => b.Contains("setup-dotnet", StringComparison.Ordinal),
+            "docs-build runs pnpm docs:build:ci and the Native AOT CLI binary without needing the .NET SDK");
+        docsBuildBlocks.Should().ContainSingle(
+            b => b.Contains("- name: Run documentation compilation", StringComparison.Ordinal)
+                && b.Contains("run: pnpm docs:build:ci", StringComparison.Ordinal));
         string uploadDocsBlock = docsBuildBlocks.Single(b => b.Contains("- name: Upload VitePress Documentation Artifact", StringComparison.Ordinal));
         uploadDocsBlock.Should().Contain("actions/upload-artifact@")
             .And.Contain("name: vitepress-dist-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}")
@@ -1256,8 +1262,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(15);
-        cachedSetupDotnetCount.Should().Be(13);
+        setupDotnetCount.Should().Be(14);
+        cachedSetupDotnetCount.Should().Be(12);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
@@ -1297,7 +1303,7 @@ public partial class LocalCiPlanTests
         ];
 
         FindIncompleteSetupDotnetCaches("ci.yml", unpopulatedCacheWorkflow, out _, out _)
-            .Should().Equal("ci.yml:static-and-lint (sets cache: true without running dotnet or pnpm docs:build)");
+            .Should().Equal("ci.yml:static-and-lint (sets cache: true without running dotnet)");
     }
 
     [Fact]
@@ -1400,8 +1406,7 @@ public partial class LocalCiPlanTests
             bool restoresNuGet = job.Steps.Any(s =>
                 (s.Run is not null &&
                  (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
-                  s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
-                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal))) ||
+                  s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal))) ||
                 string.Equals(s.Uses, "github/codeql-action/analyze", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
@@ -1416,8 +1421,7 @@ public partial class LocalCiPlanTests
                 (string.IsNullOrWhiteSpace(s.If) || s.If.Trim().StartsWith("always()", StringComparison.Ordinal)) &&
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
-                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
-                 s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
+                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal)));
 
             foreach (string block in ExtractJobStepBlocks(lines, job.Key))
             {
@@ -1438,7 +1442,7 @@ public partial class LocalCiPlanTests
                 {
                     if (hasCache || hasCachePaths)
                     {
-                        violations.Add($"{workflowFile}:{job.Key} (sets cache: true without running dotnet or pnpm docs:build)");
+                        violations.Add($"{workflowFile}:{job.Key} (sets cache: true without running dotnet)");
                     }
 
                     continue;
