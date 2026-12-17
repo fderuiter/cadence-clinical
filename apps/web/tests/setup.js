@@ -133,8 +133,12 @@ if (typeof window !== "undefined") {
     window.alert = vi.fn();
   }
 
-  if (!window.matchMedia) {
-    window.matchMedia = vi.fn().mockImplementation((query) => ({
+  // Always install a deterministic default matchMedia stub (matches: false) so
+  // jsdom >= 31.3.0 native matchMedia does not match medium-viewport queries
+  // against jsdom's default 1024px innerWidth. Tests verifying responsive
+  // breakpoints override window.matchMedia explicitly.
+  Object.defineProperty(window, "matchMedia", {
+    value: vi.fn().mockImplementation((query) => ({
       matches: false,
       media: query,
       onchange: null,
@@ -143,6 +147,8 @@ if (typeof window !== "undefined") {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
       dispatchEvent: vi.fn(),
-    }));
-  }
+    })),
+    writable: true,
+    configurable: true,
+  });
 }
