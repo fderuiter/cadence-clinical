@@ -10,11 +10,11 @@ Use the [project plan](docs/PROJECT_PLAN.md) to find the module owner and the [g
 | Task                    | Command                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------ |
 | Set up a new machine    | `make wizard` (headless: `make setup`)                                         |
-| Build                   | `dotnet build Cadence.sln`                                                     |
+| Build                   | `dotnet build Cadence.slnx`                                                    |
 | Unit tests (.NET)       | `dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj`                 |
 | Architecture tests      | `dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj` |
 | Frontend & docs tests   | `pnpm test`                                                                    |
-| Format check            | `dotnet format Cadence.sln --verify-no-changes`                                |
+| Format check            | `dotnet format Cadence.slnx --verify-no-changes`                               |
 | All quality gates       | `pnpm cadence check`                                                           |
 | Full local verification | `make verify`                                                                  |
 | Auto-fix                | `pnpm cadence fix`                                                             |
@@ -44,7 +44,7 @@ it detects the environment (workstation, Codespaces, devcontainer, Claude Code r
 installs or validates the .NET 11 SDK and HTTPS dev certificate via `scripts/setup_dotnet_env.{sh,ps1}`,
 verifies `dotnet`, `node`, and `pnpm` are active, and delegates workspace provisioning to
 `node scripts/run-cli.js doctor --auto-fix`. `cadence doctor --auto-fix` runs `dotnet tool restore`
-(`.config/dotnet-tools.json`) and `dotnet restore Cadence.sln`, provisions SHA-256-verified `actionlint`
+(`.config/dotnet-tools.json`) and `dotnet restore Cadence.slnx`, provisions SHA-256-verified `actionlint`
 (`1.7.12`), `hadolint` (`2.15.1`), and `shellcheck` (`0.11.0`) in `.cadence/bin`, installs the `pnpm` workspace (`pnpm install --frozen-lockfile`), creates
 `.env` from `.env.example` if absent, and enables `.githooks/pre-commit`
 (`git config core.hooksPath .githooks`) only after all blocking checks pass. `make setup` passes
@@ -52,7 +52,7 @@ verifies `dotnet`, `node`, and `pnpm` are active, and delegates workspace provis
 `--linters-only` / `-LintersOnly` to provision only `.cadence/bin` linters.
 
 With the [prerequisites installed](docs/LOCAL_DEV_ENVIRONMENT.md#1-prerequisites) and developer tools
-already provisioned, restore the workspaces directly with `dotnet restore Cadence.sln && pnpm install --frozen-lockfile`,
+already provisioned, restore the workspaces directly with `dotnet restore Cadence.slnx && pnpm install --frozen-lockfile`,
 or self-heal the local toolchain at any time with `pnpm cadence doctor --auto-fix --minimal`.
 
 NuGet restores from the v3 feed configured in [`NuGet.Config`](NuGet.Config).
@@ -82,10 +82,10 @@ To run the services locally, see [README: Running the services](README.md#runnin
 The pre-commit hook (`.githooks/pre-commit`) delegates directly to `node scripts/run-cli.js check --pre-commit` on Linux, macOS, and Windows, reading staged Git index blobs via `git cat-file --batch` (without mutating working-tree files or scanning the full repository on deletion/clean-merge commits) and running Prettier, ESLint, `actionlint`, `hadolint`, `shellcheck`, `dotnet format` (`whitespace` and `style`), native C# secret scanning (`security`), GitHub Actions workflow security and SHA pinning (`workflow-security`), YAML syntax, trailing-whitespace, EOF newline, and all Cadence policy gates fail-closed. Before opening a PR also run the full checks and tests:
 
 ```bash
-dotnet build Cadence.sln
+dotnet build Cadence.slnx
 dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj
 dotnet test tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj
-dotnet format Cadence.sln --verify-no-changes
+dotnet format Cadence.slnx --verify-no-changes
 pnpm test
 pnpm cadence check
 ```

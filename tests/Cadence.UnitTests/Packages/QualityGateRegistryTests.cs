@@ -767,9 +767,9 @@ public sealed class QualityGateRegistryTests : IDisposable
         Write(".cadence/cli-artifacts/Generated.cs", malformed);
         Write("apps/web/node_modules/pkg/Generated.cs", malformed);
 
-        File.Exists(Path.Combine(_root, "Cadence.sln")).Should().BeFalse();
+        File.Exists(Path.Combine(_root, "Cadence.slnx")).Should().BeFalse();
         gate.Run(Context()).Should().BeTrue(
-            "unscoped dotnet-format must run in folder mode without Cadence.sln and ignore excluded build/tool directories");
+            "unscoped dotnet-format must run in folder mode without Cadence.slnx and ignore excluded build/tool directories");
 
         Write("apps/tickets/src/Malformed.cs", malformed);
         gate.Run(Context()).Should().BeFalse(
@@ -985,10 +985,10 @@ public sealed class QualityGateRegistryTests : IDisposable
         Write(".editorconfig", editorconfig);
         Write("Fixture.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
         Write("Bad.cs", source);
-        Write("Cadence.sln",
-            "\nMicrosoft Visual Studio Solution File, Format Version 12.00\n" +
-            "Project(\"{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}\") = \"Fixture\", \"Fixture.csproj\", \"{6C0A2C5B-6A43-4D5B-9C59-2B0D0C1E7A11}\"\n" +
-            "EndProject\n");
+        Write("Cadence.slnx",
+            "<Solution>\n" +
+            "  <Project Path=\"Fixture.csproj\" />\n" +
+            "</Solution>\n");
     }
 
     private void WriteBrokenTestProject(string relativeCsprojPath)

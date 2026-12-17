@@ -221,12 +221,12 @@ public sealed class WorkflowConcurrencyContractTests
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cadence.sln")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cadence.slnx")))
         {
             dir = dir.Parent;
         }
 
-        dir.Should().NotBeNull("tests must run inside the repository tree containing Cadence.sln");
+        dir.Should().NotBeNull("tests must run inside the repository tree containing Cadence.slnx");
         return dir!.FullName;
     }
 

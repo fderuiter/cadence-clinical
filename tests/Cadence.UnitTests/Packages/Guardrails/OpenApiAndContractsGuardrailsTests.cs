@@ -18,7 +18,7 @@ public sealed class OpenApiAndContractsGuardrailsTests : GuardrailsTestBase
     [Fact]
     public void FindRepoRoot_ResolvesRepositoryFromNestedSubdirectory()
     {
-        Write("Cadence.sln", "\n");
+        Write("Cadence.slnx", "\n");
         string nestedDir = Path.Combine(_tempDir, "apps", "web", "src", "components");
         Directory.CreateDirectory(nestedDir);
 
@@ -82,7 +82,7 @@ public sealed class OpenApiAndContractsGuardrailsTests : GuardrailsTestBase
 
         foreach (string globalBuildFile in new[]
         {
-            "Cadence.sln",
+            "Cadence.slnx",
             "global.json",
             "Directory.Build.props",
             "Directory.Build.targets",

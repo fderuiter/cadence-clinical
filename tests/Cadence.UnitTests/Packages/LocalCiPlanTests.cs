@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 using Cadence.Cli.Services;
+using Cadence.ToolingCore.Primitives;
 using Cadence.ToolingCore.Services;
 
 using FluentAssertions;
@@ -663,7 +664,7 @@ public partial class LocalCiPlanTests
             new CiJob("sample", "Sample",
             [
                 new CiStep("sample", "Run actionlint") { Commands = [new CiCommand("node", ["scripts/run-cli.js", "check", "actionlint"])] },
-                new CiStep("sample", "Check") { Commands = [new CiCommand("dotnet", ["build", "Cadence.sln"])] },
+                new CiStep("sample", "Check") { Commands = [new CiCommand("dotnet", ["build", "Cadence.slnx"])] },
             ]),
         };
 
@@ -879,7 +880,7 @@ public partial class LocalCiPlanTests
         CiPlan.IsContainerScanTrigger("packages/kernel/src/Cadence.Kernel.Domain/Entity.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("platform/host/Cadence.Platform.Host/Program.cs").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("products/beacon/portal/Program.cs").Should().BeTrue();
-        CiPlan.IsContainerScanTrigger("Cadence.sln").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger("Cadence.slnx").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".editorconfig").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("BannedSymbols.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("tests/architecture/BannedSymbols.Http.txt").Should().BeTrue();
@@ -936,9 +937,9 @@ public partial class LocalCiPlanTests
     private static string RepoRoot()
     {
         var dir = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!File.Exists(Path.Combine(dir, SolutionManifestParser.DefaultSolutionFileName)))
         {
-            dir = Directory.GetParent(dir)?.FullName ?? throw new InvalidOperationException("Cadence.sln not found above the test output.");
+            dir = Directory.GetParent(dir)?.FullName ?? throw new InvalidOperationException("Cadence.slnx not found above the test output.");
         }
 
         return dir;

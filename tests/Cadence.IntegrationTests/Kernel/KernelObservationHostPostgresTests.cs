@@ -717,13 +717,13 @@ public sealed class KernelObservationHostPostgresTests(KernelPostgresFixture fix
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Cadence.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Cadence.slnx")))
             {
                 return directory.FullName;
             }
         }
 
-        throw new InvalidOperationException("Cadence.sln not found above the test output directory.");
+        throw new InvalidOperationException("Cadence.slnx not found above the test output directory.");
     }
 
     private DateTimeOffset Tick() => fixture.Clock.Advance(TimeSpan.FromSeconds(1));

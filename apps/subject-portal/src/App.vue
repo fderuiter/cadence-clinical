@@ -65,14 +65,8 @@
 
     <!-- Shared 90dvh peek bottom sheet & modals host -->
     <PortalPeekSheet />
-    <SignatureModal />
-    <ReconsentModal
-      v-if="
-        consentStore.reconsentModalOpen &&
-        !sessionStore.pinSetup.isOpen &&
-        !sessionStore.pinUnlock.isOpen
-      "
-    />
+    <SignatureModal v-if="ui.signatureModalOpen" />
+    <ReconsentModal />
     <PinSetupModal />
     <PinUnlockModal />
 
@@ -93,7 +87,13 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, onBeforeUnmount, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+} from "vue";
 import { ClinicalAnchorLink, ClinicalBreadcrumbs, ClinicalToastHost } from "ui";
 
 import DemoBanner from "./components/DemoBanner.vue";
@@ -104,9 +104,20 @@ import PinUnlockModal from "./components/PinUnlockModal.vue";
 import PortalHeader from "./components/PortalHeader.vue";
 import PortalPeekSheet from "./components/PortalPeekSheet.vue";
 import ReconsentBanner from "./components/ReconsentBanner.vue";
-import SignatureModal from "./components/SignatureModal.vue";
+import ReconsentModal from "./components/ReconsentModal.vue";
 import SyncDrawer from "./components/SyncDrawer.vue";
 import SyncSuspendedBanner from "./components/SyncSuspendedBanner.vue";
+
+const loadSignatureModal = () => import("./components/SignatureModal.vue");
+const SignatureModal = defineAsyncComponent(loadSignatureModal);
+
+onMounted(() => {
+  if (typeof navigator === "undefined" || navigator.onLine !== false) {
+    void loadSignatureModal().catch(() => {});
+    void import("./features/signature-submit.js").catch(() => {});
+    void import("./features/epro-offline-queue.js").catch(() => {});
+  }
+});
 import TabBar from "./components/TabBar.vue";
 import { showView } from "./features/navigation.js";
 import { closePeekRecord } from "./features/peek.js";
@@ -123,10 +134,6 @@ import {
 } from "./utils/participantCopy.js";
 import UnavailableView from "./views/UnavailableView.vue";
 import { clearToasts, dismissToast, portalToasts } from "./widgets/toast.js";
-
-const ReconsentModal = defineAsyncComponent(
-  () => import("./components/ReconsentModal.vue")
-);
 
 const ui = useUiStore();
 const sessionStore = useSessionStore();

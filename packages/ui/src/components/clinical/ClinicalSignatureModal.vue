@@ -4,6 +4,7 @@
     :is-open="isOpen"
     :teleport="teleport"
     :dismissible="!busy"
+    :restore-focus="restoreFocus"
     :fallback-focus="fallbackFocus"
     :aria-describedby="attestationSummaryId"
     size="md"
@@ -177,15 +178,50 @@
           </p>
         </div>
 
-        <div class="sig-credentials-grid">
+        <div v-if="allowCustomReason" class="sig-field">
+          <label
+            id="sig-reason-custom-label"
+            for="sig-reason-custom"
+            class="sig-label"
+          >
+            {{
+              isOtherMeaning
+                ? `${customReasonLabel} (Required)`
+                : `${customReasonLabel} (Optional)`
+            }}
+          </label>
+          <textarea
+            id="sig-reason-custom"
+            v-model="customReason"
+            data-testid="sig-custom-reason"
+            class="sig-control sig-textarea"
+            rows="2"
+            :disabled="busy"
+            :required="isOtherMeaning || undefined"
+            :aria-required="isOtherMeaning ? 'true' : undefined"
+            placeholder="Add a brief note if you selected 'Other'..."
+          ></textarea>
+        </div>
+
+        <div
+          :class="[
+            'sig-credentials-grid',
+            { 'sig-credentials-grid--single': !showTotp },
+          ]"
+        >
           <div class="sig-field">
-            <label for="sig-password" class="sig-label">Password</label>
+            <label
+              id="sig-password-label"
+              for="sig-password"
+              class="sig-label"
+              >{{ credentialLabel }}</label
+            >
             <input
               id="sig-password"
               v-model="password"
-              v-bind="SIGNATURE_PASSWORD_INPUT_ATTRS"
+              v-bind="credentialInputAttrs"
               class="sig-control"
-              placeholder="Enter your password..."
+              :placeholder="credentialPlaceholder"
               :disabled="busy"
               :aria-invalid="needsPasswordReentry ? 'true' : undefined"
               :aria-describedby="
@@ -201,8 +237,7 @@
               role="status"
               aria-live="polite"
             >
-              For 21 CFR Part 11 security, your password was cleared. Re-enter
-              your password to retry.
+              {{ reentryCueText }}
             </p>
           </div>
 
@@ -287,7 +322,19 @@ import {
   SIGNATURE_PASSWORD_INPUT_ATTRS,
   formatAttestationTimestamp,
   normalizeSigningMeanings,
+  requiresCustomSignatureReason,
+  resolveSignatureReason,
 } from "../../../signing.js";
+
+const PIN_CREDENTIAL_INPUT_ATTRS = Object.freeze({
+  type: "password",
+  inputmode: "numeric",
+  pattern: "[0-9]*",
+  autocomplete: "off",
+  autocapitalize: "off",
+  autocorrect: "off",
+  spellcheck: "false",
+});
 import ModalErrorAlert from "../ModalErrorAlert.vue";
 import ClinicalIcon from "./ClinicalIcon.vue";
 import ClinicalModal from "./ClinicalModal.vue";
@@ -322,6 +369,7 @@ export interface ClinicalSignatureSubmitPayload {
   signerRole: string;
   meaningCode: string;
   meaningLabel: string;
+  customReason?: string;
 }
 
 const props = withDefaults(
@@ -334,6 +382,12 @@ const props = withDefaults(
     busy?: boolean;
     error?: string | Error | null;
     teleport?: boolean | string;
+    restoreFocus?:
+      | string
+      | HTMLElement
+      | (() => HTMLElement | null)
+      | Record<string, any>
+      | undefined;
     fallbackFocus?:
       | string
       | HTMLElement
@@ -342,6 +396,10 @@ const props = withDefaults(
       | undefined;
     backdropClass?: string;
     showTotp?: boolean;
+    credentialMode?: "password" | "pin";
+    allowCustomReason?: boolean;
+    customReasonLabel?: string;
+    defaultMeaningCode?: string;
     attestationTimestamp?: Date | string | number;
     allowLegacyIdentityEdit?: boolean;
     showLegacyUsername?: boolean;
@@ -354,9 +412,14 @@ const props = withDefaults(
     busy: false,
     error: "",
     teleport: false,
+    restoreFocus: undefined,
     fallbackFocus: undefined,
     backdropClass: "",
     showTotp: true,
+    credentialMode: "password",
+    allowCustomReason: false,
+    customReasonLabel: "Additional Note",
+    defaultMeaningCode: "",
     attestationTimestamp: undefined,
     allowLegacyIdentityEdit: false,
     showLegacyUsername: false,
@@ -379,6 +442,7 @@ const emit = defineEmits<{
 const bodyRootRef = ref<HTMLElement | null>(null);
 const password = ref("");
 const totp = ref("");
+const customReason = ref("");
 const selectedMeaningCode = ref("");
 const selectedRole = ref(props.attestation.verifiedRole || "Subject");
 const legacySignerName = ref(
@@ -424,6 +488,29 @@ const bindingStatement = computed(() => {
   if (!selectedMeaning.value) return "";
   return `Your signature permanently binds to ${props.attestation.recordVersion} as ${selectedMeaning.value.label}.`;
 });
+
+const isPinMode = computed(() => props.credentialMode === "pin");
+const isOtherMeaning = computed(() =>
+  requiresCustomSignatureReason(selectedMeaningCode.value)
+);
+const credentialLabel = computed(() => {
+  if (isPinMode.value) return "Security PIN";
+  return props.showTotp ? "Password" : "Account Password";
+});
+const credentialPlaceholder = computed(() => {
+  if (isPinMode.value) return "Enter your numeric security PIN...";
+  return props.showTotp
+    ? "Enter your password..."
+    : "Enter your account password...";
+});
+const credentialInputAttrs = computed(() =>
+  isPinMode.value ? PIN_CREDENTIAL_INPUT_ATTRS : SIGNATURE_PASSWORD_INPUT_ATTRS
+);
+const reentryCueText = computed(() =>
+  isPinMode.value
+    ? "For 21 CFR Part 11 security, your Security PIN was cleared. Re-enter your Security PIN to retry."
+    : "For 21 CFR Part 11 security, your password was cleared. Re-enter your password to retry."
+);
 
 const headerSubtitle = computed(() => {
   const parts = [
@@ -481,10 +568,18 @@ function resetFormState() {
   legacyUsername.value = props.attestation.authenticatedSigner?.username || "";
   password.value = "";
   totp.value = "";
-  selectedMeaningCode.value =
-    normalizedMeanings.value.length === 1
-      ? normalizedMeanings.value[0].code
-      : "";
+  customReason.value = "";
+  if (
+    props.defaultMeaningCode &&
+    normalizedMeanings.value.some((m) => m.code === props.defaultMeaningCode)
+  ) {
+    selectedMeaningCode.value = props.defaultMeaningCode;
+  } else {
+    selectedMeaningCode.value =
+      normalizedMeanings.value.length === 1
+        ? normalizedMeanings.value[0].code
+        : "";
+  }
   localError.value = "";
   needsPasswordReentry.value = false;
 }
@@ -497,6 +592,7 @@ watch(
     } else {
       password.value = "";
       totp.value = "";
+      customReason.value = "";
       needsPasswordReentry.value = false;
     }
   },
@@ -556,6 +652,7 @@ function focusField(selector: string) {
 function handleCancel() {
   password.value = "";
   totp.value = "";
+  customReason.value = "";
   localError.value = "";
   needsPasswordReentry.value = false;
   emit("cancel");
@@ -596,12 +693,27 @@ function handleSubmit() {
     return;
   }
   if (!password.value) {
-    localError.value = "Password is required.";
+    localError.value = isPinMode.value
+      ? "Security PIN is required."
+      : "Password is required.";
+    focusField("#sig-password");
     return;
   }
   if (!selectedMeaningCode.value) {
     localError.value = "Signing reason is required.";
     return;
+  }
+  const trimmedCustomReason = customReason.value.trim();
+  if (props.allowCustomReason) {
+    const reasonCheck = resolveSignatureReason(
+      selectedMeaningCode.value,
+      trimmedCustomReason
+    );
+    if (!reasonCheck.valid) {
+      localError.value = reasonCheck.error || "Signing reason is required.";
+      focusField("#sig-reason-custom");
+      return;
+    }
   }
 
   const submittedPassword = password.value;
@@ -618,10 +730,11 @@ function handleSubmit() {
   // Immediately scrub sensitive credential buffers before emitting
   password.value = "";
   totp.value = "";
+  customReason.value = "";
   localError.value = "";
   needsPasswordReentry.value = false;
 
-  emit("submit", {
+  const payload: ClinicalSignatureSubmitPayload = {
     username,
     password: submittedPassword,
     totp: submittedTotp,
@@ -629,12 +742,16 @@ function handleSubmit() {
     signerRole,
     meaningCode,
     meaningLabel,
-  });
+    ...(props.allowCustomReason ? { customReason: trimmedCustomReason } : {}),
+  };
+
+  emit("submit", payload);
 }
 
 defineExpose({
   password,
   totp,
+  customReason,
   selectedMeaningCode,
   selectedRole,
   legacySignerName,
@@ -779,6 +896,16 @@ defineExpose({
   gap: 12px 16px;
 }
 
+.sig-credentials-grid--single {
+  grid-template-columns: 1fr;
+}
+
+.sig-textarea {
+  resize: vertical;
+  min-height: 56px;
+  font-family: inherit;
+}
+
 .sig-field {
   min-width: 0;
 }
@@ -898,9 +1025,34 @@ defineExpose({
 }
 
 @media (max-width: 576px) {
-  .sig-attestation-grid,
   .sig-legacy-grid,
   .sig-credentials-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sig-footer-layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sig-footer-hint {
+    text-align: center;
+  }
+
+  .sig-footer-actions {
+    width: 100%;
+    margin-left: 0;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .sig-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 340px) {
+  .sig-attestation-grid {
     grid-template-columns: 1fr;
   }
 }

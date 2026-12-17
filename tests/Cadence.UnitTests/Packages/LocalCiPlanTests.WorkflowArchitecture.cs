@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 
 using Cadence.Cli.Services;
+using Cadence.ToolingCore.Primitives;
 using Cadence.ToolingCore.Services;
 
 using FluentAssertions;
@@ -265,7 +266,7 @@ public partial class LocalCiPlanTests
             "            Directory.Packages.props",
             "            **/*.csproj",
             "      - name: Build",
-            "        run: dotnet build Cadence.sln",
+            "        run: dotnet build Cadence.slnx",
         ];
 
         FindIncompleteSetupDotnetCaches("sample.yml", driftedWorkflow, out int driftedCount, out int driftedCachedCount)
@@ -607,7 +608,7 @@ public partial class LocalCiPlanTests
         buildJob.Needs.Should().Equal("classify");
         var buildBlocks = ExtractJobStepBlocks(lines, "dotnet-build");
         buildBlocks.Single(b => b.Contains("name: Build .NET 11 Solution", StringComparison.Ordinal))
-            .Should().Contain("dotnet build Cadence.sln --configuration Release --no-restore");
+            .Should().Contain("dotnet build Cadence.slnx --configuration Release --no-restore");
         buildBlocks.Single(b => b.Contains("name: Upload .NET Build Artifact", StringComparison.Ordinal))
             .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
             .And.Contain("mode: upload");
@@ -617,8 +618,8 @@ public partial class LocalCiPlanTests
             Workflow.Single(j => j.Key == consumer).Needs.Should().Equal("classify", "dotnet-build");
             Workflow.Single(j => j.Key == consumer).If.Should().Contain("needs.dotnet-build.result == 'success'");
             var blocks = ExtractJobStepBlocks(lines, consumer);
-            blocks.Should().NotContain(b => b.Contains("dotnet build Cadence.sln", StringComparison.Ordinal),
-                $"{consumer} must reuse the compiled Release build artifact instead of rebuilding Cadence.sln");
+            blocks.Should().NotContain(b => b.Contains("dotnet build Cadence.slnx", StringComparison.Ordinal),
+                $"{consumer} must reuse the compiled Release build artifact instead of rebuilding Cadence.slnx");
             blocks.Single(b => b.Contains("name: Download .NET Build Artifact", StringComparison.Ordinal))
                 .Should().Contain("uses: ./.github/actions/dotnet-build-artifact")
                 .And.Contain("mode: download")
@@ -665,9 +666,7 @@ public partial class LocalCiPlanTests
         unitProjects.Should().NotIntersectWith(postgresProjects);
 
         var allShardedProjects = unitProjects.Concat(postgresProjects).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        string slnContent = File.ReadAllText(Path.Combine(RepoRoot(), "Cadence.sln"));
-        var slnTestProjects = Regex.Matches(slnContent, @"Project\(""[^""]+""\)\s*=\s*""[^""]+"",\s*""([^""]+\.csproj)""")
-            .Select(m => m.Groups[1].Value.Replace('\\', '/'))
+        var slnTestProjects = SolutionManifestParser.ReadProjectPathsFromFile(Path.Combine(RepoRoot(), SolutionManifestParser.DefaultSolutionFileName))
             .Where(rel =>
             {
                 string full = Path.Combine(RepoRoot(), rel);
@@ -677,7 +676,7 @@ public partial class LocalCiPlanTests
             .ToList();
 
         allShardedProjects.Should().Equal(slnTestProjects,
-            "the union of dotnet-test-unit and dotnet-test-postgres must execute 100% of runnable xUnit test projects in Cadence.sln with zero omissions and zero duplicates");
+            "the union of dotnet-test-unit and dotnet-test-postgres must execute 100% of runnable xUnit test projects in Cadence.slnx with zero omissions and zero duplicates");
     }
 
     [Fact]

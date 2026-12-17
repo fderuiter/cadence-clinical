@@ -399,7 +399,7 @@ public sealed class SetupAndLauncherGuardrailsTests : GuardrailsTestBase
         File.SetUnixFileMode(hookDst, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         File.Copy(Path.Combine(repoRoot, "global.json"), Path.Combine(wizardRepo, "global.json"));
         File.WriteAllText(Path.Combine(wizardRepo, ".env.example"), "ASPNETCORE_ENVIRONMENT=Development\n");
-        File.WriteAllText(Path.Combine(wizardRepo, "Cadence.sln"), "\n");
+        File.WriteAllText(Path.Combine(wizardRepo, "Cadence.slnx"), "\n");
 
         string invocationLog = Path.Combine(_tempDir, "wizard-invocations.log");
         File.WriteAllText(

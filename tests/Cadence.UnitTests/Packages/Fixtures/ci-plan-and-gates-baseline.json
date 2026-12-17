@@ -207,7 +207,7 @@
     ".github/dependabot.yml",
     ".github/workflows/ci.yml",
     ".config/dotnet-tools.json",
-    "Cadence.sln",
+    "Cadence.slnx",
     "global.json",
     ".editorconfig",
     "BannedSymbols.txt",
@@ -879,7 +879,7 @@
           "Commands": [
             {
               "FileName": "dotnet",
-              "Arguments": ["restore", "Cadence.sln"],
+              "Arguments": ["restore", "Cadence.slnx"],
               "CiText": null,
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false
@@ -912,7 +912,7 @@
               "FileName": "dotnet",
               "Arguments": [
                 "build",
-                "Cadence.sln",
+                "Cadence.slnx",
                 "--configuration",
                 "Release",
                 "--no-restore"
@@ -1233,7 +1233,7 @@
           "Commands": [
             {
               "FileName": "dotnet",
-              "Arguments": ["restore", "Cadence.sln"],
+              "Arguments": ["restore", "Cadence.slnx"],
               "CiText": null,
               "AllowedExitCodes": null,
               "ForwardsBaseRef": false

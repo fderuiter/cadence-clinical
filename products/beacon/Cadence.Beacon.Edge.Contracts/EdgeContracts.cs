@@ -3,11 +3,53 @@ using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Serialization;
 
 namespace Cadence.Beacon.Edge.Contracts;
 
+/// <summary>JSON converter for <see cref="EdgeTenantId"/>.</summary>
+public sealed class EdgeTenantIdJsonConverter : GuidValueObjectJsonConverter<EdgeTenantId>
+{
+    /// <inheritdoc />
+    protected override EdgeTenantId Create(Guid value) => new(value);
+
+    /// <inheritdoc />
+    protected override Guid GetValue(EdgeTenantId id) => id.Value;
+}
+
+/// <summary>JSON converter for <see cref="EdgeStudyId"/>.</summary>
+public sealed class EdgeStudyIdJsonConverter : GuidValueObjectJsonConverter<EdgeStudyId>
+{
+    /// <inheritdoc />
+    protected override EdgeStudyId Create(Guid value) => new(value);
+
+    /// <inheritdoc />
+    protected override Guid GetValue(EdgeStudyId id) => id.Value;
+}
+
+/// <summary>JSON converter for <see cref="EdgeSiteId"/>.</summary>
+public sealed class EdgeSiteIdJsonConverter : GuidValueObjectJsonConverter<EdgeSiteId>
+{
+    /// <inheritdoc />
+    protected override EdgeSiteId Create(Guid value) => new(value);
+
+    /// <inheritdoc />
+    protected override Guid GetValue(EdgeSiteId id) => id.Value;
+}
+
+/// <summary>JSON converter for <see cref="EdgeParticipantId"/>.</summary>
+public sealed class EdgeParticipantIdJsonConverter : GuidValueObjectJsonConverter<EdgeParticipantId>
+{
+    /// <inheritdoc />
+    protected override EdgeParticipantId Create(Guid value) => new(value);
+
+    /// <inheritdoc />
+    protected override Guid GetValue(EdgeParticipantId id) => id.Value;
+}
+
 /// <summary>Strongly-typed tenant wire identifier for the DB-free Beacon public edge.</summary>
 /// <param name="Value">The underlying UUID value.</param>
+[JsonConverter(typeof(EdgeTenantIdJsonConverter))]
 public readonly record struct EdgeTenantId(Guid Value)
 {
     /// <summary>Creates a new time-ordered UUIDv7 tenant identifier.</summary>
@@ -22,6 +64,7 @@ public readonly record struct EdgeTenantId(Guid Value)
 
 /// <summary>Strongly-typed study wire identifier for the DB-free Beacon public edge.</summary>
 /// <param name="Value">The underlying UUID value.</param>
+[JsonConverter(typeof(EdgeStudyIdJsonConverter))]
 public readonly record struct EdgeStudyId(Guid Value)
 {
     /// <summary>Creates a new time-ordered UUIDv7 study identifier.</summary>
@@ -36,6 +79,7 @@ public readonly record struct EdgeStudyId(Guid Value)
 
 /// <summary>Strongly-typed site wire identifier for the DB-free Beacon public edge.</summary>
 /// <param name="Value">The underlying UUID value.</param>
+[JsonConverter(typeof(EdgeSiteIdJsonConverter))]
 public readonly record struct EdgeSiteId(Guid Value)
 {
     /// <summary>Creates a new time-ordered UUIDv7 site identifier.</summary>
@@ -50,6 +94,7 @@ public readonly record struct EdgeSiteId(Guid Value)
 
 /// <summary>Strongly-typed pseudonymous participant wire identifier for the DB-free Beacon public edge.</summary>
 /// <param name="Value">The underlying UUID value.</param>
+[JsonConverter(typeof(EdgeParticipantIdJsonConverter))]
 public readonly record struct EdgeParticipantId(Guid Value)
 {
     /// <summary>Creates a new time-ordered UUIDv7 participant identifier.</summary>
