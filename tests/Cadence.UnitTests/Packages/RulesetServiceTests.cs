@@ -324,8 +324,12 @@ public sealed class RulesetServiceTests : IDisposable
         string raw = string.Join('\n', lines);
 
         raw.Should().Contain("(github.event_name == 'merge_group' && needs.classify.outputs.container_scan == 'true')")
+            .And.Contain("(github.event_name == 'pull_request' && needs.classify.outputs.container_scan == 'true')")
             .And.Contain("github.event_name == 'push'")
-            .And.Contain("github.event_name == 'workflow_dispatch'");
+            .And.Contain("github.event_name == 'workflow_dispatch'")
+            .And.NotContain("dependabot[bot]")
+            .And.NotContain("contains(github.event.pull_request.labels.*.name, 'dependencies')")
+            .And.NotContain("PR_DEPENDENCY_FORCE");
 
         string ciGateScript = ExtractCiGateScript(lines);
         var psi = new ProcessStartInfo("bash")
@@ -345,7 +349,6 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOCS"] = "false";
         psi.Environment["CLASSIFY_WORKFLOWS"] = "false";
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
-        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
         psi.Environment["CONTAINER_SECURITY_RESULT"] = containerSecurityResult;
         foreach (string requiredResultVar in RequiredCiGateEnvVars)
         {
@@ -427,7 +430,6 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOCS"] = docs;
         psi.Environment["CLASSIFY_WORKFLOWS"] = workflows;
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
-        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
         psi.Environment["STATIC_AND_LINT_RESULT"] = "success";
         psi.Environment["REPO_QUALITY_RESULT"] = "success";
         psi.Environment["NATIVE_AOT_BUILD_RESULT"] = "success";
@@ -455,6 +457,37 @@ public sealed class RulesetServiceTests : IDisposable
         proc.ExitCode.Should().Be(
             expectedExitCode,
             $"ci-gate domain parity mismatch for event={eventName}, classify={classifyResult}, dotnet={dotnet}, frontend={frontend}, docs={docs}, workflows={workflows}: {stdout}\n{stderr}");
+    }
+
+    [Fact]
+    public void Validate_PassesWhenConflictCheckGatesEditedEventsOnBaseBranchChanges()
+    {
+        Write(".github/workflows/conflict-check.yml", """
+            name: Conflict Check
+            on:
+              pull_request:
+                types: [opened, synchronize, reopened, edited]
+              merge_group:
+                branches: [main, release/*]
+            jobs:
+              conflict-check:
+                name: Check for Merge Conflicts
+                if: github.event_name != 'pull_request' || github.event.action != 'edited' || github.event.changes.base != null
+                runs-on: ubuntu-slim
+                steps:
+                  - run: |
+                      set -euo pipefail
+                      git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "+refs/pull/$PR_NUMBER/head:refs/remotes/origin/pr/$PR_NUMBER"
+                      if ! git merge-tree --write-tree "refs/remotes/origin/$BASE_REF" "refs/remotes/origin/pr/$PR_NUMBER"; then
+                        exit 1
+                      fi
+            """);
+        using var writer = new StringWriter();
+
+        int exitCode = RulesetService.Validate(_root, writer);
+
+        exitCode.Should().Be(0, writer.ToString());
+        writer.ToString().Should().Contain("Validated 3 declarative rulesets");
     }
 
     [Fact]
@@ -1259,7 +1292,6 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOCS"] = "false";
         psi.Environment["CLASSIFY_WORKFLOWS"] = "false";
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
-        psi.Environment["PR_DEPENDENCY_FORCE"] = "false";
         psi.Environment["CONTAINER_SECURITY_RESULT"] = "skipped";
         foreach (string requiredResultVar in RequiredCiGateEnvVars)
         {
