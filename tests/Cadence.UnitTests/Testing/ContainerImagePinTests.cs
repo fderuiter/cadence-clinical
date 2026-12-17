@@ -250,11 +250,31 @@ public sealed partial class ContainerImagePinTests
             .And.Contain("output: \"trivy-results-${{ matrix.target }}.sarif\"")
             .And.Contain("limit-severities-for-sarif: true")
             .And.Contain("category: \"trivy-${{ matrix.target }}\"");
-        nightly.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
+        int preflightStart = nightly.IndexOf("  container-scan-preflight:", StringComparison.Ordinal);
+        int legacyStart = nightly.IndexOf("  legacy-container-scan:", StringComparison.Ordinal);
+        int annexStart = nightly.IndexOf("  annex11-rehearsal:", StringComparison.Ordinal);
+        preflightStart.Should().BeGreaterThan(0);
+        legacyStart.Should().BeGreaterThan(preflightStart);
+        annexStart.Should().BeGreaterThan(legacyStart);
+
+        string preflightSection = nightly[preflightStart..legacyStart];
+        string legacySection = nightly[legacyStart..annexStart];
+
+        preflightSection.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
             .And.Contain("docker/setup-buildx-action@")
             .And.Contain("docker/build-push-action@")
-            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
+            .And.Contain("file: docker/Dockerfile.dotnet")
+            .And.Contain("target: restore")
+            .And.Contain("cache-from: type=gha,scope=dotnet-restore")
+            .And.Contain("cache-to: type=gha,scope=dotnet-restore,mode=max");
+        legacySection.Should().Contain("needs: [container-scan-preflight]")
+            .And.NotContain("docker compose -f docker/docker-compose.yml config -q")
+            .And.Contain("docker/setup-buildx-action@")
+            .And.Contain("docker/build-push-action@")
+            .And.Contain("matrix.dockerfile == 'docker/Dockerfile.dotnet' && 'type=gha,scope=dotnet-restore' || ''")
+            .And.Contain("type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=min")
+            .And.NotContain("mode=max")
             .And.Contain("output: \"trivy-results-${{ matrix.target }}.sarif\"")
             .And.Contain("limit-severities-for-sarif: true")
             .And.Contain("category: \"trivy-${{ matrix.target }}\"");
