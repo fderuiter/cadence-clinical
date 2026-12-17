@@ -174,11 +174,11 @@ public partial class AuditAttributionSentinelTests
     private static string FindRepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "Cadence.sln")))
+        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "Cadence.slnx")))
         {
             directory = directory.Parent;
         }
 
-        return directory?.FullName ?? throw new InvalidOperationException("Cadence.sln not found above the test output directory.");
+        return directory?.FullName ?? throw new InvalidOperationException("Cadence.slnx not found above the test output directory.");
     }
 }

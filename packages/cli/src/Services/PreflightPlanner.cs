@@ -13,7 +13,7 @@ namespace Cadence.Cli.Services;
 /// </summary>
 public static class PreflightPlanner
 {
-    public const string SolutionFile = "Cadence.sln";
+    public const string SolutionFile = "Cadence.slnx";
     public const string ArchitectureTestsProject = "tests/Cadence.ArchitectureTests/Cadence.ArchitectureTests.csproj";
     public const string FileSizeSentinelFilter = "FullyQualifiedName~PackageFileSizeSentinelTests";
     public const int MaxScopedReleaseBuildProjects = 10;
@@ -25,7 +25,7 @@ public static class PreflightPlanner
 
     private static readonly HashSet<string> GlobalMsBuildFiles = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Cadence.sln",
+        "Cadence.slnx",
         "Directory.Build.props",
         "Directory.Build.targets",
         "Directory.Packages.props",

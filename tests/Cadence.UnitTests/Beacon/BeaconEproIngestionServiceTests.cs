@@ -181,7 +181,8 @@ public sealed class BeaconEproIngestionServiceTests
             .AddSingleton<IGxPClock>(clock)
             .AddCadenceCoreGxP()
             .BuildServiceProvider();
-        IGxPMerkleAuditService<BeaconDbContext> audit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
+        var innerAudit = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
+        var audit = new CapturingAuditService(innerAudit);
         IGxPESignatureService signatureService = sp.GetRequiredService<IGxPESignatureService>();
 
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
@@ -261,7 +262,64 @@ public sealed class BeaconEproIngestionServiceTests
         consentOutcome.Succeeded.Should().BeTrue();
 
         var eproService = new BeaconEproIngestionService(db, clock, audit);
-        return new TestHarness(db, sp, tenantId, studyId, participantId, staffCaller, participantCaller, consentService, eproService);
+        return new TestHarness(db, sp, tenantId, studyId, participantId, staffCaller, participantCaller, consentService, eproService, audit);
+    }
+
+    [Fact]
+    public async Task IngestSubmission_WithVerifiedSigTokenId_RecordsSigTokenIdAndSignerDisplayNameInMerkleAudit()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestHarness harness = await CreateHarnessAsync(ct);
+
+        const string expectedTokenId = "sig-jti-epro-audit-001";
+        var request = new BeaconEproSubmissionRequest(
+            harness.ParticipantId,
+            "DIARY-DAILY-SIGNED",
+            "idem-epro-signed-001",
+            "v1.0",
+            FixedNow.AddMinutes(-2),
+            "{\"pain_score\":2}");
+
+        BeaconEproIngestionResult result = await harness.EproService.IngestSubmissionAsync(
+            harness.ParticipantCaller,
+            harness.TenantId,
+            harness.StudyId,
+            request,
+            expectedTokenId,
+            ct);
+
+        result.Accepted.Should().BeTrue();
+        result.StatusCode.Should().Be(201);
+
+        GxPAuditEntryInput acceptedEntry = harness.AuditLog.Inputs.Should()
+            .ContainSingle(e => e.Action == "EPRO_SUBMISSION_ACCEPTED")
+            .Subject;
+        acceptedEntry.PayloadJson.Should().Contain(expectedTokenId);
+        acceptedEntry.PayloadJson.Should().Contain("Participant One");
+    }
+
+    private sealed class CapturingAuditService(IGxPMerkleAuditService<BeaconDbContext> inner)
+        : IGxPMerkleAuditService<BeaconDbContext>
+    {
+        public List<GxPAuditEntryInput> Inputs { get; } = [];
+
+        public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default)
+        {
+            Inputs.Add(input);
+            return inner.AppendAsync(input, cancellationToken);
+        }
+
+        public Task<GxPAuditVerificationResult> VerifyChainAsync(
+            ClinicalTenantId tenantId,
+            string? entityName = null,
+            CancellationToken cancellationToken = default) =>
+            inner.VerifyChainAsync(tenantId, entityName, cancellationToken);
+
+        public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
+            ClinicalTenantId tenantId,
+            string? entityName = null,
+            CancellationToken cancellationToken = default) =>
+            inner.GetChainAsync(tenantId, entityName, cancellationToken);
     }
 
     private sealed class TestHarness(
@@ -273,7 +331,8 @@ public sealed class BeaconEproIngestionServiceTests
         GxPCallerContext staffCaller,
         GxPCallerContext participantCaller,
         IBeaconConsentService consentService,
-        IBeaconEproIngestionService eproService) : IAsyncDisposable
+        IBeaconEproIngestionService eproService,
+        CapturingAuditService auditLog) : IAsyncDisposable
     {
         public ClinicalTenantId TenantId { get; } = tenantId;
         public ClinicalStudyId StudyId { get; } = studyId;
@@ -282,6 +341,7 @@ public sealed class BeaconEproIngestionServiceTests
         public GxPCallerContext ParticipantCaller { get; } = participantCaller;
         public IBeaconConsentService ConsentService { get; } = consentService;
         public IBeaconEproIngestionService EproService { get; } = eproService;
+        public CapturingAuditService AuditLog { get; } = auditLog;
 
         public async ValueTask DisposeAsync()
         {

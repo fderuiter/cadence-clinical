@@ -226,17 +226,17 @@ public static class KernelBoundaryBaseline
         }
     }
 
-    /// <summary>Walks up from the test output directory to the directory containing Cadence.sln.</summary>
+    /// <summary>Walks up from the test output directory to the directory containing Cadence.slnx.</summary>
     public static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Cadence.sln")))
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Cadence.slnx")))
         {
             directory = directory.Parent;
         }
 
         return directory?.FullName
-            ?? throw new InvalidOperationException("Could not locate Cadence.sln above " + AppContext.BaseDirectory);
+            ?? throw new InvalidOperationException("Could not locate Cadence.slnx above " + AppContext.BaseDirectory);
     }
 
     private static List<string> ReadEntriesFromShard(string shardPath) =>

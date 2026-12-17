@@ -133,7 +133,7 @@ public static partial class PreCommitOpenApiService
     {
         string normalized = file.Replace('\\', '/');
         string fileName = Path.GetFileName(normalized);
-        return string.Equals(fileName, "Cadence.sln", StringComparison.OrdinalIgnoreCase) ||
+        return string.Equals(fileName, "Cadence.slnx", StringComparison.OrdinalIgnoreCase) ||
                string.Equals(fileName, "global.json", StringComparison.OrdinalIgnoreCase) ||
                string.Equals(fileName, "Directory.Build.props", StringComparison.OrdinalIgnoreCase) ||
                string.Equals(fileName, "Directory.Build.targets", StringComparison.OrdinalIgnoreCase) ||

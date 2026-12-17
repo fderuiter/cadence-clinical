@@ -276,7 +276,7 @@ public static class CiPlan
         ".dockerignore",
         ".github/workflows/ci.yml",
         ".config/dotnet-tools.json",
-        "Cadence.sln",
+        "Cadence.slnx",
         "global.json",
         ".editorconfig",
         "BannedSymbols.txt",
@@ -340,7 +340,7 @@ public static class CiPlan
             || normalized is ".dockerignore"
                 or ".github/workflows/ci.yml"
                 or ".config/dotnet-tools.json"
-                or "Cadence.sln"
+                or "Cadence.slnx"
                 or "global.json"
                 or ".editorconfig"
                 or "BannedSymbols.txt"
@@ -505,8 +505,8 @@ public static class CiPlan
 
         var dotnetBuild = new CiJob("dotnet-build", ".NET 11 Solution Build",
         [
-            new("dotnet-build", "Restore NuGet Packages") { Commands = [Dotnet("restore", "Cadence.sln")] },
-            new("dotnet-build", "Build .NET 11 Solution") { Commands = [Dotnet("build", "Cadence.sln", "--configuration", "Release", "--no-restore")] },
+            new("dotnet-build", "Restore NuGet Packages") { Commands = [Dotnet("restore", "Cadence.slnx")] },
+            new("dotnet-build", "Build .NET 11 Solution") { Commands = [Dotnet("build", "Cadence.slnx", "--configuration", "Release", "--no-restore")] },
         ])
         {
             Needs = ["classify"],
@@ -551,7 +551,7 @@ public static class CiPlan
             {
                 Always = true,
                 EnvironmentIfPassed = NativeAotCacheHit,
-                Commands = [Dotnet("restore", "Cadence.sln"), NodeCli("check", "vulnerabilities")],
+                Commands = [Dotnet("restore", "Cadence.slnx"), NodeCli("check", "vulnerabilities")],
             },
             new("security", "Run secret detection")
             {

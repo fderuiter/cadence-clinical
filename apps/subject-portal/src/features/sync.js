@@ -238,7 +238,37 @@ const OUTCOME_STATUS_MAP = {
   DEFEATED: "IGNORED_SERVER_WINS",
 };
 
-async function isolateSubmissionsIndividually(validSubmissions) {
+function postJson(url, payload, reason) {
+  return dispatchApi(url, {
+    method: "POST",
+    body: JSON.stringify(payload),
+    change_reason: reason,
+  });
+}
+
+function resolveSyncToken(obj, fallback = null) {
+  return (
+    obj?.syncVerificationToken ??
+    obj?.sync_verification_token ??
+    fallback ??
+    null
+  );
+}
+
+function pushAcceptedOfflineReceipt(updates, items, res) {
+  const status = res.wasDuplicateReplay ? "DUPLICATE_REPLAY" : "CREATED";
+  const token = resolveSyncToken(res, res.receiptId);
+  for (const item of items) {
+    updates.push(
+      buildSyncUpdate(item.sequence_number, status, token, item.answers, null)
+    );
+  }
+}
+
+async function isolateSubmissionsIndividually(
+  validSubmissions,
+  offlineEndpoint
+) {
   const updates = [];
   let hasQuarantined = false;
   let localQuarantinedCount = 0;
@@ -246,54 +276,59 @@ async function isolateSubmissionsIndividually(validSubmissions) {
   const eproSubmitEndpoint = resolveParticipantEndpoint("epro/submissions");
 
   for (const item of validSubmissions) {
-    const singlePayload = buildSingleSubmissionPayload(item);
+    const reason =
+      item.change_reason || "Reconcile isolated offline submission";
     try {
-      const singleRes = await dispatchApi(eproSubmitEndpoint, {
-        method: "POST",
-        body: JSON.stringify(singlePayload),
-        change_reason:
-          item.change_reason || "Reconcile isolated offline submission",
-      });
+      const singleRes = await postJson(
+        eproSubmitEndpoint,
+        buildSingleSubmissionPayload(item),
+        reason
+      );
 
       const rawStatus =
         singleRes?.status ||
         OUTCOME_STATUS_MAP[singleRes?.outcome] ||
         (singleRes?.accepted ? "CREATED" : null);
       const isServerQuarantined = rawStatus === "QUARANTINED";
-      if (isServerQuarantined) {
-        hasQuarantined = true;
-      }
+      if (isServerQuarantined) hasQuarantined = true;
 
-      const resolvedStatus =
-        rawStatus &&
-        (CONFIRMED_SYNC_STATUSES.has(rawStatus) ||
-          isServerQuarantined ||
-          rawStatus === "IGNORED_SERVER_WINS")
-          ? rawStatus
-          : null;
-
-      if (!resolvedStatus) {
-        // Keep unconfirmed items pending in the queue rather than marking CREATED
+      if (
+        !rawStatus ||
+        (!CONFIRMED_SYNC_STATUSES.has(rawStatus) &&
+          !isServerQuarantined &&
+          rawStatus !== "IGNORED_SERVER_WINS")
+      ) {
         continue;
       }
-
-      const syncVerificationToken =
-        singleRes?.syncVerificationToken ??
-        singleRes?.sync_verification_token ??
-        singleRes?.recordId ??
-        null;
 
       updates.push(
         buildSyncUpdate(
           item.sequence_number,
-          resolvedStatus,
-          syncVerificationToken,
+          rawStatus,
+          resolveSyncToken(singleRes, singleRes?.recordId),
           singleRes?.answers ?? item.answers,
           isServerQuarantined ? QUARANTINE_VERSION_MSG : null
         )
       );
     } catch (itemErr) {
-      if (isValidationFailure(itemErr)) {
+      let err = itemErr;
+      if (
+        offlineEndpoint &&
+        (err?.status === 401 || /401/.test(err?.message))
+      ) {
+        try {
+          const res = await postJson(
+            offlineEndpoint,
+            await buildOfflineSubmissionEnvelope([item]),
+            reason
+          );
+          if (res?.accepted) pushAcceptedOfflineReceipt(updates, [item], res);
+          continue;
+        } catch (e) {
+          err = e;
+        }
+      }
+      if (isValidationFailure(err)) {
         localQuarantinedCount += 1;
         updates.push(
           buildSyncUpdate(
@@ -301,11 +336,11 @@ async function isolateSubmissionsIndividually(validSubmissions) {
             "LOCAL_QUARANTINED",
             null,
             undefined,
-            humanizeValidationError(itemErr.message)
+            humanizeValidationError(err.message)
           )
         );
       } else {
-        transientError = itemErr;
+        transientError = err;
       }
     }
   }
@@ -530,11 +565,11 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
     let transientFallbackError = null;
 
     try {
-      const response = await dispatchApi(offlineSubmissionsEndpoint, {
-        method: "POST",
-        body: JSON.stringify(payload),
-        change_reason: "Reconcile offline submissions",
-      });
+      const response = await postJson(
+        offlineSubmissionsEndpoint,
+        payload,
+        "Reconcile offline submissions"
+      );
 
       if (response && response.results) {
         const hasKeys = response.results.some((res) => {
@@ -552,7 +587,7 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
             buildSyncUpdate(
               item.sequence_number,
               res.status,
-              res.syncVerificationToken ?? res.sync_verification_token ?? null,
+              resolveSyncToken(res),
               res.answers,
               isQuar ? QUARANTINE_VERSION_MSG : null
             )
@@ -583,27 +618,22 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
           }
         }
       } else if (response && response.accepted) {
-        // Envelope receipt confirms offline replay eligibility only; persist and
-        // reconcile each queued diary item individually via epro/submissions so
-        // no item is marked CREATED without a server-confirmed per-item outcome.
-        ({
-          updates,
-          hasQuarantined,
-          localQuarantinedCount: isolatedQuarantinedCount,
-          transientError: transientFallbackError,
-        } = await isolateSubmissionsIndividually(validSubmissions));
+        pushAcceptedOfflineReceipt(updates, validSubmissions, response);
       }
     } catch (batchErr) {
       if (!isValidationFailure(batchErr)) {
         throw batchErr;
       }
-      // Batch validation failed: isolate surveys individually via POST epro/submit
+      // Batch validation failed: isolate surveys individually
       ({
         updates,
         hasQuarantined,
         localQuarantinedCount: isolatedQuarantinedCount,
         transientError: transientFallbackError,
-      } = await isolateSubmissionsIndividually(validSubmissions));
+      } = await isolateSubmissionsIndividually(
+        validSubmissions,
+        offlineSubmissionsEndpoint
+      ));
     }
 
     if (updates.length > 0) {
@@ -629,11 +659,13 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
         );
         if (syncedSub) {
           const resolvedSyncToken =
-            upd.syncVerificationToken ??
-            upd.additionalFields?.sync_verification_token ??
-            syncedSub.syncVerificationToken ??
-            syncedSub.sync_verification_token ??
-            undefined;
+            resolveSyncToken(
+              upd,
+              resolveSyncToken(
+                upd.additionalFields,
+                resolveSyncToken(syncedSub)
+              )
+            ) ?? undefined;
           confirmedSubs.push(
             resolvedSyncToken
               ? { ...syncedSub, syncVerificationToken: resolvedSyncToken }
@@ -674,10 +706,7 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
         try {
           const targetSubjectId = sub.subject_id || state.session.userId;
           const idempotencyKey = `seq_${sub.sequence_number}_${targetSubjectId}`;
-          const syncVerificationToken =
-            sub.syncVerificationToken ??
-            sub.sync_verification_token ??
-            undefined;
+          const syncVerificationToken = resolveSyncToken(sub) ?? undefined;
           const stipendPayload = {
             studyId: sub.study_id || state.walletStudyId || undefined,
             siteId: sub.site_id || state.walletSiteId || undefined,
@@ -688,30 +717,21 @@ export async function syncOfflineQueue(isManual = false, options = {}) {
             ...(syncVerificationToken ? { syncVerificationToken } : {}),
           };
 
-          const disburseRes = await dispatchApi(
+          const disburseRes = await postJson(
             "payments/participant/me/diary-stipend",
-            {
-              method: "POST",
-              body: JSON.stringify(stipendPayload),
-              change_reason:
-                "Credit protocol stipend for synchronized ePRO diary",
-            }
+            stipendPayload,
+            "Credit protocol stipend for synchronized ePRO diary"
           );
 
-          const updatedBalance =
+          const bal =
             disburseRes?.currentBalance ??
             disburseRes?.current_balance ??
             disburseRes?.new_balance ??
             disburseRes?.NewBalance;
-          if (typeof updatedBalance === "number") {
-            state.walletBalance = updatedBalance;
-          }
-
-          const updatedLifetime =
+          if (typeof bal === "number") state.walletBalance = bal;
+          const life =
             disburseRes?.lifetimeStipends ?? disburseRes?.lifetime_stipends;
-          if (typeof updatedLifetime === "number") {
-            state.lifetimeStipends = updatedLifetime;
-          }
+          if (typeof life === "number") state.lifetimeStipends = life;
 
           await logAuditRecord(
             "AUTOMATIC_STIPEND_DISBURSED",

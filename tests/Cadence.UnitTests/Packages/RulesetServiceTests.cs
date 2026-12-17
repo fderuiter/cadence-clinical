@@ -468,7 +468,40 @@ public sealed class RulesetServiceTests : IDisposable
     }
 
     [Fact]
-    public void Validate_PassesWhenConflictCheckGatesEditedEventsOnBaseBranchChanges()
+    public void Validate_PassesWhenConflictCheckRunsUnconditionallyOnEditedEvents()
+    {
+        Write(".github/workflows/conflict-check.yml", """
+            name: Conflict Check
+            on:
+              pull_request:
+                types: [opened, synchronize, reopened, edited]
+              merge_group:
+                branches: [main, release/*]
+            concurrency:
+              group: ${{ github.workflow }}-${{ github.event.pull_request && github.event.pull_request.number || github.ref }}
+              cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null) }}
+            jobs:
+              conflict-check:
+                name: Check for Merge Conflicts
+                runs-on: ubuntu-slim
+                steps:
+                  - run: |
+                      set -euo pipefail
+                      git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "+refs/pull/$PR_NUMBER/head:refs/remotes/origin/pr/$PR_NUMBER"
+                      if ! git merge-tree --write-tree "refs/remotes/origin/$BASE_REF" "refs/remotes/origin/pr/$PR_NUMBER"; then
+                        exit 1
+                      fi
+            """);
+        using var writer = new StringWriter();
+
+        int exitCode = RulesetService.Validate(_root, writer);
+
+        exitCode.Should().Be(0, writer.ToString());
+        writer.ToString().Should().Contain("Validated 3 declarative rulesets");
+    }
+
+    [Fact]
+    public void Validate_FailsWhenConflictCheckDefinesSkippingJobIfGuard()
     {
         Write(".github/workflows/conflict-check.yml", """
             name: Conflict Check
@@ -492,10 +525,10 @@ public sealed class RulesetServiceTests : IDisposable
             """);
         using var writer = new StringWriter();
 
-        int exitCode = RulesetService.Validate(_root, writer);
-
-        exitCode.Should().Be(0, writer.ToString());
-        writer.ToString().Should().Contain("Validated 3 declarative rulesets");
+        RulesetService.Validate(_root, writer).Should().Be(1);
+        string output = writer.ToString();
+        output.Should().Contain("if:");
+        output.Should().Contain("skipped");
     }
 
     [Fact]
@@ -1500,10 +1533,10 @@ public sealed class RulesetServiceTests : IDisposable
     private static string FindRepositoryRoot()
     {
         string dir = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!File.Exists(Path.Combine(dir, "Cadence.slnx")))
         {
             dir = Directory.GetParent(dir)?.FullName
-                ?? throw new InvalidOperationException("Cadence.sln not found above test directory.");
+                ?? throw new InvalidOperationException("Cadence.slnx not found above test directory.");
         }
 
         return dir;

@@ -293,10 +293,10 @@ jobs:
         uses: ./.github/actions/setup-dotnet
 
       - name: Restore NuGet Packages
-        run: dotnet restore Cadence.sln
+        run: dotnet restore Cadence.slnx
 
       - name: Build .NET 11 Solution
-        run: dotnet build Cadence.sln --configuration Release --no-restore
+        run: dotnet build Cadence.slnx --configuration Release --no-restore
 
       - name: Upload .NET Build Artifact
         id: upload_build_artifact
@@ -505,7 +505,7 @@ jobs:
         id: run_audit
         if: always()
         run: |
-          dotnet restore Cadence.sln
+          dotnet restore Cadence.slnx
           node scripts/run-cli.js check vulnerabilities
 
       - name: Run secret detection
@@ -590,8 +590,12 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: |
+            image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       - name: Build container image for security scan
+        id: build_image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
@@ -620,7 +624,7 @@ jobs:
           limit-severities-for-sarif: true
 
       - name: Upload Trivy scan results to GitHub Security tab
-        if: (success() || failure()) && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != '' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        if: (success() || failure()) && steps.build_image.outcome == 'success' && hashFiles(format('trivy-results-{0}.sarif', matrix.target)) != '' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: "trivy-results-${{ matrix.target }}.sarif"
@@ -806,7 +810,7 @@ jobs:
     services:
       postgres:
         # The image the tests qualify: PostgresTestImage.Image and docker/docker-compose.yml (ADR-2533).
-        image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        image: mirror.gcr.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
         env:
           POSTGRES_USER: cadence
           # A throwaway database on the runner; no credential is needed or stored.
@@ -1021,7 +1025,7 @@ jobs:
     services:
       postgres:
         # BrowserCorrectionReachesTheDatabaseWithItsReason verifies browser-to-PostgreSQL 18 observation corrections (ADR-2533, ADR-2620).
-        image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        image: mirror.gcr.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
         env:
           POSTGRES_USER: cadence
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -1647,7 +1651,7 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.sln|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
+              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
                 DOTNET=true
                 ;;
             esac
@@ -1655,7 +1659,7 @@ jobs:
             case "$file" in
               packages/cli/**/*.cs)
                 ;;
-              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)
@@ -1664,7 +1668,7 @@ jobs:
                   docker/sce/r/*)
                     add_target "sce-r"
                     ;;
-                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|.config/dotnet-tools.json|Cadence.sln|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
+                  docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
                     add_active_dotnet_targets
                     ;;
                   platform/host/Cadence.Platform.Host/*)

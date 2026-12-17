@@ -18,7 +18,7 @@ public class PathBoundaryLinterTests
     private static string GetRepoRoot()
     {
         var dir = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "Cadence.sln")))
+        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "Cadence.slnx")))
         {
             var parent = Directory.GetParent(dir);
             if (parent == null) break;
@@ -45,7 +45,7 @@ public class PathBoundaryLinterTests
             return (true, string.Empty);
         }
 
-        if (normalized == "pyproject.toml" || normalized == "eslint.config.mjs" || normalized == "Cadence.sln")
+        if (normalized == "pyproject.toml" || normalized == "eslint.config.mjs" || normalized == "Cadence.slnx")
         {
             return (true, string.Empty);
         }

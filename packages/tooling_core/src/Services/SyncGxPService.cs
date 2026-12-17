@@ -120,7 +120,7 @@ public static class SyncGxPService
             testExitCode = RunProcess(
                 repoRoot,
                 "dotnet",
-                ["test", "Cadence.sln", "--no-restore", "--configuration", "Release", "--results-directory", resolvedResultsDir, "--logger", "trx;LogFilePrefix=gxp"],
+                ["test", "Cadence.slnx", "--no-restore", "--configuration", "Release", "--results-directory", resolvedResultsDir, "--logger", "trx;LogFilePrefix=gxp"],
                 baseEnv);
 
             int frontendUnitExit = RunProcess(repoRoot, "pnpm", ["-r", "test"], baseEnv);

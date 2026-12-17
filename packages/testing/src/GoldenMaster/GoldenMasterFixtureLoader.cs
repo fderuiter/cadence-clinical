@@ -36,7 +36,7 @@ public static class GoldenMasterFixtureLoader
     /// stateful replay). An output-file entry whose <c>scenario_id</c> no input entry declares is ignored --
     /// see this type's own remarks for why that is the correct, asymmetric behavior rather than a fixture
     /// error. Relative paths are resolved against the repository root -- the nearest ancestor of the running
-    /// test assembly that contains <c>Cadence.sln</c> -- independent of the test host's current working
+    /// test assembly that contains <c>Cadence.slnx</c> -- independent of the test host's current working
     /// directory, so callers can pass the same repo-relative path this repo's tickets and design docs already
     /// use (e.g. <c>"docs/migration/slices/execution-subjects/fixtures/input_valid_nominal.json"</c>).
     /// </summary>
@@ -179,7 +179,7 @@ public static class GoldenMasterFixtureLoader
 
     /// <summary>
     /// Resolves a repo-relative fixture path against the nearest ancestor of the running assembly's own
-    /// directory that contains <c>Cadence.sln</c>, so this loader works identically regardless of the test
+    /// directory that contains <c>Cadence.slnx</c>, so this loader works identically regardless of the test
     /// host's current working directory (which build tooling does not guarantee is the repository root).
     /// Absolute paths (e.g. a temp file a caller constructed for a test-only fixture pair) pass through
     /// unchanged.
@@ -192,7 +192,7 @@ public static class GoldenMasterFixtureLoader
         }
 
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Cadence.sln")))
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Cadence.slnx")))
         {
             directory = directory.Parent;
         }
@@ -200,7 +200,7 @@ public static class GoldenMasterFixtureLoader
         if (directory is null)
         {
             throw new InvalidOperationException(
-                $"Could not resolve fixture path '{path}': no ancestor of '{AppContext.BaseDirectory}' contains 'Cadence.sln'.");
+                $"Could not resolve fixture path '{path}': no ancestor of '{AppContext.BaseDirectory}' contains 'Cadence.slnx'.");
         }
 
         return Path.Combine(directory.FullName, path);

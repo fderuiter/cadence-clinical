@@ -26,7 +26,7 @@ internal static class WorkspacePrimitives
             string? current = start;
             while (!string.IsNullOrEmpty(current))
             {
-                if (File.Exists(Path.Combine(current, "Cadence.sln")))
+                if (File.Exists(Path.Combine(current, SolutionManifestParser.DefaultSolutionFileName)))
                 {
                     return current;
                 }

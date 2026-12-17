@@ -467,16 +467,16 @@ public static class QualityGates
                     }
                 }
 
-                if (!ctx.PreCommit && groups.Count >= 3 && File.Exists(Path.Combine(ctx.RepoRoot, "Cadence.sln")))
+                if (!ctx.PreCommit && groups.Count >= 3 && File.Exists(Path.Combine(ctx.RepoRoot, "Cadence.slnx")))
                 {
-                    var slnArgs = new List<string> { "format", subcommand, "Cadence.sln", "--verify-no-changes", "--no-restore", "--include" };
+                    var slnArgs = new List<string> { "format", subcommand, "Cadence.slnx", "--verify-no-changes", "--no-restore", "--include" };
                     slnArgs.AddRange(csFiles);
                     return RunProcess(ctx.RepoRoot, "dotnet", [.. slnArgs]) == 0;
                 }
 
                 foreach (var group in groups)
                 {
-                    string workspace = group.Key ?? "Cadence.sln";
+                    string workspace = group.Key ?? "Cadence.slnx";
                     var args = new List<string> { "format", subcommand, workspace, "--verify-no-changes", "--no-restore", "--include" };
                     args.AddRange(group);
                     if (RunProcess(ctx.RepoRoot, "dotnet", [.. args]) != 0)
@@ -504,7 +504,7 @@ public static class QualityGates
             return RunProcess(ctx.RepoRoot, "dotnet", [.. folderArgs]) == 0;
         }
 
-        return RunProcess(ctx.RepoRoot, "dotnet", "format", subcommand, "Cadence.sln", "--verify-no-changes", "--no-restore") == 0;
+        return RunProcess(ctx.RepoRoot, "dotnet", "format", subcommand, "Cadence.slnx", "--verify-no-changes", "--no-restore") == 0;
     }
 
     private static bool IsEditorConfigPath(string relativePath)

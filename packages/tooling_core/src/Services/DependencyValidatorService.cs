@@ -170,7 +170,9 @@ public static partial class DependencyValidatorService
             var snapshot = new RepoSnapshot(repoRoot, reader);
             var packageManifests = DiscoverPackageManifests(snapshot);
             var csprojPaths = DiscoverCsprojFiles(snapshot);
-            bool hasSolution = snapshot.Exists("Cadence.sln");
+            bool hasSlnx = snapshot.Exists(SolutionManifestParser.DefaultSolutionFileName);
+            bool hasLegacySln = snapshot.Exists(SolutionManifestParser.LegacySolutionFileName);
+            bool hasSolution = hasSlnx || hasLegacySln;
             bool hasPnpmWorkspace = snapshot.Exists("pnpm-workspace.yaml");
             bool hasPnpmLock = snapshot.Exists(PnpmLockRelativePath);
             bool hasDotnetTools = snapshot.Exists(".config/dotnet-tools.json");
@@ -263,6 +265,19 @@ public static partial class DependencyValidatorService
     private static int ValidateRequiredSolutionFiles(RepoSnapshot snapshot)
     {
         int errors = 0;
+        if (!snapshot.Exists(SolutionManifestParser.DefaultSolutionFileName))
+        {
+            Console.WriteLine($"[DEPENDENCY VIOLATION] Missing required solution manifest '{SolutionManifestParser.DefaultSolutionFileName}'.");
+            errors++;
+        }
+
+        if (snapshot.Exists(SolutionManifestParser.LegacySolutionFileName))
+        {
+            Console.WriteLine(
+                $"[DEPENDENCY VIOLATION] Legacy solution manifest '{SolutionManifestParser.LegacySolutionFileName}' is prohibited; use '{SolutionManifestParser.DefaultSolutionFileName}' exclusively.");
+            errors++;
+        }
+
         foreach (string requiredPath in RequiredSolutionFiles)
         {
             if (!snapshot.Exists(requiredPath))

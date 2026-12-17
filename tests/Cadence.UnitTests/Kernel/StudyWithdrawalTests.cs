@@ -124,12 +124,12 @@ public sealed class StudyWithdrawalTests
     private static string LocateRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cadence.sln")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cadence.slnx")))
         {
             dir = dir.Parent;
         }
 
-        dir.Should().NotBeNull("repository root containing Cadence.sln must be reachable from test output");
+        dir.Should().NotBeNull("repository root containing Cadence.slnx must be reachable from test output");
         return dir!.FullName;
     }
 }

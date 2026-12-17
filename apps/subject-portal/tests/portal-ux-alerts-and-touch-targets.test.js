@@ -14,6 +14,8 @@ import {
   renderTasks,
   startQuestionnaire,
   submitConsentAnswers,
+  openSignatureModal,
+  closeSignatureModal,
   verifyAndSubmitSignature,
   formatWalletCurrency,
   formatSignedWalletCurrency,
@@ -194,28 +196,40 @@ describe("Non-blocking UX notifications, task busy guard, and 48px touch targets
       "Please answer all comprehension questions"
     );
 
-    // 3. Signature modal missing credentials & custom signing reason ("Other") -> #modal-error-banner or toast, zero window.alert
-    document.getElementById("sign-username").value = "";
-    document.getElementById("sign-password").value = "";
-    await verifyAndSubmitSignature();
-    const modalErr = document.getElementById("modal-error-banner");
-    expect(modalErr.style.display).toBe("block");
-    expect(modalErr.getAttribute("role")).toBe("alert");
+    // 3. Signature modal missing credentials & custom signing reason ("Other") -> inline alert or toast, zero window.alert
+    openSignatureModal("epro");
+    await vi.waitFor(() => {
+      expect(document.getElementById("sig-password")).not.toBeNull();
+    });
+    await verifyAndSubmitSignature({
+      username: "",
+      password: "",
+      meaningCode: "Initial Questionnaire Completion",
+    });
+    await nextTick();
+    const modalErr = document.querySelector(
+      '#portal-sign-modal [role="alert"]'
+    );
+    expect(modalErr).not.toBeNull();
+    expect(state.modalError).toContain("Security PIN/Password");
 
-    document.getElementById("sign-username").value = "subject_ux_001";
-    document.getElementById("sign-password").value = "246810";
-    const signReasonSelect = document.getElementById("sign-reason");
-    signReasonSelect.innerHTML = `<option value="Other">Other</option>`;
-    signReasonSelect.value = "Other";
-    document.getElementById("sign-reason-custom").value = "   ";
-    await verifyAndSubmitSignature();
-    expect(modalErr.style.display).toBe("block");
-    expect(modalErr.getAttribute("role")).toBe("alert");
-    expect(modalErr.textContent.toLowerCase()).toContain("reason");
+    await verifyAndSubmitSignature({
+      username: "subject_ux_001",
+      password: "246810",
+      meaningCode: "Other",
+      customReason: "   ",
+    });
+    await nextTick();
+    expect(state.modalError.toLowerCase()).toContain("reason");
 
-    // Fallback when #modal-error-banner is absent -> error toast with role="alert"
-    modalErr.remove();
-    await verifyAndSubmitSignature();
+    // Fallback when modal is closed and #modal-error-banner is absent -> error toast with role="alert"
+    closeSignatureModal();
+    await verifyAndSubmitSignature({
+      username: "subject_ux_001",
+      password: "246810",
+      meaningCode: "Other",
+      customReason: "   ",
+    });
     const reasonToast = document.getElementById("toast-container");
     expect(reasonToast).not.toBeNull();
     expect(reasonToast.classList.contains("toast-error")).toBe(true);

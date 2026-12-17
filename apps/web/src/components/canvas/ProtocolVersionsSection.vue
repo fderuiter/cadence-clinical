@@ -1045,11 +1045,15 @@ import {
   useStudyCanvasStore,
   type InspectorVerbRequest,
 } from "../../stores/studyCanvas";
-import SignatureCaptureModal from "../SignatureCaptureModal.vue";
+import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import KernelExplanation from "./KernelExplanation.vue";
 import NodeRefChip from "./NodeRefChip.vue";
 import ProtocolImportPanel from "./ProtocolImportPanel.vue";
 import SupportDetails from "./SupportDetails.vue";
+
+const SignatureCaptureModal = defineLazyOverlay(
+  () => import("../SignatureCaptureModal.vue")
+);
 
 /**
  * The study's protocol versions, newest first (ADR-2540), together with review, 21 CFR Part 11 signed approval,
