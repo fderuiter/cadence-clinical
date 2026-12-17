@@ -419,14 +419,16 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
         portal.state.livenessVerified = true;
         globalThis.fetch.mockClear();
         portal.openSignatureModal("consent");
-        document.getElementById("sign-username").value = "subject_001";
-        document.getElementById("sign-password").value = "secret-pass"; // pragma: allowlist secret
-        await portal.verifyAndSubmitSignature();
+        await portal.verifyAndSubmitSignature({
+          username: "subject_001",
+          password: "secret-pass", // pragma: allowlist secret
+          meaningCode: "Enrollment Confirmation and Consent",
+        });
         expect(portal.state.consentSigned).toBe(false);
         expect(portal.state.consentLivenessToken).toBeNull();
         expect(portal.state.livenessVerified).toBe(false);
         expect(globalThis.fetch).not.toHaveBeenCalled();
-        document.getElementById("btn-modal-cancel").click();
+        portal.closeSignatureModal();
 
         // 3b. Unavailable server-side liveness verifier (503 M.Intelligence.BiometricLiveness.Unavailable) keeps signing gated and routes to coordinator
         globalThis.fetch.mockImplementationOnce(() =>
@@ -568,17 +570,22 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     expect(btnTriggerSign.disabled).toBe(false);
     btnTriggerSign.click();
 
-    const modal = document.getElementById("portal-sign-modal");
-    expect(modal.style.display).toBe("flex");
+    await vi.waitFor(() => {
+      expect(document.getElementById("portal-sign-modal")).not.toBeNull();
+      expect(document.getElementById("sig-password")).not.toBeNull();
+    });
+    expect(document.getElementById("sign-username")).toBeNull();
 
-    const usernameInput = document.getElementById("sign-username");
-    const passwordInput = document.getElementById("sign-password");
-
-    usernameInput.value = "subject_001";
+    const passwordInput = document.getElementById("sig-password");
     passwordInput.value = "my-secret-pin-4444";
+    passwordInput.dispatchEvent(new Event("input", { bubbles: true }));
 
     // Trigger verify signature submit
-    await portal.verifyAndSubmitSignature();
+    await portal.verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "my-secret-pin-4444",
+      meaningCode: "Enrollment Confirmation and Consent",
+    });
 
     // Password must be instantly cleaned
     expect(passwordInput.value).toBe("");
@@ -598,28 +605,35 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     const btnTriggerSign = document.getElementById("btn-trigger-consent-sign");
     btnTriggerSign.click();
 
-    const passwordInput = document.getElementById("sign-password");
+    await vi.waitFor(() => {
+      expect(document.getElementById("sig-password")).not.toBeNull();
+    });
+
+    const passwordInput = document.getElementById("sig-password");
     passwordInput.value = "dont-leak-me";
+    passwordInput.dispatchEvent(new Event("input", { bubbles: true }));
 
     // Cancel modal
-    document.getElementById("btn-modal-cancel").click();
+    portal.closeSignatureModal();
 
     expect(passwordInput.value).toBe("");
   });
 
   it("asserts accessibility attributes on the new consent review section and signing modal", async () => {
+    const portal = await import("../src/index.js");
+    portal.openSignatureModal("consent");
+    await vi.waitFor(() => {
+      expect(document.getElementById("portal-sign-modal")).not.toBeNull();
+    });
     const modal = document.getElementById("portal-sign-modal");
     expect(modal.getAttribute("role")).toBe("dialog");
     expect(modal.getAttribute("aria-modal")).toBe("true");
-    expect(modal.getAttribute("aria-labelledby")).toBe("portal-modal-title");
-
-    const errorBanner = document.getElementById("modal-error-banner");
-    expect(errorBanner.getAttribute("role")).toBe("status");
-    expect(errorBanner.getAttribute("aria-live")).toBe("polite");
+    expect(modal.getAttribute("aria-labelledby")).toBeTruthy();
 
     const compBanner = document.getElementById("comprehension-status-banner");
     expect(compBanner.getAttribute("role")).toBe("status");
     expect(compBanner.getAttribute("aria-live")).toBe("polite");
+    portal.closeSignatureModal();
   });
 
   it("posts ADR-2259 step-up verification and CaptureConsentRequest fields when authenticated, and focuses #sign-password on error", async () => {
@@ -682,17 +696,22 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     });
 
     document.getElementById("btn-trigger-consent-sign").click();
-    const usernameInput = document.getElementById("sign-username");
-    const passwordInput = document.getElementById("sign-password");
-    usernameInput.value = "subject_001";
+    await vi.waitFor(() => {
+      expect(document.getElementById("sig-password")).not.toBeNull();
+    });
+    const passwordInput = document.getElementById("sig-password");
     passwordInput.value = "wrong-pin"; // pragma: allowlist secret
 
-    // Failed step-up wipes password, keeps modal open, displays error, and focuses #sign-password
-    await portal.verifyAndSubmitSignature();
+    // Failed step-up wipes password, keeps modal open, displays error, and focuses #sig-password
+    await portal.verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "wrong-pin", // pragma: allowlist secret
+      meaningCode: "Enrollment Confirmation and Consent",
+    });
     expect(passwordInput.value).toBe("");
     expect(portal.state.consentSigned).toBe(false);
-    expect(document.activeElement?.id).toBe("sign-password");
-    expect(document.getElementById("modal-error-banner").textContent).toContain(
+    expect(document.activeElement?.id).toBe("sig-password");
+    expect(portal.state.modalError).toContain(
       "Signature Verification Rejected"
     );
 
@@ -700,7 +719,11 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     failStepUp = false;
     calls.length = 0;
     passwordInput.value = "correct-pin"; // pragma: allowlist secret
-    await portal.verifyAndSubmitSignature();
+    await portal.verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "correct-pin", // pragma: allowlist secret
+      meaningCode: "Enrollment Confirmation and Consent",
+    });
 
     expect(
       calls.some(

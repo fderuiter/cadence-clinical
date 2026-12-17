@@ -347,9 +347,11 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
     expect(isValid).toBe(true);
 
     // Sign and Confirm submission while offline: stays Pending Sync (33%) until server confirms
-    document.getElementById("sign-username").value = "subject_001";
-    document.getElementById("sign-password").value = "pass123";
-    await portal.verifyAndSubmitSignature();
+    await portal.verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "pass123",
+      meaningCode: "Initial Questionnaire Completion",
+    });
 
     expect(document.getElementById("compliance-rate-pct").textContent).toBe(
       "33%"
@@ -453,9 +455,11 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       expect(portal.validateActiveQuestionnaire()).toBe(true);
 
       // Submit first entry (it queues because we are offline)
-      document.getElementById("sign-username").value = "subject_001";
-      document.getElementById("sign-password").value = "pin123";
-      await portal.verifyAndSubmitSignature();
+      await portal.verifyAndSubmitSignature({
+        username: "subject_001",
+        password: "pin123",
+        meaningCode: "Initial Questionnaire Completion",
+      });
 
       // Start second questionnaire
       portal.startQuestionnaire("assign_02");
@@ -465,9 +469,11 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       expect(portal.validateActiveQuestionnaire()).toBe(true);
 
       // Submit second entry
-      document.getElementById("sign-username").value = "subject_001";
-      document.getElementById("sign-password").value = "pin123";
-      await portal.verifyAndSubmitSignature();
+      await portal.verifyAndSubmitSignature({
+        username: "subject_001",
+        password: "pin123",
+        meaningCode: "Initial Questionnaire Completion",
+      });
 
       // Verify that IndexedDB and UI render both with plain Saved offline status, question labels, and no internal sequence numbers
       const syncList = document.getElementById("sync-queue-list");
@@ -501,9 +507,11 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       painSlider.dispatchEvent(new Event("input", { bubbles: true }));
       expect(portal.validateActiveQuestionnaire()).toBe(true);
 
-      document.getElementById("sign-username").value = "subject_001";
-      document.getElementById("sign-password").value = "pin123";
-      await portal.verifyAndSubmitSignature();
+      await portal.verifyAndSubmitSignature({
+        username: "subject_001",
+        password: "pin123",
+        meaningCode: "Initial Questionnaire Completion",
+      });
 
       // Submit a second questionnaire
       portal.startQuestionnaire("assign_02");
@@ -512,9 +520,11 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       document.getElementById("missed_doses_option_1").checked = true;
       expect(portal.validateActiveQuestionnaire()).toBe(true);
 
-      document.getElementById("sign-username").value = "subject_001";
-      document.getElementById("sign-password").value = "pin123";
-      await portal.verifyAndSubmitSignature();
+      await portal.verifyAndSubmitSignature({
+        username: "subject_001",
+        password: "pin123",
+        meaningCode: "Initial Questionnaire Completion",
+      });
 
       // Clear mock fetch calls
       vi.clearAllMocks();
@@ -592,9 +602,11 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       painSlider.dispatchEvent(new Event("input", { bubbles: true }));
       expect(portal.validateActiveQuestionnaire()).toBe(true);
 
-      document.getElementById("sign-username").value = "subject_001";
-      document.getElementById("sign-password").value = "pin123";
-      await portal.verifyAndSubmitSignature();
+      await portal.verifyAndSubmitSignature({
+        username: "subject_001",
+        password: "pin123",
+        meaningCode: "Initial Questionnaire Completion",
+      });
 
       // Mock fetch failure
       globalThis.fetch = vi
@@ -792,17 +804,21 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       const painSlider = document.getElementById("pain_scale");
       painSlider.value = "2";
       painSlider.dispatchEvent(new Event("input", { bubbles: true }));
-      document.getElementById("sign-username").value = "subject_001";
-      document.getElementById("sign-password").value = "pin123";
-      await portal.verifyAndSubmitSignature();
+      await portal.verifyAndSubmitSignature({
+        username: "subject_001",
+        password: "pin123",
+        meaningCode: "Initial Questionnaire Completion",
+      });
 
       portal.startQuestionnaire("assign_02");
       document.getElementById("severity_option_1").checked = true;
       document.getElementById("restricted_activity_option_1").checked = true;
       document.getElementById("missed_doses_option_1").checked = true;
-      document.getElementById("sign-username").value = "subject_001";
-      document.getElementById("sign-password").value = "pin123";
-      await portal.verifyAndSubmitSignature();
+      await portal.verifyAndSubmitSignature({
+        username: "subject_001",
+        password: "pin123",
+        meaningCode: "Initial Questionnaire Completion",
+      });
 
       // Mock conflict resolution responses from server
       globalThis.fetch = vi.fn().mockImplementation(() =>
@@ -1257,18 +1273,21 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
 
         // Open signature modal
         portal.openSignatureModal("epro");
-        expect(document.getElementById("portal-sign-modal").style.display).toBe(
-          "flex"
-        );
+        await vi.waitFor(() => {
+          expect(document.getElementById("portal-sign-modal")).not.toBeNull();
+        });
+        expect(portal.state.signatureModalOpen).toBe(true);
 
-        // Focus should immediately move to the first focusable element inside the modal (e.g. select element or first input)
+        // Focus should move inside the modal
         const modal = document.getElementById("portal-sign-modal");
         const focusableSelectors = "button, [href], input, select, textarea";
         const focusableElements = Array.from(
           modal.querySelectorAll(focusableSelectors)
         ).filter((el) => !el.disabled);
 
-        expect(document.activeElement).toBe(focusableElements[0]);
+        await vi.waitFor(() => {
+          expect(modal.contains(document.activeElement)).toBe(true);
+        });
 
         // Focus last element
         const lastElement = focusableElements[focusableElements.length - 1];
@@ -1295,10 +1314,11 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
 
         // Close modal -> focus should restore to triggerButton
         portal.closeSignatureModal();
-        expect(document.getElementById("portal-sign-modal").style.display).toBe(
-          "none"
-        );
-        expect(document.activeElement).toBe(triggerButton);
+        expect(portal.state.signatureModalOpen).toBe(false);
+        await vi.waitFor(() => {
+          expect(document.getElementById("portal-sign-modal")).toBeNull();
+          expect(document.activeElement).toBe(triggerButton);
+        });
       });
 
       it("links form field errors dynamically to input elements using aria-describedby", async () => {

@@ -305,9 +305,11 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
     painSlider.dispatchEvent(new Event("input", { bubbles: true }));
 
     // Verify and submit via electronic signature while offline: stays Pending Sync (33%)
-    document.getElementById("sign-username").value = "subject_001";
-    document.getElementById("sign-password").value = "pass123";
-    await portal.verifyAndSubmitSignature();
+    await portal.verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "pass123",
+      meaningCode: "Initial Questionnaire Completion",
+    });
 
     expect(document.getElementById("compliance-rate-pct").textContent).toBe(
       "33%"
@@ -373,9 +375,11 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
     painSlider.value = "1";
     painSlider.dispatchEvent(new Event("input", { bubbles: true }));
 
-    document.getElementById("sign-username").value = "subject_001";
-    document.getElementById("sign-password").value = "p123";
-    await portal.verifyAndSubmitSignature();
+    await portal.verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "p123",
+      meaningCode: "Initial Questionnaire Completion",
+    });
 
     // Queue has 1 item with plain Saved offline badge (no Seq: #1)
     const syncList = document.getElementById("sync-queue-list");
@@ -440,9 +444,11 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
     painSlider.value = "4";
     painSlider.dispatchEvent(new Event("input", { bubbles: true }));
 
-    document.getElementById("sign-username").value = "subject_001";
-    document.getElementById("sign-password").value = "p123";
-    await portal.verifyAndSubmitSignature();
+    await portal.verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "p123",
+      meaningCode: "Initial Questionnaire Completion",
+    });
 
     // Sync fails with network error
     globalThis.fetch = vi
@@ -477,9 +483,11 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
     painSlider.value = "2";
     painSlider.dispatchEvent(new Event("input", { bubbles: true }));
 
-    document.getElementById("sign-username").value = "subject_001";
-    document.getElementById("sign-password").value = "p123";
-    await portal.verifyAndSubmitSignature();
+    await portal.verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "p123",
+      meaningCode: "Initial Questionnaire Completion",
+    });
 
     // Mock conflict responses: one MERGED and one IGNORED_SERVER_WINS
     globalThis.fetch = vi.fn().mockImplementation(() =>

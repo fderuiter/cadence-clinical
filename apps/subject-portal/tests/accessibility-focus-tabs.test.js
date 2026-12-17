@@ -168,11 +168,15 @@ describe("Subject Portal Focus Traps, Closed Drawer Inertness, and 6-Tab Navigat
     const trigger = document.getElementById("btn-global-sync-drawer");
     trigger.focus();
 
-    openSignatureModal({ vssbp: "120" }, false);
+    openSignatureModal("epro");
+    await vi.waitFor(() => {
+      expect(document.getElementById("portal-sign-modal")).not.toBeNull();
+      expect(document.getElementById("sig-password")).not.toBeNull();
+    });
     await settle();
 
     const signModal = document.getElementById("portal-sign-modal");
-    const signPw = document.getElementById("sign-password");
+    const signPw = document.getElementById("sig-password");
     expect(state.signatureModalOpen).toBe(true);
     expect(signModal.contains(document.activeElement)).toBe(true);
 
@@ -758,9 +762,11 @@ describe("Subject Portal Focus Traps, Closed Drawer Inertness, and 6-Tab Navigat
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })
     );
     expect(validateActiveQuestionnaire()).toBe(true);
-    document.getElementById("sign-username").value = "subject_001";
-    document.getElementById("sign-password").value = "pass123";
-    await verifyAndSubmitSignature();
+    await verifyAndSubmitSignature({
+      username: "subject_001",
+      password: "pass123",
+      meaningCode: "Initial Questionnaire Completion",
+    });
     await settle();
     expect(await getDraft("assign_01")).toBeNull();
 

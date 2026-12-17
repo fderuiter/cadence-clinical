@@ -30,11 +30,23 @@ public sealed class BeaconEproIngestionService(
     IGxPMerkleAuditService<BeaconDbContext> auditService) : IBeaconEproIngestionService
 {
     private readonly BeaconEligibilityGate _gate = new(db ?? throw new ArgumentNullException(nameof(db)));
+
+    /// <inheritdoc />
+    public Task<BeaconEproIngestionResult> IngestSubmissionAsync(
+        GxPCallerContext caller,
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        BeaconEproSubmissionRequest request,
+        CancellationToken cancellationToken = default) =>
+        IngestSubmissionAsync(caller, tenantKey, studyKey, request, verifiedSigTokenId: null, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<BeaconEproIngestionResult> IngestSubmissionAsync(
         GxPCallerContext caller,
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         BeaconEproSubmissionRequest request,
+        string? verifiedSigTokenId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(caller);
@@ -44,6 +56,8 @@ public sealed class BeaconEproIngestionService(
         DateTimeOffset now = clock.UtcNow;
         string diaryId = request.DiaryId?.Trim() ?? string.Empty;
         string idempotencyKey = request.IdempotencyKey?.Trim() ?? string.Empty;
+        string? normalizedSigTokenId = string.IsNullOrWhiteSpace(verifiedSigTokenId) ? null : verifiedSigTokenId.Trim();
+        string signerDisplayName = string.IsNullOrWhiteSpace(caller.DisplayName) ? caller.ActorId : caller.DisplayName.Trim();
 
         if (string.IsNullOrWhiteSpace(caller.ActorId)
             || !caller.IsParticipant
@@ -107,7 +121,14 @@ public sealed class BeaconEproIngestionService(
                 db.EproQuarantinedSubmissions.Add(quarantined);
                 await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_QUARANTINED", nameof(BeaconEproQuarantinedSubmission),
                     quarantined.Id.ToString("D"), quarantined.ReasonForChange,
-                    new { diary_id = diaryId, idempotency_key = idempotencyKey, errors = validationErrors }, now, ct).ConfigureAwait(false);
+                    new
+                    {
+                        diary_id = diaryId,
+                        idempotency_key = idempotencyKey,
+                        errors = validationErrors,
+                        verified_sig_token_id = normalizedSigTokenId,
+                        signer_display_name = signerDisplayName,
+                    }, now, ct).ConfigureAwait(false);
 
                 return new BeaconEproIngestionResult(false, false, "QUARANTINED", quarantined.Id, diaryId, idempotencyKey,
                     now, 202, "BEACON.EPRO_QUARANTINED", "Submission quarantined pending clinical validation triage.");
@@ -133,7 +154,7 @@ public sealed class BeaconEproIngestionService(
                 }
 
                 return await RecordDefeatedAsync(tenantKey, studyKey, request.ParticipantKey, diaryId, idempotencyKey,
-                    existingByKey.Id, request.DeviceTimestampUtc, answersJson, markersJson, caller.ActorId, now,
+                    existingByKey.Id, request.DeviceTimestampUtc, answersJson, markersJson, caller.ActorId, normalizedSigTokenId, signerDisplayName, now,
                     "Defeated by idempotency payload conflict", ct).ConfigureAwait(false);
             }
 
@@ -150,7 +171,7 @@ public sealed class BeaconEproIngestionService(
             if (latestForDiary is not null && request.DeviceTimestampUtc < latestForDiary.DeviceTimestampUtc)
             {
                 return await RecordDefeatedAsync(tenantKey, studyKey, request.ParticipantKey, diaryId, idempotencyKey,
-                    latestForDiary.Id, request.DeviceTimestampUtc, answersJson, markersJson, caller.ActorId, now,
+                    latestForDiary.Id, request.DeviceTimestampUtc, answersJson, markersJson, caller.ActorId, normalizedSigTokenId, signerDisplayName, now,
                     "Defeated by newer device timestamp in online-merge conflict resolution", ct).ConfigureAwait(false);
             }
 
@@ -177,7 +198,14 @@ public sealed class BeaconEproIngestionService(
 
             await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_ACCEPTED", nameof(BeaconEproSubmission),
                 submission.Id.ToString("D"), submission.ReasonForChange,
-                new { diary_id = diaryId, idempotency_key = idempotencyKey, consent_revision = revision }, now, ct).ConfigureAwait(false);
+                new
+                {
+                    diary_id = diaryId,
+                    idempotency_key = idempotencyKey,
+                    consent_revision = revision,
+                    verified_sig_token_id = normalizedSigTokenId,
+                    signer_display_name = signerDisplayName,
+                }, now, ct).ConfigureAwait(false);
 
             return new BeaconEproIngestionResult(true, false, "ACCEPTED", submission.Id,
                 diaryId, idempotencyKey, now, 201, null, null);
@@ -186,7 +214,14 @@ public sealed class BeaconEproIngestionService(
         if (string.Equals(result.Outcome, "DENIED", StringComparison.Ordinal))
         {
             await RecordAuditAsync(tenantKey, caller.ActorId, "EPRO_SUBMISSION_DENIED", nameof(BeaconEproSubmission), idempotencyKey,
-                $"ePRO submission denied: {result.DenialCode}", new { diary_id = diaryId, code = result.DenialCode }, now, cancellationToken).ConfigureAwait(false);
+                $"ePRO submission denied: {result.DenialCode}",
+                new
+                {
+                    diary_id = diaryId,
+                    code = result.DenialCode,
+                    verified_sig_token_id = normalizedSigTokenId,
+                    signer_display_name = signerDisplayName,
+                }, now, cancellationToken).ConfigureAwait(false);
         }
 
         return result;
@@ -270,6 +305,8 @@ public sealed class BeaconEproIngestionService(
         string answersJson,
         string markersJson,
         string actorId,
+        string? verifiedSigTokenId,
+        string signerDisplayName,
         DateTimeOffset now,
         string reason,
         CancellationToken ct)
@@ -296,7 +333,14 @@ public sealed class BeaconEproIngestionService(
 
         await RecordAuditAsync(tenantKey, actorId, "EPRO_SUBMISSION_DEFEATED", nameof(BeaconEproDefeatedSubmission),
             defeated.Id.ToString("D"), reason,
-            new { diary_id = diaryId, idempotency_key = idempotencyKey, winning_submission_id = winningSubmissionId }, now, ct).ConfigureAwait(false);
+            new
+            {
+                diary_id = diaryId,
+                idempotency_key = idempotencyKey,
+                winning_submission_id = winningSubmissionId,
+                verified_sig_token_id = verifiedSigTokenId,
+                signer_display_name = signerDisplayName,
+            }, now, ct).ConfigureAwait(false);
 
         return new BeaconEproIngestionResult(false, false, "DEFEATED", defeated.Id, diaryId, idempotencyKey,
             now, 409, "BEACON.EPRO_CONFLICT_DEFEATED", reason);

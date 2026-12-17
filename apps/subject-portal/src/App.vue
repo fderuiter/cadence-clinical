@@ -65,7 +65,7 @@
 
     <!-- Shared 90dvh peek bottom sheet & modals host -->
     <PortalPeekSheet />
-    <SignatureModal />
+    <SignatureModal v-if="ui.signatureModalOpen" />
     <ReconsentModal />
     <PinSetupModal />
     <PinUnlockModal />
@@ -87,7 +87,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, ref } from "vue";
 import { ClinicalAnchorLink, ClinicalBreadcrumbs, ClinicalToastHost } from "ui";
 
 import DemoBanner from "./components/DemoBanner.vue";
@@ -99,9 +99,12 @@ import PortalHeader from "./components/PortalHeader.vue";
 import PortalPeekSheet from "./components/PortalPeekSheet.vue";
 import ReconsentBanner from "./components/ReconsentBanner.vue";
 import ReconsentModal from "./components/ReconsentModal.vue";
-import SignatureModal from "./components/SignatureModal.vue";
 import SyncDrawer from "./components/SyncDrawer.vue";
 import SyncSuspendedBanner from "./components/SyncSuspendedBanner.vue";
+
+const SignatureModal = defineAsyncComponent(
+  () => import("./components/SignatureModal.vue")
+);
 import TabBar from "./components/TabBar.vue";
 import { showView } from "./features/navigation.js";
 import { closePeekRecord } from "./features/peek.js";

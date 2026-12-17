@@ -1,15 +1,11 @@
 // 21 CFR Part 11 electronic signature modal for ePRO and eConsent.
 import {
-  SEMANTIC_ACTIONS,
-  decryptAESGCM,
-  deriveKeyFromPIN,
   getFocusableElements,
   getTopActiveModalContainer,
   handoffFocus,
   hasActiveModalFocusTrap,
   requiresCustomSignatureReason,
   resolveSignatureReason,
-  sha256,
   trapTabFocus,
 } from "ui";
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
@@ -18,21 +14,6 @@ import {
   requestStepUpSignature,
 } from "../api/signatureVerification.js";
 import { state } from "../stores/state.js";
-import {
-  BEACON_CONSENT_SEMANTIC_ACTION,
-  ensureLiveParticipantScope,
-  formatLocalReceiptTimestamp,
-} from "./consent-edge.js";
-import {
-  createNonExtractableCryptoKey,
-  deleteDraft,
-  getInMemorySessionKey,
-  getWrappedMasterKeyConfig,
-  queueSubmission,
-  saveAssignmentsToDB,
-  setInMemorySessionKey,
-} from "../sync-queue.js";
-import { demoNowIso, isDemoModeActive } from "../utils/demoMode.js";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { showToast } from "../widgets/toast.js";
 import { logAuditRecord } from "./audit.js";
@@ -198,15 +179,38 @@ export function openSignatureModal(actionType = "epro") {
   }
 
   state.pendingSignableAction = normalizedAction;
+  state.modalError = "";
+  state.signatureBusy = false;
   if (typeof document !== "undefined") {
     state.previouslyFocusedElement = document.activeElement;
   }
-  document.getElementById("sign-username").value = state.session.userId || "";
-  document.getElementById("sign-password").value = "";
+  const legacyUsernameEl =
+    typeof document !== "undefined"
+      ? document.getElementById("sign-username")
+      : null;
+  if (legacyUsernameEl) {
+    legacyUsernameEl.value = state.session.userId || "";
+  }
+  const legacyPasswordEl =
+    typeof document !== "undefined"
+      ? document.getElementById("sign-password")
+      : null;
+  if (legacyPasswordEl) {
+    legacyPasswordEl.value = "";
+  }
 
-  const reasonSelect = document.getElementById("sign-reason");
-  const modalHeader = document.getElementById("portal-modal-title");
-  const errorBanner = document.getElementById("modal-error-banner");
+  const reasonSelect =
+    typeof document !== "undefined"
+      ? document.getElementById("sign-reason")
+      : null;
+  const modalHeader =
+    typeof document !== "undefined"
+      ? document.getElementById("portal-modal-title")
+      : null;
+  const errorBanner =
+    typeof document !== "undefined"
+      ? document.getElementById("modal-error-banner")
+      : null;
   if (errorBanner) {
     errorBanner.style.display = "none";
     errorBanner.setAttribute("role", "status");
@@ -216,22 +220,26 @@ export function openSignatureModal(actionType = "epro") {
   if (normalizedAction === "consent") {
     if (modalHeader)
       modalHeader.textContent = "eConsent Electronic Signature Required";
-    reasonSelect.innerHTML = `
+    if (reasonSelect) {
+      reasonSelect.innerHTML = `
       <option value="Enrollment Confirmation and Consent">Enrollment Confirmation and Consent</option>
       <option value="Re-consent on amended protocol version">Re-consent on amended protocol version</option>
       <option value="Other">Other (specify below)</option>
     `;
-    reasonSelect.value = "Enrollment Confirmation and Consent";
+      reasonSelect.value = "Enrollment Confirmation and Consent";
+    }
   } else {
     if (modalHeader) modalHeader.textContent = "Electronic Signature Required";
-    reasonSelect.innerHTML = `
+    if (reasonSelect) {
+      reasonSelect.innerHTML = `
       <option value="Initial Questionnaire Completion">Initial Questionnaire Completion</option>
       <option value="Correction of previous entry">Correction of previous entry</option>
       <option value="Requested update by study coordinator">Requested update by study coordinator</option>
       <option value="Acknowledge important reminder">Acknowledge important reminder</option>
       <option value="Other">Other (specify below)</option>
     `;
-    reasonSelect.value = "Initial Questionnaire Completion";
+      reasonSelect.value = "Initial Questionnaire Completion";
+    }
   }
 
   const modal = document.getElementById("portal-sign-modal");
@@ -294,10 +302,19 @@ function canSynchronouslyRestoreTarget(el) {
 
 export function closeSignatureModal() {
   detachSignatureModalTrap();
+  state.modalError = "";
+  state.signatureBusy = false;
   // Credential hygiene: clear PIN / password from DOM immediately on cancel or Escape
-  const passwordEl = document.getElementById("sign-password");
+  const passwordEl =
+    typeof document !== "undefined"
+      ? document.getElementById("sign-password") ||
+        document.getElementById("sig-password")
+      : null;
   if (passwordEl) passwordEl.value = "";
-  const modalEl = document.getElementById("portal-sign-modal");
+  const modalEl =
+    typeof document !== "undefined"
+      ? document.getElementById("portal-sign-modal")
+      : null;
   const managedByClinicalModal = isManagedByClinicalModal(modalEl);
   const wasOpen =
     Boolean(state.signatureModalOpen) ||
@@ -368,27 +385,322 @@ export function closeSignatureModal() {
 }
 
 function displayModalOrToastError(errorBanner, message) {
+  state.modalError = message;
   if (errorBanner) {
     errorBanner.setAttribute("role", "alert");
     errorBanner.setAttribute("aria-live", "assertive");
     errorBanner.textContent = message;
     errorBanner.style.display = "block";
-  } else {
+  } else if (!state.signatureModalOpen) {
     showToast(message, { variant: "error" });
   }
 }
 
-export async function verifyAndSubmitSignature() {
-  const usernameInput = document.getElementById("sign-username");
-  const passwordInput = document.getElementById("sign-password");
-  const username = usernameInput.value.trim();
-  const password = passwordInput.value;
-  const reasonSelect = document.getElementById("sign-reason").value;
-  const reasonCustom = document
-    .getElementById("sign-reason-custom")
-    .value.trim();
-  const errorBanner = document.getElementById("modal-error-banner");
+function isStructuredSignaturePayload(candidate) {
+  return Boolean(
+    candidate &&
+    typeof candidate === "object" &&
+    !(typeof Event !== "undefined" && candidate instanceof Event) &&
+    typeof candidate.password === "string"
+  );
+}
 
+function getFirstDomEl(...ids) {
+  if (typeof document === "undefined") return null;
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (el) return el;
+  }
+  return null;
+}
+
+function readSignatureInputs(submittedPayload) {
+  const errorBanner = getFirstDomEl("modal-error-banner");
+  if (isStructuredSignaturePayload(submittedPayload)) {
+    return {
+      usernameInput: null,
+      passwordInput: getFirstDomEl("sig-password"),
+      username: String(
+        submittedPayload.username || state.session.userId || ""
+      ).trim(),
+      password: submittedPayload.password,
+      reasonSelect: String(
+        submittedPayload.meaningCode || submittedPayload.meaningLabel || ""
+      ),
+      reasonCustom: String(submittedPayload.customReason || "").trim(),
+      errorBanner,
+    };
+  }
+
+  const usernameInput = getFirstDomEl("sign-username");
+  const passwordInput = getFirstDomEl("sign-password", "sig-password");
+  const reasonEl = getFirstDomEl("sign-reason", "sig-reason");
+  const customEl = getFirstDomEl("sign-reason-custom", "sig-reason-custom");
+  return {
+    usernameInput,
+    passwordInput,
+    username: String(
+      usernameInput ? usernameInput.value : state.session.userId || ""
+    ).trim(),
+    password: passwordInput ? passwordInput.value : "",
+    reasonSelect: reasonEl ? reasonEl.value : "",
+    reasonCustom: customEl ? customEl.value.trim() : "",
+    errorBanner,
+  };
+}
+
+function focusPasswordInput(passwordInput) {
+  if (!passwordInput) return;
+  passwordInput.disabled = false;
+  if (typeof passwordInput.focus === "function") {
+    passwordInput.focus();
+  }
+}
+
+function resolveConsentTemplateMeta() {
+  const tpl = state.consentContent || {};
+  const templateCode = tpl.template_code || tpl.template_id || "ICF-MAIN";
+  const versionIndex = tpl.version_index ?? 1;
+  const consentRevision = tpl.consent_revision || `v${versionIndex}.0`;
+  const locale =
+    tpl.locale || tpl.language_code || state.consentLanguage || "en";
+  return {
+    tpl: state.consentContent,
+    templateCode,
+    versionIndex,
+    consentRevision,
+    locale,
+  };
+}
+
+async function handleConsentSignatureSubmission({
+  cleanUsername,
+  cleanPassword,
+  finalReason,
+  errorBanner,
+  passwordInput,
+}) {
+  if (isConsentLivenessExpired()) {
+    expireConsentLiveness();
+    displayModalOrToastError(
+      errorBanner,
+      `Signature Verification Rejected: ${LIVENESS_EXPIRED_MESSAGE}`
+    );
+    return;
+  }
+
+  const meta = resolveConsentTemplateMeta();
+  if (isAuthenticatedSession()) {
+    state.signatureBusy = true;
+    let result;
+    try {
+      const { submitOnlineConsentSignature } =
+        await import("./consent-online-signing.js");
+      result = await submitOnlineConsentSignature({
+        cleanUsername,
+        cleanPassword,
+        finalReason,
+        ...meta,
+        onSuccessClose: closeSignatureModal,
+        deps: {
+          dispatchApi,
+          requestStepUpSignature,
+          endpoint: PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT,
+          logAuditRecord,
+          expireConsentLiveness,
+          isConsentLivenessExpired,
+          loadConsentDetails,
+          livenessExpiredMessage: LIVENESS_EXPIRED_MESSAGE,
+        },
+      });
+    } finally {
+      state.signatureBusy = false;
+    }
+    if (result && !result.ok) {
+      displayModalOrToastError(errorBanner, result.message);
+      if (result.focusPassword) focusPasswordInput(passwordInput);
+    }
+    return;
+  }
+
+  if (allowUnbackedAction("Electronic consent signature")) {
+    const { submitDemoConsentSignature } =
+      await import("./consent-online-signing.js");
+    await submitDemoConsentSignature({
+      cleanUsername,
+      finalReason,
+      meta,
+      onSuccessClose: closeSignatureModal,
+      deps: { logAuditRecord, loadConsentDetails },
+    });
+    return;
+  }
+
+  displayModalOrToastError(
+    errorBanner,
+    "Electronic consent cannot be signed while unauthenticated or when signature verification services are unavailable. Nothing was saved."
+  );
+  focusPasswordInput(passwordInput);
+}
+
+async function handleOnlineEproSubmission({
+  cleanUsername,
+  cleanPassword,
+  finalReason,
+  errorBanner,
+  passwordInput,
+  eproDeps,
+}) {
+  const active = state.activeQuestionnaire;
+  if (!active?.assignment || !active?.instrument) {
+    closeSignatureModal();
+    showToast("This survey is no longer active. Returning you to My Surveys.", {
+      variant: "error",
+    });
+    showView("view-tasks");
+    return;
+  }
+
+  const rawAnswers = JSON.parse(JSON.stringify(active.answers));
+  state.signatureBusy = true;
+  let directOutcome;
+  let onlineEpro;
+  let directError = null;
+  try {
+    onlineEpro = await import("./epro-online-signing.js");
+    directOutcome = await onlineEpro.submitOnlineEproDirectly({
+      username: cleanUsername,
+      password: cleanPassword,
+      active,
+      rawAnswers,
+      finalReason,
+      deps: {
+        ...eproDeps,
+        requestStepUpSignature,
+        endpoint: PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT,
+      },
+    });
+  } catch (err) {
+    directError = err;
+  } finally {
+    state.signatureBusy = false;
+  }
+
+  if (directError) {
+    displayModalOrToastError(
+      errorBanner,
+      `Signature Verification Rejected: ${directError.message}`
+    );
+    focusPasswordInput(passwordInput);
+    return;
+  }
+
+  closeSignatureModal();
+
+  if (directOutcome.status === "CONFIRMED") {
+    await onlineEpro.finalizeConfirmedOnlineEpro({
+      active,
+      rawAnswers,
+      cleanUsername,
+      finalReason,
+      deviceTimestampUtc: directOutcome.deviceTimestampUtc,
+      recordId: directOutcome.response?.recordId ?? null,
+      deps: eproDeps,
+    });
+    return;
+  }
+
+  await onlineEpro.queueOfflineEproSubmission({
+    active,
+    rawAnswers,
+    cleanUsername,
+    finalReason,
+    toastMessage:
+      "Connection interrupted — diary saved securely offline. Please re-sign and sync when online.",
+    attemptImmediateSync: false,
+    deps: eproDeps,
+  });
+}
+
+async function handleEproSignatureSubmission({
+  cleanUsername,
+  cleanPassword,
+  finalReason,
+  errorBanner,
+  passwordInput,
+}) {
+  if (state.pendingReconsent) {
+    displayModalOrToastError(errorBanner, RECONSENT_EPRO_GATE_MESSAGE);
+    return;
+  }
+
+  const eproDeps = {
+    dispatchApi,
+    isAuthenticatedSession,
+    logAuditRecord,
+    renderCompliance,
+    renderTasks,
+    showView,
+    syncOfflineQueue,
+  };
+
+  if (isAuthenticatedSession() && checkOnline()) {
+    await handleOnlineEproSubmission({
+      cleanUsername,
+      cleanPassword,
+      finalReason,
+      errorBanner,
+      passwordInput,
+      eproDeps,
+    });
+    return;
+  }
+
+  const { verifyOfflinePinCredential, queueOfflineEproSubmission } =
+    await import("./epro-offline-queue.js");
+  const pinResult = await verifyOfflinePinCredential({ cleanPassword });
+  if (!pinResult.ok) {
+    displayModalOrToastError(errorBanner, pinResult.message);
+    focusPasswordInput(passwordInput);
+    return;
+  }
+
+  closeSignatureModal();
+
+  const active = state.activeQuestionnaire;
+  if (!active?.assignment || !active?.instrument) {
+    showToast("This survey is no longer active. Returning you to My Surveys.", {
+      variant: "error",
+    });
+    showView("view-tasks");
+    return;
+  }
+
+  const rawAnswers = JSON.parse(JSON.stringify(active.answers));
+  await queueOfflineEproSubmission({
+    active,
+    rawAnswers,
+    cleanUsername,
+    finalReason,
+    toastMessage:
+      "Diary signed and queued locally — pending server confirmation before completion.",
+    attemptImmediateSync: true,
+    deps: eproDeps,
+  });
+}
+
+export async function verifyAndSubmitSignature(submittedPayload) {
+  const {
+    usernameInput,
+    passwordInput,
+    username,
+    password,
+    reasonSelect,
+    reasonCustom,
+    errorBanner,
+  } = readSignatureInputs(submittedPayload);
+
+  state.modalError = "";
   if (errorBanner) {
     errorBanner.style.display = "none";
     errorBanner.setAttribute("role", "status");
@@ -400,14 +712,10 @@ export async function verifyAndSubmitSignature() {
       errorBanner,
       "Please enter both User ID and Security PIN/Password to sign."
     );
-    if (
-      !username &&
-      usernameInput &&
-      typeof usernameInput.focus === "function"
-    ) {
+    if (!username && typeof usernameInput?.focus === "function") {
       usernameInput.focus();
-    } else if (passwordInput && typeof passwordInput.focus === "function") {
-      passwordInput.focus();
+    } else {
+      focusPasswordInput(passwordInput);
     }
     return;
   }
@@ -415,11 +723,14 @@ export async function verifyAndSubmitSignature() {
   const reasonCheck = resolveSignatureReason(reasonSelect, reasonCustom);
   if (!reasonCheck.valid) {
     displayModalOrToastError(errorBanner, reasonCheck.error);
-    const customInput = document.getElementById("sign-reason-custom");
+    const customInput =
+      typeof document !== "undefined"
+        ? document.getElementById("sign-reason-custom") ||
+          document.getElementById("sig-reason-custom")
+        : null;
     if (
       requiresCustomSignatureReason(reasonSelect) &&
-      customInput &&
-      typeof customInput.focus === "function"
+      typeof customInput?.focus === "function"
     ) {
       customInput.focus();
     }
@@ -430,17 +741,10 @@ export async function verifyAndSubmitSignature() {
     ? reasonCheck.reason
     : `${reasonCheck.reason}${reasonCustom ? ": " + reasonCustom : ""}`;
 
-  // Preserve credentials into local variables and clear reactive DOM fields immediately before async call
   const cleanUsername = username;
   const cleanPassword = password;
+  if (passwordInput) passwordInput.value = "";
 
-  // Clear the actual DOM element for credential hygiene
-  passwordInput.value = "";
-
-  const actionType =
-    state.pendingSignableAction === "consent" ? "consent" : "epro";
-
-  // Enforce signer username match against active session identity
   const expectedUserId = String(state.session.userId || "").trim();
   if (
     (isAuthenticatedSession() && !expectedUserId) ||
@@ -451,410 +755,19 @@ export async function verifyAndSubmitSignature() {
       errorBanner,
       "Signature Verification Rejected: Participant ID must match the signed-in participant account."
     );
-    if (usernameInput && typeof usernameInput.focus === "function") {
-      usernameInput.focus();
-    }
+    if (typeof usernameInput?.focus === "function") usernameInput.focus();
     return;
   }
 
-  if (actionType === "consent") {
-    // Re-check 15-minute biometric liveness freshness before any network submission
-    if (isConsentLivenessExpired()) {
-      expireConsentLiveness();
-      displayModalOrToastError(
-        errorBanner,
-        `Signature Verification Rejected: ${LIVENESS_EXPIRED_MESSAGE}`
-      );
-      return;
-    }
-
-    // eConsent GxP/Part 11 Step-up signature flow on the participant edge
-    const tpl = state.consentContent;
-    const templateCode = tpl?.template_code || tpl?.template_id || "ICF-MAIN";
-    const versionIndex = tpl?.version_index ?? 1;
-    const consentRevision = tpl?.consent_revision || `v${versionIndex}.0`;
-    const locale =
-      tpl?.locale || tpl?.language_code || state.consentLanguage || "en";
-
-    if (isAuthenticatedSession()) {
-      const scope = await ensureLiveParticipantScope(dispatchApi, {
-        requireSite: true,
-      });
-      if (!scope.ok) {
-        displayModalOrToastError(
-          errorBanner,
-          `Signature Verification Rejected: ${scope.message}`
-        );
-        return;
-      }
-      const { studyKey, siteKey, tenantKey } = scope;
-      const captureActionPath = `/api/v1/participant/studies/${encodeURIComponent(studyKey)}/consent`;
-
-      const isDisallowedSyntheticLivenessToken = () =>
-        !isDemoModeActive() &&
-        typeof state.consentLivenessToken === "string" &&
-        state.consentLivenessToken.trim().startsWith("mock_liveness_token_");
-
-      if (!state.consentLivenessToken || isDisallowedSyntheticLivenessToken()) {
-        expireConsentLiveness();
-        displayModalOrToastError(
-          errorBanner,
-          `Signature Verification Rejected: ${LIVENESS_EXPIRED_MESSAGE}`
-        );
-        return;
-      }
-
-      try {
-        // Step 1: obtain short-lived sig_token bound to exact participant-edge action & semantic_action
-        const tokenResponse = await requestStepUpSignature(
-          {
-            username: cleanUsername,
-            password: cleanPassword,
-            action: captureActionPath,
-            semanticAction: BEACON_CONSENT_SEMANTIC_ACTION,
-          },
-          { endpoint: PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT }
-        );
-        const sigToken = tokenResponse.sig_token;
-
-        // Re-check liveness freshness immediately before posting to participant consent capture
-        if (
-          isConsentLivenessExpired() ||
-          !state.consentLivenessToken ||
-          isDisallowedSyntheticLivenessToken()
-        ) {
-          expireConsentLiveness();
-          displayModalOrToastError(
-            errorBanner,
-            `Signature Verification Rejected: ${LIVENESS_EXPIRED_MESSAGE}`
-          );
-          return;
-        }
-
-        const subjectPseudonym = state.session.userId || cleanUsername;
-        const digestSha256 =
-          tpl?.document_digest_sha256 ||
-          tpl?.digest_sha256 ||
-          (await sha256(
-            JSON.stringify(
-              tpl || {
-                template_code: templateCode,
-                consent_revision: consentRevision,
-              }
-            )
-          ));
-
-        // Step 2: Capture signed consent document on the isolated participant edge
-        const signResponse = await dispatchApi(
-          captureActionPath.replace(/^\/+/, ""),
-          {
-            method: "POST",
-            body: JSON.stringify({
-              tenant_key: tenantKey,
-              study_key: studyKey,
-              site_key: siteKey,
-              participant_key: subjectPseudonym,
-              template_code: templateCode,
-              consent_revision: consentRevision,
-              locale,
-              comprehension_attestation_token:
-                state.consentComprehensionToken || "",
-              liveness_attestation_token: state.consentLivenessToken,
-              signing_intent: finalReason,
-              document_digest_sha256: digestSha256,
-            }),
-            headers: {
-              "X-Sig-Token": sigToken,
-            },
-          }
-        );
-
-        if (
-          !signResponse ||
-          typeof signResponse !== "object" ||
-          signResponse.error ||
-          signResponse.persisted === false ||
-          signResponse.succeeded === false
-        ) {
-          throw new Error(
-            "Electronic consent persistence service is unavailable. Nothing was saved."
-          );
-        }
-
-        const confirmation = signResponse.confirmation || signResponse;
-        const receiptTs = formatLocalReceiptTimestamp(
-          confirmation?.signed_at_utc ||
-            confirmation?.signedAtUtc ||
-            demoNowIso()
-        );
-        state.consentSignedReceipt = {
-          templateTitle: tpl?.template_name || "Main Informed Consent Form",
-          revision:
-            confirmation?.consent_revision ||
-            confirmation?.consentRevision ||
-            consentRevision,
-          locale: confirmation?.locale || locale,
-          signedAtLocal: receiptTs.formatted,
-          timeZone: receiptTs.timeZone,
-          signatureReceiptId:
-            confirmation?.signature_receipt_id ||
-            confirmation?.signatureReceiptId ||
-            null,
-          auditBlockHash:
-            confirmation?.audit_block_hash ||
-            confirmation?.auditBlockHash ||
-            null,
-        };
-
-        // Set local signed state ONLY after verified server persistence
-        state.consentSigned = true;
-
-        // Write audit ledger record
-        await logAuditRecord(
-          "SIGN_CONSENT",
-          {
-            template_id: templateCode,
-            version_index: versionIndex,
-            consent_revision: consentRevision,
-            subject_pseudonym: subjectPseudonym,
-          },
-          `Informed Consent Signed and Verified: "${cleanUsername}" with declaration: "${finalReason}"`
-        );
-
-        state.initiatingButton = null;
-        state.previouslyFocusedElement = null;
-        closeSignatureModal();
-        showToast("Informed Consent successfully signed and archived!");
-        await loadConsentDetails();
-      } catch (err) {
-        // Show in accessible error status banner, focus #sign-password for retry, and preserve credential hygiene
-        displayModalOrToastError(
-          errorBanner,
-          `Signature Verification Rejected: ${err.message}`
-        );
-        if (passwordInput && typeof passwordInput.focus === "function") {
-          passwordInput.focus();
-        }
-      }
-    } else if (allowUnbackedAction("Electronic consent signature")) {
-      // Explicit demo mode only
-      const receiptTs = formatLocalReceiptTimestamp(demoNowIso());
-      state.consentSignedReceipt = {
-        templateTitle: tpl?.template_name || "Main Informed Consent Form",
-        revision: consentRevision,
-        locale,
-        signedAtLocal: receiptTs.formatted,
-        timeZone: receiptTs.timeZone,
-        signatureReceiptId: null,
-        auditBlockHash: null,
-      };
-      state.consentSigned = true;
-
-      await logAuditRecord(
-        "SIGN_CONSENT",
-        {
-          template_id: templateCode,
-          version_index: versionIndex,
-          consent_revision: consentRevision,
-          subject_pseudonym: state.session.userId,
-        },
-        `Informed Consent Signed and Verified (Demo Mode): "${cleanUsername}" with declaration: "${finalReason}"`
-      );
-
-      state.initiatingButton = null;
-      state.previouslyFocusedElement = null;
-      closeSignatureModal();
-      showToast(
-        "Informed Consent signed in Demo Mode (synthetic preview only)."
-      );
-      await loadConsentDetails();
-    } else {
-      const refusalMsg =
-        "Electronic consent cannot be signed while unauthenticated or when signature verification services are unavailable. Nothing was saved.";
-      displayModalOrToastError(errorBanner, refusalMsg);
-      if (passwordInput && typeof passwordInput.focus === "function") {
-        passwordInput.focus();
-      }
-    }
-  } else {
-    // Default ePRO questionnaire submission
-    if (state.pendingReconsent) {
-      displayModalOrToastError(errorBanner, RECONSENT_EPRO_GATE_MESSAGE);
-      return;
-    }
-
-    // Verify online OIDC Account Password or offline local Security PIN before accepting signature
-    if (isAuthenticatedSession() && checkOnline()) {
-      try {
-        const eproActionPath = "/api/v1/interop/epro/submit";
-        await requestStepUpSignature({
-          username: cleanUsername,
-          password: cleanPassword,
-          action: eproActionPath,
-          semanticAction: SEMANTIC_ACTIONS.COLLECTION_SIGN,
-        });
-      } catch (err) {
-        displayModalOrToastError(
-          errorBanner,
-          `Signature Verification Rejected: ${err.message}`
-        );
-        if (passwordInput && typeof passwordInput.focus === "function") {
-          passwordInput.focus();
-        }
-        return;
-      }
-    } else {
-      const wrappedConfig = await getWrappedMasterKeyConfig(
-        state.session.userId
-      );
-      if (wrappedConfig && wrappedConfig.wrappedKey && wrappedConfig.salt) {
-        if (!/^\d+$/.test(cleanPassword)) {
-          displayModalOrToastError(
-            errorBanner,
-            "Signature Verification Rejected: Please enter your numeric Security PIN."
-          );
-          if (passwordInput && typeof passwordInput.focus === "function") {
-            passwordInput.focus();
-          }
-          return;
-        }
-        try {
-          const kwk = await deriveKeyFromPIN(cleanPassword, wrappedConfig.salt);
-          let decrypted;
-          try {
-            decrypted = await decryptAESGCM(wrappedConfig.wrappedKey, kwk);
-          } finally {
-            if (kwk instanceof Uint8Array) {
-              kwk.fill(0);
-            }
-          }
-          if (!getInMemorySessionKey() && decrypted?.masterKey) {
-            const rawMasterKey = new Uint8Array(decrypted.masterKey);
-            if (Array.isArray(decrypted.masterKey)) {
-              decrypted.masterKey.fill(0);
-            }
-            const cryptoKey = await createNonExtractableCryptoKey(rawMasterKey);
-            if (
-              rawMasterKey instanceof Uint8Array &&
-              cryptoKey !== rawMasterKey
-            ) {
-              rawMasterKey.fill(0);
-            }
-            setInMemorySessionKey(cryptoKey);
-          } else if (Array.isArray(decrypted?.masterKey)) {
-            decrypted.masterKey.fill(0);
-          }
-        } catch {
-          displayModalOrToastError(
-            errorBanner,
-            "Signature Verification Rejected: Incorrect Security PIN."
-          );
-          if (passwordInput && typeof passwordInput.focus === "function") {
-            passwordInput.focus();
-          }
-          return;
-        }
-      } else if (!allowUnbackedAction("Offline ePRO diary signature")) {
-        displayModalOrToastError(
-          errorBanner,
-          "Signature Verification Rejected: Security PIN is not configured on this device. Please sign in online or configure your Security PIN."
-        );
-        if (passwordInput && typeof passwordInput.focus === "function") {
-          passwordInput.focus();
-        }
-        return;
-      }
-    }
-
-    closeSignatureModal();
-
-    const active = state.activeQuestionnaire;
-    if (!active?.assignment || !active?.instrument) {
-      showToast(
-        "This survey is no longer active. Returning you to My Surveys.",
-        { variant: "error" }
-      );
-      showView("view-tasks");
-      return;
-    }
-
-    const rawAnswers = JSON.parse(JSON.stringify(active.answers));
-
-    // Queue submission locally inside IndexedDB
-    let queuedItem;
-    try {
-      queuedItem = await queueSubmission({
-        subject_id: state.session.userId || cleanUsername,
-        diary_id: active.instrument.id,
-        assignment_id: active.assignment.id,
-        answers: rawAnswers,
-        change_reason: finalReason,
-        username: cleanUsername,
-      });
-    } catch (err) {
-      console.error("Failed to write to offline queue IndexedDB:", err);
-      const formErr = document.getElementById("questionnaire-form-error");
-      const queueErrMsg =
-        "Could not queue submission locally. Please try again.";
-      if (formErr) {
-        formErr.textContent = queueErrMsg;
-        formErr.style.display = "block";
-      }
-      showToast(queueErrMsg, { variant: "error" });
-      return;
-    }
-
-    try {
-      await deleteDraft(active.assignment.id);
-    } catch (err) {
-      console.warn("Could not delete draft on submission:", err);
-    }
-
-    // Perform GxP audit logging locally
-    await logAuditRecord(
-      "EPRO_SUBMIT",
-      {
-        diary_id: active.instrument.id,
-        answers: rawAnswers,
-        assignment_id: active.assignment.id,
-        sequence_number: queuedItem.sequence_number,
-      },
-      `Verified Electronic Signature: "${cleanUsername}" with statement "${finalReason}"`
-    );
-
-    // Keep assignment in PENDING_SYNC until server sync confirms persistence
-    if (state.draftPresence && state.draftPresence[active.assignment.id]) {
-      const nextPresence = { ...state.draftPresence };
-      delete nextPresence[active.assignment.id];
-      state.draftPresence = nextPresence;
-    }
-    const foundAssign = state.assignments.find(
-      (a) => a.id === active.assignment.id
-    );
-    if (foundAssign) {
-      foundAssign.status = "PENDING_SYNC";
-      foundAssign.has_draft = false;
-      foundAssign.queued_at = queuedItem.device_timestamp;
-      try {
-        await saveAssignmentsToDB(state.assignments);
-      } catch (dbErr) {
-        console.warn("Could not persist pending assignment status:", dbErr);
-      }
-    }
-
-    state.activeQuestionnaire = null;
-    showToast(
-      "Diary signed and queued locally — pending server confirmation before completion."
-    );
-
-    // Recalculate and update views
-    renderTasks();
-    renderCompliance();
-    showView("view-tasks");
-
-    // Attempt sync immediately (promotes to COMPLETED only when server confirms)
-    await syncOfflineQueue(false, {
-      autoDisburse: isAuthenticatedSession() || isDemoModeActive(),
-    });
-  }
+  const handler =
+    state.pendingSignableAction === "consent"
+      ? handleConsentSignatureSubmission
+      : handleEproSignatureSubmission;
+  await handler({
+    cleanUsername,
+    cleanPassword,
+    finalReason,
+    errorBanner,
+    passwordInput,
+  });
 }
