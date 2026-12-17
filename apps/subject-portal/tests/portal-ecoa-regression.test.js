@@ -307,7 +307,7 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
     // Verify and submit via electronic signature while offline: stays Pending Sync (33%)
     await portal.verifyAndSubmitSignature({
       username: "subject_001",
-      password: "pass123",
+      password: "pass123", // pragma: allowlist secret
       meaningCode: "Initial Questionnaire Completion",
     });
 
@@ -377,7 +377,7 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
 
     await portal.verifyAndSubmitSignature({
       username: "subject_001",
-      password: "p123",
+      password: "p123", // pragma: allowlist secret
       meaningCode: "Initial Questionnaire Completion",
     });
 
@@ -446,7 +446,7 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
 
     await portal.verifyAndSubmitSignature({
       username: "subject_001",
-      password: "p123",
+      password: "p123", // pragma: allowlist secret
       meaningCode: "Initial Questionnaire Completion",
     });
 
@@ -485,7 +485,7 @@ describe("eCOA Companion Patient Portal - Contract & Regression Tests", () => {
 
     await portal.verifyAndSubmitSignature({
       username: "subject_001",
-      password: "p123",
+      password: "p123", // pragma: allowlist secret
       meaningCode: "Initial Questionnaire Completion",
     });
 

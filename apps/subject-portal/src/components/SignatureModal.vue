@@ -210,9 +210,9 @@ function restoreSignatureFallbackFocus() {
 </script>
 
 <style scoped>
-.portal-signature-modal-host {
-  --sig-primary-bg: var(--color-cadence-beacon);
-  --sig-primary-border: var(--color-cadence-beacon);
-  --sig-primary-text: var(--semantic-color-text-on-solid);
+.portal-signature-modal-host :deep(.sig-btn-primary) {
+  background: var(--color-cadence-beacon);
+  border-color: var(--color-cadence-beacon);
+  color: var(--semantic-color-text-on-solid);
 }
 </style>

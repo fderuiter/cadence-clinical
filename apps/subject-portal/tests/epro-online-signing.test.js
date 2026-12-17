@@ -197,7 +197,7 @@ describe("Participant-edge direct online ePRO signing & promoted ClinicalSignatu
       answers: { pain_score: 6 },
     };
 
-    const secretToken = "transient-single-use-sig-token-999";
+    const secretToken = "transient-single-use-sig-token-999"; // pragma: allowlist secret
     globalThis.fetch = vi.fn(async (url) => {
       const urlStr = String(url);
       if (urlStr.includes("api/v1/participant/auth/signature-verification")) {

@@ -583,7 +583,7 @@ describe("eConsent Patient Portal - Workflow and Gating Integration Tests", () =
     // Trigger verify signature submit
     await portal.verifyAndSubmitSignature({
       username: "subject_001",
-      password: "my-secret-pin-4444",
+      password: "my-secret-pin-4444", // pragma: allowlist secret
       meaningCode: "Enrollment Confirmation and Consent",
     });
 

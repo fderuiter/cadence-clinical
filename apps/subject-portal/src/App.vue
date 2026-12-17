@@ -87,7 +87,13 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, onBeforeUnmount, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+} from "vue";
 import { ClinicalAnchorLink, ClinicalBreadcrumbs, ClinicalToastHost } from "ui";
 
 import DemoBanner from "./components/DemoBanner.vue";
@@ -102,9 +108,16 @@ import ReconsentModal from "./components/ReconsentModal.vue";
 import SyncDrawer from "./components/SyncDrawer.vue";
 import SyncSuspendedBanner from "./components/SyncSuspendedBanner.vue";
 
-const SignatureModal = defineAsyncComponent(
-  () => import("./components/SignatureModal.vue")
-);
+const loadSignatureModal = () => import("./components/SignatureModal.vue");
+const SignatureModal = defineAsyncComponent(loadSignatureModal);
+
+onMounted(() => {
+  if (typeof navigator === "undefined" || navigator.onLine !== false) {
+    void loadSignatureModal().catch(() => {});
+    void import("./features/signature-submit.js").catch(() => {});
+    void import("./features/epro-offline-queue.js").catch(() => {});
+  }
+});
 import TabBar from "./components/TabBar.vue";
 import { showView } from "./features/navigation.js";
 import { closePeekRecord } from "./features/peek.js";

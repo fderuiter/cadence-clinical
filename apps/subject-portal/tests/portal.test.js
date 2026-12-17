@@ -349,7 +349,7 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
     // Sign and Confirm submission while offline: stays Pending Sync (33%) until server confirms
     await portal.verifyAndSubmitSignature({
       username: "subject_001",
-      password: "pass123",
+      password: "pass123", // pragma: allowlist secret
       meaningCode: "Initial Questionnaire Completion",
     });
 
@@ -457,7 +457,7 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       // Submit first entry (it queues because we are offline)
       await portal.verifyAndSubmitSignature({
         username: "subject_001",
-        password: "pin123",
+        password: "pin123", // pragma: allowlist secret
         meaningCode: "Initial Questionnaire Completion",
       });
 
@@ -471,7 +471,7 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       // Submit second entry
       await portal.verifyAndSubmitSignature({
         username: "subject_001",
-        password: "pin123",
+        password: "pin123", // pragma: allowlist secret
         meaningCode: "Initial Questionnaire Completion",
       });
 
@@ -509,7 +509,7 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
 
       await portal.verifyAndSubmitSignature({
         username: "subject_001",
-        password: "pin123",
+        password: "pin123", // pragma: allowlist secret
         meaningCode: "Initial Questionnaire Completion",
       });
 
@@ -522,7 +522,7 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
 
       await portal.verifyAndSubmitSignature({
         username: "subject_001",
-        password: "pin123",
+        password: "pin123", // pragma: allowlist secret
         meaningCode: "Initial Questionnaire Completion",
       });
 
@@ -604,7 +604,7 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
 
       await portal.verifyAndSubmitSignature({
         username: "subject_001",
-        password: "pin123",
+        password: "pin123", // pragma: allowlist secret
         meaningCode: "Initial Questionnaire Completion",
       });
 
@@ -806,7 +806,7 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       painSlider.dispatchEvent(new Event("input", { bubbles: true }));
       await portal.verifyAndSubmitSignature({
         username: "subject_001",
-        password: "pin123",
+        password: "pin123", // pragma: allowlist secret
         meaningCode: "Initial Questionnaire Completion",
       });
 
@@ -816,7 +816,7 @@ describe("eCOA Companion Patient Portal - Workflow Tests", () => {
       document.getElementById("missed_doses_option_1").checked = true;
       await portal.verifyAndSubmitSignature({
         username: "subject_001",
-        password: "pin123",
+        password: "pin123", // pragma: allowlist secret
         meaningCode: "Initial Questionnaire Completion",
       });
 

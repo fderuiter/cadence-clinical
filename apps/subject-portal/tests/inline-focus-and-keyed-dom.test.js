@@ -339,7 +339,7 @@ describe("Subject Portal Inline Focus Handoffs, Visible Inbox, and Keyed DOM Upd
 
     await verifyAndSubmitSignature({
       username: "subject_mocked_001",
-      password: "ValidPin123!",
+      password: "ValidPin123!", // pragma: allowlist secret
       meaningCode: "Initial Questionnaire Completion",
     });
     await vi.waitFor(() => {

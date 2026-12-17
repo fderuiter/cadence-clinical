@@ -200,7 +200,7 @@
             :required="isOtherMeaning || undefined"
             :aria-required="isOtherMeaning ? 'true' : undefined"
             placeholder="Add a brief note if you selected 'Other'..."
-          />
+          ></textarea>
         </div>
 
         <div
@@ -991,9 +991,9 @@ defineExpose({
 }
 
 .sig-btn-primary {
-  background: var(--sig-primary-bg, var(--color-cadence-core));
-  color: var(--sig-primary-text, var(--semantic-color-cadence-action-text));
-  border: 1px solid var(--sig-primary-border, var(--color-cadence-core));
+  background: var(--color-cadence-core);
+  color: var(--semantic-color-cadence-action-text);
+  border: 1px solid var(--color-cadence-core);
 }
 
 .sig-btn:disabled {

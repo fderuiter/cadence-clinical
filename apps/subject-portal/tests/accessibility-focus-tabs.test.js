@@ -764,7 +764,7 @@ describe("Subject Portal Focus Traps, Closed Drawer Inertness, and 6-Tab Navigat
     expect(validateActiveQuestionnaire()).toBe(true);
     await verifyAndSubmitSignature({
       username: "subject_001",
-      password: "pass123",
+      password: "pass123", // pragma: allowlist secret
       meaningCode: "Initial Questionnaire Completion",
     });
     await settle();
