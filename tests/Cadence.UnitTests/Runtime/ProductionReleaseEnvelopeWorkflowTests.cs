@@ -243,7 +243,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
 
         publishBlock.Should().Contain("--verify-release-assets tmp_etmf/SHA256SUMS")
             .And.Contain("\"${RELEASE_ASSETS[@]}\"")
-            .And.Contain("gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO}");
+            .And.Contain("gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO} --signer-workflow \\\"${REPO}/.github/workflows/production-pipeline.yml\\\" --source-ref \\\"refs/tags/${TAG_NAME}\\\"");
 
         string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-assets-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -555,6 +555,103 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
                 .And.Contain($"gh attestation verify GHCR_IMAGE_DIGESTS.txt {expectedFlags}")
                 .And.Contain($"gh attestation verify oci://{gatewayRef} {expectedFlags}")
                 .And.Contain($"gh attestation verify oci://{kernelRef} {expectedFlags}");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ProductionPipeline_ReleaseNotes_PinSignerWorkflowAndSourceRef()
+    {
+        string repoRoot = FindRepoRoot();
+        string prodWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        int publishStepIdx = prodWorkflow.IndexOf("- name: Publish Immutable GitHub Release", StringComparison.Ordinal);
+        publishStepIdx.Should().BeGreaterThan(0);
+        string publishStep = prodWorkflow[publishStepIdx..];
+
+        Match notesBlockMatch = Regex.Match(
+            publishStep,
+            @"PROVENANCE_DOC=""\$RUNNER_TEMP/SLSA_PROVENANCE\.md""[\s\S]*?\}\s*>\s*""\$PROVENANCE_DOC""",
+            RegexOptions.CultureInvariant);
+        notesBlockMatch.Success.Should().BeTrue("production publish step must generate SLSA_PROVENANCE.md");
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-prod-notes-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string tmpEtmf = Path.Combine(tempDir, "tmp_etmf");
+        Directory.CreateDirectory(tmpEtmf);
+
+        try
+        {
+            string cliArchive = "cadence-cli-v2.4.0-linux-x64.tar.gz";
+            string gatewayRef = "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('1', 64);
+            string kernelRef = "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('2', 64);
+            File.WriteAllText(
+                Path.Combine(tmpEtmf, "GHCR_IMAGE_DIGESTS.txt"),
+                $"{gatewayRef}\n{kernelRef}\n\n");
+            File.WriteAllText(
+                Path.Combine(tmpEtmf, "SHA256SUMS"),
+                string.Join(
+                    '\n',
+                    $"{new string('a', 64)}  Requirements_Traceability_Matrix.md",
+                    $"{new string('b', 64)}  IQ_OQ_PQ_Execution_Report.md",
+                    $"{new string('c', 64)}  {cliArchive}",
+                    $"{new string('d', 64)}  GHCR_IMAGE_DIGESTS.txt",
+                    $"{new string('e', 64)}  RELEASE_ENVELOPE_MANIFEST.json") + "\n");
+
+            var psi = new ProcessStartInfo("bash")
+            {
+                WorkingDirectory = tempDir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("set -euo pipefail\n" + notesBlockMatch.Value);
+            psi.Environment["RUNNER_TEMP"] = tempDir;
+            psi.Environment["REPO"] = "fderuiter/cadence-clinical";
+            psi.Environment["TAG_NAME"] = "v2.4.0";
+            psi.Environment["COMMIT_SHA"] = new string('a', 40);
+            psi.Environment["CLI_ARCHIVE"] = cliArchive;
+            psi.Environment["ATTESTATION_ID"] = "att-456";
+            psi.Environment["ATTESTATION_URL"] = "https://github.com/fderuiter/cadence-clinical/attestations/456";
+
+            using var proc = Process.Start(psi)
+                ?? throw new InvalidOperationException("Failed to start bash for production release notes dry-run.");
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
+            proc.ExitCode.Should().Be(0, $"production release notes dry-run must succeed: {stdout}{stderr}");
+
+            string notes = File.ReadAllText(Path.Combine(tempDir, "SLSA_PROVENANCE.md"));
+            string expectedProductionFlags = "--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/v2.4.0\"";
+            string expectedQualificationFlags = "--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-v2.4.0\"";
+
+            notes.Should().Contain($"gh attestation verify {cliArchive} {expectedProductionFlags}")
+                .And.Contain($"gh attestation verify Requirements_Traceability_Matrix.md {expectedProductionFlags}")
+                .And.Contain($"gh attestation verify IQ_OQ_PQ_Execution_Report.md {expectedProductionFlags}")
+                .And.Contain($"gh attestation verify GHCR_IMAGE_DIGESTS.txt {expectedProductionFlags}")
+                .And.Contain($"gh attestation verify RELEASE_ENVELOPE_MANIFEST.json {expectedProductionFlags}")
+                .And.Contain($"gh attestation verify oci://{gatewayRef} {expectedQualificationFlags}")
+                .And.Contain($"gh attestation verify oci://{kernelRef} {expectedQualificationFlags}");
+
+            string[] verifyLines = notes
+                .Split('\n', StringSplitOptions.TrimEntries)
+                .Where(line => line.StartsWith("gh attestation verify ", StringComparison.Ordinal))
+                .ToArray();
+
+            verifyLines.Should().HaveCount(7, "five release assets and two promoted OCI images must emit verification commands without blank entries");
+            foreach (string verifyLine in verifyLines)
+            {
+                verifyLine.Should().Contain("--signer-workflow \"", $"verification command must pin --signer-workflow: {verifyLine}")
+                    .And.Contain("--source-ref \"", $"verification command must pin --source-ref: {verifyLine}")
+                    .And.NotContain("oci:// ", "empty lines in GHCR_IMAGE_DIGESTS.txt must not emit malformed oci:// commands");
+            }
         }
         finally
         {
