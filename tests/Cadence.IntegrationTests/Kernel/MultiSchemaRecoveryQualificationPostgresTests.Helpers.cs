@@ -11,6 +11,7 @@ using Cadence.Core.Domain.Audit;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Database;
+using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Persistence.Recovery;
@@ -328,6 +329,7 @@ internal static class MultiSchemaRecoveryTestHelpers
         await CopyTableWhereTenantAsync(src, srcTx, dst, dstTx, "kernel", "audit_chain_heads", "tenant_id", tenant.Value, ct);
         await CopyTableWhereTenantAsync(src, srcTx, dst, dstTx, "kernel", "audit_chain_seals", "tenant_id", tenant.Value, ct);
         await CopyTableWhereTenantAsync(src, srcTx, dst, dstTx, "kernel", "idempotency_records", "tenant_id", tenant.Value, ct);
+        await CopyTableWhereTenantAsync(src, srcTx, dst, dstTx, "kernel", "product_write_receipts", "tenant_id", tenant.Value, ct);
 
         // Copy governed audit_log_entries tables
         foreach (string schema in auditSchemas)
@@ -495,8 +497,27 @@ internal static class MultiSchemaRecoveryTestHelpers
         return Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(sb.ToString())));
     }
 
-    public sealed class TestProductAuditDbContext(
+    public class TestProductAuditDbContext(
         DbContextOptions options,
         string schemaName)
         : GxPModuleDbContext(options, schemaName);
+
+    public sealed class TestFolioAuditDbContext(DbContextOptions options)
+        : TestProductAuditDbContext(options, "folio");
+
+    public sealed class TestAllocateAuditDbContext(DbContextOptions options)
+        : TestProductAuditDbContext(options, "allocate");
+
+    public sealed class StaticTenantAccessor(Guid tenantId) : ICurrentTenantAccessor
+    {
+        public Guid? GetCurrentTenantId() => tenantId;
+        public ValueTask<Guid?> GetCurrentTenantIdAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<Guid?>(tenantId);
+        public bool IsSystemSuppressed => false;
+        public bool HasHttpRequestWithoutTenant => false;
+        public bool IsCurrentTenantReadOnly => false;
+        public bool IsHttpWriteExemptFromExpiry => false;
+        public bool IsHttpProductFamilyExempt => false;
+        public IReadOnlyList<string>? CurrentTenantProductFamilies => null;
+        public Cadence.Security.Authentication.TenantScopingCaps? CurrentTenantScoping => null;
+    }
 }

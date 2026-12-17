@@ -59,6 +59,9 @@ internal static class InsertOnlySql
         // Monotonic recovery-epoch control plane (CORE-FEAT-755): epochs advance monotonically and are never modified or removed.
         "recovery_epochs",
 
+        // Durable product-schema write receipts (CORE-NFR-704): insert-only ledger reconciled during isolated recovery.
+        "product_write_receipts",
+
         // Legal holds and disposition decisions (PLAT-FEAT-703 Req 8): insert-only immutable governance history.
         "legal_holds", "disposition_decisions",
 

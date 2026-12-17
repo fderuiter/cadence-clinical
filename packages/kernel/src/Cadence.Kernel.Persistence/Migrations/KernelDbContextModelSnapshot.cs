@@ -18,14 +18,14 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215200000_AddOutboxW3cTraceContext";
+    public override string LastMigrationId => "20261217203038_AddKernelProductWriteReceipts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
             .HasDefaultSchema("kernel")
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "btree_gist");
@@ -4750,6 +4750,65 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "StreamKey", "QuarantinedAt");
 
                 b.ToTable("outbox_quarantine_messages", "kernel");
+            });
+
+        modelBuilder.Entity("Cadence.Kernel.Persistence.Commands.ProductWriteReceiptRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("action");
+
+                b.Property<string>("BlockHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("block_hash");
+
+                b.Property<string>("EntityId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("entity_id");
+
+                b.Property<string>("EntityName")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("entity_name");
+
+                b.Property<DateTimeOffset>("RecordedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("recorded_at_utc");
+
+                b.Property<string>("SchemaName")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("schema_name");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .HasColumnType("bigint")
+                    .HasColumnName("version_index");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "RecordedAtUtc", "SchemaName");
+
+                b.HasIndex("TenantId", "SchemaName", "EntityName", "EntityId", "VersionIndex", "BlockHash")
+                    .IsUnique()
+                    .HasDatabaseName("UX_product_write_receipts_natural_key");
+
+                b.ToTable("product_write_receipts", "kernel");
             });
 
         modelBuilder.Entity("Cadence.Kernel.Persistence.Commands.ProvenanceActivityRecord", b =>

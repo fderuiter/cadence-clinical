@@ -216,3 +216,22 @@ internal sealed class RecoveryEpochConfiguration : IEntityTypeConfiguration<Reco
         builder.HasIndex(x => x.CertificateId).IsUnique();
     }
 }
+
+internal sealed class ProductWriteReceiptConfiguration : IEntityTypeConfiguration<ProductWriteReceiptRecord>
+{
+    public void Configure(EntityTypeBuilder<ProductWriteReceiptRecord> builder)
+    {
+        builder.ToTable("product_write_receipts");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.SchemaName).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.EntityName).HasMaxLength(256).IsRequired();
+        builder.Property(x => x.EntityId).HasMaxLength(256).IsRequired();
+        builder.Property(x => x.Action).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.BlockHash).HasMaxLength(64).IsRequired();
+        builder.HasIndex(x => new { x.TenantId, x.SchemaName, x.EntityName, x.EntityId, x.VersionIndex, x.BlockHash })
+            .IsUnique()
+            .HasDatabaseName("UX_product_write_receipts_natural_key");
+        builder.HasIndex(x => new { x.TenantId, x.RecordedAtUtc, x.SchemaName });
+    }
+}

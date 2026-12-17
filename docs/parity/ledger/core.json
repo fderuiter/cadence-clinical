@@ -3369,26 +3369,35 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Partial",
-    "assertions_passed": 2,
+    "parity_status": "Implemented",
+    "assertions_passed": 3,
     "assertions_total": 3,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": "P0",
     "priority_score": 27,
     "target_phase": "Stage D candidate",
     "scorecard_link": "docs/adr/platform/2026-12-01-product-taxonomy-and-branding.md#seven-phase-master-roadmap",
     "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Abstractions/Recovery/ProductWriteReceiptContracts.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelAuditChainVerifier.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Commands/KernelCommandTransaction.cs",
       "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/RecoveryEpochSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/ProductWriteReceiptSql.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/PostgresProductWriteReceiptStore.cs",
+      "packages/kernel/src/Cadence.Kernel.Persistence/Recovery/KernelRecoveryReconciler.cs",
       "apps/kernel-api/src/KernelMigrationHostedService.cs",
       "packages/database/src/GxPProductTransactionFaultInjector.cs",
       "packages/database/src/GxPProductWriteTransaction.cs",
+      "packages/database/src/GxPAuditInterceptor.cs",
+      "packages/database/src/ProductWriteReceiptWriterOptionsExtension.cs",
       "platform/core/Cadence.Core.GxP/Recovery/PostgresGxPRecoverySchemaParticipant.cs",
-      "packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.cs"
+      "packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.cs",
+      "packages/cli/src/Services/Recovery/CliMultiSchemaRecoveryRunner.Receipts.cs",
+      "packages/cli/src/Services/Recovery/CliRecoveryReconcilerService.cs"
     ],
     "test_evidence": [
+      "tests/Cadence.UnitTests/Kernel/Recovery/ProductWriteReceiptRecoveryGateTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs",
@@ -3396,12 +3405,13 @@
     ],
     "req_ids": [],
     "adr_refs": [
-      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
+      "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation",
+      "ADR-PLATFORM-20261215-durable-product-write-receipts-and-recovery-gate"
     ],
     "amb_refs": [
       "CORE-AMB-710"
     ],
-    "gap_summary": "Post-migration KF001 trigger installation and verification run in KernelMigrationHostedService, and commit-stage fault injection + in-memory receipt-to-audit reconciliation are proven in live PostgreSQL 18 qualification tests. Remaining: persist durable product write receipts during live host writes and invoke receipt reconciliation inside the production recovery/post-restore gate.",
+    "gap_summary": "",
     "pr_ref": null,
     "last_verified_sha": "d0a6e17170f3"
   },

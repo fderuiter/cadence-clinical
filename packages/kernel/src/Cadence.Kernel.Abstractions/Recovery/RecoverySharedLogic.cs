@@ -305,7 +305,8 @@ public static class RecoverySharedLogic
         List<string> blockingReasons,
         long totalAuditEntries,
         Func<ReconciliationCertificate, string> computeCertificateSignature,
-        IReadOnlyList<SchemaReconciliationSummary>? schemaSummaries = null)
+        IReadOnlyList<SchemaReconciliationSummary>? schemaSummaries = null,
+        IReadOnlyList<ProductWriteReceiptReconciliationEntry>? productWriteReceiptOutcomes = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(tenantSummaries);
@@ -318,13 +319,15 @@ public static class RecoverySharedLogic
         ReconciliationCertificate? certificate = null;
         if (passed)
         {
+            long verifiedReceipts = receiptOutcomes.Count(static r => r.HasMatchingAuditTransition)
+                + (productWriteReceiptOutcomes?.Count(static r => r.HasMatchingAuditTransition) ?? 0);
             var unsignedCert = new ReconciliationCertificate(
                 Guid.CreateVersion7(reconciledAt),
                 manifest.BackupId,
                 candidateDigest,
                 reconciledAt,
                 actorId,
-                receiptOutcomes.Count,
+                verifiedReceipts,
                 versionOutcomes.Count,
                 totalAuditEntries,
                 CertificateSignature: string.Empty);
@@ -347,7 +350,8 @@ public static class RecoverySharedLogic
             versionOutcomes,
             blockingReasons,
             certificate,
-            SchemaSummaries: schemaSummaries is { Count: > 0 } ? schemaSummaries : null);
+            SchemaSummaries: schemaSummaries is { Count: > 0 } ? schemaSummaries : null,
+            ProductWriteReceiptOutcomes: productWriteReceiptOutcomes is { Count: > 0 } ? productWriteReceiptOutcomes : null);
 
         return CommandResult<ReconciliationReport>.Success(report);
     }

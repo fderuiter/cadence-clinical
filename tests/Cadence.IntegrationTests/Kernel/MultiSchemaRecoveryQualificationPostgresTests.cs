@@ -18,6 +18,7 @@ using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Recovery;
 using Cadence.Core.GxP.Signatures;
 using Cadence.Database;
+using Cadence.Database.Tenancy;
 using Cadence.Kernel;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Commands;
@@ -1139,7 +1140,7 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
         }
     }
 
-    [Fact(DisplayName = "CORE-NFR-704: Post-migration KF001 fencing covers all 11 governed tables and commit-stage faults preserve RPO=0 with 100% receipt reconciliation")]
+    [Fact(DisplayName = "CORE-NFR-704: Post-migration KF001 fencing covers all 12 governed tables, durable product write receipts enlist atomically, and Host+CLI recovery gate enforces zero-RPO reconciliation")]
     public async Task PostMigrationFencingAndCommitStageFaults_PreserveZeroRpoAndReceiptReconciliation()
     {
         fixture.SkipIfUnavailable();
@@ -1154,49 +1155,136 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
         FencingTriggerVerificationResult fencing = await MultiSchemaRecoveryFencingSql.VerifyInstalledAsync(adminCs, cancellationToken: ct);
         fencing.AllPresentTablesFenced.Should().BeTrue("missing KF001 triggers on: " + string.Join(", ", fencing.MissingTables));
         fencing.FencedTables.Count.Should().Be(MultiSchemaRecoveryFencingSql.GovernedTables.Count);
+        fencing.FencedTables.Should().Contain("kernel.product_write_receipts");
         fencing.MissingTables.Should().BeEmpty();
 
-        // 2. Exercise committed writes + deterministic rollback at all 3 GxPProductTransactionStage hooks (RPO = 0).
+        // 2. Seed tenant + kernel baseline so full Host + CLI recovery reconciliation can verify kernel + product schemas.
         var tenant = await SeedTenantAsync(ct);
         long activeEpoch = await ReadActiveEpochAsync(fixture.ConnectionString!, ct);
+        fixture.WriteAuthorityGuard.SetHostEpoch(activeEpoch);
         var activeGuard = new KernelWriteAuthorityGuard(new KernelConnectionString(fixture.ConnectionString!));
         activeGuard.SetHostEpoch(activeEpoch);
-        DateTimeOffset t0 = fixture.Clock.UtcNow;
-        var acknowledgedReceipts = new List<ProductWriteReceipt>();
 
-        await using (var conn = new NpgsqlConnection(fixture.ConnectionString!))
+        var reg = await fixture.Sender.SendAsync(
+            new RegisterOrganization(
+                tenant,
+                OrganizationId.New(),
+                "Receipt Qualification Site",
+                $"RQ{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}",
+                OrganizationKind.Sponsor,
+                $"receipt-ack-{Guid.NewGuid():N}",
+                Reason),
+            cancellationToken: ct);
+        reg.IsSuccess.Should().BeTrue(reg.Error?.Message);
+        await fixture.AuditChainSealer.SealAsync(tenant, ct);
+
+        var receiptStore = new PostgresProductWriteReceiptStore(
+            new KernelConnectionString(fixture.ConnectionString!),
+            fixture.Clock);
+
+        DbContextOptions BuildProductOptions<TContext>(IKernelWriteAuthorityGuard guard)
+            where TContext : DbContext =>
+            new DbContextOptionsBuilder<TContext>()
+                .UseNpgsql(fixture.ConnectionString!)
+                .UseCadenceStandaloneTenancy(new StaticTenantAccessor(tenant.Value), isRelational: true)
+                .UseCadenceWriteAuthorityGuard(guard)
+                .UseCadenceProductWriteReceiptWriter(receiptStore)
+                .AddInterceptors(new GxPAuditInterceptor(() => KernelPostgresFixture.ActorId, fixture.Clock))
+                .Options;
+
+        var activeFolioOpts = BuildProductOptions<TestFolioAuditDbContext>(activeGuard);
+        var activeAllocateOpts = BuildProductOptions<TestAllocateAuditDbContext>(activeGuard);
+
+        // 3. Commit live folio + allocate product writes through GxPProductWriteTransaction -> durable kernel.product_write_receipts.
+        await using (var folioDb = new TestFolioAuditDbContext(activeFolioOpts))
         {
-            await conn.OpenAsync(ct);
-
-            // Committed folio + allocate writes (acknowledged)
-            await using var tx = await conn.BeginTransactionAsync(ct);
-            await activeGuard.EnforceOnTransactionAsync(conn, tx, ct);
-            AuditLogEntry folioCommit = await InsertAuditEntryAsync(
-                conn, tx, "folio", tenant.Value, "CrfRecord", "crf-rpo-1", "CREATE",
-                t0.UtcDateTime, KernelPostgresFixture.ActorId, "Committed eCRF entry",
-                1, """{"bp":"120/80"}""", string.Empty, ct);
-            AuditLogEntry allocateCommit = await InsertAuditEntryAsync(
-                conn, tx, "allocate", tenant.Value, "RandomizationAllocation", "ARM-ACTIVE-1", "CREATE",
-                t0.AddSeconds(1).UtcDateTime, KernelPostgresFixture.ActorId, "Blinded randomization allocation",
-                1, """{"arm":"A"}""", string.Empty, ct);
-            await tx.CommitAsync(ct);
-
-            acknowledgedReceipts.Add(new ProductWriteReceipt(
-                tenant, "folio", "CrfRecord", "crf-rpo-1", 1, "CREATE", folioCommit.BlockHash));
-            acknowledgedReceipts.Add(new ProductWriteReceipt(
-                tenant, "allocate", "RandomizationAllocation", "ARM-ACTIVE-1", 1, "CREATE", allocateCommit.BlockHash));
+            await GxPProductWriteTransaction.PersistAuditedChangesAsync(
+                folioDb,
+                _ =>
+                {
+                    AuditActions.Record(
+                        folioDb,
+                        new AuditAction(
+                            "CrfRecord",
+                            "crf-rpo-1",
+                            "CREATE",
+                            KernelPostgresFixture.ActorId,
+                            "Committed eCRF entry",
+                            """{"bp":"120/80"}"""));
+                    return Task.FromResult(true);
+                },
+                cancellationToken: ct);
         }
 
-        // Fault-injected writes via GxPProductWriteTransaction.PersistAuditedChangesAsync across all 3 commit stages
-        // must throw, roll back cleanly (never acknowledged), and leave zero orphan audit rows.
-        var productOpts = new DbContextOptionsBuilder<TestProductAuditDbContext>()
-            .UseNpgsql(fixture.ConnectionString!)
-            .UseCadenceWriteAuthorityGuard(activeGuard)
-            .Options;
+        await using (var allocateDb = new TestAllocateAuditDbContext(activeAllocateOpts))
+        {
+            await GxPProductWriteTransaction.PersistAuditedChangesAsync(
+                allocateDb,
+                _ =>
+                {
+                    AuditActions.Record(
+                        allocateDb,
+                        new AuditAction(
+                            "RandomizationAllocation",
+                            "ARM-ACTIVE-1",
+                            "CREATE",
+                            KernelPostgresFixture.ActorId,
+                            "Blinded randomization allocation",
+                            """{"arm":"A"}"""));
+                    return Task.FromResult(true);
+                },
+                cancellationToken: ct);
+        }
 
+        // 4. Verify KA001 immutability (UPDATE/DELETE rejected) on kernel.product_write_receipts.
+        await using (var immutConn = new NpgsqlConnection(adminCs))
+        {
+            await immutConn.OpenAsync(ct);
+            await using var updateCmd = new NpgsqlCommand(
+                "UPDATE kernel.product_write_receipts SET action = 'TAMPERED' WHERE tenant_id = @tid",
+                immutConn);
+            updateCmd.Parameters.AddWithValue("tid", tenant.Value);
+            PostgresException updateEx = await Assert.ThrowsAsync<PostgresException>(() => updateCmd.ExecuteNonQueryAsync(ct));
+            updateEx.SqlState.Should().Be("KA001");
+
+            await using var deleteCmd = new NpgsqlCommand(
+                "DELETE FROM kernel.product_write_receipts WHERE tenant_id = @tid",
+                immutConn);
+            deleteCmd.Parameters.AddWithValue("tid", tenant.Value);
+            PostgresException deleteEx = await Assert.ThrowsAsync<PostgresException>(() => deleteCmd.ExecuteNonQueryAsync(ct));
+            deleteEx.SqlState.Should().Be("KA001");
+        }
+
+        // 5. Verify KF001 stale-writer fencing rolls back without leaving orphaned product_write_receipts.
+        if (activeEpoch > 0)
+        {
+            var staleGuard = new KernelWriteAuthorityGuard(new KernelConnectionString(fixture.ConnectionString!));
+            staleGuard.SetHostEpoch(activeEpoch - 1);
+            await using var staleDb = new TestFolioAuditDbContext(BuildProductOptions<TestFolioAuditDbContext>(staleGuard));
+            Func<Task> staleWrite = () => GxPProductWriteTransaction.PersistAuditedChangesAsync(
+                staleDb,
+                _ =>
+                {
+                    AuditActions.Record(
+                        staleDb,
+                        new AuditAction(
+                            "CrfRecord",
+                            "crf-stale-epoch",
+                            "CREATE",
+                            KernelPostgresFixture.ActorId,
+                            "Stale epoch write",
+                            """{"stale":true}"""));
+                    return Task.FromResult(true);
+                },
+                cancellationToken: ct);
+            await staleWrite.Should().ThrowAsync<WriteAuthorityFencedException>();
+        }
+
+        // 6. Fault-injected writes via GxPProductWriteTransaction.PersistAuditedChangesAsync across all 3 commit stages
+        // must throw, roll back cleanly (never acknowledged), and leave zero orphan audit rows or write receipts.
         foreach (GxPProductTransactionStage stage in Enum.GetValues<GxPProductTransactionStage>())
         {
-            await using var productDb = new TestProductAuditDbContext(productOpts, "folio");
+            await using var productDb = new TestFolioAuditDbContext(activeFolioOpts);
             var injector = new ThrowAtStageFaultInjector(stage);
             using IDisposable faultScope = GxPProductTransactionFaultInjectorAmbient.Push(injector);
 
@@ -1204,27 +1292,16 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
                 productDb,
                 _ =>
                 {
-                    DateTime ts = AuditLogEntry.NormalizeTimestamp(t0.AddSeconds(10).UtcDateTime);
-                    string entityId = $"crf-fault-{stage}";
-                    var entry = new AuditLogEntry
-                    {
-                        Id = Guid.CreateVersion7(),
-                        EntityName = "CrfRecord",
-                        EntityId = entityId,
-                        Action = "CREATE",
-                        Timestamp = ts,
-                        UserId = KernelPostgresFixture.ActorId,
-                        ReasonForChange = $"Faulted at {stage}",
-                        VersionIndex = 1,
-                        ChangesJson = """{"fault":true}""",
-                        PredecessorHash = string.Empty,
-                        BlockHash = AuditLogEntry.ComputeBlockHash(
-                            "CrfRecord", entityId, "CREATE", ts, KernelPostgresFixture.ActorId, 1, """{"fault":true}""", string.Empty),
-                    };
-                    productDb.AuditLogEntries.Add(entry);
-                    productDb.Entry(entry).Property(Cadence.Database.Tenancy.StandaloneTenantModelExtensions.TenantPropertyName).CurrentValue =
-                        new Cadence.Core.GxP.Identity.ClinicalTenantId(tenant.Value);
-                    return Task.FromResult(entry.Id);
+                    AuditActions.Record(
+                        productDb,
+                        new AuditAction(
+                            "CrfRecord",
+                            $"crf-fault-{stage}",
+                            "CREATE",
+                            KernelPostgresFixture.ActorId,
+                            $"Faulted at {stage}",
+                            """{"fault":true}"""));
+                    return Task.FromResult(true);
                 },
                 cancellationToken: ct);
 
@@ -1233,41 +1310,205 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
             injector.HitCount.Should().Be(1, $"fault injector hook must execute for {stage}");
         }
 
-        // 3. Reconcile acknowledged receipts against verified audit transitions (zero loss, zero orphan fault rows, allocate redacted).
-        var verifiedAudits = new List<VerifiedSchemaAuditReference>();
-        await using (var conn = new NpgsqlConnection(fixture.ConnectionString!))
-        {
-            await conn.OpenAsync(ct);
-            foreach (string schema in new[] { "folio", "allocate" })
-            {
-                await using var tx = await conn.BeginTransactionAsync(ct);
-                await ExecAsync(conn, $"SELECT set_config('app.current_tenant_id', '{tenant.Value:D}', true)", ct, tx);
-                await using var cmd = new NpgsqlCommand(
-                    $"""SELECT "EntityName", "EntityId", "VersionIndex", "Action", "BlockHash" FROM "{schema}"."audit_log_entries" WHERE tenant_id = @tid""",
-                    conn,
-                    tx);
-                cmd.Parameters.AddWithValue("tid", tenant.Value);
-                await using (var reader = await cmd.ExecuteReaderAsync(ct))
-                {
-                    while (await reader.ReadAsync(ct))
-                    {
-                        verifiedAudits.Add(new VerifiedSchemaAuditReference(
-                            schema, reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3), reader.GetString(4)));
-                    }
-                }
+        // Verify durable ledger has exactly the 2 committed receipts (0 orphans from faulted/stale attempts)
+        // and RLS blinding hides allocate receipts from non-blinded reads while boolean probe detects them.
+        IReadOnlyList<ProductWriteReceipt> blindedReceipts = await receiptStore.ReadForTenantAsync(
+            tenant,
+            includeBlindedScope: true,
+            cancellationToken: ct);
+        blindedReceipts.Should().HaveCount(2, "faulted and stale writes must leave zero orphaned durable receipts");
+        blindedReceipts.Select(r => r.SchemaName).Should().BeEquivalentTo("folio", "allocate");
 
-                await tx.CommitAsync(ct);
+        IReadOnlyList<ProductWriteReceipt> nonBlindedReceipts = await receiptStore.ReadForTenantAsync(
+            tenant,
+            includeBlindedScope: false,
+            cancellationToken: ct);
+        nonBlindedReceipts.Should().ContainSingle(r => r.SchemaName == "folio");
+        (await receiptStore.HasBlindedReceiptsAsync(tenant, ct)).Should().BeTrue();
+
+        // 7. Capture consistent snapshot into an isolated candidate DB and reconcile through BOTH Host and CLI.
+        string candidateDbName = $"cadence_rcpt_cand_{Guid.NewGuid():N}";
+        string candidateRole = $"{candidateDbName}_app";
+        string candidatePassword = Guid.NewGuid().ToString("N");
+        string serverAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = "postgres" }.ConnectionString;
+        string candidateAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = candidateDbName }.ConnectionString;
+        string candidateAppConn = new NpgsqlConnectionStringBuilder(adminCs)
+        {
+            Database = candidateDbName,
+            Username = candidateRole,
+            Password = candidatePassword,
+        }.ConnectionString;
+
+        await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConn, $"CREATE DATABASE \"{candidateDbName}\"", ct);
+        await PostgresTestServer.ExecuteAdminDdlAsync(
+            serverAdminConn,
+            $"CREATE ROLE \"{candidateRole}\" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{candidatePassword}'",
+            ct);
+
+        int verifiedProductReceipts = 0;
+        int unmatchedProductReceipts = -1;
+        bool hostReconciliationVerified = false;
+        bool cliReconciliationVerified = false;
+        bool allocateBlindingVerified = false;
+
+        try
+        {
+            await KernelDatabase.MigrateAsync(candidateAdminConn, ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(candidateAdminConn, KernelDatabase.GrantAppRoleSql(candidateRole), ct);
+            await ProvisionGovernedSchemasAsync(candidateAdminConn, candidateRole, ct);
+
+            var scope = new RecoveryScope([tenant]);
+            var blindedCaller = AuthorizedCaller(
+                tenant,
+                canAccessBlindedScope: true,
+                RecoveryCapabilities.CaptureBackup,
+                RecoveryCapabilities.ReconcileCandidate);
+            var nonBlindedCaller = AuthorizedCaller(
+                tenant,
+                canAccessBlindedScope: false,
+                RecoveryCapabilities.ReconcileCandidate);
+
+            string[] governedSchemas = ["core", "folio", "allocate"];
+            byte[] signingKey = Encoding.UTF8.GetBytes("cadence-receipt-recovery-key-32b!");
+            var cliSigner = new CliRecoverySigner(signingKey);
+            var cliAuthorizer = new CliRecoveryScopeAuthorizer();
+
+            var cliCapture = new CliBackupCaptureService(
+                fixture.ConnectionString!,
+                cliAuthorizer,
+                cliSigner,
+                fixture.Clock,
+                governedSchemas);
+
+            var captureResult = await cliCapture.CaptureAsync(
+                blindedCaller,
+                new BackupCaptureRequest(scope, Reason),
+                artifactExporter: async (snapshotId, token) =>
+                {
+                    await CopyMultiSchemaSnapshotAsync(adminCs, candidateAdminConn, snapshotId, tenant, governedSchemas, token);
+                    string sha = ComputeExportDigest($"receipt-snapshot:{snapshotId}");
+                    return
+                    [
+                        new BackupArtifactDigest("logical/clinical_records.snap", sha, 1024, "clinical_records"),
+                        new BackupArtifactDigest("logical/audit_entries.snap", sha, 512, "audit_entries"),
+                        new BackupArtifactDigest("logical/audit_chain_heads.snap", sha, 128, "audit_chain_heads"),
+                        new BackupArtifactDigest("logical/audit_chain_seals.snap", sha, 128, "audit_chain_seals"),
+                        new BackupArtifactDigest("logical/idempotency_records.snap", sha, 256, "idempotency_records"),
+                    ];
+                },
+                cancellationToken: ct);
+            captureResult.IsSuccess.Should().BeTrue(captureResult.Error?.Message);
+            BackupManifest manifest = captureResult.Value!;
+            string candidateDigest = CliRecoveryReconcilerService.ComputeCandidateDigest(manifest, candidateAppConn);
+
+            // 7a. Authorized blinded caller -> Host + CLI both Verified with redacted allocate receipt outcomes.
+            var cliReconciler = new CliRecoveryReconcilerService(
+                candidateAppConn,
+                cliAuthorizer,
+                cliSigner,
+                fixture.Clock,
+                governedSchemas,
+                TestSignatureKeys);
+
+            var cliBlindedRes = await cliReconciler.ReconcileAsync(blindedCaller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            cliBlindedRes.IsSuccess.Should().BeTrue(cliBlindedRes.Error?.Message);
+            ReconciliationReport cliBlindedReport = cliBlindedRes.Value!;
+            cliBlindedReport.Status.Should().Be(ReconciliationStatus.Verified, string.Join("; ", cliBlindedReport.BlockingReasons));
+            cliBlindedReport.Certificate.Should().NotBeNull();
+            cliBlindedReport.Certificate!.VerifiedReceipts.Should().BeGreaterThanOrEqualTo(2);
+            cliBlindedReport.ProductWriteReceiptOutcomes.Should().NotBeNull();
+            cliBlindedReport.ProductWriteReceiptOutcomes!.Should().HaveCount(2);
+            cliBlindedReport.ProductWriteReceiptOutcomes.Should().OnlyContain(o => o.HasMatchingAuditTransition);
+            cliBlindedReport.ProductWriteReceiptOutcomes.Single(o => o.SchemaName == "allocate").EntityId.Should().Be("[REDACTED]");
+
+            string cliMarkdown = CliRecoveryReconcilerService.RenderMarkdownReport(cliBlindedReport);
+            cliMarkdown.Should().Contain("## Product Write Receipt Reconciliation");
+            cliMarkdown.Should().Contain("[REDACTED]");
+            cliMarkdown.Should().NotContain("ARM-ACTIVE-1");
+
+            await using var hostSp = BuildHostRecoveryProvider(candidateAppConn, signingKey, governedSchemas);
+            var hostReconciler = hostSp.GetRequiredService<IKernelRecoveryReconciler>();
+            var hostBlindedRes = await hostReconciler.ReconcileAsync(blindedCaller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            hostBlindedRes.IsSuccess.Should().BeTrue(hostBlindedRes.Error?.Message);
+            ReconciliationReport hostBlindedReport = hostBlindedRes.Value!;
+            hostBlindedReport.Status.Should().Be(ReconciliationStatus.Verified, string.Join("; ", hostBlindedReport.BlockingReasons));
+            hostBlindedReport.Certificate.Should().NotBeNull();
+            hostBlindedReport.Certificate!.VerifiedReceipts.Should().BeGreaterThanOrEqualTo(2);
+            hostBlindedReport.ProductWriteReceiptOutcomes.Should().NotBeNull();
+            hostBlindedReport.ProductWriteReceiptOutcomes!.Should().HaveCount(2);
+            hostBlindedReport.ProductWriteReceiptOutcomes.Should().OnlyContain(o => o.HasMatchingAuditTransition);
+            hostBlindedReport.ProductWriteReceiptOutcomes.Single(o => o.SchemaName == "allocate").EntityId.Should().Be("[REDACTED]");
+
+            verifiedProductReceipts = hostBlindedReport.ProductWriteReceiptOutcomes.Count(o => o.HasMatchingAuditTransition);
+            unmatchedProductReceipts = hostBlindedReport.ProductWriteReceiptOutcomes.Count(o => !o.HasMatchingAuditTransition);
+            hostReconciliationVerified = hostBlindedReport.Status == ReconciliationStatus.Verified && hostBlindedReport.Certificate is not null;
+            cliReconciliationVerified = cliBlindedReport.Status == ReconciliationStatus.Verified && cliBlindedReport.Certificate is not null;
+
+            // 7b. Non-blinded caller -> Host + CLI both fail closed with RedactedBlindingAuthorityRequired and zero allocate leakage.
+            var cliNonBlindedRes = await cliReconciler.ReconcileAsync(nonBlindedCaller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            cliNonBlindedRes.IsSuccess.Should().BeTrue(cliNonBlindedRes.Error?.Message);
+            ReconciliationReport cliNonBlindedReport = cliNonBlindedRes.Value!;
+            cliNonBlindedReport.Status.Should().Be(ReconciliationStatus.Blocked);
+            cliNonBlindedReport.Certificate.Should().BeNull();
+            cliNonBlindedReport.BlockingReasons.Should().Contain(r => r.Contains("Blinded scope authority is required", StringComparison.Ordinal));
+            string nonBlindedMd = CliRecoveryReconcilerService.RenderMarkdownReport(cliNonBlindedReport);
+            nonBlindedMd.Should().NotContain("ARM-ACTIVE-1");
+
+            var hostNonBlindedRes = await hostReconciler.ReconcileAsync(nonBlindedCaller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            hostNonBlindedRes.IsSuccess.Should().BeTrue(hostNonBlindedRes.Error?.Message);
+            ReconciliationReport hostNonBlindedReport = hostNonBlindedRes.Value!;
+            hostNonBlindedReport.Status.Should().Be(ReconciliationStatus.Blocked);
+            hostNonBlindedReport.Certificate.Should().BeNull();
+            hostNonBlindedReport.BlockingReasons.Should().Contain(r => r.Contains("Blinded scope authority is required", StringComparison.Ordinal));
+            string.Join(" ", hostNonBlindedReport.BlockingReasons).Should().NotContain("ARM-ACTIVE-1");
+
+            allocateBlindingVerified =
+                cliNonBlindedReport.Status == ReconciliationStatus.Blocked &&
+                hostNonBlindedReport.Status == ReconciliationStatus.Blocked &&
+                !nonBlindedMd.Contains("ARM-ACTIVE-1", StringComparison.Ordinal) &&
+                !cliMarkdown.Contains("ARM-ACTIVE-1", StringComparison.Ordinal);
+
+            // 7c. Missing/tampered audit transition -> Host + CLI both fail closed with Blocked and null Certificate.
+            await using (var candAdmin = new NpgsqlConnection(candidateAdminConn))
+            {
+                await candAdmin.OpenAsync(ct);
+                await ExecAsync(candAdmin, """DELETE FROM "folio"."audit_log_entries" """, ct);
             }
+
+            var cliTamperedRes = await cliReconciler.ReconcileAsync(blindedCaller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            cliTamperedRes.IsSuccess.Should().BeTrue();
+            cliTamperedRes.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+            cliTamperedRes.Value.Certificate.Should().BeNull();
+
+            var hostTamperedRes = await hostReconciler.ReconcileAsync(blindedCaller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            hostTamperedRes.IsSuccess.Should().BeTrue();
+            hostTamperedRes.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+            hostTamperedRes.Value.Certificate.Should().BeNull();
+        }
+        finally
+        {
+            await DropCandidateAsync(serverAdminConn, candidateAdminConn, candidateAppConn, candidateDbName, candidateRole, ct);
         }
 
-        verifiedAudits.Should().HaveCount(2, "faulted commit-stage transactions must leave zero orphan audit rows");
-
-        var unblindedCaller = AuthorizedCaller(tenant, true, RecoveryCapabilities.ReconcileCandidate);
-        IReadOnlyList<ProductWriteReceiptReconciliationEntry> reconciled =
-            CliMultiSchemaRecoveryRunner.ReconcileProductWriteReceipts(unblindedCaller, tenant, acknowledgedReceipts, verifiedAudits);
-        reconciled.Should().HaveCount(2);
-        reconciled.Should().OnlyContain(r => r.HasMatchingAuditTransition);
-        reconciled.Single(r => r.SchemaName == "allocate").EntityId.Should().Be("[REDACTED]");
+        // 8. Emit machine-readable receipt reconciliation evidence when running under Annex 11 rehearsal.
+        string? evidenceDir = Environment.GetEnvironmentVariable("CADENCE_TEST_EVIDENCE_DIR");
+        if (!string.IsNullOrWhiteSpace(evidenceDir))
+        {
+            Directory.CreateDirectory(evidenceDir);
+            string evidencePath = Path.Combine(evidenceDir, "product-write-receipt-reconciliation.json");
+            string payload = JsonSerializer.Serialize(
+                new
+                {
+                    verified_product_receipts = verifiedProductReceipts,
+                    unmatched_product_receipts = unmatchedProductReceipts,
+                    host_reconciliation_verified = hostReconciliationVerified,
+                    cli_reconciliation_verified = cliReconciliationVerified,
+                    allocate_blinding_verified = allocateBlindingVerified,
+                    governed_fenced_tables_count = fencing.FencedTables.Count,
+                },
+                new JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(evidencePath, payload + Environment.NewLine, Encoding.UTF8, ct);
+        }
     }
 
     private static async Task ProvisionAllGovernedSchemasAsync(string adminCs, string appRole, CancellationToken ct)
