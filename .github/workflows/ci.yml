@@ -116,6 +116,9 @@ jobs:
       - name: Run Hadolint on Dockerfiles
         run: node scripts/run-cli.js check hadolint
 
+      - name: Validate Docker Compose configuration
+        run: docker compose -f docker/docker-compose.yml config -q
+
       - name: Run ShellCheck on shell scripts
         run: node scripts/run-cli.js check shellcheck
 
@@ -584,9 +587,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-
-      - name: Validate Docker Compose configuration
-        run: docker compose -f docker/docker-compose.yml config -q
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -1658,7 +1658,9 @@ jobs:
             esac
 
             case "$file" in
-              docker/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/dependabot.yml|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              packages/cli/**/*.cs)
+                ;;
+              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)

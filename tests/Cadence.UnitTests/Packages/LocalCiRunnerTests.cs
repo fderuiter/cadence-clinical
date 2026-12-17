@@ -160,8 +160,8 @@ public class LocalCiRunnerTests
     [Theory]
     [InlineData("actionlint", "static-and-lint")]
     [InlineData("hadolint", "static-and-lint")]
+    [InlineData("docker", "static-and-lint")]
     [InlineData("shellcheck", "static-and-lint")]
-    [InlineData("docker", "container-security")]
     [InlineData("trivy", "container-security")]
     public void LocalCiCommand_ExitsOneWhenARequiredToolIsMissing_UnlessAllowMissingToolsOrAllowSkipIsPassed(string missingTool, string jobKey)
     {
@@ -815,23 +815,22 @@ public class LocalCiRunnerTests
         var env = Environment(docker: false);
 
         var strictResults = LocalCiRunner.Run(jobs, Defaults with { RequestedJobs = ["container-security"] }, env);
-        strictResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Failed, CiOutcome.NotRun, CiOutcome.NotRun, CiOutcome.Skipped);
+        strictResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Failed, CiOutcome.NotRun, CiOutcome.Skipped);
         strictResults[0].Note.Should().Contain("Docker daemon is not reachable").And.Contain("--allow-missing-tools");
         _ran.Should().BeEmpty();
 
         var dbSkipOnlyResults = LocalCiRunner.Run(jobs, Defaults with { AllowDbSkip = true, RequestedJobs = ["container-security"] }, env);
-        dbSkipOnlyResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Failed, CiOutcome.NotRun, CiOutcome.NotRun, CiOutcome.Skipped);
+        dbSkipOnlyResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Failed, CiOutcome.NotRun, CiOutcome.Skipped);
 
         var skipResults = LocalCiRunner.Run(jobs, Defaults with { AllowMissingTools = true, RequestedJobs = ["container-security"] }, env);
-        skipResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Skipped, CiOutcome.Skipped, CiOutcome.Skipped, CiOutcome.Skipped);
+        skipResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Skipped, CiOutcome.Skipped, CiOutcome.Skipped);
         skipResults[0].Note.Should().Contain("Docker daemon unavailable (--allow-missing-tools)");
         skipResults[1].Note.Should().Contain("Docker daemon unavailable (--allow-missing-tools)");
-        skipResults[2].Note.Should().Contain("Docker daemon unavailable (--allow-missing-tools)");
         _ran.Should().BeEmpty();
     }
 
     [Fact]
-    public void ContainerSecurity_ValidatesComposeAndBuildsAndScansAllTwentyImages_AndRespectsDiffScopeUnlessExplicitlyRequested()
+    public void ContainerSecurity_BuildsAndScansAllImages_AndRespectsDiffScopeUnlessExplicitlyRequested()
     {
         var jobs = CiPlan.Select(["container-security"]);
         var skippedScope = new CiContainerScanScope(false, "no container or dependency changes against origin/main (pass --job container-security to force)");
@@ -841,7 +840,7 @@ public class LocalCiRunnerTests
             containerSecurityScope: skippedScope);
 
         var defaultRunResults = LocalCiRunner.Run(jobs, Defaults, envWhenNoDiffAndMissingTools);
-        defaultRunResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Skipped, CiOutcome.Skipped, CiOutcome.Skipped, CiOutcome.Skipped);
+        defaultRunResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Skipped, CiOutcome.Skipped, CiOutcome.Skipped);
         defaultRunResults[0].Note.Should().Contain("no container or dependency changes");
 
         var capturedCommands = new List<string>();
@@ -865,11 +864,10 @@ public class LocalCiRunnerTests
             jobs,
             Defaults with { RequestedJobs = ["container-security"] },
             readyEnv);
-        forcedResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Passed, CiOutcome.Passed, CiOutcome.Passed, CiOutcome.Skipped);
-        capturedCommands.Should().HaveCount(43);
-        capturedCommands[0].Should().Be("docker compose -f docker/docker-compose.yml config -q");
-        capturedCommands.Skip(1).Take(21).Should().OnlyContain(c => c.StartsWith("docker build ", StringComparison.Ordinal));
-        capturedCommands.Skip(22).Should().OnlyContain(c => c.StartsWith("trivy image ", StringComparison.Ordinal));
+        forcedResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Passed, CiOutcome.Passed, CiOutcome.Skipped);
+        capturedCommands.Should().HaveCount(42);
+        capturedCommands.Take(21).Should().OnlyContain(c => c.StartsWith("docker build ", StringComparison.Ordinal));
+        capturedCommands.Skip(21).Should().OnlyContain(c => c.StartsWith("trivy image ", StringComparison.Ordinal));
     }
 
     [Fact]

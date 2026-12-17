@@ -256,15 +256,24 @@ public static class CiPlan
     ];
 
     /// <summary>
+    /// File globs in <c>.github/workflows/ci.yml</c> (<c>classify</c>) excluded from setting <c>container_scan=true</c> on pull requests and merge-group runs.
+    /// </summary>
+    public static IReadOnlyList<string> ContainerScanExcludedGlobs { get; } =
+    [
+        "packages/cli/**/*.cs",
+    ];
+
+    /// <summary>
     /// File globs in <c>.github/workflows/ci.yml</c> (<c>classify</c>) that set <c>container_scan=true</c> on pull requests and merge-group runs.
     /// </summary>
     public static IReadOnlyList<string> ContainerScanTriggerGlobs { get; } =
     [
-        "docker/*",
+        "docker/Dockerfile.dotnet",
+        "docker/sce/python/*",
+        "docker/sce/r/*",
         "Dockerfile*",
         "*/Dockerfile*",
         ".dockerignore",
-        ".github/dependabot.yml",
         ".github/workflows/ci.yml",
         ".config/dotnet-tools.json",
         "Cadence.slnx",
@@ -283,7 +292,7 @@ public static class CiPlan
         "products/**/*.cs",
     ];
 
-    /// <summary>Whether a repository-relative path matches <see cref="ContainerScanTriggerGlobs"/> as bash <c>case</c> evaluates them.</summary>
+    /// <summary>Whether a repository-relative path matches <see cref="ContainerScanTriggerGlobs"/> (and not <see cref="ContainerScanExcludedGlobs"/>) as bash <c>case</c> evaluates them.</summary>
     public static bool IsContainerScanTrigger(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -303,7 +312,16 @@ public static class CiPlan
             return false;
         }
 
-        return normalized.StartsWith("docker/", StringComparison.Ordinal)
+        if (normalized.StartsWith("packages/cli/", StringComparison.Ordinal)
+            && normalized["packages/cli/".Length..].Contains('/', StringComparison.Ordinal)
+            && normalized.EndsWith(".cs", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return normalized == "docker/Dockerfile.dotnet"
+            || normalized.StartsWith("docker/sce/python/", StringComparison.Ordinal)
+            || normalized.StartsWith("docker/sce/r/", StringComparison.Ordinal)
             || normalized.StartsWith("Dockerfile", StringComparison.Ordinal)
             || normalized.Contains("/Dockerfile", StringComparison.Ordinal)
             || normalized.EndsWith(".csproj", StringComparison.Ordinal)
@@ -320,7 +338,6 @@ public static class CiPlan
                 && normalized["products/".Length..].Contains('/', StringComparison.Ordinal)
                 && normalized.EndsWith(".cs", StringComparison.Ordinal))
             || normalized is ".dockerignore"
-                or ".github/dependabot.yml"
                 or ".github/workflows/ci.yml"
                 or ".config/dotnet-tools.json"
                 or "Cadence.slnx"
@@ -415,6 +432,13 @@ public static class CiPlan
                 ToolHint = $"provision hadolint {CliLinterGateService.HadolintVersion} into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
                 EnvironmentIfPassed = NativeAotCacheHit,
                 Commands = [NodeCli("check", "hadolint")],
+            },
+            new("static-and-lint", "Validate Docker Compose configuration")
+            {
+                RequiredTool = "docker",
+                NeedsDocker = false,
+                ToolHint = "install Docker CLI to validate Docker Compose files (docs/LOCAL_DEV_ENVIRONMENT.md)",
+                Commands = [new CiCommand("docker", ["compose", "-f", "docker/docker-compose.yml", "config", "-q"])],
             },
             new("static-and-lint", "Run ShellCheck on shell scripts")
             {
@@ -554,13 +578,6 @@ public static class CiPlan
 
         var containerSecurity = new CiJob(ContainerSecurityJobKey, "Container Build & Vulnerability Scan",
         [
-            new(ContainerSecurityJobKey, "Validate Docker Compose configuration")
-            {
-                RequiredTool = "docker",
-                NeedsDocker = true,
-                ToolHint = "install Docker and start the Docker daemon (docs/LOCAL_DEV_ENVIRONMENT.md)",
-                Commands = [new CiCommand("docker", ["compose", "-f", "docker/docker-compose.yml", "config", "-q"])],
-            },
             new(ContainerSecurityJobKey, "Build container image for security scan")
             {
                 NeedsDocker = true,
