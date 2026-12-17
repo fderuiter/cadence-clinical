@@ -243,6 +243,35 @@ test.describe("Mobile 390x844 Query-Synced Routes, Breadcrumbs, 90dvh Peek Sheet
     await page.addInitScript(() => {
       sessionStorage.setItem("mock_user_id", "subject_mocked_001");
       sessionStorage.setItem("mock_token", "mock_jwt_token_xyz_123"); // pragma: allowlist secret
+      window.Keycloak = class MockKeycloak {
+        constructor() {
+          this.authenticated = false;
+          this.subject = null;
+          this.token = null;
+          this.tokenParsed = null;
+        }
+        async init() {
+          this.authenticated = true;
+          this.subject = "subject_mocked_001";
+          this.token = "oidc_stub_access_token_mobile_001"; // pragma: allowlist secret
+          this.tokenParsed = {
+            sub: "subject_mocked_001",
+            preferred_username: "subject_mocked_001",
+            study_id: "CADENCE-101",
+            site_id: "SITE-101",
+          };
+          return true;
+        }
+        async updateToken() {
+          return false;
+        }
+        async logout() {
+          this.authenticated = false;
+          this.subject = null;
+          this.token = null;
+          this.tokenParsed = null;
+        }
+      };
     });
 
     // 1. Demo build (port 5175): cold deep-link reload onto /questionnaire?assignmentId=assign_01

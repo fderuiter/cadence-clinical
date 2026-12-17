@@ -1,11 +1,12 @@
 // Local audit ledger: hash-chained blocks rendered into the footer timeline.
 import { buildLedgerBlock, createSrOnlyActionButton } from "ui";
-
+import { registerLogoutHook } from "../infrastructure/session-security.js";
 import { state } from "../stores/state.js";
 import { demoNowIso } from "../utils/demoMode.js";
 import { humanizeExpenseReviewNotes } from "../utils/participantCopy.js";
 import { openLedgerPeek } from "./peek.js";
 import { getInstrumentDisplayName } from "./site-support.js";
+registerLogoutHook(() => renderLedger());
 
 function escapeHtml(value) {
   return String(value ?? "")

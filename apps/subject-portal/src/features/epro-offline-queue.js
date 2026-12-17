@@ -1,5 +1,5 @@
 // Shared local persistence and encrypted offline queue helpers for ePRO diary signing.
-import { decryptAESGCM, deriveKeyFromPIN } from "ui";
+import { decryptAESGCM, deriveKeyFromPIN, sha256 } from "ui";
 import { state } from "../stores/state.js";
 import {
   createNonExtractableCryptoKey,
@@ -134,13 +134,15 @@ export async function queueOfflineEproSubmission({
   }
 
   await tryDeleteDraft(active.assignment.id);
+  const answersSha256 = await sha256(JSON.stringify(rawAnswers ?? {}));
   await logAuditRecord(
     "EPRO_SUBMIT",
     {
       diary_id: active.instrument.id,
-      answers: rawAnswers,
       assignment_id: active.assignment.id,
       sequence_number: queuedItem.sequence_number,
+      answer_count: Object.keys(rawAnswers || {}).length,
+      answers_sha256: answersSha256,
     },
     `Verified Electronic Signature: "${cleanUsername}" with statement "${finalReason}"`
   );

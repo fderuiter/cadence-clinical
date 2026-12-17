@@ -11,6 +11,7 @@ import { nextTick } from "vue";
 import { isAuthenticatedSession } from "../api/client.js";
 import { state } from "../stores/state.js";
 import {
+  clearPinLockoutState,
   createNonExtractableCryptoKey,
   flagLockedEntriesForPinReset,
   getInMemorySessionKey,
@@ -26,10 +27,19 @@ import {
   logout,
   prepareSignOutGuardState,
 } from "./auth.js";
+import { hasMockStorageToken } from "./auth-storage.js";
+import {
+  consumePendingOidcResetFlag,
+  hydrateEncryptedOfflineVault,
+  hydratePersistedLockout,
+  persistPinLockoutAttempt,
+  PIN_LOCKOUT_MESSAGE,
+} from "./pin-vault.js";
 import { maskParticipantIdentifier } from "./site-support.js";
 import { syncOfflineQueue } from "./sync.js";
 import { checkOnline, refreshSyncViews } from "./sync-status.js";
 
+export const MIN_PIN_LENGTH = 6;
 export const MAX_PIN_UNLOCK_ATTEMPTS = 5;
 export const PENDING_OIDC_PIN_RESET_KEY = "oidc_pending_pin_reset";
 
@@ -56,58 +66,33 @@ async function activateMasterKeyInMemory(rawMasterKey) {
 }
 
 export function hasVerifiedParticipantIdentity() {
-  if (isAuthenticatedSession() || isDemoModeActive()) {
-    return true;
-  }
-  if (state.session.isOfflineMode || !state.session.userId) {
-    return false;
-  }
-  try {
-    const storedToken =
-      (typeof sessionStorage !== "undefined" &&
-        sessionStorage.getItem("mock_token")) ||
-      (typeof localStorage !== "undefined" &&
-        localStorage.getItem("mock_token"));
-    return Boolean(storedToken);
-  } catch {
-    return false;
-  }
+  if (isAuthenticatedSession() || isDemoModeActive()) return true;
+  if (state.session.isOfflineMode || !state.session.userId) return false;
+  return hasMockStorageToken({
+    session: typeof sessionStorage !== "undefined" ? sessionStorage : null,
+    local: typeof localStorage !== "undefined" ? localStorage : null,
+  });
 }
 
 function ensurePinUnlockState() {
-  if (typeof state.pinUnlock.failedAttempts !== "number") {
-    state.pinUnlock.failedAttempts = 0;
-  }
-  if (typeof state.pinUnlock.maxAttempts !== "number") {
-    state.pinUnlock.maxAttempts = MAX_PIN_UNLOCK_ATTEMPTS;
-  }
-  if (typeof state.pinUnlock.isLockedOut !== "boolean") {
-    state.pinUnlock.isLockedOut = false;
-  }
-  if (typeof state.pinUnlock.requiresReauth !== "boolean") {
-    state.pinUnlock.requiresReauth = false;
-  }
-}
-
-function consumePendingOidcResetFlag() {
-  try {
-    if (
-      typeof sessionStorage !== "undefined" &&
-      sessionStorage.getItem(PENDING_OIDC_PIN_RESET_KEY) === "true"
-    ) {
-      sessionStorage.removeItem(PENDING_OIDC_PIN_RESET_KEY);
-      return true;
-    }
-  } catch {
-    // Ignore sessionStorage restrictions
-  }
-  return false;
+  const unlock = state.pinUnlock;
+  if (typeof unlock.failedAttempts !== "number") unlock.failedAttempts = 0;
+  if (typeof unlock.maxAttempts !== "number")
+    unlock.maxAttempts = MAX_PIN_UNLOCK_ATTEMPTS;
+  if (typeof unlock.isLockedOut !== "boolean") unlock.isLockedOut = false;
+  if (typeof unlock.requiresReauth !== "boolean") unlock.requiresReauth = false;
 }
 
 export async function checkPINWrapper() {
   ensurePinUnlockState();
 
-  if (hasVerifiedParticipantIdentity() && consumePendingOidcResetFlag()) {
+  if (
+    hasVerifiedParticipantIdentity() &&
+    consumePendingOidcResetFlag(
+      PENDING_OIDC_PIN_RESET_KEY,
+      typeof sessionStorage !== "undefined" ? sessionStorage : null
+    )
+  ) {
     await confirmPINReset();
     return;
   }
@@ -121,6 +106,9 @@ export async function checkPINWrapper() {
 
   const config = await getWrappedMasterKeyConfig();
   if (config.wrappedKey) {
+    await hydratePersistedLockout(
+      state.pinUnlock.maxAttempts || MAX_PIN_UNLOCK_ATTEMPTS
+    );
     state.pinSetup.isOpen = false;
     state.pinUnlock.confirmingReset = false;
     state.pinUnlock.isOpen = true;
@@ -163,6 +151,11 @@ export async function handlePINSetupSubmit() {
     return;
   }
 
+  if (pin.length < MIN_PIN_LENGTH) {
+    state.pinSetup.error = `Security PIN must be at least ${MIN_PIN_LENGTH} numeric digits.`;
+    return;
+  }
+
   try {
     const masterKey =
       pendingResetMasterKey ||
@@ -178,6 +171,7 @@ export async function handlePINSetupSubmit() {
       wrappedPayload.masterKey.fill(0);
     }
     await saveWrappedMasterKeyConfig(wrappedKeyStr, salt);
+    await clearPinLockoutState();
     pendingResetMasterKey = null;
     await activateMasterKeyInMemory(masterKey);
     state.pinSetup.isOpen = false;
@@ -186,6 +180,7 @@ export async function handlePINSetupSubmit() {
     state.pinUnlock.failedAttempts = 0;
     state.pinUnlock.isLockedOut = false;
     state.pinUnlock.requiresReauth = false;
+    await hydrateEncryptedOfflineVault();
     await refreshSyncViews();
   } catch (err) {
     state.pinSetup.error = `Error setting up PIN: ${err.message}`;
@@ -242,6 +237,7 @@ export async function handlePINUnlockSubmit() {
       decrypted.masterKey.fill(0);
     }
     await activateMasterKeyInMemory(masterKey);
+    await clearPinLockoutState();
     state.pinUnlock.failedAttempts = 0;
     state.pinUnlock.isLockedOut = false;
     state.pinUnlock.requiresReauth = false;
@@ -249,6 +245,7 @@ export async function handlePINUnlockSubmit() {
     state.pinUnlock.confirmingReset = false;
     state.pinUnlock.error = "";
 
+    await hydrateEncryptedOfflineVault();
     const unlockedSnapshot = await refreshSyncViews();
     if (checkOnline()) {
       await syncOfflineQueue(false, {
@@ -258,10 +255,13 @@ export async function handlePINUnlockSubmit() {
     }
   } catch {
     state.pinUnlock.failedAttempts += 1;
-    if (state.pinUnlock.failedAttempts >= maxAttempts) {
+    const lockedOut = await persistPinLockoutAttempt(
+      state.pinUnlock.failedAttempts,
+      maxAttempts
+    );
+    if (lockedOut) {
       state.pinUnlock.isLockedOut = true;
-      state.pinUnlock.error =
-        "Too many failed PIN attempts (5 of 5). PIN unlock is paused — please sign in to reset your PIN, sign out, or contact your study site.";
+      state.pinUnlock.error = PIN_LOCKOUT_MESSAGE;
       nextTick(() => {
         const resetBtn = document.getElementById("btn-pin-unlock-reset");
         if (resetBtn) resetBtn.focus();

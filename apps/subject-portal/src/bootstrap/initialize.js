@@ -50,7 +50,10 @@ import { state } from "../stores/state.js";
 import { getAssignmentsFromDB, getInstrumentsFromDB } from "../sync-queue.js";
 import { isDemoModeActive } from "../utils/demoMode.js";
 import { bindPortalControls } from "./controls.js";
+import { initPortalIdleLock } from "./idle-lock.js";
 import { mountPortal } from "./mount.js";
+
+export { handlePortalIdleLock, stopPortalIdleLock } from "./idle-lock.js";
 
 // Bootstrap Initialization
 export async function initializeApp() {
@@ -271,18 +274,15 @@ export async function initializeApp() {
     window.addEventListener("load", () => {
       navigator.serviceWorker
         .register(`${swBase}sw.js`, { scope: swBase })
-        .then((reg) => {
-          console.log("Service Worker registered with scope:", reg.scope);
-        })
-        .catch((err) => {
-          console.error("Service Worker registration failed:", err);
-        });
+        .then((reg) => console.log("Service Worker registered:", reg.scope))
+        .catch((err) => console.error("Service Worker failed:", err));
     });
   }
 
   // Switch database context and prompt PIN unlock/setup before running startup sync
   watchUserIdentity();
   await checkPINWrapper();
+  initPortalIdleLock();
 
   // Initial sync & sync queue rendering (stipend evaluation runs for authenticated or demo sessions)
   await syncOfflineQueue(false, {
@@ -292,9 +292,7 @@ export async function initializeApp() {
   // Attach online/offline listener
   if (typeof window !== "undefined") {
     window.addEventListener("online", () => {
-      if (!isScreenAvailable("tasks")) {
-        return;
-      }
+      if (!isScreenAvailable("tasks")) return;
       console.log("[App] Network online detected. Triggering sync...");
       syncOfflineQueue(false, {
         autoDisburse: isAuthenticatedSession() || isDemoModeActive(),

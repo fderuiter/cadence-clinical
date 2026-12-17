@@ -866,8 +866,13 @@ public partial class LocalCiPlanTests
             .And.Contain("severity: \"CRITICAL,HIGH\"")
             .And.Contain("limit-severities-for-sarif: true");
 
-        nightlyRaw.Should().Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
+        nightlyRaw.Should().Contain("container-scan-preflight:")
+            .And.Contain("needs: [container-scan-preflight]")
+            .And.Contain("docker compose -f docker/docker-compose.yml config -q")
+            .And.Contain("cache-from: type=gha,scope=dotnet-restore")
+            .And.Contain("cache-to: type=gha,scope=dotnet-restore,mode=max")
+            .And.Contain("type=gha,scope=img-${{ matrix.target }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=min")
             .And.Contain("cron: \"0 4 * * *\"")
             .And.Contain("cron: \"0 3 1 1,4,7,10 *\"")
             .And.Contain("annex11-rehearsal:");

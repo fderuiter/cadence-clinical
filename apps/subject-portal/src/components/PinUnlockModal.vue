@@ -102,7 +102,7 @@
           type="password"
           inputmode="numeric"
           pattern="[0-9]*"
-          placeholder="••••"
+          placeholder="••••••"
           :disabled="isLockedOut"
           required
           @keydown.enter.prevent="handlePINUnlockSubmit"
