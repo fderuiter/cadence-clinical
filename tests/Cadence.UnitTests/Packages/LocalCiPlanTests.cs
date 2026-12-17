@@ -1168,8 +1168,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(14);
-        cachedSetupDotnetCount.Should().Be(12);
+        setupDotnetCount.Should().Be(15);
+        cachedSetupDotnetCount.Should().Be(13);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
@@ -1309,7 +1309,11 @@ public partial class LocalCiPlanTests
         var violations = new List<string>();
         foreach (var job in ParseWorkflow(lines))
         {
-            bool restoresNuGet = job.Steps.Any(s =>
+            var jobBlocks = ExtractJobStepBlocks(lines, job.Key);
+            bool runsCodeQlAutobuild = jobBlocks.Any(b =>
+                b.Contains("github/codeql-action/init@", StringComparison.Ordinal) &&
+                b.Contains("build-mode:", StringComparison.Ordinal));
+            bool restoresNuGet = runsCodeQlAutobuild || job.Steps.Any(s =>
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
@@ -1321,13 +1325,13 @@ public partial class LocalCiPlanTests
                 .Select(s => s.If!.Trim())
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
-            bool hasUnconditionalRestore = job.Steps.Any(s =>
+            bool hasUnconditionalRestore = runsCodeQlAutobuild || job.Steps.Any(s =>
                 (string.IsNullOrWhiteSpace(s.If) || s.If.Trim().StartsWith("always()", StringComparison.Ordinal)) &&
                 s.Run is not null &&
                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
 
-            foreach (string block in ExtractJobStepBlocks(lines, job.Key))
+            foreach (string block in jobBlocks)
             {
                 bool usesComposite = block.Contains("./.github/actions/setup-dotnet", StringComparison.Ordinal);
                 bool usesDirect = block.Contains("actions/setup-dotnet@", StringComparison.Ordinal);
