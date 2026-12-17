@@ -26,7 +26,7 @@ public partial class PackageFileSizeSentinelTests
     /// Upper bound on the number of entries permitted in <c>PackageFileSizeRatchetBaseline.json</c>.
     /// Zero new entries may be added; shrink this constant as legacy monoliths are decomposed.
     /// </summary>
-    public const int MaxRatchetBaselineEntries = 38;
+    public const int MaxRatchetBaselineEntries = 36;
 
     private const string RatchetBaselineRelativePath =
         "tests/Cadence.ArchitectureTests/Architecture/PackageFileSizeRatchetBaseline.json";

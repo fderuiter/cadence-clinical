@@ -48,7 +48,7 @@
     "test:e2e:demo-workflows": "DEMO_MODE=true playwright test --project=setup --project=chromium",
     "test:e2e:stack": "playwright test",
     "test:e2e:workflows": "playwright test --project=setup --project=chromium",
-    "typecheck": "node ../../scripts/check_duplicate_identifiers.js && vue-tsc --noEmit"
+    "typecheck": "node ../../scripts/check_duplicate_identifiers.js && node --max-old-space-size=4096 ./node_modules/vue-tsc/bin/vue-tsc.js --noEmit"
   },
   "type": "module",
   "version": "1.0.0"

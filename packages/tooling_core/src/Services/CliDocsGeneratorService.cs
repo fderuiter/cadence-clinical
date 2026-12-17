@@ -71,9 +71,12 @@ public static partial class CliDocsGeneratorService
                 }
 
                 string expectedPorts = PortCheckerService.FormatPortRanges(PortCheckerService.DefaultPorts);
-                if (!content.Contains(expectedPorts, StringComparison.Ordinal))
+                bool hasBuildTimeCheckPortsMarkers =
+                    content.Contains("<!-- check-ports:begin", StringComparison.Ordinal)
+                    && content.Contains("<!-- check-ports:end -->", StringComparison.Ordinal);
+                if (!hasBuildTimeCheckPortsMarkers && !content.Contains(expectedPorts, StringComparison.Ordinal))
                 {
-                    Console.WriteLine($"[ERROR] docs/cli.md does not match PortCheckerService.DefaultPorts ('{expectedPorts}').");
+                    Console.WriteLine($"[ERROR] docs/cli.md does not match PortCheckerService.DefaultPorts ('{expectedPorts}') and lacks build-time check-ports markers.");
                     passed = false;
                 }
 

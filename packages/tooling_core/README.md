@@ -28,8 +28,8 @@ Implementation library behind the Cadence CLI: repository validators, generators
 
 ## Tests
 
-Covered by `tests/Cadence.UnitTests/Packages/PortedPackagesUnitTests.cs`, `SecretScannerTests.cs`, `SharedPrimitivesAndSliceMergeTests.cs`, `ExporterBinaryResolverTests.cs`, `OpenApiDriftTests.cs`, `PublicBundleValidatorServiceTests.cs`, `GitRevisionScopeServiceTests.cs`, `AdrValidatorServiceTests.cs`, `PreCommitGuardrailsTests.cs`, `VulnerabilityAuditorServiceTests.cs`, `DemoManifestGeneratorTests.cs`, `DeidEngineUnitTests.cs`, `DeidComplianceServiceTests.cs`, `tests/Cadence.UnitTests/Testing/ContainerImagePinTests.cs`, and `tests/Cadence.ArchitectureTests/Architecture/PackageFileSizeSentinelTests.cs`:
+Covered by `tests/Cadence.UnitTests/Packages/PortedPackagesUnitTests.cs`, `SecretScannerTests.cs`, `SharedPrimitivesAndSliceMergeTests.cs`, `ExporterBinaryResolverTests.cs`, `OpenApiDriftTests.cs`, `PublicBundleValidatorServiceTests.cs`, `GitRevisionScopeServiceTests.cs`, `AdrValidatorServiceTests.cs`, `Guardrails/`, `VulnerabilityAuditorServiceTests.cs`, `DemoManifestGeneratorTests.cs`, `DeidEngineUnitTests.cs`, `DeidComplianceServiceTests.cs`, `tests/Cadence.UnitTests/Testing/ContainerImagePinTests.cs`, and `tests/Cadence.ArchitectureTests/Architecture/PackageFileSizeSentinelTests.cs`:
 
 ```bash
-dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --filter "FullyQualifiedName~Cadence.UnitTests.Packages.PortedPackagesUnitTests|FullyQualifiedName~GitRevisionScopeServiceTests|FullyQualifiedName~AdrValidatorServiceTests|FullyQualifiedName~Cadence.UnitTests.Packages.PreCommitGuardrailsTests|FullyQualifiedName~Cadence.UnitTests.Packages.DeidEngineUnitTests|FullyQualifiedName~DeidComplianceServiceTests"
+dotnet test tests/Cadence.UnitTests/Cadence.UnitTests.csproj --filter "FullyQualifiedName~Cadence.UnitTests.Packages.PortedPackagesUnitTests|FullyQualifiedName~GitRevisionScopeServiceTests|FullyQualifiedName~AdrValidatorServiceTests|FullyQualifiedName~Cadence.UnitTests.Packages.Guardrails|FullyQualifiedName~Cadence.UnitTests.Packages.DeidEngineUnitTests|FullyQualifiedName~DeidComplianceServiceTests"
 ```
