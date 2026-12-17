@@ -266,6 +266,7 @@ public static class CiPlan
         ".dockerignore",
         ".github/dependabot.yml",
         ".github/workflows/ci.yml",
+        ".config/dotnet-tools.json",
         "Cadence.sln",
         "global.json",
         ".editorconfig",
@@ -321,6 +322,7 @@ public static class CiPlan
             || normalized is ".dockerignore"
                 or ".github/dependabot.yml"
                 or ".github/workflows/ci.yml"
+                or ".config/dotnet-tools.json"
                 or "Cadence.sln"
                 or "global.json"
                 or ".editorconfig"
