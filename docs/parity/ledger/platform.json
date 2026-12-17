@@ -235,7 +235,7 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix.baseline.txt",
+      "tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix/randomization.baseline.txt",
       "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",

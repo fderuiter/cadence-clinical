@@ -14,9 +14,12 @@ using Cadence.Apps.Ctms.Application.Services;
 using Cadence.Apps.Ctms.Domain;
 using Cadence.Apps.Ctms.Endpoints;
 using Cadence.Apps.Ctms.Infrastructure.Persistence;
+using Cadence.Apps.Etmf.Infrastructure.Consumers;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
+using Cadence.Apps.Notifications.Infrastructure.Consumers;
 using Cadence.Apps.Notifications.Infrastructure.Persistence;
 using Cadence.Compliance;
+using Cadence.Contracts;
 using Cadence.Kernel.Time;
 using Cadence.Templating;
 using Cadence.Testing;
@@ -25,10 +28,14 @@ using Cadence.Testing.Time;
 
 using FluentAssertions;
 
+using MassTransit;
+
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+
+using NSubstitute;
 
 using Xunit;
 
@@ -40,7 +47,6 @@ public sealed class VisitLetterPdfPipelineTests
     private readonly EtmfDbContext _etmfDb;
     private readonly NotificationsDbContext _notifDb;
     private readonly FakeClock _clock;
-    private readonly IServiceProvider _serviceProvider;
 
     public VisitLetterPdfPipelineTests()
     {
@@ -60,12 +66,6 @@ public sealed class VisitLetterPdfPipelineTests
         _notifDb = new NotificationsDbContext(notifOptions);
 
         _clock = new FakeClock(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero));
-
-        var services = new ServiceCollection();
-        services.AddSingleton<CtmsDbContext>(_ctmsDb);
-        services.AddSingleton<EtmfDbContext>(_etmfDb);
-        services.AddSingleton<NotificationsDbContext>(_notifDb);
-        _serviceProvider = services.BuildServiceProvider();
     }
 
     [Fact]
@@ -245,11 +245,33 @@ public sealed class VisitLetterPdfPipelineTests
 
         var ct = TestContext.Current.CancellationToken;
 
+        EtmfDocumentFilingRequested? publishedEtmfEvent = null;
+        NotificationDispatchRequested? publishedNotifEvent = null;
+        var publishEndpoint = Substitute.For<IPublishEndpoint>();
+        publishEndpoint
+            .Publish(Arg.Any<EtmfDocumentFilingRequested>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                publishedEtmfEvent = ci.Arg<EtmfDocumentFilingRequested>();
+                return Task.CompletedTask;
+            });
+        publishEndpoint
+            .Publish(Arg.Any<NotificationDispatchRequested>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                publishedNotifEvent = ci.Arg<NotificationDispatchRequested>();
+                return Task.CompletedTask;
+            });
+
         var response = await LetterTemplateEndpoints.CompileAndDispatchLetterAsync(
             "confirmation_letter",
             model,
-            new LetterTemplateApplicationService(_ctmsDb, new CtmsUnitOfWork(_ctmsDb), FluidTemplateRenderer.Instance, _clock),
-            _serviceProvider,
+            new LetterTemplateApplicationService(
+                _ctmsDb,
+                new CtmsUnitOfWork(_ctmsDb),
+                FluidTemplateRenderer.Instance,
+                _clock,
+                publishEndpoint),
             httpContext,
             ct);
 
@@ -274,15 +296,39 @@ public sealed class VisitLetterPdfPipelineTests
         auditEntry.Should().NotBeNull();
         auditEntry!.Details.Should().Contain(dto.PdfSha256Hash);
 
-        // Verify eTMF filing
+        // Verify typed cross-service events were published (no direct sibling DbContext writes)
+        publishedEtmfEvent.Should().NotBeNull();
+        publishedEtmfEvent!.DocumentId.Should().Be(dto.EtmfDocumentId);
+        publishedEtmfEvent.ZoneCode.Should().Be("5");
+        publishedEtmfEvent.SectionCode.Should().Be("05.02");
+        publishedEtmfEvent.ArtifactCode.Should().Be("05.02.06");
+
+        publishedNotifEvent.Should().NotBeNull();
+        publishedNotifEvent!.RecipientUserId.Should().Be("investigator@site017.org");
+        publishedNotifEvent.Category.Should().Be("VISIT_LETTER_DISPATCH");
+        publishedNotifEvent.MessageContent.Should().Contain(dto.PdfAccessUrl);
+
+        // Verify downstream eTMF consumer files the document into eTMF DbContext
+        var etmfContext = Substitute.For<ConsumeContext<EtmfDocumentFilingRequested>>();
+        etmfContext.Message.Returns(publishedEtmfEvent);
+        etmfContext.CancellationToken.Returns(ct);
+        var etmfConsumer = new EtmfDocumentFilingRequestedConsumer(_etmfDb);
+        await etmfConsumer.Consume(etmfContext);
+
         var etmfDoc = await _etmfDb.TmfDocuments.FirstOrDefaultAsync(d => d.Id == dto.EtmfDocumentId, ct);
         etmfDoc.Should().NotBeNull();
         etmfDoc!.Zone.Should().Be(5);
         etmfDoc.Section.Should().Be("05.02");
         etmfDoc.ArtifactCode.Should().Be("05.02.06");
-        etmfDoc.Status.Should().Be("APPROVED");
+        etmfDoc.Status.Should().Be("FILED");
 
-        // Verify Email Notification Dispatch
+        // Verify downstream Notifications consumer persists notification record & deliveries
+        var notifContext = Substitute.For<ConsumeContext<NotificationDispatchRequested>>();
+        notifContext.Message.Returns(publishedNotifEvent);
+        notifContext.CancellationToken.Returns(ct);
+        var notifConsumer = new NotificationDispatchRequestedConsumer(_notifDb);
+        await notifConsumer.Consume(notifContext);
+
         var notif = await _notifDb.NotificationRecords.FirstOrDefaultAsync(n => n.RelatedEntityId == dto.LetterId, ct);
         notif.Should().NotBeNull();
         notif!.RecipientUserId.Should().Be("investigator@site017.org");

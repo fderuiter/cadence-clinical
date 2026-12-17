@@ -54,6 +54,8 @@ public sealed class BaselineRatchetServiceTests : IDisposable
     [Theory]
     [InlineData("tests/Cadence.ArchitectureTests/ArchitectureBaselines/kernel-boundaries/Cadence.Apps.Execution.baseline.txt", true)]
     [InlineData("tests/Cadence.ArchitectureTests/ArchitectureBaselines/kernel-rule-coverage/MOD.baseline.txt", true)]
+    [InlineData("tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix/ctms.baseline.txt", true)]
+    [InlineData("tests/Cadence.ArchitectureTests/ArchitectureBaselines/prd-requirement-coverage/CTMS.baseline.txt", true)]
     [InlineData("baselines/deid/apps/web.baseline.txt", true)]
     [InlineData("baselines/deid/root.baseline.txt", true)]
     [InlineData("baselines/secrets/apps/web.secrets.baseline.json", true)]

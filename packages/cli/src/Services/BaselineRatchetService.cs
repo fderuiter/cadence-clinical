@@ -36,6 +36,8 @@ public static partial class BaselineRatchetService
 
     public const string KernelBoundariesGate = "tests/Cadence.ArchitectureTests/ArchitectureBaselines/kernel-boundaries";
     public const string KernelRuleCoverageGate = "tests/Cadence.ArchitectureTests/ArchitectureBaselines/kernel-rule-coverage";
+    public const string PermissionMatrixGate = "tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix";
+    public const string PrdRequirementCoverageGate = "tests/Cadence.ArchitectureTests/ArchitectureBaselines/prd-requirement-coverage";
     public const string DeidGate = BaselinesRootPrefix + "deid";
     public const string SecretsGate = SecretsBaselineCleanerService.SecretsDirectory;
 
@@ -45,6 +47,8 @@ public static partial class BaselineRatchetService
     private const string LegacyDeidBaseline = ".deid-baseline.txt";
     private const string LegacyKernelBoundariesBaseline = "tests/Cadence.ArchitectureTests/ArchitectureBaselines/kernel-boundaries.baseline.txt";
     private const string LegacyKernelRuleCoverageBaseline = "tests/Cadence.ArchitectureTests/ArchitectureBaselines/kernel-rule-coverage.baseline.txt";
+    private const string LegacyPermissionMatrixBaseline = "tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix.baseline.txt";
+    private const string LegacyPrdRequirementCoverageBaseline = "tests/Cadence.ArchitectureTests/ArchitectureBaselines/prd-requirement-coverage.baseline.txt";
     private const int MaxListed = 20;
 
     /// <summary>One baseline file or gate that gained entries.</summary>
@@ -92,6 +96,20 @@ public static partial class BaselineRatchetService
             return KernelRuleCoverageGate;
         }
 
+        if (normalized.Equals(LegacyPermissionMatrixBaseline, StringComparison.Ordinal) ||
+            normalized.Equals(PermissionMatrixGate, StringComparison.Ordinal) ||
+            normalized.StartsWith(PermissionMatrixGate + "/", StringComparison.Ordinal))
+        {
+            return PermissionMatrixGate;
+        }
+
+        if (normalized.Equals(LegacyPrdRequirementCoverageBaseline, StringComparison.Ordinal) ||
+            normalized.Equals(PrdRequirementCoverageGate, StringComparison.Ordinal) ||
+            normalized.StartsWith(PrdRequirementCoverageGate + "/", StringComparison.Ordinal))
+        {
+            return PrdRequirementCoverageGate;
+        }
+
         if (normalized.Equals(LegacyDeidBaseline, StringComparison.Ordinal) ||
             normalized.Equals(DeidGate, StringComparison.Ordinal) ||
             normalized.StartsWith(DeidGate + "/", StringComparison.Ordinal))
@@ -112,7 +130,7 @@ public static partial class BaselineRatchetService
     public static bool IsKnownGateKey(string path)
     {
         string normalized = NormalizeBaselinePath(path);
-        return normalized is KernelBoundariesGate or KernelRuleCoverageGate or DeidGate or SecretsGate;
+        return normalized is KernelBoundariesGate or KernelRuleCoverageGate or PermissionMatrixGate or PrdRequirementCoverageGate or DeidGate or SecretsGate;
     }
 
     /// <summary>
