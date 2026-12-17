@@ -133,16 +133,17 @@ if (typeof window !== "undefined") {
     window.alert = vi.fn();
   }
 
-  if (!window.matchMedia) {
-    window.matchMedia = vi.fn().mockImplementation((query) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
-  }
+  // Always install a deterministic default matchMedia mock (jsdom 31.3+ ships
+  // a native implementation bound to its 1024px default viewport, which would
+  // otherwise match medium-viewport breakpoints unless explicitly overridden).
+  window.matchMedia = vi.fn().mockImplementation((query) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
 }
