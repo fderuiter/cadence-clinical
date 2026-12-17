@@ -38,7 +38,7 @@ public static class DirectStateWriteRules
     {
         "Cadence.Kernel.Persistence.Commands.KernelCommandTransaction",
         "Cadence.Kernel.Persistence.Outbox.KernelOutboxRelay",
-        "Cadence.Kernel.Persistence.Activity.ActivityProjection",
+        "Cadence.Kernel.Persistence.Activity.KernelActivityProjector",
         "Cadence.Kernel.Persistence.Notifications.KernelClinicalNotificationSubscriptionStore",
         "Cadence.Kernel.Persistence.Notifications.KernelEligibleNotificationStore",
         "Cadence.Database.GxPProductWriteTransaction",

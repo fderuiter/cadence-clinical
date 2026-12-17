@@ -133,9 +133,10 @@ if (typeof window !== "undefined") {
     window.alert = vi.fn();
   }
 
-  // Always install a deterministic default matchMedia mock (jsdom 31.3+ ships
-  // a native implementation bound to its 1024px default viewport, which would
-  // otherwise match medium-viewport breakpoints unless explicitly overridden).
+  // jsdom 31.3+ ships a native window.matchMedia that evaluates against its
+  // default 1024px innerWidth, matching medium-viewport queries (961px–1280px).
+  // Install a deterministic desktop-viewport default; media-query tests
+  // explicitly override window.matchMedia when exercising breakpoint behavior.
   window.matchMedia = vi.fn().mockImplementation((query) => ({
     matches: false,
     media: query,

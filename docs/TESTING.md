@@ -37,9 +37,9 @@ Some checks record pre-existing debt in checked-in per-owner baseline shards or 
 (`tests/Cadence.ArchitectureTests/ArchitectureBaselines/kernel-boundaries/<Assembly>.baseline.txt`), the kernel rule coverage ratchet
 (`tests/Cadence.ArchitectureTests/ArchitectureBaselines/kernel-rule-coverage/<AREA>.baseline.txt`), the direct state-write IL sentinel
 (`tests/Cadence.ArchitectureTests/ArchitectureBaselines/direct-state-writes.baseline.txt`), the static RBAC role-permission grant inventory
-(`tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix.baseline.txt`), the cross-service isolation sentinel
+(`tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix/<resource-domain>.baseline.txt`), the cross-service isolation sentinel
 (`tests/Cadence.ArchitectureTests/ArchitectureBaselines/cross-service-isolation.baseline.txt`), the canonical PRD requirement coverage sentinel
-(`tests/Cadence.ArchitectureTests/ArchitectureBaselines/prd-requirement-coverage.baseline.txt`), the `deid` gate
+(`tests/Cadence.ArchitectureTests/ArchitectureBaselines/prd-requirement-coverage/<PREFIX>.baseline.txt`), the `deid` gate
 (`baselines/deid/<unit>.baseline.txt`), and the secret scanner allowlist (`baselines/secrets/config.json` plus
 `baselines/secrets/<unit>.secrets.baseline.json`). Any other `*.baseline.txt` or `*-baseline.txt` file is treated the same way.
 Empty shards are deleted automatically, and each baseline gate may only shrink:
@@ -50,7 +50,7 @@ Empty shards are deleted automatically, and each baseline gate may only shrink:
 - The `baseline-ratchet` gate (`pnpm cadence check baseline-ratchet`) rejects uncommitted working-tree growth, compares
   every baseline gate across each commit in `compareBase..HEAD` (`git merge-base <base> HEAD` with `--base <ref>`, or
   `<sha>..HEAD` with `--push-before <sha>`), and fails when any commit adds an entry without authorization. Shard entries
-  for each gate (`kernel-boundaries`, `kernel-rule-coverage`, `baselines/deid`, `baselines/secrets`, or standalone baseline
+  for each gate (`kernel-boundaries`, `kernel-rule-coverage`, `permission-matrix`, `prd-requirement-coverage`, `baselines/deid`, `baselines/secrets`, or standalone baseline
   files) are aggregated as one multiset, so reordering, splitting across shards, comment lines, and removed entries pass.
 - When debt really must be accepted, say why in the exact commit that adds it, with a file-and-count-scoped trailer naming the gate prefix or
   grown shard path and exact added entry count: `git commit --trailer "Baseline-Growth: <path> +<count> - <reason>"` (for example

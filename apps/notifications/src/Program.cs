@@ -30,6 +30,7 @@ builder.Services.AddMassTransit(x =>
         o.UseBusOutbox();
     });
     x.AddConsumer<EconsentReconsentConsumer>();
+    x.AddConsumer<NotificationDispatchRequestedConsumer>();
     x.UsingInMemory((context, cfg) =>
     {
         cfg.ConfigureEndpoints(context);

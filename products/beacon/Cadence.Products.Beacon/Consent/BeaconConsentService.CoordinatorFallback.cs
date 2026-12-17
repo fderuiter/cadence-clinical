@@ -9,11 +9,6 @@ using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Products.Beacon.Contracts;
-using Cadence.Products.Beacon.Persistence;
-using Cadence.Products.Beacon.Subjects;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Products.Beacon.Consent;
 
@@ -59,7 +54,7 @@ public sealed partial class BeaconConsentService
                 "A documented reason is required when issuing a coordinator liveness fallback attestation.");
         }
 
-        ClinicalSiteId? enrolledSite = await ResolveEnrolledSiteAsync(
+        ClinicalSiteId? enrolledSite = await _gate.ResolveEnrolledSiteAsync(
             request.TenantKey,
             request.StudyKey,
             request.ParticipantKey,
@@ -85,16 +80,18 @@ public sealed partial class BeaconConsentService
                 "Staff caller is not authorized for the participant's enrolled site.");
         }
 
-        if (_store.IsIneligible(request.TenantKey, request.StudyKey, request.ParticipantKey))
+        ParticipantEligibilityStatus status = await _gate
+            .EvaluateEligibilityAsync(request.TenantKey, request.StudyKey, request.ParticipantKey, acquireLock: false, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!status.IsEligible)
         {
             return new ParticipantLivenessVerificationOutcome(
                 false, 0m, null, null, "REJECTED", "BEACON.PARTICIPANT_INELIGIBLE",
                 "Participant eligibility has been revoked; coordinator liveness fallback is blocked.");
         }
 
-        IReadOnlyList<BeaconConsentRecord> existing = _store.GetConsentRecords(
-            request.TenantKey, request.StudyKey, request.ParticipantKey);
-        if (existing.Any(static r => string.Equals(r.Status, "Withdrawn", StringComparison.Ordinal)))
+        if (status.IsWithdrawn)
         {
             return new ParticipantLivenessVerificationOutcome(
                 false, 0m, null, null, "REJECTED", "BEACON.CONSENT_WITHDRAWN",
@@ -153,57 +150,6 @@ public sealed partial class BeaconConsentService
             issuedToken.Token,
             issuedToken.ExpiresAtUtc,
             "VERIFIED");
-    }
-
-    private async Task<ClinicalSiteId?> ResolveEnrolledSiteAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        ClinicalParticipantId participantKey,
-        CancellationToken cancellationToken)
-    {
-        if (_serviceScopeFactory is not null)
-        {
-            using IServiceScope scope = _serviceScopeFactory.CreateScope();
-            BeaconDbContext? db = scope.ServiceProvider.GetService<BeaconDbContext>();
-            if (db is not null)
-            {
-                var subjectId = new BeaconSubjectId(participantKey.Value);
-                ClinicalSubject? subject = await db.ClinicalSubjects
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        s => s.TenantId == tenantKey && s.Id == subjectId,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-
-                subject ??= await db.ClinicalSubjects
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        s => s.TenantId == tenantKey && s.KernelEnrollmentId == participantKey.Value,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-
-                if (subject is not null)
-                {
-                    if (!string.Equals(subject.StudyCode.Value, studyKey.ToString(), StringComparison.OrdinalIgnoreCase))
-                    {
-                        return null;
-                    }
-
-                    if (subject.SiteCode is { } siteCode
-                        && Guid.TryParse(siteCode.Value, out Guid parsedSiteId)
-                        && parsedSiteId != Guid.Empty)
-                    {
-                        return new ClinicalSiteId(parsedSiteId);
-                    }
-
-                    return null;
-                }
-            }
-        }
-
-        return _store.TryResolveEnrolledSite(tenantKey, studyKey, participantKey, out ClinicalSiteId workflowSite)
-            ? workflowSite
-            : null;
     }
 
     // Coordinator fallback is an in-person, site-level attestation and intentionally requires an
