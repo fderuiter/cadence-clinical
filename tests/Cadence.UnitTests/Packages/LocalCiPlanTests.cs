@@ -1168,8 +1168,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(14);
-        cachedSetupDotnetCount.Should().Be(12);
+        setupDotnetCount.Should().Be(15);
+        cachedSetupDotnetCount.Should().Be(13);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
@@ -1310,10 +1310,11 @@ public partial class LocalCiPlanTests
         foreach (var job in ParseWorkflow(lines))
         {
             bool restoresNuGet = job.Steps.Any(s =>
-                s.Run is not null &&
-                (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
-                 s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
-                 s.Run.Contains("pnpm docs:build", StringComparison.Ordinal)));
+                (s.Run is not null &&
+                 (s.Run.Contains("dotnet ", StringComparison.Ordinal) ||
+                  s.Run.Contains("scripts/run-dotnet-test-tier.sh", StringComparison.Ordinal) ||
+                  s.Run.Contains("pnpm docs:build", StringComparison.Ordinal))) ||
+                string.Equals(s.Uses, "github/codeql-action/analyze", StringComparison.Ordinal));
             var conditionalDotnetGuards = job.Steps
                 .Where(s =>
                     (s.Run?.Contains("dotnet ", StringComparison.Ordinal) is true ||
@@ -1682,8 +1683,31 @@ public partial class LocalCiPlanTests
             return;
         }
 
-        var codeowners = RunClassifyScript(".github/CODEOWNERS");
-        codeowners["workflows"].Should().Be("true", ".github/CODEOWNERS must trigger WORKFLOWS=true");
+        foreach (string ciPipelinePath in new[]
+        {
+            ".github/workflows/ci.yml",
+            ".github/actions/setup-dotnet/action.yml",
+        })
+        {
+            var ciPipelineResult = RunClassifyScript(ciPipelinePath);
+            ciPipelineResult["ci_pipeline"].Should().Be("true", $"'{ciPipelinePath}' must trigger CI_PIPELINE=true");
+            ciPipelineResult["workflows"].Should().Be("true", $"'{ciPipelinePath}' must trigger WORKFLOWS=true");
+        }
+
+        foreach (string auxiliaryWorkflowPath in new[]
+        {
+            ".github/CODEOWNERS",
+            ".github/dependabot.yml",
+            ".github/workflows/codeql.yml",
+            ".github/workflows/conflict-check.yml",
+            ".github/workflows/cancel-closed-pr-ci.yml",
+            ".github/rulesets/main-branch.json",
+        })
+        {
+            var auxiliaryResult = RunClassifyScript(auxiliaryWorkflowPath);
+            auxiliaryResult["workflows"].Should().Be("true", $"'{auxiliaryWorkflowPath}' must trigger WORKFLOWS=true");
+            auxiliaryResult["ci_pipeline"].Should().Be("false", $"'{auxiliaryWorkflowPath}' is an auxiliary .github path and must keep CI_PIPELINE=false");
+        }
 
         var compose = RunClassifyScript("docker/docker-compose.yml");
         compose["dotnet"].Should().Be("true", "docker/docker-compose.yml must trigger DOTNET=true for PostgresVersionPinTests");

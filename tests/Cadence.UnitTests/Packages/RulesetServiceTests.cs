@@ -347,6 +347,7 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOTNET"] = "false";
         psi.Environment["CLASSIFY_FRONTEND"] = "false";
         psi.Environment["CLASSIFY_DOCS"] = "false";
+        psi.Environment["CLASSIFY_CI_PIPELINE"] = "false";
         psi.Environment["CLASSIFY_WORKFLOWS"] = "false";
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
         psi.Environment["CONTAINER_SECURITY_RESULT"] = containerSecurityResult;
@@ -378,24 +379,31 @@ public sealed class RulesetServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("pull_request", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
-    [InlineData("merge_group", "success", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
-    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "success", "success", "skipped", "success", 0)]
-    [InlineData("pull_request", "success", "false", "false", "true", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
-    [InlineData("pull_request", "success", "false", "true", "false", "false", "success", "skipped", "skipped", "skipped", "success", "success", "success", "success", "success", 0)]
-    [InlineData("pull_request", "success", "false", "true", "false", "false", "skipped", "skipped", "skipped", "skipped", "success", "success", "success", "success", "success", 1)]
-    [InlineData("pull_request", "success", "false", "true", "false", "false", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", "success", "success", 1)]
-    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "success", "success", "skipped", "skipped", "skipped", "success", "success", 0)]
-    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "skipped", "success", "skipped", "skipped", "skipped", "success", "success", 1)]
-    [InlineData("pull_request", "success", "true", "false", "false", "false", "success", "success", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", 1)]
-    [InlineData("pull_request", "failure", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
-    [InlineData("push", "skipped", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("pull_request", "success", "false", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
+    [InlineData("merge_group", "success", "false", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 0)]
+    [InlineData("pull_request", "success", "false", "false", "true", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "success", "success", "skipped", "success", 0)]
+    [InlineData("pull_request", "success", "false", "false", "true", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "false", "success", "skipped", "skipped", "skipped", "success", "success", "success", "success", "success", 0)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "success", "success", "success", "success", "success", 1)]
+    [InlineData("pull_request", "success", "false", "true", "false", "false", "false", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", "success", "success", 1)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "false", "success", "success", "success", "success", "skipped", "skipped", "skipped", "success", "success", 0)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "false", "success", "success", "skipped", "success", "skipped", "skipped", "skipped", "success", "success", 1)]
+    [InlineData("pull_request", "success", "true", "false", "false", "false", "false", "success", "success", "success", "skipped", "skipped", "skipped", "skipped", "success", "success", 1)]
+    [InlineData("pull_request", "success", "false", "false", "false", "false", "true", "success", "success", "success", "skipped", "skipped", "skipped", "skipped", "skipped", "success", 0)]
+    [InlineData("pull_request", "success", "false", "false", "false", "false", "true", "success", "success", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "success", 1)]
+    [InlineData("pull_request", "success", "false", "false", "false", "false", "true", "success", "success", "success", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("pull_request", "success", "false", "false", "false", "true", "true", "success", "success", "success", "success", "success", "success", "success", "success", "success", 0)]
+    [InlineData("pull_request", "success", "false", "false", "false", "true", "true", "success", "success", "success", "skipped", "success", "success", "success", "success", "success", 1)]
+    [InlineData("pull_request", "success", "false", "false", "false", "true", "true", "success", "success", "success", "success", "success", "success", "success", "skipped", "success", 1)]
+    [InlineData("pull_request", "failure", "false", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
+    [InlineData("push", "skipped", "false", "false", "false", "false", "false", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", "skipped", 1)]
     public void CiWorkflowCiGate_EnforcesDomainPathFilteringParityAcrossEvents(
         string eventName,
         string classifyResult,
         string dotnet,
         string frontend,
         string docs,
+        string ciPipeline,
         string workflows,
         string dotnetBuildResult,
         string dotnetQualityResult,
@@ -428,6 +436,7 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOTNET"] = dotnet;
         psi.Environment["CLASSIFY_FRONTEND"] = frontend;
         psi.Environment["CLASSIFY_DOCS"] = docs;
+        psi.Environment["CLASSIFY_CI_PIPELINE"] = ciPipeline;
         psi.Environment["CLASSIFY_WORKFLOWS"] = workflows;
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
         psi.Environment["STATIC_AND_LINT_RESULT"] = "success";
@@ -456,7 +465,7 @@ public sealed class RulesetServiceTests : IDisposable
         proc.WaitForExit();
         proc.ExitCode.Should().Be(
             expectedExitCode,
-            $"ci-gate domain parity mismatch for event={eventName}, classify={classifyResult}, dotnet={dotnet}, frontend={frontend}, docs={docs}, workflows={workflows}: {stdout}\n{stderr}");
+            $"ci-gate domain parity mismatch for event={eventName}, classify={classifyResult}, dotnet={dotnet}, frontend={frontend}, docs={docs}, ci_pipeline={ciPipeline}, workflows={workflows}: {stdout}\n{stderr}");
     }
 
     [Fact]
@@ -1290,6 +1299,7 @@ public sealed class RulesetServiceTests : IDisposable
         psi.Environment["CLASSIFY_DOTNET"] = "false";
         psi.Environment["CLASSIFY_FRONTEND"] = "false";
         psi.Environment["CLASSIFY_DOCS"] = "false";
+        psi.Environment["CLASSIFY_CI_PIPELINE"] = "false";
         psi.Environment["CLASSIFY_WORKFLOWS"] = "false";
         psi.Environment["CLASSIFY_CONTAINER_SCAN"] = "false";
         psi.Environment["CONTAINER_SECURITY_RESULT"] = "skipped";
