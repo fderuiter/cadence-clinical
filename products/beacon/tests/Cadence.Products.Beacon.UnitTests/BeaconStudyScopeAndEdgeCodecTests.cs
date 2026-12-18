@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Threading;
@@ -29,8 +30,11 @@ using Cadence.Testing.Time;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -274,6 +278,55 @@ public sealed class BeaconStudyScopeAndEdgeCodecTests
             offlineOutcome.StatusCode.Should().Be(403);
             offlineOutcome.DenialCode.Should().Be("BEACON.PARTICIPANT_SCOPE_DENIED");
         }
+    }
+
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public void BeaconPortalForwardedHeadersOptions_ParsesCadenceTrustedProxiesAddressesAndCidrs()
+    {
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [BeaconPortalForwardedHeadersOptions.TrustedProxiesKey] = " 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 192.0.2.10 , fd00::/8 ",
+            })
+            .Build();
+
+        BeaconPortalForwardedHeadersOptions portalOptions = BeaconPortalForwardedHeadersOptions.FromConfiguration(config);
+        var forwarded = new ForwardedHeadersOptions();
+        portalOptions.ApplyTo(forwarded);
+
+        forwarded.ForwardedHeaders.Should().Be(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+        forwarded.ForwardLimit.Should().BeNull();
+        forwarded.KnownIPNetworks.Should().Contain(System.Net.IPNetwork.Parse("10.0.0.0/8"));
+        forwarded.KnownIPNetworks.Should().Contain(System.Net.IPNetwork.Parse("172.16.0.0/12"));
+        forwarded.KnownIPNetworks.Should().Contain(System.Net.IPNetwork.Parse("192.168.0.0/16"));
+        forwarded.KnownIPNetworks.Should().Contain(System.Net.IPNetwork.Parse("fd00::/8"));
+        forwarded.KnownProxies.Should().Contain(IPAddress.Parse("192.0.2.10"));
+        forwarded.KnownProxies.Should().Contain(IPAddress.IPv6Loopback,
+            "default loopback trust must remain intact so empty configuration never fails open");
+        forwarded.KnownIPNetworks.Should().Contain(System.Net.IPNetwork.Parse("127.0.0.0/8"),
+            "default IPv4 loopback network trust must remain intact");
+    }
+
+    [Theory]
+    [InlineData("CADENCE_TRUSTED_PROXIES", "gateway")]
+    [InlineData("CADENCE_TRUSTED_PROXIES", "10.0.0.0/33")]
+    [InlineData("CADENCE_TRUSTED_PROXIES", "10.0.0.1,not-an-ip")]
+    [InlineData("BeaconPortal:ForwardedHeaders:KnownProxies:0", "not-an-ip")]
+    [InlineData("BeaconPortal:ForwardedHeaders:KnownNetworks:0", "10.0.0.1")]
+    [InlineData("BeaconPortal:ForwardedHeaders:KnownNetworks:0", "10.0.0.0/33")]
+    [InlineData("BeaconPortal:ForwardedHeaders:ForwardLimit", "0")]
+    [KernelRule("K-SCOPE-1")]
+    public void BeaconPortalForwardedHeadersOptions_ThrowsOnMalformedConfigurationEntry(string key, string value)
+    {
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = value })
+            .Build();
+
+        BeaconPortalForwardedHeadersOptions portalOptions = BeaconPortalForwardedHeadersOptions.FromConfiguration(config);
+
+        Action validate = portalOptions.Validate;
+        validate.Should().Throw<InvalidOperationException>();
     }
 
     private static GxPCallerContext MakeParticipantCaller(
