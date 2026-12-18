@@ -3,7 +3,7 @@
 </template>
 
 <script setup>
-import { ClinicalThemeToggle } from "ui";
+import { ClinicalThemeToggle } from "ui/components";
 
 defineOptions({ inheritAttrs: false });
 </script>

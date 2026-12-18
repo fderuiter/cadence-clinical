@@ -1,4 +1,4 @@
-import { sha256 } from "ui";
+import { sha256 } from "ui/signing";
 
 /**
  * Step-up token bindings for batch e-signatures (ADR-2515). A batch route accepts only a token whose `batch_id` is

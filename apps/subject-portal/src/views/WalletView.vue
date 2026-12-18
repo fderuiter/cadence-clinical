@@ -342,7 +342,7 @@
 
 <script setup>
 import { defineAsyncComponent } from "vue";
-import { ClinicalDropzone, ClinicalIcon, EntityLink } from "ui";
+import { ClinicalDropzone, ClinicalIcon, EntityLink } from "ui/components";
 
 import SiteContactLinks from "../components/SiteContactLinks.vue";
 import WalletExpenseClaimsCard from "../components/wallet/WalletExpenseClaimsCard.vue";

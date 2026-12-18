@@ -78,6 +78,7 @@ export default [
       "**/coverage/**",
       "apps/web/src/api/generated/**",
       "apps/web/src/api/types.ts",
+      "packages/ui/src/components/**/*.d.ts",
       "**/mockServiceWorker.js",
     ],
   },

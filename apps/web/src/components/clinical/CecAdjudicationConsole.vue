@@ -1420,14 +1420,14 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { ClinicalModal, SEMANTIC_ACTIONS, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
+import { SEMANTIC_ACTIONS } from "ui/signing";
 import { isDemoBuild } from "../../utils/demoMode.js";
 import { allowUnbackedAction } from "../../utils/unbackedActions.js";
 import { executionCecApi } from "../../api/execution/cec";
 import { requestStepUpSignature } from "../../api/signatureVerification";
 import { useErrorPresenter } from "../../composables/useErrorPresenter";
 import { useToastStore } from "../../stores/toasts";
-
 const toasts = useToastStore();
 const { presentError } = useErrorPresenter();
 const currentRole = ref("READER_1");

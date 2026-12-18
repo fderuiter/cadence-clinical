@@ -223,7 +223,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ClinicalFieldLayout, ClinicalInput, handoffFocus } from "ui";
+import { ClinicalFieldLayout, ClinicalInput } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import type { SubjectSummary } from "../../api/executionApi";
 import { describeKernelError, kernelApi } from "../../api/kernelApi";
 import {
@@ -236,7 +237,6 @@ import { useAuthStore } from "../../stores/auth";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
 import { addParticipantMutation } from "../../stores/studyCanvasParticipantMutations";
 import { demoRandomToken, isDemoBuild } from "../../utils/demoMode";
-
 /**
  * Adds a participant to the open study through Execution, which starts it in screening and audits the reason.
  * Codes are sent as typed: Execution compares them exactly.

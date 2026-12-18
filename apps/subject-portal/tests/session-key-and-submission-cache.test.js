@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import * as uiModule from "ui";
+import * as uiModule from "ui/signing";
 
-vi.mock("ui", async (importOriginal) => {
+vi.mock("ui/signing", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,

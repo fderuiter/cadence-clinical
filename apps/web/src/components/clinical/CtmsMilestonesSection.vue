@@ -207,7 +207,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ClinicalDataTable, ClinicalInput, useInlineFocusHandoff } from "ui";
+import { ClinicalDataTable, ClinicalInput } from "ui/components";
+import { useInlineFocusHandoff } from "ui/composables";
 import { ctmsApi, type SiteMilestone } from "../../api/ctmsApi";
 import { canManageMilestones } from "../../canvas/authority";
 import {
@@ -221,7 +222,6 @@ import {
 } from "../../utils/clinicalLabels";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
-
 const props = defineProps(scopedWorkspaceSectionProps);
 const workspace = useScopedWorkspaceSection(props, {
   onStudyPropChange: () => void loadMilestones(),

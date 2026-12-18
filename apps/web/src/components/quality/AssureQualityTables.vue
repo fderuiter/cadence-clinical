@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ClinicalDataTable } from "ui";
+import { ClinicalDataTable } from "ui/components";
 import type {
   AssureCapaSummary,
   CtqFactorSummary,

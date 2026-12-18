@@ -95,7 +95,7 @@
 </template>
 
 <script setup>
-import { EntityLink } from "ui";
+import { EntityLink } from "ui/components";
 import { openExpenseClaimPeek } from "../../features/peek.js";
 import { useWalletStore } from "../../stores/wallet.js";
 import {

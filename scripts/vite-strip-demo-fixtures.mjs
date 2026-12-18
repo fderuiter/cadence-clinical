@@ -790,61 +790,42 @@ export function isDemoBuildResolved(appDir, resolved) {
   );
 }
 
-export const WEB_NON_DEMO_STUBBED_VIEWS = Object.freeze([
-  // Unbacked top-level DEMO_AVAILABLE_SCREENS views (apps/web/src/router/availability.js)
-  "AggregateSafetyView.vue",
-  "CecAdjudicationView.vue",
-  "DeviceInvestigationView.vue",
-  "DocumentsHubView.vue",
-  "ImagingView.vue",
-  "LabGovernanceView.vue",
-  "LakehouseView.vue",
-  "ParticipantWalletView.vue",
-  "SensorTelemetryView.vue",
-  // Legacy top-level views whose beforeEnter redirects in non-demo builds (apps/web/src/router/index.js)
-  "AmendmentDiffView.vue",
-  "DataLockView.vue",
-  "ExportWizardView.vue",
-]);
-
-export const SUBJECT_PORTAL_NON_DEMO_VIEW_LANDMARKS = Object.freeze({
-  "ComplianceView.vue": Object.freeze({
-    id: "view-compliance",
-    ariaLabel: "My Compliance Overview",
-    includeSyncStatusLiveRegion: false,
-  }),
-  "InboxView.vue": Object.freeze({
-    id: "view-inbox",
-    ariaLabel: "My Notification Inbox",
-    includeSyncStatusLiveRegion: false,
-  }),
-  "LaySummariesView.vue": Object.freeze({
-    id: "view-lay-summaries",
-    ariaLabel: "Plain-Language Clinical Trial Results",
-    includeSyncStatusLiveRegion: false,
-  }),
-  "QuestionnaireView.vue": Object.freeze({
-    id: "view-questionnaire",
-    ariaLabel: "Questionnaire",
-    includeSyncStatusLiveRegion: false,
-  }),
-  "TasksView.vue": Object.freeze({
-    id: "view-tasks",
-    ariaLabel: "My Daily Questionnaires",
-    includeSyncStatusLiveRegion: true,
-  }),
-});
-
-export const SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS = Object.freeze(
-  // DEMO_AVAILABLE_SCREENS views (apps/subject-portal/src/router/availability.js)
-  Object.keys(SUBJECT_PORTAL_NON_DEMO_VIEW_LANDMARKS)
-);
+export function loadDemoStripManifest(appDir) {
+  const resolvedAppDir = path.resolve(appDir);
+  const manifestPath = path.join(resolvedAppDir, "demo-strip.manifest.json");
+  if (!fs.existsSync(manifestPath)) {
+    return Object.freeze({
+      stubbedViews: Object.freeze([]),
+      viewLandmarks: Object.freeze({}),
+    });
+  }
+  const parsed = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const viewLandmarks = parsed.viewLandmarks
+    ? Object.freeze(
+        Object.fromEntries(
+          Object.entries(parsed.viewLandmarks).map(([key, value]) => [
+            key,
+            Object.freeze({ ...value }),
+          ])
+        )
+      )
+    : Object.freeze({});
+  const stubbedViews = Object.freeze(
+    Array.isArray(parsed.stubbedViews)
+      ? [...parsed.stubbedViews]
+      : Object.keys(viewLandmarks)
+  );
+  return Object.freeze({
+    stubbedViews,
+    viewLandmarks,
+  });
+}
 
 export function createDemoFixturesPlugin(appDir) {
   let stripDemoFixtures = false;
   let isDemoStaticBuild = false;
   const resolvedAppDir = path.resolve(appDir);
-  const appName = path.basename(resolvedAppDir);
+  const manifest = loadDemoStripManifest(resolvedAppDir);
   const repoRoot = path.resolve(resolvedAppDir, "../..");
   const demoSeedPath = path.join(
     repoRoot,
@@ -865,14 +846,8 @@ export function createDemoFixturesPlugin(appDir) {
   );
   const viewsDemoPrefix = `${toPosixPath(path.resolve(resolvedAppDir, "src/views/demo"))}/`;
   const storesDemoPrefix = `${toPosixPath(path.resolve(resolvedAppDir, "src/stores/demo"))}/`;
-  const stubbedTopLevelViews =
-    appName === "web"
-      ? WEB_NON_DEMO_STUBBED_VIEWS
-      : appName === "subject-portal"
-        ? SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS
-        : [];
   const stubbedTopLevelViewPaths = new Set(
-    stubbedTopLevelViews.map((fileName) =>
+    manifest.stubbedViews.map((fileName) =>
       toPosixPath(path.resolve(resolvedAppDir, "src/views", fileName))
     )
   );
@@ -972,12 +947,10 @@ export function createDemoFixturesPlugin(appDir) {
         return DEMO_TOUGH_COOKIE_SHIM_SOURCE;
       }
       if (id.startsWith(VIRTUAL_DEMO_VIEW_PREFIX)) {
-        if (appName === "subject-portal") {
-          const viewFileName = id.slice(VIRTUAL_DEMO_VIEW_PREFIX.length);
-          const landmark = SUBJECT_PORTAL_NON_DEMO_VIEW_LANDMARKS[viewFileName];
-          if (landmark) {
-            return buildSubjectPortalDemoViewStubSource(landmark);
-          }
+        const viewFileName = id.slice(VIRTUAL_DEMO_VIEW_PREFIX.length);
+        const landmark = manifest.viewLandmarks[viewFileName];
+        if (landmark) {
+          return buildSubjectPortalDemoViewStubSource(landmark);
         }
         return EMPTY_DEMO_VIEW_STUB_SOURCE;
       }
@@ -1003,7 +976,8 @@ export function createConstantFoldDemoModePlugin(appDir) {
   const resolvedAppDir = path.resolve(appDir);
   const appName = path.basename(resolvedAppDir);
   const srcRoot = `${path.resolve(resolvedAppDir, "src").replace(/\\/g, "/")}/`;
-  const webStubbedViewSet = new Set(WEB_NON_DEMO_STUBBED_VIEWS);
+  const manifest = loadDemoStripManifest(resolvedAppDir);
+  const appStubbedViewSet = new Set(manifest.stubbedViews);
 
   return {
     name: "constant-fold-demo-mode",
@@ -1040,7 +1014,7 @@ export function createConstantFoldDemoModePlugin(appDir) {
         transformed = transformed.replace(
           /import\(\s*"((?:\.\.\/)+views\/)([^"]+)"\s*\)/g,
           (fullMatch, viewPrefix, viewFile) =>
-            webStubbedViewSet.has(viewFile)
+            appStubbedViewSet.has(viewFile)
               ? `import("${viewPrefix}UnavailableView.vue")`
               : fullMatch
         );

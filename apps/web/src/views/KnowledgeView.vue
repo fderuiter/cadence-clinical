@@ -1127,12 +1127,7 @@
 
 <script>
 import { computed, onMounted, ref, watch } from "vue";
-import {
-  ClinicalIcon,
-  ClinicalIconButton,
-  ClinicalModal,
-  ClinicalTabs,
-} from "ui";
+import { ClinicalIcon, ClinicalIconButton, ClinicalModal, ClinicalTabs } from "ui/components";
 import {
   knowledgeService,
   compileSopMarkdownToHtml,

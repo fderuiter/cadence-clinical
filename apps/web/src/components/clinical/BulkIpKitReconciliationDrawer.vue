@@ -370,12 +370,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import {
-  ClinicalDataTable,
-  ClinicalDrawer,
-  ClinicalIconButton,
-  ClinicalInput,
-} from "ui";
+import { ClinicalDataTable, ClinicalDrawer, ClinicalIconButton, ClinicalInput } from "ui/components";
 import {
   AlertTriangle,
   Check,

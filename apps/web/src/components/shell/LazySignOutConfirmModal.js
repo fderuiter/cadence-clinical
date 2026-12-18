@@ -1,3 +1,3 @@
-import { SignOutConfirmModal } from "ui";
+import { SignOutConfirmModal } from "ui/components";
 
 export default SignOutConfirmModal;

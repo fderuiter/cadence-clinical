@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach } from "vitest";
-import { decryptAESGCM, deriveKeyFromPIN, encryptAESGCM } from "ui";
+import { decryptAESGCM, deriveKeyFromPIN, encryptAESGCM } from "ui/signing";
 import {
   state,
   handlePINSetupSubmit,

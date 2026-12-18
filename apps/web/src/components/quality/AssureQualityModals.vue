@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, watch } from "vue";
-import { ClinicalModal } from "ui";
+import { ClinicalModal } from "ui/components";
 import AssureCtqModal from "./AssureCtqModal.vue";
 import type {
   AssureCapaSummary,

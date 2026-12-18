@@ -22,7 +22,7 @@
 
 <script setup>
 import { defineAsyncComponent, getCurrentInstance } from "vue";
-import { ClinicalToastHost } from "ui";
+import { ClinicalToastHost } from "ui/components";
 import { useToastStore } from "../stores/toasts.js";
 
 const ToastTargetLinks = defineAsyncComponent(

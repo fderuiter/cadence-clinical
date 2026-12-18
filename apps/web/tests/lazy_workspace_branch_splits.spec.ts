@@ -1,7 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { SignOutConfirmModal } from "ui";
+import { SignOutConfirmModal } from "ui/components";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SignatureCaptureModal from "../src/components/SignatureCaptureModal.vue";
 import CanvasPalette from "../src/components/canvas/CanvasPalette.vue";

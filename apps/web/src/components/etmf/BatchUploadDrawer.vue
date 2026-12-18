@@ -344,15 +344,8 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import {
-  ClinicalDataTable,
-  ClinicalDrawer,
-  ClinicalDropzone,
-  ClinicalIconButton,
-  ClinicalInput,
-  ClinicalModal,
-  handoffFocus,
-} from "ui";
+import { ClinicalDataTable, ClinicalDrawer, ClinicalDropzone, ClinicalIconButton, ClinicalInput, ClinicalModal } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import { AlertTriangle, FileSearch, UploadCloud, X } from "lucide-vue-next";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import { useEtmfStore, arrayBufferToBase64 } from "../../stores/etmf.js";

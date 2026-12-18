@@ -1,11 +1,4 @@
-import {
-  CHANGE_REASON_HEADER,
-  IDEMPOTENCY_KEY_HEADER,
-  SIG_TOKEN_HEADER,
-  encodeChangeReason,
-  extractProblemDetail,
-  parseContentDispositionFilename,
-} from "ui";
+import { CHANGE_REASON_HEADER, IDEMPOTENCY_KEY_HEADER, SIG_TOKEN_HEADER, encodeChangeReason, extractProblemDetail, parseContentDispositionFilename } from "ui/transport";
 import {
   applyDemoIdentityHeaders,
   buildNormalizedGatewayHeaders,

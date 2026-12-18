@@ -1803,11 +1803,11 @@ import { useErrorPresenter } from "../composables/useErrorPresenter";
 import ClinicalSoAMatrix from "../components/clinical/ClinicalSoAMatrix.vue";
 import ClinicalGanttVisualizer from "../components/clinical/ClinicalGanttVisualizer.vue";
 import { terminologyClient } from "../api/terminologyClient.js";
-import { ClinicalModal, debounce, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
+import { debounce } from "ui/builders";
 import ReasonModal from "../components/ReasonModal.vue";
 import CrfAuthoringCanvas from "../components/crf/CrfAuthoringCanvas.vue";
 import { useDesignerStore } from "../stores/designer.js";
-
 const route = useRoute();
 
 const mdrReasonOptions = [

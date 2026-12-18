@@ -1,5 +1,5 @@
 import { computed, defineComponent, h } from "vue";
-import { ClinicalContextBar } from "ui";
+import { ClinicalContextBar } from "ui/components";
 
 const WORKFLOW_CONTEXT_LABELS = Object.freeze({
   ecrf: "Data collection",

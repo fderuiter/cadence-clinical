@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { ClinicalExplanation, ClinicalGatedAction, EntityLink } from "ui";
+import { ClinicalExplanation, ClinicalGatedAction, EntityLink } from "ui/components";
 import ToastHost from "../src/components/ToastHost.vue";
 import EntityPeekDrawerHost from "../src/components/canvas/EntityPeekDrawerHost.vue";
 import { resolveEntityPeek } from "../src/canvas/entityPeekResolver";

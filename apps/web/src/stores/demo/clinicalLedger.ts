@@ -1,4 +1,4 @@
-import { buildLedgerBlock } from "ui";
+import { buildLedgerBlock } from "ui/signing";
 import { demoNowIso } from "../../utils/demoMode.js";
 import {
   writeStorageItem,

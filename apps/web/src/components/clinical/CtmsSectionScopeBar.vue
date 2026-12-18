@@ -76,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalInput } from "ui";
+import { ClinicalInput } from "ui/components";
 withDefaults(
   defineProps<{
     prefix: string;

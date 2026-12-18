@@ -256,7 +256,7 @@
 
 <script setup>
 import { ref, computed, watch } from "vue";
-import { ClinicalDrawer, ClinicalIconButton } from "ui";
+import { ClinicalDrawer, ClinicalIconButton } from "ui/components";
 import {
   BookOpen,
   Check,

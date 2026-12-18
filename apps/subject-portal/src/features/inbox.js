@@ -1,5 +1,6 @@
 // 4. My Inbox: notifications, reminders and their acknowledgement.
-import { createSrOnlyActionButton, handoffFocus } from "ui";
+import { createSrOnlyActionButton } from "ui/builders";
+import { handoffFocus } from "ui/composables";
 import {
   dispatchApi,
   fetchNotifications,
@@ -11,7 +12,6 @@ import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { logAuditRecord } from "./audit.js";
 import { openNotificationPeek } from "./peek.js";
 import { openReconsentModal } from "./reconsent.js";
-
 function bindKeyboardAndClickActivation(el, callback) {
   el.addEventListener("click", callback);
   el.addEventListener("keydown", (event) => {

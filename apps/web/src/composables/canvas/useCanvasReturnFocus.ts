@@ -1,5 +1,5 @@
 import { computed, nextTick, onMounted, onUnmounted, watch } from "vue";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import { parseNodeRef } from "../../canvas/nodeRef";
 import {
   buildZoomOutSelectors,

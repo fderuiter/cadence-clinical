@@ -1,4 +1,4 @@
-import { buildAuditHeaders } from "ui";
+import { buildAuditHeaders } from "ui/transport";
 import { createOpenApiClient, unwrapResponse } from "./client";
 import type { components, paths as EtmfPaths } from "./generated/etmf";
 import { normalizeTmfDocument } from "./etmf/normalizers";

@@ -461,8 +461,8 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { ClinicalIconButton, ClinicalModal, ClinicalIcon, use2DGrid } from "ui";
-
+import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui/components";
+import { use2DGrid } from "ui/composables";
 const props = defineProps({
   annotations: {
     type: Array,

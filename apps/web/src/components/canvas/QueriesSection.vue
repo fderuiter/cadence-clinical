@@ -466,7 +466,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { ClinicalDataTable, handoffFocus } from "ui";
+import { ClinicalDataTable } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import { ApiError } from "../../api/client";
 import {
   describeQueryError,
@@ -488,7 +489,6 @@ import { useKernelStudyRef } from "../../composables/useKernelStudyRef";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";
 import FormQueryList from "../ecrf/FormQueryList.vue";
 import CanvasErrorAlert from "./CanvasErrorAlert.vue";
-
 export interface StudyQueriesFilterState {
   status: string;
   owner: string;

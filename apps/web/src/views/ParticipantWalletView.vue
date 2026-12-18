@@ -1048,12 +1048,8 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import {
-  ClinicalModal,
-  handoffFocus,
-  useInlineFocusHandoff,
-  ClinicalIcon,
-} from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import { paymentsApi } from "../api/paymentsApi";
 import { useToastStore } from "../stores/toasts.js";
 import { isDemoBuild } from "../utils/demoMode.js";

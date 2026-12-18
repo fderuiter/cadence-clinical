@@ -14,3 +14,5 @@ export function toBeAccessible(
   received: unknown,
   customOptions?: AccessibilityAuditOptions
 ): Promise<AccessibilityAuditResult>;
+
+export * from "./src/testing/harmonyHelpers.js";

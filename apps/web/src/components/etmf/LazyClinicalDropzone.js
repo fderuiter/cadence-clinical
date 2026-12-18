@@ -1,3 +1,3 @@
-import { ClinicalDropzone } from "ui";
+import { ClinicalDropzone } from "ui/components";
 
 export default ClinicalDropzone;

@@ -1,4 +1,4 @@
-import { deriveSessionKey, encryptAESGCM, decryptAESGCM } from "ui";
+import { deriveSessionKey, encryptAESGCM, decryptAESGCM } from "ui/signing";
 import { validateEproPayload } from "usdm-schemas/epro";
 import {
   deletePinLockoutState,

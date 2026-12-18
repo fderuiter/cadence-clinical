@@ -1,4 +1,4 @@
-import { buildAuditHeaders } from "ui";
+import { buildAuditHeaders } from "ui/transport";
 import { requestGatewayJson } from "./client";
 
 function buildQuerySuffix(

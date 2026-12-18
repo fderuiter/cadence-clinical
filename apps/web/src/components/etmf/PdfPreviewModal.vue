@@ -289,7 +289,7 @@
 
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { useAuthStore } from "../../stores/auth";
 import { useEtmfStore } from "../../stores/etmf";
 import { formatDate } from "../../utils/formatDate";

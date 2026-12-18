@@ -387,7 +387,7 @@
 
 <script setup lang="ts">
 import { getCurrentInstance, ref } from "vue";
-import { use2DGrid } from "ui";
+import { use2DGrid } from "ui/composables";
 import * as VueRouter from "vue-router";
 import type { RouteLocationRaw } from "vue-router";
 import type { EcrfFormSummary } from "../../api/ecrfFormsApi";

@@ -726,7 +726,7 @@
 
 <script setup>
 import { onMounted, ref, watch } from "vue";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 
 const fileInputRef = ref(null);
 

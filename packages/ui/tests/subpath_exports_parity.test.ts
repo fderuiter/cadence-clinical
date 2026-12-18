@@ -11,177 +11,67 @@ import * as scopeSubpath from "../callerScope.js";
 import * as transportSubpath from "../transport.js";
 import * as econsentSubpath from "../econsent.js";
 import * as buildersSubpath from "../builders.js";
+import * as themeSubpath from "../src/utils/themeController.js";
 
-const EXPECTED_ROOT_EXPORTS: readonly string[] = [
-  "CANONICAL_SIGNER_ROLES",
-  "CHANGE_REASON_HEADER",
-  "CLINICAL_ICONS",
-  "CLINICAL_ICON_NAMES",
-  "CLINICAL_ICON_STROKE_WIDTH",
-  "CLINICAL_ROUTE_ICONS",
-  "CLINICAL_ROUTE_ICON_NAMES",
-  "CLINICAL_SHELL_ICONS",
-  "CLINICAL_SHELL_ICON_NAMES",
-  "ClinicalAnchorLink",
-  "ClinicalBreadcrumbs",
-  "ClinicalContextBar",
-  "ClinicalDataTable",
-  "ClinicalDrawer",
-  "ClinicalDropzone",
-  "ClinicalExplanation",
-  "ClinicalFieldLayout",
-  "ClinicalFormField",
-  "ClinicalGatedAction",
-  "ClinicalGovernanceBanner",
-  "ClinicalIcon",
-  "ClinicalIconButton",
-  "ClinicalInput",
-  "ClinicalLookupInput",
-  "ClinicalModal",
-  "ClinicalPopover",
-  "ClinicalQueryFlag",
-  "ClinicalQueryPanel",
-  "ClinicalRadioGroup",
-  "ClinicalRecordCard",
-  "ClinicalSignatureModal",
-  "ClinicalTabs",
-  "ClinicalThemeToggle",
-  "ClinicalTimestamp",
-  "ClinicalToastHost",
-  "DEFAULT_AUTH_RETURN_URL_KEY",
-  "DEFAULT_PART11_SIGNING_MEANINGS",
-  "EmptyState",
-  "EntityLink",
-  "IDEMPOTENCY_KEY_HEADER",
-  "MINIMUM_CHANGE_REASON_LENGTH",
-  "MediaPlayer",
-  "ModalErrorAlert",
-  "PREFERS_DARK_MEDIA_QUERY",
-  "SEMANTIC_ACTIONS",
-  "SEMANTIC_ACTION_PATTERN",
-  "SIGNATURE_OTHER_REASON",
-  "SIGNATURE_PASSWORD_INPUT_ATTRS",
-  "SIG_TOKEN_HEADER",
-  "STEP_UP_ACTION_MAX_LENGTH",
-  "STEP_UP_VERIFICATION_PATH",
-  "SignOutConfirmModal",
-  "THEME_CHANGE_EVENT",
-  "THEME_MODES",
-  "THEME_STORAGE_KEY",
-  "applyThemeToDocument",
-  "bootstrapTheme",
-  "buildAuditHeaders",
-  "buildLedgerBlock",
-  "buildMutationHeaders",
-  "buildSignedMutationHeaders",
-  "buildStepUpVerificationPayload",
-  "canonicalSerialize",
-  "clearAuthReturnUrl",
-  "computeFloatingPosition",
-  "consumeAuthReturnUrl",
-  "createConditionRowHTML",
-  "createOidcSessionCoordinator",
-  "createRuleEditorHTML",
-  "createSrOnlyActionButton",
-  "cycleThemePreference",
-  "debounce",
-  "decodeJwtPayloadClaims",
-  "decryptAESGCM",
-  "deriveKeyFromPIN",
-  "deriveSessionKey",
-  "deriveSignerRoleFromClaims",
-  "deserializeConditionsTree",
-  "detectSystemDarkPreference",
-  "encodeChangeReason",
-  "encryptAESGCM",
-  "ensureEncodedChangeReasonHeader",
-  "extractAssignedSites",
-  "extractAssignedStudies",
-  "extractPrimarySiteId",
-  "extractPrimaryStudyId",
-  "extractProblemDetail",
-  "extractProblemErrorCode",
-  "extractProblemFieldErrors",
-  "extractTenantId",
-  "flushRegisteredDraftSources",
-  "flushRegisteredDraftSourcesSync",
-  "formatAttestationTimestamp",
-  "formatCgtBedsideBindingId",
-  "formatCgtDestructionBindingId",
-  "formatScopeForbiddenGuidance",
-  "formatSigningMeaningLabel",
-  "generateCanonicalSignature",
-  "generateGatewaySignature",
-  "getFocusableElements",
-  "getTopActiveModalContainer",
-  "getVisualViewportBounds",
-  "handoffFocus",
-  "handoffRetryFocus",
-  "hasActiveModalFocusTrap",
-  "hasRegisteredUnsavedDrafts",
-  "initHoverDetection",
-  "interpretComprehensionResult",
-  "isCanonicalGuid",
-  "isClinicalIconName",
-  "isClinicalRouteIconName",
-  "isClinicalShellIconName",
-  "isForbiddenScopeError",
-  "isStepUpAuthFailure",
-  "isValidSemanticAction",
-  "isValidStepUpAction",
-  "normalizeApprovedConsent",
-  "normalizeClinicalIconSize",
-  "normalizeSigningMeanings",
-  "normalizeThemePreference",
-  "observeVisualViewport",
-  "openEntityPeek",
-  "parseClaimStringList",
-  "parseContentDispositionFilename",
-  "parseNodeRef",
-  "peekAuthReturnUrl",
-  "readStoredThemePreference",
-  "registerDraftSource",
-  "registerEntityPeekHandler",
-  "renderClinicalIconSvg",
-  "requestStepUpSignature",
-  "requiresCustomSignatureReason",
-  "resetDraftSourcesForTests",
-  "resolveClinicalIcon",
-  "resolveDefaultSemanticAction",
-  "resolveEffectiveTheme",
-  "resolveOidcRedirectUri",
-  "resolveSignatureReason",
-  "sanitizeReturnUrl",
-  "saveAuthReturnUrl",
-  "serializeConditionsTree",
-  "sha256",
-  "shapeComprehensionAnswers",
-  "stripRawPermissionTokens",
-  "subscribeThemeSync",
-  "trapTabFocus",
-  "use2DGrid",
-  "useEscapeClose",
-  "useFloatingPosition",
-  "useFocusTrap",
-  "useInlineFocusHandoff",
-  "useRetryFocusHandoff",
-  "useSignOutGuard",
-  "useTheme",
-  "useViewportMaxHeight",
-  "validateField",
-  "verifyGatewaySignature",
-  "writeStoredThemePreference",
-];
+const uiRoot = path.resolve(__dirname, "..");
 
-describe("packages/ui Export Surface & Subpath Parity", () => {
-  it("preserves all 158 root exports with exact runtime parity", () => {
-    const actualKeys = Object.keys(rootUi).sort();
-    expect(actualKeys).toHaveLength(158);
-    expect(actualKeys).toEqual([...EXPECTED_ROOT_EXPORTS].sort());
+function walkVueFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkVueFiles(fullPath));
+    } else if (entry.name.endsWith(".vue")) {
+      results.push(fullPath);
+    }
+  }
+  return results.sort();
+}
+
+describe("packages/ui Export Surface & Derived Subpath Parity", () => {
+  it("exports every discovered .vue SFC via components.js and declares colocated .d.ts re-exports in components.d.ts", () => {
+    const componentsDir = path.join(uiRoot, "src/components");
+    const discoveredVueFiles = walkVueFiles(componentsDir);
+    expect(discoveredVueFiles.length).toBeGreaterThan(0);
+
+    const componentsRecord = componentsSubpath as Record<string, unknown>;
+    const componentsBarrelDts = fs.readFileSync(
+      path.join(uiRoot, "components.d.ts"),
+      "utf8"
+    );
+
+    for (const vueFile of discoveredVueFiles) {
+      const componentName = path.basename(vueFile, ".vue");
+      expect(
+        componentsRecord[componentName],
+        `Missing runtime export in packages/ui/components.js for ${componentName}`
+      ).toBeDefined();
+
+      const colocatedDtsPath = vueFile.replace(/\.vue$/, ".d.ts");
+      expect(
+        fs.existsSync(colocatedDtsPath),
+        `Missing colocated declaration file: ${path.relative(uiRoot, colocatedDtsPath)}`
+      ).toBe(true);
+
+      const colocatedDtsSource = fs.readFileSync(colocatedDtsPath, "utf8");
+      expect(
+        colocatedDtsSource,
+        `${path.relative(uiRoot, colocatedDtsPath)} must declare export const ${componentName}`
+      ).toMatch(new RegExp(`export\\s+const\\s+${componentName}\\b`));
+
+      const relImport = `./${path
+        .relative(uiRoot, vueFile)
+        .replace(/\\/g, "/")
+        .replace(/\.vue$/, ".js")}`;
+      expect(
+        componentsBarrelDts,
+        `packages/ui/components.d.ts must re-export ${relImport}`
+      ).toContain(`export * from "${relImport}";`);
+    }
   });
 
-  it("re-exports identical runtime references across root and domain subpaths", () => {
-    const subpaths: Record<string, Record<string, unknown>> = {
+  it("proves disjoint-union runtime reference identity (===) between root ui and all domain subpaths", () => {
+    const rootDomainSubpaths: Record<string, Record<string, unknown>> = {
       "./components": componentsSubpath,
       "./composables": composablesSubpath,
       "./icons": iconsSubpath,
@@ -194,28 +84,53 @@ describe("packages/ui Export Surface & Subpath Parity", () => {
     };
 
     const rootRecord = rootUi as Record<string, unknown>;
-    const coveredBySubpaths = new Set<string>();
-    for (const [subpath, mod] of Object.entries(subpaths)) {
+    const seenOwnerBySymbol = new Map<string, string>();
+    const unionKeys = new Set<string>();
+
+    for (const [subpath, mod] of Object.entries(rootDomainSubpaths)) {
       const keys = Object.keys(mod);
       expect(keys.length, `${subpath} should have exports`).toBeGreaterThan(0);
       for (const key of keys) {
         expect(
+          seenOwnerBySymbol.has(key),
+          `Duplicate symbol collision for "${key}" across ${seenOwnerBySymbol.get(key)} and ${subpath}`
+        ).toBe(false);
+        seenOwnerBySymbol.set(key, subpath);
+        expect(
           rootRecord[key],
-          `${subpath}#${key} must match root export identity`
+          `${subpath}#${key} must match root export identity (===)`
         ).toBe(mod[key]);
-        coveredBySubpaths.add(key);
+        unionKeys.add(key);
       }
     }
 
-    // Only initHoverDetection lives exclusively on root (alongside all 157 subpath exports)
-    coveredBySubpaths.add("initHoverDetection");
-    expect([...coveredBySubpaths].sort()).toEqual(
-      [...EXPECTED_ROOT_EXPORTS].sort()
-    );
+    // ./theme exports controller symbols that are also re-exported by ./composables and root ui
+    const themeRecord = themeSubpath as Record<string, unknown>;
+    const composablesRecord = composablesSubpath as Record<string, unknown>;
+    const themeKeys = Object.keys(themeRecord);
+    expect(themeKeys.length).toBeGreaterThan(0);
+    for (const key of themeKeys) {
+      expect(
+        rootRecord[key],
+        `./theme#${key} must match root export identity (===)`
+      ).toBe(themeRecord[key]);
+      expect(
+        composablesRecord[key],
+        `./theme#${key} must match ./composables export identity (===)`
+      ).toBe(themeRecord[key]);
+    }
+
+    // initHoverDetection lives exclusively on root (alongside the disjoint union of all domain subpaths)
+    expect(typeof rootRecord.initHoverDetection).toBe("function");
+    expect(seenOwnerBySymbol.has("initHoverDetection")).toBe(false);
+    unionKeys.add("initHoverDetection");
+
+    const actualRootKeys = Object.keys(rootRecord).sort();
+    expect(actualRootKeys).toEqual([...unionKeys].sort());
   });
 
   it("declares all existing and domain subpath exports with colocated types in package.json", () => {
-    const pkgPath = path.resolve(__dirname, "../package.json");
+    const pkgPath = path.resolve(uiRoot, "package.json");
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as {
       exports: Record<string, string | { types: string; default: string }>;
       sideEffects: string[];
@@ -265,11 +180,11 @@ describe("packages/ui Export Surface & Subpath Parity", () => {
       expect(typeof entry).toBe("object");
       if (typeof entry === "object") {
         expect(
-          fs.existsSync(path.resolve(__dirname, "..", entry.types)),
+          fs.existsSync(path.resolve(uiRoot, entry.types)),
           `Missing types file for ${key}: ${entry.types}`
         ).toBe(true);
         expect(
-          fs.existsSync(path.resolve(__dirname, "..", entry.default)),
+          fs.existsSync(path.resolve(uiRoot, entry.default)),
           `Missing default file for ${key}: ${entry.default}`
         ).toBe(true);
       }
@@ -278,7 +193,7 @@ describe("packages/ui Export Surface & Subpath Parity", () => {
 
   it("has no top-level initHoverDetection() side effect in packages/ui/index.js", () => {
     const indexSource = fs.readFileSync(
-      path.resolve(__dirname, "../index.js"),
+      path.resolve(uiRoot, "index.js"),
       "utf8"
     );
     expect(indexSource).toContain("export function initHoverDetection()");

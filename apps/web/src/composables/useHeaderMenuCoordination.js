@@ -1,9 +1,5 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import {
-  computeFloatingPosition,
-  getVisualViewportBounds,
-  observeVisualViewport,
-} from "ui";
+import { computeFloatingPosition, getVisualViewportBounds, observeVisualViewport } from "ui/composables";
 
 const DEFAULT_VIEWPORT_MARGIN = 12;
 const SECONDARY_MENU_COLLAPSE_BREAKPOINT = 1280;

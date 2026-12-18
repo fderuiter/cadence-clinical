@@ -87,7 +87,8 @@
 
 <script setup>
 import { ref, watch } from "vue";
-import { ClinicalIconButton, use2DGrid } from "ui";
+import { ClinicalIconButton } from "ui/components";
+import { use2DGrid } from "ui/composables";
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },

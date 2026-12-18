@@ -483,7 +483,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { ClinicalIconButton, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalIcon } from "ui/components";
 import {
   THERAPEUTIC_AREA_TEMPLATES,
   type TherapeuticAreaTemplate,

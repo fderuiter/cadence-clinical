@@ -919,7 +919,7 @@ describe("Client-side ePRO sync, draft preservation, PIN recovery, and offline s
     });
 
     // Simulate legacy/corrupted queued entry stored offline before a tighter USDM rule
-    const { encryptAESGCM } = await import("ui");
+    const { encryptAESGCM } = await import("ui/signing");
     const db = await openDatabase("subject_001");
     const badEncAnswers = await encryptAESGCM(
       { age: 12, gender: "F", pain_score: 99 },

@@ -114,7 +114,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 /**
  * FormSectionContainer component
  *

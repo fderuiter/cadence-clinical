@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach } from "vitest";
-import { encryptAESGCM, decryptAESGCM, deriveSessionKey } from "ui";
+import { encryptAESGCM, decryptAESGCM, deriveSessionKey } from "ui/signing";
 import {
   initSessionKey,
   saveSessionKeyToDB,

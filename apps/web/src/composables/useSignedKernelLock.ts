@@ -1,4 +1,4 @@
-import { deriveSignerRoleFromClaims } from "ui";
+import { deriveSignerRoleFromClaims } from "ui/signing";
 import { buildWorkspaceAttestation } from "../features/signatures/attestation";
 import { computed, ref, watch } from "vue";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../api/changeReason";

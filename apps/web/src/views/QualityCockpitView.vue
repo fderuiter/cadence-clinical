@@ -1225,7 +1225,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";
 import { formatDate as formatClinicalDate } from "../utils/formatDate";

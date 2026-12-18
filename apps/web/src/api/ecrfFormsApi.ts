@@ -1,8 +1,4 @@
-import {
-  buildMutationHeaders,
-  buildSignedMutationHeaders,
-  extractProblemFieldErrors,
-} from "ui";
+import { buildMutationHeaders, buildSignedMutationHeaders, extractProblemFieldErrors } from "ui/transport";
 import { ApiError, createOpenApiClient, unwrapResponse } from "./client";
 import {
   formErrorCode,

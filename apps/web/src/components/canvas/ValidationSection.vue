@@ -537,7 +537,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { useInlineFocusHandoff } from "ui";
+import { useInlineFocusHandoff } from "ui/composables";
 import {
   describeKernelError,
   FINDING_ACCEPT_SEMANTIC_ACTION,

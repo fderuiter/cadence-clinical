@@ -1,14 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { h, ref, defineComponent, nextTick } from "vue";
-import {
-  useFocusTrap,
-  useEscapeClose,
-  createConditionRowHTML,
-  ClinicalDataTable,
-  ClinicalQueryPanel,
-  ClinicalInput,
-} from "ui";
+import { useFocusTrap, useEscapeClose } from "ui/composables";
+import { createConditionRowHTML } from "ui/builders";
+import { ClinicalDataTable, ClinicalQueryPanel, ClinicalInput } from "ui/components";
 
 // Helper component for testing useFocusTrap directly
 const TestTrapComponent = defineComponent({

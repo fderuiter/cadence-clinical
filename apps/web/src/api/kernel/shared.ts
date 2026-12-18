@@ -1,9 +1,4 @@
-import {
-  buildMutationHeaders,
-  buildSignedMutationHeaders,
-  extractProblemErrorCode,
-  extractProblemFieldErrors,
-} from "ui";
+import { buildMutationHeaders, buildSignedMutationHeaders, extractProblemErrorCode, extractProblemFieldErrors } from "ui/transport";
 import {
   notifySubscriptionExpiredIfNeeded,
   SUBSCRIPTION_EXPIRED_GUIDANCE,

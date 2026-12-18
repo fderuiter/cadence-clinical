@@ -1,6 +1,6 @@
 // Protocol amendment re-consent: the pending requirement and its modal.
 import { DEMO_STUDY } from "demo-fixtures";
-import { requiresCustomSignatureReason, resolveSignatureReason } from "ui";
+import { requiresCustomSignatureReason, resolveSignatureReason } from "ui/signing";
 import { nextTick } from "vue";
 
 import {

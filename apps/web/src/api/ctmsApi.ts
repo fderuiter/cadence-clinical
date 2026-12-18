@@ -1,4 +1,4 @@
-import { buildAuditHeaders } from "ui";
+import { buildAuditHeaders } from "ui/transport";
 import { requestGatewayStream } from "./gatewayTransport";
 import type { components } from "./generated/ctms";
 

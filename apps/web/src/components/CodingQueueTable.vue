@@ -892,10 +892,10 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { ClinicalModal, EmptyState, use2DGrid } from "ui";
+import { ClinicalModal, EmptyState } from "ui/components";
+import { use2DGrid } from "ui/composables";
 import { useCodingStore } from "../stores/coding";
 import SkeletonLoader from "./common/SkeletonLoader.vue";
-
 const codingStore = useCodingStore();
 const containerRef = ref(null);
 

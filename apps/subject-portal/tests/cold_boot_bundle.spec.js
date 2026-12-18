@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORTAL_ROOT = path.resolve(__dirname, "..");
 const VITE_CONFIG_PATH = path.resolve(PORTAL_ROOT, "vite.config.js");
+const BUNDLE_BUDGETS = JSON.parse(
+  fs.readFileSync(path.resolve(PORTAL_ROOT, "bundle-budgets.json"), "utf8")
+);
 
 function extractInitialAssetsFromHtml(html, knownChunkNames, knownAssetNames) {
   const jsFiles = new Set();
@@ -223,14 +227,12 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
 
   it("excludes routeIcons.js and clinicalIcons.js from cold-boot JS and enforces raw, gzip, CSS, per-chunk, and lucide-vue-next byte limits", () => {
     const { chunksByFile, assetsByFile, bootClosure } = prodSnapshot;
+    const prodBootBudget = BUNDLE_BUDGETS.coldBoot.production;
+    const prodPerChunkBudget = BUNDLE_BUDGETS.perChunk.production;
+    const prodAggregateBudget = BUNDLE_BUDGETS.aggregate.production;
 
     // 1. Cold-boot JS must exclude routeIcons.js, clinicalIcons.js, keycloak-js, and MSW.
-    const forbiddenBootSuffixes = [
-      "/packages/ui/src/icons/routeIcons.js",
-      "/packages/ui/src/icons/clinicalIcons.js",
-      "/mocks/browser.js",
-    ];
-    for (const suffix of forbiddenBootSuffixes) {
+    for (const suffix of prodBootBudget.forbiddenBootSuffixes) {
       const offending = bootClosure.moduleIds.filter((id) =>
         id.split("?", 1)[0].endsWith(suffix)
       );
@@ -239,11 +241,15 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
         `Subject-portal cold-boot closure must contain 0 B of ${suffix}, found in: ${offending.join(", ")}`
       ).toEqual([]);
     }
-    expect(
-      bootClosure.moduleIds.filter((id) =>
-        /(?:^|\/)keycloak-js(?:\/|$)/.test(id)
-      )
-    ).toEqual([]);
+    for (const [label, patternSource] of Object.entries(
+      prodBootBudget.forbiddenBootPatterns
+    )) {
+      const pattern = new RegExp(patternSource);
+      expect(
+        bootClosure.moduleIds.filter((id) => pattern.test(id)),
+        `Subject-portal cold-boot closure must contain 0 B of ${label}`
+      ).toEqual([]);
+    }
 
     // Confirm lazy routeIcons chunk exists for on-demand ClinicalIcon route rendering without entering boot.
     const allChunkNames = Array.from(chunksByFile.keys());
@@ -259,11 +265,15 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
     const bootJs = measureChunks(bootClosure.jsFiles, chunksByFile);
     const bootCss = measureAssets(bootClosure.cssFiles, assetsByFile);
 
-    expect(bootJs.rawBytes).toBeLessThanOrEqual(460 * 1024);
-    expect(bootJs.gzipBytes).toBeLessThanOrEqual(150 * 1024);
-    expect(bootCss.rawBytes).toBeLessThanOrEqual(140 * 1024);
-    expect(bootCss.gzipBytes).toBeLessThanOrEqual(24 * 1024);
-    expect(bootClosure.lucideRenderedBytes).toBeLessThanOrEqual(12 * 1024);
+    expect(bootJs.rawBytes).toBeLessThanOrEqual(prodBootBudget.maxRawJsBytes);
+    expect(bootJs.gzipBytes).toBeLessThanOrEqual(prodBootBudget.maxGzipJsBytes);
+    expect(bootCss.rawBytes).toBeLessThanOrEqual(prodBootBudget.maxRawCssBytes);
+    expect(bootCss.gzipBytes).toBeLessThanOrEqual(
+      prodBootBudget.maxGzipCssBytes
+    );
+    expect(bootClosure.lucideRenderedBytes).toBeLessThanOrEqual(
+      prodBootBudget.maxLucideRenderedBytes
+    );
 
     // 3. Enforce per-chunk raw byte limits across 100% of production chunks.
     let totalProdJsBytes = 0;
@@ -272,35 +282,41 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
       totalProdJsBytes += rawBytes;
       expect(
         rawBytes,
-        `Subject-portal production chunk ${fileName} (${rawBytes} B) exceeded 320 KiB cap`
-      ).toBeLessThanOrEqual(320 * 1024);
+        `Subject-portal production chunk ${fileName} (${rawBytes} B) exceeded ${prodPerChunkBudget.maxRawBytes} B cap`
+      ).toBeLessThanOrEqual(prodPerChunkBudget.maxRawBytes);
     }
-    // Includes lazy-loaded promoted ClinicalSignatureModal + epro-online-signing + encrypted vault/idle-lock chunks (outside cold boot).
-    expect(totalProdJsBytes).toBeLessThanOrEqual(555 * 1024);
+    expect(totalProdJsBytes).toBeLessThanOrEqual(
+      prodAggregateBudget.maxTotalJsBytes
+    );
   });
 
   it("keeps routeIcons.js and MSW worker chunk outside cold boot and enforces byte caps in demo builds", () => {
     const { chunksByFile, assetsByFile, bootClosure } = demoSnapshot;
+    const demoBootBudget = BUNDLE_BUDGETS.coldBoot.demo;
+    const demoPerChunkBudget = BUNDLE_BUDGETS.perChunk.demo;
+    const demoAggregateBudget = BUNDLE_BUDGETS.aggregate.demo;
 
-    expect(
-      bootClosure.moduleIds.filter((id) =>
-        id.split("?", 1)[0].endsWith("/packages/ui/src/icons/routeIcons.js")
-      )
-    ).toEqual([]);
-    expect(
-      bootClosure.moduleIds.filter((id) =>
-        id.split("?", 1)[0].endsWith("/src/mocks/browser.js")
-      )
-    ).toEqual([]);
+    for (const suffix of demoBootBudget.forbiddenBootSuffixes) {
+      expect(
+        bootClosure.moduleIds.filter((id) =>
+          id.split("?", 1)[0].endsWith(suffix)
+        ),
+        `Subject-portal demo cold-boot closure must contain 0 B of ${suffix}`
+      ).toEqual([]);
+    }
 
     const bootJs = measureChunks(bootClosure.jsFiles, chunksByFile);
     const bootCss = measureAssets(bootClosure.cssFiles, assetsByFile);
 
-    expect(bootJs.rawBytes).toBeLessThanOrEqual(515 * 1024);
-    expect(bootJs.gzipBytes).toBeLessThanOrEqual(168 * 1024);
-    expect(bootCss.rawBytes).toBeLessThanOrEqual(156 * 1024);
-    expect(bootCss.gzipBytes).toBeLessThanOrEqual(28 * 1024);
-    expect(bootClosure.lucideRenderedBytes).toBeLessThanOrEqual(16 * 1024);
+    expect(bootJs.rawBytes).toBeLessThanOrEqual(demoBootBudget.maxRawJsBytes);
+    expect(bootJs.gzipBytes).toBeLessThanOrEqual(demoBootBudget.maxGzipJsBytes);
+    expect(bootCss.rawBytes).toBeLessThanOrEqual(demoBootBudget.maxRawCssBytes);
+    expect(bootCss.gzipBytes).toBeLessThanOrEqual(
+      demoBootBudget.maxGzipCssBytes
+    );
+    expect(bootClosure.lucideRenderedBytes).toBeLessThanOrEqual(
+      demoBootBudget.maxLucideRenderedBytes
+    );
 
     let totalDemoJsBytes = 0;
     for (const [fileName, chunk] of chunksByFile.entries()) {
@@ -308,9 +324,11 @@ describe("apps/subject-portal cold-boot bundle budget & icon isolation", () => {
       totalDemoJsBytes += rawBytes;
       expect(
         rawBytes,
-        `Subject-portal demo chunk ${fileName} (${rawBytes} B) exceeded 360 KiB cap`
-      ).toBeLessThanOrEqual(360 * 1024);
+        `Subject-portal demo chunk ${fileName} (${rawBytes} B) exceeded ${demoPerChunkBudget.maxRawBytes} B cap`
+      ).toBeLessThanOrEqual(demoPerChunkBudget.maxRawBytes);
     }
-    expect(totalDemoJsBytes).toBeLessThanOrEqual(745 * 1024);
+    expect(totalDemoJsBytes).toBeLessThanOrEqual(
+      demoAggregateBudget.maxTotalJsBytes
+    );
   });
 });

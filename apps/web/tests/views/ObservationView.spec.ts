@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { hasRegisteredUnsavedDrafts } from "ui";
+import { hasRegisteredUnsavedDrafts } from "ui/composables";
 import ConfirmationDialogHost from "@/components/ConfirmationDialogHost.vue";
 import ObservationView from "@/views/ObservationView.vue";
 import { ApiError } from "@/api/client";

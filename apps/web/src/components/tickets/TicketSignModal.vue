@@ -165,7 +165,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { ClinicalInput, ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalInput, ClinicalModal, ClinicalIcon } from "ui/components";
 import { ticketsApi } from "../../api/ticketsApi";
 import { useAuthStore } from "../../stores/auth";
 import { describeApiError } from "../../utils/apiErrors.js";

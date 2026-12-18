@@ -318,7 +318,7 @@ const DocumentUploadFields = defineLazyOverlay(
 
 <script setup>
 import { nextTick, ref } from "vue";
-import { ClinicalIcon, ClinicalModal } from "ui";
+import { ClinicalIcon, ClinicalModal } from "ui/components";
 import {
   ETMF_EXPORT_ROLE_REASON,
   ETMF_STAGE_ROLE_REASON,

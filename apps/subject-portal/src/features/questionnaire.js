@@ -1,6 +1,8 @@
 // 2. Questionnaire completion: compiling the form, preserving drafts on Back,
 // confirming Cancel before discarding, and validating before signature.
-import { debounce, registerDraftSource, validateField } from "ui";
+import { debounce } from "ui/builders";
+import { registerDraftSource } from "ui/composables";
+import { validateField } from "ui/signing";
 import { nextTick } from "vue";
 
 import { fetchInstrument, isAuthenticatedSession } from "../api/client.js";

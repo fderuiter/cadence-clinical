@@ -1,5 +1,5 @@
 import { computed, ref, watch } from "vue";
-import { handoffRetryFocus } from "ui";
+import { handoffRetryFocus } from "ui/composables";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import {
   kernelApi,

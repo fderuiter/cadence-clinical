@@ -521,13 +521,8 @@ const SupportDetails = defineLazyOverlay(
 </script>
 
 <script setup>
-import {
-  ClinicalDrawer,
-  ClinicalInput,
-  ClinicalTabs,
-  handoffFocus,
-  ClinicalIcon,
-} from "ui";
+import { ClinicalDrawer, ClinicalInput, ClinicalTabs, ClinicalIcon } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import { computed, onMounted, ref, watch } from "vue";
 import { kernelApi } from "../api/kernelApi";
 import {

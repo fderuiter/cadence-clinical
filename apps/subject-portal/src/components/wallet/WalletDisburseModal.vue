@@ -134,7 +134,8 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalModal, handoffFocus } from "ui";
+import { ClinicalModal } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import {
   closeDisburseModal,
   disburseAvailableBalance,

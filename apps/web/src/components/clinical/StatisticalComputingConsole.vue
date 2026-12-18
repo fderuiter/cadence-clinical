@@ -1005,7 +1005,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui/components";
 import { ref, computed, onMounted } from "vue";
 import { statisticalComputingService } from "../../api/statisticalComputing";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";

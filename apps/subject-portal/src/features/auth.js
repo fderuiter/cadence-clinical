@@ -5,14 +5,8 @@ import {
   DEMO_SPONSOR,
   DEMO_STUDY,
 } from "demo-fixtures";
-import {
-  createOidcSessionCoordinator,
-  extractPrimarySiteId,
-  extractPrimaryStudyId,
-  extractTenantId,
-  isCanonicalGuid,
-  resolveOidcRedirectUri,
-} from "ui";
+import { createOidcSessionCoordinator, resolveOidcRedirectUri } from "ui/session";
+import { extractPrimarySiteId, extractPrimaryStudyId, extractTenantId, isCanonicalGuid } from "ui/scope";
 import { watch } from "vue";
 
 import { runLogoutHooks } from "../infrastructure/session-security.js";

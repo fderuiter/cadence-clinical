@@ -293,7 +293,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import {
   describeKernelError,
   kernelApi,

@@ -94,7 +94,7 @@ import {
   onMounted,
   ref,
 } from "vue";
-import { ClinicalAnchorLink, ClinicalBreadcrumbs, ClinicalToastHost } from "ui";
+import { ClinicalAnchorLink, ClinicalBreadcrumbs, ClinicalToastHost } from "ui/components";
 
 import DemoBanner from "./components/DemoBanner.vue";
 import LedgerFooter from "./components/LedgerFooter.vue";

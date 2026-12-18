@@ -331,7 +331,7 @@
 
 <script setup>
 import { computed, ref, watch, onUnmounted } from "vue";
-import { use2DGrid } from "ui";
+import { use2DGrid } from "ui/composables";
 
 const props = defineProps({
   activities: {

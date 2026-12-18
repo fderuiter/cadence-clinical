@@ -20,7 +20,8 @@
 
 <script lang="ts">
 import type { PropType } from "vue";
-import type { Part11AttestationContext, Part11SigningMeaning } from "ui";
+import type { Part11AttestationContext } from "ui/components";
+import type { Part11SigningMeaning } from "ui/signing";
 
 export type SignatureFallbackFocus =
   | string
@@ -71,14 +72,8 @@ export const SHARED_SIGNATURE_MODAL_PROPS = {
 
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
-import {
-  ClinicalSignatureModal,
-  DEFAULT_PART11_SIGNING_MEANINGS,
-  deriveSignerRoleFromClaims,
-  normalizeSigningMeanings,
-  type CanonicalSignerRole,
-  type ClinicalSignatureSubmitPayload,
-} from "ui";
+import { ClinicalSignatureModal, type ClinicalSignatureSubmitPayload } from "ui/components";
+import { DEFAULT_PART11_SIGNING_MEANINGS, deriveSignerRoleFromClaims, normalizeSigningMeanings, type CanonicalSignerRole } from "ui/signing";
 import { useAuthStore } from "../../../stores/auth.js";
 
 interface SignatureServiceLike {

@@ -1106,15 +1106,8 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from "vue";
-import {
-  ClinicalDrawer,
-  ClinicalInput,
-  ClinicalModal,
-  ClinicalTabs,
-  EmptyState,
-  handoffFocus,
-  useInlineFocusHandoff,
-} from "ui";
+import { ClinicalDrawer, ClinicalInput, ClinicalModal, ClinicalTabs, EmptyState } from "ui/components";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import {
   AlertTriangle,
   ArrowLeft,

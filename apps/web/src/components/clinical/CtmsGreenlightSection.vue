@@ -194,7 +194,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ClinicalInput, handoffFocus } from "ui";
+import { ClinicalInput } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import { ctmsApi, type SiteGreenlightGate } from "../../api/ctmsApi";
 import { canCertifyGreenlight } from "../../canvas/authority";
 import {
@@ -205,7 +206,6 @@ import { formatClinicalStatus } from "../../utils/clinicalLabels";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
-
 const CtmsGreenlightMatrixTable = defineLazyOverlay(
   () => import("./CtmsGreenlightMatrixTable.vue")
 );

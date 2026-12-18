@@ -1,13 +1,9 @@
 // 5. My Consent: approved content, comprehension check and consent signing.
 import { watch } from "vue";
 import { DEMO_CAMERA_CHECK_PNG_FRAMES } from "demo-fixtures";
-import {
-  handoffFocus,
-  interpretComprehensionResult,
-  normalizeApprovedConsent,
-  shapeComprehensionAnswers,
-  validateField,
-} from "ui";
+import { handoffFocus } from "ui/composables";
+import { interpretComprehensionResult, normalizeApprovedConsent, shapeComprehensionAnswers } from "ui/econsent";
+import { validateField } from "ui/signing";
 
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
 import { state } from "../stores/state.js";

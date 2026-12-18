@@ -320,7 +320,7 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
-import { ClinicalDrawer, ClinicalIcon } from "ui";
+import { ClinicalDrawer, ClinicalIcon } from "ui/components";
 import { useFileshareStore } from "../../stores/fileshare";
 
 const props = defineProps({

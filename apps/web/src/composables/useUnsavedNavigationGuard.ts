@@ -9,7 +9,7 @@ import {
 } from "vue";
 import * as VueRouter from "vue-router";
 import type { RouteLocationNormalized, Router } from "vue-router";
-import { registerDraftSource } from "ui";
+import { registerDraftSource } from "ui/composables";
 import {
   confirmDepartureOnce,
   DIRTY_BRANCH_BOUNDARY_KEY,

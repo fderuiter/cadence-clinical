@@ -419,4 +419,49 @@ export default [
       "custom-vue/no-raw-gateway-fetch": "error",
     },
   },
+  {
+    files: [
+      "apps/web/src/**/*.{js,ts,vue}",
+      "apps/subject-portal/src/**/*.{js,ts,vue}",
+    ],
+    ignores: [
+      "apps/web/src/main.js",
+      "apps/subject-portal/src/bootstrap/initialize.js",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "ui",
+              message:
+                'Import from a domain subpath ("ui/components", "ui/composables", "ui/icons", "ui/signing", "ui/session", "ui/scope", "ui/transport", "ui/econsent", "ui/builders", or "ui/theme") instead of the root "ui" barrel.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      "apps/web/src/main.js",
+      "apps/subject-portal/src/bootstrap/initialize.js",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "ui",
+              allowImportNames: ["initHoverDetection"],
+              message:
+                'Only "initHoverDetection" may be imported from root "ui" in app bootstrap entrypoints; use domain subpaths ("ui/*") for all other exports.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

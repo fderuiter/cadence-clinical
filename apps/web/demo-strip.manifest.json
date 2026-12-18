@@ -1,0 +1,16 @@
+{
+  "stubbedViews": [
+    "AggregateSafetyView.vue",
+    "AmendmentDiffView.vue",
+    "CecAdjudicationView.vue",
+    "DataLockView.vue",
+    "DeviceInvestigationView.vue",
+    "DocumentsHubView.vue",
+    "ExportWizardView.vue",
+    "ImagingView.vue",
+    "LabGovernanceView.vue",
+    "LakehouseView.vue",
+    "ParticipantWalletView.vue",
+    "SensorTelemetryView.vue"
+  ]
+}

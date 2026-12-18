@@ -1,4 +1,4 @@
-import { buildAuditHeaders, parseContentDispositionFilename } from "ui";
+import { buildAuditHeaders, parseContentDispositionFilename } from "ui/transport";
 import {
   requestGatewayResponse,
   requestGatewayStream,

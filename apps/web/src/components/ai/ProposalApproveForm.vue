@@ -75,7 +75,7 @@
 
 <script setup lang="ts">
 import { computed, watch } from "vue";
-import { ClinicalGatedAction } from "ui";
+import { ClinicalGatedAction } from "ui/components";
 import type { PlanReviewState } from "../../ai/proposals";
 import {
   APPROVAL_MEANINGS,

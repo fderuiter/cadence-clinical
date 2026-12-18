@@ -1,7 +1,4 @@
-import {
-  requestStepUpSignature as requestSharedStepUpSignature,
-  resolveDefaultSemanticAction,
-} from "ui";
+import { requestStepUpSignature as requestSharedStepUpSignature, resolveDefaultSemanticAction } from "ui/signing";
 import { dispatchApi } from "./client.js";
 
 export { resolveDefaultSemanticAction };

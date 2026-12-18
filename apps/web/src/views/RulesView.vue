@@ -799,14 +799,9 @@ import {
   allowUnbackedAction,
   refuseUnbackedAction,
 } from "../utils/unbackedActions.js";
-import {
-  createRuleEditorHTML,
-  serializeConditionsTree,
-  deserializeConditionsTree,
-  canonicalSerialize,
-  sha256,
-  ClinicalIcon,
-} from "ui";
+import { createRuleEditorHTML, serializeConditionsTree, deserializeConditionsTree } from "ui/builders";
+import { canonicalSerialize, sha256 } from "ui/signing";
+import { ClinicalIcon } from "ui/components";
 
 const rulesReasonOptions = [
   { value: "Initial Entry", text: "Initial Data Entry" },

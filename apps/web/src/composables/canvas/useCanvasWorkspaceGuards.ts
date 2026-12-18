@@ -6,7 +6,7 @@ import {
   observationNodeRef,
   parseNodeRef,
 } from "../../canvas/nodeRef";
-import { hasActiveModalFocusTrap, useSignOutGuard } from "ui";
+import { hasActiveModalFocusTrap, useSignOutGuard } from "ui/composables";
 import { useUnsavedNavigationGuard } from "../useUnsavedNavigationGuard";
 import { hasUserScopedDrafts } from "../../utils/userScopedStorage.js";
 import { single, type CanvasCore } from "./canvasQueryTypes";

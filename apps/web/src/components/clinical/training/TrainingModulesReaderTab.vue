@@ -208,11 +208,11 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalIcon, handoffFocus } from "ui";
+import { ClinicalIcon } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import { formatClinicalEnum } from "../../../utils/clinicalLabels";
 import TrainingAttestationPanel from "./TrainingAttestationPanel.vue";
 import { normalizePercentScore } from "./useProtocolTrainingConsole";
-
 const props = defineProps({
   activeCurriculum: {
     type: Object,

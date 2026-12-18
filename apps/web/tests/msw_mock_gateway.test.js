@@ -3,7 +3,7 @@ import {
   buildWebGatewayHandlers,
   gatewayHandlers,
 } from "../src/mocks/handlers.js";
-import { generateGatewaySignature } from "ui";
+import { generateGatewaySignature } from "ui/signing";
 import { SIGNED_ENDPOINT_CONTRACTS } from "ui/testing";
 
 // The browser never holds the gateway secret; this one exists only to mint a well-formed signature.

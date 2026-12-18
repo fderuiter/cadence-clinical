@@ -240,7 +240,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { sanitizeReturnUrl } from "ui";
+import { sanitizeReturnUrl } from "ui/session";
 import {
   consumeWebReturnUrl,
   peekWebReturnUrl,

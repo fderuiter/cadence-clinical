@@ -150,7 +150,7 @@
 </template>
 
 <script setup>
-import { ClinicalDrawer, ClinicalIcon, EntityLink } from "ui";
+import { ClinicalDrawer, ClinicalIcon, EntityLink } from "ui/components";
 
 import { openSyncSubmissionPeek } from "../features/peek.js";
 
