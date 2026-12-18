@@ -360,6 +360,14 @@ trailer manually). In GitHub Actions (`dotnet-quality` and `compliance`), `CADEN
 only for same-repository pull requests opened by `github.repository_owner`, `merge_group` runs, and `main` or `release/*`
 pushes whose evaluated commits carry `Gxp-Snapshot: refreshed`.
 
+`gxp-snapshot-refresh.yml` does this refresh every Friday (`11:00 UTC`) and on a manual `workflow_dispatch` from
+`main`. It runs the same unit, PostgreSQL 18, frontend and browser jobs as `ci.yml`, takes the snapshot with
+`gxp snapshot --results-dir TestResults/gxp`, and pushes it to `chore/gxp-snapshot-refresh` with the
+`Gxp-Snapshot: refreshed` trailer. It opens or updates the snapshot pull request with the `PARITY_SYNC_TOKEN` secret,
+a fine-grained token of the repository owner with Contents and Pull requests write access, so the pull request is the
+owner's and passes the snapshot gate. Without that secret it pushes the branch and leaves a compare link in the run
+summary for the owner to open the pull request. A run whose snapshot matches `main` opens nothing.
+
 ### The snapshot on a feature branch
 
 - Never commit the RTM, the IQ/OQ/PQ report or `docs/SDLC/runs/` on a feature branch, and never edit them or resolve

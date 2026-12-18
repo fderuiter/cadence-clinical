@@ -1,0 +1,663 @@
+name: Weekly GxP Snapshot Refresh
+
+# Takes the GxP snapshot (ADR-2532) from main once a week and opens a pull request for the integration owner to merge,
+# so the committed RTM and IQ/OQ/PQ report never fall more than a week behind (the main snapshot commit-lag gate
+# allows 50 commits). It runs the same test jobs as ci.yml against PostgreSQL 18 and Chromium, then takes the snapshot
+# from their verified evidence with `gxp snapshot --results-dir`. A failing test stops the run and no pull request is
+# opened. Manual runs are allowed from main only.
+on:
+  schedule:
+    # Fridays at 11:00 UTC (05:00 or 06:00 US Central), so the pull request is ready by the start of the working day.
+    - cron: "0 11 * * 5"
+  workflow_dispatch:
+
+concurrency:
+  group: gxp-snapshot-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  native-aot-build:
+    name: Native AOT Compilation
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      cli_artifact_name: ${{ steps.upload_cli_artifact.outcome == 'success' && format('cadence-cli-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Cache Cadence CLI
+        id: cadence-cli-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ./bin/cadence
+          key: cadence-cli-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'NuGet.Config', 'BannedSymbols.txt', 'packages/cli/src/**', 'packages/compliance/src/**', 'packages/security/src/**', 'packages/tooling_core/src/**', 'packages/kernel/src/Cadence.Kernel.Abstractions/**', 'packages/deid/src/**', 'packages/topology/src/**') }}
+
+      - name: Setup .NET SDK
+        if: steps.cadence-cli-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Publish the CLI as Native AOT
+        if: steps.cadence-cli-cache.outputs.cache-hit != 'true'
+        run: dotnet publish packages/cli/src/Cadence.Cli.csproj -c Release -r linux-x64 -o ./bin
+
+      - name: Upload Cadence CLI Artifact
+        id: upload_cli_artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cadence-cli-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ./bin/cadence
+          if-no-files-found: error
+          retention-days: 7
+
+  dotnet-build:
+    name: .NET 11 Solution Build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MSBUILDDISABLENODEREUSE: "1"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    permissions:
+      contents: read
+    outputs:
+      build_artifact_name: ${{ steps.upload_build_artifact.outputs.artifact-name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Restore NuGet Packages
+        run: dotnet restore Cadence.slnx
+
+      - name: Build .NET 11 Solution
+        run: |
+          dotnet build Cadence.slnx --configuration Release --no-restore -m -p:BuildInParallel=true
+          dotnet build-server shutdown
+
+      - name: Upload .NET Build Artifact
+        id: upload_build_artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: upload
+
+  dotnet-test-unit:
+    name: .NET 11 Unit & Architecture xUnit Tests
+    needs: [dotnet-build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      evidence_artifact_name: ${{ steps.upload_gxp_unit_evidence.outcome == 'success' && format('gxp-dotnet-unit-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+    env:
+      # This run takes the snapshot, so the main snapshot commit-lag gate that a stale snapshot would trip is skipped
+      # here exactly as it is for `CADENCE_GXP_SNAPSHOT=1 pnpm cadence gxp snapshot` on a workstation (ADR-2532).
+      CADENCE_GXP_SNAPSHOT: "1"
+      CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-unit
+      MSBUILDDISABLENODEREUSE: "1"
+      UseSharedCompilation: "false"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Download .NET Build Artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
+          artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
+
+      - name: Run Discovered .NET Unit & Architecture Tests
+        run: bash scripts/run-dotnet-test-tier.sh unit TestResults/gxp-unit
+
+      - name: Verify .NET Unit TRX Evidence
+        run: |
+          bash scripts/test-check-dotnet-unit-test-results.sh
+          bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp-unit
+
+      - name: Upload Verified .NET Unit GxP Test Evidence
+        id: upload_gxp_unit_evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gxp-dotnet-unit-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp-unit
+          if-no-files-found: error
+          retention-days: 90
+
+  dotnet-test-postgres-shard:
+    name: .NET 11 PostgreSQL Tests (${{ matrix.shard }})
+    needs: [dotnet-build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [integration-0, integration-1, integration-2, e2e]
+    services:
+      postgres:
+        # The image the tests qualify: PostgresTestImage.Image and docker/docker-compose.yml (ADR-2533).
+        image: mirror.gcr.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        env:
+          POSTGRES_USER: cadence
+          # A throwaway database on the runner; no credential is needed or stored.
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: cadence
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cadence"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CADENCE_TEST_POSTGRES: Host=localhost;Port=5432;Database=cadence;Username=cadence
+      CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp
+      MSBUILDDISABLENODEREUSE: "1"
+      UseSharedCompilation: "false"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Download .NET Build Artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
+          artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
+
+      - name: Run PostgreSQL Test Shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: bash scripts/run-postgres-test-shard.sh "$SHARD" TestResults/gxp
+
+      - name: Upload Verified PostgreSQL Shard GxP Evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gxp-test-evidence-shard-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp
+          if-no-files-found: error
+          retention-days: 90
+
+  unit-tests:
+    name: Frontend Unit Tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-frontend
+    outputs:
+      evidence_artifact_name: ${{ steps.upload_frontend_evidence.outcome == 'success' && format('gxp-frontend-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+
+      - name: Build UI package
+        run: pnpm --filter ui build
+
+      - name: Run frontend unit tests
+        run: |
+          set -euo pipefail
+          pnpm -r test
+          pnpm exec vitest run --config vitest.config.mjs
+
+      - name: Upload Frontend JUnit Test Evidence
+        id: upload_frontend_evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gxp-frontend-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp-frontend
+          if-no-files-found: error
+          retention-days: 90
+
+  docs-build:
+    name: Documentation Compilation
+    needs: [native-aot-build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      docs_artifact_name: ${{ steps.upload_docs_artifact.outcome == 'success' && format('vitepress-dist-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+
+      - name: Fetch Cadence CLI
+        uses: ./.github/actions/fetch-cadence-cli
+        with:
+          artifact-name: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
+
+      - name: Build UI package
+        run: pnpm --filter ui build
+
+      - name: Run documentation compilation
+        run: pnpm docs:build:ci
+
+      - name: Build and stage co-hosted interactive demos
+        run: pnpm docs:stage-demos
+
+      - name: Upload VitePress Documentation Artifact
+        id: upload_docs_artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vitepress-dist-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: docs/.vitepress/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  e2e-static-a11y:
+    name: Static & Accessibility E2E Testing
+    needs: [docs-build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      evidence_artifact_name: ${{ steps.upload_static_browser_evidence.outcome == 'success' && format('gxp-browser-static-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+    env:
+      CADENCE_TEST_BROWSER: "1"
+      CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-browser-static
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+
+      - name: Cache Playwright Browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Browsers
+        env:
+          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          # Guarded on steps.playwright-cache.outputs.cache-hit via PLAYWRIGHT_CACHE_HIT
+          if [ "$PLAYWRIGHT_CACHE_HIT" = "true" ]; then
+            echo "Playwright cache hit detected. Installing system dependencies and verifying browser binary..."
+            pnpm --filter web exec playwright install-deps chromium
+            pnpm --filter web exec playwright install chromium
+          else
+            echo "Playwright cache miss. Performing full browser installation..."
+            for i in {1..3}; do
+              if pnpm --filter web exec playwright install chromium --with-deps; then
+                break
+              else
+                if [ "$i" -eq 3 ]; then
+                  echo "::error::Failed to install Playwright browsers after 3 attempts."
+                  exit 1
+                fi
+                echo "Playwright install failed on attempt $i, retrying in 10s..."
+                sleep 10
+              fi
+            done
+          fi
+
+      - name: Build UI package
+        run: pnpm --filter ui build
+
+      - name: Download VitePress Documentation Artifact
+        uses: ./.github/actions/download-verified-artifact
+        with:
+          artifact-name: ${{ needs.docs-build.outputs.docs_artifact_name }}
+          expected-prefix: vitepress-dist
+          path: docs/.vitepress/dist
+
+      - name: Run Documentation Portal E2E Accessibility Tests
+        run: pnpm --filter subject-portal test:e2e:docs-portal
+
+      - name: Run Subject Portal E2E Accessibility Tests
+        run: pnpm --filter subject-portal test:e2e
+
+      - name: Run Web Application E2E Accessibility Tests
+        run: pnpm --filter web test:e2e
+
+      - name: Upload Verified Static Browser GxP Test Evidence
+        id: upload_static_browser_evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gxp-browser-static-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp-browser-static
+          if-no-files-found: error
+          retention-days: 90
+
+  e2e-live-stack:
+    name: Live Stack & Workflow E2E Testing
+    needs: [dotnet-build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      evidence_artifact_name: ${{ steps.upload_browser_evidence.outcome == 'success' && format('gxp-browser-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
+    services:
+      postgres:
+        # BrowserCorrectionReachesTheDatabaseWithItsReason verifies browser-to-PostgreSQL 18 observation corrections (ADR-2533, ADR-2620).
+        image: mirror.gcr.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        env:
+          POSTGRES_USER: cadence
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: cadence
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cadence"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CADENCE_TEST_POSTGRES: Host=localhost;Port=5432;Database=cadence;Username=cadence
+      CADENCE_TEST_BROWSER: "1"
+      CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-browser
+      MSBUILDDISABLENODEREUSE: "1"
+      UseSharedCompilation: "false"
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+
+      - name: Cache Playwright Browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Browsers
+        env:
+          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          # Guarded on steps.playwright-cache.outputs.cache-hit via PLAYWRIGHT_CACHE_HIT
+          if [ "$PLAYWRIGHT_CACHE_HIT" = "true" ]; then
+            echo "Playwright cache hit detected. Installing system dependencies and verifying browser binary..."
+            pnpm --filter web exec playwright install-deps chromium
+            pnpm --filter web exec playwright install chromium
+          else
+            echo "Playwright cache miss. Performing full browser installation..."
+            for i in {1..3}; do
+              if pnpm --filter web exec playwright install chromium --with-deps; then
+                break
+              else
+                if [ "$i" -eq 3 ]; then
+                  echo "::error::Failed to install Playwright browsers after 3 attempts."
+                  exit 1
+                fi
+                echo "Playwright install failed on attempt $i, retrying in 10s..."
+                sleep 10
+              fi
+            done
+          fi
+
+      - name: Build UI package
+        run: pnpm --filter ui build
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+
+      - name: Download .NET Build Artifact
+        uses: ./.github/actions/dotnet-build-artifact
+        with:
+          mode: download
+          artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
+
+      - name: Run Browser-to-Database Correction Integration Test
+        run: dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_browser"
+
+      - name: Run Live Postgres SigningProxy E2E Workflow Tests
+        run: dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger "trx;LogFilePrefix=gxp_live_browser"
+
+      - name: Upload Verified Browser GxP Test Evidence
+        id: upload_browser_evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gxp-browser-test-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/gxp-browser
+          if-no-files-found: error
+          retention-days: 90
+
+  refresh-snapshot:
+    name: Take the GxP Snapshot and Open a Pull Request
+    needs:
+      [
+        native-aot-build,
+        dotnet-test-unit,
+        dotnet-test-postgres-shard,
+        unit-tests,
+        e2e-static-a11y,
+        e2e-live-stack,
+      ]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      CADENCE_GXP_SNAPSHOT: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: ./.github/actions/setup-dotnet
+        with:
+          cache: "false"
+
+      - name: Fetch Cadence CLI
+        uses: ./.github/actions/fetch-cadence-cli
+        with:
+          artifact-name: ${{ needs.native-aot-build.outputs.cli_artifact_name }}
+
+      - name: Set up Node.js and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+        with:
+          enable-corepack: "false"
+          install-dependencies: "false"
+
+      - name: Download .NET Unit Test Evidence
+        uses: ./.github/actions/download-verified-artifact
+        with:
+          artifact-name: ${{ needs.dotnet-test-unit.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-dotnet-unit-test-evidence
+          path: TestResults/gxp/dotnet-unit
+
+      - name: Download and Verify PostgreSQL Shard Evidence
+        uses: ./.github/actions/download-postgres-shard-evidence
+        with:
+          path: TestResults/gxp
+
+      - name: Download Frontend Test Evidence
+        uses: ./.github/actions/download-verified-artifact
+        with:
+          artifact-name: ${{ needs.unit-tests.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-frontend-test-evidence
+          path: TestResults/gxp/frontend
+
+      - name: Download Static Browser Test Evidence
+        uses: ./.github/actions/download-verified-artifact
+        with:
+          artifact-name: ${{ needs.e2e-static-a11y.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-browser-static-test-evidence
+          path: TestResults/gxp/browser-static
+
+      - name: Download Browser Test Evidence
+        uses: ./.github/actions/download-verified-artifact
+        with:
+          artifact-name: ${{ needs.e2e-live-stack.outputs.evidence_artifact_name }}
+          expected-prefix: gxp-browser-test-evidence
+          path: TestResults/gxp/browser
+
+      # A database test that did not execute is skipped, not passed (#5325), so the snapshot is never taken from it.
+      - name: Verify Combined Database and Browser Test Evidence
+        run: |
+          set -euo pipefail
+          bash scripts/test-check-dotnet-unit-test-results.sh
+          bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit
+          bash scripts/test-check-database-test-results.sh
+          bash scripts/check-database-test-results.sh
+          if ! grep -Rqs '^server_version=18\.' TestResults/gxp/; then
+            echo "::error::Database fixture evidence under TestResults/gxp did not record PostgreSQL 18."
+            exit 1
+          fi
+
+      # Delete the committed copies first so a snapshot command that exits 0 without writing them fails here instead of
+      # committing stale reports. `gxp snapshot` stages the documents and run reports it writes.
+      - name: Take the GxP Snapshot
+        run: |
+          set -euo pipefail
+          rm -f docs/SDLC/Requirements_Traceability_Matrix.md docs/SDLC/IQ_OQ_PQ_Execution_Report.md
+          node scripts/run-cli.js gxp snapshot --results-dir TestResults/gxp
+          for report in Requirements_Traceability_Matrix.md IQ_OQ_PQ_Execution_Report.md; do
+            if [ ! -s "docs/SDLC/$report" ]; then
+              echo "::error::gxp snapshot did not generate docs/SDLC/$report"
+              exit 1
+            fi
+          done
+
+      # PARITY_SYNC_TOKEN must belong to the repository owner: CI admits a snapshot pull request only from the owner
+      # (ADR-2532), and a pull request opened with GITHUB_TOKEN starts no workflows. Without it the branch is still
+      # pushed and the run summary links the page that opens the pull request.
+      - name: Commit the Snapshot and Open or Update the Pull Request
+        env:
+          OWNER_TOKEN: ${{ secrets.PARITY_SYNC_TOKEN }}
+          WORKFLOW_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TESTED_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          if git diff --cached --quiet -- docs/SDLC; then
+            echo "The GxP snapshot is already current at ${TESTED_SHA}."
+            exit 0
+          fi
+
+          SNAPSHOT_BRANCH="chore/gxp-snapshot-refresh"
+          PR_TITLE="docs(rtm): weekly GxP snapshot refresh"
+          SHORT_SHA="${TESTED_SHA:0:12}"
+          PR_BODY=$(cat <<EOF
+          ## Summary
+
+          Takes the GxP snapshot (RTM, IQ/OQ/PQ report and run report) from \`main\` at \`${SHORT_SHA}\`, so the main snapshot commit-lag gate passes again.
+
+          Before: the committed snapshot falls behind \`main\` until someone takes it by hand, and past 50 commits the lag gate fails Repository Quality and the .NET unit tests on \`main\`.
+
+          After: the snapshot is current as of this run, which passed the .NET unit, PostgreSQL 18 and Chromium browser suites before it was taken.
+
+          - **Tested revision:** \`${TESTED_SHA}\`
+          - **Run:** ${RUN_URL}
+
+          Opened by \`.github/workflows/gxp-snapshot-refresh.yml\`. The commit carries the \`Gxp-Snapshot: refreshed\` trailer (ADR-2532). Merge it to update the snapshot on \`main\`.
+
+          No Linear key: this is the recurring automated snapshot refresh, not planned work.
+          EOF
+          )
+
+          git checkout -B "$SNAPSHOT_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --no-verify -m "docs(rtm): take the GxP snapshot from the integrated candidate" -m "Gxp-Snapshot: refreshed"
+
+          PUSH_TOKEN="$WORKFLOW_TOKEN"
+          if [ -n "$OWNER_TOKEN" ]; then
+            PUSH_TOKEN="$OWNER_TOKEN"
+          fi
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w 0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
+            push --force origin "HEAD:refs/heads/${SNAPSHOT_BRANCH}"
+
+          COMPARE_URL="https://github.com/${GITHUB_REPOSITORY}/compare/main...${SNAPSHOT_BRANCH}?expand=1"
+          if [ -z "$OWNER_TOKEN" ]; then
+            echo "::warning::Pushed the refreshed GxP snapshot to '${SNAPSHOT_BRANCH}'. Set secrets.PARITY_SYNC_TOKEN to the repository owner's token to open the pull request automatically. Open it now: ${COMPARE_URL}"
+            {
+              echo "### GxP snapshot refreshed"
+              echo ""
+              echo "Pushed the snapshot taken at \`${TESTED_SHA}\` to \`${SNAPSHOT_BRANCH}\`."
+              echo ""
+              echo "- **Open the pull request:** ${COMPARE_URL}"
+              echo "- **Open it automatically next time:** add the repository owner's token as \`PARITY_SYNC_TOKEN\` (contents and pull requests: read and write)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          export GH_TOKEN="$OWNER_TOKEN"
+          EXISTING_PR="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$SNAPSHOT_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --repo "$GITHUB_REPOSITORY" --title "$PR_TITLE" --body "$PR_BODY"
+            PR_URL="https://github.com/${GITHUB_REPOSITORY}/pull/${EXISTING_PR}"
+          else
+            PR_URL="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$SNAPSHOT_BRANCH" --title "$PR_TITLE" --body "$PR_BODY")"
+          fi
+          echo "GxP snapshot pull request: ${PR_URL}"
+          {
+            echo "### GxP snapshot refreshed"
+            echo ""
+            echo "- **Pull request:** ${PR_URL}"
+            echo "- **Tested revision:** \`${TESTED_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
