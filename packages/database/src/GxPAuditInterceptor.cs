@@ -37,10 +37,16 @@ public class GxPAuditInterceptor(
         DbContext context = eventData.Context;
         Concurrency.StandaloneConcurrencyTokenInterceptor.IncrementConcurrencyTokens(context);
         FlushStatefulAggregateOutbox(context);
+        List<EntityEntry<AuditLogEntry>> directAuditEntries = context.ChangeTracker.Entries<AuditLogEntry>()
+            .Where(static e => e.State == EntityState.Added)
+            .ToList();
         if (!HasAuditedWork(context))
         {
-            // Nothing audited in this save (e.g. outbox bookkeeping), so there is no actor to resolve.
-            await Tenancy.StandaloneTenantSaveChangesInterceptor.StampTenantIdsAsync(context, cancellationToken).ConfigureAwait(false);
+            // Nothing audited in this save (e.g. outbox bookkeeping or direct Merkle audit appends), so there is no actor to resolve.
+            Guid fallbackTenantId = await Tenancy.StandaloneTenantSaveChangesInterceptor
+                .StampTenantIdsAsync(context, cancellationToken)
+                .ConfigureAwait(false);
+            PendingProductWriteReceipts.RecordDirectAuditEntries(context, fallbackTenantId, directAuditEntries);
             return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
         }
 
@@ -165,6 +171,7 @@ public class GxPAuditInterceptor(
 
         Tenancy.StandaloneTenantSaveChangesInterceptor.StampAuditEntries(context, chain.Added, targetTenantId);
         PendingProductWriteReceipts.Record(context, targetTenantId, chain.Added);
+        PendingProductWriteReceipts.RecordDirectAuditEntries(context, targetTenantId, directAuditEntries);
         return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
     }
 
@@ -220,13 +227,13 @@ public class GxPAuditInterceptor(
 
     private static void RollBackAttempt(DbContext? context)
     {
+        PendingProductWriteReceipts.Clear(context);
         if (context is null || !InFlight.TryGetValue(context, out SaveAttempt? attempt))
         {
             return;
         }
 
         InFlight.Remove(context);
-        PendingProductWriteReceipts.Clear(context);
         foreach (AuditLogEntry added in attempt.AddedEntries)
         {
             context.Entry(added).State = EntityState.Detached;
