@@ -283,6 +283,24 @@ export function collectDefinedCssVars(cssText) {
   return defined;
 }
 
+function stripLineComments(text) {
+  return text
+    .split("\n")
+    .map((line) => {
+      let searchFrom = 0;
+      while (searchFrom < line.length) {
+        const pos = line.indexOf("//", searchFrom);
+        if (pos === -1) return line;
+        if (pos === 0 || line[pos - 1] !== ":") {
+          return line.slice(0, pos);
+        }
+        searchFrom = pos + 2;
+      }
+      return line;
+    })
+    .join("\n");
+}
+
 export function extractScannableColorSegments(filePath, raw) {
   if (filePath.endsWith(".css")) {
     return [stripBlockComments(raw)];
@@ -290,9 +308,7 @@ export function extractScannableColorSegments(filePath, raw) {
   if (filePath.endsWith(".vue")) {
     const segments = [];
     for (const block of extractHtmlTagBlocks(raw, "script")) {
-      segments.push(
-        stripBlockComments(block.body).replace(/(^|[^:])\/\/.*$/gm, "$1")
-      );
+      segments.push(stripLineComments(stripBlockComments(block.body)));
     }
     for (const block of extractHtmlTagBlocks(raw, "style")) {
       segments.push(stripBlockComments(block.body));
@@ -306,7 +322,7 @@ export function extractScannableColorSegments(filePath, raw) {
     }
     return segments;
   }
-  return [stripBlockComments(raw).replace(/(^|[^:])\/\/.*$/gm, "$1")];
+  return [stripLineComments(stripBlockComments(raw))];
 }
 
 export function findHardcodedColorLiterals(sourceFiles, baseDir) {
