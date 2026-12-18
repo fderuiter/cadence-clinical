@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
+using Cadence.Database.Tenancy;
 using Cadence.Products.Atlas;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Testing;
@@ -32,10 +33,10 @@ public sealed class AtlasPostgresFixture : ProductSchemaPostgresFixture<AtlasDbC
     protected override string SchemaName => AtlasDbContext.AtlasSchemaName;
 
     /// <inheritdoc />
-    protected override bool UseModuleSchemaOnMigrationConnection => true;
+    protected override string TenantSettingName => StandaloneTenantIsolationSql.TenantSetting;
 
     /// <inheritdoc />
-    protected override bool GrantKernelSchemaUsage => false;
+    protected override bool UseModuleSchemaOnMigrationConnection => true;
 
     /// <inheritdoc />
     protected override AtlasDbContext CreateMigrationDbContext(DbContextOptions<AtlasDbContext> options) =>
