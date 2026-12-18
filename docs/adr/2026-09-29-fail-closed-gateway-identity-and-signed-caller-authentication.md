@@ -86,7 +86,7 @@ Under 21 CFR Part 11 an electronic record's author and signer must be the authen
   - `tests/Cadence.UnitTests/Security/RouteAuthorizationTests.cs` covers:
     - anonymous, wrong-secret, tampered-role and stale requests return 401;
     - startup fails fast without `GATEWAY_SECRET`.
-  - `tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs` (PostgreSQL) covers:
+  - `products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs` (PostgreSQL) covers:
     - wrong role and body-only PI role return 403;
     - a mismatched signer returns 403;
     - the caller is recorded as signer.

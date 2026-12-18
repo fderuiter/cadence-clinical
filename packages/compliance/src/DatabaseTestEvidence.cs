@@ -66,7 +66,7 @@ public static class DatabaseTestEvidence
 
     /// <summary>The 300-form worklist SQL latency and allocation benchmark opt-in test (<c>CADENCE_FORM_QUERY_BENCHMARK=1</c>).</summary>
     public const string FormQueryWorklistBenchmarkTest =
-        "Cadence.IntegrationTests.Folio.Ecrf.FormQueryWorklistBenchmarkPostgresTests.BenchmarkThreeHundredStudyFormsWorklistSqlLatencyAndAllocations";
+        "Cadence.Products.Folio.IntegrationTests.Ecrf.FormQueryWorklistBenchmarkPostgresTests.BenchmarkThreeHundredStudyFormsWorklistSqlLatencyAndAllocations";
 
     /// <summary>The 3,000-document eTMF projected-read and SQL scope benchmark opt-in test (<c>CADENCE_ETMF_BENCHMARK=1</c>).</summary>
     public const string EtmfReadProjectionBenchmarkTest =

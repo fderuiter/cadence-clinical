@@ -217,6 +217,10 @@
     <Project Path="products/folio/Cadence.Products.Folio.Ecrf/Cadence.Products.Folio.Ecrf.csproj" />
     <Project Path="products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj" />
   </Folder>
+  <Folder Name="/products/folio/tests/">
+    <Project Path="products/folio/tests/Cadence.Products.Folio.IntegrationTests/Cadence.Products.Folio.IntegrationTests.csproj" />
+    <Project Path="products/folio/tests/Cadence.Products.Folio.UnitTests/Cadence.Products.Folio.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/products/lens/">
     <Project Path="products/lens/Cadence.Products.Lens.Contracts/Cadence.Products.Lens.Contracts.csproj" />
     <Project Path="products/lens/Cadence.Products.Lens/Cadence.Products.Lens.csproj" />
