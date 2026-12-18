@@ -21,8 +21,9 @@ builder.Services.TryAddSingleton<IClock>(SystemClock.Instance);
 builder.Services.AddHttpContextAccessor();
 
 // Trusted reverse-proxy forwarded headers resolved before anonymous ingress rate limiting.
-BeaconPortalForwardedHeadersOptions forwardedHeadersConfig = new();
-builder.Configuration.GetSection(BeaconPortalForwardedHeadersOptions.SectionName).Bind(forwardedHeadersConfig);
+BeaconPortalForwardedHeadersOptions forwardedHeadersConfig =
+    BeaconPortalForwardedHeadersOptions.FromConfiguration(builder.Configuration);
+forwardedHeadersConfig.Validate();
 builder.Services.Configure<ForwardedHeadersOptions>(options => forwardedHeadersConfig.ApplyTo(options));
 
 // Configure OIDC and optional explicit HMAC participant token authentication (fail-closed if neither is configured).
