@@ -237,7 +237,8 @@ public sealed record ReconciliationReport(
     IReadOnlyList<string> BlockingReasons,
     ReconciliationCertificate? Certificate,
     IReadOnlyList<SchemaReconciliationSummary>? SchemaSummaries = null,
-    IReadOnlyList<ProductWriteReceiptReconciliationEntry>? ProductWriteReceiptOutcomes = null);
+    IReadOnlyList<ProductWriteReceiptReconciliationEntry>? ProductWriteReceiptOutcomes = null,
+    DateTimeOffset? ProductWriteReceiptLedgerCoverageStartUtc = null);
 
 /// <summary>Request to activate a verified recovery candidate and fence prior write epochs (<c>CORE-FEAT-755</c>).</summary>
 public sealed record RecoveryActivationRequest(

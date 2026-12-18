@@ -39,8 +39,11 @@ public class GxPAuditInterceptor(
         FlushStatefulAggregateOutbox(context);
         if (!HasAuditedWork(context))
         {
-            // Nothing audited in this save (e.g. outbox bookkeeping), so there is no actor to resolve.
-            await Tenancy.StandaloneTenantSaveChangesInterceptor.StampTenantIdsAsync(context, cancellationToken).ConfigureAwait(false);
+            // Nothing entity-audited in this save (e.g. outbox bookkeeping or direct IGxPMerkleAuditService appends),
+            // so there is no actor to resolve. Direct AuditLogEntry appends still record durable write receipts.
+            Guid directTenantId = await Tenancy.StandaloneTenantSaveChangesInterceptor
+                .StampTenantIdsAsync(context, cancellationToken).ConfigureAwait(false);
+            PendingProductWriteReceipts.RecordDirectAuditEntries(context, directTenantId);
             return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
         }
 
@@ -101,9 +104,9 @@ public class GxPAuditInterceptor(
             BuildEntityId,
             cancellationToken).ConfigureAwait(false);
 
-        // This interceptor is the only audit writer, so there is exactly one entry per changed entity per save
-        // and one chain per EntityName (the aggregate's CLR type name). Semantic actions recorded through
-        // AuditActions label the matching entity's entry; any left over become action-only entries.
+        // This interceptor writes one entry per changed IGxPAuditable entity per save (one chain per EntityName);
+        // PostgresGxPMerkleAuditService also appends AuditLogEntry rows directly, and both paths record into
+        // PendingProductWriteReceipts. Semantic actions via AuditActions label the matching entity's entry.
         var actions = AuditActions.Drain(context);
         var chain = new AuditChainCursor(context);
         InFlight.AddOrUpdate(context, new SaveAttempt(actions.ToList(), chain.Added, pendingClearDispositions));
@@ -165,6 +168,7 @@ public class GxPAuditInterceptor(
 
         Tenancy.StandaloneTenantSaveChangesInterceptor.StampAuditEntries(context, chain.Added, targetTenantId);
         PendingProductWriteReceipts.Record(context, targetTenantId, chain.Added);
+        PendingProductWriteReceipts.RecordDirectAuditEntries(context, targetTenantId, exclude: chain.Added);
         return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
     }
 
@@ -220,13 +224,18 @@ public class GxPAuditInterceptor(
 
     private static void RollBackAttempt(DbContext? context)
     {
-        if (context is null || !InFlight.TryGetValue(context, out SaveAttempt? attempt))
+        if (context is null)
+        {
+            return;
+        }
+
+        PendingProductWriteReceipts.Clear(context);
+        if (!InFlight.TryGetValue(context, out SaveAttempt? attempt))
         {
             return;
         }
 
         InFlight.Remove(context);
-        PendingProductWriteReceipts.Clear(context);
         foreach (AuditLogEntry added in attempt.AddedEntries)
         {
             context.Entry(added).State = EntityState.Detached;

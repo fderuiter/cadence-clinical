@@ -79,6 +79,7 @@ public sealed class CliRecoveryReconcilerService(
         var versionOutcomes = new List<VersionReconciliationEntry>();
         var schemaSummaries = new List<SchemaReconciliationSummary>();
         var productWriteReceiptOutcomes = new List<ProductWriteReceiptReconciliationEntry>();
+        DateTimeOffset? productWriteReceiptCoverageStartUtc = null;
         long totalAuditEntries = 0;
 
         await using var connection = new NpgsqlConnection(candidateConnectionString);
@@ -159,12 +160,17 @@ public sealed class CliRecoveryReconcilerService(
                 }
             }
 
-            var (durableProductReceipts, blindedReceiptsWithheld) =
-                await CliMultiSchemaRecoveryRunner.ReadDurableProductWriteReceiptsAsync(
+            var (receiptSchemas, blindedReceiptsWithheld, tenantCoverageStartUtc) =
+                await CliMultiSchemaRecoveryRunner.InspectDurableProductWriteReceiptsAsync(
                     connection, tx, caller, tenantId, cancellationToken).ConfigureAwait(false);
+            if (tenantCoverageStartUtc is { } start
+                && (productWriteReceiptCoverageStartUtc is null || start < productWriteReceiptCoverageStartUtc.Value))
+            {
+                productWriteReceiptCoverageStartUtc = start;
+            }
 
             var effectiveSchemas = _governedSchemas
-                .Concat(durableProductReceipts.Select(static r => r.SchemaName))
+                .Concat(receiptSchemas)
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(static s => s, StringComparer.Ordinal)
                 .ToList();
@@ -202,22 +208,23 @@ public sealed class CliRecoveryReconcilerService(
                 blockingReasons.Add(withheldOutcome.Discrepancy!);
             }
 
-            if (durableProductReceipts.Count > 0)
+            foreach (string receiptSchema in receiptSchemas)
             {
-                var tenantProductOutcomes = await CliMultiSchemaRecoveryRunner.ReconcileProductWriteReceiptsAsync(
-                    connection,
-                    tx,
-                    caller,
-                    tenantId,
-                    durableProductReceipts,
-                    verifiedAuditRefs,
-                    cancellationToken).ConfigureAwait(false);
-                foreach (var outcome in tenantProductOutcomes)
+                await foreach (List<ProductWriteReceipt> batch in CliMultiSchemaRecoveryRunner
+                    .StreamDurableProductWriteReceiptsForSchemaAsync(
+                        connection, tx, caller, tenantId, receiptSchema,
+                        IProductWriteReceiptReader.DefaultBatchSize, cancellationToken)
+                    .ConfigureAwait(false))
                 {
-                    productWriteReceiptOutcomes.Add(outcome);
-                    if (!outcome.HasMatchingAuditTransition)
+                    var tenantProductOutcomes = await CliMultiSchemaRecoveryRunner.ReconcileProductWriteReceiptsAsync(
+                        connection, tx, caller, tenantId, batch, verifiedAuditRefs, cancellationToken).ConfigureAwait(false);
+                    foreach (var outcome in tenantProductOutcomes)
                     {
-                        blockingReasons.Add(outcome.Discrepancy ?? $"Product write receipt for schema '{outcome.SchemaName}' failed reconciliation.");
+                        productWriteReceiptOutcomes.Add(outcome);
+                        if (!outcome.HasMatchingAuditTransition)
+                        {
+                            blockingReasons.Add(outcome.Discrepancy ?? $"Product write receipt for schema '{outcome.SchemaName}' failed reconciliation.");
+                        }
                     }
                 }
             }
@@ -239,7 +246,8 @@ public sealed class CliRecoveryReconcilerService(
         return RecoverySharedLogic.BuildReconciliationResult(
             reportId, manifest, candidateDigest, reconciledAt, caller.Actor.Id, manifestSealValid,
             tenantSummaries, receiptOutcomes, versionOutcomes, blockingReasons, totalAuditEntries,
-            signer.ComputeCertificateSignature, schemaSummaries, productWriteReceiptOutcomes);
+            signer.ComputeCertificateSignature, schemaSummaries, productWriteReceiptOutcomes,
+            productWriteReceiptCoverageStartUtc);
     }
 
     /// <summary>Verifies every artifact listed in <paramref name="manifest"/> against its on-disk SHA-256 digest.</summary>
@@ -364,6 +372,10 @@ public sealed class CliRecoveryReconcilerService(
         sb.AppendLine($"- **Manifest Integrity Valid:** `{report.ManifestIntegrityValid}`");
         sb.AppendLine($"- **Eligible For Activation:** `{report.EligibleForActivation}`");
         sb.AppendLine($"- **Blinded/PII Policy:** Operator-facing summaries exclude blinded treatment assignments and IdentityVault PII.");
+        string coverageNote = report.ProductWriteReceiptLedgerCoverageStartUtc is { } coverageStart
+            ? $"`{coverageStart.UtcDateTime:O}` (writes predating this timestamp are outside product write-receipt ledger coverage)"
+            : "`None` (no post-migration product write receipts recorded in candidate)";
+        sb.AppendLine($"- **Product Write Receipt Ledger Coverage Start (UTC):** {coverageNote}");
         sb.AppendLine();
         sb.AppendLine("## Tenant Summary");
         sb.AppendLine();

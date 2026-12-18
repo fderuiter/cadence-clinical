@@ -69,6 +69,7 @@ public static class GxPProductPostgres
         }
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRecoverySchemaParticipant, PostgresGxPRecoverySchemaParticipant<TContext>>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, ProductWriteReceiptWriterStartupCheck>());
 
         return services;
     }

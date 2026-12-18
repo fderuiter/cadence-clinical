@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -37,6 +38,38 @@ internal sealed class PostgresProductWriteReceiptStore(
         FROM kernel.product_write_receipts
         WHERE tenant_id = @tenant_id
         ORDER BY recorded_at_utc, schema_name, entity_name, entity_id, version_index, id
+        """;
+
+    private const string ReadDistinctSchemasSql = """
+        SELECT DISTINCT schema_name
+        FROM kernel.product_write_receipts
+        WHERE tenant_id = @tenant_id
+        ORDER BY schema_name
+        """;
+
+    private const string ReadSchemaBatchFirstSql = """
+        SELECT tenant_id, schema_name, entity_name, entity_id, version_index, action, block_hash, recorded_at_utc, id
+        FROM kernel.product_write_receipts
+        WHERE tenant_id = @tenant_id
+          AND schema_name = @schema_name
+        ORDER BY recorded_at_utc, id
+        LIMIT @batch_size
+        """;
+
+    private const string ReadSchemaBatchNextSql = """
+        SELECT tenant_id, schema_name, entity_name, entity_id, version_index, action, block_hash, recorded_at_utc, id
+        FROM kernel.product_write_receipts
+        WHERE tenant_id = @tenant_id
+          AND schema_name = @schema_name
+          AND (recorded_at_utc, id) > (@cursor_recorded_at, @cursor_id)
+        ORDER BY recorded_at_utc, id
+        LIMIT @batch_size
+        """;
+
+    private const string ReadCoverageStartSql = """
+        SELECT MIN(recorded_at_utc)
+        FROM kernel.product_write_receipts
+        WHERE tenant_id = @tenant_id
         """;
 
     private const string HasBlindedReceiptsSql = "SELECT kernel.has_blinded_product_write_receipts()";
@@ -148,6 +181,179 @@ internal sealed class PostgresProductWriteReceiptStore(
             .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return receipts;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> ReadDistinctSchemasForTenantAsync(
+        TenantId tenantId,
+        bool includeBlindedScope,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(connectionString.Value);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        await SetLocalSettingAsync(connection, transaction, TenantIsolationSql.TenantSetting, tenantId.Value.ToString("D"), cancellationToken)
+            .ConfigureAwait(false);
+        if (includeBlindedScope)
+        {
+            await SetLocalSettingAsync(connection, transaction, ProductWriteReceiptSql.BlindingScopeSetting, ProductWriteReceiptSql.AllocateSchemaName, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var schemas = new List<string>();
+        await using (var cmd = new NpgsqlCommand(ReadDistinctSchemasSql, connection, transaction))
+        {
+            cmd.Parameters.AddWithValue("tenant_id", tenantId.Value);
+            await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                schemas.Add(reader.GetString(0));
+            }
+        }
+
+        if (includeBlindedScope)
+        {
+            await SetLocalSettingAsync(connection, transaction, ProductWriteReceiptSql.BlindingScopeSetting, string.Empty, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        await SetLocalSettingAsync(connection, transaction, TenantIsolationSql.TenantSetting, string.Empty, cancellationToken)
+            .ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return schemas;
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<IReadOnlyList<ProductWriteReceipt>> StreamBatchesForTenantSchemaAsync(
+        TenantId tenantId,
+        string schemaName,
+        bool includeBlindedScope,
+        int batchSize = IProductWriteReceiptReader.DefaultBatchSize,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        int effectiveBatchSize = batchSize > 0 ? batchSize : IProductWriteReceiptReader.DefaultBatchSize;
+
+        await using var connection = new NpgsqlConnection(connectionString.Value);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        await SetLocalSettingAsync(connection, transaction, TenantIsolationSql.TenantSetting, tenantId.Value.ToString("D"), cancellationToken)
+            .ConfigureAwait(false);
+        if (includeBlindedScope)
+        {
+            await SetLocalSettingAsync(connection, transaction, ProductWriteReceiptSql.BlindingScopeSetting, ProductWriteReceiptSql.AllocateSchemaName, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        try
+        {
+            DateTimeOffset? cursorRecordedAt = null;
+            Guid? cursorId = null;
+
+            while (true)
+            {
+                var batch = new List<ProductWriteReceipt>();
+                string sql = cursorRecordedAt.HasValue ? ReadSchemaBatchNextSql : ReadSchemaBatchFirstSql;
+                await using (var cmd = new NpgsqlCommand(sql, connection, transaction))
+                {
+                    cmd.Parameters.AddWithValue("tenant_id", tenantId.Value);
+                    cmd.Parameters.AddWithValue("schema_name", schemaName);
+                    cmd.Parameters.AddWithValue("batch_size", effectiveBatchSize);
+                    if (cursorRecordedAt.HasValue && cursorId.HasValue)
+                    {
+                        cmd.Parameters.AddWithValue("cursor_recorded_at", cursorRecordedAt.Value);
+                        cmd.Parameters.AddWithValue("cursor_id", cursorId.Value);
+                    }
+
+                    await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        batch.Add(new ProductWriteReceipt(
+                            new TenantId(reader.GetGuid(0)),
+                            reader.GetString(1),
+                            reader.GetString(2),
+                            reader.GetString(3),
+                            reader.GetInt64(4),
+                            reader.GetString(5),
+                            reader.GetString(6)));
+                        cursorRecordedAt = await reader.GetFieldValueAsync<DateTimeOffset>(7, cancellationToken).ConfigureAwait(false);
+                        cursorId = reader.GetGuid(8);
+                    }
+                }
+
+                if (batch.Count == 0)
+                {
+                    break;
+                }
+
+                yield return batch;
+
+                if (batch.Count < effectiveBatchSize)
+                {
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            if (includeBlindedScope)
+            {
+                await SetLocalSettingAsync(connection, transaction, ProductWriteReceiptSql.BlindingScopeSetting, string.Empty, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+
+            await SetLocalSettingAsync(connection, transaction, TenantIsolationSql.TenantSetting, string.Empty, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<DateTimeOffset?> ReadCoverageStartUtcAsync(
+        TenantId tenantId,
+        bool includeBlindedScope,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(connectionString.Value);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        await SetLocalSettingAsync(connection, transaction, TenantIsolationSql.TenantSetting, tenantId.Value.ToString("D"), cancellationToken)
+            .ConfigureAwait(false);
+        if (includeBlindedScope)
+        {
+            await SetLocalSettingAsync(connection, transaction, ProductWriteReceiptSql.BlindingScopeSetting, ProductWriteReceiptSql.AllocateSchemaName, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        DateTimeOffset? coverageStart = null;
+        await using (var cmd = new NpgsqlCommand(ReadCoverageStartSql, connection, transaction))
+        {
+            cmd.Parameters.AddWithValue("tenant_id", tenantId.Value);
+            object? scalar = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            if (scalar is DateTimeOffset dto)
+            {
+                coverageStart = dto.ToUniversalTime();
+            }
+            else if (scalar is DateTime dt)
+            {
+                coverageStart = new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Utc), TimeSpan.Zero);
+            }
+        }
+
+        if (includeBlindedScope)
+        {
+            await SetLocalSettingAsync(connection, transaction, ProductWriteReceiptSql.BlindingScopeSetting, string.Empty, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        await SetLocalSettingAsync(connection, transaction, TenantIsolationSql.TenantSetting, string.Empty, cancellationToken)
+            .ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return coverageStart;
     }
 
     /// <inheritdoc />

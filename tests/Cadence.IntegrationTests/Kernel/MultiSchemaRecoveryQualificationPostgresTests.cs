@@ -1484,6 +1484,11 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
             hostTamperedRes.IsSuccess.Should().BeTrue();
             hostTamperedRes.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
             hostTamperedRes.Value.Certificate.Should().BeNull();
+
+            // Verify pre-upgrade ledger coverage start is surfaced on both Host and CLI reports.
+            cliBlindedReport.ProductWriteReceiptLedgerCoverageStartUtc.Should().NotBeNull();
+            hostBlindedReport.ProductWriteReceiptLedgerCoverageStartUtc.Should().NotBeNull();
+            cliMarkdown.Should().Contain("Product Write Receipt Ledger Coverage Start (UTC):");
         }
         finally
         {
@@ -1510,6 +1515,199 @@ public sealed class MultiSchemaRecoveryQualificationPostgresTests(KernelPostgres
             await File.WriteAllTextAsync(evidencePath, payload + Environment.NewLine, Encoding.UTF8, ct);
         }
     }
+
+    [Fact(DisplayName = "CORE-NFR-704: Direct PostgresGxPMerkleAuditService appends record durable receipts and block Host+CLI recovery when tail is dropped")]
+    public async Task DirectMerkleAuditAppend_RecordsReceiptAndBlocksCandidateWhenTailDeleted()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string adminCs = fixture.AdminConnectionString!;
+        string appRole = new NpgsqlConnectionStringBuilder(fixture.ConnectionString!).Username!;
+
+        await ProvisionAllGovernedSchemasAsync(adminCs, appRole, ct);
+        await MultiSchemaRecoveryFencingSql.EnsureInstalledAsync(adminCs, cancellationToken: ct);
+
+        TenantId tenant = await SeedTenantAsync(ct);
+        long activeEpoch = await ReadActiveEpochAsync(fixture.ConnectionString!, ct);
+        await fixture.AuditChainSealer.SealAsync(tenant, ct);
+
+        var receiptStore = new PostgresProductWriteReceiptStore(new KernelConnectionString(fixture.ConnectionString!), fixture.Clock);
+        var activeGuard = new KernelWriteAuthorityGuard(new KernelConnectionString(fixture.ConnectionString!));
+        activeGuard.SetHostEpoch(activeEpoch);
+
+        var beaconServices = new ServiceCollection();
+        beaconServices.AddScoped(_ =>
+        {
+            var builder = new DbContextOptionsBuilder<TestBeaconAuditDbContext>();
+            builder
+                .UseNpgsql(fixture.ConnectionString!)
+                .UseCadenceStandaloneTenancy(new StaticTenantAccessor(tenant.Value), isRelational: true)
+                .UseCadenceWriteAuthorityGuard(activeGuard)
+                .UseCadenceProductWriteReceiptWriter(receiptStore)
+                .AddInterceptors(
+                    StandaloneTenantConnectionInterceptor.Instance,
+                    StandaloneTenantSaveChangesInterceptor.Instance,
+                    new GxPAuditInterceptor(() => KernelPostgresFixture.ActorId, fixture.Clock));
+            return new TestBeaconAuditDbContext(builder.Options);
+        });
+        beaconServices.AddSingleton<IGxPMerkleAuditService<TestBeaconAuditDbContext>, PostgresGxPMerkleAuditService<TestBeaconAuditDbContext>>();
+
+        await using ServiceProvider beaconProvider = beaconServices.BuildServiceProvider();
+        IGxPMerkleAuditService<TestBeaconAuditDbContext> beaconAudit =
+            beaconProvider.GetRequiredService<IGxPMerkleAuditService<TestBeaconAuditDbContext>>();
+
+        var clinicalTenant = new Cadence.Core.GxP.Identity.ClinicalTenantId(tenant.Value);
+        DateTimeOffset t1 = fixture.Clock.UtcNow;
+        GxPAuditChainEntry first = await beaconAudit.AppendAsync(
+            new GxPAuditEntryInput(
+                clinicalTenant,
+                KernelPostgresFixture.ActorId,
+                "CONSENT_CAPTURED",
+                "BeaconConsent",
+                "consent-001",
+                "Subject eConsent capture",
+                """{"version":"1.0"}""",
+                t1),
+            ct);
+        GxPAuditChainEntry second = await beaconAudit.AppendAsync(
+            new GxPAuditEntryInput(
+                clinicalTenant,
+                KernelPostgresFixture.ActorId,
+                "DISCLOSURE_DECIDED",
+                "BeaconConsent",
+                "consent-001",
+                "Subject disclosure decision",
+                """{"decision":"approved"}""",
+                t1.AddSeconds(1)),
+            ct);
+
+        IReadOnlyList<ProductWriteReceipt> recordedReceipts =
+            await receiptStore.ReadForTenantAsync(tenant, includeBlindedScope: false, ct);
+        recordedReceipts.Should().Contain(r => r.SchemaName == "beacon" && r.BlockHash == first.BlockHash);
+        recordedReceipts.Should().Contain(r => r.SchemaName == "beacon" && r.BlockHash == second.BlockHash);
+
+        string serverAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = "postgres" }.ConnectionString;
+        string candidateDbName = $"cadence_direct_cand_{Guid.NewGuid():N}"[..40];
+        string candidateRole = $"cadence_direct_role_{Guid.NewGuid():N}"[..40];
+        const string candidatePassword = "cand-password-1234"; // pragma: allowlist secret
+        string candidateAdminConn = new NpgsqlConnectionStringBuilder(adminCs) { Database = candidateDbName }.ConnectionString;
+        string candidateAppConn = new NpgsqlConnectionStringBuilder(fixture.ConnectionString!)
+        {
+            Database = candidateDbName,
+            Username = candidateRole,
+            Password = candidatePassword,
+        }.ConnectionString;
+
+        await PostgresTestServer.ExecuteAdminDdlAsync(serverAdminConn, $"CREATE DATABASE \"{candidateDbName}\"", ct);
+        await PostgresTestServer.ExecuteAdminDdlAsync(
+            serverAdminConn,
+            $"CREATE ROLE \"{candidateRole}\" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{candidatePassword}'",
+            ct);
+
+        try
+        {
+            await KernelDatabase.MigrateAsync(candidateAdminConn, ct);
+            await PostgresTestServer.ExecuteAdminDdlAsync(candidateAdminConn, KernelDatabase.GrantAppRoleSql(candidateRole), ct);
+            await ProvisionAllGovernedSchemasAsync(candidateAdminConn, candidateRole, ct);
+
+            var scope = new RecoveryScope([tenant]);
+            var caller = AuthorizedCaller(
+                tenant,
+                canAccessBlindedScope: false,
+                RecoveryCapabilities.CaptureBackup,
+                RecoveryCapabilities.ReconcileCandidate);
+
+            string[] governedSchemas = ["beacon"];
+            byte[] signingKey = Encoding.UTF8.GetBytes("cadence-direct-merkle-key-32byte");
+            var cliSigner = new CliRecoverySigner(signingKey);
+            var cliAuthorizer = new CliRecoveryScopeAuthorizer();
+
+            var cliCapture = new CliBackupCaptureService(
+                fixture.ConnectionString!,
+                cliAuthorizer,
+                cliSigner,
+                fixture.Clock,
+                governedSchemas);
+
+            var captureRes = await cliCapture.CaptureAsync(
+                caller,
+                new BackupCaptureRequest(scope, "direct-merkle-append-test"),
+                artifactExporter: async (snapshotId, token) =>
+                {
+                    await CopyMultiSchemaSnapshotAsync(adminCs, candidateAdminConn, snapshotId, tenant, governedSchemas, token);
+                    string sha = ComputeExportDigest($"direct-snapshot:{snapshotId}");
+                    return
+                    [
+                        new BackupArtifactDigest("logical/clinical_records.snap", sha, 1024, "clinical_records"),
+                        new BackupArtifactDigest("logical/audit_entries.snap", sha, 512, "audit_entries"),
+                        new BackupArtifactDigest("logical/audit_chain_heads.snap", sha, 128, "audit_chain_heads"),
+                        new BackupArtifactDigest("logical/audit_chain_seals.snap", sha, 128, "audit_chain_seals"),
+                        new BackupArtifactDigest("logical/idempotency_records.snap", sha, 256, "idempotency_records"),
+                    ];
+                },
+                cancellationToken: ct);
+            captureRes.IsSuccess.Should().BeTrue(captureRes.Error?.Message);
+            BackupManifest manifest = captureRes.Value!;
+            string candidateDigest = CliRecoveryReconcilerService.ComputeCandidateDigest(manifest, candidateAppConn);
+
+            var cliReconciler = new CliRecoveryReconcilerService(
+                candidateAppConn,
+                cliAuthorizer,
+                cliSigner,
+                fixture.Clock,
+                governedSchemas);
+
+            await using ServiceProvider hostProvider = BuildHostRecoveryProvider(candidateAppConn, signingKey, governedSchemas);
+            IKernelRecoveryReconciler hostReconciler = hostProvider.GetRequiredService<IKernelRecoveryReconciler>();
+
+            // Baseline: intact 2-entry beacon chain verifies on both Host and CLI.
+            var cliOk = await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            cliOk.IsSuccess.Should().BeTrue(cliOk.Error?.Message);
+            cliOk.Value!.Status.Should().Be(ReconciliationStatus.Verified, string.Join("; ", cliOk.Value.BlockingReasons));
+            cliOk.Value.Certificate.Should().NotBeNull();
+            cliOk.Value.ProductWriteReceiptLedgerCoverageStartUtc.Should().NotBeNull();
+
+            var hostOk = await hostReconciler.ReconcileAsync(caller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            hostOk.IsSuccess.Should().BeTrue(hostOk.Error?.Message);
+            hostOk.Value!.Status.Should().Be(ReconciliationStatus.Verified, string.Join("; ", hostOk.Value.BlockingReasons));
+            hostOk.Value.Certificate.Should().NotBeNull();
+            hostOk.Value.ProductWriteReceiptLedgerCoverageStartUtc.Should().NotBeNull();
+
+            // Drop ONLY the tail entry (entry #2) so the remaining 1-entry chain is still internally valid.
+            await using (var candAdmin = new NpgsqlConnection(candidateAdminConn))
+            {
+                await candAdmin.OpenAsync(ct);
+                await using var del = new NpgsqlCommand(
+                    """DELETE FROM "beacon"."audit_log_entries" WHERE "BlockHash" = @hash""",
+                    candAdmin);
+                del.Parameters.AddWithValue("hash", second.BlockHash);
+                int deleted = await del.ExecuteNonQueryAsync(ct);
+                deleted.Should().Be(1);
+            }
+
+            // Both Host and CLI gates MUST block because receipt #2 has no matching audit transition.
+            var cliBlocked = await cliReconciler.ReconcileAsync(caller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            cliBlocked.IsSuccess.Should().BeTrue();
+            cliBlocked.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+            cliBlocked.Value.Certificate.Should().BeNull();
+            cliBlocked.Value.ProductWriteReceiptOutcomes.Should().Contain(o =>
+                o.SchemaName == "beacon" && !o.HasMatchingAuditTransition);
+
+            var hostBlocked = await hostReconciler.ReconcileAsync(caller, manifest, candidateDigest, requireAllChainsSealed: true, ct);
+            hostBlocked.IsSuccess.Should().BeTrue();
+            hostBlocked.Value!.Status.Should().Be(ReconciliationStatus.Blocked);
+            hostBlocked.Value.Certificate.Should().BeNull();
+            hostBlocked.Value.ProductWriteReceiptOutcomes.Should().Contain(o =>
+                o.SchemaName == "beacon" && !o.HasMatchingAuditTransition);
+        }
+        finally
+        {
+            await DropCandidateAsync(serverAdminConn, candidateAdminConn, candidateAppConn, candidateDbName, candidateRole, ct);
+        }
+    }
+
+    private sealed class TestBeaconAuditDbContext(DbContextOptions<TestBeaconAuditDbContext> options)
+        : GxPModuleDbContext(options, "beacon");
 
     private static async Task ProvisionAllGovernedSchemasAsync(string adminCs, string appRole, CancellationToken ct)
     {

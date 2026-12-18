@@ -89,6 +89,7 @@ internal sealed class KernelRecoveryReconciler(
         var versionOutcomes = new List<VersionReconciliationEntry>();
         var schemaSummaries = new List<SchemaReconciliationSummary>();
         var productWriteReceiptOutcomes = new List<ProductWriteReceiptReconciliationEntry>();
+        DateTimeOffset? productWriteReceiptCoverageStartUtc = null;
         long totalAuditEntries = 0;
 
         foreach (var tenantId in manifest.DeclaredScope.TenantIds.Distinct().OrderBy(t => t.Value))
@@ -319,7 +320,7 @@ internal sealed class KernelRecoveryReconciler(
 
             if (productWriteReceiptReader is not null)
             {
-                await ReconcileProductWriteReceiptsForTenantAsync(
+                DateTimeOffset? tenantCoverageStart = await ReconcileProductWriteReceiptsForTenantAsync(
                     caller,
                     tenantId,
                     auditParticipants,
@@ -327,6 +328,11 @@ internal sealed class KernelRecoveryReconciler(
                     productWriteReceiptOutcomes,
                     blockingReasons,
                     cancellationToken).ConfigureAwait(false);
+                if (tenantCoverageStart is { } start
+                    && (productWriteReceiptCoverageStartUtc is null || start < productWriteReceiptCoverageStartUtc.Value))
+                {
+                    productWriteReceiptCoverageStartUtc = start;
+                }
             }
         }
 
@@ -344,10 +350,11 @@ internal sealed class KernelRecoveryReconciler(
             totalAuditEntries,
             signer.ComputeCertificateSignature,
             schemaSummaries,
-            productWriteReceiptOutcomes);
+            productWriteReceiptOutcomes,
+            productWriteReceiptCoverageStartUtc);
     }
 
-    private async Task ReconcileProductWriteReceiptsForTenantAsync(
+    private async Task<DateTimeOffset?> ReconcileProductWriteReceiptsForTenantAsync(
         RecoveryCallerContext caller,
         TenantId tenantId,
         List<IRecoverySchemaParticipant> auditParticipants,
@@ -370,22 +377,24 @@ internal sealed class KernelRecoveryReconciler(
                 Discrepancy: RedactedBlindingAuthorityRequired));
         }
 
-        IReadOnlyList<ProductWriteReceipt> durableReceipts = await productWriteReceiptReader!
-            .ReadForTenantAsync(tenantId, caller.CanAccessBlindedScope, cancellationToken)
+        DateTimeOffset? coverageStartUtc = await productWriteReceiptReader!
+            .ReadCoverageStartUtcAsync(tenantId, caller.CanAccessBlindedScope, cancellationToken)
             .ConfigureAwait(false);
-        if (durableReceipts.Count == 0)
+
+        IReadOnlyList<string> receiptSchemas = await productWriteReceiptReader!
+            .ReadDistinctSchemasForTenantAsync(tenantId, caller.CanAccessBlindedScope, cancellationToken)
+            .ConfigureAwait(false);
+        if (receiptSchemas.Count == 0)
         {
-            return;
+            return coverageStartUtc;
         }
 
         var participantsBySchema = auditParticipants.ToDictionary(static p => p.SchemaName, StringComparer.Ordinal);
-        foreach (var group in durableReceipts
-            .GroupBy(static r => r.SchemaName, StringComparer.Ordinal)
-            .OrderBy(static g => g.Key, StringComparer.Ordinal))
+        foreach (string schemaName in receiptSchemas)
         {
-            if (!participantsBySchema.TryGetValue(group.Key, out var participant))
+            if (!participantsBySchema.TryGetValue(schemaName, out var participant))
             {
-                bool isBlinded = string.Equals(group.Key, AllocateSchemaName, StringComparison.Ordinal);
+                bool isBlinded = string.Equals(schemaName, AllocateSchemaName, StringComparison.Ordinal);
                 if (isBlinded)
                 {
                     string msg = caller.CanAccessBlindedScope ? RedactedBlindingFailure : RedactedBlindingAuthorityRequired;
@@ -395,31 +404,40 @@ internal sealed class KernelRecoveryReconciler(
                 }
                 else
                 {
-                    foreach (ProductWriteReceipt receipt in group)
-                    {
-                        string discrepancy =
-                            $"Durable product write receipt for unregistered schema '{receipt.SchemaName}.{receipt.EntityName}:{receipt.EntityId}@v{receipt.VersionIndex}' cannot be reconciled.";
-                        blockingReasons.Add(discrepancy);
-                        productWriteReceiptOutcomes.Add(new ProductWriteReceiptReconciliationEntry(
-                            tenantId, receipt.SchemaName, receipt.EntityName, receipt.EntityId, receipt.VersionIndex, false, discrepancy));
-                    }
+                    string discrepancy =
+                        $"Durable product write receipts exist for unregistered schema '{schemaName}'; run whole-tenant recovery reconciliation from the all-products host or CLI.";
+                    blockingReasons.Add(discrepancy);
+                    productWriteReceiptOutcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                        tenantId, schemaName, "*", "*", 0, false, discrepancy));
                 }
 
                 continue;
             }
 
-            IReadOnlyList<ProductWriteReceiptReconciliationEntry> outcomes = await participant
-                .ReconcileWriteReceiptsAsync(caller, tenantId, group.ToList(), verifiedAuditRefs, cancellationToken)
-                .ConfigureAwait(false);
-            foreach (ProductWriteReceiptReconciliationEntry outcome in outcomes)
+            await foreach (IReadOnlyList<ProductWriteReceipt> batch in productWriteReceiptReader
+                .StreamBatchesForTenantSchemaAsync(
+                    tenantId,
+                    schemaName,
+                    caller.CanAccessBlindedScope,
+                    IProductWriteReceiptReader.DefaultBatchSize,
+                    cancellationToken)
+                .ConfigureAwait(false))
             {
-                productWriteReceiptOutcomes.Add(outcome);
-                if (!outcome.HasMatchingAuditTransition)
+                IReadOnlyList<ProductWriteReceiptReconciliationEntry> outcomes = await participant
+                    .ReconcileWriteReceiptsAsync(caller, tenantId, batch, verifiedAuditRefs, cancellationToken)
+                    .ConfigureAwait(false);
+                foreach (ProductWriteReceiptReconciliationEntry outcome in outcomes)
                 {
-                    blockingReasons.Add(outcome.Discrepancy ?? $"Product write receipt for schema '{outcome.SchemaName}' failed reconciliation.");
+                    productWriteReceiptOutcomes.Add(outcome);
+                    if (!outcome.HasMatchingAuditTransition)
+                    {
+                        blockingReasons.Add(outcome.Discrepancy ?? $"Product write receipt for schema '{outcome.SchemaName}' failed reconciliation.");
+                    }
                 }
             }
         }
+
+        return coverageStartUtc;
     }
 
     private sealed record AuditProjection(

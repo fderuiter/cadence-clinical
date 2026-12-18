@@ -306,7 +306,8 @@ public static class RecoverySharedLogic
         long totalAuditEntries,
         Func<ReconciliationCertificate, string> computeCertificateSignature,
         IReadOnlyList<SchemaReconciliationSummary>? schemaSummaries = null,
-        IReadOnlyList<ProductWriteReceiptReconciliationEntry>? productWriteReceiptOutcomes = null)
+        IReadOnlyList<ProductWriteReceiptReconciliationEntry>? productWriteReceiptOutcomes = null,
+        DateTimeOffset? productWriteReceiptLedgerCoverageStartUtc = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(tenantSummaries);
@@ -351,7 +352,8 @@ public static class RecoverySharedLogic
             blockingReasons,
             certificate,
             SchemaSummaries: schemaSummaries is { Count: > 0 } ? schemaSummaries : null,
-            ProductWriteReceiptOutcomes: productWriteReceiptOutcomes is { Count: > 0 } ? productWriteReceiptOutcomes : null);
+            ProductWriteReceiptOutcomes: productWriteReceiptOutcomes is { Count: > 0 } ? productWriteReceiptOutcomes : null,
+            ProductWriteReceiptLedgerCoverageStartUtc: productWriteReceiptLedgerCoverageStartUtc);
 
         return CommandResult<ReconciliationReport>.Success(report);
     }
