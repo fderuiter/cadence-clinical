@@ -852,8 +852,8 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.Save.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/FolioModuleIntegrationTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/FolioModuleIntegrationTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -893,7 +893,7 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormResponses.Form.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -933,8 +933,8 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Application/EvaluateEditChecksOnCollectionChanged.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -973,7 +973,7 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormResponses.Items.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -1012,8 +1012,8 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormSignatureEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -1275,8 +1275,8 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Application/FormQueryHandlers.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormQueryHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormQueryHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -1314,8 +1314,8 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Application/EvaluateEditChecksOnCollectionChanged.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -1355,7 +1355,7 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormSdvAlertEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -1393,7 +1393,7 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormReviewEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -1433,8 +1433,8 @@
       "products/folio/Cadence.Products.Folio/ESource/FolioESourceService.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/FolioESourcePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -1473,8 +1473,8 @@
       "products/folio/Cadence.Products.Folio/Endpoints/FolioReviewAndSyncEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/FolioESourcePostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [

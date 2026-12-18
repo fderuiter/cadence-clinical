@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary, ADR-PLATFORM-20261202-gxp-product-audited-write-transaction, ADR-2600, ADR-2601, ADR-2621, ADR-2622, ADR-2515
-- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs, tests/architecture/GxpComplianceTests.cs, tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs, tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs
+- **Enforced-By:** tests/architecture/ModuleBoundaryTests.cs, tests/architecture/GxpComplianceTests.cs, products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs, products/folio/tests/Cadence.Products.Folio.IntegrationTests/FolioESourcePostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** Cadence Clinical
 
