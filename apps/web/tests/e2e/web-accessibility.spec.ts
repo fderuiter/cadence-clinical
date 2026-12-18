@@ -3557,17 +3557,29 @@ test.describe("Clinical Web Application WCAG 2.2 Level AA Contrast & Control Gat
     await page.emulateMedia({ reducedMotion: "reduce" });
 
     async function expectNoWcagLightAndDark(label: string) {
-      await page.evaluate(() => {
-        document.documentElement.removeAttribute("data-theme");
-      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            document.documentElement.removeAttribute("data-theme");
+            requestAnimationFrame(() => resolve());
+          })
+      );
       await expectNoWcagViolations(page, `${label} (light)`);
-      await page.evaluate(() => {
-        document.documentElement.setAttribute("data-theme", "dark");
-      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            document.documentElement.setAttribute("data-theme", "dark");
+            requestAnimationFrame(() => resolve());
+          })
+      );
       await expectNoWcagViolations(page, `${label} (dark)`);
-      await page.evaluate(() => {
-        document.documentElement.removeAttribute("data-theme");
-      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            document.documentElement.removeAttribute("data-theme");
+            requestAnimationFrame(() => resolve());
+          })
+      );
     }
 
     // Boot demo session and seed a superseded eCRF signature + multi-column study locks

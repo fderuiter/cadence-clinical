@@ -137,7 +137,7 @@ jobs:
               };
               fs.writeFileSync("/tmp/preflight-qualification-envelope.json", JSON.stringify(manifest, null, 2) + "\n");
               process.stdout.write(JSON.stringify({ include: targets }));
-            NODE
+          NODE
           )"
           node scripts/verify-release-envelope.mjs \
             --manifest /tmp/preflight-qualification-envelope.json \

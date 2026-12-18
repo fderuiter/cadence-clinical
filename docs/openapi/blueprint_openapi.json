@@ -643,30 +643,8 @@
           }
         }
       },
-      "Platform_ClinicalStudyId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
-      "Platform_ClinicalTenantId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
+      "Platform_ClinicalStudyId": {},
+      "Platform_ClinicalTenantId": {},
       "Platform_EditCheckRegressionCase": {
         "required": [
           "rule_id",

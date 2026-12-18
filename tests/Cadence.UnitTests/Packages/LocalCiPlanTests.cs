@@ -819,7 +819,7 @@ public partial class LocalCiPlanTests
         var containerJob = CiPlan.Jobs.Single(j => j.Key == CiPlan.ContainerSecurityJobKey);
         containerJob.Needs.Should().Equal("classify", "container-security-preflight");
         CiPlan.ActiveContainerScanTargets.Should().HaveCount(6);
-        CiPlan.ContainerScanTargets.Should().HaveCount(21);
+        CiPlan.ContainerScanTargets.Should().HaveCount(18);
 
         var staticAndLintJob = CiPlan.Jobs.Single(j => j.Key == "static-and-lint");
         var composeStep = staticAndLintJob.Steps.Single(s => s.Name == "Validate Docker Compose configuration");

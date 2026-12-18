@@ -362,6 +362,41 @@ Indexes:
 - `IX_clinical_subjects_tenant_id_SubjectCode`: unique (`tenant_id`, `SubjectCode`)
 - `IX_clinical_subjects_tenant_id_kernel_enrollment_id`: (`tenant_id`, `kernel_enrollment_id`)
 
+## beacon.consent_disclosure_audit_records
+
+Entity: `BeaconConsentDisclosureAuditRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no |  | PK |
+| `actor_id` | `character varying(256)` | no |  |  |
+| `audit_entry_id` | `uuid` | no |  |  |
+| `block_hash` | `character varying(128)` | no |  |  |
+| `consent_directive_id` | `character varying(128)` | yes |  |  |
+| `created_at` | `timestamptz` | no |  |  |
+| `created_by` | `character varying(256)` | no |  |  |
+| `data_categories_json` | `jsonb` | yes |  |  |
+| `delegated_client_id` | `character varying(256)` | yes |  |  |
+| `denial_code` | `character varying(128)` | yes |  |  |
+| `evaluated_at_utc` | `timestamptz` | no |  |  |
+| `outcome` | `character varying(32)` | no |  |  |
+| `participant_key` | `uuid` | no |  |  |
+| `policy_id` | `character varying(128)` | no |  |  |
+| `policy_version` | `character varying(64)` | no |  |  |
+| `predecessor_hash` | `character varying(128)` | no |  |  |
+| `purpose_of_use` | `character varying(128)` | no |  |  |
+| `reason_for_change` | `character varying(512)` | no |  |  |
+| `recipient_id` | `character varying(256)` | no |  |  |
+| `site_key` | `uuid` | yes |  |  |
+| `study_key` | `uuid` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `version_index` | `bigint` | no |  |  |
+
+Indexes:
+
+- `IX_consent_disclosure_audit_records_tenant_id_study_key_evalua~`: (`tenant_id`, `study_key`, `evaluated_at_utc`)
+- `IX_consent_disclosure_audit_records_tenant_id_study_key_site_k~`: (`tenant_id`, `study_key`, `site_key`, `participant_key`)
+
 ## beacon.consumed_signature_tokens
 
 Entity: `ConsumedSignatureToken`

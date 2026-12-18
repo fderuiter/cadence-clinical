@@ -8,7 +8,7 @@ namespace Cadence.Products.Allocate.Persistence;
 /// <summary>
 /// Persisted append-only restricted evidence record for failed, unauthorized, or replayed
 /// emergency unblinding attempts in schema <c>allocate</c>. Protected by <c>cadence_allocate_role</c>,
-/// <c>RESTRICTIVE</c> blinding RLS, and insert-only <c>23000</c> immutability trigger.
+/// <c>RESTRICTIVE</c> blinding RLS, and insert-only <c>23000</c> immutability trigger. // deid-ignore
 /// Never stores treatment arm codes, labels, or ciphertext.
 /// </summary>
 public sealed class AllocateUnblindingAttempt : IGxPAuditable

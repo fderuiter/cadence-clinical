@@ -250,7 +250,7 @@ export interface components {
   schemas: {
     Platform_BulkLabRangeDryRunRequest: {
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
-      site_key?: null | components["schemas"]["Platform_ClinicalSiteId"];
+      site_key?: unknown;
       /** @default CENTRAL */
       lab_source: string;
       /** @default lab_ranges.csv */
@@ -277,7 +277,7 @@ export interface components {
     Platform_BulkLabRangeImportCommitRequest: {
       study_key: components["schemas"]["Platform_ClinicalStudyId"];
       dry_run_id?: null | string;
-      site_key?: null | components["schemas"]["Platform_ClinicalSiteId"];
+      site_key?: unknown;
       /** @default CENTRAL */
       lab_source: string;
       /** @default lab_ranges.csv */
@@ -342,21 +342,9 @@ export interface components {
       errors: string[];
       warnings: string[];
     };
-    Platform_ClinicalParticipantId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalSiteId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalStudyId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
+    Platform_ClinicalParticipantId: unknown;
+    Platform_ClinicalSiteId: unknown;
+    Platform_ClinicalStudyId: unknown;
     Platform_LabToxicityEvaluateRequest: {
       test_code: string;
       /** Format: double */
@@ -370,7 +358,7 @@ export interface components {
       baseline_value?: null | number | string;
       /** Format: date-time */
       evaluated_at?: null | string;
-      study_key?: null | components["schemas"]["Platform_ClinicalStudyId"];
+      study_key?: unknown;
     };
     Platform_LabToxicityEvaluateResponse: {
       test_code: string;

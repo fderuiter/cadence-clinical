@@ -233,26 +233,10 @@ export interface components {
       status: null | string;
       service: null | string;
     };
-    Platform_ClinicalParticipantId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalSiteId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalStudyId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalTenantId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
+    Platform_ClinicalParticipantId: unknown;
+    Platform_ClinicalSiteId: unknown;
+    Platform_ClinicalStudyId: unknown;
+    Platform_ClinicalTenantId: unknown;
     Platform_CoreAuditIntegrityResponse: {
       verified: boolean;
       status: string;

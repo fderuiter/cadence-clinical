@@ -718,10 +718,10 @@ describe("Subject Portal Focus Traps, Closed Drawer Inertness, and 6-Tab Navigat
 
     // Switching tabs via TabBar flushes the encrypted draft immediately without waiting 1500ms
     complianceTab.click();
-    await settle();
-
-    expect(state.currentView).toBe("view-compliance");
-    expect(state.activeQuestionnaire).toBeNull();
+    await vi.waitFor(() => {
+      expect(state.currentView).toBe("view-compliance");
+      expect(state.activeQuestionnaire).toBeNull();
+    });
     expect(tasksTab.getAttribute("aria-controls")).toBe("view-tasks");
 
     const flushedDraft = await getDraft("assign_01");

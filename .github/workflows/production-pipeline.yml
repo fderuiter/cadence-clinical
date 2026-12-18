@@ -368,7 +368,7 @@ jobs:
               };
               fs.writeFileSync(process.env.CANDIDATE_FILE, JSON.stringify(candidate, null, 2) + "\n");
               process.stdout.write(JSON.stringify({ target: targets.map((entry) => entry.target) }));
-            NODE
+          NODE
           )"
 
           node scripts/verify-release-envelope.mjs --self-test

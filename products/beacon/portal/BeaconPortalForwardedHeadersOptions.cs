@@ -21,7 +21,7 @@ public sealed class BeaconPortalForwardedHeadersOptions
     /// <summary>Explicit trusted proxy IP addresses permitted to supply forwarded headers.</summary>
     public string[] KnownProxies { get; set; } = [];
 
-    /// <summary>Explicit trusted proxy CIDR networks (e.g. <c>10.0.0.0/8</c>) permitted to supply forwarded headers.</summary>
+    /// <summary>Explicit trusted proxy CIDR networks (e.g. <c>10.0.0.0/8</c>) permitted to supply forwarded headers.</summary> // deid-ignore
     public string[] KnownNetworks { get; set; } = [];
 
     /// <summary>Applies this configuration fail-closed to ASP.NET Core <see cref="ForwardedHeadersOptions"/>.</summary>
