@@ -12,8 +12,8 @@ namespace Cadence.ToolingCore.Services;
 
 public static partial class AdrValidatorService
 {
-    [GeneratedRegex(@"(?:database|schema|model|migration|\bdb\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex AppPersistencePathRegex();
+    [GeneratedRegex(@"(?:database|schema|model|migration|persistence|dbcontext|\bdb\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PersistencePathRegex();
 
     private static readonly HashSet<string> FrontendExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -33,13 +33,14 @@ public static partial class AdrValidatorService
         string? baseRef,
         string? pushBefore,
         string? eventName,
-        string? gitRef)
+        string? gitRef,
+        GitIndexReader? indexReader = null)
     {
         var (changedFiles, adrCandidateFiles, compareBase) = ResolveChangedAndAdrFiles(repoRoot, preCommit, baseRef, pushBefore, eventName, gitRef);
         var architecturalChanges = changedFiles.Where(f => IsArchitecturalFile(f, repoRoot, preCommit, compareBase)).ToList();
         if (architecturalChanges.Count == 0) return true;
 
-        bool newAdrAdded = adrCandidateFiles.Any(f => IsExistingAdrFile(f, repoRoot, preCommit));
+        bool newAdrAdded = adrCandidateFiles.Any(f => IsExistingAdrFile(f, repoRoot, preCommit, indexReader));
         if (!newAdrAdded)
         {
             AnsiConsole.MarkupLine("[red]Error: Architectural changes detected, but no corresponding ADR found in docs/adr/<domain>/.[/]");
@@ -56,7 +57,7 @@ public static partial class AdrValidatorService
         return true;
     }
 
-    private static bool IsExistingAdrFile(string relativePath, string repoRoot, bool preCommit)
+    private static bool IsExistingAdrFile(string relativePath, string repoRoot, bool preCommit, GitIndexReader? indexReader = null)
     {
         string normalized = relativePath.Replace('\\', '/');
         if (!normalized.StartsWith("docs/adr/", StringComparison.OrdinalIgnoreCase))
@@ -68,6 +69,11 @@ public static partial class AdrValidatorService
         if (!FilenameRegex().IsMatch(fileName))
         {
             return false;
+        }
+
+        if (preCommit && indexReader is { HasAuthoritativeIndex: true })
+        {
+            return indexReader.FileExists(normalized);
         }
 
         if (preCommit && GitRevisionScopeService.ReadFileAtRevision(repoRoot, "", normalized) is not null)
@@ -113,8 +119,10 @@ public static partial class AdrValidatorService
             return false;
         }
 
-        if (normalized.StartsWith("apps/", StringComparison.OrdinalIgnoreCase) &&
-            AppPersistencePathRegex().IsMatch(normalized))
+        if ((normalized.StartsWith("apps/", StringComparison.OrdinalIgnoreCase) ||
+             normalized.StartsWith("platform/", StringComparison.OrdinalIgnoreCase) ||
+             normalized.StartsWith("products/", StringComparison.OrdinalIgnoreCase)) &&
+            PersistencePathRegex().IsMatch(normalized))
         {
             return true;
         }
