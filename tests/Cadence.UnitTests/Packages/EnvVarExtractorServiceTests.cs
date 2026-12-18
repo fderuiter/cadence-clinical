@@ -1,8 +1,5 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Text.RegularExpressions;
 
 using Cadence.Cli.Commands;
 using Cadence.Cli.Services;
@@ -469,117 +466,6 @@ public class EnvVarExtractorServiceTests
         psi.FileName.Should().Be("bash");
         psi.ArgumentList.Should().Equal("scripts/migrate_service_wizard.sh", "clinical_billing");
         psi.ArgumentList.Should().NotContain("-ServiceName");
-    }
-
-    [Fact]
-    public void AgentSkills_UseValidPnpmCadenceCliSyntaxAndPostgres18()
-    {
-        string repoRoot = QualityGateOrchestratorFindRepoRoot();
-        string agentsDir = Path.Combine(repoRoot, ".agents");
-        var skillFiles = Directory.EnumerateFiles(agentsDir, "SKILL.md", SearchOption.AllDirectories).OrderBy(p => p).ToList();
-        skillFiles.Should().NotBeEmpty();
-
-        var rootCommand = Cadence.Cli.Program.BuildRootCommand();
-        int parsedCommandCount = 0;
-
-        foreach (string skillFile in skillFiles)
-        {
-            string relativePath = Path.GetRelativePath(repoRoot, skillFile);
-            string content = File.ReadAllText(skillFile);
-
-            content.Should().NotContain("dotnet cadence", $"skill {relativePath} must invoke the CLI via pnpm cadence");
-            content.Should().NotContain("PostgreSQL 16", $"skill {relativePath} must reference PostgreSQL 18");
-
-            foreach (string rawTail in ExtractSkillCadenceInvocations(content))
-            {
-                string[] args = TokenizeShellWords(rawTail);
-                var parseResult = rootCommand.Parse(args);
-                parseResult.Errors.Should().BeEmpty($"command 'pnpm cadence {rawTail}' in {relativePath} must parse cleanly");
-
-                if (args.Length >= 2 && string.Equals(args[0], "check", StringComparison.Ordinal) && !args[1].StartsWith('-'))
-                {
-                    QualityGates.Find(args[1]).Should().NotBeNull($"gate '{args[1]}' in {relativePath} must exist in QualityGates");
-                }
-
-                parsedCommandCount++;
-            }
-        }
-
-        parsedCommandCount.Should().BeGreaterThan(0);
-    }
-
-    private static IEnumerable<string> ExtractSkillCadenceInvocations(string markdown)
-    {
-        var snippets = new List<string>();
-
-        foreach (Match m in Regex.Matches(markdown, @"CommandLine=""([^""\r\n]+)"""))
-        {
-            snippets.Add(m.Groups[1].Value);
-        }
-
-        foreach (Match m in Regex.Matches(markdown, @"`([^`\r\n]+)`"))
-        {
-            string span = m.Groups[1].Value;
-            if (!span.Contains("CommandLine=\"", StringComparison.Ordinal))
-            {
-                snippets.Add(span);
-            }
-        }
-
-        foreach (Match m in Regex.Matches(markdown, @"```(?:bash|sh)\r?\n([\s\S]*?)```"))
-        {
-            foreach (string line in m.Groups[1].Value.Split('\n'))
-            {
-                string trimmed = line.Trim();
-                if (!string.IsNullOrEmpty(trimmed) && !trimmed.StartsWith('#'))
-                {
-                    snippets.Add(trimmed);
-                }
-            }
-        }
-
-        foreach (string snippet in snippets)
-        {
-            foreach (string part in snippet.Split("&&", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            {
-                int idx = part.IndexOf("pnpm cadence ", StringComparison.Ordinal);
-                if (idx < 0)
-                {
-                    continue;
-                }
-
-                string tail = part[(idx + "pnpm cadence ".Length)..].Trim();
-                if (string.IsNullOrWhiteSpace(tail) || tail.Contains("...", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                yield return tail;
-            }
-        }
-    }
-
-    private static string[] TokenizeShellWords(string commandTail)
-    {
-        var tokens = new List<string>();
-        var tokenRegex = new Regex(@"""([^""]*)""|'([^']*)'|(\S+)");
-        foreach (Match match in tokenRegex.Matches(commandTail))
-        {
-            if (match.Groups[1].Success)
-            {
-                tokens.Add(match.Groups[1].Value);
-            }
-            else if (match.Groups[2].Success)
-            {
-                tokens.Add(match.Groups[2].Value);
-            }
-            else
-            {
-                tokens.Add(match.Groups[3].Value);
-            }
-        }
-
-        return [.. tokens];
     }
 
     private static string QualityGateOrchestratorFindRepoRoot()

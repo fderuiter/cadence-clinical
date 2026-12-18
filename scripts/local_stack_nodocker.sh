@@ -4,7 +4,6 @@
 # docker/cadence-realm.json imported) and the Aspire AppHost core profile (gateway 8000, execution 8002,
 # kernel 8018, web 3000, dashboard 15000) in tmux session "apphost".
 # Usage, from the repository root: scripts/local_stack_nodocker.sh up|status|down
-# Agents: .claude/skills/run-cadence/SKILL.md drives the running stack with a headless browser.
 set -euo pipefail
 
 STATE=${CADENCE_DEV_STATE:-/opt/cadence-dev}
