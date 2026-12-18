@@ -360,8 +360,9 @@
       "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -394,8 +395,9 @@
       "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -428,7 +430,8 @@
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -461,7 +464,8 @@
       "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -494,7 +498,8 @@
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1507,8 +1512,9 @@
       "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1541,8 +1547,9 @@
       "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1575,8 +1582,9 @@
       "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1805,7 +1813,7 @@
       "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1838,8 +1846,9 @@
       "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1984,8 +1993,9 @@
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2017,8 +2027,9 @@
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2051,8 +2062,9 @@
       "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2086,8 +2098,9 @@
       "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2934,8 +2947,9 @@
       "products/blueprint/Cadence.Products.Blueprint/Persistence/Migrations/20261209000000_AlignBlueprintAuditLogAndMetadata.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Blueprint/BlueprintPostgresIntegrationTests.cs",
-      "tests/Cadence.UnitTests/Blueprint/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],

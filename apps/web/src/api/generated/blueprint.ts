@@ -124,16 +124,8 @@ export interface components {
       payload_format?: null | string;
       file_name?: null | string;
     };
-    Platform_ClinicalStudyId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalTenantId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
+    Platform_ClinicalStudyId: unknown;
+    Platform_ClinicalTenantId: unknown;
     Platform_EditCheckRegressionCase: {
       rule_id: string;
       target_form_code: string;

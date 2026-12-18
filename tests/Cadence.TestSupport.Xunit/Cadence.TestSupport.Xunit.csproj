@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Thin xUnit v3 adapter library over Cadence.TestSupport.Core (IAsyncLifetime PostgreSQL fixtures and
+       Assert.SkipWhen helpers). MUST NOT reference any legacy apps/* or products/* assemblies so co-located
+       product integration suites can consume shared xUnit fixtures without coupling to Cadence.IntegrationTests. -->
+  <PropertyGroup>
+    <RootNamespace>Cadence.TestSupport</RootNamespace>
+    <OutputType>Library</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cadence.TestSupport.Core\Cadence.TestSupport.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- Library-only xUnit v3 consumption: exclude executable entry-point targets while keeping xunit.v3.core + xunit.v3.assert compile assets. -->
+    <PackageReference Include="xunit.v3" ExcludeAssets="build;buildTransitive" />
+  </ItemGroup>
+
+</Project>

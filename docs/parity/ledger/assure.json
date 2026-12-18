@@ -26,9 +26,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -64,9 +65,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -102,9 +104,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -140,9 +143,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -177,9 +181,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -214,9 +219,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -251,9 +257,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -288,9 +295,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -325,9 +333,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -362,9 +371,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -399,9 +409,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -436,9 +447,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -473,9 +485,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -510,9 +523,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -547,9 +561,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -584,9 +599,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -621,9 +637,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -658,9 +675,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -695,9 +713,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -732,9 +751,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -769,9 +789,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -806,9 +827,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -843,9 +865,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureKriEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1479,8 +1502,8 @@
       "apps/web/src/components/auditor/BinderVerificationDrawer.vue"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2132,9 +2155,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2170,9 +2194,10 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2223,11 +2248,12 @@
       "apps/web/src/views/QualityCockpitView.vue"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
-      "tests/Cadence.UnitTests/Assure/KernelLockClientTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
+      "tests/Cadence.UnitTests/PlatformHost/KernelLockClientTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
       "apps/web/tests/assure_quality_cockpit_live.spec.ts"
     ],
     "req_ids": [],
@@ -2324,12 +2350,13 @@
       "packages/database/src/GxPAuditInterceptor.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
-      "tests/Cadence.UnitTests/Assure/KernelLockClientTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
+      "tests/Cadence.UnitTests/PlatformHost/KernelLockClientTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs",
       "tests/Cadence.IntegrationTests/PlatformHost/PerSchemaMerkleAuditPostgresTests.cs"
     ],
     "req_ids": [],
@@ -2380,11 +2407,12 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
-      "tests/Cadence.UnitTests/Assure/KernelLockClientTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
+      "tests/Cadence.UnitTests/PlatformHost/KernelLockClientTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2432,11 +2460,12 @@
       "products/assure/Cadence.Products.Assure/Endpoints/AssureDispositionEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
-      "tests/Cadence.UnitTests/Assure/KernelLockClientTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
+      "tests/Cadence.UnitTests/PlatformHost/KernelLockClientTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2499,7 +2528,7 @@
       "products/assure/Cadence.Products.Assure/Persistence/Migrations/20261210000000_AddAssureInspectionBinders.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2701,12 +2730,13 @@
       "apps/web/src/components/auditor/BinderVerificationDrawer.vue"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Assure/AssureQualityAndLockTests.cs",
-      "tests/Cadence.UnitTests/Assure/KernelLockClientTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureRowSecurityPostgresTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureKriAndDispositionTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureQualityAndLockTests.cs",
+      "tests/Cadence.UnitTests/PlatformHost/KernelLockClientTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureRowSecurityPostgresTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureKriAndDispositionTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],

@@ -79,9 +79,6 @@ public static partial class GateDocs
         new("knowledge", "Cadence.Apps.Knowledge", "`KnowledgeDbContext`", "Features on its own schema", "Module (#5378)"),
         new("designer", "Cadence.Apps.Designer", "none yet", "Scaffold", "Module (#5378)"),
         new("tickets", "Cadence.Apps.Tickets", "`TicketsDbContext`", "Scaffold", "Module, built out in the host (#5377)"),
-        new("quality", "Cadence.Apps.Quality", "`QualityDbContext`", "Scaffold", "Module, built out in the host (#5376)"),
-        new("org", "Cadence.Apps.Org", "`OrgDbContext`", "Scaffold", "Module over kernel Grants and Qualifications (#5375)"),
-        new("eisf", "Cadence.Apps.Eisf", "`EisfDbContext`", "Scaffold", "Merges into etmf (#5371)"),
         new("fileshare", "Cadence.Apps.Fileshare", "`FileshareDbContext` + MinIO", "Scaffold (two background workers)", "Storage and conversion become a host capability; sharing merges into etmf (#5372)"),
         new("notifications", "Cadence.Apps.Notifications", "`NotificationsDbContext`", "Scaffold (one render route)", "Host capability (#5373)"),
         new(

@@ -558,11 +558,43 @@ jobs:
           fi
           node scripts/run-cli.js check deid "${SCOPE_ARGS[@]}"
 
-  container-security:
-    name: Container Build & Vulnerability Scan
+  container-security-preflight:
+    name: Container Build Preflight
     needs: [classify]
     if: >-
       always() && !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && (
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/tags/v') ||
+          startsWith(github.ref, 'refs/tags/qualification-v')
+        )) ||
+        ((github.event_name == 'merge_group' || github.event_name == 'pull_request') &&
+          needs.classify.outputs.container_scan == 'true' &&
+          contains(needs.classify.outputs.container_matrix, 'docker/Dockerfile.dotnet'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Pre-warm shared .NET restore cache
+        uses: ./.github/actions/docker-buildx-cached
+        with:
+          mode: preflight-restore
+
+  container-security:
+    name: Container Build & Vulnerability Scan
+    needs: [classify, container-security-preflight]
+    if: >-
+      always() && !cancelled() &&
+      (needs.container-security-preflight.result == 'success' || needs.container-security-preflight.result == 'skipped') && (
         github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && (
           github.ref == 'refs/heads/main' ||
@@ -587,16 +619,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver-opts: |
-            image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-
       - name: Build container image for security scan
         id: build_image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: ./.github/actions/docker-buildx-cached
         with:
+          mode: build
+          target-name: ${{ matrix.target }}
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           target: ${{ matrix.build_target }}
@@ -605,10 +633,8 @@ jobs:
             VERSION=${{ github.ref_name || 'dev' }}
             VCS_REF=${{ github.sha }}
           tags: cadence-${{ matrix.target }}:latest
-          load: true
-          push: false
-          cache-from: type=gha,scope=img-${{ matrix.target }}
-          cache-to: type=gha,scope=img-${{ matrix.target }},mode=${{ github.event_name == 'pull_request' && 'min' || 'max' }}
+          load: "true"
+          push: "false"
 
       - name: Run container vulnerability scan
         id: trivy_scan
@@ -1363,6 +1389,7 @@ jobs:
         native-aot-build,
         docs-build,
         security,
+        container-security-preflight,
         container-security,
         unit-tests,
         dotnet-test-unit,
@@ -1389,6 +1416,7 @@ jobs:
           CLASSIFY_CI_PIPELINE: ${{ needs.classify.outputs.ci_pipeline }}
           CLASSIFY_WORKFLOWS: ${{ needs.classify.outputs.workflows }}
           CLASSIFY_CONTAINER_SCAN: ${{ needs.classify.outputs.container_scan }}
+          CLASSIFY_CONTAINER_MATRIX: ${{ needs.classify.outputs.container_matrix }}
           STATIC_AND_LINT_RESULT: ${{ needs.static-and-lint.result }}
           REPO_QUALITY_RESULT: ${{ needs.repo-quality.result }}
           DOTNET_BUILD_RESULT: ${{ needs.dotnet-build.result }}
@@ -1396,6 +1424,7 @@ jobs:
           NATIVE_AOT_BUILD_RESULT: ${{ needs.native-aot-build.result }}
           DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
+          CONTAINER_SECURITY_PREFLIGHT_RESULT: ${{ needs.container-security-preflight.result }}
           CONTAINER_SECURITY_RESULT: ${{ needs.container-security.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
           DOTNET_TEST_UNIT_RESULT: ${{ needs.dotnet-test-unit.result }}
@@ -1518,6 +1547,11 @@ jobs:
             EXPECT_CONTAINERS="true"
           fi
 
+          EXPECT_CONTAINER_PREFLIGHT="false"
+          if [ "${CLASSIFY_CONTAINER_SCAN:-}" = "true" ] && [[ "${CLASSIFY_CONTAINER_MATRIX:-}" == *"docker/Dockerfile.dotnet"* ]]; then
+            EXPECT_CONTAINER_PREFLIGHT="true"
+          fi
+
           check_required "static-and-lint" "$STATIC_AND_LINT_RESULT"
           check_required "repo-quality" "$REPO_QUALITY_RESULT"
           check_required "native-aot-build" "$NATIVE_AOT_BUILD_RESULT"
@@ -1533,6 +1567,7 @@ jobs:
           check_conditional "e2e-static-a11y" "$E2E_STATIC_A11Y_RESULT" "$EXPECT_DOCS"
           check_conditional "e2e-live-stack" "$E2E_LIVE_STACK_RESULT" "$EXPECT_E2E_LIVE"
           check_conditional "compliance" "$COMPLIANCE_RESULT" "$EXPECT_COMPLIANCE"
+          check_conditional "container-security-preflight" "$CONTAINER_SECURITY_PREFLIGHT_RESULT" "$EXPECT_CONTAINER_PREFLIGHT"
           check_conditional "container-security" "$CONTAINER_SECURITY_RESULT" "$EXPECT_CONTAINERS"
 
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
@@ -1689,7 +1724,7 @@ jobs:
             esac
 
             case "$file" in
-              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/generate-env-registry.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|docs/openapi/*)
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/generate-env-registry.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|scripts/setup-git-hooks.js|docs/openapi/*)
                 FRONTEND=true
                 ;;
             esac
@@ -1703,7 +1738,29 @@ jobs:
             case "$file" in
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
-              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|scripts/check-database-test-results.sh|scripts/test-check-database-test-results.sh|scripts/check-dotnet-unit-test-results.sh|scripts/test-check-dotnet-unit-test-results.sh|scripts/discover-dotnet-test-projects.sh|scripts/run-dotnet-test-tier.sh|scripts/run-postgres-test-shard.sh|scripts/verify-test-extraction-equivalence.sh|scripts/run-cli.js|scripts/resolve_dotnet_env.sh|scripts/setup_dotnet_*|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
+              Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
+                DOTNET=true
+                ;;
+              scripts/check-database-test-results.sh | \
+              scripts/check-dotnet-unit-test-results.sh | \
+              scripts/claude_session_start.sh | \
+              scripts/discover-dotnet-test-projects.sh | \
+              scripts/generate-adr-register.mjs | \
+              scripts/migrate_service_wizard.ps1 | \
+              scripts/migrate_service_wizard.sh | \
+              scripts/release-container-targets.json | \
+              scripts/resolve_dotnet_env.sh | \
+              scripts/run-annex11-recovery-rehearsal.sh | \
+              scripts/run-cli.js | \
+              scripts/run-dotnet-test-tier.sh | \
+              scripts/run-postgres-test-shard.sh | \
+              scripts/setup_dotnet_* | \
+              scripts/setup_wizard.ps1 | \
+              scripts/setup_wizard.sh | \
+              scripts/test-check-database-test-results.sh | \
+              scripts/test-check-dotnet-unit-test-results.sh | \
+              scripts/verify-release-envelope.mjs | \
+              scripts/verify-test-extraction-equivalence.sh)
                 DOTNET=true
                 ;;
             esac
@@ -1711,7 +1768,7 @@ jobs:
             case "$file" in
               packages/cli/**/*.cs)
                 ;;
-              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|scripts/release-container-targets.json|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)
@@ -1744,7 +1801,7 @@ jobs:
                     service="${file#apps/}"
                     service="${service%%/*}"
                     case "$service" in
-                      gateway|designer|platform-host|etmf|interop|quality|notifications|ctms|safety|tickets|eisf|econsent|org|fileshare|imaging|knowledge|payments|kernel-api)
+                      gateway|designer|platform-host|etmf|interop|notifications|ctms|safety|tickets|econsent|fileshare|imaging|knowledge|payments|kernel-api)
                         add_target "$service"
                         ;;
                       *)
@@ -1764,8 +1821,8 @@ jobs:
           done < changed_files.txt
 
           ORDERED_TARGETS=(
-            gateway designer platform-host beacon-portal etmf interop quality notifications
-            ctms safety tickets eisf econsent org fileshare imaging knowledge payments
+            gateway designer platform-host beacon-portal etmf interop notifications
+            ctms safety tickets econsent fileshare imaging knowledge payments
             kernel-api sce-python sce-r
           )
 

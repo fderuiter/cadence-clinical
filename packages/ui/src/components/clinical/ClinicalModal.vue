@@ -413,31 +413,6 @@ defineExpose({
   }
 }
 
-@media (max-height: 480px) {
-  .clinical-modal-backdrop {
-    align-items: flex-start;
-    padding: 8px;
-  }
-
-  .clinical-modal-dialog {
-    max-height: calc(100vh - 16px);
-    max-height: calc(100dvh - 16px);
-    margin: auto 0;
-  }
-
-  .modal-header {
-    padding: 10px 16px;
-  }
-
-  .modal-body {
-    padding: 14px 16px;
-  }
-
-  .modal-footer {
-    padding: 10px 16px;
-  }
-}
-
 @media (max-width: 480px) {
   .clinical-modal-backdrop {
     align-items: flex-end;
@@ -471,6 +446,31 @@ defineExpose({
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
+  }
+}
+
+@media (max-height: 480px) {
+  .clinical-modal-backdrop {
+    align-items: flex-start;
+    padding: 4px;
+  }
+
+  .clinical-modal-dialog {
+    max-height: calc(100vh - 8px);
+    max-height: calc(100dvh - 8px);
+    margin: auto 0;
+  }
+
+  .modal-header {
+    padding: 6px 12px;
+  }
+
+  .modal-body {
+    padding: 8px 12px;
+  }
+
+  .modal-footer {
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
   }
 }
 

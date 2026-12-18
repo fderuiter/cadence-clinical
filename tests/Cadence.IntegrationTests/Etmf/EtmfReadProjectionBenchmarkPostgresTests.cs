@@ -17,7 +17,6 @@ using Cadence.Apps.Etmf.Domain;
 using Cadence.Apps.Etmf.Endpoints;
 using Cadence.Apps.Etmf.Infrastructure.Persistence;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;

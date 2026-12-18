@@ -557,7 +557,7 @@
       "products/beacon/portal/MediatedSigTokenUseStore.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs"
     ],
     "req_ids": [],
@@ -660,7 +660,7 @@
     "test_evidence": [
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/HttpBeaconBiometricLivenessEvaluatorTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
       "apps/subject-portal/tests/portal_econsent.test.js",
       "apps/subject-portal/tests/portal-guards-and-pin-security.test.js"
     ],
@@ -712,7 +712,7 @@
       "apps/subject-portal/src/views/ConsentView.vue"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/HttpBeaconBiometricLivenessEvaluatorTests.cs",
       "apps/subject-portal/tests/portal_econsent.test.js",
@@ -1669,10 +1669,10 @@
     ],
     "test_evidence": [
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconDemographicsEncryptionTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconDemographicsRevealEndpointTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSubjectAndConsumerTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconStudyScopeAndEdgeCodecTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconStudyScopeAndEdgeHardeningTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconStudyScopeHardeningTests.cs",
       "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs",
       "apps/subject-portal/tests/session-security-vault.test.js",
       "apps/subject-portal/tests/sync-queue.test.js"
@@ -1763,7 +1763,7 @@
       "apps/subject-portal/src/features/consent-online-signing.js"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconEproParticipantSigningTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconEproIngestionServiceTests.cs",
       "packages/ui/tests/clinical_signature_modal.spec.ts",
       "apps/subject-portal/tests/epro-online-signing.test.js",
@@ -1806,10 +1806,10 @@
       "apps/subject-portal/src/features/epro-online-signing.js"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentEligibilityGateTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentEligibilityGateTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconEproIngestionServiceTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconEproParticipantSigningTests.cs",
       "apps/subject-portal/tests/epro-online-signing.test.js"
     ],
     "req_ids": [],
@@ -1847,10 +1847,10 @@
       "products/beacon/Cadence.Products.Beacon/OfflineSync/BeaconOfflineReplayService.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconDemographicsRevealEndpointTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSubjectAndConsumerTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentEligibilityGateTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconConsentEligibilityPostgresTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentEligibilityGateTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconConsentEligibilityPostgresTests.cs",
       "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs"
     ],
     "req_ids": [
@@ -1925,7 +1925,7 @@
     ],
     "test_evidence": [
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconDemographicsEncryptionTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconDemographicsRevealEndpointTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconDemographicsRevealEndpointTests.cs",
       "tests/Cadence.E2ETests/E2E/SubjectE2ETests.cs",
       "apps/subject-portal/tests/session-security-vault.test.js"
     ],
@@ -1972,8 +1972,8 @@
       "products/beacon/Cadence.Products.Beacon/Persistence/Migrations/20261216211415_AddBeaconParticipantEligibilityAndTemplates.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.UnitTests/Beacon/BeaconConsentEligibilityGateTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconConsentEligibilityPostgresTests.cs"
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentEligibilityGateTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconConsentEligibilityPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2242,7 +2242,7 @@
     ],
     "test_evidence": [
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconStudyScopeAndEdgeCodecTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconStudyScopeAndEdgeHardeningTests.cs"
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconStudyScopeHardeningTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],

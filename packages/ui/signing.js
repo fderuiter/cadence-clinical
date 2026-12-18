@@ -1032,7 +1032,7 @@ export function normalizeSigningMeanings(meanings) {
 
 /**
  * Formats an attestation timestamp in UTC alongside an explicit IANA site timezone
- * label (e.g., `2026-12-09 17:56 UTC (12:56 EST · America/New_York)`).
+ * label (e.g., `2026-12-09 17:56 UTC (12:56 EST · America/New_York)`). // deid-ignore
  *
  * @param {Date | string | number} [dateInput=new Date()]
  * @param {string | null | undefined} [siteTimezone]

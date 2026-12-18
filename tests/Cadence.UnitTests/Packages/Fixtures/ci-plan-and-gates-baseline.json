@@ -2,6 +2,7 @@
   "GitHubOnlyJobs": {
     "ci-gate": "aggregates pull-request and merge-group validation job outcomes into one required branch ruleset status check",
     "classify": "classifies changed paths on pull requests and merge-group runs and labels same-repository pull requests through the GitHub API",
+    "container-security-preflight": "pre-warms the shared GitHub Actions Buildx dotnet-restore cache (type=gha,scope=dotnet-restore) before parallel container-security builds; local cadence ci uses the local Docker daemon layer cache",
     "deploy-docs": "deploys the documentation portal to GitHub Pages on pushes or ref-guarded dispatches to main",
     "qualify-release-candidate": "calls the qualification producer workflow on pushes or ref-guarded dispatches to qualification-v* tags",
     "release-and-archive": "calls the production pipeline on pushes or ref-guarded dispatches to main, release/* and v* tags"
@@ -94,13 +95,6 @@
       "ImageTag": "cadence-interop:latest"
     },
     {
-      "Target": "quality",
-      "Context": ".",
-      "Dockerfile": "docker/Dockerfile.dotnet",
-      "AppName": "quality",
-      "ImageTag": "cadence-quality:latest"
-    },
-    {
       "Target": "notifications",
       "Context": ".",
       "Dockerfile": "docker/Dockerfile.dotnet",
@@ -129,25 +123,11 @@
       "ImageTag": "cadence-tickets:latest"
     },
     {
-      "Target": "eisf",
-      "Context": ".",
-      "Dockerfile": "docker/Dockerfile.dotnet",
-      "AppName": "eisf",
-      "ImageTag": "cadence-eisf:latest"
-    },
-    {
       "Target": "econsent",
       "Context": ".",
       "Dockerfile": "docker/Dockerfile.dotnet",
       "AppName": "econsent",
       "ImageTag": "cadence-econsent:latest"
-    },
-    {
-      "Target": "org",
-      "Context": ".",
-      "Dockerfile": "docker/Dockerfile.dotnet",
-      "AppName": "org",
-      "ImageTag": "cadence-org:latest"
     },
     {
       "Target": "fileshare",
@@ -208,6 +188,7 @@
     "*/Dockerfile*",
     ".dockerignore",
     ".github/workflows/ci.yml",
+    "scripts/release-container-targets.json",
     ".config/dotnet-tools.json",
     "Cadence.slnx",
     "global.json",
@@ -1381,7 +1362,7 @@
     {
       "Key": "container-security",
       "Name": "Container Build & Vulnerability Scan",
-      "Needs": ["classify"],
+      "Needs": ["classify", "container-security-preflight"],
       "NeedsStep": {},
       "OnRequestOnly": null,
       "Steps": [
@@ -1520,24 +1501,6 @@
               "Arguments": [
                 "build",
                 "-t",
-                "cadence-quality:latest",
-                "-f",
-                "docker/Dockerfile.dotnet",
-                "--target",
-                "runtime",
-                "--build-arg",
-                "APP_NAME=quality",
-                "."
-              ],
-              "CiText": "docker build",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "docker",
-              "Arguments": [
-                "build",
-                "-t",
                 "cadence-notifications:latest",
                 "-f",
                 "docker/Dockerfile.dotnet",
@@ -1610,24 +1573,6 @@
               "Arguments": [
                 "build",
                 "-t",
-                "cadence-eisf:latest",
-                "-f",
-                "docker/Dockerfile.dotnet",
-                "--target",
-                "runtime",
-                "--build-arg",
-                "APP_NAME=eisf",
-                "."
-              ],
-              "CiText": "docker build",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "docker",
-              "Arguments": [
-                "build",
-                "-t",
                 "cadence-econsent:latest",
                 "-f",
                 "docker/Dockerfile.dotnet",
@@ -1635,24 +1580,6 @@
                 "runtime",
                 "--build-arg",
                 "APP_NAME=econsent",
-                "."
-              ],
-              "CiText": "docker build",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "docker",
-              "Arguments": [
-                "build",
-                "-t",
-                "cadence-org:latest",
-                "-f",
-                "docker/Dockerfile.dotnet",
-                "--target",
-                "runtime",
-                "--build-arg",
-                "APP_NAME=org",
                 "."
               ],
               "CiText": "docker build",
@@ -1914,23 +1841,6 @@
                 "os,library",
                 "--severity",
                 "CRITICAL,HIGH",
-                "cadence-quality:latest"
-              ],
-              "CiText": "trivy image",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "trivy",
-              "Arguments": [
-                "image",
-                "--exit-code",
-                "1",
-                "--ignore-unfixed",
-                "--pkg-types",
-                "os,library",
-                "--severity",
-                "CRITICAL,HIGH",
                 "cadence-notifications:latest"
               ],
               "CiText": "trivy image",
@@ -1999,41 +1909,7 @@
                 "os,library",
                 "--severity",
                 "CRITICAL,HIGH",
-                "cadence-eisf:latest"
-              ],
-              "CiText": "trivy image",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "trivy",
-              "Arguments": [
-                "image",
-                "--exit-code",
-                "1",
-                "--ignore-unfixed",
-                "--pkg-types",
-                "os,library",
-                "--severity",
-                "CRITICAL,HIGH",
                 "cadence-econsent:latest"
-              ],
-              "CiText": "trivy image",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "trivy",
-              "Arguments": [
-                "image",
-                "--exit-code",
-                "1",
-                "--ignore-unfixed",
-                "--pkg-types",
-                "os,library",
-                "--severity",
-                "CRITICAL,HIGH",
-                "cadence-org:latest"
               ],
               "CiText": "trivy image",
               "AllowedExitCodes": null,
@@ -3261,7 +3137,7 @@
         "action-pinning",
         "check-action-pinning"
       ],
-      "Checks": "40-hex commit SHAs with version comments, `sha256:` digests on `docker://` refs, `persist-credentials: false` and no fork checkouts on `actions/checkout`, fork-guarded PR write permissions, typed non-interpolated `workflow_dispatch` inputs, ref-guarded dispatch triggers, least-privilege permissions, and no masked shell errors across `.github/workflows` and `.github/actions`",
+      "Checks": "40-hex commit SHAs with version comments, `sha256:` digests on `docker://` refs, `persist-credentials: false` and no fork checkouts on `actions/checkout`, fork-guarded PR write permissions, typed non-interpolated `workflow_dispatch` inputs, no direct or nested `inputs.*` / untrusted `github.event.*` / `github.head_ref` interpolation in `run:` scripts, ref-guarded dispatch triggers, least-privilege permissions, and no masked shell errors across `.github/workflows` and `.github/actions`",
       "PreCommit": "Full",
       "PreCommitNote": null,
       "TakesFiles": true,

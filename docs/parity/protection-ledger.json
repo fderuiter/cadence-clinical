@@ -44,7 +44,7 @@
       "products/beacon/Cadence.Beacon.Edge.Contracts/Cadence.Beacon.Edge.Contracts.csproj"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
       "tests/architecture/ModuleBoundaryTests.cs"
     ],
     "adr_refs": [],

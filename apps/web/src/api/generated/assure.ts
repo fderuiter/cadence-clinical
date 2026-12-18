@@ -275,16 +275,8 @@ export interface components {
       /** Format: date-time */
       closed_at_utc: null | string;
     };
-    Platform_ClinicalStudyId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalTenantId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
+    Platform_ClinicalStudyId: unknown;
+    Platform_ClinicalTenantId: unknown;
     Platform_CloseCapaRequest: {
       tenant_key: components["schemas"]["Platform_ClinicalTenantId"];
       study_key: components["schemas"]["Platform_ClinicalStudyId"];

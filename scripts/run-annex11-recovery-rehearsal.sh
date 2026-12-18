@@ -108,8 +108,42 @@ if [ "$TEST_EXIT_CODE" -eq 0 ] && [ "${#TRX_FILES[@]}" -gt 0 ] && [ "$PASSED_COU
   TESTS_VERIFIED="true"
 fi
 
+# Verify machine-readable durable product write-receipt reconciliation evidence emitted by MultiSchemaRecoveryQualificationPostgresTests.
+RECEIPT_EVIDENCE_FILE="${OUTPUT_DIR}/product-write-receipt-reconciliation.json"
+RECEIPT_RECONCILIATION_VERIFIED="false"
+VERIFIED_PRODUCT_RECEIPTS=0
+UNMATCHED_PRODUCT_RECEIPTS=0
+HOST_RECONCILIATION_VERIFIED="false"
+CLI_RECONCILIATION_VERIFIED="false"
+ALLOCATE_BLINDING_VERIFIED="false"
+GOVERNED_FENCED_TABLES_COUNT=0
+
+if [ -f "$RECEIPT_EVIDENCE_FILE" ]; then
+  VERIFIED_PRODUCT_RECEIPTS="$(jq -r '.verified_product_receipts // 0' "$RECEIPT_EVIDENCE_FILE")"
+  UNMATCHED_PRODUCT_RECEIPTS="$(jq -r '.unmatched_product_receipts // -1' "$RECEIPT_EVIDENCE_FILE")"
+  HOST_RECONCILIATION_VERIFIED="$(jq -r '.host_reconciliation_verified // false' "$RECEIPT_EVIDENCE_FILE")"
+  CLI_RECONCILIATION_VERIFIED="$(jq -r '.cli_reconciliation_verified // false' "$RECEIPT_EVIDENCE_FILE")"
+  ALLOCATE_BLINDING_VERIFIED="$(jq -r '.allocate_blinding_verified // false' "$RECEIPT_EVIDENCE_FILE")"
+  GOVERNED_FENCED_TABLES_COUNT="$(jq -r '.governed_fenced_tables_count // 0' "$RECEIPT_EVIDENCE_FILE")"
+
+  if [ "$VERIFIED_PRODUCT_RECEIPTS" -gt 0 ] \
+    && [ "$UNMATCHED_PRODUCT_RECEIPTS" -eq 0 ] \
+    && [ "$HOST_RECONCILIATION_VERIFIED" = "true" ] \
+    && [ "$CLI_RECONCILIATION_VERIFIED" = "true" ] \
+    && [ "$ALLOCATE_BLINDING_VERIFIED" = "true" ]; then
+    RECEIPT_RECONCILIATION_VERIFIED="true"
+  fi
+fi
+
+RPO_ZERO_VERIFIED="false"
+RECONCILIATION_VERIFIED="false"
+if [ "$TESTS_VERIFIED" = "true" ] && [ "$RECEIPT_RECONCILIATION_VERIFIED" = "true" ]; then
+  RPO_ZERO_VERIFIED="true"
+  RECONCILIATION_VERIFIED="true"
+fi
+
 OVERALL_STATUS="failed"
-if [ "$TESTS_VERIFIED" = "true" ] && [ "$PG_VERSION_VERIFIED" = "true" ] && [ "$WITHIN_RTO" = "true" ]; then
+if [ "$TESTS_VERIFIED" = "true" ] && [ "$RECEIPT_RECONCILIATION_VERIFIED" = "true" ] && [ "$PG_VERSION_VERIFIED" = "true" ] && [ "$WITHIN_RTO" = "true" ]; then
   OVERALL_STATUS="passed"
 fi
 
@@ -132,10 +166,17 @@ jq -n \
   --argjson max_rto_seconds "$MAX_RTO_SECONDS" \
   --argjson within_rto "$WITHIN_RTO" \
   --argjson postgres_version_verified "$PG_VERSION_VERIFIED" \
-  --argjson rpo_zero_verified "$TESTS_VERIFIED" \
-  --argjson reconciliation_verified "$TESTS_VERIFIED" \
+  --argjson rpo_zero_verified "$RPO_ZERO_VERIFIED" \
+  --argjson reconciliation_verified "$RECONCILIATION_VERIFIED" \
   --argjson epoch_fencing_verified "$TESTS_VERIFIED" \
   --argjson critical_boundary_requalification_verified "$TESTS_VERIFIED" \
+  --argjson receipt_reconciliation_verified "$RECEIPT_RECONCILIATION_VERIFIED" \
+  --argjson verified_product_receipts "$VERIFIED_PRODUCT_RECEIPTS" \
+  --argjson unmatched_product_receipts "$UNMATCHED_PRODUCT_RECEIPTS" \
+  --argjson host_reconciliation_verified "$HOST_RECONCILIATION_VERIFIED" \
+  --argjson cli_reconciliation_verified "$CLI_RECONCILIATION_VERIFIED" \
+  --argjson allocate_blinding_verified "$ALLOCATE_BLINDING_VERIFIED" \
+  --argjson governed_fenced_tables_count "$GOVERNED_FENCED_TABLES_COUNT" \
   --argjson passed_count "$PASSED_COUNT" \
   --argjson failed_count "$FAILED_COUNT" \
   --argjson not_executed_count "$NOT_EXECUTED_COUNT" \
@@ -171,8 +212,18 @@ jq -n \
     verification: {
       rpo_zero_verified: $rpo_zero_verified,
       reconciliation_verified: $reconciliation_verified,
+      receipt_reconciliation_verified: $receipt_reconciliation_verified,
       epoch_fencing_verified: $epoch_fencing_verified,
       critical_boundary_requalification_verified: $critical_boundary_requalification_verified
+    },
+    product_write_receipt_reconciliation: {
+      verified: $receipt_reconciliation_verified,
+      verified_product_receipts: $verified_product_receipts,
+      unmatched_product_receipts: $unmatched_product_receipts,
+      host_reconciliation_verified: $host_reconciliation_verified,
+      cli_reconciliation_verified: $cli_reconciliation_verified,
+      allocate_blinding_verified: $allocate_blinding_verified,
+      governed_fenced_tables_count: $governed_fenced_tables_count
     },
     tests: {
       exit_code: $test_exit_code,
@@ -207,16 +258,18 @@ cat > "$MD_REPORT" <<EOF
 | Completed (UTC) | \`${COMPLETED_AT_UTC}\` | Annex 11 timed exercise |
 | Elapsed RTO | \`${ELAPSED_SECONDS}s\` | \`< ${MAX_RTO_SECONDS}s\` (60 minutes) |
 | Within RTO Threshold | \`${WITHIN_RTO}\` | \`CORE-NFR-705\`, \`PLAT-NFR-704\` |
-| Zero RPO Fault-Injection Verified | \`${TESTS_VERIFIED}\` | \`PLAT-NFR-703\` |
-| Isolated Candidate Reconciliation Verified | \`${TESTS_VERIFIED}\` | \`CORE-FEAT-754\` |
-| Monotonic Epoch Fencing & Readiness Gate Verified | \`${TESTS_VERIFIED}\` | \`CORE-FEAT-755\` |
+| Zero RPO Fault-Injection Verified | \`${RPO_ZERO_VERIFIED}\` | \`PLAT-NFR-703\`, \`CORE-NFR-704\` |
+| Isolated Candidate Reconciliation Verified | \`${RECONCILIATION_VERIFIED}\` | \`CORE-FEAT-754\`, \`CORE-NFR-704\` |
+| Durable Product Write-Receipt Reconciliation | \`${RECEIPT_RECONCILIATION_VERIFIED}\` (\`${VERIFIED_PRODUCT_RECEIPTS}\` verified, \`${UNMATCHED_PRODUCT_RECEIPTS}\` unmatched) | \`CORE-NFR-704\` |
+| Host & CLI Reconcilers / Allocate Blinding | Host: \`${HOST_RECONCILIATION_VERIFIED}\`, CLI: \`${CLI_RECONCILIATION_VERIFIED}\`, Blinding: \`${ALLOCATE_BLINDING_VERIFIED}\` | \`CORE-NFR-704\`, \`PLAT-NFR-703\` |
+| Monotonic Epoch Fencing & Readiness Gate Verified | \`${TESTS_VERIFIED}\` (\`${GOVERNED_FENCED_TABLES_COUNT}\` governed tables) | \`CORE-FEAT-755\`, \`CORE-NFR-704\` |
 | Executed Tests (Passed / Failed / NotExecuted) | \`${PASSED_COUNT} / ${FAILED_COUNT} / ${NOT_EXECUTED_COUNT}\` | Zero skipped PG tests |
 
 ## Qualified Test Suites
 
 - \`KernelRecoveryPostgresTests\`: consistent PostgreSQL 18 backup capture, incomplete/unauthorized fail-closed enforcement, isolated candidate reconciliation, monotonic epoch promotion, stale-writer fencing, and readiness gate verification.
 - \`KernelRecoveryZeroRpoPostgresTests\`: mid-commit \`FaultInjector\` abort recovery, post-commit crash + isolated candidate restore zero-RPO reconciliation, and stale-writer retry rejection (\`WriteAuthorityFenced\` / 409) with zero persisted mutations.
-- \`MultiSchemaRecoveryQualificationPostgresTests\`: unified multi-schema write-authority fencing (\`KF001\` / HTTP 409 across \`core\` and all 8 product schemas), self-registered multi-schema backup watermark & candidate reconciliation (\`CORE-NFR-704\`), Part 11 / ALCOA+ create-amend-esign-export-restore reconstruction with deterministic one-byte tamper detection (\`CORE-NFR-710\`), and \`Allocate\` blinding isolation preservation.
+- \`MultiSchemaRecoveryQualificationPostgresTests\`: unified multi-schema write-authority fencing (\`KF001\` / HTTP 409 across \`core\`, \`kernel.product_write_receipts\`, and all 8 product schemas), durable product write-receipt enlistment & Host+CLI recovery gate (\`CORE-NFR-704\`), Part 11 / ALCOA+ create-amend-esign-export-restore reconstruction with deterministic one-byte tamper detection (\`CORE-NFR-710\`), and \`Allocate\` blinding isolation preservation.
 EOF
 
 # Remove any empty subdirectories created by test runners so subject-path globs only match regular files.
@@ -237,6 +290,11 @@ cat "${OUTPUT_DIR}/SHA256SUMS"
 
 if [ "$TESTS_VERIFIED" != "true" ]; then
   echo "::error::Annex 11 recovery qualification tests failed or were skipped (exit_code=${TEST_EXIT_CODE}, passed=${PASSED_COUNT}, failed=${FAILED_COUNT}, not_executed=${NOT_EXECUTED_COUNT})." >&2
+  exit 1
+fi
+
+if [ "$RECEIPT_RECONCILIATION_VERIFIED" != "true" ]; then
+  echo "::error::Durable product write-receipt reconciliation evidence failed verification (file=${RECEIPT_EVIDENCE_FILE}, verified=${VERIFIED_PRODUCT_RECEIPTS}, unmatched=${UNMATCHED_PRODUCT_RECEIPTS}, host=${HOST_RECONCILIATION_VERIFIED}, cli=${CLI_RECONCILIATION_VERIFIED}, blinding=${ALLOCATE_BLINDING_VERIFIED})." >&2
   exit 1
 fi
 

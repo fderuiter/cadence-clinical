@@ -231,25 +231,65 @@ public sealed partial class ContainerImagePinTests
     public void ComposeAndCiAppNameTargets_ResolveToExistingServiceProjects()
     {
         string compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
-        ComposeDotnetBuilds().Matches(compose).Should().HaveCount(20,
-            "docker-compose.yml builds all 19 .NET services plus dotnet-dev from docker/Dockerfile.dotnet");
+        ComposeDotnetBuilds().Matches(compose).Should().HaveCount(17,
+            "docker-compose.yml builds all 16 .NET services plus dotnet-dev from docker/Dockerfile.dotnet");
 
         var composeApps = ComposeAppName().Matches(compose).Select(m => m.Groups["app"].Value).ToList();
-        composeApps.Should().HaveCount(19).And.OnlyHaveUniqueItems();
+        composeApps.Should().HaveCount(16).And.OnlyHaveUniqueItems();
 
         string ci = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "ci.yml"));
         string nightly = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "nightly-assurance.yml"));
+        string buildxAction = File.ReadAllText(Path.Combine(Root, ".github", "actions", "docker-buildx-cached", "action.yml"));
         var nightlyTargets = CiMatrixTarget().Matches(nightly).Select(m => m.Groups["target"].Value).ToList();
         List<string> expectedTargets = [.. composeApps, "sce-python", "sce-r"];
         nightlyTargets.Should().Equal(expectedTargets);
-        ci.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
-            .And.Contain("docker/setup-buildx-action@")
+
+        buildxAction.Should().Contain("docker/setup-buildx-action@")
+            .And.Contain("mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:")
             .And.Contain("docker/build-push-action@")
-            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=${{ github.event_name == 'pull_request' && 'min' || 'max' }}")
+            .And.Contain("file: docker/Dockerfile.dotnet")
+            .And.Contain("target: restore")
+            .And.Contain("cache-from: type=gha,scope=dotnet-restore")
+            .And.Contain("cache-to: type=gha,scope=dotnet-restore,mode=max")
+            .And.Contain("inputs.file == 'docker/Dockerfile.dotnet' && 'type=gha,scope=dotnet-restore' || ''")
+            .And.Contain("type=gha,scope=img-${{ inputs.target-name }}")
+            .And.Contain("cache-to: type=gha,scope=img-${{ inputs.target-name }},mode=min")
+            .And.Contain("Unsupported docker-buildx-cached mode")
+            .And.Contain("value: ${{ steps.build_image.outputs.digest }}");
+
+        int ciPreflightStart = ci.IndexOf("  container-security-preflight:", StringComparison.Ordinal);
+        int ciContainerStart = ci.IndexOf("  container-security:", StringComparison.Ordinal);
+        int ciUnitStart = ci.IndexOf("  unit-tests:", StringComparison.Ordinal);
+        ciPreflightStart.Should().BeGreaterThan(0);
+        ciContainerStart.Should().BeGreaterThan(ciPreflightStart);
+        ciUnitStart.Should().BeGreaterThan(ciContainerStart);
+
+        string ciPreflightSection = ci[ciPreflightStart..ciContainerStart];
+        string ciContainerSection = ci[ciContainerStart..ciUnitStart];
+
+        ciPreflightSection.Should().Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: preflight-restore")
+            .And.Contain("contains(needs.classify.outputs.container_matrix, 'docker/Dockerfile.dotnet')")
+            .And.Contain("persist-credentials: false")
+            .And.NotContain("security-events: write")
+            .And.NotContain("packages: write");
+
+        ciContainerSection.Should().Contain("needs: [classify, container-security-preflight]")
+            .And.Contain("needs.container-security-preflight.result == 'success' || needs.container-security-preflight.result == 'skipped'")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: build")
+            .And.Contain("target-name: ${{ matrix.target }}")
+            .And.Contain("load: \"true\"")
+            .And.Contain("push: \"false\"")
+            .And.NotContain("mode=max")
+            .And.NotContain("docker/setup-buildx-action@")
+            .And.NotContain("docker/build-push-action@")
             .And.Contain("output: \"trivy-results-${{ matrix.target }}.sarif\"")
             .And.Contain("limit-severities-for-sarif: true")
             .And.Contain("category: \"trivy-${{ matrix.target }}\"");
+
+        ci.Should().Contain("docker compose -f docker/docker-compose.yml config -q");
+
         int preflightStart = nightly.IndexOf("  container-scan-preflight:", StringComparison.Ordinal);
         int legacyStart = nightly.IndexOf("  legacy-container-scan:", StringComparison.Ordinal);
         int annexStart = nightly.IndexOf("  annex11-rehearsal:", StringComparison.Ordinal);
@@ -261,19 +301,19 @@ public sealed partial class ContainerImagePinTests
         string legacySection = nightly[legacyStart..annexStart];
 
         preflightSection.Should().Contain("docker compose -f docker/docker-compose.yml config -q")
-            .And.Contain("docker/setup-buildx-action@")
-            .And.Contain("docker/build-push-action@")
-            .And.Contain("file: docker/Dockerfile.dotnet")
-            .And.Contain("target: restore")
-            .And.Contain("cache-from: type=gha,scope=dotnet-restore")
-            .And.Contain("cache-to: type=gha,scope=dotnet-restore,mode=max");
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: preflight-restore")
+            .And.NotContain("docker/setup-buildx-action@")
+            .And.NotContain("docker/build-push-action@");
         legacySection.Should().Contain("needs: [container-scan-preflight]")
             .And.NotContain("docker compose -f docker/docker-compose.yml config -q")
-            .And.Contain("docker/setup-buildx-action@")
-            .And.Contain("docker/build-push-action@")
-            .And.Contain("matrix.dockerfile == 'docker/Dockerfile.dotnet' && 'type=gha,scope=dotnet-restore' || ''")
-            .And.Contain("type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=min")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: build")
+            .And.Contain("target-name: ${{ matrix.target }}")
+            .And.Contain("load: \"true\"")
+            .And.Contain("push: \"false\"")
+            .And.NotContain("docker/setup-buildx-action@")
+            .And.NotContain("docker/build-push-action@")
             .And.NotContain("mode=max")
             .And.Contain("output: \"trivy-results-${{ matrix.target }}.sarif\"")
             .And.Contain("limit-severities-for-sarif: true")

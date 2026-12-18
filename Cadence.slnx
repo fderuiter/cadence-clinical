@@ -180,6 +180,10 @@
     <Project Path="products/assure/Cadence.Products.Assure.Contracts/Cadence.Products.Assure.Contracts.csproj" />
     <Project Path="products/assure/Cadence.Products.Assure/Cadence.Products.Assure.csproj" />
   </Folder>
+  <Folder Name="/products/assure/tests/">
+    <Project Path="products/assure/tests/Cadence.Products.Assure.IntegrationTests/Cadence.Products.Assure.IntegrationTests.csproj" />
+    <Project Path="products/assure/tests/Cadence.Products.Assure.UnitTests/Cadence.Products.Assure.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/products/atlas/">
     <Project Path="products/atlas/Cadence.Products.Atlas.Contracts/Cadence.Products.Atlas.Contracts.csproj" />
     <Project Path="products/atlas/Cadence.Products.Atlas/Cadence.Products.Atlas.csproj" />
@@ -204,10 +208,18 @@
     <Project Path="products/blueprint/Cadence.Products.Blueprint.Contracts/Cadence.Products.Blueprint.Contracts.csproj" />
     <Project Path="products/blueprint/Cadence.Products.Blueprint/Cadence.Products.Blueprint.csproj" />
   </Folder>
+  <Folder Name="/products/blueprint/tests/">
+    <Project Path="products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/Cadence.Products.Blueprint.IntegrationTests.csproj" />
+    <Project Path="products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/Cadence.Products.Blueprint.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/products/folio/">
     <Project Path="products/folio/Cadence.Products.Folio.Contracts/Cadence.Products.Folio.Contracts.csproj" />
     <Project Path="products/folio/Cadence.Products.Folio.Ecrf/Cadence.Products.Folio.Ecrf.csproj" />
     <Project Path="products/folio/Cadence.Products.Folio/Cadence.Products.Folio.csproj" />
+  </Folder>
+  <Folder Name="/products/folio/tests/">
+    <Project Path="products/folio/tests/Cadence.Products.Folio.IntegrationTests/Cadence.Products.Folio.IntegrationTests.csproj" />
+    <Project Path="products/folio/tests/Cadence.Products.Folio.UnitTests/Cadence.Products.Folio.UnitTests.csproj" />
   </Folder>
   <Folder Name="/products/lens/">
     <Project Path="products/lens/Cadence.Products.Lens.Contracts/Cadence.Products.Lens.Contracts.csproj" />
@@ -238,6 +250,8 @@
     </Project>
     <Project Path="tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj" />
     <Project Path="tests/Cadence.TestSupport.Core/Cadence.TestSupport.Core.csproj" />
+    <Project Path="tests/Cadence.TestSupport.Kernel/Cadence.TestSupport.Kernel.csproj" />
+    <Project Path="tests/Cadence.TestSupport.Xunit/Cadence.TestSupport.Xunit.csproj" />
     <Project Path="tests/Cadence.TestSupport/Cadence.TestSupport.csproj" />
     <Project Path="tests/Cadence.UnitTests/Cadence.UnitTests.csproj">
       <Platform Solution="*|x64" Project="x64" />

@@ -470,6 +470,19 @@ public sealed class KernelCommandPipelinePostgresTests(KernelPostgresFixture fix
             await fixture.WriteAuthorityGuard.SyncWithDatabaseAsync(ct);
         }
 
+        if (table == "product_write_receipts")
+        {
+            await ExecuteAsync(
+                $"""
+                SELECT set_config('cadence.writer_epoch', COALESCE((SELECT MAX(epoch_number) FROM kernel.recovery_epochs), 0)::text, true);
+                INSERT INTO kernel.product_write_receipts
+                    (id, tenant_id, schema_name, entity_name, entity_id, version_index, action, block_hash, recorded_at_utc)
+                SELECT gen_random_uuid(), '{tenant.TenantId.Value:D}'::uuid, 'folio', 'Subject', 'SUBJ-001', 1, 'Create', repeat('a', 64), NOW()
+                WHERE NOT EXISTS (SELECT 1 FROM kernel.product_write_receipts);
+                """,
+                ct);
+        }
+
         if (table == "legal_holds")
         {
             await ExecuteAsync(

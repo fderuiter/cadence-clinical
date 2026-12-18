@@ -166,6 +166,7 @@ public static partial class CadenceDatabaseExtensions
                 isRelational: true,
                 leaseManagerResolver: () => sp.GetService<StandaloneDbContextLeaseManager>());
             options.UseCadenceWriteAuthorityGuard(sp.GetService<IKernelWriteAuthorityGuard>());
+            options.UseCadenceProductWriteReceiptWriter(sp.GetService<IProductWriteReceiptWriter>());
             configureOptions?.Invoke(sp, options);
             options.AddInterceptors(
                 StandaloneTenantConnectionInterceptor.Instance,

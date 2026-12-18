@@ -21,7 +21,6 @@ using Cadence.Apps.Knowledge.Infrastructure.Persistence;
 using Cadence.Apps.Safety.Infrastructure.Persistence;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
 using Cadence.Kernel.Time;
 using Cadence.Kernel.Validation;
 using Cadence.Rules.Expressions;

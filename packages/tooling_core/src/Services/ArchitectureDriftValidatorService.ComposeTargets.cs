@@ -49,9 +49,15 @@ public static partial class ArchitectureDriftValidatorService
         string appsRoot = Path.Combine(repoRoot, "apps");
         if (composeApps.Count > 0 && Directory.Exists(appsRoot))
         {
+            var activeRuntimeApps = Cadence.Topology.ServiceTopology.Services
+                .Select(s => s.Name)
+                .Append("gateway")
+                .ToHashSet(StringComparer.Ordinal);
+
             var discoveredServiceApps = Directory.GetDirectories(appsRoot)
                 .Select(dir => (Name: Path.GetFileName(dir), SrcDir: Path.Combine(dir, "src")))
-                .Where(entry => Directory.Exists(entry.SrcDir) &&
+                .Where(entry => activeRuntimeApps.Contains(entry.Name) &&
+                                Directory.Exists(entry.SrcDir) &&
                                 Directory.GetFiles(entry.SrcDir, "*.csproj").Any(csproj =>
                                 {
                                     string fileName = Path.GetFileName(csproj);

@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 651,
-    "active": 429,
+    "total": 657,
+    "active": 435,
     "byStatus": {
-      "Accepted": 171,
+      "Accepted": 177,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 299,
+    "activeWithConcreteEnforcement": 305,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 69.7
+    "enforcementCoveragePercent": 70.11
   },
   "adrs": [
     {
@@ -14456,6 +14456,39 @@
       ]
     },
     {
+      "id": "ADR-COMPLIANCE-20261216-workspace-audit-evidence-signature-receipts-and-signing-convergence",
+      "title": "Workspace Audit Evidence Reconstruction, Core Signature Receipts, and Part 11 Signing Convergence",
+      "category": "compliance",
+      "path": "docs/adr/compliance/2026-12-16-workspace-audit-evidence-signature-receipts-and-signing-convergence.md",
+      "date": "2026-12-16",
+      "lastRevised": "2026-12-16",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Workspace",
+        "Assure"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2515",
+        "ADR-2449",
+        "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Audit/GxPSignatureReceiptStoreListTests.cs",
+        "tests/Cadence.IntegrationTests/Core/CoreSignatureReceiptEndpointsIntegrationTests.cs",
+        "tests/Cadence.IntegrationTests/Database/CoreSignatureReceiptPostgresTests.cs",
+        "apps/web/tests/views/AuditorView.spec.ts"
+      ]
+    },
+    {
       "id": "ADR-FRONTEND-20261128-shared-governance-banners-and-single-surface-new-form-entry",
       "title": "Shared Governance Banners, Blocker Drawers, and Single-Surface New-Form Entry",
       "category": "frontend",
@@ -14738,6 +14771,64 @@
         "apps/web/tests/api/observationValue.test.ts",
         "apps/web/tests/components/canvas/StudyActivity.spec.ts",
         "apps/web/tests/views/ObservationView.spec.ts"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261216-router-autodiscovery-and-ui-domain-subpath-exports",
+      "title": "Convention-Based Frontend Router Autodiscovery and packages/ui Domain Subpath Exports",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-16-router-autodiscovery-and-ui-domain-subpath-exports.md",
+      "date": "2026-12-16",
+      "lastRevised": "2026-12-16",
+      "status": "Accepted",
+      "scope": [
+        "Workspace"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-FRONTEND-20261201-vue-frontend-constitution",
+        "ADR-2658",
+        "ADR-2677"
+      ],
+      "enforcedBy": [
+        "apps/web/tests/router_equivalence.test.ts",
+        "packages/ui/tests/subpath_exports_parity.test.ts",
+        "apps/web/tests/ui_subpath_exports.spec.ts",
+        "apps/subject-portal/tests/ui_subpath_exports.spec.js",
+        "scripts/eslint/rules/no-unscoped-navigation.mjs"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261217-beacon-participant-epro-online-signing-and-clinical-signature-modal",
+      "title": "Unified Participant-Edge Direct Online ePRO Signing and Promoted ClinicalSignatureModal Adoption",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-17-beacon-participant-epro-online-signing-and-clinical-signature-modal.md",
+      "date": "2026-12-17",
+      "lastRevised": "2026-12-17",
+      "status": "Accepted",
+      "scope": [
+        "Beacon"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-FRONTEND-20261209-clinical-signature-modal-part11-attestation-contract"
+      ],
+      "relatedAdrs": [],
+      "enforcedBy": [
+        "tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconEproIngestionServiceTests.cs",
+        "apps/subject-portal/tests/epro-online-signing.test.js",
+        "packages/ui/tests/clinical_signature_modal.spec.ts"
       ]
     },
     {
@@ -15532,7 +15623,7 @@
         "ADR-2664"
       ],
       "enforcedBy": [
-        "tests/Cadence.UnitTests/Beacon/Bc06ConsentDisclosureAuditTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs",
         "tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs"
       ]
     },
@@ -15721,6 +15812,69 @@
         "tests/Cadence.IntegrationTests/Core/RuntimeGovernanceHostIntegrationTests.cs",
         "tests/Cadence.IntegrationTests/Core/KernelRuntimeGovernancePostgresTests.cs",
         "scripts/verify-release-envelope.mjs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261215-durable-product-write-receipts-and-recovery-gate",
+      "title": "Durable Kernel Product Write-Receipt Ledger and End-to-End Host + CLI Recovery Gate",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-15-durable-product-write-receipts-and-recovery-gate.md",
+      "date": "2026-12-15",
+      "lastRevised": "2026-12-15",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [
+        "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation"
+      ],
+      "relatedAdrs": [
+        "ADR-2490",
+        "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction",
+        "ADR-PLATFORM-20261211-multi-schema-write-authority-and-recovery-reconciliation",
+        "ADR-PLATFORM-20261212-unified-kernel-runtime-governance"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
+        "tests/Cadence.UnitTests/Kernel/Recovery/ProductWriteReceiptRecoveryGateTests.cs",
+        "scripts/run-annex11-recovery-rehearsal.sh",
+        "tests/architecture/Cadence.Architecture.Tests.csproj"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261216-partition-platform-openapi-per-product-and-dynamic-aggregation",
+      "title": "Partition Platform.Host OpenAPI Per Product and Retire Committed Aggregate Spec",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-16-partition-platform-openapi-per-product-and-dynamic-aggregation.md",
+      "date": "2026-12-16",
+      "lastRevised": "2026-12-16",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs",
+        "tests/Cadence.UnitTests/Gateway/GatewayOpenApiTests.cs",
+        "tests/Cadence.UnitTests/Packages/PreCommitGuardrailsTests.cs",
+        "apps/web/tests/api/generated_types.test.js"
       ]
     },
     {
@@ -16101,7 +16255,7 @@
         "ADR-SECURITY-20261128-bind-scope-claims-and-image-verification-in-biometric-liveness-tokens"
       ],
       "enforcedBy": [
-        "tests/Cadence.UnitTests/Beacon/HttpBeaconBiometricLivenessEvaluatorTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.UnitTests/HttpBeaconBiometricLivenessEvaluatorTests.cs",
         "tests/Cadence.IntegrationTests/Beacon/BeaconLivenessAndContextIntegrationTests.cs",
         "packages/ui/tests/shared-portal-primitives.test.js",
         "apps/subject-portal/tests/portal_econsent.test.js"
@@ -16141,6 +16295,34 @@
         "tests/Cadence.IntegrationTests/PlatformHost/CoreDurableAuthorityPostgresTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/KernelDurableSessionControlPlanePostgresTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityFreshnessPostgresTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261216-shard-architecture-baselines-and-retire-dead-rbac-grants",
+      "title": "Shard Architecture Baselines and Retire Dead Static RBAC Grants",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-16-shard-architecture-baselines-and-retire-dead-rbac-grants.md",
+      "date": "2026-12-16",
+      "lastRevised": "2026-12-16",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2532"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.ArchitectureTests/Architecture/PermissionMatrixSentinelTests.cs",
+        "tests/Cadence.ArchitectureTests/Architecture/PrdRequirementCoverageTests.cs",
+        "packages/cli/src/Services/PermissionMatrixRatchetService.cs",
+        "packages/cli/src/Services/BaselineRatchetService.cs"
       ]
     },
     {

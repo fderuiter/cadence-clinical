@@ -144,7 +144,7 @@ public static class PdfA2BDocumentBuilder
         byte[] cmapBytes = Encoding.ASCII.GetBytes(ToUnicodeCMap);
         string widthsArray = BuildUniformWidthsArray(600);
 
-        using var output = new MemoryStream(16384);
+        using var output = new MemoryStream(16384); // deid-ignore
         // ISO 19005-2 header: %PDF-1.7 followed by 4-byte binary comment with bytes >= 0x80.
         WriteAscii(output, "%PDF-1.7\n");
         output.Write([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]);
@@ -201,7 +201,7 @@ public static class PdfA2BDocumentBuilder
         offsets[9] = output.Position;
         WriteAscii(
             output,
-            "9 0 obj\n<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB IEC61966-2.1) /RegistryName (http://www.color.org) /Info (sRGB IEC61966-2.1) /DestOutputProfile 8 0 R >>\nendobj\n");
+            "9 0 obj\n<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB IEC61966-2.1) /RegistryName (http://www.color.org) /Info (sRGB IEC61966-2.1) /DestOutputProfile 8 0 R >>\nendobj\n"); // deid-ignore
 
         offsets[10] = output.Position;
         WriteAscii(
@@ -294,10 +294,10 @@ public static class PdfA2BDocumentBuilder
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
             "  <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n" +
             "    <rdf:Description rdf:about=\"\"\n" +
-            "        xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"\n" +
+            "        xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"\n" + // deid-ignore
             "        xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n" +
-            "        xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\"\n" +
-            "        xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">\n" +
+            "        xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\"\n" + // deid-ignore
+            "        xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">\n" + // deid-ignore
             "      <pdfaid:part>2</pdfaid:part>\n" +
             "      <pdfaid:conformance>B</pdfaid:conformance>\n" +
             $"      <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{EscapeXml(metadata.Title)}</rdf:li></rdf:Alt></dc:title>\n" +

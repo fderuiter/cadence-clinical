@@ -194,11 +194,15 @@ public partial class LocalCiPlanTests
         string qualifyRaw = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "qualify-release-candidate.yml"));
         qualifyRaw.Should().Contain("scripts/release-container-targets.json")
             .And.Contain("matrix: ${{ fromJson(needs.preflight-qualification.outputs.container_matrix) }}")
-            .And.Contain("docker/setup-buildx-action@")
-            .And.Contain("docker/build-push-action@")
-            .And.Contain("cache-from: type=gha,scope=img-${{ matrix.target }}")
-            .And.Contain("cache-to: type=gha,scope=img-${{ matrix.target }},mode=max")
-            .And.Contain("provenance: false");
+            .And.Contain("prewarm-dotnet-restore:")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: preflight-restore")
+            .And.Contain("mode: build")
+            .And.Contain("target-name: ${{ matrix.target }}")
+            .And.Contain("provenance: \"false\"")
+            .And.NotContain("docker/setup-buildx-action@")
+            .And.NotContain("docker/build-push-action@")
+            .And.NotContain("mode=max");
     }
 
     [Fact]

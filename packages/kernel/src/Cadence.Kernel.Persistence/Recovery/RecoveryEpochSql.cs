@@ -46,6 +46,7 @@ internal static class RecoveryEpochSql
         "audit_entries",
         "provenance_activities",
         "idempotency_records",
+        "product_write_receipts",
     ];
 
     public static string EnableControlTableRls(string schema)
@@ -228,9 +229,10 @@ internal static class RecoveryEpochSql
 /// </summary>
 public static class MultiSchemaRecoveryFencingSql
 {
-    /// <summary>All governed Core and product tables protected by the <c>KF001</c> write-authority epoch trigger.</summary>
+    /// <summary>All governed Kernel, Core, and product tables protected by the <c>KF001</c> write-authority epoch trigger.</summary>
     public static readonly IReadOnlyList<(string Schema, string Table)> GovernedTables =
     [
+        ("kernel", "product_write_receipts"),
         ("core", "audit_log_entries"),
         ("core", "consumed_signature_tokens"),
         ("core", "electronic_signature_receipts"),
@@ -413,7 +415,7 @@ internal static class RecoveryEpochMigrationBuilderExtensions
         migrationBuilder.Sql(RecoveryEpochSql.CreateFencingFunction(schema));
         foreach (var table in RecoveryEpochSql.FencedTables)
         {
-            migrationBuilder.Sql(RecoveryEpochSql.CreateFencingTrigger(schema, table));
+            migrationBuilder.Sql(RecoveryEpochSql.CreateSchemaFencingTrigger(schema, table, schema));
         }
     }
 
@@ -421,7 +423,7 @@ internal static class RecoveryEpochMigrationBuilderExtensions
     {
         foreach (var table in RecoveryEpochSql.FencedTables)
         {
-            migrationBuilder.Sql(RecoveryEpochSql.DropFencingTrigger(schema, table));
+            migrationBuilder.Sql(RecoveryEpochSql.DropSchemaFencingTrigger(schema, table));
         }
 
         migrationBuilder.Sql(RecoveryEpochSql.DropFencingFunction(schema));

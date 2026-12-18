@@ -1557,16 +1557,7 @@
           "study_key": {
             "$ref": "#/components/schemas/Platform_ClinicalStudyId"
           },
-          "site_key": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Platform_ClinicalSiteId"
-              }
-            ]
-          },
+          "site_key": {},
           "lab_source": {
             "type": "string",
             "default": "CENTRAL"
@@ -1675,16 +1666,7 @@
               "string"
             ]
           },
-          "site_key": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Platform_ClinicalSiteId"
-              }
-            ]
-          },
+          "site_key": {},
           "lab_source": {
             "type": "string",
             "default": "CENTRAL"
@@ -1977,42 +1959,9 @@
           }
         }
       },
-      "Platform_ClinicalParticipantId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
-      "Platform_ClinicalSiteId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
-      "Platform_ClinicalStudyId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
+      "Platform_ClinicalParticipantId": {},
+      "Platform_ClinicalSiteId": {},
+      "Platform_ClinicalStudyId": {},
       "Platform_LabToxicityEvaluateRequest": {
         "required": [
           "test_code",
@@ -2069,16 +2018,7 @@
             ],
             "format": "date-time"
           },
-          "study_key": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Platform_ClinicalStudyId"
-              }
-            ]
-          }
+          "study_key": {}
         }
       },
       "Platform_LabToxicityEvaluateResponse": {

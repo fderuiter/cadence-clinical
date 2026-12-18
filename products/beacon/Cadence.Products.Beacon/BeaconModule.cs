@@ -97,7 +97,7 @@ public sealed class BeaconModule : ICadenceProductModule, ICadenceMassTransitMod
             ?? configuration["POSTGRES_CONNECTION_STRING"];
         if (!string.IsNullOrWhiteSpace(configuredConnectionString))
         {
-            services.Replace(ServiceDescriptor.Singleton<IConsentDisclosureAuditService, PostgresBeaconConsentDisclosureAuditService>());
+            services.Replace(ServiceDescriptor.Scoped<IConsentDisclosureAuditService, PostgresBeaconConsentDisclosureAuditService>());
         }
     }
 

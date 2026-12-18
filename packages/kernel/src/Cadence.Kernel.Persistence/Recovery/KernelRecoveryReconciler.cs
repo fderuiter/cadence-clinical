@@ -28,9 +28,15 @@ internal sealed class KernelRecoveryReconciler(
     IRecoveryScopeAuthorizer scopeAuthorizer,
     RecoveryManifestSigner signer,
     IClock clock,
-    IEnumerable<IRecoverySchemaParticipant>? schemaParticipants = null) : IKernelRecoveryReconciler
+    IEnumerable<IRecoverySchemaParticipant>? schemaParticipants = null,
+    IProductWriteReceiptReader? productWriteReceiptReader = null) : IKernelRecoveryReconciler
 {
     private const string CoreSignaturesParticipantName = "core.signatures";
+    private const string AllocateSchemaName = "allocate";
+    private const string RedactedBlindingFailure =
+        "Audit chain integrity verification failed in schema 'allocate' (details redacted for blinding isolation).";
+    private const string RedactedBlindingAuthorityRequired =
+        "Blinded scope authority is required to reconcile non-empty blinded recovery watermarks (details redacted).";
 
     private readonly IRecoverySchemaParticipant[] _schemaParticipants = (schemaParticipants ?? [])
         .GroupBy(static p => p.SchemaName, StringComparer.Ordinal)
@@ -82,6 +88,7 @@ internal sealed class KernelRecoveryReconciler(
         var receiptOutcomes = new List<ReceiptReconciliationEntry>();
         var versionOutcomes = new List<VersionReconciliationEntry>();
         var schemaSummaries = new List<SchemaReconciliationSummary>();
+        var productWriteReceiptOutcomes = new List<ProductWriteReceiptReconciliationEntry>();
         long totalAuditEntries = 0;
 
         foreach (var tenantId in manifest.DeclaredScope.TenantIds.Distinct().OrderBy(t => t.Value))
@@ -309,6 +316,18 @@ internal sealed class KernelRecoveryReconciler(
                 schemaSummaries.Add(result.Summary);
                 blockingReasons.AddRange(result.BlockingReasons);
             }
+
+            if (productWriteReceiptReader is not null)
+            {
+                await ReconcileProductWriteReceiptsForTenantAsync(
+                    caller,
+                    tenantId,
+                    auditParticipants,
+                    verifiedAuditRefs,
+                    productWriteReceiptOutcomes,
+                    blockingReasons,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return RecoverySharedLogic.BuildReconciliationResult(
@@ -324,7 +343,83 @@ internal sealed class KernelRecoveryReconciler(
             blockingReasons,
             totalAuditEntries,
             signer.ComputeCertificateSignature,
-            schemaSummaries);
+            schemaSummaries,
+            productWriteReceiptOutcomes);
+    }
+
+    private async Task ReconcileProductWriteReceiptsForTenantAsync(
+        RecoveryCallerContext caller,
+        TenantId tenantId,
+        List<IRecoverySchemaParticipant> auditParticipants,
+        List<VerifiedSchemaAuditReference> verifiedAuditRefs,
+        List<ProductWriteReceiptReconciliationEntry> productWriteReceiptOutcomes,
+        List<string> blockingReasons,
+        CancellationToken cancellationToken)
+    {
+        if (!caller.CanAccessBlindedScope
+            && await productWriteReceiptReader!.HasBlindedReceiptsAsync(tenantId, cancellationToken).ConfigureAwait(false))
+        {
+            blockingReasons.Add(RedactedBlindingAuthorityRequired);
+            productWriteReceiptOutcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                tenantId,
+                AllocateSchemaName,
+                "[REDACTED]",
+                "[REDACTED]",
+                0,
+                HasMatchingAuditTransition: false,
+                Discrepancy: RedactedBlindingAuthorityRequired));
+        }
+
+        IReadOnlyList<ProductWriteReceipt> durableReceipts = await productWriteReceiptReader!
+            .ReadForTenantAsync(tenantId, caller.CanAccessBlindedScope, cancellationToken)
+            .ConfigureAwait(false);
+        if (durableReceipts.Count == 0)
+        {
+            return;
+        }
+
+        var participantsBySchema = auditParticipants.ToDictionary(static p => p.SchemaName, StringComparer.Ordinal);
+        foreach (var group in durableReceipts
+            .GroupBy(static r => r.SchemaName, StringComparer.Ordinal)
+            .OrderBy(static g => g.Key, StringComparer.Ordinal))
+        {
+            if (!participantsBySchema.TryGetValue(group.Key, out var participant))
+            {
+                bool isBlinded = string.Equals(group.Key, AllocateSchemaName, StringComparison.Ordinal);
+                if (isBlinded)
+                {
+                    string msg = caller.CanAccessBlindedScope ? RedactedBlindingFailure : RedactedBlindingAuthorityRequired;
+                    blockingReasons.Add(msg);
+                    productWriteReceiptOutcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                        tenantId, AllocateSchemaName, "[REDACTED]", "[REDACTED]", 0, false, msg));
+                }
+                else
+                {
+                    foreach (ProductWriteReceipt receipt in group)
+                    {
+                        string discrepancy =
+                            $"Durable product write receipt for unregistered schema '{receipt.SchemaName}.{receipt.EntityName}:{receipt.EntityId}@v{receipt.VersionIndex}' cannot be reconciled.";
+                        blockingReasons.Add(discrepancy);
+                        productWriteReceiptOutcomes.Add(new ProductWriteReceiptReconciliationEntry(
+                            tenantId, receipt.SchemaName, receipt.EntityName, receipt.EntityId, receipt.VersionIndex, false, discrepancy));
+                    }
+                }
+
+                continue;
+            }
+
+            IReadOnlyList<ProductWriteReceiptReconciliationEntry> outcomes = await participant
+                .ReconcileWriteReceiptsAsync(caller, tenantId, group.ToList(), verifiedAuditRefs, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (ProductWriteReceiptReconciliationEntry outcome in outcomes)
+            {
+                productWriteReceiptOutcomes.Add(outcome);
+                if (!outcome.HasMatchingAuditTransition)
+                {
+                    blockingReasons.Add(outcome.Discrepancy ?? $"Product write receipt for schema '{outcome.SchemaName}' failed reconciliation.");
+                }
+            }
+        }
     }
 
     private sealed record AuditProjection(

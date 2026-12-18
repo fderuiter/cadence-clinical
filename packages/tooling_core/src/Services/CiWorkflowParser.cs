@@ -38,6 +38,7 @@ public static partial class CiWorkflowParser
     public static IReadOnlyDictionary<string, string> UsesCommands { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["docker/build-push-action"] = "docker build",
+        ["./.github/actions/docker-buildx-cached"] = "docker build",
         ["aquasecurity/trivy-action"] = "trivy image",
     };
 

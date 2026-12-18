@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.IntegrationTests.Database;
 using Cadence.Products.Allocate.Persistence;
 using Cadence.Testing;
 

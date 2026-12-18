@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Core.GxP.Identity;
+using Cadence.Core.GxP.Security;
+using Cadence.Core.GxP.Time;
+using Cadence.Kernel;
+using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Execution;
+using Cadence.Kernel.Trust;
+using Cadence.Testing;
+
+using FluentAssertions;
+
+using Xunit;
+
+namespace Cadence.Products.Atlas.UnitTests;
+
+/// <summary>
+/// Unit tests for <see cref="KernelTrustAuthorityBridge"/> and <see cref="HttpKernelTrustAuthorityBridge"/>
+/// command dispatch and fail-closed revocation behavior.
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class AtlasDoaKernelBridgeTests
+{
+    private const string StudyCode = "STUDY-HARDEN-01";
+    private const string SiteCode = "SITE-HARDEN-01";
+
+    [Fact]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task KernelTrustAuthorityBridge_DispatchesDelegateGrantAndRevokeGrant_AndFailsClosedWithoutGrantId()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenantId = ClinicalTenantId.New();
+        var studyId = ClinicalStudyId.New();
+        var siteId = ClinicalSiteId.New();
+        Guid parentGrantGuid = Guid.CreateVersion7();
+        var clock = new FixedTestGxPClock(new DateTimeOffset(2026, 12, 15, 1, 0, 0, TimeSpan.Zero));
+
+        var fakeSender = new FakeKernelCommandSender(clock);
+        var fakeTrustReader = new FakeKernelTrustReader([
+            new KernelGrantReadModel(
+                GrantId.FromGuid(parentGrantGuid),
+                VersionIndex: 1,
+                ParentGrantId: null,
+                GranteeKind: ActorKind.Person,
+                GranteeId: "pi-1",
+                Capability: "collection.record",
+                RoleId: null,
+                RoleCode: null,
+                RoleName: null,
+                Capabilities: ["collection.record"],
+                ScopeLevel: ScopeLevel.StudySite,
+                ScopeTargetId: siteId.Value,
+                ScopeCountry: null,
+                StudyId: StudyId.FromGuid(studyId.Value),
+                StudyCode: StudyCode,
+                SiteId: null,
+                SiteCode: SiteCode,
+                StudySiteId: StudySiteId.FromGuid(siteId.Value),
+                WithGrantOption: true,
+                IssuedBy: "sponsor-admin",
+                InEffect: true,
+                ValidFrom: clock.UtcNow.AddDays(-1),
+                ValidTo: null,
+                Revoked: false,
+                Periods: []),
+        ]);
+        var fakeEvaluator = new FakeAuthorityEvaluator { NextResult = true };
+        var fakeStudyDirectory = new FakeStudyDirectory(studyId.Value, siteId.Value, siteId.Value, StudyCode, SiteCode);
+        var bridge = new KernelTrustAuthorityBridge(fakeSender, fakeTrustReader, fakeEvaluator, clock, fakeStudyDirectory);
+
+        var caller = new GxPCallerContext(
+            "pi-1",
+            tenantId,
+            new HashSet<string>(["principal_investigator"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([siteId.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyId.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+
+        GxPDelegatorAuthorityCheck check = await bridge.VerifyDelegatorAuthorityAsync(caller, "collection.record", studyId, siteId, SiteCode, ct);
+        check.IsAuthorized.Should().BeTrue();
+        check.HasGrantOption.Should().BeTrue();
+        check.ParentGrantId.Should().Be(parentGrantGuid);
+
+        GxPAuthorityMutationResult grantResult = await bridge.GrantAsync(
+            new GxPAuthorityGrantRequest(
+                tenantId, "pi-1", "crc-1", "collection.record", studyId, siteId, SiteCode,
+                "Delegate to CRC", "idem-grant-1", WithGrantOption: false, ParentGrantId: check.ParentGrantId),
+            ct);
+        grantResult.GrantId.Should().NotBeEmpty();
+        grantResult.EffectiveImmediately.Should().BeTrue();
+        fakeSender.SentCommands.Should().ContainSingle(c => c is DelegateGrant);
+
+        // Missing KernelGrantId on RevokeAsync fails closed.
+        Func<Task> missingIdRevoke = () => bridge.RevokeAsync(
+            new GxPAuthorityRevokeRequest(tenantId, "pi-1", "crc-1", "collection.record", KernelGrantId: null, SiteCode, "Revoke", "idem-r0"),
+            ct);
+        await missingIdRevoke.Should().ThrowAsync<KeyNotFoundException>();
+
+        // Valid RevokeAsync dispatches RevokeGrant and confirms denial.
+        fakeEvaluator.NextResult = false;
+        GxPAuthorityMutationResult revokeResult = await bridge.RevokeAsync(
+            new GxPAuthorityRevokeRequest(tenantId, "pi-1", "crc-1", "collection.record", grantResult.GrantId, SiteCode, "Revoke CRC", "idem-revoke-1"),
+            ct);
+        revokeResult.EffectiveImmediately.Should().BeTrue();
+        fakeSender.SentCommands.Should().ContainSingle(c => c is RevokeGrant);
+    }
+
+    [Fact]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task HttpKernelTrustAuthorityBridge_DispatchesRemoteGrantAndRevoke_AndFailsClosedOnError()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenantId = ClinicalTenantId.New();
+        var studyId = ClinicalStudyId.New();
+        var siteId = ClinicalSiteId.New();
+        Guid parentGrantId = Guid.CreateVersion7();
+        Guid createdGrantId = Guid.CreateVersion7();
+        var clock = new FixedTestGxPClock(new DateTimeOffset(2026, 12, 15, 2, 0, 0, TimeSpan.Zero));
+
+        var handler = new DelegateHttpMessageHandler((req, _) =>
+        {
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/v1/kernel/grants")
+            {
+                string json = JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        grant_id = parentGrantId,
+                        capability = "collection.record",
+                        capabilities = new[] { "collection.record" },
+                        scope_level = "study_site",
+                        scope_target_id = siteId.Value,
+                        with_grant_option = true,
+                        in_effect = true,
+                        revoked = false,
+                    },
+                });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                });
+            }
+
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == $"/api/v1/kernel/grants/{parentGrantId:D}/delegate")
+            {
+                string json = JsonSerializer.Serialize(new { grant_id = createdGrantId, in_effect = true, revoked = false });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                });
+            }
+
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == $"/api/v1/kernel/grants/{createdGrantId:D}/revoke")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+        });
+
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://kernel.internal") };
+        var bridge = new HttpKernelTrustAuthorityBridge(httpClient, clock);
+
+        var caller = new GxPCallerContext(
+            "pi-remote-1",
+            tenantId,
+            new HashSet<string>(["principal_investigator"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([siteId.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyId.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+
+        GxPDelegatorAuthorityCheck check = await bridge.VerifyDelegatorAuthorityAsync(caller, "collection.record", studyId, siteId, SiteCode, ct);
+        check.IsAuthorized.Should().BeTrue();
+        check.ParentGrantId.Should().Be(parentGrantId);
+
+        GxPAuthorityMutationResult granted = await bridge.GrantAsync(
+            new GxPAuthorityGrantRequest(tenantId, "pi-remote-1", "crc-1", "collection.record", studyId, siteId, SiteCode, "Remote grant", "idem-1", false, parentGrantId),
+            ct);
+        granted.GrantId.Should().Be(createdGrantId);
+
+        GxPAuthorityMutationResult revoked = await bridge.RevokeAsync(
+            new GxPAuthorityRevokeRequest(tenantId, "pi-remote-1", "crc-1", "collection.record", createdGrantId, SiteCode, "Remote revoke", "idem-2"),
+            ct);
+        revoked.GrantId.Should().Be(createdGrantId);
+        revoked.EffectiveImmediately.Should().BeTrue();
+    }
+}
+
+internal sealed class FixedTestGxPClock(DateTimeOffset utcNow) : IGxPClock
+{
+    public DateTimeOffset UtcNow => utcNow;
+}
+
+internal sealed class FakeKernelCommandSender(IGxPClock clock) : IKernelCommandSender
+{
+    public List<object> SentCommands { get; } = [];
+
+    public Task<CommandResult<TResult>> SendAsync<TResult>(
+        ICommand<TResult> command,
+        CommandMetadata? metadata = null,
+        CancellationToken cancellationToken = default)
+    {
+        SentCommands.Add(command);
+        if (command is DelegateGrant dg && typeof(TResult) == typeof(GrantState))
+        {
+            var state = new GrantState(dg.GrantId, dg.Grantee, dg.Capability, dg.RoleId, dg.Scope, dg.ParentGrantId, dg.WithGrantOption, dg.ValidFrom, dg.ValidTo, Revoked: false);
+            return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)state, clock.UtcNow));
+        }
+
+        if (command is RevokeGrant rg && typeof(TResult) == typeof(GrantState))
+        {
+            var state = new GrantState(rg.GrantId, Actor.Person("crc-1"), "collection.record", null, AuthorityScope.Tenant(), null, false, clock.UtcNow, rg.EffectiveAt, Revoked: true);
+            return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)state, clock.UtcNow));
+        }
+
+        return Task.FromResult(CommandResult<TResult>.Failure(KernelErrors.AuthorizationDenied));
+    }
+}
+
+internal sealed class FakeKernelTrustReader(IReadOnlyList<KernelGrantReadModel> grants) : IKernelTrustReader
+{
+    public Task<IReadOnlyList<KernelRoleReadModel>> ListRolesAsync(
+        TenantId tenant, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<KernelRoleReadModel>>([]);
+
+    public Task<KernelRoleReadModel?> FindRoleByCodeAsync(
+        TenantId tenant, string code, CancellationToken cancellationToken = default) =>
+        Task.FromResult<KernelRoleReadModel?>(null);
+
+    public Task<IReadOnlyList<KernelGrantReadModel>> ListGrantsAsync(
+        TenantId tenant, KernelGrantQuery query, CancellationToken cancellationToken = default) =>
+        Task.FromResult(grants);
+
+    public Task<IReadOnlyList<KernelQualificationReadModel>> ListQualificationsAsync(
+        TenantId tenant, KernelQualificationQuery query, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<KernelQualificationReadModel>>([]);
+
+    public Task<IReadOnlyList<KernelQualificationRequirementReadModel>> ListQualificationRequirementsAsync(
+        TenantId tenant, KernelQualificationRequirementQuery query, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<KernelQualificationRequirementReadModel>>([]);
+}
+
+internal sealed class FakeAuthorityEvaluator : IGxPAuthorityEvaluator
+{
+    public bool NextResult { get; set; }
+
+    public Task<bool> IsAuthorizedAsync(GxPCallerContext caller, string capability, string? scopeKey, CancellationToken cancellationToken) =>
+        Task.FromResult(NextResult);
+}
+
+internal sealed class DelegateHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)
+    : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        handler(request, cancellationToken);
+}
+
+internal sealed class FakeStudyDirectory(
+    Guid mappedStudyId,
+    Guid mappedSiteId,
+    Guid mappedStudySiteId,
+    string mappedStudyCode = "STUDY-MAP-01",
+    string mappedSiteCode = "SITE-MAP-01") : IStudyDirectory
+{
+    private readonly StudySiteDirectoryEntry _entry = new(
+        StudySiteId.FromGuid(mappedStudySiteId),
+        VersionIndex: 1,
+        StudyId.FromGuid(mappedStudyId),
+        SiteId.FromGuid(mappedSiteId),
+        SiteVersionIndex: 1,
+        SiteCode: mappedSiteCode,
+        SiteName: "Test Site",
+        Country: "US",
+        OrganizationId.New(),
+        InstitutionVersionIndex: 1,
+        InstitutionCode: "INST-01",
+        InstitutionName: "Test Institution",
+        Status: "Active",
+        StudyCode: mappedStudyCode);
+
+    public Task<IReadOnlyList<StudyDirectoryEntry>> ListStudiesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<StudyDirectoryEntry>>([]);
+
+    public Task<StudyDirectoryEntry?> FindStudyAsync(TenantId tenant, StudyId studyId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<StudyDirectoryEntry?>(null);
+
+    public Task<StudyDirectoryEntry?> FindStudyByCodeAsync(TenantId tenant, string studyCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult<StudyDirectoryEntry?>(null);
+
+    public Task<IReadOnlyList<OrganizationDirectoryEntry>> ListOrganizationsAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<OrganizationDirectoryEntry>>([]);
+
+    public Task<OrganizationDirectoryEntry?> FindOrganizationAsync(TenantId tenant, OrganizationId organizationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<OrganizationDirectoryEntry?>(null);
+
+    public Task<OrganizationDirectoryEntry?> FindOrganizationByCodeAsync(TenantId tenant, string code, CancellationToken cancellationToken = default) =>
+        Task.FromResult<OrganizationDirectoryEntry?>(null);
+
+    public Task<IReadOnlyList<SiteDirectoryEntry>> ListSitesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<SiteDirectoryEntry>>([]);
+
+    public Task<SiteDirectoryEntry?> FindSiteAsync(TenantId tenant, SiteId siteId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<SiteDirectoryEntry?>(null);
+
+    public Task<SiteDirectoryEntry?> FindSiteByCodeAsync(TenantId tenant, string siteCode, OrganizationId? institutionId = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult<SiteDirectoryEntry?>(null);
+
+    public Task<IReadOnlyList<StudySiteDirectoryEntry>> ListStudySitesAsync(TenantId tenant, StudyId studyId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<StudySiteDirectoryEntry>>(studyId.Value == mappedStudyId ? [_entry] : []);
+
+    public Task<StudySiteDirectoryEntry?> FindStudySiteAsync(TenantId tenant, StudySiteId studySiteId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(studySiteId.Value == mappedStudySiteId ? _entry : null);
+
+    public Task<StudySiteDirectoryEntry?> FindStudySiteBySiteAsync(TenantId tenant, StudyId studyId, SiteId siteId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(studyId.Value == mappedStudyId && siteId.Value == mappedSiteId ? _entry : null);
+}

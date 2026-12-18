@@ -11,7 +11,6 @@ using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
 using Cadence.Products.Allocate.Contracts;
 using Cadence.Products.Allocate.Persistence;
 using Cadence.Products.Allocate.Randomization;

@@ -3,10 +3,11 @@
   "title": "Gateway routing",
   "env_header": [
     "Gateway routing (apps/gateway). Development defaults to http://localhost:<port>;",
-    "required in any other environment."
+    "outside Development, CoreHost URLs (KERNEL_SERVICE_URL, PLATFORM_HOST_SERVICE_URL) are required",
+    "and LegacyTransitional URLs are opt-in."
   ],
   "prose": [
-    "Read by `apps/gateway/src/Program.cs`, one per service in the topology manifest (`packages/topology`). In Development each defaults to `http://localhost:<port>`; in any other environment each is required and the gateway refuses to start without it. A value that is not an absolute http or https URL fails startup in every environment."
+    "Read by `apps/gateway/src/Program.cs`, one per service in the topology manifest (`packages/topology`). In Development each defaults to `http://localhost:<port>`. Outside Development, `ServiceTier.CoreHost` URLs (`KERNEL_SERVICE_URL`, `PLATFORM_HOST_SERVICE_URL`) are required and the gateway refuses to start without them, while omitted `ServiceTier.LegacyTransitional` URLs cleanly omit their cluster and routes. Any configured value that is not an absolute http or https URL fails startup in every environment."
   ],
   "columns": ["Key", "Default port"],
   "entries": [
@@ -24,11 +25,6 @@
       "key": "INTEROP_SERVICE_URL",
       "default_port": 8004,
       "example_value": "http://localhost:8004"
-    },
-    {
-      "key": "QUALITY_SERVICE_URL",
-      "default_port": 8005,
-      "example_value": "http://localhost:8005"
     },
     {
       "key": "NOTIFICATIONS_SERVICE_URL",
@@ -51,19 +47,9 @@
       "example_value": "http://localhost:8009"
     },
     {
-      "key": "EISF_SERVICE_URL",
-      "default_port": 8010,
-      "example_value": "http://localhost:8010"
-    },
-    {
       "key": "ECONSENT_SERVICE_URL",
       "default_port": 8011,
       "example_value": "http://localhost:8011"
-    },
-    {
-      "key": "ORG_SERVICE_URL",
-      "default_port": 8012,
-      "example_value": "http://localhost:8012"
     },
     {
       "key": "FILESHARE_SERVICE_URL",

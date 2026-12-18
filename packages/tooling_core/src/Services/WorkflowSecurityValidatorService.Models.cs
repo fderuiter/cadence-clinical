@@ -59,6 +59,8 @@ public static partial class WorkflowSecurityValidatorService
 
         public List<(int LineNumber, string Text)> RunLines { get; } = [];
 
+        public List<(int LineNumber, string Text)> CommentedRunLines { get; } = [];
+
         public string IfExpression => _ifBuilder.ToString();
 
         public void AppendIf(string fragment)
@@ -186,9 +188,16 @@ public static partial class WorkflowSecurityValidatorService
             {
                 _current.AppendIf(YamlPrimitives.StripInlineComment(trimmed));
             }
-            else if (_blockMode == StepBlockMode.Run && trimmed.Length > 0 && !trimmed.StartsWith('#'))
+            else if (_blockMode == StepBlockMode.Run && trimmed.Length > 0)
             {
-                _current.RunLines.Add((lineNumber, rawLine));
+                if (trimmed.StartsWith('#'))
+                {
+                    _current.CommentedRunLines.Add((lineNumber, rawLine));
+                }
+                else
+                {
+                    _current.RunLines.Add((lineNumber, rawLine));
+                }
             }
         }
 

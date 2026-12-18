@@ -84,12 +84,19 @@ public sealed class SolutionTestDiscoveryTests
         }
     }
 
-    [Fact]
-    public void CadenceTestSupportCore_HasZeroAppsOrProductsReferences()
+    [Theory]
+    [InlineData("tests/Cadence.TestSupport.Core/Cadence.TestSupport.Core.csproj")]
+    [InlineData("tests/Cadence.TestSupport.Xunit/Cadence.TestSupport.Xunit.csproj")]
+    [InlineData("tests/Cadence.TestSupport.Kernel/Cadence.TestSupport.Kernel.csproj")]
+    public void LeanTestSupportLibraries_HaveZeroAppsOrProductsReferences_AndAreNotDiscoveredAsRunnableTests(string relativeProjectPath)
     {
         string root = LocateRepoRoot();
-        string fullPath = Path.Combine(root, "tests", "Cadence.TestSupport.Core", "Cadence.TestSupport.Core.csproj");
+        string fullPath = Path.Combine(root, relativeProjectPath.Replace('/', Path.DirectorySeparatorChar));
         File.Exists(fullPath).Should().BeTrue();
+
+        SolutionTestDiscovery.Discover(root)
+            .Select(p => p.RelativeProjectPath)
+            .Should().NotContain(relativeProjectPath, $"{relativeProjectPath} is a support library, not a runnable test project");
 
         string projectDir = Path.GetDirectoryName(fullPath)!;
         var doc = XDocument.Load(fullPath);
@@ -99,8 +106,8 @@ public sealed class SolutionTestDiscoveryTests
             string resolved = Path.GetFullPath(Path.Combine(projectDir, include.Replace('\\', Path.DirectorySeparatorChar)));
             string relRef = Path.GetRelativePath(root, resolved).Replace('\\', '/');
 
-            relRef.Should().NotStartWith("apps/", $"Cadence.TestSupport.Core must not reference apps/* ({relRef})");
-            relRef.Should().NotStartWith("products/", $"Cadence.TestSupport.Core must not reference products/* ({relRef})");
+            relRef.Should().NotStartWith("apps/", $"{relativeProjectPath} must not reference apps/* ({relRef})");
+            relRef.Should().NotStartWith("products/", $"{relativeProjectPath} must not reference products/* ({relRef})");
         }
     }
 
