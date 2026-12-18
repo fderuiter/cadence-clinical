@@ -63,7 +63,7 @@ public sealed class DatabaseTestEvidenceTests : IDisposable
             ("Cadence.E2ETests.dll", "Cadence.E2ETests.E2E.Flow", "Pending", "Inconclusive"),
             ("Cadence.UnitTests.dll", "Cadence.UnitTests.Some", "Skipped", "NotExecuted"),
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Kernel.LineageBenchmarkPostgresTests", "BenchmarkTenMillionEdgesTraceLatency", "NotExecuted"),
-            ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Folio.Ecrf.FormQueryWorklistBenchmarkPostgresTests", "BenchmarkThreeHundredStudyFormsWorklistSqlLatencyAndAllocations", "NotExecuted"),
+            ("Cadence.Products.Folio.IntegrationTests.dll", "Cadence.Products.Folio.IntegrationTests.Ecrf.FormQueryWorklistBenchmarkPostgresTests", "BenchmarkThreeHundredStudyFormsWorklistSqlLatencyAndAllocations", "NotExecuted"),
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Etmf.EtmfReadProjectionBenchmarkPostgresTests", "BenchmarkThreeThousandStudyDocumentsProjectedReadsSqlScopeAndReconciledMutations", "NotExecuted"),
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Kernel.KernelObservationHostPostgresTests", "BrowserCorrectionReachesTheDatabaseWithItsReason", "NotExecuted"),
             ("Cadence.E2ETests.dll", "Cadence.E2ETests.Journeys.LiveStackBrowserE2ETests", "LiveStackBrowserE2EDrivesNonDemoWebThroughSigningProxyIntoPostgresWithoutMsw", "NotExecuted")); // pragma: allowlist secret
@@ -110,7 +110,7 @@ public sealed class DatabaseTestEvidenceTests : IDisposable
         string ecrfDir = Path.Combine(repoRoot, "tests", "Cadence.IntegrationTests", "Folio", "Ecrf");
         Directory.CreateDirectory(ecrfDir);
         File.WriteAllText(Path.Combine(ecrfDir, "FormQueryWorklistBenchmarkPostgresTests.cs"), string.Join("\n",
-            "namespace Cadence.IntegrationTests.Folio.Ecrf;",
+            "namespace Cadence.Products.Folio.IntegrationTests.Ecrf;",
             "public class FormQueryWorklistBenchmarkPostgresTests",
             "{",
             "    [Fact]",
@@ -169,7 +169,7 @@ public sealed class DatabaseTestEvidenceTests : IDisposable
         WriteTrx("dotnet/gxp_integration.trx",
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Kernel.RlsTests", "Passes", "Passed"),
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Kernel.LineageBenchmarkPostgresTests", "BenchmarkTenMillionEdgesTraceLatency", "NotExecuted"),
-            ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Folio.Ecrf.FormQueryWorklistBenchmarkPostgresTests", "BenchmarkThreeHundredStudyFormsWorklistSqlLatencyAndAllocations", "NotExecuted"),
+            ("Cadence.Products.Folio.IntegrationTests.dll", "Cadence.Products.Folio.IntegrationTests.Ecrf.FormQueryWorklistBenchmarkPostgresTests", "BenchmarkThreeHundredStudyFormsWorklistSqlLatencyAndAllocations", "NotExecuted"),
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Etmf.EtmfReadProjectionBenchmarkPostgresTests", "BenchmarkThreeThousandStudyDocumentsProjectedReadsSqlScopeAndReconciledMutations", "NotExecuted"),
             ("Cadence.IntegrationTests.dll", "Cadence.IntegrationTests.Kernel.KernelObservationHostPostgresTests", "BrowserCorrectionReachesTheDatabaseWithItsReason", "NotExecuted"));
 
