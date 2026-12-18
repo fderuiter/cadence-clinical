@@ -1115,7 +1115,12 @@
 </template>
 
 <script setup>
-import { ClinicalIconButton, ClinicalModal, ClinicalTabs, ClinicalIcon } from "ui/components";
+import {
+  ClinicalIconButton,
+  ClinicalModal,
+  ClinicalTabs,
+  ClinicalIcon,
+} from "ui/components";
 import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ctmsApi } from "../../api/ctmsApi";

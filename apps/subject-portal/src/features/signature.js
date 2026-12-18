@@ -1,5 +1,11 @@
 // 21 CFR Part 11 electronic signature modal for ePRO and eConsent.
-import { getFocusableElements, getTopActiveModalContainer, handoffFocus, hasActiveModalFocusTrap, trapTabFocus } from "ui/composables";
+import {
+  getFocusableElements,
+  getTopActiveModalContainer,
+  handoffFocus,
+  hasActiveModalFocusTrap,
+  trapTabFocus,
+} from "ui/composables";
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
 import {
   PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT,

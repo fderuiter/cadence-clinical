@@ -25,7 +25,10 @@
 import { computed, getCurrentInstance, nextTick, watch } from "vue";
 import { getActivePinia } from "pinia";
 import type { RouteLocationRaw } from "vue-router";
-import { getTopActiveModalContainer, hasActiveModalFocusTrap } from "ui/composables";
+import {
+  getTopActiveModalContainer,
+  hasActiveModalFocusTrap,
+} from "ui/composables";
 import { ensureNodesResolved, getNodeDisplay } from "../../canvas/nodeResolver";
 import { openEntityPeekDrawer } from "../../composables/useEntityPeekDrawer";
 import { useStudyCanvasStore } from "../../stores/studyCanvas";

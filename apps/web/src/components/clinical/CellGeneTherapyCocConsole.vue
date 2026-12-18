@@ -1290,7 +1290,12 @@
 
 <script setup lang="ts">
 import { ClinicalDropzone, ClinicalModal } from "ui/components";
-import { formatCgtBedsideBindingId, formatCgtDestructionBindingId, SEMANTIC_ACTIONS, SIGNATURE_PASSWORD_INPUT_ATTRS } from "ui/signing";
+import {
+  formatCgtBedsideBindingId,
+  formatCgtDestructionBindingId,
+  SEMANTIC_ACTIONS,
+  SIGNATURE_PASSWORD_INPUT_ATTRS,
+} from "ui/signing";
 import { ref, reactive, onMounted } from "vue";
 import { executionCgtApi } from "@/api/execution/cgt";
 import { requestStepUpSignature } from "@/api/signatureVerification";

@@ -1,5 +1,8 @@
 import type { DefineComponent } from "vue";
-import type { CanonicalSignerRole, Part11SigningMeaning } from "../../../signing.js";
+import type {
+  CanonicalSignerRole,
+  Part11SigningMeaning,
+} from "../../../signing.js";
 
 export type Part11SigningAvailability =
   { canSign: true } | { canSign: false; reason: string; actionLabel?: string };

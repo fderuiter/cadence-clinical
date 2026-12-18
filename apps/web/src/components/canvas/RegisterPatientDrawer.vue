@@ -250,7 +250,15 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { ClinicalDrawer, ClinicalExplanation, ClinicalFieldLayout, ClinicalGatedAction, ClinicalGovernanceBanner, ClinicalInput, ClinicalRadioGroup } from "ui/components";
+import {
+  ClinicalDrawer,
+  ClinicalExplanation,
+  ClinicalFieldLayout,
+  ClinicalGatedAction,
+  ClinicalGovernanceBanner,
+  ClinicalInput,
+  ClinicalRadioGroup,
+} from "ui/components";
 import {
   useRegisterPatientForm,
   type RegisteredPatientIdentity,

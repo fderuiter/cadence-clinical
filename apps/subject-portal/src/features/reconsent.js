@@ -1,8 +1,10 @@
 // Protocol amendment re-consent: the pending requirement and its modal.
 import { DEMO_STUDY } from "demo-fixtures";
-import { requiresCustomSignatureReason, resolveSignatureReason } from "ui/signing";
+import {
+  requiresCustomSignatureReason,
+  resolveSignatureReason,
+} from "ui/signing";
 import { nextTick } from "vue";
-
 import {
   buildParticipantStudyEndpoint,
   dispatchApi,
@@ -22,7 +24,6 @@ import {
   ensureLiveParticipantScope,
 } from "./consent-edge.js";
 import { renderTasks } from "./tasks.js";
-
 export const DEFAULT_RECONSENT_COMPREHENSION_QUESTIONS = Object.freeze([
   {
     id: "reconsent_q_changes",
@@ -55,13 +56,11 @@ function normalizeDiffChangeType(rawType, previousText, updatedText) {
   if (previousText && !updatedText) return "removed";
   return "modified";
 }
-
 export function resolveReconsentClauseDiffs(pendingReconsent) {
   const rawClauses =
     pendingReconsent?.clause_diffs ||
     pendingReconsent?.amended_clauses ||
     pendingReconsent?.clauses;
-
   if (Array.isArray(rawClauses) && rawClauses.length > 0) {
     return rawClauses.map((clause, index) => {
       const previousText = String(

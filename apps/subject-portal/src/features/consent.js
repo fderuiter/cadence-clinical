@@ -2,7 +2,11 @@
 import { watch } from "vue";
 import { DEMO_CAMERA_CHECK_PNG_FRAMES } from "demo-fixtures";
 import { handoffFocus } from "ui/composables";
-import { interpretComprehensionResult, normalizeApprovedConsent, shapeComprehensionAnswers } from "ui/econsent";
+import {
+  interpretComprehensionResult,
+  normalizeApprovedConsent,
+  shapeComprehensionAnswers,
+} from "ui/econsent";
 import { validateField } from "ui/signing";
 
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";

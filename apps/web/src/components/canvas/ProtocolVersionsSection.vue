@@ -1001,7 +1001,11 @@ import {
   GitFork,
   ShieldCheck,
 } from "lucide-vue-next";
-import { ClinicalDataTable, ClinicalFieldLayout, ClinicalInput } from "ui/components";
+import {
+  ClinicalDataTable,
+  ClinicalFieldLayout,
+  ClinicalInput,
+} from "ui/components";
 import { handoffFocus } from "ui/composables";
 import {
   describeKernelError,

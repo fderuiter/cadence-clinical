@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  extractHtmlTagBlocks,
   findHardcodedColorLiterals,
   parseRuleProps,
   walkFiles,
@@ -78,9 +79,9 @@ describe("apps/web Design System Harmony — Theme Bootstrap, Color Literals & I
     expect(html).toMatch(
       /<head>[\s\S]*<script src="%BASE_URL%theme-bootstrap\.js"><\/script>[\s\S]*<\/head>/
     );
-    const inlineScripts = [
-      ...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi),
-    ].filter(([, attrs, body]) => !/\bsrc=/.test(attrs) || body.trim());
+    const inlineScripts = extractHtmlTagBlocks(html, "script").filter(
+      ({ attrs, body }) => !/\bsrc=/.test(attrs) || body.trim()
+    );
     expect(inlineScripts).toEqual([]);
 
     const appShell = fs.readFileSync(

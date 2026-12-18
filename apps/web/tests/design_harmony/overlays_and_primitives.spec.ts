@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { walkFiles } from "ui/vitest";
+import { extractHtmlTagBlocks, walkFiles } from "ui/vitest";
 import { EXEMPT_2D_CLINICAL_MATRICES } from "../../../../scripts/eslint/allowlists/index.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -91,13 +91,7 @@ type AstNode = {
 
 function extractScripts(filePath: string, raw: string): string[] {
   if (!filePath.endsWith(".vue")) return [raw];
-  const blocks: string[] = [];
-  const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = scriptRe.exec(raw)) !== null) {
-    blocks.push(match[1]);
-  }
-  return blocks;
+  return extractHtmlTagBlocks(raw, "script").map((block) => block.body);
 }
 
 function collectDeclaredFunctionsAndVars(ast: AstNode): Set<string> {

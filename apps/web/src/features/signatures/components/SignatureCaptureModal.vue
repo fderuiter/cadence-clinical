@@ -72,8 +72,16 @@ export const SHARED_SIGNATURE_MODAL_PROPS = {
 
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
-import { ClinicalSignatureModal, type ClinicalSignatureSubmitPayload } from "ui/components";
-import { DEFAULT_PART11_SIGNING_MEANINGS, deriveSignerRoleFromClaims, normalizeSigningMeanings, type CanonicalSignerRole } from "ui/signing";
+import {
+  ClinicalSignatureModal,
+  type ClinicalSignatureSubmitPayload,
+} from "ui/components";
+import {
+  DEFAULT_PART11_SIGNING_MEANINGS,
+  deriveSignerRoleFromClaims,
+  normalizeSigningMeanings,
+  type CanonicalSignerRole,
+} from "ui/signing";
 import { useAuthStore } from "../../../stores/auth.js";
 
 interface SignatureServiceLike {
@@ -90,7 +98,6 @@ interface SignatureServiceLike {
     options: { changeReason: string; sigToken: string }
   ) => Promise<unknown>;
 }
-
 interface ExposedSignatureModalInstance {
   password: string;
   totp: string;
@@ -99,7 +106,6 @@ interface ExposedSignatureModalInstance {
   selectedMeaningCode: string;
   needsPasswordReentry: boolean;
 }
-
 interface SignoffOutcomeLike {
   error?: unknown;
   persisted?: boolean;
@@ -107,7 +113,6 @@ interface SignoffOutcomeLike {
   status?: string;
   message?: unknown;
 }
-
 interface SignatureErrorLike {
   message?: string;
   response?: {

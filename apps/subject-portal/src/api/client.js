@@ -1,5 +1,11 @@
 // Gateway API dispatch and the typed fetch helpers built on it.
-import { CHANGE_REASON_HEADER, encodeChangeReason, ensureEncodedChangeReasonHeader, extractProblemDetail, extractProblemErrorCode } from "ui/transport";
+import {
+  CHANGE_REASON_HEADER,
+  encodeChangeReason,
+  ensureEncodedChangeReasonHeader,
+  extractProblemDetail,
+  extractProblemErrorCode,
+} from "ui/transport";
 import { isStepUpAuthFailure } from "ui/session";
 import {
   ensurePortalSessionToken,

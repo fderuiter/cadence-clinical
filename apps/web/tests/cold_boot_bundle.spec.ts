@@ -10,6 +10,10 @@ const __dirname = path.dirname(__filename);
 const WEB_ROOT = path.resolve(__dirname, "..");
 const VITE_CONFIG_PATH = path.resolve(WEB_ROOT, "vite.config.js");
 
+interface ByteBudgetEntry {
+  maxBytes: number;
+}
+
 interface WebBundleBudgets {
   coldBoot: {
     maxRawJsBytes: number;
@@ -35,26 +39,24 @@ interface WebBundleBudgets {
     };
   };
   perChunk: {
-    liveRouteViews: Record<string, number>;
-    studyCanvasOverlays: Record<string, number>;
+    liveRouteViews: Record<string, ByteBudgetEntry>;
+    studyCanvasOverlays: Record<string, ByteBudgetEntry>;
     productionChunkRawBytes: {
       defaultVendorOrFacadeBytes: number;
       defaultNonFacadeBytes: number;
-      includesOverrides: Record<string, number>;
+      includesOverrides: Record<string, ByteBudgetEntry>;
     };
     productionNodeModulesBytes: {
       defaultMaxBytes: number;
-      includesOverrides: Record<string, number>;
-      regexOverrides: Record<string, number>;
+      includesOverrides: Record<string, ByteBudgetEntry>;
+      regexOverrides: Record<string, ByteBudgetEntry>;
     };
-    demoChunkRawBytes: {
-      maxBytes: number;
-    };
+    demoChunkRawBytes: ByteBudgetEntry;
     demoNodeModulesBytes: {
       defaultMaxBytes: number;
-      facadeEndsWithOverrides: Record<string, number>;
-      includesOverrides: Record<string, number>;
-      regexOverrides: Record<string, number>;
+      facadeEndsWithOverrides: Record<string, ByteBudgetEntry>;
+      includesOverrides: Record<string, ByteBudgetEntry>;
+      regexOverrides: Record<string, ByteBudgetEntry>;
     };
   };
   aggregate: {
@@ -88,9 +90,9 @@ function resolveChunkNodeModulesCap(
   facade: string,
   config: {
     defaultMaxBytes: number;
-    facadeEndsWithOverrides?: Record<string, number>;
-    includesOverrides: Record<string, number>;
-    regexOverrides: Record<string, number>;
+    facadeEndsWithOverrides?: Record<string, ByteBudgetEntry>;
+    includesOverrides: Record<string, ByteBudgetEntry>;
+    regexOverrides: Record<string, ByteBudgetEntry>;
   }
 ): number {
   if (config.facadeEndsWithOverrides) {
@@ -98,18 +100,18 @@ function resolveChunkNodeModulesCap(
       config.facadeEndsWithOverrides
     )) {
       if (facade.endsWith(suffix)) {
-        return cap;
+        return cap.maxBytes;
       }
     }
   }
   for (const [needle, cap] of Object.entries(config.includesOverrides)) {
     if (fileName.includes(needle)) {
-      return cap;
+      return cap.maxBytes;
     }
   }
   for (const [pattern, cap] of Object.entries(config.regexOverrides)) {
     if (new RegExp(pattern).test(fileName)) {
-      return cap;
+      return cap.maxBytes;
     }
   }
   return config.defaultMaxBytes;
@@ -557,7 +559,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       Array.from(budgetedViewSuffixes).sort()
     );
 
-    for (const [suffix, maxIncJsBytes] of liveRouteViewEntries) {
+    for (const [suffix, { maxBytes: maxIncJsBytes }] of liveRouteViewEntries) {
       const entryFile = findEntryChunkBySuffix(suffix, chunksByFile);
       const closure = collectStaticClosure([entryFile], chunksByFile);
       const incJsFiles = Array.from(closure.jsFiles).filter(
@@ -583,7 +585,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       chunksByFile
     );
 
-    for (const [suffix, maxIncOverCanvasBytes] of overlayEntries) {
+    for (const [
+      suffix,
+      { maxBytes: maxIncOverCanvasBytes },
+    ] of overlayEntries) {
       const overlayEntry = findEntryChunkBySuffix(suffix, chunksByFile);
       const overlayClosure = collectStaticClosure([overlayEntry], chunksByFile);
       const incFiles = Array.from(overlayClosure.jsFiles).filter(
@@ -628,7 +633,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
         prodChunkCaps.includesOverrides
       )) {
         if (fileName.includes(needle)) {
-          maxChunkRawBytes = cap;
+          maxChunkRawBytes = cap.maxBytes;
           break;
         }
       }

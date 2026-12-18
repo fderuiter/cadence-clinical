@@ -1,4 +1,9 @@
-import { CHANGE_REASON_HEADER, encodeChangeReason, ensureEncodedChangeReasonHeader, extractProblemDetail } from "ui/transport";
+import {
+  CHANGE_REASON_HEADER,
+  encodeChangeReason,
+  ensureEncodedChangeReasonHeader,
+  extractProblemDetail,
+} from "ui/transport";
 import createClient, { type Middleware } from "openapi-fetch";
 import {
   applyDemoIdentityHeaders,

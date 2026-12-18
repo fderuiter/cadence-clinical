@@ -1,5 +1,13 @@
-import { deriveSignerRoleFromClaims, normalizeSigningMeanings, type CanonicalSignerRole, type Part11SigningMeaning } from "ui/signing";
-import { type Part11AttestationContext, type Part11SigningAvailability } from "ui/components";
+import {
+  deriveSignerRoleFromClaims,
+  normalizeSigningMeanings,
+  type CanonicalSignerRole,
+  type Part11SigningMeaning,
+} from "ui/signing";
+import {
+  type Part11AttestationContext,
+  type Part11SigningAvailability,
+} from "ui/components";
 
 const RAW_UUID_PATTERN =
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi;

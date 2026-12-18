@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   collectDefinedCssVars,
   contrastRatio,
+  extractHtmlTagBlocks,
+  extractSfcTemplate,
   extractVarUsagesWithoutFallback,
   findHardcodedColorLiterals,
   loadUiDesignTokens,
@@ -64,13 +66,7 @@ function readSfcStyleText(filePath) {
 
 function extractScripts(filePath, raw) {
   if (!filePath.endsWith(".vue")) return [raw];
-  const blocks = [];
-  const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
-  let match;
-  while ((match = scriptRe.exec(raw)) !== null) {
-    blocks.push(match[1]);
-  }
-  return blocks;
+  return extractHtmlTagBlocks(raw, "script").map((block) => block.body);
 }
 
 function collectDeclaredFunctionsAndVars(ast) {
@@ -365,9 +361,7 @@ describe("apps/subject-portal Design System Harmony", () => {
         }
       }
       if (file.endsWith(".vue")) {
-        const tpl = clean
-          .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-          .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+        const tpl = extractSfcTemplate(clean);
         for (const attr of tpl.matchAll(
           /:?style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
         )) {
@@ -623,9 +617,9 @@ describe("apps/subject-portal Design System Harmony", () => {
     expect(html).toMatch(
       /<head>[\s\S]*<script src="%BASE_URL%theme-bootstrap\.js"><\/script>[\s\S]*<\/head>/
     );
-    const inlineScripts = [
-      ...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi),
-    ].filter(([, attrs, body]) => !/\bsrc=/.test(attrs) || body.trim());
+    const inlineScripts = extractHtmlTagBlocks(html, "script").filter(
+      ({ attrs, body }) => !/\bsrc=/.test(attrs) || body.trim()
+    );
     expect(inlineScripts).toEqual([]);
 
     const portalHeader = fs.readFileSync(

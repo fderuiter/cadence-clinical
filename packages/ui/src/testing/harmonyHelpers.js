@@ -20,10 +20,109 @@ export function walkFiles(dir, extensions, ignoreDirs = new Set()) {
   return results;
 }
 
-export function parseCssBlockVars(cssText, blockSelectorRegex) {
-  const match = cssText.match(blockSelectorRegex);
-  if (!match) return {};
-  const startBrace = cssText.indexOf("{", match.index);
+function stripBlockComments(text) {
+  let result = "";
+  let idx = 0;
+  while (idx < text.length) {
+    const start = text.indexOf("/*", idx);
+    if (start === -1) {
+      result += text.slice(idx);
+      break;
+    }
+    result += text.slice(idx, start);
+    const end = text.indexOf("*/", start + 2);
+    if (end === -1) break;
+    idx = end + 2;
+  }
+  return result;
+}
+
+function stripHtmlComments(text) {
+  let result = "";
+  let idx = 0;
+  while (idx < text.length) {
+    const start = text.indexOf("<!--", idx);
+    if (start === -1) {
+      result += text.slice(idx);
+      break;
+    }
+    result += text.slice(idx, start);
+    const end = text.indexOf("-->", start + 4);
+    if (end === -1) break;
+    idx = end + 3;
+  }
+  return result;
+}
+
+function parseVarCall(expr) {
+  const trimmed = expr.trim();
+  if (!trimmed.startsWith("var(") || !trimmed.endsWith(")")) return null;
+  const inner = trimmed.slice(4, -1).trim();
+  if (inner.includes(")")) return null;
+  const commaIdx = inner.indexOf(",");
+  const varName = (commaIdx === -1 ? inner : inner.slice(0, commaIdx)).trim();
+  if (!/^--[a-zA-Z0-9-]+$/.test(varName)) return null;
+  const fallback =
+    commaIdx === -1 ? null : inner.slice(commaIdx + 1).trim() || null;
+  return { varName, fallback };
+}
+
+export function extractHtmlTagBlocks(raw, tagName) {
+  const blocks = [];
+  const lower = raw.toLowerCase();
+  const openToken = `<${tagName.toLowerCase()}`;
+  const closeToken = `</${tagName.toLowerCase()}`;
+  let pos = 0;
+  while ((pos = lower.indexOf(openToken, pos)) !== -1) {
+    const afterName = pos + openToken.length;
+    const boundary = lower[afterName];
+    if (boundary !== undefined && boundary !== ">" && !/[\s/]/.test(boundary)) {
+      pos = afterName;
+      continue;
+    }
+    const openEnd = raw.indexOf(">", afterName);
+    if (openEnd === -1) break;
+    const attrs = raw.slice(afterName, openEnd);
+    let closeStart = lower.indexOf(closeToken, openEnd + 1);
+    while (closeStart !== -1) {
+      let afterClose = closeStart + closeToken.length;
+      while (afterClose < raw.length && /\s/.test(raw[afterClose])) {
+        afterClose++;
+      }
+      if (raw[afterClose] === ">") {
+        blocks.push({
+          attrs,
+          body: raw.slice(openEnd + 1, closeStart),
+        });
+        pos = afterClose + 1;
+        break;
+      }
+      closeStart = lower.indexOf(closeToken, closeStart + 1);
+    }
+    if (closeStart === -1) break;
+  }
+  return blocks;
+}
+
+export function extractSfcTemplate(raw) {
+  const lower = raw.toLowerCase();
+  const openIdx = lower.indexOf("<template");
+  if (openIdx === -1) return "";
+  const openEnd = raw.indexOf(">", openIdx + 9);
+  if (openEnd === -1) return "";
+  const closeIdx = lower.lastIndexOf("</template");
+  if (closeIdx === -1 || closeIdx <= openEnd) return "";
+  return raw.slice(openEnd + 1, closeIdx);
+}
+
+export function parseCssBlockVars(cssText, blockSelector) {
+  const startIdx =
+    typeof blockSelector === "string"
+      ? cssText.indexOf(blockSelector)
+      : (cssText.match(blockSelector)?.index ?? -1);
+  if (startIdx === -1) return {};
+  const startBrace = cssText.indexOf("{", startIdx);
+  if (startBrace === -1) return {};
   let depth = 0;
   let endBrace = startBrace;
   for (let i = startBrace; i < cssText.length; i++) {
@@ -52,14 +151,14 @@ export function resolveVar(name, themeMap, seen = new Set()) {
   }
   const raw = themeMap[name];
   if (!raw) return null;
-  const varMatch = raw.match(
-    /^var\(\s*(--[a-zA-Z0-9-]+)(?:\s*,\s*([^)]+))?\)$/
-  );
-  if (varMatch) {
+  const parsedVar = parseVarCall(raw);
+  if (parsedVar) {
     const nextSeen = new Set(seen);
     nextSeen.add(name);
     return (
-      resolveVar(varMatch[1], themeMap, nextSeen) ?? varMatch[2]?.trim() ?? null
+      resolveVar(parsedVar.varName, themeMap, nextSeen) ??
+      parsedVar.fallback ??
+      null
     );
   }
   return raw;
@@ -145,51 +244,69 @@ export function parseRuleProps(cssText, selectorRegex) {
 export function resolveCssColorExpr(expr, themeMap) {
   if (!expr) return null;
   if (expr.startsWith("#")) return expr;
-  const varMatch = expr.match(
-    /^var\(\s*(--[a-zA-Z0-9-]+)(?:\s*,\s*([^)]+))?\)$/
-  );
-  if (varMatch) {
-    return resolveVar(varMatch[1], themeMap) ?? varMatch[2]?.trim() ?? null;
+  const parsedVar = parseVarCall(expr);
+  if (parsedVar) {
+    return (
+      resolveVar(parsedVar.varName, themeMap) ?? parsedVar.fallback ?? null
+    );
   }
   return expr;
 }
 
 export function collectDefinedCssVars(cssText) {
   const defined = new Set();
-  const declRe = /(--[a-zA-Z0-9-]+)\s*:/g;
-  let m;
-  while ((m = declRe.exec(cssText)) !== null) {
-    defined.add(m[1]);
+  let idx = 0;
+  while ((idx = cssText.indexOf("--", idx)) !== -1) {
+    let end = idx + 2;
+    while (end < cssText.length && /[a-zA-Z0-9-]/.test(cssText[end])) {
+      end++;
+    }
+    if (end > idx + 2) {
+      let colonPos = end;
+      while (
+        colonPos < cssText.length &&
+        (cssText[colonPos] === " " ||
+          cssText[colonPos] === "\t" ||
+          cssText[colonPos] === "\r" ||
+          cssText[colonPos] === "\n")
+      ) {
+        colonPos++;
+      }
+      if (cssText[colonPos] === ":") {
+        defined.add(cssText.slice(idx, end));
+        idx = colonPos + 1;
+        continue;
+      }
+    }
+    idx = end;
   }
   return defined;
 }
 
 export function extractScannableColorSegments(filePath, raw) {
   if (filePath.endsWith(".css")) {
-    return [raw.replace(/\/\*[\s\S]*?\*\//g, "")];
+    return [stripBlockComments(raw)];
   }
   if (filePath.endsWith(".vue")) {
     const segments = [];
-    for (const m of raw.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+    for (const block of extractHtmlTagBlocks(raw, "script")) {
       segments.push(
-        m[1].replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1")
+        stripBlockComments(block.body).replace(/(^|[^:])\/\/.*$/gm, "$1")
       );
     }
-    for (const m of raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
-      segments.push(m[1].replace(/\/\*[\s\S]*?\*\//g, ""));
+    for (const block of extractHtmlTagBlocks(raw, "style")) {
+      segments.push(stripBlockComments(block.body));
     }
-    const tplMatch = raw.match(/<template\b[^>]*>([\s\S]*)<\/template>/i);
-    if (tplMatch) {
-      const tpl = tplMatch[1].replace(/<!--[\s\S]*?-->/g, "");
+    const tplRaw = extractSfcTemplate(raw);
+    if (tplRaw) {
+      const tpl = stripHtmlComments(tplRaw);
       for (const tag of tpl.matchAll(/<[a-zA-Z][^>]*>/g)) {
         segments.push(tag[0]);
       }
     }
     return segments;
   }
-  return [
-    raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1"),
-  ];
+  return [stripBlockComments(raw).replace(/(^|[^:])\/\/.*$/gm, "$1")];
 }
 
 export function findHardcodedColorLiterals(sourceFiles, baseDir) {
@@ -225,15 +342,15 @@ export function loadUiDesignTokens() {
     path.join(UI_PACKAGE_ROOT, "responsive.css"),
     "utf8"
   );
-  const lightTheme = parseCssBlockVars(tokensCss, /:root\s*\{/);
+  const lightTheme = parseCssBlockVars(tokensCss, ":root {");
   const darkOverrides = parseCssBlockVars(
     tokensCss,
-    /:root\[data-theme="dark"\][^{]*\{/
+    ':root[data-theme="dark"],'
   );
   const darkTheme = { ...lightTheme, ...darkOverrides };
   const autoDarkOverrides = parseCssBlockVars(
     tokensCss,
-    /:root:not\(\[data-theme="light"\]\),\s*:root\[data-theme="auto"\]\s*\{/
+    ':root[data-theme="auto"] {'
   );
   const autoDarkTheme = { ...lightTheme, ...autoDarkOverrides };
   const uiDefinedVars = collectDefinedCssVars(`${tokensCss}\n${responsiveCss}`);

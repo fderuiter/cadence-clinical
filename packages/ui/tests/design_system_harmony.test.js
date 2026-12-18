@@ -6,6 +6,8 @@ import * as rootUi from "../index.js";
 import {
   collectDefinedCssVars,
   contrastRatio,
+  extractHtmlTagBlocks,
+  extractSfcTemplate,
   extractVarUsagesWithoutFallback,
   findHardcodedColorLiterals,
   loadUiDesignTokens,
@@ -61,13 +63,7 @@ const EXPECTED_THEME_CONSTANTS = [
 
 function extractScripts(filePath, raw) {
   if (!filePath.endsWith(".vue")) return [raw];
-  const blocks = [];
-  const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
-  let match;
-  while ((match = scriptRe.exec(raw)) !== null) {
-    blocks.push(match[1]);
-  }
-  return blocks;
+  return extractHtmlTagBlocks(raw, "script").map((block) => block.body);
 }
 
 function collectDeclaredFunctionsAndVars(ast) {
@@ -912,9 +908,7 @@ describe("Design System Harmony & packages/ui Leaf Contracts", () => {
           }
         }
         if (file.endsWith(".vue")) {
-          const tpl = clean
-            .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+          const tpl = extractSfcTemplate(clean);
           for (const attr of tpl.matchAll(
             /:?style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
           )) {

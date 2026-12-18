@@ -799,7 +799,11 @@ import {
   allowUnbackedAction,
   refuseUnbackedAction,
 } from "../utils/unbackedActions.js";
-import { createRuleEditorHTML, serializeConditionsTree, deserializeConditionsTree } from "ui/builders";
+import {
+  createRuleEditorHTML,
+  serializeConditionsTree,
+  deserializeConditionsTree,
+} from "ui/builders";
 import { canonicalSerialize, sha256 } from "ui/signing";
 import { ClinicalIcon } from "ui/components";
 

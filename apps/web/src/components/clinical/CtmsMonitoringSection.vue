@@ -515,7 +515,11 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ClinicalDataTable, ClinicalFieldLayout, ClinicalInput } from "ui/components";
+import {
+  ClinicalDataTable,
+  ClinicalFieldLayout,
+  ClinicalInput,
+} from "ui/components";
 import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import { SIGNATURE_PASSWORD_INPUT_ATTRS } from "ui/signing";
 import {

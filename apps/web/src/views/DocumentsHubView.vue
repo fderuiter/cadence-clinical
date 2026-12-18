@@ -435,7 +435,12 @@
 
 <script setup>
 import { ref, computed, defineAsyncComponent, onMounted, watch } from "vue";
-import { ClinicalDataTable, ClinicalIcon, ClinicalIconButton, ClinicalInput } from "ui/components";
+import {
+  ClinicalDataTable,
+  ClinicalIcon,
+  ClinicalIconButton,
+  ClinicalInput,
+} from "ui/components";
 import { useFileshareStore } from "../stores/fileshare";
 import DocumentsFolderTree from "../components/fileshare/DocumentsFolderTree.vue";
 import ShareDrawer from "../components/fileshare/ShareDrawer.vue";

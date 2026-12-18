@@ -175,7 +175,11 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { ClinicalDataTable, ClinicalFieldLayout, ClinicalInput } from "ui/components";
+import {
+  ClinicalDataTable,
+  ClinicalFieldLayout,
+  ClinicalInput,
+} from "ui/components";
 import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import type { SubjectSummary } from "../../api/executionApi";
 import {

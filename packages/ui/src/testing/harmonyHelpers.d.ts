@@ -6,9 +6,21 @@ export function walkFiles(
   ignoreDirs?: ReadonlySet<string>
 ): string[];
 
+export interface HtmlTagBlock {
+  attrs: string;
+  body: string;
+}
+
+export function extractHtmlTagBlocks(
+  raw: string,
+  tagName: string
+): HtmlTagBlock[];
+
+export function extractSfcTemplate(raw: string): string;
+
 export function parseCssBlockVars(
   cssText: string,
-  blockSelectorRegex: RegExp
+  blockSelector: string | RegExp
 ): Record<string, string>;
 
 export function resolveVar(

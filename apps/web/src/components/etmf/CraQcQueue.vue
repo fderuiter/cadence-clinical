@@ -524,7 +524,12 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
-import { ClinicalDataTable, ClinicalInput, ClinicalModal, ClinicalIcon } from "ui/components";
+import {
+  ClinicalDataTable,
+  ClinicalInput,
+  ClinicalModal,
+  ClinicalIcon,
+} from "ui/components";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import { useEtmfStore } from "../../stores/etmf.js";
 import { useAuthStore } from "../../stores/auth.js";

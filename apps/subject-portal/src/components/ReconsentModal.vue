@@ -316,7 +316,10 @@
 <script setup>
 import { computed } from "vue";
 import { ClinicalModal } from "ui/components";
-import { SIGNATURE_PASSWORD_INPUT_ATTRS, requiresCustomSignatureReason } from "ui/signing";
+import {
+  SIGNATURE_PASSWORD_INPUT_ATTRS,
+  requiresCustomSignatureReason,
+} from "ui/signing";
 
 import {
   closeReconsentModal,

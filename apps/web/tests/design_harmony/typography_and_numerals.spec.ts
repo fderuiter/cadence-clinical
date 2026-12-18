@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseRuleProps, walkFiles } from "ui/vitest";
+import { extractSfcTemplate, parseRuleProps, walkFiles } from "ui/vitest";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(__dirname, "../..");
@@ -195,9 +195,7 @@ describe("apps/web Design System Harmony — Typography & Tabular Numerals", () 
         }
       }
       if (file.endsWith(".vue")) {
-        const tpl = clean
-          .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-          .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+        const tpl = extractSfcTemplate(clean);
         for (const attr of tpl.matchAll(
           /:?style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
         )) {

@@ -1,4 +1,9 @@
-import { requestStepUpSignature as requestSharedStepUpSignature, resolveDefaultSemanticAction, type StepUpSignatureRequestInput, type StepUpVerificationPayload } from "ui/signing";
+import {
+  requestStepUpSignature as requestSharedStepUpSignature,
+  resolveDefaultSemanticAction,
+  type StepUpSignatureRequestInput,
+  type StepUpVerificationPayload,
+} from "ui/signing";
 import { unwrapResponse } from "./client";
 import { openApiClient } from "./legacyClient";
 

@@ -1,4 +1,7 @@
-import { CHANGE_REASON_HEADER, ensureEncodedChangeReasonHeader } from "ui/transport";
+import {
+  CHANGE_REASON_HEADER,
+  ensureEncodedChangeReasonHeader,
+} from "ui/transport";
 import { isStepUpAuthFailure } from "ui/session";
 import { useAuthStore } from "../stores/auth";
 import { isDemoBuild, resolveGatewayBaseUrl } from "../utils/demoMode";
