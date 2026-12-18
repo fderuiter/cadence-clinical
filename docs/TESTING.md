@@ -366,7 +366,8 @@ pushes whose evaluated commits carry `Gxp-Snapshot: refreshed`.
 `Gxp-Snapshot: refreshed` trailer. It opens or updates the snapshot pull request with the `PARITY_SYNC_TOKEN` secret,
 a fine-grained token of the repository owner with Contents and Pull requests write access, so the pull request is the
 owner's and passes the snapshot gate. Without that secret it pushes the branch and leaves a compare link in the run
-summary for the owner to open the pull request. A run whose snapshot matches `main` opens nothing.
+summary for the owner to open the pull request. Each snapshot records the tested revision and time, so every run
+opens or updates the pull request, and merging it each week keeps `main` within the 50-commit snapshot limit.
 
 ### The snapshot on a feature branch
 
