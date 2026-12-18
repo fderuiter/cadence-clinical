@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-FRONTEND-20261201-vue-frontend-constitution, ADR-FRONTEND-20261216-router-autodiscovery-and-ui-domain-subpath-exports
-- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js, packages/ui/tests/subpath_exports_parity.test.ts, apps/web/tests/design_harmony/, apps/web/tests/cold_boot_bundle.spec.ts, apps/subject-portal/tests/design_harmony/design_harmony.spec.js, scripts/eslint/rules/no-ui-root-barrel-imports.mjs
+- **Enforced-By:** packages/ui/tests/design_system_harmony.test.js, packages/ui/tests/subpath_exports_parity.test.ts, apps/web/tests/design_harmony, apps/web/tests/cold_boot_bundle.spec.ts, apps/subject-portal/tests/design_harmony/design_harmony.spec.js, eslint.config.mjs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -31,7 +31,7 @@ Following `ADR-FRONTEND-20261216-router-autodiscovery-and-ui-domain-subpath-expo
 - **Driver 1 (Boundary-Owned Test Suites):** Each workspace package (`packages/ui`, `apps/web`, `apps/subject-portal`) must own its own design-harmony assertions while sharing reusable, linear-time static analysis helpers via `ui/accessibility-matcher` (`packages/ui/src/testing/harmonyHelpers.js`).
 - **Driver 2 (Colocated Type Declarations):** Domain types and component declarations in `packages/ui` must be colocated with their owning source modules so parallel PRs do not collide on a single central declaration file.
 - **Driver 3 (Declarative, DEID-Safe Bundle Manifests):** Bundle budgets for `apps/web` and `apps/subject-portal` must live in declarative JSON manifests with explicit byte units (`maxBytes`) and zero loosening of existing cold-boot caps.
-- **Driver 4 (Automated Subpath Enforcement):** ESLint must prevent new root `"ui"` barrel imports across consumer apps via `no-ui-root-barrel-imports` while maintaining 100% backward compatibility on the `packages/ui` export surface (`PRD-SYS-001`).
+- **Driver 4 (Automated Subpath Enforcement):** ESLint must prevent new root `"ui"` barrel imports across consumer apps via `no-restricted-imports` in `eslint.config.mjs` while maintaining 100% backward compatibility on the `packages/ui` export surface (`PRD-SYS-001`).
 
 ## 3. Options Considered
 
@@ -41,7 +41,7 @@ Following `ADR-FRONTEND-20261216-router-autodiscovery-and-ui-domain-subpath-expo
   1. Extract shared design-harmony static-analysis utilities into `packages/ui/src/testing/harmonyHelpers.js` (with colocated `.d.ts` and linear-time HTML/CSS token scanners re-exported through `packages/ui/accessibility-matcher.js`), and split design-harmony assertions into boundary-owned suites under `packages/ui/tests/`, `apps/web/tests/design_harmony/`, and `apps/subject-portal/tests/design_harmony/`.
   2. Colocate clinical and UI component TypeScript declarations (including `packages/ui/src/components/clinical/types.ts`) alongside their implementing modules.
   3. Move cold-boot bundle caps into declarative JSON manifests (`apps/web/bundle-budgets.json` and `apps/subject-portal/bundle-budgets.json`) using explicit `maxBytes` properties for both readability and DEID compliance.
-  4. Enforce domain subpath imports (`ui/<subpath>`) in `apps/web` and `apps/subject-portal` via a custom ESLint rule (`scripts/eslint/rules/no-ui-root-barrel-imports.mjs`).
+  4. Enforce domain subpath imports (`ui/<subpath>`) in `apps/web` and `apps/subject-portal` via `no-restricted-imports` rules in `eslint.config.mjs`.
 - **Pros:**
   - ✅ Eliminates cross-package test coupling and central `.d.ts` merge hotspots.
   - ✅ Keeps bundle budgets declarative, reviewable, and strictly unchanged in byte limits.
@@ -66,12 +66,12 @@ Following `ADR-FRONTEND-20261216-router-autodiscovery-and-ui-domain-subpath-expo
 ## 5. Consequences & Trade-offs
 
 - **Positive Impact:** Clearer package ownership, lower PR merge-conflict rates, auditable declarative bundle-budget manifests, linear-time static analysis in harmony tests, and automated enforcement of `ui/<subpath>` imports.
-- **Negative Impact / Technical Debt:** Future `packages/ui` domain subpaths must be registered in `packages/ui/package.json#exports`, workspace aliases, and `no-ui-root-barrel-imports` rule mappings.
+- **Negative Impact / Technical Debt:** Future `packages/ui` domain subpaths must be registered in `packages/ui/package.json#exports`, workspace aliases, and `eslint.config.mjs` `no-restricted-imports` rules.
 - **Mitigation Strategy:** Automated parity and rule tests (`packages/ui/tests/subpath_exports_parity.test.ts`, `pnpm frontend:test-rules`, `pnpm frontend:policy`, and `pnpm frontend:bundle:check`) verify alignment on every PR.
 
 ## 6. Implementation & Verification
 
-- **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `scripts/eslint/rules/no-ui-root-barrel-imports.mjs`.
+- **Affected Repositories / Services:** `packages/ui`, `apps/web`, `apps/subject-portal`, `eslint.config.mjs`.
 - **Verification Plan:**
   - `packages/ui/tests/design_system_harmony.test.js`, `apps/web/tests/design_harmony/`, and `apps/subject-portal/tests/design_harmony/design_harmony.spec.js`: verify design-system harmony per package boundary.
   - `packages/ui/tests/subpath_exports_parity.test.ts`: verifies subpath export and declaration parity.
