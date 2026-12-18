@@ -395,7 +395,7 @@
 
 <script setup>
 import { computed, onMounted } from "vue";
-import { ClinicalAnchorLink, ClinicalIcon } from "ui";
+import { ClinicalAnchorLink, ClinicalIcon } from "ui/components";
 
 import {
   formatLocalReceiptTimestamp,

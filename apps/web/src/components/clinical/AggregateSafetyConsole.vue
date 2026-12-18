@@ -1350,7 +1350,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 
 import { safetyApi } from "../../api/safetyApi";
 import { useToastStore } from "../../stores/toasts.js";

@@ -1,4 +1,4 @@
-import { buildMutationHeaders } from "ui";
+import { buildMutationHeaders } from "ui/transport";
 import { createOpenApiClient, unwrapResponse } from "./client";
 import type { paths } from "./generated/execution_forms";
 import type {

@@ -239,7 +239,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { computed, onMounted } from "vue";
 import { useAuthStore } from "../stores/auth";
 import { useCodingStore } from "../stores/coding";

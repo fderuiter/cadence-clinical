@@ -178,7 +178,7 @@
 
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
-import { ClinicalAnchorLink } from "ui";
+import { ClinicalAnchorLink } from "ui/components";
 import { STAGES } from "../canvas/lifecycle";
 import CanvasInspector from "../components/canvas/CanvasInspector.vue";
 import {

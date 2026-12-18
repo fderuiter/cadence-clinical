@@ -117,7 +117,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { ClinicalModal } from "ui";
+import { ClinicalModal } from "ui/components";
 
 import {
   confirmCancelQuestionnaire,

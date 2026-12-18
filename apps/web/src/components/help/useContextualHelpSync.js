@@ -6,7 +6,7 @@ import {
   watch,
 } from "vue";
 import { useRouter } from "vue-router";
-import { hasActiveModalFocusTrap, useEscapeClose } from "ui";
+import { hasActiveModalFocusTrap, useEscapeClose } from "ui/composables";
 import {
   buildScopedWorkflowPath,
   resolveWorkspaceNavigationScope,

@@ -217,7 +217,7 @@ const SignatureCaptureModal = defineLazyOverlay(
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { handoffFocus, useInlineFocusHandoff } from "ui";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import type { SubjectSummary } from "../../api/executionApi";
 import { canUnblindParticipant } from "../../canvas/authority";
 import {

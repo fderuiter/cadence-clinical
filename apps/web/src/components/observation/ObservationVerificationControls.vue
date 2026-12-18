@@ -176,7 +176,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import {
   ASSERTION_ALREADY_RETRACTED,

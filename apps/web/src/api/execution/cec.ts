@@ -1,4 +1,4 @@
-import { SIG_TOKEN_HEADER } from "ui";
+import { SIG_TOKEN_HEADER } from "ui/transport";
 import { createOpenApiClient, unwrapResponse } from "../client";
 import type { components, paths } from "../generated/vigil";
 

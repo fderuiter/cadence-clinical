@@ -1,5 +1,8 @@
 // Input extraction and validation helpers for lazy-loaded signature submission.
-import { requiresCustomSignatureReason, resolveSignatureReason } from "ui";
+import {
+  requiresCustomSignatureReason,
+  resolveSignatureReason,
+} from "ui/signing";
 import { state } from "../stores/state.js";
 import { showToast } from "../widgets/toast.js";
 

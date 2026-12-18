@@ -801,7 +801,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { computed, onMounted, ref } from "vue";
 import { interopService } from "../../api/interop";
 import { useToastStore } from "../../stores/toasts";

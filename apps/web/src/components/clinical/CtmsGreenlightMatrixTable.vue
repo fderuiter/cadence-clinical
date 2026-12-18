@@ -51,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalDataTable } from "ui";
+import { ClinicalDataTable } from "ui/components";
 import type { SiteGreenlightGate } from "../../api/ctmsApi";
 import { formatClinicalStatus } from "../../utils/clinicalLabels";
 import "./ctmsWorkspaceSection.css";

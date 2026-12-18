@@ -64,7 +64,7 @@
 </template>
 
 <script setup>
-import { SIGNATURE_PASSWORD_INPUT_ATTRS } from "ui";
+import { SIGNATURE_PASSWORD_INPUT_ATTRS } from "ui/signing";
 
 defineProps({
   username: {

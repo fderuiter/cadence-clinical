@@ -1,5 +1,6 @@
 import { reactive, readonly } from "vue";
-import { hasActiveModalFocusTrap, registerEntityPeekHandler } from "ui";
+import { hasActiveModalFocusTrap } from "ui/composables";
+import { registerEntityPeekHandler } from "ui/components";
 import {
   registerLogoutCleanup,
   registerSessionCacheClearHandler,

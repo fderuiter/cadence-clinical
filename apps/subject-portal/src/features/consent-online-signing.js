@@ -1,4 +1,4 @@
-import { sha256 } from "ui";
+import { sha256 } from "ui/signing";
 import { state } from "../stores/state.js";
 import { demoNowIso, isDemoModeActive } from "../utils/demoMode.js";
 import { showToast } from "../widgets/toast.js";

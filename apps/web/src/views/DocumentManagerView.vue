@@ -525,9 +525,9 @@ import {
   ClinicalDrawer,
   ClinicalInput,
   ClinicalTabs,
-  handoffFocus,
   ClinicalIcon,
-} from "ui";
+} from "ui/components";
+import { handoffFocus } from "ui/composables";
 import { computed, onMounted, ref, watch } from "vue";
 import { kernelApi } from "../api/kernelApi";
 import {

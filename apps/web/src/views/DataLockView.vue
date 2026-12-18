@@ -53,7 +53,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import { ClinicalModal } from "ui";
+import { ClinicalModal } from "ui/components";
 import ConsolidatedStudyHeader from "../components/canvas/ConsolidatedStudyHeader.vue";
 import LocksSection from "../components/canvas/LocksSection.vue";
 

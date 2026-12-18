@@ -1,5 +1,5 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { handoffFocus, useSignOutGuard } from "ui";
+import { handoffFocus, useSignOutGuard } from "ui/composables";
 import { rehydrateOnboardingPersona } from "../../auth/sessionCoordinator.js";
 import { readInstantiatedClinicalScope } from "../../canvas/paletteScope";
 import { isRouteAuthorizedForRoles } from "../../router";

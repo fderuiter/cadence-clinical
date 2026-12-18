@@ -1,4 +1,4 @@
-import { buildMutationHeaders, buildSignedMutationHeaders } from "ui";
+import { buildMutationHeaders, buildSignedMutationHeaders } from "ui/transport";
 import { unwrapResponse } from "./client";
 import type { components } from "./generated/kernel";
 import { kernelGovernanceArtifactsSlice } from "./kernel/governanceArtifacts";

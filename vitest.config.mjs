@@ -8,7 +8,12 @@ const evidenceDir = process.env.CADENCE_TEST_EVIDENCE_DIR?.trim();
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["docs/.vitepress/**/*.test.mjs", "scripts/tests/**/*.test.mjs"],
+    testTimeout: 30000,
+    include: [
+      "docs/.vitepress/**/*.test.mjs",
+      "scripts/tests/**/*.test.mjs",
+      "scripts/eslint/rules/__tests__/**/*.test.mjs",
+    ],
     exclude: [
       "**/node_modules/**",
       "**/dist/**",

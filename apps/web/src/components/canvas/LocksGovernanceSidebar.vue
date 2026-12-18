@@ -155,7 +155,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import type {
   KernelDatabaseLockCertificate,
   KernelLock,

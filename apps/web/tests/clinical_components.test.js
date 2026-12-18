@@ -7,7 +7,7 @@ import {
   ClinicalFormField,
   ClinicalQueryFlag,
   ClinicalQueryPanel,
-} from "ui";
+} from "ui/components";
 
 describe("ClinicalQueryFlag.vue", () => {
   it("renders with status NONE correctly", () => {

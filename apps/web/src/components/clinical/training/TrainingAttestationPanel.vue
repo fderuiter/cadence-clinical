@@ -193,7 +193,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { normalizeLookupNodeRef } from "../../../canvas/nodeResolver";
 import NodeRefChip from "../../canvas/NodeRefChip.vue";
 import SupportDetails from "../../canvas/SupportDetails.vue";

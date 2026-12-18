@@ -117,7 +117,7 @@
 
 <script setup>
 import { nextTick, ref } from "vue";
-import { ClinicalIcon, ClinicalModal } from "ui";
+import { ClinicalIcon, ClinicalModal } from "ui/components";
 import { useConfirmStore } from "../stores/confirm.js";
 
 const store = useConfirmStore();

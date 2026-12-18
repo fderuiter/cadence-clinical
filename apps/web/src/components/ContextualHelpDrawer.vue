@@ -216,7 +216,7 @@ const TicketCreateModal = defineLazyOverlay(
 import { nextTick, ref } from "vue";
 import { useRoute } from "vue-router";
 import { BookOpen, MapPin, Search, Ticket, X } from "lucide-vue-next";
-import { ClinicalDrawer, ClinicalIconButton } from "ui";
+import { ClinicalDrawer, ClinicalIconButton } from "ui/components";
 import { useKnowledgeStore } from "../stores/knowledge.js";
 import { useAuthStore } from "../stores/auth.js";
 import ContextualHelpFooter from "./help/ContextualHelpFooter.vue";

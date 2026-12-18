@@ -363,7 +363,7 @@
 import { getCurrentInstance, ref } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { CalendarClock, Eye, MapPin, Repeat } from "lucide-vue-next";
-import { use2DGrid } from "ui";
+import { use2DGrid } from "ui/composables";
 import type { KernelSoaColumn, KernelSoaRow } from "../../api/kernelApi";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";

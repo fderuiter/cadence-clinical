@@ -3,7 +3,7 @@ import {
   resolveDefaultSemanticAction,
   type StepUpSignatureRequestInput,
   type StepUpVerificationPayload,
-} from "ui";
+} from "ui/signing";
 import { unwrapResponse } from "./client";
 import { openApiClient } from "./legacyClient";
 

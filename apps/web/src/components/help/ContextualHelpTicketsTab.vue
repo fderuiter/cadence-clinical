@@ -313,7 +313,7 @@ import {
   RefreshCw,
   Ticket,
 } from "lucide-vue-next";
-import { handoffFocus, handoffRetryFocus } from "ui";
+import { handoffFocus, handoffRetryFocus } from "ui/composables";
 import { resolveRouteAndRouter } from "../../composables/useRouteScopeSync";
 import {
   sanitizeInternalSourceRoute,

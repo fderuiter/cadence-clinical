@@ -1,6 +1,6 @@
 // My Wallet: live wallet projection, receipt OCR extraction, expense claims, and balance payout.
 import { DEFAULT_DEMO_SITE, DEMO_STUDY } from "demo-fixtures";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
 import { registerLogoutHook } from "../infrastructure/session-security.js";
 import { state } from "../stores/state.js";

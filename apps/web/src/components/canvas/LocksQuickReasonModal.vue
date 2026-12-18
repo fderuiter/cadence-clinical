@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalInput, ClinicalModal } from "ui";
+import { ClinicalInput, ClinicalModal } from "ui/components";
 import { MINIMUM_CHANGE_REASON_LENGTH } from "../../api/changeReason";
 import type { QuickDialogState } from "./useStudyLocksController";
 

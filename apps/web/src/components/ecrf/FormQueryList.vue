@@ -88,7 +88,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
-import { handoffFocus, MINIMUM_CHANGE_REASON_LENGTH } from "ui";
+import { handoffFocus } from "ui/composables";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "ui/transport";
 import type { RouteLocationRaw } from "vue-router";
 import {
   actionTakesText,
@@ -106,7 +107,6 @@ import {
 import { useAuthStore } from "../../stores/auth";
 import QueryBulkToolbar from "./QueryBulkToolbar.vue";
 import QueryThreadCard from "./QueryThreadCard.vue";
-
 /**
  * A list of eCRF queries (#5461, ADR-2625) with provenance/ownership/SLA badges, separation-of-duties guards,
  * dedicated `X-Change-Reason` input separate from conversational notes, links to open the target form with the

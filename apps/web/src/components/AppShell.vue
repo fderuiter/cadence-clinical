@@ -140,7 +140,6 @@
 
 <script>
 import { defineLazyOverlay } from "../utils/lazyOverlay.js";
-
 const ClinicalContextBar = defineLazyOverlay(
   () => import("./shell/LazyClinicalContextBar.js")
 );
@@ -166,7 +165,8 @@ import {
   watch,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ClinicalAnchorLink, handoffFocus } from "ui";
+import { ClinicalAnchorLink } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import {
   resolveProductFromRoute,
   workspaceDestinationRegistry,

@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { nextTick } from "vue";
-import { getFocusableElements } from "ui";
+import { getFocusableElements } from "ui/composables";
 import {
   initializeApp,
   unmountApp,

@@ -564,7 +564,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import {
   describeKernelError,
   kernelApi,

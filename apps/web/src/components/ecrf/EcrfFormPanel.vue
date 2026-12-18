@@ -275,7 +275,7 @@ import {
   reactive,
   watch,
 } from "vue";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import type { RouteLocationRaw } from "vue-router";
 import type { EcrfForm } from "../../api/ecrfFormsApi";
 import type { FormQueryResponse } from "../../api/ecrfQueriesApi";

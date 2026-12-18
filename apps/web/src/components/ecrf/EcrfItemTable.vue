@@ -818,7 +818,8 @@ import {
   type UnwrapNestedRefs,
 } from "vue";
 import { AlertCircle, AlertTriangle } from "lucide-vue-next";
-import { ClinicalAnchorLink, ClinicalDataTable, handoffFocus } from "ui";
+import { ClinicalAnchorLink, ClinicalDataTable } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import { ClinicalSaveIndicator } from "ui/clinical";
 import type { EcrfState } from "ui/workflows";
 import type { RouteLocationRaw } from "vue-router";
@@ -846,7 +847,6 @@ import {
 } from "../../composables/useFormQueries";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
 import NodeRefChip from "../canvas/NodeRefChip.vue";
-
 export interface RaisingQueryTarget {
   item_id: string;
   observation_id: string | null;

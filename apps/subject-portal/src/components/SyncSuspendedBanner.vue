@@ -28,7 +28,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { syncOfflineQueue } from "../features/sync.js";
 import { useSyncStore } from "../stores/sync.js";
 import { isDemoModeActive } from "../utils/demoMode.js";

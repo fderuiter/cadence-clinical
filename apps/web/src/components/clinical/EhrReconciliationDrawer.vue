@@ -872,7 +872,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ClinicalDrawer, ClinicalModal, EmptyState } from "ui";
+import { ClinicalDrawer, ClinicalModal, EmptyState } from "ui/components";
 import {
   AlertTriangle,
   Calendar,

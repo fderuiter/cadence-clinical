@@ -34,7 +34,8 @@ import {
   parseFormEntry,
   type KernelObservationValue,
 } from "../api/observationValue";
-import { MINIMUM_CHANGE_REASON_LENGTH, registerDraftSource } from "ui";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "ui/transport";
+import { registerDraftSource } from "ui/composables";
 import { getActivePinia } from "pinia";
 import { canSignForms } from "../canvas/authority";
 import { useAuthStore } from "../stores/auth.js";
@@ -45,7 +46,6 @@ import {
   isScopeEpochCurrent,
 } from "../stores/workspaceScopeEpoch";
 import { scopedKey, storageScopeOf } from "../utils/userScopedStorage.js";
-
 /** The reason recorded when the screen opens a form; the kernel requires one on every command. */
 export const OPEN_FORM_REASON = "Form opened for data entry";
 

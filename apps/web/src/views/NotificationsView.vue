@@ -465,7 +465,7 @@
 
 <script setup>
 import { onMounted, ref, computed } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { useRouter } from "vue-router";
 import { useNotificationsStore } from "../stores/notifications";
 

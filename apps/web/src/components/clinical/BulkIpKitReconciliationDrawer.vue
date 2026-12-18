@@ -375,7 +375,7 @@ import {
   ClinicalDrawer,
   ClinicalIconButton,
   ClinicalInput,
-} from "ui";
+} from "ui/components";
 import {
   AlertTriangle,
   Check,

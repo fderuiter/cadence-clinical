@@ -618,7 +618,7 @@ import {
   ClinicalIcon,
   ClinicalInput,
   ClinicalTabs,
-} from "ui";
+} from "ui/components";
 import TicketDetailDrawer from "../components/tickets/TicketDetailDrawer.vue";
 import TicketCreateModal from "../components/tickets/TicketCreateModal.vue";
 import { ticketsApi } from "../api/ticketsApi";

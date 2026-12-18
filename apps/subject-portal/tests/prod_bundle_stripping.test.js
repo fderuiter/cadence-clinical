@@ -2,12 +2,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { describe, expect, it } from "vitest";
-import { SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS } from "../../../scripts/vite-strip-demo-fixtures.mjs";
+import { loadDemoStripManifest } from "../../../scripts/vite-strip-demo-fixtures.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORTAL_ROOT = path.resolve(__dirname, "..");
 const VITE_CONFIG_PATH = path.resolve(PORTAL_ROOT, "vite.config.js");
+const { stubbedViews: PORTAL_NON_DEMO_STUBBED_VIEWS } =
+  loadDemoStripManifest(PORTAL_ROOT);
 
 const DEMO_TAB_ICON_MODULES = [
   "clipboard-list",
@@ -67,7 +69,7 @@ describe("subject-portal non-demo production bundle stripping", () => {
           )
       );
 
-      for (const demoView of SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS) {
+      for (const demoView of PORTAL_NON_DEMO_STUBBED_VIEWS) {
         expect(
           allModuleIds.filter((id) => id.includes(`/src/views/${demoView}`))
         ).toEqual([]);

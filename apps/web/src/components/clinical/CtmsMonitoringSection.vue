@@ -519,10 +519,9 @@ import {
   ClinicalDataTable,
   ClinicalFieldLayout,
   ClinicalInput,
-  handoffFocus,
-  SIGNATURE_PASSWORD_INPUT_ATTRS,
-  useInlineFocusHandoff,
-} from "ui";
+} from "ui/components";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
+import { SIGNATURE_PASSWORD_INPUT_ATTRS } from "ui/signing";
 import {
   ctmsApi,
   type GeneratedVisitLetter,

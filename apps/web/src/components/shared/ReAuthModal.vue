@@ -111,7 +111,7 @@
 
 <script setup>
 import { ref, computed, watch } from "vue";
-import { ClinicalModal, ModalErrorAlert, ClinicalIcon } from "ui";
+import { ClinicalModal, ModalErrorAlert, ClinicalIcon } from "ui/components";
 
 const props = defineProps({
   isOpen: {

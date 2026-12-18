@@ -805,7 +805,7 @@
 
 <script setup>
 import { computed, reactive, ref } from "vue";
-import { ClinicalFormField, ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalFormField, ClinicalModal, ClinicalIcon } from "ui/components";
 import { useScopedNavigation } from "../../composables/useScopedNavigation";
 import { isScreenAvailable } from "../../router/availability.js";
 import { useClinicalStore } from "../../stores/clinical";

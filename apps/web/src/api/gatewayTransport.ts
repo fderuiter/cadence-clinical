@@ -5,7 +5,7 @@ import {
   encodeChangeReason,
   extractProblemDetail,
   parseContentDispositionFilename,
-} from "ui";
+} from "ui/transport";
 import {
   applyDemoIdentityHeaders,
   buildNormalizedGatewayHeaders,

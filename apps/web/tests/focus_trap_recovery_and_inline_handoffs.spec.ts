@@ -3,7 +3,7 @@ import { nextTick } from "vue";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia, type Pinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { ClinicalDropzone } from "ui";
+import { ClinicalDropzone } from "ui/components";
 import ContextualHelpDrawer from "../src/components/ContextualHelpDrawer.vue";
 import BatchUploadDrawer from "../src/components/etmf/BatchUploadDrawer.vue";
 import DocumentManagerView from "../src/views/DocumentManagerView.vue";

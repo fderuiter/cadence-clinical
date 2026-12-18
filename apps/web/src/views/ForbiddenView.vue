@@ -97,7 +97,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { useAuthStore } from "../stores/auth";
 import { useRouter } from "vue-router";
 

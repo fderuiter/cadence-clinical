@@ -242,7 +242,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { ref, onMounted, onUnmounted, watch } from "vue";
 import {
   observeActiveThemeChanges,

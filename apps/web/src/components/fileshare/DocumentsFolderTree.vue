@@ -253,7 +253,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { ref, computed, watch } from "vue";
 
 const props = defineProps({

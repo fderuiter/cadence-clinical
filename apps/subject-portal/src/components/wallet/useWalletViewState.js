@@ -1,5 +1,5 @@
 import { computed, onMounted, watch } from "vue";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import { getSiteSupportContact } from "../../features/site-support.js";
 import {
   extractReceiptOcr,

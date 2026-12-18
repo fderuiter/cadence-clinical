@@ -1,7 +1,7 @@
 /**
  * Client-side AST evaluator for clinical rules (relevant skip logic and constraints).
  */
-import { validateField as uiValidateField } from "ui";
+import { validateField as uiValidateField } from "ui/signing";
 
 class SimpleLRUCache {
   constructor(capacity = 200) {

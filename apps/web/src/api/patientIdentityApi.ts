@@ -1,4 +1,4 @@
-import { buildMutationHeaders } from "ui";
+import { buildMutationHeaders } from "ui/transport";
 import { requestGatewayJson } from "./client";
 
 export type CheckDigitAlgorithm = "None" | "Luhn" | "Mod10" | "Verhoeff";

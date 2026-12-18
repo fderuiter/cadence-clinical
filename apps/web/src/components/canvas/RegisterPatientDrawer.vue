@@ -258,7 +258,7 @@ import {
   ClinicalGovernanceBanner,
   ClinicalInput,
   ClinicalRadioGroup,
-} from "ui";
+} from "ui/components";
 import {
   useRegisterPatientForm,
   type RegisteredPatientIdentity,

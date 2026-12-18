@@ -580,7 +580,7 @@
 
 <script setup>
 import { ref, computed, watch, reactive } from "vue";
-import { ClinicalModal } from "ui";
+import { ClinicalModal } from "ui/components";
 import { useClinicalStore } from "../../stores/clinical";
 import { useAuthStore } from "../../stores/auth";
 

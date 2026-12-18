@@ -267,7 +267,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui/components";
 import {
   ECONSENT_CAPTURE_SEMANTIC_ACTION,
   econsentCaptureAction,

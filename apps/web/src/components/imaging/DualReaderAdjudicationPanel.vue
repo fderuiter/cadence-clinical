@@ -618,7 +618,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 
 const props = defineProps({
   subjectId: {

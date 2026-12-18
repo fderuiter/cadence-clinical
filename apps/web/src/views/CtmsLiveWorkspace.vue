@@ -93,7 +93,7 @@ const RtsmSupplySection = defineLazyOverlay(
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { ClinicalTabs } from "ui";
+import { ClinicalTabs } from "ui/components";
 import PlansRoadmapLink from "../components/clinical/PlansRoadmapLink.vue";
 import {
   replaceRouteQueryParams,

@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { EntityLink } from "ui";
+import { EntityLink } from "ui/components";
 import { kernelApi } from "../src/api/kernelApi";
 import { executionApi } from "../src/api/executionApi";
 import { ecrfQueriesApi } from "../src/api/ecrfQueriesApi";

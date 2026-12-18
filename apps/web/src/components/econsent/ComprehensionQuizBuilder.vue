@@ -340,7 +340,7 @@
 
 <script setup>
 import { ref, reactive } from "vue";
-import { ClinicalIconButton, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalIcon } from "ui/components";
 import { useEconsentStore } from "../../stores/econsent.js";
 import QuizTemplateDrawer from "./QuizTemplateDrawer.vue";
 

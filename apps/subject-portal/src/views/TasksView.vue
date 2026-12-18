@@ -131,7 +131,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { isScreenAvailable } from "../router/availability.js";
 import { useSessionStore } from "../stores/session.js";
 import { useTasksStore } from "../stores/tasks.js";

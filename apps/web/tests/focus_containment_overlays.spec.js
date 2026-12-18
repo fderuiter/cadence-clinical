@@ -3,7 +3,11 @@ import { nextTick } from "vue";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
-import { ClinicalDrawer, ClinicalModal, ClinicalQueryPanel } from "ui";
+import {
+  ClinicalDrawer,
+  ClinicalModal,
+  ClinicalQueryPanel,
+} from "ui/components";
 import ContextualHelpDrawer from "../src/components/ContextualHelpDrawer.vue";
 import OnboardingTour from "../src/components/OnboardingTour.vue";
 import DictionaryBrowserModal from "../src/components/DictionaryBrowserModal.vue";

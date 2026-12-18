@@ -165,7 +165,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { getActivePinia } from "pinia";
-import { ClinicalIcon, ClinicalModal, useViewportMaxHeight } from "ui";
+import { ClinicalIcon, ClinicalModal } from "ui/components";
+import { useViewportMaxHeight } from "ui/composables";
 import { kernelApi, type KernelSearchHit } from "../../api/kernelApi";
 import type { PatientSearchCandidate } from "../../composables/usePatientCandidateSearch";
 import { isRawIdentifier } from "../../canvas/entityPeekResolver";
@@ -181,7 +182,6 @@ import {
   useStudyCanvasStore,
 } from "../../stores/studyCanvas";
 import { isDemoBuild } from "../../utils/demoMode";
-
 type PaletteCategory =
   | "all"
   | "studies"

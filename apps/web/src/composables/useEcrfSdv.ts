@@ -1,5 +1,6 @@
 import { computed, ref, type Ref } from "vue";
-import { handoffFocus, MINIMUM_CHANGE_REASON_LENGTH } from "ui";
+import { handoffFocus } from "ui/composables";
+import { MINIMUM_CHANGE_REASON_LENGTH } from "ui/transport";
 import { isUnrecordedValue } from "../api/observationValue";
 import type {
   EcrfForm,
@@ -18,7 +19,6 @@ import {
   kernelApi,
 } from "../api/kernelApi";
 import { isLiveQuery } from "./useFormQueries";
-
 export type PendingSdvTarget =
   | {
       mode: "verify";

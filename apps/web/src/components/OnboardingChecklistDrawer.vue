@@ -184,7 +184,7 @@
 import { computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowUpRight, CheckCircle2, Rocket, X } from "lucide-vue-next";
-import { ClinicalDrawer } from "ui";
+import { ClinicalDrawer } from "ui/components";
 import {
   buildScopedWorkflowPath,
   resolveWorkspaceNavigationScope,

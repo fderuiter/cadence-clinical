@@ -1005,8 +1005,8 @@ import {
   ClinicalDataTable,
   ClinicalFieldLayout,
   ClinicalInput,
-  handoffFocus,
-} from "ui";
+} from "ui/components";
+import { handoffFocus } from "ui/composables";
 import {
   describeKernelError,
   isMasked,

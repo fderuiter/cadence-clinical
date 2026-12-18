@@ -596,7 +596,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { ClinicalDrawer, ClinicalDropzone } from "ui";
+import { ClinicalDrawer, ClinicalDropzone } from "ui/components";
 import {
   AlertTriangle,
   CheckCircle2,

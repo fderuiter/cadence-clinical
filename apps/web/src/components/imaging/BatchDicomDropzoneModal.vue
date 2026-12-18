@@ -330,7 +330,7 @@
 
 <script setup>
 import { ref, computed, watch } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { imagingApi } from "../../api/imagingApi";
 
 const props = defineProps({

@@ -5,7 +5,7 @@ import {
   kernelApi,
   type KernelStudySummary,
 } from "../../api/kernelApi";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import {
   nextStudyIdempotencyKey,
   syncAuthStoreAfterStudyCreate,

@@ -480,7 +480,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { ClinicalDrawer } from "ui";
+import { ClinicalDrawer } from "ui/components";
 import {
   Check,
   CheckCircle2,

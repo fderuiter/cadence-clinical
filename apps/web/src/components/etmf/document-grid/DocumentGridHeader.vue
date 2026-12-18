@@ -70,7 +70,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import {
   ETMF_EXPORT_ROLE_REASON,
   ETMF_STAGE_ROLE_REASON,

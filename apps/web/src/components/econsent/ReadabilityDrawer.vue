@@ -250,7 +250,7 @@
 
 <script setup>
 import { ref, watch, onMounted } from "vue";
-import { ClinicalDrawer } from "ui";
+import { ClinicalDrawer } from "ui/components";
 import {
   ArrowRight,
   BookOpen,

@@ -203,8 +203,8 @@
 
 <script setup>
 import { reactive, computed } from "vue";
-import { ClinicalInput, validateField, ClinicalIcon } from "ui";
-
+import { ClinicalInput, ClinicalIcon } from "ui/components";
+import { validateField } from "ui/signing";
 const props = defineProps({
   canEnroll: {
     type: Boolean,

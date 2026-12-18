@@ -551,7 +551,8 @@
 <script setup>
 import { nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ClinicalAnchorLink, handoffFocus } from "ui";
+import { ClinicalAnchorLink } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import {
   describeKernelError,
   extractKernelFieldErrors,
@@ -566,7 +567,6 @@ import {
 } from "../catalog/productCatalog.js";
 import { useAuthStore } from "../stores/auth";
 import { demoNowMs, nextDemoStep } from "../utils/demoMode.js";
-
 const MAX_PARTICIPANT_COUNT = 1e6;
 const authStore = useAuthStore();
 const route = useRoute();

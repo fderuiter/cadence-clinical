@@ -521,17 +521,19 @@ jobs:
           enable-corepack: "false"
           install-dependencies: "false"
 
+      # The shard action empties TestResults/gxp before it assembles the shards, so it runs before every other
+      # download into that folder.
+      - name: Download and Verify PostgreSQL Shard Evidence
+        uses: ./.github/actions/download-postgres-shard-evidence
+        with:
+          path: TestResults/gxp
+
       - name: Download .NET Unit Test Evidence
         uses: ./.github/actions/download-verified-artifact
         with:
           artifact-name: ${{ needs.dotnet-test-unit.outputs.evidence_artifact_name }}
           expected-prefix: gxp-dotnet-unit-test-evidence
           path: TestResults/gxp/dotnet-unit
-
-      - name: Download and Verify PostgreSQL Shard Evidence
-        uses: ./.github/actions/download-postgres-shard-evidence
-        with:
-          path: TestResults/gxp
 
       - name: Download Frontend Test Evidence
         uses: ./.github/actions/download-verified-artifact
@@ -568,7 +570,7 @@ jobs:
           fi
 
       # Delete the committed copies first so a snapshot command that exits 0 without writing them fails here instead of
-      # committing stale reports. `gxp snapshot` stages the documents and run reports it writes.
+      # committing stale reports. `gxp snapshot` stages the documents it writes.
       - name: Take the GxP Snapshot
         run: |
           set -euo pipefail

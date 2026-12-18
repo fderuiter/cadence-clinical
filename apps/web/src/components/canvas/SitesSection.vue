@@ -347,7 +347,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ClinicalDataTable, ClinicalInput, handoffFocus } from "ui";
+import { ClinicalDataTable, ClinicalInput } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import {
   describeKernelError,
   kernelApi,
@@ -361,7 +362,6 @@ import {
 } from "../../canvas/kernelStudy";
 import { useAuthStore } from "../../stores/auth";
 import { demoRandomToken, isDemoBuild } from "../../utils/demoMode";
-
 const props = withDefaults(
   defineProps<{
     studyCode: string;

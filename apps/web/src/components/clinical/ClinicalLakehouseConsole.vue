@@ -664,7 +664,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui/components";
 import { computed, onMounted, ref } from "vue";
 import {
   demoNowIso,

@@ -1,7 +1,7 @@
 // View switching. `state.currentView` (the ui store) is the source of truth the
 // shell renders from; the router follows it into the URL and back (see
 // src/router/index.js).
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import {
   defaultPortalViewId,
   isScreenAvailable,

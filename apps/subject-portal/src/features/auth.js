@@ -7,12 +7,14 @@ import {
 } from "demo-fixtures";
 import {
   createOidcSessionCoordinator,
+  resolveOidcRedirectUri,
+} from "ui/session";
+import {
   extractPrimarySiteId,
   extractPrimaryStudyId,
   extractTenantId,
   isCanonicalGuid,
-  resolveOidcRedirectUri,
-} from "ui";
+} from "ui/scope";
 import { watch } from "vue";
 
 import { runLogoutHooks } from "../infrastructure/session-security.js";

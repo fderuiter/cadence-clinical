@@ -101,7 +101,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { use2DGrid } from "ui";
+import { use2DGrid } from "ui/composables";
 import { normalizeUsdm } from "../../stores/normalization";
 
 const props = defineProps({

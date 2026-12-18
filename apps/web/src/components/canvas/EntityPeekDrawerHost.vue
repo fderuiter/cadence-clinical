@@ -100,7 +100,7 @@
 import { computed } from "vue";
 import { getActivePinia } from "pinia";
 import { useRoute, useRouter } from "vue-router";
-import { ClinicalDrawer } from "ui";
+import { ClinicalDrawer } from "ui/components";
 import { resolveEntityPeek } from "../../canvas/entityPeekResolver";
 import {
   closeGovernanceDrawers,

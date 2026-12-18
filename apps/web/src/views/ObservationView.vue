@@ -307,7 +307,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, watch } from "vue";
-import { ClinicalDataTable } from "ui";
+import { ClinicalDataTable } from "ui/components";
 import { ClinicalTimestamp } from "ui/clinical";
 import type { RouteLocationRaw } from "vue-router";
 import ScopeLockControls from "../components/canvas/ScopeLockControls.vue";

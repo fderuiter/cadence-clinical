@@ -1,5 +1,5 @@
 // Participant-edge direct online ePRO signing with strictly in-memory X-Sig-Token.
-import { sha256 } from "ui";
+import { sha256 } from "ui/signing";
 import { state } from "../stores/state.js";
 import { demoNowIso } from "../utils/demoMode.js";
 import { showToast } from "../widgets/toast.js";

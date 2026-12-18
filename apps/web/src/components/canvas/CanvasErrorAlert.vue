@@ -33,7 +33,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import { handoffRetryFocus } from "ui";
+import { handoffRetryFocus } from "ui/composables";
 import SupportDetails from "./SupportDetails.vue";
 
 const props = withDefaults(

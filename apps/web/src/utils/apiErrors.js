@@ -1,4 +1,4 @@
-import { extractProblemDetail } from "ui";
+import { extractProblemDetail } from "ui/transport";
 import { notifySubscriptionExpiredIfNeeded } from "../api/authorization.js";
 
 /**
