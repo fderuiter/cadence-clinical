@@ -276,8 +276,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(14);
-        cachedSetupDotnetCount.Should().Be(12);
+        setupDotnetCount.Should().Be(20);
+        cachedSetupDotnetCount.Should().Be(17);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
