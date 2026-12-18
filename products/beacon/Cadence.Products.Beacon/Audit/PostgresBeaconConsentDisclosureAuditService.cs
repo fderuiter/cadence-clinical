@@ -116,7 +116,8 @@ public sealed class PostgresBeaconConsentDisclosureAuditService(
         return await db.ExecuteGxPProductWriteAsync(
             async ct =>
             {
-                GxPAuditChainEntry chainEntry = await _merkleAudit.AppendAsync(
+                GxPAuditChainEntry chainEntry = await _merkleAudit.StageAppendAsync(
+                    db,
                     new GxPAuditEntryInput(
                         TenantId: request.TenantId,
                         ActorId: actorId,

@@ -130,28 +130,30 @@ internal static class BeaconDisclosureAuditEndpoints
                 detail: "Participant site could not be determined for site-scoped caller.");
         }
 
-        ConsentDisclosureAuditRecord record = auditService.RecordDecision(new ConsentDisclosureEvaluationRequest(
-            TenantId: caller.TenantId,
-            StudyKey: studyKey,
-            SiteKey: evaluation.EffectiveSiteKey,
-            ParticipantKey: request.ParticipantKey,
-            ActorId: caller.ActorId,
-            RecipientId: request.RecipientId,
-            Outcome: evaluation.Outcome,
-            PolicyContext: new ConsentDisclosurePolicyContext(
-                PolicyId: request.PolicyId,
-                PolicyVersion: request.PolicyVersion,
-                PurposeOfUse: request.PurposeOfUse,
-                ConsentDirectiveId: evaluation.ConsentDirectiveId,
-                DataCategories: request.DataCategories,
-                DenialCode: evaluation.DenialCode),
-            ReasonForChange: request.ReasonForChange,
-            DelegatedClientId: request.DelegatedClientId));
+        ConsentDisclosureAuditRecord record = await auditService.RecordDecisionAsync(
+            new ConsentDisclosureEvaluationRequest(
+                TenantId: caller.TenantId,
+                StudyKey: studyKey,
+                SiteKey: evaluation.EffectiveSiteKey,
+                ParticipantKey: request.ParticipantKey,
+                ActorId: caller.ActorId,
+                RecipientId: request.RecipientId,
+                Outcome: evaluation.Outcome,
+                PolicyContext: new ConsentDisclosurePolicyContext(
+                    PolicyId: request.PolicyId,
+                    PolicyVersion: request.PolicyVersion,
+                    PurposeOfUse: request.PurposeOfUse,
+                    ConsentDirectiveId: evaluation.ConsentDirectiveId,
+                    DataCategories: request.DataCategories,
+                    DenialCode: evaluation.DenialCode),
+                ReasonForChange: request.ReasonForChange,
+                DelegatedClientId: request.DelegatedClientId),
+            cancellationToken).ConfigureAwait(false);
 
         return TypedResults.Ok(record);
     }
 
-    private static IResult QueryDisclosureAuditAsync(
+    private static async Task<IResult> QueryDisclosureAuditAsync(
         Guid studyKey,
         [FromQuery] Guid? siteKey,
         [FromQuery] Guid? participantKey,
@@ -160,7 +162,8 @@ internal static class BeaconDisclosureAuditEndpoints
         [FromQuery] int? limit,
         [FromServices] IConsentDisclosureAuditService auditService,
         [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext)
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
     {
         GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
         if (caller.TenantId.IsEmpty || string.IsNullOrWhiteSpace(caller.ActorId) || caller.IsParticipant)
@@ -182,17 +185,19 @@ internal static class BeaconDisclosureAuditEndpoints
         bool hasGovernancePrivilege = HasGovernanceAuditPrivilege(caller);
         if (hasGovernancePrivilege)
         {
-            ConsentDisclosureAuditQueryResult governanceResult = auditService.QueryDecisions(new ConsentDisclosureAuditQuery(
-                TenantId: caller.TenantId,
-                CallerActorId: caller.ActorId,
-                HasGovernanceAuditPrivilege: true,
-                StudyKey: studyKey,
-                SiteKey: siteKey,
-                ParticipantKey: participantKey,
-                FromUtc: from,
-                ToUtc: to,
-                Limit: limit ?? 100,
-                SiteScopeUnrestricted: true));
+            ConsentDisclosureAuditQueryResult governanceResult = await auditService.QueryDecisionsAsync(
+                new ConsentDisclosureAuditQuery(
+                    TenantId: caller.TenantId,
+                    CallerActorId: caller.ActorId,
+                    HasGovernanceAuditPrivilege: true,
+                    StudyKey: studyKey,
+                    SiteKey: siteKey,
+                    ParticipantKey: participantKey,
+                    FromUtc: from,
+                    ToUtc: to,
+                    Limit: limit ?? 100,
+                    SiteScopeUnrestricted: true),
+                cancellationToken).ConfigureAwait(false);
 
             return TypedResults.Ok(new DisclosureAuditResponse(governanceResult.Items));
         }
@@ -226,19 +231,21 @@ internal static class BeaconDisclosureAuditEndpoints
             siteScopeUnrestricted = siteKey is null;
         }
 
-        ConsentDisclosureAuditQueryResult result = auditService.QueryDecisions(new ConsentDisclosureAuditQuery(
-            TenantId: caller.TenantId,
-            CallerActorId: caller.ActorId,
-            HasGovernanceAuditPrivilege: false,
-            StudyKey: studyKey,
-            SiteKey: siteKey,
-            ParticipantKey: participantKey,
-            AuthorizedStudyKeys: new HashSet<Guid> { studyKey },
-            AuthorizedSiteKeys: authorizedSites,
-            FromUtc: from,
-            ToUtc: to,
-            Limit: limit ?? 100,
-            SiteScopeUnrestricted: siteScopeUnrestricted));
+        ConsentDisclosureAuditQueryResult result = await auditService.QueryDecisionsAsync(
+            new ConsentDisclosureAuditQuery(
+                TenantId: caller.TenantId,
+                CallerActorId: caller.ActorId,
+                HasGovernanceAuditPrivilege: false,
+                StudyKey: studyKey,
+                SiteKey: siteKey,
+                ParticipantKey: participantKey,
+                AuthorizedStudyKeys: new HashSet<Guid> { studyKey },
+                AuthorizedSiteKeys: authorizedSites,
+                FromUtc: from,
+                ToUtc: to,
+                Limit: limit ?? 100,
+                SiteScopeUnrestricted: siteScopeUnrestricted),
+            cancellationToken).ConfigureAwait(false);
 
         return TypedResults.Ok(new DisclosureAuditResponse(result.Items));
     }
