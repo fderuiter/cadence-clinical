@@ -13,7 +13,6 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.IntegrationTests.Assure;
-using Cadence.IntegrationTests.Database;
 using Cadence.Products.Assure;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Endpoints;

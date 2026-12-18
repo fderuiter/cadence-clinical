@@ -10,6 +10,7 @@
     <InternalsVisibleTo Include="Cadence.UnitTests" />
     <InternalsVisibleTo Include="Cadence.IntegrationTests" />
     <InternalsVisibleTo Include="Cadence.TestSupport" />
+    <InternalsVisibleTo Include="Cadence.TestSupport.Kernel" />
     <InternalsVisibleTo Include="Cadence.ArchitectureTests" />
   </ItemGroup>
 

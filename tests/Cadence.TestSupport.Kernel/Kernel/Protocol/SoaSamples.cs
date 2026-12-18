@@ -13,7 +13,7 @@ namespace Cadence.TestSupport.Kernel.Protocol;
 /// Protocols for Schedule of Activities tests, and the expected matrices and diffs in <c>tests/fixtures/soa</c>
 /// (ADR-2475).
 /// </summary>
-internal static class SoaSamples
+public static class SoaSamples
 {
     /// <summary>The concept versions the CARDIO-2 schedule names, with fixed ids so its expected files are stable.</summary>
     public static readonly ConceptRef Sbp = new(ConceptId.FromGuid(Guid.Parse("0192f3c4-0000-7000-8000-00000000000a")), 1);

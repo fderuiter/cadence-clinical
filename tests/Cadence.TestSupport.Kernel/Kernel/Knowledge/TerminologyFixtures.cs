@@ -9,7 +9,7 @@ namespace Cadence.TestSupport.Kernel.Knowledge;
 /// (<c>docs/CDISC/Library/Terminology</c>), which CDISC publishes openly. The LOINC and UCUM rows are hand-written
 /// stand-ins in the published layouts, not LOINC or UCUM content.
 /// </summary>
-internal static class TerminologyFixtures
+public static class TerminologyFixtures
 {
     private static readonly string[][] CdiscCtRows =
     [

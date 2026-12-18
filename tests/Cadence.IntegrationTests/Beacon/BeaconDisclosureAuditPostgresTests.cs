@@ -11,7 +11,6 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Time;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
 using Cadence.Products.Beacon.Audit;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Security.Authentication;

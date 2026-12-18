@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
-using Cadence.IntegrationTests.Database;
 using Cadence.Products.Lens.Contracts;
 using Cadence.Products.Lens.Persistence;
 using Cadence.Testing;

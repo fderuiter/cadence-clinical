@@ -18,7 +18,6 @@ using Cadence.Apps.Ctms.Infrastructure.Persistence;
 using Cadence.Database;
 using Cadence.Database.Concurrency;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
 using Cadence.Kernel;
 using Cadence.Kernel.Api;
 using Cadence.Kernel.Application.Authorization;

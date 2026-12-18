@@ -1,17 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Database;
-using Cadence.Database.Tenancy;
 using Cadence.Products.Allocate.Persistence;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Testing.Persistence;
 using Cadence.TestSupport.Database;
-
-using Microsoft.EntityFrameworkCore;
 
 using Npgsql;
 
@@ -22,9 +21,12 @@ using Xunit;
 namespace Cadence.IntegrationTests.PlatformHost;
 
 /// <summary>
-/// PostgreSQL integration fixture migrating <c>beacon</c>, <c>atlas</c>, and <c>allocate</c> schemas alongside kernel tenant helpers.
+/// Composable PostgreSQL integration fixture that provisions a throwaway database, creates the <c>kernel.current_tenant_id()</c>
+/// helper, and migrates an explicit collection of <see cref="ModuleSchemaMigrator"/> descriptors.
+/// The parameterless constructor preserves the default <c>beacon</c>, <c>atlas</c>, and <c>allocate</c> schema set for
+/// existing multi-product <c>PlatformHost</c> suites.
 /// </summary>
-public sealed class PlatformHostPostgresFixture : IAsyncLifetime
+public class PlatformHostPostgresFixture : IAsyncLifetime
 {
     private const string SkipReason =
         "PostgreSQL integration tests need CADENCE_TEST_POSTGRES=<connection string> or CADENCE_TEST_DOCKER=1.";
@@ -33,9 +35,60 @@ public sealed class PlatformHostPostgresFixture : IAsyncLifetime
     private string? _adminConnectionString;
     private string? _databaseName;
 
+    /// <summary>Initializes the fixture with the default <c>beacon</c>, <c>atlas</c>, and <c>allocate</c> module schema migrators.</summary>
+    public PlatformHostPostgresFixture()
+        : this(CreateDefaultMigrators())
+    {
+    }
+
+    /// <summary>Initializes the fixture with an explicit collection of module schema migrators.</summary>
+    protected PlatformHostPostgresFixture(IEnumerable<ModuleSchemaMigrator> migrators)
+    {
+        ArgumentNullException.ThrowIfNull(migrators);
+
+        List<ModuleSchemaMigrator> resolved = [.. migrators];
+        if (resolved.Count == 0)
+        {
+            throw new ArgumentException("At least one module schema migrator must be provided.", nameof(migrators));
+        }
+
+        var seenSchemas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (ModuleSchemaMigrator migrator in resolved)
+        {
+            ArgumentNullException.ThrowIfNull(migrator);
+            if (!seenSchemas.Add(migrator.SchemaName))
+            {
+                throw new ArgumentException($"Duplicate module schema migrator '{migrator.SchemaName}'.", nameof(migrators));
+            }
+        }
+
+        Migrators = resolved;
+    }
+
+    /// <summary>Creates a fixture instance configured with an explicit collection of module schema migrators.</summary>
+    public static PlatformHostPostgresFixture Create(IEnumerable<ModuleSchemaMigrator> migrators) =>
+        new(migrators);
+
+    /// <summary>Ordered module schema migrators applied by this fixture.</summary>
+    public IReadOnlyList<ModuleSchemaMigrator> Migrators { get; }
+
     public string? ConnectionString { get; private set; }
 
     public void SkipIfUnavailable() => Assert.SkipWhen(ConnectionString is null, SkipReason);
+
+    /// <summary>Creates the default <c>beacon</c>, <c>atlas</c>, and <c>allocate</c> module schema migrators.</summary>
+    public static IReadOnlyList<ModuleSchemaMigrator> CreateDefaultMigrators() =>
+    [
+        ModuleSchemaMigrator.ForDbContext(
+            BeaconDbContext.BeaconSchemaName,
+            static conn => new BeaconDbContextDesignTimeFactory().CreateDbContext(["--connection", conn])),
+        ModuleSchemaMigrator.ForDbContext(
+            AtlasDbContext.AtlasSchemaName,
+            static conn => new AtlasDbContextDesignTimeFactory().CreateDbContext(["--connection", conn])),
+        ModuleSchemaMigrator.ForDbContext(
+            AllocateDbContext.AllocateSchemaName,
+            static conn => new AllocateDbContextDesignTimeFactory().CreateDbContext(["--connection", conn])),
+    ];
 
     public async ValueTask InitializeAsync()
     {
@@ -64,7 +117,7 @@ public sealed class PlatformHostPostgresFixture : IAsyncLifetime
             {
                 using var conn = new NpgsqlConnection(ConnectionString);
                 NpgsqlConnection.ClearPool(conn);
-                foreach (string schema in new[] { BeaconDbContext.BeaconSchemaName, AtlasDbContext.AtlasSchemaName, AllocateDbContext.AllocateSchemaName })
+                foreach (string schema in Migrators.Select(static m => m.SchemaName))
                 {
                     using var scopedConn = new NpgsqlConnection(CadenceDatabaseExtensions.WithModuleSchema(ConnectionString, schema));
                     NpgsqlConnection.ClearPool(scopedConn);
@@ -114,7 +167,7 @@ public sealed class PlatformHostPostgresFixture : IAsyncLifetime
         ConnectionString = _container.GetConnectionString();
     }
 
-    private static async Task ApplyMigrationsAsync(string connectionString, CancellationToken ct = default)
+    private async Task ApplyMigrationsAsync(string connectionString, CancellationToken ct = default)
     {
         await using (var conn = new NpgsqlConnection(connectionString))
         {
@@ -130,21 +183,9 @@ public sealed class PlatformHostPostgresFixture : IAsyncLifetime
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        string[] designTimeArgs = ["--connection", connectionString];
-        await using (BeaconDbContext beacon = new BeaconDbContextDesignTimeFactory().CreateDbContext(designTimeArgs))
+        foreach (ModuleSchemaMigrator migrator in Migrators)
         {
-            await beacon.Database.ExecuteSqlRawAsync($"CREATE SCHEMA IF NOT EXISTS \"{BeaconDbContext.BeaconSchemaName}\"", ct).ConfigureAwait(false);
-            await beacon.Database.MigrateAsync(ct).ConfigureAwait(false);
+            await migrator.MigrateAsync(connectionString, ct).ConfigureAwait(false);
         }
-
-        await using (AtlasDbContext atlas = new AtlasDbContextDesignTimeFactory().CreateDbContext(designTimeArgs))
-        {
-            await atlas.Database.ExecuteSqlRawAsync($"CREATE SCHEMA IF NOT EXISTS \"{AtlasDbContext.AtlasSchemaName}\"", ct).ConfigureAwait(false);
-            await atlas.Database.MigrateAsync(ct).ConfigureAwait(false);
-        }
-
-        await using AllocateDbContext allocate = new AllocateDbContextDesignTimeFactory().CreateDbContext(designTimeArgs);
-        await allocate.Database.ExecuteSqlRawAsync($"CREATE SCHEMA IF NOT EXISTS \"{AllocateDbContext.AllocateSchemaName}\"", ct).ConfigureAwait(false);
-        await allocate.Database.MigrateAsync(ct).ConfigureAwait(false);
     }
 }

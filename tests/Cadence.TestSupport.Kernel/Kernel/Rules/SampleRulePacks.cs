@@ -9,7 +9,7 @@ using Cadence.Rules.Packs;
 namespace Cadence.TestSupport.Kernel.Rules;
 
 /// <summary>A small rule pack covering each stage, severity and effective period, shared by the unit and integration tests.</summary>
-internal static class SampleRulePacks
+public static class SampleRulePacks
 {
     // Built rather than written as a literal: S1075 treats this library as production code.
     private static readonly string GuidanceUrl = new UriBuilder(Uri.UriSchemeHttps, "example.org") { Path = "guidance" }.Uri.AbsoluteUri;

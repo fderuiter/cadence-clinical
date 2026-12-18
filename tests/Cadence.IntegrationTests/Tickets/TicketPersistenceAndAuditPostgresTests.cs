@@ -14,7 +14,6 @@ using Cadence.Apps.Tickets.Infrastructure.Persistence;
 using Cadence.Core.Domain.Audit;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Security;

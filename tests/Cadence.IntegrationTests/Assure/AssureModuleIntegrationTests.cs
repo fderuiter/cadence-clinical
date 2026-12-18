@@ -13,7 +13,6 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Signatures;
-using Cadence.IntegrationTests.Database;
 using Cadence.Products.Allocate.Persistence;
 using Cadence.Products.Assure;
 using Cadence.Products.Assure.Contracts;

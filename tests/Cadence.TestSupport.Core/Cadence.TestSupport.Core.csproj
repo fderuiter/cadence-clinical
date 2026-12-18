@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\packages\security\src\Cadence.Security.csproj" />
     <ProjectReference Include="..\..\packages\testing\src\Cadence.Testing.csproj" />
     <ProjectReference Include="..\..\packages\topology\src\Cadence.Topology.csproj" />
+    <ProjectReference Include="..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
   </ItemGroup>
 
   <ItemGroup>

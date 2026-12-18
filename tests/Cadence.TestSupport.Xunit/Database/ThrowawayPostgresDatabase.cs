@@ -1,10 +1,8 @@
 using System.Threading.Tasks;
 
-using Cadence.TestSupport.Database;
-
 using Xunit;
 
-namespace Cadence.IntegrationTests.Database;
+namespace Cadence.TestSupport.Database;
 
 /// <summary>
 /// xUnit <see cref="IAsyncLifetime"/> adapter over <see cref="ThrowawayPostgresDatabaseCore"/> for integration test
