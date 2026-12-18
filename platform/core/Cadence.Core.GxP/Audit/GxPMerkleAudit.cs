@@ -122,6 +122,21 @@ public interface IGxPMerkleAuditService<TContext>
     /// <summary>Asynchronously appends a new immutable audit entry to <typeparamref name="TContext"/>'s schema-local hash chain.</summary>
     Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stages a new immutable audit entry directly on the caller's active <typeparamref name="TContext"/>
+    /// without opening a separate scope or transaction, so it commits or rolls back atomically with
+    /// the caller's <c>ExecuteGxPProductWriteAsync</c> unit of work.
+    /// </summary>
+    /// <param name="db">Active <typeparamref name="TContext"/> participating in the caller's write transaction.</param>
+    /// <param name="input">Audit entry input fields.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>The staged chain entry with computed <see cref="GxPAuditChainEntry.BlockHash"/>.</returns>
+    Task<GxPAuditChainEntry> StageAppendAsync(
+        TContext db,
+        GxPAuditEntryInput input,
+        CancellationToken cancellationToken = default) =>
+        AppendAsync(input, cancellationToken);
+
     /// <summary>Asynchronously returns the ordered audit chain entries in <typeparamref name="TContext"/> for <paramref name="tenantId"/>.</summary>
     Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
         ClinicalTenantId tenantId,

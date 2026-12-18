@@ -116,8 +116,7 @@ public sealed class BeaconConsentDisclosureEvaluator(
             && authoritativeSiteKey is { } authSite
             && reqSite != authSite;
 
-        Guid? effectiveSiteKey = authoritativeSiteKey
-            ?? (requestedSiteKey is { } candidate && candidate != Guid.Empty ? candidate : null);
+        Guid? effectiveSiteKey = authoritativeSiteKey;
 
         if (eligibility.IsWithdrawn)
         {

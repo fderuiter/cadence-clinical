@@ -157,6 +157,7 @@ public sealed class CliBuildModeAndDependenciesTests : IDisposable
         foreach (string workflowRelPath in new[]
         {
             ".github/workflows/ci.yml",
+            ".github/workflows/gxp-snapshot-refresh.yml",
             ".github/workflows/production-pipeline.yml",
         })
         {

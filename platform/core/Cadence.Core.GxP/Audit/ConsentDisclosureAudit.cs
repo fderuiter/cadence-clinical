@@ -3,6 +3,8 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Time;
@@ -141,6 +143,42 @@ public interface IConsentDisclosureAuditService
 
     /// <summary>Verifies Merkle chain integrity for all consent disclosure audit entries in the tenant.</summary>
     GxPAuditVerificationResult VerifyIntegrity(ClinicalTenantId tenantId);
+
+    /// <summary>Asynchronously records an immutable Merkle-chained audit entry for a permitted or policy-denied disclosure decision.</summary>
+    /// <param name="request">Disclosure decision evaluation inputs.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    Task<ConsentDisclosureAuditRecord> RecordDecisionAsync(
+        ConsentDisclosureEvaluationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(RecordDecision(request));
+    }
+
+    /// <summary>
+    /// Asynchronously queries consent disclosure audit records visible to the caller's tenant and scope.
+    /// Unrelated or unauthorized callers receive an empty result without leaking counts or identifiers.
+    /// </summary>
+    /// <param name="query">Caller authorization scope and filters.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    Task<ConsentDisclosureAuditQueryResult> QueryDecisionsAsync(
+        ConsentDisclosureAuditQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(QueryDecisions(query));
+    }
+
+    /// <summary>Asynchronously verifies Merkle chain integrity for all consent disclosure audit entries in the tenant.</summary>
+    /// <param name="tenantId">Strongly-typed tenant scope identifier.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    Task<GxPAuditVerificationResult> VerifyIntegrityAsync(
+        ClinicalTenantId tenantId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(VerifyIntegrity(tenantId));
+    }
 }
 
 internal sealed class ConsentDisclosureAuditService(
