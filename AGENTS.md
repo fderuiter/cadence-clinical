@@ -115,7 +115,10 @@ browser correction test. Keep skipped coverage visible and unqualified.
 GxP sync writes a preview to `TestResults/gxp/preview/`. Generated RTM and
 IQ/OQ/PQ report changes are reserved for the integration owner.
 
-See `docs/parity/README.md` for Stage C baseline comparison and Stage D routing.
+Use the [parity comparison rubric](docs/clean-room-baseline/03-master-spec/06-parity-comparison-rubric.md)
+for Stage C baseline comparison and the [parity audit procedure](docs/parity/AUDIT-PROCEDURE.md)
+for dispositions, priority scoring and Stage D evidence. The generated
+[parity scorecard](docs/parity/README.md) ranks the current candidates.
 
 ## Working from issues and Stitch
 
