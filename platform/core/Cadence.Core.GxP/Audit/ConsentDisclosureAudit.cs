@@ -132,28 +132,12 @@ public sealed record ConsentDisclosureAuditQueryResult(
 /// </summary>
 public interface IConsentDisclosureAuditService
 {
-    /// <summary>Records an immutable Merkle-chained audit entry for a permitted or policy-denied disclosure decision.</summary>
-    ConsentDisclosureAuditRecord RecordDecision(ConsentDisclosureEvaluationRequest request);
-
-    /// <summary>
-    /// Queries consent disclosure audit records visible to the caller's tenant and scope.
-    /// Unrelated or unauthorized callers receive an empty result without leaking counts or identifiers.
-    /// </summary>
-    ConsentDisclosureAuditQueryResult QueryDecisions(ConsentDisclosureAuditQuery query);
-
-    /// <summary>Verifies Merkle chain integrity for all consent disclosure audit entries in the tenant.</summary>
-    GxPAuditVerificationResult VerifyIntegrity(ClinicalTenantId tenantId);
-
     /// <summary>Asynchronously records an immutable Merkle-chained audit entry for a permitted or policy-denied disclosure decision.</summary>
     /// <param name="request">Disclosure decision evaluation inputs.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
     Task<ConsentDisclosureAuditRecord> RecordDecisionAsync(
         ConsentDisclosureEvaluationRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(RecordDecision(request));
-    }
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Asynchronously queries consent disclosure audit records visible to the caller's tenant and scope.
@@ -163,22 +147,29 @@ public interface IConsentDisclosureAuditService
     /// <param name="cancellationToken">Request cancellation token.</param>
     Task<ConsentDisclosureAuditQueryResult> QueryDecisionsAsync(
         ConsentDisclosureAuditQuery query,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(QueryDecisions(query));
-    }
+        CancellationToken cancellationToken = default);
 
     /// <summary>Asynchronously verifies Merkle chain integrity for all consent disclosure audit entries in the tenant.</summary>
     /// <param name="tenantId">Strongly-typed tenant scope identifier.</param>
     /// <param name="cancellationToken">Request cancellation token.</param>
     Task<GxPAuditVerificationResult> VerifyIntegrityAsync(
         ClinicalTenantId tenantId,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(VerifyIntegrity(tenantId));
-    }
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Records an immutable Merkle-chained audit entry for a permitted or policy-denied disclosure decision.</summary>
+    ConsentDisclosureAuditRecord RecordDecision(ConsentDisclosureEvaluationRequest request) =>
+        Task.Run(() => RecordDecisionAsync(request, CancellationToken.None)).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Queries consent disclosure audit records visible to the caller's tenant and scope.
+    /// Unrelated or unauthorized callers receive an empty result without leaking counts or identifiers.
+    /// </summary>
+    ConsentDisclosureAuditQueryResult QueryDecisions(ConsentDisclosureAuditQuery query) =>
+        Task.Run(() => QueryDecisionsAsync(query, CancellationToken.None)).GetAwaiter().GetResult();
+
+    /// <summary>Verifies Merkle chain integrity for all consent disclosure audit entries in the tenant.</summary>
+    GxPAuditVerificationResult VerifyIntegrity(ClinicalTenantId tenantId) =>
+        Task.Run(() => VerifyIntegrityAsync(tenantId, CancellationToken.None)).GetAwaiter().GetResult();
 }
 
 internal sealed class ConsentDisclosureAuditService(
@@ -191,6 +182,30 @@ internal sealed class ConsentDisclosureAuditService(
 
     private readonly ConcurrentDictionary<ClinicalTenantId, List<ConsentDisclosureAuditRecord>> _recordsByTenant = new();
     private readonly ConcurrentDictionary<ClinicalTenantId, object> _locks = new();
+
+    public Task<ConsentDisclosureAuditRecord> RecordDecisionAsync(
+        ConsentDisclosureEvaluationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(RecordDecision(request));
+    }
+
+    public Task<ConsentDisclosureAuditQueryResult> QueryDecisionsAsync(
+        ConsentDisclosureAuditQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(QueryDecisions(query));
+    }
+
+    public Task<GxPAuditVerificationResult> VerifyIntegrityAsync(
+        ClinicalTenantId tenantId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(VerifyIntegrity(tenantId));
+    }
 
     public ConsentDisclosureAuditRecord RecordDecision(ConsentDisclosureEvaluationRequest request)
     {

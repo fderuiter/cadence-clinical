@@ -84,6 +84,15 @@ public sealed class HttpBeaconBiometricLivenessEvaluatorTests
             return inner.AppendAsync(input, cancellationToken);
         }
 
+        public Task<GxPAuditChainEntry> StageAppendAsync(
+            BeaconDbContext db,
+            GxPAuditEntryInput input,
+            CancellationToken cancellationToken = default)
+        {
+            Inputs.Add(input);
+            return inner.StageAppendAsync(db, input, cancellationToken);
+        }
+
         public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
             ClinicalTenantId tenantId,
             string? entityName = null,

@@ -37,20 +37,6 @@ public sealed class PostgresBeaconConsentDisclosureAuditService(
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
 
     /// <inheritdoc />
-    public ConsentDisclosureAuditRecord RecordDecision(ConsentDisclosureEvaluationRequest request) =>
-        Task.Run(() => RecordDecisionAsync(request, CancellationToken.None)).GetAwaiter().GetResult();
-
-    /// <inheritdoc />
-    public ConsentDisclosureAuditQueryResult QueryDecisions(ConsentDisclosureAuditQuery query) =>
-        Task.Run(() => QueryDecisionsAsync(query, CancellationToken.None)).GetAwaiter().GetResult();
-
-    /// <inheritdoc />
-    public GxPAuditVerificationResult VerifyIntegrity(ClinicalTenantId tenantId) =>
-        Task.Run(() => VerifyIntegrityAsync(tenantId, CancellationToken.None)).GetAwaiter().GetResult();
-
-    /// <summary>Asynchronously persists a Merkle-chained consent disclosure decision in <see cref="BeaconDbContext"/>.</summary>
-    /// <param name="request">Disclosure decision evaluation inputs.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
     public async Task<ConsentDisclosureAuditRecord> RecordDecisionAsync(
         ConsentDisclosureEvaluationRequest request,
         CancellationToken cancellationToken = default)
@@ -178,9 +164,7 @@ public sealed class PostgresBeaconConsentDisclosureAuditService(
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Asynchronously queries consent disclosure audit records visible to the caller's tenant and scope.</summary>
-    /// <param name="query">Caller authorization scope and filters.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <inheritdoc />
     public async Task<ConsentDisclosureAuditQueryResult> QueryDecisionsAsync(
         ConsentDisclosureAuditQuery query,
         CancellationToken cancellationToken = default)
@@ -293,9 +277,7 @@ public sealed class PostgresBeaconConsentDisclosureAuditService(
             Masked: masked);
     }
 
-    /// <summary>Asynchronously verifies Merkle chain integrity for consent disclosure audit entries in <paramref name="tenantId"/>.</summary>
-    /// <param name="tenantId">Strongly-typed tenant scope identifier.</param>
-    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <inheritdoc />
     public Task<GxPAuditVerificationResult> VerifyIntegrityAsync(
         ClinicalTenantId tenantId,
         CancellationToken cancellationToken = default) =>

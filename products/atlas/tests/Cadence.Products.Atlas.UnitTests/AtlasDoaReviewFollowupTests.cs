@@ -452,6 +452,10 @@ public sealed class AtlasDoaReviewFollowupTests
                 input.OccurredAtUtc));
         }
 
+        public Task<GxPAuditChainEntry> StageAppendAsync(
+            AtlasDbContext db, GxPAuditEntryInput input, CancellationToken cancellationToken = default) =>
+            AppendAsync(input, cancellationToken);
+
         public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(ClinicalTenantId tenantId, string? entityName = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<GxPAuditChainEntry>>([]);
 

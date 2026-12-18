@@ -134,8 +134,7 @@ public interface IGxPMerkleAuditService<TContext>
     Task<GxPAuditChainEntry> StageAppendAsync(
         TContext db,
         GxPAuditEntryInput input,
-        CancellationToken cancellationToken = default) =>
-        AppendAsync(input, cancellationToken);
+        CancellationToken cancellationToken = default);
 
     /// <summary>Asynchronously returns the ordered audit chain entries in <typeparamref name="TContext"/> for <paramref name="tenantId"/>.</summary>
     Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(
@@ -157,6 +156,16 @@ internal sealed class InMemoryGxPMerkleAuditService<TContext> : IGxPMerkleAuditS
 
     public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_inner.Append(input));
+    }
+
+    public Task<GxPAuditChainEntry> StageAppendAsync(
+        TContext db,
+        GxPAuditEntryInput input,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(_inner.Append(input));
     }

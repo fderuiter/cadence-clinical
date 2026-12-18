@@ -343,6 +343,12 @@ public sealed class PlatformHostResidencyWiringTests
         public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default) =>
             Task.FromResult(Append(input));
 
+        public Task<GxPAuditChainEntry> StageAppendAsync(
+            BeaconDbContext db,
+            GxPAuditEntryInput input,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Append(input));
+
         public IReadOnlyList<GxPAuditChainEntry> GetChain(ClinicalTenantId tenantId, string? entityName = null) => [];
 
         public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(ClinicalTenantId tenantId, string? entityName = null, CancellationToken cancellationToken = default) =>

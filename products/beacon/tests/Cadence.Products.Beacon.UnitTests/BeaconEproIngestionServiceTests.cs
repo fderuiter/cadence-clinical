@@ -309,6 +309,15 @@ public sealed class BeaconEproIngestionServiceTests
             return inner.AppendAsync(input, cancellationToken);
         }
 
+        public Task<GxPAuditChainEntry> StageAppendAsync(
+            BeaconDbContext db,
+            GxPAuditEntryInput input,
+            CancellationToken cancellationToken = default)
+        {
+            Inputs.Add(input);
+            return inner.StageAppendAsync(db, input, cancellationToken);
+        }
+
         public Task<GxPAuditVerificationResult> VerifyChainAsync(
             ClinicalTenantId tenantId,
             string? entityName = null,
