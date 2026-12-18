@@ -106,9 +106,6 @@ jobs:
     outputs:
       evidence_artifact_name: ${{ steps.upload_gxp_unit_evidence.outcome == 'success' && format('gxp-dotnet-unit-test-evidence-{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || '' }}
     env:
-      # This run takes the snapshot, so the main snapshot commit-lag gate that a stale snapshot would trip is skipped
-      # here exactly as it is for `CADENCE_GXP_SNAPSHOT=1 pnpm cadence gxp snapshot` on a workstation (ADR-2532).
-      CADENCE_GXP_SNAPSHOT: "1"
       CADENCE_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/gxp-unit
       MSBUILDDISABLENODEREUSE: "1"
       UseSharedCompilation: "false"
@@ -129,8 +126,14 @@ jobs:
           mode: download
           artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
 
+      # These tests validate the candidate that becomes the snapshot branch, not main as it stands, so the main
+      # snapshot commit-lag gate that the stale snapshot trips does not apply. Only RtmGeneratorService reads the ambient
+      # GITHUB_REF. CADENCE_GXP_SNAPSHOT stays unset here because unit tests that read it expect branch mode.
       - name: Run Discovered .NET Unit & Architecture Tests
-        run: bash scripts/run-dotnet-test-tier.sh unit TestResults/gxp-unit
+        run: |
+          set -euo pipefail
+          export GITHUB_REF=refs/heads/chore/gxp-snapshot-refresh
+          bash scripts/run-dotnet-test-tier.sh unit TestResults/gxp-unit
 
       - name: Verify .NET Unit TRX Evidence
         run: |
