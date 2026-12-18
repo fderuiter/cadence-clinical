@@ -171,11 +171,8 @@ public static partial class CadenceTelemetryExtensions
         return builder;
     }
 
-    /// <summary>Named OpenAPI document for the Clinical Kernel host's own endpoints (<c>/openapi/kernel.json</c>).</summary>
+    /// <summary>Named OpenAPI document for the Clinical Kernel host's core endpoints (<c>/openapi/kernel.json</c>).</summary>
     public const string KernelOpenApiDocument = "kernel";
-
-    /// <summary>Application name of the kernel composition host.</summary>
-    private const string KernelHostApplicationName = "Cadence.Kernel.Host";
 
     /// <summary>
     /// Registers a named OpenAPI document served at <c>/openapi/{documentName}.json</c>. When
@@ -291,10 +288,6 @@ public static partial class CadenceTelemetryExtensions
             AddCadenceOpenApiServerTransformer(options);
         });
         builder.Services.ConfigureAll<OpenApiOptions>(options => options.AddSchemaTransformer<KernelWireTypesOpenApiTransformer>());
-        if (string.Equals(builder.Environment.ApplicationName, KernelHostApplicationName, StringComparison.Ordinal))
-        {
-            builder.Services.AddCadenceOpenApiDocument(KernelOpenApiDocument, includeUngrouped: true);
-        }
 
         return builder;
     }

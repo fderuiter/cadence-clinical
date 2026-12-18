@@ -27,6 +27,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Kernel.Modules;
 using Cadence.ToolingCore.Primitives;
 using Cadence.ToolingCore.Services;
+using Cadence.Topology;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -377,7 +378,8 @@ public static partial class Program
             using var configuredFactory = factory.WithWebHostBuilder(CreateExportHostConfiguration(contentRoot));
             using var client = configuredFactory.CreateClient();
 
-            var availableDocuments = new List<string> { "kernel" };
+            var availableDocuments = new List<string>(
+                PlatformProductCatalog.KernelBoundedContextContracts);
             availableDocuments.AddRange(
                 configuredFactory.Services
                     .GetServices<CadenceModuleRegistration>()
@@ -389,10 +391,15 @@ public static partial class Program
                 ? availableDocuments.Where(targetServices.Contains).ToList()
                 : availableDocuments;
 
+            string kernelPrefix = ToSchemaPrefix(PlatformProductCatalog.KernelContractName);
             bool allSucceeded = true;
             foreach (string documentName in documentsToExport)
             {
-                string prefix = ToSchemaPrefix(documentName);
+                bool isKernelDocument = string.Equals(documentName, PlatformProductCatalog.KernelContractName, StringComparison.OrdinalIgnoreCase)
+                    || PlatformProductCatalog.IsKernelDomainContract(documentName);
+                string prefix = isKernelDocument
+                    ? kernelPrefix
+                    : ToSchemaPrefix(documentName);
                 result.StdoutLines.Add($"[INFO] Exporting Cadence.Kernel.Host OpenAPI document '{documentName}' (prefix '{prefix}')...");
                 var docObj = await FetchAndNamespaceDocumentAsync(client, $"/openapi/{documentName}.json", prefix, result.StderrLines);
                 if (docObj == null)

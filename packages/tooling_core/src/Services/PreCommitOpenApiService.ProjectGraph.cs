@@ -102,6 +102,7 @@ public static partial class PreCommitOpenApiService
         else
         {
             string appDir = string.Equals(service, "kernel", StringComparison.OrdinalIgnoreCase)
+                || IsKernelDomainContractService(service)
                 ? "kernel-api"
                 : service.ToLowerInvariant();
             srcDir = Path.Combine(repoRoot, "apps", appDir, "src");
@@ -349,6 +350,12 @@ public static partial class PreCommitOpenApiService
         if (normalized.StartsWith(FolioEcrfModuleDirectory + "/", StringComparison.OrdinalIgnoreCase))
         {
             return "execution_forms";
+        }
+
+        if (normalized.StartsWith(KernelApiDirectoryPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            string relativeInsideApi = normalized[KernelApiDirectoryPrefix.Length..];
+            return ResolveKernelApiFileToSingleContract(relativeInsideApi) ?? PlatformProductCatalog.KernelContractName;
         }
 
         if (normalized.StartsWith(PlatformHostDirectory + "/", StringComparison.OrdinalIgnoreCase)

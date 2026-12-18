@@ -56,7 +56,11 @@ public sealed class GatewayOpenApiTests
                  {
                      "/openapi/cadence.json",
                      "/openapi/kernel.json",
+                     "/openapi/kernel_governance.json",
+                     "/openapi/kernel_observations.json",
+                     "/openapi/kernel_trust.json",
                      "/openapi/execution_forms.json",
+                     "/openapi/intelligence.json",
                      "/openapi/platform.json",
                      "/openapi/assure.json",
                      "/openapi/tickets.json",
@@ -172,7 +176,7 @@ public sealed class GatewayOpenApiTests
         });
         authClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        foreach (string path in new[] { "/openapi/cadence.json", "/openapi/tickets.json", "/openapi/v1.json", "/scalar/cadence" })
+        foreach (string path in new[] { "/openapi/cadence.json", "/openapi/kernel_governance.json", "/openapi/tickets.json", "/openapi/v1.json", "/scalar/cadence" })
         {
             using var anonResponse = await anonClient.GetAsync(path, ct);
             anonResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);

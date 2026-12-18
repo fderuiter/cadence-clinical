@@ -59,7 +59,9 @@ public sealed class ServiceTopologyTests
         services.Select(s => s.Name).Should().Contain("fileshare");
         PlatformProductCatalog.ProductPrefixes.Should().HaveCount(8);
         PlatformProductCatalog.PlatformModuleContracts.Keys.Should().BeEquivalentTo(["platform", .. PlatformProductCatalog.ProductPrefixes]);
-        PlatformProductCatalog.KernelModuleContracts.Keys.Should().BeEquivalentTo("kernel", "intelligence", "execution_forms");
+        PlatformProductCatalog.KernelDomainContracts.Should().HaveCount(7);
+        PlatformProductCatalog.KernelModuleContracts.Keys.Should().BeEquivalentTo(
+            [.. PlatformProductCatalog.KernelBoundedContextContracts, "intelligence", "execution_forms"]);
     }
 
     /// <summary>
