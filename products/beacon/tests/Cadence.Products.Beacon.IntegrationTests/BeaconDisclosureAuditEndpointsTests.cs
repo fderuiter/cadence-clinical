@@ -14,6 +14,7 @@ using Cadence.Products.Beacon.Audit;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Endpoints;
 using Cadence.Products.Beacon.Persistence;
+using Cadence.Products.Beacon.Subjects;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.TestSupport.Hosting;
@@ -126,6 +127,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IAsyncLifetime
         ClinicalParticipantId withdrawnParticipant = ClinicalParticipantId.New();
 
         Guid activeRecordId = await SeedActiveConsentAsync(tenantId, studyId, siteId, activeParticipant, ct);
+        await SeedEnrolledSubjectAsync(tenantId, studyId, siteId, unconsentedParticipant, 1, ct);
         await SeedActiveConsentAsync(tenantId, studyId, siteId, reconsentParticipant, ct);
         await SeedActiveConsentAsync(tenantId, studyId, siteId, ineligibleParticipant, ct);
         await SeedActiveConsentAsync(tenantId, studyId, siteId, withdrawnParticipant, ct);
@@ -244,7 +246,15 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IAsyncLifetime
             ct);
         unknownSite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        // 4. Omitting SiteKey for participantA (enrolled at siteA) -> 200 OK with server-resolved SiteKey = siteA
+        // 4. Supplying caller's own SiteKey for participant with no consent or enrollment -> fail closed 403
+        HttpResponseMessage unknownSiteWithCallerSite = await siteAClient.PostAsJsonAsync(
+            $"/api/v1/beacon/studies/{studyId}/consent-disclosures/evaluate",
+            BuildRequest(unknownSiteParticipant.Value, siteKey: siteA.Value),
+            SingleProductTestHost.PlatformJsonOptions,
+            ct);
+        unknownSiteWithCallerSite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 5. Omitting SiteKey for participantA (enrolled at siteA) -> 200 OK with server-resolved SiteKey = siteA
         ConsentDisclosureAuditRecord resolved = await PostEvaluateAsync(siteAClient, studyId, participantA.Value, siteKey: null, ct);
         resolved.SiteKey.Should().Be(siteA.Value);
         resolved.Outcome.Should().Be(ConsentDisclosureOutcome.Permitted);
@@ -420,5 +430,29 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IAsyncLifetime
         });
         await db.SaveChangesAsync(ct);
         return id;
+    }
+
+    private async Task SeedEnrolledSubjectAsync(
+        ClinicalTenantId tenantId,
+        ClinicalStudyId studyId,
+        ClinicalSiteId siteId,
+        ClinicalParticipantId participantId,
+        int enrollmentIndex,
+        CancellationToken ct)
+    {
+        using IServiceScope scope = _host.Services.CreateScope();
+        BeaconDbContext db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+        var subject = ClinicalSubject.Create(
+            tenantId,
+            new BeaconSubjectCode($"SUBJ-{enrollmentIndex:D4}-{participantId.Value.ToString("N")[..6]}"),
+            new BeaconStudyCode(studyId.ToString()),
+            new BeaconSiteCode(siteId.ToString()),
+            enrollmentIndex,
+            encryptedDemographics: null,
+            stratFactors: null,
+            kernelEnrollmentId: null,
+            id: new BeaconSubjectId(participantId.Value));
+        db.ClinicalSubjects.Add(subject);
+        await db.SaveChangesAsync(ct);
     }
 }

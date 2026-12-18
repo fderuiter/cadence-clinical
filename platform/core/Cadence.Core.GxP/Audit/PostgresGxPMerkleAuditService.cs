@@ -38,6 +38,21 @@ public sealed class PostgresGxPMerkleAuditService<TContext>(IServiceScopeFactory
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         TContext db = scope.ServiceProvider.GetRequiredService<TContext>();
 
+        return await db.ExecuteGxPProductWriteAsync(
+            ct => StageAppendAsync(db, input, ct),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<GxPAuditChainEntry> StageAppendAsync(
+        TContext db,
+        GxPAuditEntryInput input,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(input);
+        ValidateInput(input);
+
         string entityName = input.EntityName.Trim();
         string actorId = input.ActorId.Trim();
         string action = input.Action.Trim();
@@ -46,64 +61,78 @@ public sealed class PostgresGxPMerkleAuditService<TContext>(IServiceScopeFactory
         string payloadJson = input.PayloadJson ?? string.Empty;
         DateTime normalizedUtc = AuditLogEntry.NormalizeTimestamp(input.OccurredAtUtc.UtcDateTime);
 
-        AuditLogEntry persisted = await db.ExecuteGxPProductWriteAsync(
-            async ct =>
-            {
-                if (db.Database.IsNpgsql())
-                {
-                    string lockKey = $"{db.SchemaName}|{input.TenantId.Value:D}|{entityName}";
-                    await db.Database
-                        .ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", ct)
-                        .ConfigureAwait(false);
-                }
+        if (db.Database.IsNpgsql())
+        {
+            string lockKey = $"{db.SchemaName}|{input.TenantId.Value:D}|{entityName}";
+            await db.Database
+                .ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken)
+                .ConfigureAwait(false);
+        }
 
-                IQueryable<AuditLogEntry> tenantEntityEntries = db.AuditLogEntries.AsNoTracking()
-                    .Where(e => EF.Property<ClinicalTenantId>(e, StandaloneTenantModelExtensions.TenantPropertyName) == input.TenantId
-                        && e.EntityName == entityName);
+        AuditLogEntry? localTip = db.ChangeTracker.Entries<AuditLogEntry>()
+            .Where(e => e.State == EntityState.Added
+                && string.Equals(e.Entity.EntityName, entityName, StringComparison.Ordinal)
+                && Equals(e.Property(StandaloneTenantModelExtensions.TenantPropertyName).CurrentValue, input.TenantId))
+            .Select(static e => e.Entity)
+            .OrderByDescending(static e => e.VersionIndex)
+            .ThenByDescending(static e => e.Timestamp)
+            .ThenByDescending(static e => e.Id)
+            .FirstOrDefault();
 
-                var tip = await tenantEntityEntries
-                    .Where(e => !tenantEntityEntries.Any(sub => sub.PredecessorHash == e.BlockHash))
-                    .OrderByDescending(e => e.Timestamp)
-                    .ThenByDescending(e => e.VersionIndex)
-                    .ThenByDescending(e => e.Id)
-                    .Select(e => new { e.BlockHash, e.VersionIndex })
-                    .FirstOrDefaultAsync(ct)
-                    .ConfigureAwait(false);
+        string predecessor;
+        long nextVersion;
+        if (localTip is not null)
+        {
+            predecessor = localTip.BlockHash;
+            nextVersion = localTip.VersionIndex + 1L;
+        }
+        else
+        {
+            IQueryable<AuditLogEntry> tenantEntityEntries = db.AuditLogEntries.AsNoTracking()
+                .Where(e => EF.Property<ClinicalTenantId>(e, StandaloneTenantModelExtensions.TenantPropertyName) == input.TenantId
+                    && e.EntityName == entityName);
 
-                string predecessor = tip is null ? AuditLogEntry.GenesisPredecessorHash : tip.BlockHash;
-                long nextVersion = tip is null ? 1L : tip.VersionIndex + 1L;
-                string blockHash = AuditLogEntry.ComputeBlockHash(
-                    entityName,
-                    entityKey,
-                    action,
-                    normalizedUtc,
-                    actorId,
-                    nextVersion,
-                    payloadJson,
-                    predecessor);
+            var tip = await tenantEntityEntries
+                .Where(e => !tenantEntityEntries.Any(sub => sub.PredecessorHash == e.BlockHash))
+                .OrderByDescending(e => e.Timestamp)
+                .ThenByDescending(e => e.VersionIndex)
+                .ThenByDescending(e => e.Id)
+                .Select(e => new { e.BlockHash, e.VersionIndex })
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
 
-                var record = new AuditLogEntry
-                {
-                    Id = Guid.CreateVersion7(),
-                    EntityName = entityName,
-                    EntityId = entityKey,
-                    Action = action,
-                    Timestamp = normalizedUtc,
-                    UserId = actorId,
-                    ReasonForChange = reason,
-                    VersionIndex = nextVersion,
-                    ChangesJson = payloadJson,
-                    PredecessorHash = predecessor,
-                    BlockHash = blockHash,
-                };
+            predecessor = tip is null ? AuditLogEntry.GenesisPredecessorHash : tip.BlockHash;
+            nextVersion = tip is null ? 1L : tip.VersionIndex + 1L;
+        }
 
-                db.AuditLogEntries.Add(record);
-                db.Entry(record).Property(StandaloneTenantModelExtensions.TenantPropertyName).CurrentValue = input.TenantId;
-                return record;
-            },
-            cancellationToken).ConfigureAwait(false);
+        string blockHash = AuditLogEntry.ComputeBlockHash(
+            entityName,
+            entityKey,
+            action,
+            normalizedUtc,
+            actorId,
+            nextVersion,
+            payloadJson,
+            predecessor);
 
-        return ToChainEntry(persisted, input.TenantId);
+        var record = new AuditLogEntry
+        {
+            Id = Guid.CreateVersion7(),
+            EntityName = entityName,
+            EntityId = entityKey,
+            Action = action,
+            Timestamp = normalizedUtc,
+            UserId = actorId,
+            ReasonForChange = reason,
+            VersionIndex = nextVersion,
+            ChangesJson = payloadJson,
+            PredecessorHash = predecessor,
+            BlockHash = blockHash,
+        };
+
+        db.AuditLogEntries.Add(record);
+        db.Entry(record).Property(StandaloneTenantModelExtensions.TenantPropertyName).CurrentValue = input.TenantId;
+        return ToChainEntry(record, input.TenantId);
     }
 
     /// <inheritdoc />

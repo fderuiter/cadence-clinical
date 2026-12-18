@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -9,6 +11,7 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Time;
 using Cadence.Database;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel.Recovery;
 using Cadence.Products.Beacon.Audit;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Testing;
@@ -199,10 +202,147 @@ public sealed class BeaconDisclosureAuditPostgresTests(BeaconPostgresFixture fix
         crossTenant.Items.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(GxPProductTransactionStage.AfterSaveBeforeSigEnlist)]
+    [InlineData(GxPProductTransactionStage.AfterSigEnlistBeforeCommit)]
+    public async Task RecordDecision_RollsBackMerkleAuditAndDecisionRow_WhenCommitStageFails(
+        GxPProductTransactionStage failStage)
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string roleConn = fixture.RlsConnectionString!;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        Guid studyId = Guid.CreateVersion7();
+        Guid siteId = Guid.CreateVersion7();
+        Guid participantId = Guid.CreateVersion7();
+
+        using ServiceProvider sp = CreatePostgresAuditProvider(roleConn, tenant, out _);
+        var audit = sp.GetRequiredService<PostgresBeaconConsentDisclosureAuditService>();
+        var merkle = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
+
+        var injector = new FailingStageFaultInjector(failStage);
+        using IDisposable faultLease = GxPProductTransactionFaultInjectorAmbient.Push(injector);
+
+        Func<Task> act = () => audit.RecordDecisionAsync(
+            new ConsentDisclosureEvaluationRequest(
+                TenantId: tenant,
+                StudyKey: studyId,
+                SiteKey: siteId,
+                ParticipantKey: participantId,
+                ActorId: "user:fault-test",
+                RecipientId: "org:central-lab",
+                Outcome: ConsentDisclosureOutcome.Permitted,
+                PolicyContext: new ConsentDisclosurePolicyContext("POL-FAULT", "1.0", "Safety", "DIR-FAULT"),
+                ReasonForChange: "Fault injection rollback verification"),
+            ct);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage($"*Simulated fault at {failStage}*");
+
+        IReadOnlyList<GxPAuditChainEntry> chain = await merkle.GetChainAsync(
+            tenant,
+            PostgresBeaconConsentDisclosureAuditService.AuditEntityName,
+            ct);
+        chain.Should().BeEmpty("Merkle audit entry must roll back atomically with the failed disclosure decision transaction");
+
+        ConsentDisclosureAuditQueryResult queried = await audit.QueryDecisionsAsync(
+            new ConsentDisclosureAuditQuery(
+                TenantId: tenant,
+                CallerActorId: "user:gov-auditor",
+                HasGovernanceAuditPrivilege: true,
+                StudyKey: studyId,
+                SiteScopeUnrestricted: true),
+            ct);
+        queried.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RecordDecision_ProducesSingleChainEntryAndWriteReceipts_WhenTransactionRetries()
+    {
+        fixture.SkipIfUnavailable();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string roleConn = fixture.RlsConnectionString!;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        Guid studyId = Guid.CreateVersion7();
+        Guid siteId = Guid.CreateVersion7();
+        Guid participantId = Guid.CreateVersion7();
+
+        using ServiceProvider sp = CreatePostgresAuditProvider(roleConn, tenant, out _, enableRetryOnFailure: true);
+        var audit = sp.GetRequiredService<PostgresBeaconConsentDisclosureAuditService>();
+        var merkle = sp.GetRequiredService<IGxPMerkleAuditService<BeaconDbContext>>();
+
+        var retryInjector = new FailOnceTransientFaultInjector(GxPProductTransactionStage.AfterSaveBeforeSigEnlist);
+        var receiptCapturer = new CapturingProductWriteReceiptWriter();
+        using IDisposable faultLease = GxPProductTransactionFaultInjectorAmbient.Push(retryInjector);
+        using IDisposable receiptLease = ProductWriteReceiptWriterAmbient.Push(receiptCapturer);
+
+        ConsentDisclosureAuditRecord record = await audit.RecordDecisionAsync(
+            new ConsentDisclosureEvaluationRequest(
+                TenantId: tenant,
+                StudyKey: studyId,
+                SiteKey: siteId,
+                ParticipantKey: participantId,
+                ActorId: "user:retry-test",
+                RecipientId: "org:central-lab",
+                Outcome: ConsentDisclosureOutcome.Permitted,
+                PolicyContext: new ConsentDisclosurePolicyContext("POL-RETRY", "1.0", "Safety", "DIR-RETRY"),
+                ReasonForChange: "Retry idempotency and write receipt verification"),
+            ct);
+
+        retryInjector.ObservedCount.Should().Be(2, "transient failure at AfterSaveBeforeSigEnlist must trigger an execution-strategy retry");
+
+        IReadOnlyList<GxPAuditChainEntry> chain = await merkle.GetChainAsync(
+            tenant,
+            PostgresBeaconConsentDisclosureAuditService.AuditEntityName,
+            ct);
+        chain.Should().ContainSingle("a retried transaction must append exactly one Merkle chain entry per disclosure decision");
+        chain[0].EntryId.Should().Be(record.AuditEntryId);
+        chain[0].BlockHash.Should().Be(record.BlockHash);
+
+        GxPAuditVerificationResult integrity = await audit.VerifyIntegrityAsync(tenant, ct);
+        integrity.IsValid.Should().BeTrue();
+        integrity.VerifiedCount.Should().Be(1);
+
+        // Both the BeaconConsentDisclosureAuditRecord row and the ConsentDisclosureDecision Merkle chain entry must emit receipts.
+        receiptCapturer.LastBatch.Should().Contain(r =>
+            r.TenantId.Value == tenant.Value
+            && r.SchemaName == BeaconDbContext.BeaconSchemaName
+            && r.EntityName == PostgresBeaconConsentDisclosureAuditService.AuditEntityName
+            && r.Action == "DISCLOSURE_PERMITTED"
+            && r.BlockHash == record.BlockHash);
+
+        receiptCapturer.LastBatch.Should().Contain(r =>
+            r.TenantId.Value == tenant.Value
+            && r.SchemaName == BeaconDbContext.BeaconSchemaName
+            && r.EntityName == nameof(BeaconConsentDisclosureAuditRecord));
+
+        // Standalone direct Merkle append must also emit a product write receipt.
+        GxPAuditChainEntry standalone = await merkle.AppendAsync(
+            new GxPAuditEntryInput(
+                TenantId: tenant,
+                ActorId: "user:standalone-merkle",
+                Action: "DISCLOSURE_DENIED",
+                EntityName: PostgresBeaconConsentDisclosureAuditService.AuditEntityName,
+                EntityKey: $"{studyId:D}:{participantId:D}:{Guid.CreateVersion7():D}",
+                ReasonForChange: "Standalone Merkle append receipt verification",
+                PayloadJson: "{}",
+                OccurredAtUtc: FixedNow.AddMinutes(1)),
+            ct);
+
+        receiptCapturer.LastBatch.Should().ContainSingle(r =>
+            r.TenantId.Value == tenant.Value
+            && r.SchemaName == BeaconDbContext.BeaconSchemaName
+            && r.EntityName == PostgresBeaconConsentDisclosureAuditService.AuditEntityName
+            && r.BlockHash == standalone.BlockHash);
+    }
+
     private static ServiceProvider CreatePostgresAuditProvider(
         string connectionString,
         ClinicalTenantId rlsTenantId,
-        out FakeGxPClock clock)
+        out FakeGxPClock clock,
+        bool enableRetryOnFailure = false)
     {
         clock = new FakeGxPClock(FixedNow);
         var services = new ServiceCollection();
@@ -212,7 +352,14 @@ public sealed class BeaconDisclosureAuditPostgresTests(BeaconPostgresFixture fix
         {
             options.UseNpgsql(
                 connectionString,
-                npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BeaconDbContext.BeaconSchemaName));
+                npgsql =>
+                {
+                    npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BeaconDbContext.BeaconSchemaName);
+                    if (enableRetryOnFailure)
+                    {
+                        npgsql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromMilliseconds(50), errorCodesToAdd: null);
+                    }
+                });
             options.AddInterceptors(
                 new GxPAuditInterceptor(() => "beacon-disclosure-pg-test", new FakeClock(FixedNow)),
                 new BeaconIntegrationHostSupport.TenantRlsConnectionInterceptor(rlsTenantId));
@@ -221,5 +368,58 @@ public sealed class BeaconDisclosureAuditPostgresTests(BeaconPostgresFixture fix
         services.AddSingleton<IGxPMerkleAuditService<BeaconDbContext>, PostgresGxPMerkleAuditService<BeaconDbContext>>();
         services.AddSingleton<PostgresBeaconConsentDisclosureAuditService>();
         return services.BuildServiceProvider();
+    }
+
+    private sealed class FailingStageFaultInjector(GxPProductTransactionStage targetStage) : IGxPProductTransactionFaultInjector
+    {
+        public ValueTask OnStageAsync(GxPProductTransactionStage stage, CancellationToken cancellationToken = default)
+        {
+            if (stage == targetStage)
+            {
+                throw new InvalidOperationException($"Simulated fault at {stage}.");
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FailOnceTransientFaultInjector(GxPProductTransactionStage targetStage) : IGxPProductTransactionFaultInjector
+    {
+        public int ObservedCount { get; private set; }
+
+        public ValueTask OnStageAsync(GxPProductTransactionStage stage, CancellationToken cancellationToken = default)
+        {
+            if (stage == targetStage)
+            {
+                ObservedCount++;
+                if (ObservedCount == 1)
+                {
+                    throw new PostgresException(
+                        messageText: "Simulated serialization failure for retry test",
+                        severity: "ERROR",
+                        invariantSeverity: "ERROR",
+                        sqlState: PostgresErrorCodes.SerializationFailure);
+                }
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class CapturingProductWriteReceiptWriter : IProductWriteReceiptWriter
+    {
+        public IReadOnlyList<ProductWriteReceipt> LastBatch { get; private set; } = [];
+
+        public Task RecordReceiptsAsync(
+            DbConnection connection,
+            DbTransaction transaction,
+            IReadOnlyList<ProductWriteReceipt> receipts,
+            CancellationToken cancellationToken = default)
+        {
+            connection.Should().NotBeNull();
+            transaction.Should().NotBeNull();
+            LastBatch = receipts.ToArray();
+            return Task.CompletedTask;
+        }
     }
 }
