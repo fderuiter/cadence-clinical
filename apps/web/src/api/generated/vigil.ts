@@ -185,11 +185,7 @@ export interface components {
       /** Format: int64 */
       expected_version_index: number | string;
     };
-    Platform_ClinicalParticipantId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
+    Platform_ClinicalParticipantId: unknown;
     Platform_HttpValidationProblemDetails: {
       type?: null | string;
       title?: null | string;

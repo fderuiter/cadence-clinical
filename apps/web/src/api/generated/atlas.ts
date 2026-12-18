@@ -765,21 +765,9 @@ export interface components {
     };
     Platform_AtlasSiteCode: unknown;
     Platform_AtlasStudyCode: unknown;
-    Platform_ClinicalSiteId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalStudyId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
-    Platform_ClinicalTenantId: {
-      /** Format: uuid */
-      value?: string;
-      is_empty?: boolean;
-    };
+    Platform_ClinicalSiteId: unknown;
+    Platform_ClinicalStudyId: unknown;
+    Platform_ClinicalTenantId: unknown;
     Platform_ComplianceStatusResponse: {
       study_key: components["schemas"]["Platform_AtlasStudyCode"];
       site_key: null | components["schemas"]["Platform_AtlasSiteCode"];

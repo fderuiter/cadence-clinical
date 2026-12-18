@@ -104,11 +104,6 @@ jobs:
             dockerfile: docker/Dockerfile.dotnet
             app_name: interop
             build_target: runtime
-          - target: quality
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: quality
-            build_target: runtime
           - target: notifications
             context: .
             dockerfile: docker/Dockerfile.dotnet
@@ -129,20 +124,10 @@ jobs:
             dockerfile: docker/Dockerfile.dotnet
             app_name: tickets
             build_target: runtime
-          - target: eisf
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: eisf
-            build_target: runtime
           - target: econsent
             context: .
             dockerfile: docker/Dockerfile.dotnet
             app_name: econsent
-            build_target: runtime
-          - target: org
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: org
             build_target: runtime
           - target: fileshare
             context: .

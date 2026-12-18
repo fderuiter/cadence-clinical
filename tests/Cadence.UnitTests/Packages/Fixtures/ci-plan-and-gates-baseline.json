@@ -95,13 +95,6 @@
       "ImageTag": "cadence-interop:latest"
     },
     {
-      "Target": "quality",
-      "Context": ".",
-      "Dockerfile": "docker/Dockerfile.dotnet",
-      "AppName": "quality",
-      "ImageTag": "cadence-quality:latest"
-    },
-    {
       "Target": "notifications",
       "Context": ".",
       "Dockerfile": "docker/Dockerfile.dotnet",
@@ -130,25 +123,11 @@
       "ImageTag": "cadence-tickets:latest"
     },
     {
-      "Target": "eisf",
-      "Context": ".",
-      "Dockerfile": "docker/Dockerfile.dotnet",
-      "AppName": "eisf",
-      "ImageTag": "cadence-eisf:latest"
-    },
-    {
       "Target": "econsent",
       "Context": ".",
       "Dockerfile": "docker/Dockerfile.dotnet",
       "AppName": "econsent",
       "ImageTag": "cadence-econsent:latest"
-    },
-    {
-      "Target": "org",
-      "Context": ".",
-      "Dockerfile": "docker/Dockerfile.dotnet",
-      "AppName": "org",
-      "ImageTag": "cadence-org:latest"
     },
     {
       "Target": "fileshare",
@@ -1522,24 +1501,6 @@
               "Arguments": [
                 "build",
                 "-t",
-                "cadence-quality:latest",
-                "-f",
-                "docker/Dockerfile.dotnet",
-                "--target",
-                "runtime",
-                "--build-arg",
-                "APP_NAME=quality",
-                "."
-              ],
-              "CiText": "docker build",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "docker",
-              "Arguments": [
-                "build",
-                "-t",
                 "cadence-notifications:latest",
                 "-f",
                 "docker/Dockerfile.dotnet",
@@ -1612,24 +1573,6 @@
               "Arguments": [
                 "build",
                 "-t",
-                "cadence-eisf:latest",
-                "-f",
-                "docker/Dockerfile.dotnet",
-                "--target",
-                "runtime",
-                "--build-arg",
-                "APP_NAME=eisf",
-                "."
-              ],
-              "CiText": "docker build",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "docker",
-              "Arguments": [
-                "build",
-                "-t",
                 "cadence-econsent:latest",
                 "-f",
                 "docker/Dockerfile.dotnet",
@@ -1637,24 +1580,6 @@
                 "runtime",
                 "--build-arg",
                 "APP_NAME=econsent",
-                "."
-              ],
-              "CiText": "docker build",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "docker",
-              "Arguments": [
-                "build",
-                "-t",
-                "cadence-org:latest",
-                "-f",
-                "docker/Dockerfile.dotnet",
-                "--target",
-                "runtime",
-                "--build-arg",
-                "APP_NAME=org",
                 "."
               ],
               "CiText": "docker build",
@@ -1916,23 +1841,6 @@
                 "os,library",
                 "--severity",
                 "CRITICAL,HIGH",
-                "cadence-quality:latest"
-              ],
-              "CiText": "trivy image",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "trivy",
-              "Arguments": [
-                "image",
-                "--exit-code",
-                "1",
-                "--ignore-unfixed",
-                "--pkg-types",
-                "os,library",
-                "--severity",
-                "CRITICAL,HIGH",
                 "cadence-notifications:latest"
               ],
               "CiText": "trivy image",
@@ -2001,41 +1909,7 @@
                 "os,library",
                 "--severity",
                 "CRITICAL,HIGH",
-                "cadence-eisf:latest"
-              ],
-              "CiText": "trivy image",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "trivy",
-              "Arguments": [
-                "image",
-                "--exit-code",
-                "1",
-                "--ignore-unfixed",
-                "--pkg-types",
-                "os,library",
-                "--severity",
-                "CRITICAL,HIGH",
                 "cadence-econsent:latest"
-              ],
-              "CiText": "trivy image",
-              "AllowedExitCodes": null,
-              "ForwardsBaseRef": false
-            },
-            {
-              "FileName": "trivy",
-              "Arguments": [
-                "image",
-                "--exit-code",
-                "1",
-                "--ignore-unfixed",
-                "--pkg-types",
-                "os,library",
-                "--severity",
-                "CRITICAL,HIGH",
-                "cadence-org:latest"
               ],
               "CiText": "trivy image",
               "AllowedExitCodes": null,

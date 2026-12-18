@@ -686,18 +686,7 @@
           }
         }
       },
-      "Platform_ClinicalParticipantId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
+      "Platform_ClinicalParticipantId": {},
       "Platform_HttpValidationProblemDetails": {
         "type": "object",
         "properties": {

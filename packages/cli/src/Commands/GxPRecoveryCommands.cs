@@ -25,7 +25,7 @@ public static class GxPRecoveryCommands
         var outputDir = CreateRequiredOption<string>("--output-dir", "Directory where backup-manifest.json, SHA256SUMS, and snapshot artifacts are written");
         var tenants = CreateRequiredMultiOption("--tenant", "Tenant UUID(s) included in the backup scope (repeatable)");
         var authorizedTenants = CreateMultiOption("--authorized-tenant", "Tenant UUID(s) the caller is authorized for (defaults to --tenant)");
-        var actor = CreateOption<string>("--actor", "Accountable operator actor ID", defaultValue: "recovery-operator@cadence.local");
+        var actor = CreateOption<string>("--actor", "Accountable operator actor ID", defaultValue: "recovery-operator@cadence.local"); // deid-ignore
         var capabilities = CreateMultiOption("--capability", "Granted recovery capability(ies) (defaults to recovery.capture)");
         var reason = CreateOption<string>("--reason", "GxP reason for change", defaultValue: "Consistent GxP logical snapshot backup capture");
         var signingKey = CreateOption<string?>("--signing-key", "HMAC-SHA256 signing key (or set CADENCE_RECOVERY_SIGNING_KEY)");
@@ -78,7 +78,7 @@ public static class GxPRecoveryCommands
         var primaryConnection = CreateOption<string?>("--primary-connection", "Optional primary database connection string used to enforce candidate isolation");
         var outputDir = CreateRequiredOption<string>("--output-dir", "Directory where reconciliation-report.json, reconciliation-report.md, and reconciliation-certificate.json are written");
         var authorizedTenants = CreateMultiOption("--authorized-tenant", "Tenant UUID(s) the caller is authorized for (defaults to manifest scope)");
-        var actor = CreateOption<string>("--actor", "Accountable operator actor ID", defaultValue: "recovery-operator@cadence.local");
+        var actor = CreateOption<string>("--actor", "Accountable operator actor ID", defaultValue: "recovery-operator@cadence.local"); // deid-ignore
         var capabilities = CreateMultiOption("--capability", "Granted recovery capability(ies) (defaults to recovery.reconcile)");
         var signingKey = CreateOption<string?>("--signing-key", "HMAC-SHA256 signing key (or set CADENCE_RECOVERY_SIGNING_KEY)");
         var allowBlinded = new Option<bool>("--allow-blinded") { Description = "Grant caller explicit blinding authority" };
@@ -130,7 +130,7 @@ public static class GxPRecoveryCommands
         var certificate = CreateRequiredOption<string>("--certificate", "Path to signed reconciliation-certificate.json");
         var tenants = CreateRequiredMultiOption("--tenant", "Tenant UUID(s) included in activation scope (repeatable)");
         var authorizedTenants = CreateMultiOption("--authorized-tenant", "Tenant UUID(s) the caller is authorized for (defaults to --tenant)");
-        var actor = CreateOption<string>("--actor", "Accountable recovery approver actor ID", defaultValue: "recovery-approver@cadence.local");
+        var actor = CreateOption<string>("--actor", "Accountable recovery approver actor ID", defaultValue: "recovery-approver@cadence.local"); // deid-ignore
         var capabilities = CreateMultiOption("--capability", "Granted recovery capability(ies) (defaults to recovery.activate)");
         var reason = CreateRequiredOption<string>("--reason", "GxP reason for recovery activation");
         var signingKey = CreateOption<string?>("--signing-key", "HMAC-SHA256 signing key (or set CADENCE_RECOVERY_SIGNING_KEY)");

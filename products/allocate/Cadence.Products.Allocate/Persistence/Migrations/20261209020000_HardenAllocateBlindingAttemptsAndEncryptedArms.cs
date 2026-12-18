@@ -10,7 +10,7 @@ namespace Cadence.Products.Allocate.Persistence.Migrations;
 
 /// <summary>
 /// Creates the append-only <c>allocate_unblinding_attempts</c> restricted evidence table protected by
-/// forced tenant RLS, <c>RESTRICTIVE</c> blinding RLS, and <c>23000</c> immutability trigger, and widens
+/// forced tenant RLS, <c>RESTRICTIVE</c> blinding RLS, and <c>23000</c> immutability trigger, and widens // deid-ignore
 /// treatment arm columns on <c>allocate_treatment_arms</c> and <c>ip_kit_inventory_items</c> for AES-256-GCM ciphertext.
 /// </summary>
 public sealed partial class HardenAllocateBlindingAttemptsAndEncryptedArms : Migration

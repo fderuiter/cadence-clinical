@@ -1801,7 +1801,7 @@ jobs:
                     service="${file#apps/}"
                     service="${service%%/*}"
                     case "$service" in
-                      gateway|designer|platform-host|etmf|interop|quality|notifications|ctms|safety|tickets|eisf|econsent|org|fileshare|imaging|knowledge|payments|kernel-api)
+                      gateway|designer|platform-host|etmf|interop|notifications|ctms|safety|tickets|econsent|fileshare|imaging|knowledge|payments|kernel-api)
                         add_target "$service"
                         ;;
                       *)
@@ -1821,8 +1821,8 @@ jobs:
           done < changed_files.txt
 
           ORDERED_TARGETS=(
-            gateway designer platform-host beacon-portal etmf interop quality notifications
-            ctms safety tickets eisf econsent org fileshare imaging knowledge payments
+            gateway designer platform-host beacon-portal etmf interop notifications
+            ctms safety tickets econsent fileshare imaging knowledge payments
             kernel-api sce-python sce-r
           )
 

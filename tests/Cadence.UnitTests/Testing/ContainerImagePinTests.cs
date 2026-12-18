@@ -231,11 +231,11 @@ public sealed partial class ContainerImagePinTests
     public void ComposeAndCiAppNameTargets_ResolveToExistingServiceProjects()
     {
         string compose = File.ReadAllText(Path.Combine(Root, "docker", "docker-compose.yml"));
-        ComposeDotnetBuilds().Matches(compose).Should().HaveCount(20,
-            "docker-compose.yml builds all 19 .NET services plus dotnet-dev from docker/Dockerfile.dotnet");
+        ComposeDotnetBuilds().Matches(compose).Should().HaveCount(17,
+            "docker-compose.yml builds all 16 .NET services plus dotnet-dev from docker/Dockerfile.dotnet");
 
         var composeApps = ComposeAppName().Matches(compose).Select(m => m.Groups["app"].Value).ToList();
-        composeApps.Should().HaveCount(19).And.OnlyHaveUniqueItems();
+        composeApps.Should().HaveCount(16).And.OnlyHaveUniqueItems();
 
         string ci = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "ci.yml"));
         string nightly = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "nightly-assurance.yml"));

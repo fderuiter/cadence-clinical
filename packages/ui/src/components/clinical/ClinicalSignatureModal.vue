@@ -338,39 +338,20 @@ const PIN_CREDENTIAL_INPUT_ATTRS = Object.freeze({
 import ModalErrorAlert from "../ModalErrorAlert.vue";
 import ClinicalIcon from "./ClinicalIcon.vue";
 import ClinicalModal from "./ClinicalModal.vue";
+import type {
+  ClinicalSignatureSubmitPayload,
+  FocusTarget,
+  Part11AttestationContext,
+  Part11SigningAvailability,
+  Part11SigningMeaning,
+} from "./clinicalSignatureModalTypes";
 
-export interface Part11SigningMeaning {
-  code: string;
-  label: string;
-  statement?: string;
-}
-
-export type Part11SigningAvailability =
-  { canSign: true } | { canSign: false; reason: string; actionLabel?: string };
-
-export interface Part11AttestationContext {
-  recordTitle: string;
-  recordType?: string;
-  recordVersion: string;
-  recordScope?: string;
-  siteTimezone?: string;
-  authenticatedSigner: { fullName: string; username: string };
-  verifiedRole: string;
-  meaningOptions: ReadonlyArray<Part11SigningMeaning | string>;
-  allowRoleSelection?: boolean;
-  availability?: Part11SigningAvailability;
-}
-
-export interface ClinicalSignatureSubmitPayload {
-  username: string;
-  password: string;
-  totp: string | null;
-  signerName: string;
-  signerRole: string;
-  meaningCode: string;
-  meaningLabel: string;
-  customReason?: string;
-}
+export type {
+  ClinicalSignatureSubmitPayload,
+  Part11AttestationContext,
+  Part11SigningAvailability,
+  Part11SigningMeaning,
+};
 
 const props = withDefaults(
   defineProps<{
@@ -382,18 +363,8 @@ const props = withDefaults(
     busy?: boolean;
     error?: string | Error | null;
     teleport?: boolean | string;
-    restoreFocus?:
-      | string
-      | HTMLElement
-      | (() => HTMLElement | null)
-      | Record<string, any>
-      | undefined;
-    fallbackFocus?:
-      | string
-      | HTMLElement
-      | (() => HTMLElement | null)
-      | Record<string, any>
-      | undefined;
+    restoreFocus?: FocusTarget;
+    fallbackFocus?: FocusTarget;
     backdropClass?: string;
     showTotp?: boolean;
     credentialMode?: "password" | "pin";
@@ -1054,6 +1025,30 @@ defineExpose({
 @media (max-width: 340px) {
   .sig-attestation-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 480px) {
+  .sig-footer-layout {
+    gap: 4px;
+  }
+
+  .sig-footer-hint {
+    font-size: var(--font-size-2xs);
+    line-height: 1.2;
+  }
+
+  .sig-footer-actions {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .sig-btn {
+    width: auto;
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: var(--font-size-xs);
   }
 }
 </style>
