@@ -1,4 +1,4 @@
-import type { ClinicalIconName } from "ui";
+import type { ClinicalIconName } from "ui/icons";
 
 export interface StudyArm {
   id?: string;

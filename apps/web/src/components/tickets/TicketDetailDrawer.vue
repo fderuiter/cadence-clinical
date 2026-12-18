@@ -1112,9 +1112,8 @@ import {
   ClinicalModal,
   ClinicalTabs,
   EmptyState,
-  handoffFocus,
-  useInlineFocusHandoff,
-} from "ui";
+} from "ui/components";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import {
   AlertTriangle,
   ArrowLeft,

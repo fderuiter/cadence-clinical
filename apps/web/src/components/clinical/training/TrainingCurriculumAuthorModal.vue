@@ -173,7 +173,7 @@
 </template>
 
 <script setup>
-import { ClinicalModal } from "ui";
+import { ClinicalModal } from "ui/components";
 
 const props = defineProps({
   modelValue: {

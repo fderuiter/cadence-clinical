@@ -81,7 +81,8 @@
 
 <script setup>
 import { nextTick } from "vue";
-import { ClinicalIcon, handoffFocus } from "ui";
+import { ClinicalIcon } from "ui/components";
+import { handoffFocus } from "ui/composables";
 
 import { loadConsentDetails } from "../features/consent.js";
 import { showView } from "../features/navigation.js";

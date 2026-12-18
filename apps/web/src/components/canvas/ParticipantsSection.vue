@@ -179,9 +179,8 @@ import {
   ClinicalDataTable,
   ClinicalFieldLayout,
   ClinicalInput,
-  handoffFocus,
-  useInlineFocusHandoff,
-} from "ui";
+} from "ui/components";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import type { SubjectSummary } from "../../api/executionApi";
 import {
   authorizedParticipantSiteCodes,

@@ -188,7 +188,7 @@
 </template>
 
 <script setup>
-import { ClinicalModal, ClinicalPopover } from "ui";
+import { ClinicalModal, ClinicalPopover } from "ui/components";
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";
 import { useToastStore } from "../../stores/toasts.js";

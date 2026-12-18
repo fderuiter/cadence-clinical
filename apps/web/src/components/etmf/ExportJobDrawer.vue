@@ -261,7 +261,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { ClinicalDrawer } from "ui";
+import { ClinicalDrawer } from "ui/components";
 import {
   AlertCircle,
   Archive,

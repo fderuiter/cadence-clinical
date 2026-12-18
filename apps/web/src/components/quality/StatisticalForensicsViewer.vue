@@ -1299,7 +1299,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { useToastStore } from "../../stores/toasts";
 
 const toasts = useToastStore();

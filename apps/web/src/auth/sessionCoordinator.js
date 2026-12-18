@@ -6,7 +6,7 @@ import {
   resolveOidcRedirectUri,
   sanitizeReturnUrl,
   saveAuthReturnUrl,
-} from "ui";
+} from "ui/session";
 import { getKeycloakClient } from "./keycloak.js";
 
 export const WEB_AUTH_RETURN_URL_KEY = "cadence_web_return_url";

@@ -51,7 +51,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import type { SubjectSummary } from "../../api/executionApi";
 import { findStudySites, type StudySiteOption } from "../../canvas/kernelStudy";
 import { useAuthStore } from "../../stores/auth";

@@ -387,7 +387,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClinicalDataTable, ClinicalInput } from "ui";
+import { ClinicalDataTable, ClinicalInput } from "ui/components";
 import { normalizeLookupNodeRef } from "../../canvas/nodeResolver";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
 import LocksApplyForm from "./LocksApplyForm.vue";

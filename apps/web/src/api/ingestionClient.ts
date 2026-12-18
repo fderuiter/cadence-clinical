@@ -1,4 +1,4 @@
-import { buildAuditHeaders } from "ui";
+import { buildAuditHeaders } from "ui/transport";
 import { ApiError, requestGatewayJson, unwrapResponse } from "./client";
 import { openApiClient } from "./legacyClient";
 import type { paths } from "./types";

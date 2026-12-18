@@ -1,5 +1,5 @@
 // AES-256-GCM offline vault helpers, persisted PIN lockout state, and participant DB destruction.
-import { decryptAESGCM, encryptAESGCM } from "ui";
+import { decryptAESGCM, encryptAESGCM } from "ui/signing";
 
 const vaultEncoder = new TextEncoder();
 

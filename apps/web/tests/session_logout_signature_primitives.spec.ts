@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { resetDraftSourcesForTests } from "ui";
+import { resetDraftSourcesForTests } from "ui/composables";
 import {
   ApiError as ClientApiError,
   createOpenApiClient,

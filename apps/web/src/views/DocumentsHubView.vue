@@ -440,7 +440,7 @@ import {
   ClinicalIcon,
   ClinicalIconButton,
   ClinicalInput,
-} from "ui";
+} from "ui/components";
 import { useFileshareStore } from "../stores/fileshare";
 import DocumentsFolderTree from "../components/fileshare/DocumentsFolderTree.vue";
 import ShareDrawer from "../components/fileshare/ShareDrawer.vue";

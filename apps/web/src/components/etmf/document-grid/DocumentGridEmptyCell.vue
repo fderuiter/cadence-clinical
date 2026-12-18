@@ -54,7 +54,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon, EmptyState } from "ui";
+import { ClinicalIcon, EmptyState } from "ui/components";
 import { ETMF_STAGE_ROLE_REASON } from "../../../canvas/authority/etmfTraining";
 
 defineProps({

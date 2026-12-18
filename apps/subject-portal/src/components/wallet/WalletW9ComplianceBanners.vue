@@ -73,7 +73,7 @@
 </template>
 
 <script setup>
-import { ClinicalAnchorLink, ClinicalIcon } from "ui";
+import { ClinicalAnchorLink, ClinicalIcon } from "ui/components";
 
 defineProps({
   isW9HoldActive: { type: Boolean, required: true },

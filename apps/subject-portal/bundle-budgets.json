@@ -1,0 +1,46 @@
+{
+  "coldBoot": {
+    "demo": {
+      "forbiddenBootSuffixes": [
+        "/packages/ui/src/icons/routeIcons.js",
+        "/src/mocks/browser.js"
+      ],
+      "maxGzipCssBytes": 28672,
+      "maxGzipJsBytes": 172032,
+      "maxLucideRenderedBytes": 16384,
+      "maxRawCssBytes": 159744,
+      "maxRawJsBytes": 527360
+    },
+    "production": {
+      "forbiddenBootPatterns": {
+        "keycloak-js": "(?:^|/)keycloak-js(?:/|$)"
+      },
+      "forbiddenBootSuffixes": [
+        "/mocks/browser.js",
+        "/packages/ui/src/icons/clinicalIcons.js",
+        "/packages/ui/src/icons/routeIcons.js"
+      ],
+      "maxGzipCssBytes": 24576,
+      "maxGzipJsBytes": 153600,
+      "maxLucideRenderedBytes": 12288,
+      "maxRawCssBytes": 143360,
+      "maxRawJsBytes": 471040
+    }
+  },
+  "perChunk": {
+    "demo": {
+      "maxRawBytes": 368640
+    },
+    "production": {
+      "maxRawBytes": 327680
+    }
+  },
+  "aggregate": {
+    "demo": {
+      "maxTotalJsBytes": 762880
+    },
+    "production": {
+      "maxTotalJsBytes": 568320
+    }
+  }
+}

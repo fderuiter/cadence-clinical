@@ -5,7 +5,7 @@ import {
   handoffFocus,
   hasActiveModalFocusTrap,
   trapTabFocus,
-} from "ui";
+} from "ui/composables";
 import { dispatchApi, isAuthenticatedSession } from "../api/client.js";
 import {
   PARTICIPANT_SIGNATURE_VERIFICATION_ENDPOINT,

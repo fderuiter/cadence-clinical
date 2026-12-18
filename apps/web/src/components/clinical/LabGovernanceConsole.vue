@@ -1654,7 +1654,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { executionLabsApi } from "../../api/execution/labs";
 import { formatDate as formatClinicalDate } from "../../utils/formatDate";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";

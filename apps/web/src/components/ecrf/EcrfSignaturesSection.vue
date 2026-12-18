@@ -173,7 +173,7 @@
 
 <script setup lang="ts">
 import { computed, getCurrentInstance, toRef } from "vue";
-import { ClinicalDataTable } from "ui";
+import { ClinicalDataTable } from "ui/components";
 import type { RouteLocationRaw } from "vue-router";
 import { formatObservationValue } from "../../api/observationValue";
 import {

@@ -221,7 +221,8 @@
 
 <script setup>
 import { computed, watch } from "vue";
-import { ClinicalIcon, handoffFocus } from "ui";
+import { ClinicalIcon } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import {
   openManualExpenseEntry,
   submitExpenseClaim,
@@ -229,7 +230,6 @@ import {
 import { useUiStore } from "../../stores/ui.js";
 import { useWalletStore } from "../../stores/wallet.js";
 import { formatPlainReviewNotes } from "./walletFormatters.js";
-
 defineProps({
   normalizedCurrency: { type: String, required: true },
   formatCurrency: { type: Function, required: true },

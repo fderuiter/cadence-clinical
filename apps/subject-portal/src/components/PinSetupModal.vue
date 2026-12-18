@@ -115,7 +115,7 @@
 </template>
 
 <script setup>
-import { ClinicalModal, SignOutConfirmModal } from "ui";
+import { ClinicalModal, SignOutConfirmModal } from "ui/components";
 
 import { handlePINSetupSubmit, usePinModalGuard } from "../features/pin.js";
 import { useSessionStore } from "../stores/session.js";

@@ -54,7 +54,7 @@
 <script setup>
 import { computed } from "vue";
 import { storeToRefs } from "pinia";
-import { ClinicalIcon, ClinicalThemeToggle } from "ui";
+import { ClinicalIcon, ClinicalThemeToggle } from "ui/components";
 
 import { useSyncStore } from "../stores/sync.js";
 

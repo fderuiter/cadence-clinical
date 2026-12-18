@@ -7,7 +7,7 @@ import {
   getCurrentInstance,
 } from "vue";
 
-import { registerDraftSource } from "ui";
+import { registerDraftSource } from "ui/composables";
 import { useAuthStore } from "../stores/auth.js";
 import { scopedKey, storageScopeOf } from "../utils/userScopedStorage.js";
 

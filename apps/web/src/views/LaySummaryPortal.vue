@@ -659,7 +659,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { ClinicalIconButton, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalIcon } from "ui/components";
 import { paymentsApi } from "../api/paymentsApi";
 import { useToastStore } from "../stores/toasts.js";
 import { isDemoBuild } from "../utils/demoMode.js";

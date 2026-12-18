@@ -1,6 +1,6 @@
 import { createApp, h, nextTick } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ClinicalDataTable } from "ui";
+import { ClinicalDataTable } from "ui/components";
 
 describe("Subject Portal shared ClinicalDataTable accessibility", () => {
   let app = null;

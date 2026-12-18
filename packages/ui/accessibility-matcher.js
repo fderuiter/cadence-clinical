@@ -203,3 +203,22 @@ export async function toBeAccessible(received, customOptions = {}) {
     }
   }
 }
+
+export {
+  UI_PACKAGE_ROOT,
+  collectDefinedCssVars,
+  contrastRatio,
+  extractHtmlTagBlocks,
+  extractScannableColorSegments,
+  extractSfcTemplate,
+  extractVarUsagesWithoutFallback,
+  findHardcodedColorLiterals,
+  hexToRgb,
+  loadUiDesignTokens,
+  parseCssBlockVars,
+  parseRuleProps,
+  relativeLuminance,
+  resolveCssColorExpr,
+  resolveVar,
+  walkFiles,
+} from "./src/testing/harmonyHelpers.js";

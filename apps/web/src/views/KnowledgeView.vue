@@ -1132,7 +1132,7 @@ import {
   ClinicalIconButton,
   ClinicalModal,
   ClinicalTabs,
-} from "ui";
+} from "ui/components";
 import {
   knowledgeService,
   compileSopMarkdownToHtml,

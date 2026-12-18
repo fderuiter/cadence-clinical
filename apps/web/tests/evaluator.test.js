@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import { mount } from "@vue/test-utils";
-import { validateField } from "ui";
+import { validateField } from "ui/signing";
 import {
   evaluateAST,
   compilerCache,

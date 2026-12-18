@@ -376,7 +376,7 @@
 
 <script setup>
 import { ref, computed, watch } from "vue";
-import { ClinicalIcon, ClinicalModal } from "ui";
+import { ClinicalIcon, ClinicalModal } from "ui/components";
 import { useCodingStore } from "../stores/coding";
 
 const codingStore = useCodingStore();

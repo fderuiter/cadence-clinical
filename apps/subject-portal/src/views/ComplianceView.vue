@@ -150,7 +150,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalDataTable } from "ui";
+import { ClinicalDataTable } from "ui/components";
 import { openCompliancePeek } from "../features/peek.js";
 import { isScreenAvailable } from "../router/availability.js";
 import { useComplianceStore } from "../stores/compliance.js";

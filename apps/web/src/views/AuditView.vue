@@ -972,11 +972,8 @@
 </template>
 
 <script setup>
-import {
-  ClinicalDataTable,
-  ClinicalIcon,
-  DEFAULT_PART11_SIGNING_MEANINGS,
-} from "ui";
+import { ClinicalDataTable, ClinicalIcon } from "ui/components";
+import { DEFAULT_PART11_SIGNING_MEANINGS } from "ui/signing";
 import { ref, reactive, computed, onMounted } from "vue";
 import { useAuthStore } from "../stores/auth";
 import {

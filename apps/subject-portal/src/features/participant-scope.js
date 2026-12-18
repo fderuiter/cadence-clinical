@@ -1,6 +1,6 @@
 // Server-derived canonical participant scope hydration (tenant, study, site, subject).
 import { DEFAULT_DEMO_SITE, DEMO_STUDY } from "demo-fixtures";
-import { isCanonicalGuid } from "ui";
+import { isCanonicalGuid } from "ui/scope";
 import { state } from "../stores/state.js";
 import { isDemoModeActive } from "../utils/demoMode.js";
 

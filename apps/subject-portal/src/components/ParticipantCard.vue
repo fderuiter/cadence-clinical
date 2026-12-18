@@ -92,7 +92,8 @@
 
 <script setup>
 import { DEFAULT_DEMO_PARTICIPANT } from "demo-fixtures";
-import { SignOutConfirmModal, useSignOutGuard } from "ui";
+import { SignOutConfirmModal } from "ui/components";
+import { useSignOutGuard } from "ui/composables";
 import { computed } from "vue";
 
 import {

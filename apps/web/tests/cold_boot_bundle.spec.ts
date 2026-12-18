@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -9,247 +10,112 @@ const __dirname = path.dirname(__filename);
 const WEB_ROOT = path.resolve(__dirname, "..");
 const VITE_CONFIG_PATH = path.resolve(WEB_ROOT, "vite.config.js");
 
-const FORBIDDEN_BOOT_PATTERNS: ReadonlyArray<{
-  label: string;
-  pattern: RegExp;
-}> = [
-  { label: "vuedraggable", pattern: /(?:^|\/)vuedraggable(?:\/|$)/ },
-  { label: "sortablejs", pattern: /(?:^|\/)sortablejs(?:\/|$)/ },
-  {
-    label: "packages/usdm-schemas",
-    pattern: /packages\/usdm-schemas\//,
-  },
-  { label: "zod", pattern: /node_modules\/zod\// },
-  { label: "stores/clinical.ts", pattern: /src\/stores\/clinical\.ts$/ },
-  { label: "api/ctmsApi.ts", pattern: /src\/api\/ctmsApi\.ts$/ },
-  { label: "api/etmf.ts", pattern: /src\/api\/etmf\.ts$/ },
-  { label: "api/training.ts", pattern: /src\/api\/training\.ts$/ },
-  { label: "api/soaClient.ts", pattern: /src\/api\/soaClient\.ts$/ },
-  {
-    label: "api/ingestionClient.ts",
-    pattern: /src\/api\/ingestionClient\.ts$/,
-  },
-  { label: "api/designer.ts", pattern: /src\/api\/designer\.ts$/ },
-  { label: "api/auditor.ts", pattern: /src\/api\/auditor\.ts$/ },
-  { label: "api/econsent.ts", pattern: /src\/api\/econsent\.ts$/ },
-  { label: "api/fileshare.ts", pattern: /src\/api\/fileshare\.ts$/ },
-  {
-    label: "api/terminologyClient.ts",
-    pattern: /src\/api\/terminologyClient\.ts$/,
-  },
-  {
-    label: "api/observationValue.ts",
-    pattern: /src\/api\/observationValue\.ts$/,
-  },
-  { label: "api/ecrfFormsApi.ts", pattern: /src\/api\/ecrfFormsApi\.ts$/ },
-  {
-    label: "api/ecrfQueriesApi.ts",
-    pattern: /src\/api\/ecrfQueriesApi\.ts$/,
-  },
-  { label: "api/interop.ts", pattern: /src\/api\/interop\.ts$/ },
-  {
-    label: "api/statisticalComputing.ts",
-    pattern: /src\/api\/statisticalComputing\.ts$/,
-  },
-  {
-    label: "api/kernelGovernanceApi.ts",
-    pattern: /src\/api\/kernelGovernanceApi\.ts$/,
-  },
-  {
-    label: "canvas/ecrfRedirect.ts",
-    pattern: /src\/canvas\/ecrfRedirect\.ts$/,
-  },
-  { label: "vue-i18n", pattern: /(?:^|\/)vue-i18n(?:\/|$)/ },
-  { label: "@intlify", pattern: /(?:^|\/)@intlify(?:\/|$)/ },
-  { label: "src/locales/", pattern: /src\/locales\// },
-  { label: "ContextualHelpDrawer", pattern: /ContextualHelpDrawer/ },
-  { label: "TicketCreateModal", pattern: /TicketCreateModal/ },
-  { label: "CanvasPalette", pattern: /CanvasPalette/ },
-  { label: "studyCanvas", pattern: /studyCanvas/ },
-  { label: "kernelApi", pattern: /src\/api\/kernelApi\.ts$/ },
-  { label: "keycloak-js", pattern: /(?:^|\/)keycloak-js(?:\/|$)/ },
-];
+interface ByteBudgetEntry {
+  maxBytes: number;
+}
 
-const STUDY_HOME_EAGER_COMPONENTS: ReadonlyArray<string> = [
-  "src/components/canvas/StudyPulse.vue",
-  "src/components/canvas/StudySitesPanel.vue",
-  "src/components/ai/NeedsAttention.vue",
-  "src/components/canvas/WorkQueuesPanel.vue",
-  "src/components/canvas/StudyActivity.vue",
-  "src/components/canvas/CanvasInspector.vue",
-];
+interface WebBundleBudgets {
+  coldBoot: {
+    maxRawJsBytes: number;
+    maxGzipJsBytes: number;
+    forbiddenBootPatterns: Record<string, string>;
+    forbiddenProdBundlePatterns: Record<string, string>;
+    studyHome: {
+      maxIncJsBytes: number;
+      maxIncCssBytes: number;
+      eagerComponents: string[];
+      deferredBranchesAndOverlays: string[];
+    };
+    ctms: {
+      maxIncJsBytes: number;
+      tabPanelModules: string[];
+    };
+    documentManager: {
+      maxIncJsBytes: number;
+      deferredOverlays: string[];
+    };
+    rtsmSupply: {
+      deferredOverlays: string[];
+    };
+  };
+  perChunk: {
+    liveRouteViews: Record<string, ByteBudgetEntry>;
+    studyCanvasOverlays: Record<string, ByteBudgetEntry>;
+    productionChunkRawBytes: {
+      defaultVendorOrFacadeBytes: number;
+      defaultNonFacadeBytes: number;
+      includesOverrides: Record<string, ByteBudgetEntry>;
+    };
+    productionNodeModulesBytes: {
+      defaultMaxBytes: number;
+      includesOverrides: Record<string, ByteBudgetEntry>;
+      regexOverrides: Record<string, ByteBudgetEntry>;
+    };
+    demoChunkRawBytes: ByteBudgetEntry;
+    demoNodeModulesBytes: {
+      defaultMaxBytes: number;
+      facadeEndsWithOverrides: Record<string, ByteBudgetEntry>;
+      includesOverrides: Record<string, ByteBudgetEntry>;
+      regexOverrides: Record<string, ByteBudgetEntry>;
+    };
+  };
+  aggregate: {
+    production: {
+      maxTotalRawBytes: number;
+      maxTotalLazyRawBytes: number;
+      maxTotalNodeModulesBytes: number;
+    };
+    demo: {
+      maxTotalRawBytes: number;
+      maxTotalNodeModulesBytes: number;
+    };
+  };
+}
 
-const STUDY_CANVAS_DEFERRED_BRANCHES_AND_OVERLAYS: ReadonlyArray<string> = [
-  "src/components/ai/ProposalReview.vue",
-  "src/views/ObservationView.vue",
-  "src/components/canvas/CanvasFormWorkspace.vue",
-  "src/components/canvas/ParticipantRecord.vue",
-  "src/components/canvas/ParticipantsSection.vue",
-  "src/components/canvas/SitesSection.vue",
-  "src/components/canvas/ProtocolVersionsSection.vue",
-  "src/components/canvas/ScheduleOfActivitiesSection.vue",
-  "src/components/clinical/SiteActivationPanel.vue",
-  "src/components/clinical/CtmsGreenlightSection.vue",
-  "src/components/clinical/CtmsMilestonesSection.vue",
-  "src/components/clinical/CtmsDelegationSection.vue",
-  "src/components/clinical/CtmsMonitoringSection.vue",
-  "src/components/clinical/RtsmSupplySection.vue",
-  "src/views/DocumentManagerView.vue",
-  "src/views/StudyTrainingView.vue",
-  "src/components/canvas/QueriesSection.vue",
-  "src/components/canvas/LocksSection.vue",
-  "src/components/canvas/ValidationSection.vue",
-  "src/components/canvas/ExportsSection.vue",
-  "src/components/canvas/CanvasPalette.vue",
-  "SignOutConfirmModal.vue",
-  "SignatureCaptureModal.vue",
-];
+const BUNDLE_BUDGETS: WebBundleBudgets = JSON.parse(
+  fs.readFileSync(path.resolve(WEB_ROOT, "bundle-budgets.json"), "utf8")
+);
 
-const CTMS_TAB_PANEL_MODULES: ReadonlyArray<string> = [
-  "src/components/clinical/SiteActivationPanel.vue",
-  "src/components/clinical/CtmsGreenlightSection.vue",
-  "src/components/clinical/CtmsMilestonesSection.vue",
-  "src/components/clinical/CtmsMonitoringSection.vue",
-  "src/components/clinical/CtmsDelegationSection.vue",
-  "src/components/clinical/RtsmSupplySection.vue",
-];
+function compilePatternEntries(
+  entries: Record<string, string>
+): ReadonlyArray<{ label: string; pattern: RegExp }> {
+  return Object.entries(entries).map(([label, source]) => ({
+    label,
+    pattern: new RegExp(source),
+  }));
+}
 
-const DOCUMENT_MANAGER_DEFERRED_OVERLAYS: ReadonlyArray<string> = [
-  "src/components/etmf/CraQcQueue.vue",
-  "src/components/etmf/PdfPreviewModal.vue",
-  "src/components/etmf/ExportJobDrawer.vue",
-  "src/components/etmf/BatchUploadDrawer.vue",
-];
-
-const LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS: ReadonlyArray<{
-  suffix: string;
-  maxIncJsBytes: number;
-}> = [
-  { suffix: "src/views/OverviewView.vue", maxIncJsBytes: 130_000 },
-  { suffix: "src/views/PlansView.vue", maxIncJsBytes: 45 * 1024 },
-  { suffix: "src/views/TrialSetupView.vue", maxIncJsBytes: 30 * 1024 },
-  { suffix: "src/views/LoginView.vue", maxIncJsBytes: 20 * 1024 },
-  { suffix: "src/views/ForbiddenView.vue", maxIncJsBytes: 16 * 1024 },
-  { suffix: "src/views/UnavailableView.vue", maxIncJsBytes: 35 * 1024 },
-  { suffix: "src/views/StudyCanvasView.vue", maxIncJsBytes: 320_000 },
-  { suffix: "src/views/CtmsView.vue", maxIncJsBytes: 198_000 },
-  { suffix: "src/views/DocumentManagerView.vue", maxIncJsBytes: 252_000 },
-  { suffix: "src/views/ObservationView.vue", maxIncJsBytes: 275 * 1024 },
-  { suffix: "src/views/TicketsView.vue", maxIncJsBytes: 294 * 1024 },
-  { suffix: "src/views/KnowledgeView.vue", maxIncJsBytes: 220 * 1024 },
-  { suffix: "src/views/StudyTrainingView.vue", maxIncJsBytes: 195 * 1024 },
-  // 2+8 product views promoted to live AVAILABLE_SCREENS (#6458, #6484)
-  { suffix: "src/views/AuditView.vue", maxIncJsBytes: 200 * 1024 },
-  { suffix: "src/views/AuditorView.vue", maxIncJsBytes: 85 * 1024 },
-  { suffix: "src/views/ConsentAuthoringView.vue", maxIncJsBytes: 80 * 1024 },
-  { suffix: "src/views/EcrfView.vue", maxIncJsBytes: 440 * 1024 },
-  { suffix: "src/views/ICFBuilderView.vue", maxIncJsBytes: 210 * 1024 },
-  { suffix: "src/views/LaySummaryPortal.vue", maxIncJsBytes: 50 * 1024 },
-  { suffix: "src/views/MdrView.vue", maxIncJsBytes: 350 * 1024 },
-  { suffix: "src/views/MedicalCodingView.vue", maxIncJsBytes: 150 * 1024 },
-  { suffix: "src/views/NotificationsView.vue", maxIncJsBytes: 35 * 1024 },
-  {
-    suffix: "src/views/ProtocolDigitizationView.vue",
-    maxIncJsBytes: 165 * 1024,
-  },
-  { suffix: "src/views/QualityCockpitView.vue", maxIncJsBytes: 260 * 1024 },
-  { suffix: "src/views/RulesView.vue", maxIncJsBytes: 135 * 1024 },
-  { suffix: "src/views/TelehealthDtpView.vue", maxIncJsBytes: 150 * 1024 },
-];
-
-const STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS: ReadonlyArray<{
-  suffix: string;
-  maxIncOverCanvasBytes: number;
-}> = [
-  {
-    suffix: "src/components/canvas/CanvasFormWorkspace.vue",
-    maxIncOverCanvasBytes: 288 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/CanvasPalette.vue",
-    maxIncOverCanvasBytes: 34 * 1024,
-  },
-  {
-    suffix: "src/components/shell/LazySignOutConfirmModal.js",
-    maxIncOverCanvasBytes: 16 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/ExportsSection.vue",
-    maxIncOverCanvasBytes: 20 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/LocksSection.vue",
-    maxIncOverCanvasBytes: 165 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/ValidationSection.vue",
-    maxIncOverCanvasBytes: 68 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/ParticipantRecord.vue",
-    maxIncOverCanvasBytes: 170 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/ParticipantsSection.vue",
-    maxIncOverCanvasBytes: 75 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/ProtocolVersionsSection.vue",
-    maxIncOverCanvasBytes: 155 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/ScheduleOfActivitiesSection.vue",
-    maxIncOverCanvasBytes: 32 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/SitesSection.vue",
-    maxIncOverCanvasBytes: 72 * 1024,
-  },
-  {
-    suffix: "src/components/canvas/QueriesSection.vue",
-    maxIncOverCanvasBytes: 92 * 1024,
-  },
-  {
-    suffix: "src/components/clinical/SiteActivationPanel.vue",
-    maxIncOverCanvasBytes: 72 * 1024,
-  },
-  {
-    suffix: "src/components/clinical/CtmsGreenlightSection.vue",
-    maxIncOverCanvasBytes: 85 * 1024,
-  },
-  {
-    suffix: "src/components/clinical/CtmsMilestonesSection.vue",
-    maxIncOverCanvasBytes: 85 * 1024,
-  },
-  {
-    suffix: "src/components/clinical/CtmsDelegationSection.vue",
-    maxIncOverCanvasBytes: 85 * 1024,
-  },
-  {
-    suffix: "src/components/clinical/CtmsMonitoringSection.vue",
-    maxIncOverCanvasBytes: 100 * 1024,
-  },
-  {
-    suffix: "src/components/clinical/RtsmSupplySection.vue",
-    maxIncOverCanvasBytes: 92 * 1024,
-  },
-  {
-    suffix: "src/components/ai/ProposalReview.vue",
-    maxIncOverCanvasBytes: 24 * 1024,
-  },
-  {
-    suffix: "src/views/DocumentManagerView.vue",
-    maxIncOverCanvasBytes: 155 * 1024,
-  },
-  {
-    suffix: "src/views/ObservationView.vue",
-    maxIncOverCanvasBytes: 165 * 1024,
-  },
-  {
-    suffix: "src/views/StudyTrainingView.vue",
-    maxIncOverCanvasBytes: 80 * 1024,
-  },
-];
+function resolveChunkNodeModulesCap(
+  fileName: string,
+  facade: string,
+  config: {
+    defaultMaxBytes: number;
+    facadeEndsWithOverrides?: Record<string, ByteBudgetEntry>;
+    includesOverrides: Record<string, ByteBudgetEntry>;
+    regexOverrides: Record<string, ByteBudgetEntry>;
+  }
+): number {
+  if (config.facadeEndsWithOverrides) {
+    for (const [suffix, cap] of Object.entries(
+      config.facadeEndsWithOverrides
+    )) {
+      if (facade.endsWith(suffix)) {
+        return cap.maxBytes;
+      }
+    }
+  }
+  for (const [needle, cap] of Object.entries(config.includesOverrides)) {
+    if (fileName.includes(needle)) {
+      return cap.maxBytes;
+    }
+  }
+  for (const [pattern, cap] of Object.entries(config.regexOverrides)) {
+    if (new RegExp(pattern).test(fileName)) {
+      return cap.maxBytes;
+    }
+  }
+  return config.defaultMaxBytes;
+}
 
 interface BundleSnapshot {
   htmlSource: string;
@@ -508,12 +374,14 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       chunksByFile
     );
 
-    // Cold-boot budget after deferring i18n, closed overlays, canvas/onboarding stores, and kernelApi barrel,
-    // plus unified 2+8 workspace routing tables (#6458, #6484): <= 290 kB raw JS and <= 105 kB gzip JS.
-    expect(rawBytes).toBeLessThanOrEqual(Math.floor(290 * 1024));
-    expect(gzipBytes).toBeLessThanOrEqual(Math.floor(105 * 1024));
+    expect(rawBytes).toBeLessThanOrEqual(BUNDLE_BUDGETS.coldBoot.maxRawJsBytes);
+    expect(gzipBytes).toBeLessThanOrEqual(
+      BUNDLE_BUDGETS.coldBoot.maxGzipJsBytes
+    );
 
-    for (const { label, pattern } of FORBIDDEN_BOOT_PATTERNS) {
+    for (const { label, pattern } of compilePatternEntries(
+      BUNDLE_BUDGETS.coldBoot.forbiddenBootPatterns
+    )) {
       const offending = bootClosure.moduleIds.filter((id) => pattern.test(id));
       expect(
         offending,
@@ -542,11 +410,9 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
     const allBundleModuleIds = Array.from(chunksByFile.values()).flatMap(
       (chunk) => Object.keys(chunk.modules).map((m) => m.replace(/\\/g, "/"))
     );
-    const forbiddenProdBundlePatterns: ReadonlyArray<{
-      label: string;
-      pattern: RegExp;
-    }> = [{ label: "hls.js", pattern: /(?:^|\/)hls\.js(?:\/|$)/ }];
-    for (const { label, pattern } of forbiddenProdBundlePatterns) {
+    for (const { label, pattern } of compilePatternEntries(
+      BUNDLE_BUDGETS.coldBoot.forbiddenProdBundlePatterns
+    )) {
       const offending = allBundleModuleIds.filter((id) => pattern.test(id));
       expect(
         offending,
@@ -575,13 +441,17 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       return { closure, incJsBytes, incCssBytes };
     };
 
-    // 1. Study Home (StudyCanvasView): <= 320 kB incremental JS, <= 45 kB incremental CSS,
-    //    6 Study Home/layout components eager, and 0 B of the 19 inactive branches or standalone overlays.
+    // 1. Study Home (StudyCanvasView)
+    const studyHomeBudget = BUNDLE_BUDGETS.coldBoot.studyHome;
     const studyHome = incrementalMetrics(["src/views/StudyCanvasView.vue"]);
-    expect(studyHome.incJsBytes).toBeLessThanOrEqual(320_000);
-    expect(studyHome.incCssBytes).toBeLessThanOrEqual(45_000);
+    expect(studyHome.incJsBytes).toBeLessThanOrEqual(
+      studyHomeBudget.maxIncJsBytes
+    );
+    expect(studyHome.incCssBytes).toBeLessThanOrEqual(
+      studyHomeBudget.maxIncCssBytes
+    );
 
-    for (const eagerSuffix of STUDY_HOME_EAGER_COMPONENTS) {
+    for (const eagerSuffix of studyHomeBudget.eagerComponents) {
       expect(
         studyHome.closure.moduleIds.some((id) =>
           id.split("?", 1)[0].endsWith(eagerSuffix)
@@ -592,29 +462,30 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
     assertZeroMatchingModules(
       "StudyCanvasView",
       studyHome.closure.moduleIds,
-      STUDY_CANVAS_DEFERRED_BRANCHES_AND_OVERLAYS
+      studyHomeBudget.deferredBranchesAndOverlays
     );
 
-    // 2. CTMS & Site Startup (CtmsView / CtmsLiveWorkspace):
-    //    CtmsView static closure contains 0 B of the 6 lazy tab panels, and landing on /ctms
-    //    (SiteActivationPanel) or /ssu (CtmsGreenlightSection) stays <= 198 kB incremental JS.
+    // 2. CTMS & Site Startup (CtmsView / CtmsLiveWorkspace)
+    const ctmsBudget = BUNDLE_BUDGETS.coldBoot.ctms;
     const ctmsShell = incrementalMetrics(["src/views/CtmsView.vue"]);
-    expect(ctmsShell.incJsBytes).toBeLessThanOrEqual(198_000);
+    expect(ctmsShell.incJsBytes).toBeLessThanOrEqual(ctmsBudget.maxIncJsBytes);
     assertZeroMatchingModules(
       "CtmsView",
       ctmsShell.closure.moduleIds,
-      CTMS_TAB_PANEL_MODULES
+      ctmsBudget.tabPanelModules
     );
 
     const ctmsEntryWithActivation = incrementalMetrics([
       "src/views/CtmsView.vue",
       "src/components/clinical/SiteActivationPanel.vue",
     ]);
-    expect(ctmsEntryWithActivation.incJsBytes).toBeLessThanOrEqual(198_000);
+    expect(ctmsEntryWithActivation.incJsBytes).toBeLessThanOrEqual(
+      ctmsBudget.maxIncJsBytes
+    );
     assertZeroMatchingModules(
       "/ctms initial entry",
       ctmsEntryWithActivation.closure.moduleIds,
-      CTMS_TAB_PANEL_MODULES.filter(
+      ctmsBudget.tabPanelModules.filter(
         (m) => !m.endsWith("SiteActivationPanel.vue")
       )
     );
@@ -623,24 +494,27 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       "src/views/CtmsView.vue",
       "src/components/clinical/CtmsGreenlightSection.vue",
     ]);
-    expect(ssuEntryWithGreenlight.incJsBytes).toBeLessThanOrEqual(198_000);
+    expect(ssuEntryWithGreenlight.incJsBytes).toBeLessThanOrEqual(
+      ctmsBudget.maxIncJsBytes
+    );
     assertZeroMatchingModules(
       "/ssu initial entry",
       ssuEntryWithGreenlight.closure.moduleIds,
-      CTMS_TAB_PANEL_MODULES.filter(
+      ctmsBudget.tabPanelModules.filter(
         (m) => !m.endsWith("CtmsGreenlightSection.vue")
       )
     );
 
-    // 3. Embedded eTMF (DocumentManagerView) & RTSM Supply (RtsmSupplySection):
-    //    DocumentManagerView stays <= 252 kB incremental JS and excludes closed drawers/modals/QC queue;
-    //    RtsmSupplySection excludes closed reconciliation drawer and signature modal.
+    // 3. Embedded eTMF (DocumentManagerView) & RTSM Supply (RtsmSupplySection)
+    const docManagerBudget = BUNDLE_BUDGETS.coldBoot.documentManager;
     const etmfHub = incrementalMetrics(["src/views/DocumentManagerView.vue"]);
-    expect(etmfHub.incJsBytes).toBeLessThanOrEqual(252_000);
+    expect(etmfHub.incJsBytes).toBeLessThanOrEqual(
+      docManagerBudget.maxIncJsBytes
+    );
     assertZeroMatchingModules(
       "DocumentManagerView",
       etmfHub.closure.moduleIds,
-      DOCUMENT_MANAGER_DEFERRED_OVERLAYS
+      docManagerBudget.deferredOverlays
     );
 
     const rtsmSupply = incrementalMetrics([
@@ -649,10 +523,7 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
     assertZeroMatchingModules(
       "RtsmSupplySection",
       rtsmSupply.closure.moduleIds,
-      [
-        "src/components/clinical/BulkIpKitReconciliationDrawer.vue",
-        "SignatureCaptureModal.vue",
-      ]
+      BUNDLE_BUDGETS.coldBoot.rtsmSupply.deferredOverlays
     );
   });
 
@@ -678,17 +549,17 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       }
     }
 
+    const liveRouteViewEntries = Object.entries(
+      BUNDLE_BUDGETS.perChunk.liveRouteViews
+    );
     const budgetedViewSuffixes = new Set(
-      LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS.map((entry) => entry.suffix)
+      liveRouteViewEntries.map(([suffix]) => suffix)
     );
     expect(Array.from(bundledViewSuffixes).sort()).toEqual(
       Array.from(budgetedViewSuffixes).sort()
     );
 
-    for (const {
-      suffix,
-      maxIncJsBytes,
-    } of LIVE_ROUTE_VIEW_INCREMENTAL_BUDGETS) {
+    for (const [suffix, { maxBytes: maxIncJsBytes }] of liveRouteViewEntries) {
       const entryFile = findEntryChunkBySuffix(suffix, chunksByFile);
       const closure = collectStaticClosure([entryFile], chunksByFile);
       const incJsFiles = Array.from(closure.jsFiles).filter(
@@ -701,7 +572,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       ).toBeLessThanOrEqual(maxIncJsBytes);
     }
 
-    expect(STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS).toHaveLength(22);
+    const overlayEntries = Object.entries(
+      BUNDLE_BUDGETS.perChunk.studyCanvasOverlays
+    );
+    expect(overlayEntries).toHaveLength(22);
     const studyCanvasEntry = findEntryChunkBySuffix(
       "src/views/StudyCanvasView.vue",
       chunksByFile
@@ -711,10 +585,10 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       chunksByFile
     );
 
-    for (const {
+    for (const [
       suffix,
-      maxIncOverCanvasBytes,
-    } of STUDY_CANVAS_OVERLAY_INCREMENTAL_BUDGETS) {
+      { maxBytes: maxIncOverCanvasBytes },
+    ] of overlayEntries) {
       const overlayEntry = findEntryChunkBySuffix(suffix, chunksByFile);
       const overlayClosure = collectStaticClosure([overlayEntry], chunksByFile);
       const incFiles = Array.from(overlayClosure.jsFiles).filter(
@@ -749,13 +623,19 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
         totalProdLazyRawBytes += rawBytes;
       }
 
+      const prodChunkCaps = BUNDLE_BUDGETS.perChunk.productionChunkRawBytes;
       const isVendorOrFacade =
         Boolean(chunk.facadeModuleId) || fileName.includes("vendor-");
-      let maxChunkRawBytes = isVendorOrFacade ? 160 * 1024 : 75 * 1024;
-      if (fileName.includes("MdrView-")) {
-        maxChunkRawBytes = 255 * 1024;
-      } else if (fileName.includes("EcrfFormPanel-")) {
-        maxChunkRawBytes = 105 * 1024;
+      let maxChunkRawBytes = isVendorOrFacade
+        ? prodChunkCaps.defaultVendorOrFacadeBytes
+        : prodChunkCaps.defaultNonFacadeBytes;
+      for (const [needle, cap] of Object.entries(
+        prodChunkCaps.includesOverrides
+      )) {
+        if (fileName.includes(needle)) {
+          maxChunkRawBytes = cap.maxBytes;
+          break;
+        }
       }
       expect(
         rawBytes,
@@ -765,30 +645,11 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       const nodeModulesBytes = measureChunkNodeModulesBytes(chunk);
       totalProdNodeModulesBytes += nodeModulesBytes;
 
-      let maxChunkNodeModulesBytes = 6 * 1024;
-      if (fileName.includes("vendor-vue")) {
-        maxChunkNodeModulesBytes = 290 * 1024;
-      } else if (fileName.includes("vendor-auth")) {
-        maxChunkNodeModulesBytes = 75 * 1024;
-      } else if (fileName.includes("vendor-openapi")) {
-        maxChunkNodeModulesBytes = 14 * 1024;
-      } else if (fileName.includes("vendor-query")) {
-        maxChunkNodeModulesBytes = 85 * 1024;
-      } else if (fileName.includes("vendor-vuedraggable")) {
-        maxChunkNodeModulesBytes = 90 * 1024;
-      } else if (fileName.includes("MdrView-")) {
-        maxChunkNodeModulesBytes = 180 * 1024;
-      } else if (fileName.includes("useQuery-")) {
-        maxChunkNodeModulesBytes = 12 * 1024;
-      } else if (fileName.includes("EntityPeekDrawerHost")) {
-        maxChunkNodeModulesBytes = 12 * 1024;
-      } else if (/\/auth-[^/]+\.js$/.test(fileName)) {
-        maxChunkNodeModulesBytes = 18 * 1024;
-      } else if (fileName.includes("routeIcons")) {
-        maxChunkNodeModulesBytes = 16 * 1024;
-      } else if (/\/i18n-[^/]+\.js$/.test(fileName)) {
-        maxChunkNodeModulesBytes = 150 * 1024;
-      }
+      const maxChunkNodeModulesBytes = resolveChunkNodeModulesCap(
+        fileName,
+        chunk.facadeModuleId?.replace(/\\/g, "/") ?? "",
+        BUNDLE_BUDGETS.perChunk.productionNodeModulesBytes
+      );
 
       expect(
         nodeModulesBytes,
@@ -796,41 +657,38 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       ).toBeLessThanOrEqual(maxChunkNodeModulesBytes);
     }
 
-    expect(totalProdRawBytes).toBeLessThanOrEqual(3_300 * 1024);
-    expect(totalProdLazyRawBytes).toBeLessThanOrEqual(3_050 * 1024);
-    expect(totalProdNodeModulesBytes).toBeLessThanOrEqual(900 * 1024);
+    expect(totalProdRawBytes).toBeLessThanOrEqual(
+      BUNDLE_BUDGETS.aggregate.production.maxTotalRawBytes
+    );
+    expect(totalProdLazyRawBytes).toBeLessThanOrEqual(
+      BUNDLE_BUDGETS.aggregate.production.maxTotalLazyRawBytes
+    );
+    expect(totalProdNodeModulesBytes).toBeLessThanOrEqual(
+      BUNDLE_BUDGETS.aggregate.production.maxTotalNodeModulesBytes
+    );
 
     // 2. Demo build: 100% of demo chunks stay within per-chunk raw and node_modules byte limits.
     let totalDemoRawBytes = 0;
     let totalDemoNodeModulesBytes = 0;
+    const maxDemoChunkRawBytes =
+      BUNDLE_BUDGETS.perChunk.demoChunkRawBytes.maxBytes;
     for (const [fileName, chunk] of demoSnapshot.chunksByFile.entries()) {
       const rawBytes = Buffer.byteLength(chunk.code, "utf8");
       totalDemoRawBytes += rawBytes;
       expect(
         rawBytes,
-        `Demo chunk ${fileName} (${rawBytes} B) exceeded 235 KiB per-chunk cap`
-      ).toBeLessThanOrEqual(235 * 1024);
+        `Demo chunk ${fileName} (${rawBytes} B) exceeded ${maxDemoChunkRawBytes} B per-chunk cap`
+      ).toBeLessThanOrEqual(maxDemoChunkRawBytes);
 
       const nodeModulesBytes = measureChunkNodeModulesBytes(chunk);
       totalDemoNodeModulesBytes += nodeModulesBytes;
       const facade = chunk.facadeModuleId?.replace(/\\/g, "/") ?? "";
 
-      let maxDemoNodeModulesBytes = 18 * 1024;
-      if (fileName.includes("vendor-vue")) {
-        maxDemoNodeModulesBytes = 305 * 1024;
-      } else if (facade.endsWith("src/mocks/browser.js")) {
-        maxDemoNodeModulesBytes = 260 * 1024;
-      } else if (facade.endsWith("packages/usdm-schemas/src/index.ts")) {
-        maxDemoNodeModulesBytes = 190 * 1024;
-      } else if (/\/i18n-[^/]+\.js$/.test(fileName)) {
-        maxDemoNodeModulesBytes = 150 * 1024;
-      } else if (fileName.includes("vendor-auth")) {
-        maxDemoNodeModulesBytes = 75 * 1024;
-      } else if (fileName.includes("vendor-query")) {
-        maxDemoNodeModulesBytes = 85 * 1024;
-      } else if (fileName.includes("vendor-vuedraggable")) {
-        maxDemoNodeModulesBytes = 65 * 1024;
-      }
+      const maxDemoNodeModulesBytes = resolveChunkNodeModulesCap(
+        fileName,
+        facade,
+        BUNDLE_BUDGETS.perChunk.demoNodeModulesBytes
+      );
 
       expect(
         nodeModulesBytes,
@@ -838,7 +696,11 @@ describe("apps/web cold-boot bundle budget & chunk isolation", () => {
       ).toBeLessThanOrEqual(maxDemoNodeModulesBytes);
     }
 
-    expect(totalDemoRawBytes).toBeLessThanOrEqual(4_530 * 1024);
-    expect(totalDemoNodeModulesBytes).toBeLessThanOrEqual(1_050 * 1024);
+    expect(totalDemoRawBytes).toBeLessThanOrEqual(
+      BUNDLE_BUDGETS.aggregate.demo.maxTotalRawBytes
+    );
+    expect(totalDemoNodeModulesBytes).toBeLessThanOrEqual(
+      BUNDLE_BUDGETS.aggregate.demo.maxTotalNodeModulesBytes
+    );
   });
 });

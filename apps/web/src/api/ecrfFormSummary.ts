@@ -1,4 +1,4 @@
-import { extractProblemErrorCode } from "ui";
+import { extractProblemErrorCode } from "ui/transport";
 import { ApiError } from "../utils/apiErrors.js";
 import type { components } from "./generated/execution_forms";
 

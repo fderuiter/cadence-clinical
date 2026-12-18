@@ -1,0 +1,351 @@
+{
+  "coldBoot": {
+    "ctms": {
+      "maxIncJsBytes": 198000,
+      "tabPanelModules": [
+        "src/components/clinical/CtmsDelegationSection.vue",
+        "src/components/clinical/CtmsGreenlightSection.vue",
+        "src/components/clinical/CtmsMilestonesSection.vue",
+        "src/components/clinical/CtmsMonitoringSection.vue",
+        "src/components/clinical/RtsmSupplySection.vue",
+        "src/components/clinical/SiteActivationPanel.vue"
+      ]
+    },
+    "documentManager": {
+      "deferredOverlays": [
+        "src/components/etmf/BatchUploadDrawer.vue",
+        "src/components/etmf/CraQcQueue.vue",
+        "src/components/etmf/ExportJobDrawer.vue",
+        "src/components/etmf/PdfPreviewModal.vue"
+      ],
+      "maxIncJsBytes": 252000
+    },
+    "forbiddenBootPatterns": {
+      "@intlify": "(?:^|/)@intlify(?:/|$)",
+      "CanvasPalette": "CanvasPalette",
+      "ContextualHelpDrawer": "ContextualHelpDrawer",
+      "TicketCreateModal": "TicketCreateModal",
+      "api/auditor.ts": "src/api/auditor\\.ts$",
+      "api/ctmsApi.ts": "src/api/ctmsApi\\.ts$",
+      "api/designer.ts": "src/api/designer\\.ts$",
+      "api/econsent.ts": "src/api/econsent\\.ts$",
+      "api/ecrfFormsApi.ts": "src/api/ecrfFormsApi\\.ts$",
+      "api/ecrfQueriesApi.ts": "src/api/ecrfQueriesApi\\.ts$",
+      "api/etmf.ts": "src/api/etmf\\.ts$",
+      "api/fileshare.ts": "src/api/fileshare\\.ts$",
+      "api/ingestionClient.ts": "src/api/ingestionClient\\.ts$",
+      "api/interop.ts": "src/api/interop\\.ts$",
+      "api/kernelGovernanceApi.ts": "src/api/kernelGovernanceApi\\.ts$",
+      "api/observationValue.ts": "src/api/observationValue\\.ts$",
+      "api/soaClient.ts": "src/api/soaClient\\.ts$",
+      "api/statisticalComputing.ts": "src/api/statisticalComputing\\.ts$",
+      "api/terminologyClient.ts": "src/api/terminologyClient\\.ts$",
+      "api/training.ts": "src/api/training\\.ts$",
+      "canvas/ecrfRedirect.ts": "src/canvas/ecrfRedirect\\.ts$",
+      "kernelApi": "src/api/kernelApi\\.ts$",
+      "keycloak-js": "(?:^|/)keycloak-js(?:/|$)",
+      "packages/usdm-schemas": "packages/usdm-schemas/",
+      "sortablejs": "(?:^|/)sortablejs(?:/|$)",
+      "src/locales/": "src/locales/",
+      "stores/clinical.ts": "src/stores/clinical\\.ts$",
+      "studyCanvas": "studyCanvas",
+      "vue-i18n": "(?:^|/)vue-i18n(?:/|$)",
+      "vuedraggable": "(?:^|/)vuedraggable(?:/|$)",
+      "zod": "node_modules/zod/"
+    },
+    "forbiddenProdBundlePatterns": {
+      "hls.js": "(?:^|/)hls\\.js(?:/|$)"
+    },
+    "maxGzipJsBytes": 107520,
+    "maxRawJsBytes": 296960,
+    "rtsmSupply": {
+      "deferredOverlays": [
+        "SignatureCaptureModal.vue",
+        "src/components/clinical/BulkIpKitReconciliationDrawer.vue"
+      ]
+    },
+    "studyHome": {
+      "deferredBranchesAndOverlays": [
+        "SignOutConfirmModal.vue",
+        "SignatureCaptureModal.vue",
+        "src/components/ai/ProposalReview.vue",
+        "src/components/canvas/CanvasFormWorkspace.vue",
+        "src/components/canvas/CanvasPalette.vue",
+        "src/components/canvas/ExportsSection.vue",
+        "src/components/canvas/LocksSection.vue",
+        "src/components/canvas/ParticipantRecord.vue",
+        "src/components/canvas/ParticipantsSection.vue",
+        "src/components/canvas/ProtocolVersionsSection.vue",
+        "src/components/canvas/QueriesSection.vue",
+        "src/components/canvas/ScheduleOfActivitiesSection.vue",
+        "src/components/canvas/SitesSection.vue",
+        "src/components/canvas/ValidationSection.vue",
+        "src/components/clinical/CtmsDelegationSection.vue",
+        "src/components/clinical/CtmsGreenlightSection.vue",
+        "src/components/clinical/CtmsMilestonesSection.vue",
+        "src/components/clinical/CtmsMonitoringSection.vue",
+        "src/components/clinical/RtsmSupplySection.vue",
+        "src/components/clinical/SiteActivationPanel.vue",
+        "src/views/DocumentManagerView.vue",
+        "src/views/ObservationView.vue",
+        "src/views/StudyTrainingView.vue"
+      ],
+      "eagerComponents": [
+        "src/components/ai/NeedsAttention.vue",
+        "src/components/canvas/CanvasInspector.vue",
+        "src/components/canvas/StudyActivity.vue",
+        "src/components/canvas/StudyPulse.vue",
+        "src/components/canvas/StudySitesPanel.vue",
+        "src/components/canvas/WorkQueuesPanel.vue"
+      ],
+      "maxIncCssBytes": 45000,
+      "maxIncJsBytes": 320000
+    }
+  },
+  "perChunk": {
+    "demoChunkRawBytes": {
+      "maxBytes": 240640
+    },
+    "demoNodeModulesBytes": {
+      "defaultMaxBytes": 18432,
+      "facadeEndsWithOverrides": {
+        "packages/usdm-schemas/src/index.ts": {
+          "maxBytes": 194560
+        },
+        "src/mocks/browser.js": {
+          "maxBytes": 266240
+        }
+      },
+      "includesOverrides": {
+        "vendor-auth": {
+          "maxBytes": 76800
+        },
+        "vendor-query": {
+          "maxBytes": 87040
+        },
+        "vendor-vue": {
+          "maxBytes": 312320
+        },
+        "vendor-vuedraggable": {
+          "maxBytes": 66560
+        }
+      },
+      "regexOverrides": {
+        "/i18n-[^/]+\\.js$": {
+          "maxBytes": 153600
+        }
+      }
+    },
+    "liveRouteViews": {
+      "src/views/AuditView.vue": {
+        "maxBytes": 204800
+      },
+      "src/views/AuditorView.vue": {
+        "maxBytes": 87040
+      },
+      "src/views/ConsentAuthoringView.vue": {
+        "maxBytes": 81920
+      },
+      "src/views/CtmsView.vue": {
+        "maxBytes": 198000
+      },
+      "src/views/DocumentManagerView.vue": {
+        "maxBytes": 252000
+      },
+      "src/views/EcrfView.vue": {
+        "maxBytes": 450560
+      },
+      "src/views/ForbiddenView.vue": {
+        "maxBytes": 16384
+      },
+      "src/views/ICFBuilderView.vue": {
+        "maxBytes": 215040
+      },
+      "src/views/KnowledgeView.vue": {
+        "maxBytes": 225280
+      },
+      "src/views/LaySummaryPortal.vue": {
+        "maxBytes": 51200
+      },
+      "src/views/LoginView.vue": {
+        "maxBytes": 20480
+      },
+      "src/views/MdrView.vue": {
+        "maxBytes": 358400
+      },
+      "src/views/MedicalCodingView.vue": {
+        "maxBytes": 153600
+      },
+      "src/views/NotificationsView.vue": {
+        "maxBytes": 35840
+      },
+      "src/views/ObservationView.vue": {
+        "maxBytes": 281600
+      },
+      "src/views/OverviewView.vue": {
+        "maxBytes": 130000
+      },
+      "src/views/PlansView.vue": {
+        "maxBytes": 46080
+      },
+      "src/views/ProtocolDigitizationView.vue": {
+        "maxBytes": 168960
+      },
+      "src/views/QualityCockpitView.vue": {
+        "maxBytes": 266240
+      },
+      "src/views/RulesView.vue": {
+        "maxBytes": 138240
+      },
+      "src/views/StudyCanvasView.vue": {
+        "maxBytes": 320000
+      },
+      "src/views/StudyTrainingView.vue": {
+        "maxBytes": 199680
+      },
+      "src/views/TelehealthDtpView.vue": {
+        "maxBytes": 153600
+      },
+      "src/views/TicketsView.vue": {
+        "maxBytes": 301056
+      },
+      "src/views/TrialSetupView.vue": {
+        "maxBytes": 30720
+      },
+      "src/views/UnavailableView.vue": {
+        "maxBytes": 35840
+      }
+    },
+    "productionChunkRawBytes": {
+      "defaultNonFacadeBytes": 76800,
+      "defaultVendorOrFacadeBytes": 163840,
+      "includesOverrides": {
+        "EcrfFormPanel-": {
+          "maxBytes": 107520
+        },
+        "MdrView-": {
+          "maxBytes": 261120
+        }
+      }
+    },
+    "productionNodeModulesBytes": {
+      "defaultMaxBytes": 6144,
+      "includesOverrides": {
+        "EntityPeekDrawerHost": {
+          "maxBytes": 12288
+        },
+        "MdrView-": {
+          "maxBytes": 184320
+        },
+        "routeIcons": {
+          "maxBytes": 16384
+        },
+        "useQuery-": {
+          "maxBytes": 12288
+        },
+        "vendor-auth": {
+          "maxBytes": 76800
+        },
+        "vendor-openapi": {
+          "maxBytes": 14336
+        },
+        "vendor-query": {
+          "maxBytes": 87040
+        },
+        "vendor-vue": {
+          "maxBytes": 296960
+        },
+        "vendor-vuedraggable": {
+          "maxBytes": 92160
+        }
+      },
+      "regexOverrides": {
+        "/auth-[^/]+\\.js$": {
+          "maxBytes": 18432
+        },
+        "/i18n-[^/]+\\.js$": {
+          "maxBytes": 153600
+        }
+      }
+    },
+    "studyCanvasOverlays": {
+      "src/components/ai/ProposalReview.vue": {
+        "maxBytes": 24576
+      },
+      "src/components/canvas/CanvasFormWorkspace.vue": {
+        "maxBytes": 294912
+      },
+      "src/components/canvas/CanvasPalette.vue": {
+        "maxBytes": 34816
+      },
+      "src/components/canvas/ExportsSection.vue": {
+        "maxBytes": 20480
+      },
+      "src/components/canvas/LocksSection.vue": {
+        "maxBytes": 168960
+      },
+      "src/components/canvas/ParticipantRecord.vue": {
+        "maxBytes": 174080
+      },
+      "src/components/canvas/ParticipantsSection.vue": {
+        "maxBytes": 76800
+      },
+      "src/components/canvas/ProtocolVersionsSection.vue": {
+        "maxBytes": 158720
+      },
+      "src/components/canvas/QueriesSection.vue": {
+        "maxBytes": 94208
+      },
+      "src/components/canvas/ScheduleOfActivitiesSection.vue": {
+        "maxBytes": 32768
+      },
+      "src/components/canvas/SitesSection.vue": {
+        "maxBytes": 73728
+      },
+      "src/components/canvas/ValidationSection.vue": {
+        "maxBytes": 69632
+      },
+      "src/components/clinical/CtmsDelegationSection.vue": {
+        "maxBytes": 87040
+      },
+      "src/components/clinical/CtmsGreenlightSection.vue": {
+        "maxBytes": 87040
+      },
+      "src/components/clinical/CtmsMilestonesSection.vue": {
+        "maxBytes": 87040
+      },
+      "src/components/clinical/CtmsMonitoringSection.vue": {
+        "maxBytes": 102400
+      },
+      "src/components/clinical/RtsmSupplySection.vue": {
+        "maxBytes": 94208
+      },
+      "src/components/clinical/SiteActivationPanel.vue": {
+        "maxBytes": 73728
+      },
+      "src/components/shell/LazySignOutConfirmModal.js": {
+        "maxBytes": 16384
+      },
+      "src/views/DocumentManagerView.vue": {
+        "maxBytes": 158720
+      },
+      "src/views/ObservationView.vue": {
+        "maxBytes": 168960
+      },
+      "src/views/StudyTrainingView.vue": {
+        "maxBytes": 81920
+      }
+    }
+  },
+  "aggregate": {
+    "demo": {
+      "maxTotalNodeModulesBytes": 1075200,
+      "maxTotalRawBytes": 4638720
+    },
+    "production": {
+      "maxTotalLazyRawBytes": 3123200,
+      "maxTotalNodeModulesBytes": 921600,
+      "maxTotalRawBytes": 3379200
+    }
+  }
+}

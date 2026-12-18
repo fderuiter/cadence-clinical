@@ -119,7 +119,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { computed, ref, reactive } from "vue";
 import { traceASTEvaluation } from "../../evaluator.js";
 import AstNodeTraceViewer from "./AstNodeTraceViewer.vue";

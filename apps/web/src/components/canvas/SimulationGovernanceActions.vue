@@ -127,7 +127,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { ClinicalInput } from "ui";
+import { ClinicalInput } from "ui/components";
 import {
   describeKernelError,
   type KernelProtocolVersion,

@@ -1,4 +1,4 @@
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appScrollBehavior } from "../src/router/index.js";
 import {

@@ -680,7 +680,7 @@
 </template>
 
 <script setup>
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { computed, ref } from "vue";
 import { ingestionClient } from "../api/ingestionClient";
 import { allowUnbackedAction } from "../utils/unbackedActions.js";

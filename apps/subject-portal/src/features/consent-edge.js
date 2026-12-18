@@ -1,5 +1,5 @@
 // Participant-edge eConsent normalization, localized demo fixtures, stepper helpers, and IANA receipt formatting.
-import { handoffFocus } from "ui";
+import { handoffFocus } from "ui/composables";
 import {
   MOCK_APPROVED_CONTENT,
   MOCK_COMPREHENSION_CHECK,

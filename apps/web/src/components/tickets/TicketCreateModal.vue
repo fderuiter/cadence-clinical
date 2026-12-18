@@ -268,7 +268,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from "vue";
-import { ClinicalInput, ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalInput, ClinicalModal, ClinicalIcon } from "ui/components";
 import { describeApiError } from "../../utils/apiErrors.js";
 
 const props = defineProps({

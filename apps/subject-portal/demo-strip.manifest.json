@@ -1,0 +1,36 @@
+{
+  "stubbedViews": [
+    "ComplianceView.vue",
+    "InboxView.vue",
+    "LaySummariesView.vue",
+    "QuestionnaireView.vue",
+    "TasksView.vue"
+  ],
+  "viewLandmarks": {
+    "ComplianceView.vue": {
+      "id": "view-compliance",
+      "ariaLabel": "My Compliance Overview",
+      "includeSyncStatusLiveRegion": false
+    },
+    "InboxView.vue": {
+      "id": "view-inbox",
+      "ariaLabel": "My Notification Inbox",
+      "includeSyncStatusLiveRegion": false
+    },
+    "LaySummariesView.vue": {
+      "id": "view-lay-summaries",
+      "ariaLabel": "Plain-Language Clinical Trial Results",
+      "includeSyncStatusLiveRegion": false
+    },
+    "QuestionnaireView.vue": {
+      "id": "view-questionnaire",
+      "ariaLabel": "Questionnaire",
+      "includeSyncStatusLiveRegion": false
+    },
+    "TasksView.vue": {
+      "id": "view-tasks",
+      "ariaLabel": "My Daily Questionnaires",
+      "includeSyncStatusLiveRegion": true
+    }
+  }
+}

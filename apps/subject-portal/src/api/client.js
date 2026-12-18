@@ -5,8 +5,8 @@ import {
   ensureEncodedChangeReasonHeader,
   extractProblemDetail,
   extractProblemErrorCode,
-  isStepUpAuthFailure,
-} from "ui";
+} from "ui/transport";
+import { isStepUpAuthFailure } from "ui/session";
 import {
   ensurePortalSessionToken,
   expirePortalSession,

@@ -2984,13 +2984,8 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import * as VueRouter from "vue-router";
-import {
-  ClinicalIcon,
-  ClinicalModal,
-  ClinicalTabs,
-  SEMANTIC_ACTIONS,
-  SIGNATURE_PASSWORD_INPUT_ATTRS,
-} from "ui";
+import { ClinicalIcon, ClinicalModal, ClinicalTabs } from "ui/components";
+import { SEMANTIC_ACTIONS, SIGNATURE_PASSWORD_INPUT_ATTRS } from "ui/signing";
 import { useClinicalStore } from "../../stores/clinical";
 import { useAuthStore } from "../../stores/auth";
 import { useActiveStudyScope } from "../../composables/useActiveStudyScope";

@@ -1360,7 +1360,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { demoRandomInt } from "../../utils/demoMode.js";
 import { formatDate as formatClinicalDate } from "../../utils/formatDate";
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { encodeChangeReason } from "ui";
+import { encodeChangeReason } from "ui/transport";
 import { dispatchApi } from "../src/api/client.js";
 import { state } from "../src/stores/state.js";
 

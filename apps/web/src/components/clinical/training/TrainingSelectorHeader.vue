@@ -121,7 +121,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalIcon } from "ui";
+import { ClinicalIcon } from "ui/components";
 import { formatClinicalStatus } from "../../../utils/clinicalLabels";
 import { normalizePercentScore } from "./useProtocolTrainingConsole";
 

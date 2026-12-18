@@ -767,7 +767,7 @@
 <script setup>
 import ReconsentChannelPicker from "../components/econsent/ReconsentChannelPicker.vue";
 import { ref, computed, onMounted, reactive } from "vue";
-import { ClinicalIconButton, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalIcon } from "ui/components";
 import { useAuthStore } from "../stores/auth";
 import { useClinicalStore } from "../stores/clinical";
 import { econsentService } from "../api/econsent";

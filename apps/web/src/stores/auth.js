@@ -6,7 +6,7 @@ import {
   getDemoPersonaForWorkspace,
   toDemoAuthUser,
 } from "demo-fixtures";
-import { flushRegisteredDraftSourcesSync } from "ui";
+import { flushRegisteredDraftSourcesSync } from "ui/composables";
 import { getKeycloakClient } from "../auth/keycloak.js";
 import {
   clearWebReturnUrl,

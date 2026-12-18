@@ -10,7 +10,7 @@
 //   stores/     Pinia stores and the `state` facade over them
 //   widgets/    HTML-string form widgets, field errors, toast
 //   views/, components/, App.vue   the Vue shell and its views
-import { bootstrapTheme, subscribeThemeSync } from "ui";
+import { bootstrapTheme, subscribeThemeSync } from "ui/composables";
 import {
   handlePortalIdleLock,
   initializeApp,

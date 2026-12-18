@@ -1,4 +1,4 @@
-import { buildAuditHeaders, CHANGE_REASON_HEADER } from "ui";
+import { buildAuditHeaders, CHANGE_REASON_HEADER } from "ui/transport";
 import { createOpenApiClient, unwrapResponse } from "./client";
 import type {
   BatchCertifyRequest,

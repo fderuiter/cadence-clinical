@@ -506,12 +506,8 @@ const BulkIpKitReconciliationDrawer = defineLazyOverlay(
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import {
-  ClinicalDataTable,
-  ClinicalInput,
-  handoffFocus,
-  useInlineFocusHandoff,
-} from "ui";
+import { ClinicalDataTable, ClinicalInput } from "ui/components";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import { ApiError } from "../../api/client";
 import {
   executionApi,

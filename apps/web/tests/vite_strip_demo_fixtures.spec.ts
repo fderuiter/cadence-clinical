@@ -6,26 +6,16 @@ import {
   DEMO_AVAILABLE_SCREENS as WEB_DEMO_AVAILABLE_SCREENS,
 } from "../src/router/availability.js";
 import {
-  SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS,
-  SUBJECT_PORTAL_NON_DEMO_VIEW_LANDMARKS,
-  WEB_NON_DEMO_STUBBED_VIEWS,
   createDemoFixturesPlugin,
+  loadDemoStripManifest,
 } from "../../../scripts/vite-strip-demo-fixtures.mjs";
 
 const webAppDir = path.resolve(process.cwd());
-const subjectPortalDir = path.resolve(webAppDir, "../subject-portal");
 const viewsImporter = path.join(webAppDir, "src/views/CtmsView.vue");
 const routerRoutesDir = path.join(webAppDir, "src/router/routes");
 const routerImporter = path.join(routerRoutesDir, "90-legacy.ts");
 const storesImporter = path.join(webAppDir, "src/stores/clinical.ts");
-const portalRouterImporter = path.join(
-  subjectPortalDir,
-  "src/router/routes.js"
-);
-const portalAvailabilityPath = path.join(
-  subjectPortalDir,
-  "src/router/availability.js"
-);
+const webDemoStripManifest = loadDemoStripManifest(webAppDir);
 const INFRASTRUCTURE_ROUTE_NAMES = new Set([
   "overview",
   "plans",
@@ -79,30 +69,6 @@ function parseWebRouteViews(routerSource: string) {
         redirectsInProd: boolean;
       } => entry !== null
     );
-}
-
-function parseSubjectPortalRouteViews(routesSource: string) {
-  const importMap = new Map<string, string>();
-  for (const match of routesSource.matchAll(
-    /import\s+(\w+)\s+from\s+"\.\.\/views\/([^"]+)";/g
-  )) {
-    importMap.set(match[1], match[2]);
-  }
-  for (const match of routesSource.matchAll(
-    /const\s+(\w+)\s*=\s*defineAsyncComponent\(\s*\(\)\s*=>\s*import\("\.\.\/views\/([^"]+)"\)\s*\);/g
-  )) {
-    importMap.set(match[1], match[2]);
-  }
-  const entries: Array<{ name: string; viewFile: string }> = [];
-  for (const match of routesSource.matchAll(
-    /name:\s*"([^"]+)",\s*component:\s*(\w+)/g
-  )) {
-    const viewFile = importMap.get(match[2]);
-    if (viewFile) {
-      entries.push({ name: match[1], viewFile });
-    }
-  }
-  return entries;
 }
 
 describe("vite-strip-demo-fixtures plugin", () => {
@@ -280,7 +246,7 @@ describe("vite-strip-demo-fixtures plugin", () => {
     }
 
     expect(Array.from(expectedStubbed).sort()).toEqual(
-      [...WEB_NON_DEMO_STUBBED_VIEWS].sort()
+      [...webDemoStripManifest.stubbedViews].sort()
     );
     for (const liveFile of expectedLive) {
       expect(expectedStubbed.has(liveFile)).toBe(false);
@@ -308,93 +274,6 @@ describe("vite-strip-demo-fixtures plugin", () => {
     for (const liveFile of expectedLive) {
       expect(
         prodBuild.resolveId(`../../views/${liveFile}`, routerImporter)
-      ).toBeNull();
-    }
-  });
-
-  it("maintains route parity across apps/subject-portal and stubs all six demo views only in non-demo builds", () => {
-    delete process.env.VITE_DEMO_MODE;
-    const availabilitySource = fs.readFileSync(portalAvailabilityPath, "utf8");
-    const parseSet = (exportName: string) => {
-      const blockMatch = availabilitySource.match(
-        new RegExp(
-          `export const ${exportName}\\s*=\\s*new Set\\(([\\s\\S]*?)\\);`
-        )
-      );
-      expect(blockMatch).not.toBeNull();
-      return new Set(
-        Array.from(blockMatch![1].matchAll(/"([^"]+)"/g), (m) => m[1])
-      );
-    };
-    const portalLiveScreens = new Set([
-      ...parseSet("AVAILABLE_SCREENS"),
-      ...parseSet("AUTHENTICATED_SCREENS"),
-    ]);
-    const portalDemoScreens = parseSet("DEMO_AVAILABLE_SCREENS");
-
-    const routesSource = fs.readFileSync(portalRouterImporter, "utf8");
-    const portalRouteViews = parseSubjectPortalRouteViews(routesSource);
-    expect(portalRouteViews).toHaveLength(7);
-
-    const expectedPortalStubbed = portalRouteViews
-      .filter(
-        ({ name }) =>
-          portalDemoScreens.has(name) && !portalLiveScreens.has(name)
-      )
-      .map(({ viewFile }) => viewFile);
-    const expectedPortalLive = [
-      ...portalRouteViews
-        .filter(({ name }) => portalLiveScreens.has(name))
-        .map(({ viewFile }) => viewFile),
-      "UnavailableView.vue",
-    ];
-
-    expect([...expectedPortalStubbed].sort()).toEqual(
-      [...SUBJECT_PORTAL_NON_DEMO_STUBBED_VIEWS].sort()
-    );
-    expect(expectedPortalStubbed).toHaveLength(5);
-
-    const prodBuild = createResolver(subjectPortalDir, "build", "production");
-    const demoBuild = createResolver(subjectPortalDir, "build", "demo");
-    const devServe = createResolver(subjectPortalDir, "serve", "development");
-
-    for (const viewFile of expectedPortalStubbed) {
-      const stubId = prodBuild.resolveId(
-        `../views/${viewFile}`,
-        portalRouterImporter
-      );
-      expect(stubId).toBe(`\0virtual:demo-view-prod-stub:${viewFile}`);
-      const stubSource = prodBuild.load(stubId!)!;
-      const landmark =
-        SUBJECT_PORTAL_NON_DEMO_VIEW_LANDMARKS[
-          viewFile as keyof typeof SUBJECT_PORTAL_NON_DEMO_VIEW_LANDMARKS
-        ];
-      expect(landmark).toBeDefined();
-      expect(stubSource).toContain("DemoWorkspaceProdStub");
-      expect(stubSource).toContain(`id: "${landmark.id}"`);
-      expect(stubSource).toContain('role: "region"');
-      expect(stubSource).toContain(`"aria-label": "${landmark.ariaLabel}"`);
-      expect(stubSource).toContain("hidden: true");
-      expect(stubSource).toContain("inert: true");
-      expect(stubSource).not.toContain("aria-labelledby");
-      if (viewFile === "TasksView.vue") {
-        expect(stubSource).toContain('id: "sync-queue-status-text"');
-        expect(stubSource).toContain('role: "status"');
-        expect(stubSource).toContain('"aria-live": "polite"');
-      } else {
-        expect(stubSource).not.toContain("sync-queue-status-text");
-      }
-      expect(
-        demoBuild.resolveId(`../views/${viewFile}`, portalRouterImporter)
-      ).toBeNull();
-      expect(
-        devServe.resolveId(`../views/${viewFile}`, portalRouterImporter)
-      ).toBeNull();
-    }
-
-    for (const liveFile of expectedPortalLive) {
-      expect(
-        prodBuild.resolveId(`../views/${liveFile}`, portalRouterImporter)
       ).toBeNull();
     }
   });

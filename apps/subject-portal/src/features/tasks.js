@@ -1,10 +1,8 @@
 // 1. My Tasks: the assigned questionnaires list, its loading and retry.
 import { AlertTriangle, CheckCircle2 } from "lucide-vue-next";
-import {
-  createSrOnlyActionButton,
-  handoffFocus,
-  renderClinicalIconSvg,
-} from "ui";
+import { createSrOnlyActionButton } from "ui/builders";
+import { handoffFocus } from "ui/composables";
+import { renderClinicalIconSvg } from "ui/icons";
 import {
   fetchAssignedInstruments,
   fetchAssignments,

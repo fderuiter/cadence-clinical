@@ -205,7 +205,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { ClinicalModal, SignOutConfirmModal } from "ui";
+import { ClinicalModal, SignOutConfirmModal } from "ui/components";
 
 import {
   MAX_PIN_UNLOCK_ATTEMPTS,

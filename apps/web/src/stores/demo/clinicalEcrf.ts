@@ -1,4 +1,4 @@
-import { debounce } from "ui";
+import { debounce } from "ui/builders";
 import { DEMO_PARTICIPANTS } from "demo-fixtures";
 import { evaluateAST } from "../../evaluator.js";
 import { allowUnbackedAction } from "../../utils/unbackedActions.js";

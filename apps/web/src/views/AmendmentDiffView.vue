@@ -60,7 +60,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import { ClinicalModal } from "ui";
+import { ClinicalModal } from "ui/components";
 import ConsolidatedStudyHeader from "../components/canvas/ConsolidatedStudyHeader.vue";
 import ProtocolVersionsSection from "../components/canvas/ProtocolVersionsSection.vue";
 

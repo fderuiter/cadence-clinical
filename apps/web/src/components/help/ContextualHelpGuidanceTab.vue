@@ -325,7 +325,7 @@ import {
   Search,
   Target,
 } from "lucide-vue-next";
-import { handoffRetryFocus } from "ui";
+import { handoffRetryFocus } from "ui/composables";
 import { compileSopMarkdownToHtml } from "../../api/knowledge.js";
 import { useKnowledgeStore } from "../../stores/knowledge.js";
 import { formatAnchorSlug, formatTags } from "./contextualHelpUtils.js";

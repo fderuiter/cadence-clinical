@@ -135,7 +135,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ClinicalDataTable, ClinicalIcon } from "ui";
+import { ClinicalDataTable, ClinicalIcon } from "ui/components";
 import {
   downloadInspectionBinderFile,
   useAuditIntegrityQuery,

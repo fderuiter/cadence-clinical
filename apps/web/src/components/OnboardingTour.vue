@@ -94,12 +94,8 @@
 <script setup>
 import { computed, nextTick, ref, onMounted, onUnmounted, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
-import {
-  ClinicalModal,
-  ClinicalPopover,
-  handoffFocus,
-  useInlineFocusHandoff,
-} from "ui";
+import { ClinicalModal, ClinicalPopover } from "ui/components";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import { getActivePinia } from "pinia";
 import {
   buildScopedStudyLocation,

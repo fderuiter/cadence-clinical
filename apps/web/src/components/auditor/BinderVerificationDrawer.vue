@@ -187,7 +187,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { ClinicalDrawer, ClinicalIcon } from "ui";
+import { ClinicalDrawer, ClinicalIcon } from "ui/components";
 import type {
   InspectionBinderSummary,
   InspectionBinderVerificationResult,

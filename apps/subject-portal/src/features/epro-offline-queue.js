@@ -1,5 +1,5 @@
 // Shared local persistence and encrypted offline queue helpers for ePRO diary signing.
-import { decryptAESGCM, deriveKeyFromPIN, sha256 } from "ui";
+import { decryptAESGCM, deriveKeyFromPIN, sha256 } from "ui/signing";
 import { state } from "../stores/state.js";
 import {
   createNonExtractableCryptoKey,

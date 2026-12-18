@@ -1,11 +1,7 @@
 // Local security PIN that wraps the offline database master key in memory (ADR-2360),
 // with 5-attempt consecutive lockout cap and identity-verified OIDC reset.
-import {
-  decryptAESGCM,
-  deriveKeyFromPIN,
-  encryptAESGCM,
-  useSignOutGuard,
-} from "ui";
+import { decryptAESGCM, deriveKeyFromPIN, encryptAESGCM } from "ui/signing";
+import { useSignOutGuard } from "ui/composables";
 import { nextTick } from "vue";
 
 import { isAuthenticatedSession } from "../api/client.js";

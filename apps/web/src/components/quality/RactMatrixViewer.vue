@@ -1074,10 +1074,10 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { ClinicalIconButton, ClinicalModal, ClinicalIcon, use2DGrid } from "ui";
+import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui/components";
+import { use2DGrid } from "ui/composables";
 import { qualityApi } from "../../api/qualityApi";
 import { useConfirmDialog } from "../../composables/useConfirmDialog.js";
-
 interface RACTFactor {
   id: string;
   study_id: string;

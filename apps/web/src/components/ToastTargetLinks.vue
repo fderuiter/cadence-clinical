@@ -12,7 +12,7 @@
 </template>
 
 <script setup>
-import { EntityLink } from "ui";
+import { EntityLink } from "ui/components";
 
 defineProps({
   targets: {

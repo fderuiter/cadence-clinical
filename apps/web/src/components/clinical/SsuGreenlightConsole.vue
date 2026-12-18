@@ -1119,10 +1119,9 @@ import {
   ClinicalIconButton,
   ClinicalModal,
   ClinicalTabs,
-  handoffFocus,
-  useInlineFocusHandoff,
   ClinicalIcon,
-} from "ui";
+} from "ui/components";
+import { handoffFocus, useInlineFocusHandoff } from "ui/composables";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ctmsApi } from "../../api/ctmsApi";
 import { etmfService } from "../../api/etmf";

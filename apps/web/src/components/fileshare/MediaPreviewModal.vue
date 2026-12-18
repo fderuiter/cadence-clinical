@@ -537,7 +537,7 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
-import { ClinicalModal, MediaPlayer, ClinicalIcon } from "ui";
+import { ClinicalModal, MediaPlayer, ClinicalIcon } from "ui/components";
 import { fileshareService } from "../../api/fileshare";
 import { useAuthStore } from "../../stores/auth";
 import {

@@ -979,7 +979,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from "vue";
-import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui";
+import { ClinicalIconButton, ClinicalModal, ClinicalIcon } from "ui/components";
 import { interopService } from "../../api/interop";
 import { useToastStore } from "../../stores/toasts";
 import { demoNowIso, demoRandomInt } from "../../utils/demoMode.js";

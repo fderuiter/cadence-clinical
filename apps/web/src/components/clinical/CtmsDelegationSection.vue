@@ -312,7 +312,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ClinicalDataTable, ClinicalInput, useInlineFocusHandoff } from "ui";
+import { ClinicalDataTable, ClinicalInput } from "ui/components";
+import { useInlineFocusHandoff } from "ui/composables";
 import { ctmsApi, type DelegationRecord, type DoaLog } from "../../api/ctmsApi";
 import { requestStepUpSignature } from "../../api/signatureVerification";
 import { canManageDoa, canSignOffDoa } from "../../canvas/authority";
@@ -332,7 +333,6 @@ import {
 } from "../../utils/clinicalLabels";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
-
 const props = defineProps(scopedWorkspaceSectionProps);
 
 const {

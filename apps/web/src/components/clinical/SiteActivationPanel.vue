@@ -552,7 +552,8 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
 import * as VueRouter from "vue-router";
-import { ClinicalFieldLayout, ClinicalInput, handoffFocus } from "ui";
+import { ClinicalFieldLayout, ClinicalInput } from "ui/components";
+import { handoffFocus } from "ui/composables";
 import { ctmsApi } from "../../api/ctmsApi";
 import { executionApi } from "../../api/executionApi";
 import { describeKernelError, kernelApi } from "../../api/kernelApi";
@@ -581,7 +582,6 @@ import {
 import { demoRandomToken, isDemoBuild } from "../../utils/demoMode";
 import KernelExplanation from "../canvas/KernelExplanation.vue";
 import PlansRoadmapLink from "./PlansRoadmapLink.vue";
-
 /**
  * Site activation against Execution: the site's eTMF completeness for SITE_ACTIVATION, and activation once
  * it is complete. Execution refuses activation for an incomplete site and audits every attempt, with the

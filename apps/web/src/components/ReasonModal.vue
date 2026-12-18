@@ -89,7 +89,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { ClinicalModal } from "ui";
+import { ClinicalModal } from "ui/components";
 
 const MINIMUM_REASON_LENGTH = 10;
 

@@ -3,7 +3,7 @@ import {
   encodeChangeReason,
   ensureEncodedChangeReasonHeader,
   extractProblemDetail,
-} from "ui";
+} from "ui/transport";
 import createClient, { type Middleware } from "openapi-fetch";
 import {
   applyDemoIdentityHeaders,
