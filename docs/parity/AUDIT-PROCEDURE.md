@@ -3,7 +3,7 @@
 How to assess, prioritize and record a parity ledger row so another reviewer can reproduce it.
 
 This page is written by hand. The generator in `scripts/generate-parity-views.mjs`
-does not read or overwrite it. The [comparison rubric](../clean-room-baseline/03-master-spec/06-parity-comparison-rubric.md)
+does not read or overwrite it. The comparison rubric (`docs/clean-room-baseline/03-master-spec/06-parity-comparison-rubric.md`)
 is the normative source for Axis A statuses, the assertion denominator and the
 critical-failure rules. This page records the engineering rules that sit beside
 the rubric: the Axis B disposition vocabulary, the priority bands, the composite
@@ -14,7 +14,7 @@ priority score and the evidence each row must carry.
 Work from the checksum-verified baseline and the declared candidate revision.
 Record the intended use, supported profiles, applicable obligations, exclusions
 and evidence owners. Use the comparison rubric and the
-[NFR compliance matrix](../clean-room-baseline/03-master-spec/04-master-nfr-compliance-matrix.md)
+NFR compliance matrix (`docs/clean-room-baseline/03-master-spec/04-master-nfr-compliance-matrix.md`)
 for each scope.
 
 | Stage | Scope                                              |
