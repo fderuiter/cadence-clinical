@@ -25,8 +25,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Assure;
+namespace Cadence.Products.Assure.UnitTests;
 
+/// <summary>
+/// Unit tests for Cadence Assure KRI scoring, signal evaluation, and release disposition governance.
+/// </summary>
+[Trait("Category", "Unit")]
 public sealed class AssureKriAndDispositionTests
 {
     private sealed class AlwaysWritableLock : IGxPClinicalWriteLock

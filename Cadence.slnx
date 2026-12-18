@@ -180,6 +180,10 @@
     <Project Path="products/assure/Cadence.Products.Assure.Contracts/Cadence.Products.Assure.Contracts.csproj" />
     <Project Path="products/assure/Cadence.Products.Assure/Cadence.Products.Assure.csproj" />
   </Folder>
+  <Folder Name="/products/assure/tests/">
+    <Project Path="products/assure/tests/Cadence.Products.Assure.IntegrationTests/Cadence.Products.Assure.IntegrationTests.csproj" />
+    <Project Path="products/assure/tests/Cadence.Products.Assure.UnitTests/Cadence.Products.Assure.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/products/atlas/">
     <Project Path="products/atlas/Cadence.Products.Atlas.Contracts/Cadence.Products.Atlas.Contracts.csproj" />
     <Project Path="products/atlas/Cadence.Products.Atlas/Cadence.Products.Atlas.csproj" />
@@ -203,6 +207,10 @@
   <Folder Name="/products/blueprint/">
     <Project Path="products/blueprint/Cadence.Products.Blueprint.Contracts/Cadence.Products.Blueprint.Contracts.csproj" />
     <Project Path="products/blueprint/Cadence.Products.Blueprint/Cadence.Products.Blueprint.csproj" />
+  </Folder>
+  <Folder Name="/products/blueprint/tests/">
+    <Project Path="products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/Cadence.Products.Blueprint.IntegrationTests.csproj" />
+    <Project Path="products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/Cadence.Products.Blueprint.UnitTests.csproj" />
   </Folder>
   <Folder Name="/products/folio/">
     <Project Path="products/folio/Cadence.Products.Folio.Contracts/Cadence.Products.Folio.Contracts.csproj" />

@@ -28,8 +28,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Assure;
+namespace Cadence.Products.Assure.UnitTests;
 
+/// <summary>
+/// Unit tests for Cadence Assure CtQ/CAPA quality controls and database lock governance.
+/// </summary>
+[Trait("Category", "Unit")]
 public sealed class AssureQualityAndLockTests
 {
     private sealed class FakeKernelLockState : IGxPKernelLockClient, IGxPClinicalWriteLock

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -8,32 +7,27 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
-using Cadence.Products.Blueprint;
 using Cadence.Products.Blueprint.Contracts;
 using Cadence.Products.Blueprint.Persistence;
 using Cadence.Testing;
-using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
+using Cadence.TestSupport.Hosting;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Blueprint;
+namespace Cadence.Products.Blueprint.IntegrationTests;
 
 /// <summary>
-/// Integration tests for <see cref="BlueprintModule"/> hosted in <c>Cadence.Platform.Host</c>,
+/// Single-product host integration tests for <see cref="BlueprintModule"/>,
 /// verifying fail-closed authorization, deterministic compilation replay, and amendment blast-radius routes.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -49,7 +43,7 @@ public sealed class BlueprintModuleIntegrationTests
     public async Task BlueprintEndpoints_FailClosedForAnonymousAndUnauthorizedCallers()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using var factory = CreateFactory();
+        await using SingleProductTestHost host = await StartInMemoryHostAsync(ct);
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
 
@@ -62,12 +56,12 @@ public sealed class BlueprintModuleIntegrationTests
             ["EC-1"],
             "Unauthorized attempt");
 
-        using HttpClient anonymousClient = factory.CreateClient();
+        using HttpClient anonymousClient = host.CreateClient();
         HttpResponseMessage anonymousResponse = await anonymousClient.PostAsJsonAsync("/api/v1/blueprint/compilations", request, SnakeCaseJson, ct);
         anonymousResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
         var nonPrivileged = TestSecurityContext.Identity("cra-no-blueprint", "CRA") with { TenantId = tenantKey.ToString() };
-        using HttpClient craClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(nonPrivileged));
+        using HttpClient craClient = host.CreateSignedClient(nonPrivileged);
         HttpResponseMessage forbiddenResponse = await craClient.PostAsJsonAsync("/api/v1/blueprint/compilations", request, SnakeCaseJson, ct);
         forbiddenResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
@@ -78,14 +72,14 @@ public sealed class BlueprintModuleIntegrationTests
     public async Task BlueprintEndpoints_CompileAndAnalyzeAmendmentImpact_EndToEnd()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using var factory = CreateFactory();
+        await using SingleProductTestHost host = await StartInMemoryHostAsync(ct);
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
         ClinicalStudyId studyKey = ClinicalStudyId.New();
 
         var admin = TestSecurityContext.Identity("blueprint-admin-01", "sysadmin") with { TenantId = tenantKey.ToString() };
-        using HttpClient adminClient = factory.CreateDefaultClient(new TestSecurityContext.GatewaySigningHandler(admin));
+        using HttpClient adminClient = host.CreateSignedClient(admin);
 
-        IGxPAuthorityStore authorityStore = factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        IGxPAuthorityStore authorityStore = host.Services.GetRequiredService<IGxPAuthorityStore>();
         authorityStore.Grant(tenantKey, admin.UserId, "blueprint.compilations.write", studyKey.ToString());
         authorityStore.Grant(tenantKey, admin.UserId, "blueprint.amendments.analyze", studyKey.ToString());
 
@@ -136,32 +130,20 @@ public sealed class BlueprintModuleIntegrationTests
         report.PreservesPriorEvidence.Should().BeTrue();
     }
 
-    private static WebApplicationFactory<Cadence.Platform.Host.Program> CreateFactory() =>
-        new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment("Development").UseTestPlatformHostSettings();
-            builder.ConfigureAppConfiguration((_, config) =>
+    private static Task<SingleProductTestHost> StartInMemoryHostAsync(CancellationToken ct) =>
+        SingleProductTestHost.StartAsync<BlueprintModule>(
+            builder =>
             {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
+                builder.ConfigureServices(services =>
                 {
-                    ["PlatformHost:EnableKernelPersistence"] = "false",
-                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                    ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
-                    ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
+                    services.RemoveAll<IDbContextOptionsConfiguration<BlueprintDbContext>>();
+                    services.RemoveAll<DbContextOptions<BlueprintDbContext>>();
+                    services.RemoveAll<BlueprintDbContext>();
+                    string dbName = $"blueprint-module-it-{Guid.NewGuid():N}";
+                    services.AddDbContext<BlueprintDbContext>(options =>
+                        options.UseInMemoryDatabase(dbName)
+                            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
                 });
-            });
-            builder.ConfigureServices((context, services) =>
-            {
-                services.AddCadenceProductModule<BlueprintModule>(context.Configuration);
-                services.RemoveAll<IDbContextOptionsConfiguration<BlueprintDbContext>>();
-                services.RemoveAll<DbContextOptions<BlueprintDbContext>>();
-                services.RemoveAll<BlueprintDbContext>();
-                string dbName = $"blueprint-module-it-{Guid.NewGuid():N}";
-                services.AddDbContext<BlueprintDbContext>(options =>
-                    options.UseInMemoryDatabase(dbName)
-                        .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
-            });
-        });
+            },
+            ct);
 }

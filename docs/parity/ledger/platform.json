@@ -238,7 +238,8 @@
       "tests/Cadence.ArchitectureTests/ArchitectureBaselines/permission-matrix/randomization.baseline.txt",
       "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Allocate/AllocateModuleIntegrationTests.cs",
-      "tests/Cadence.IntegrationTests/Assure/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureModuleIntegrationTests.cs",
+      "products/assure/tests/Cadence.Products.Assure.IntegrationTests/AssureSignedWorkflowsPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Core/PlatformHostIntegrationTests.cs",
       "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
       "tests/Cadence.UnitTests/Allocate/AllocateIpKitServiceTests.cs",
@@ -503,7 +504,7 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Kernel/Bc06EvidenceAndSignatureTests.cs",
-      "tests/Cadence.UnitTests/Assure/AssureInspectionBinderAndMerkleTests.cs"
+      "products/assure/tests/Cadence.Products.Assure.UnitTests/AssureInspectionBinderAndMerkleTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
