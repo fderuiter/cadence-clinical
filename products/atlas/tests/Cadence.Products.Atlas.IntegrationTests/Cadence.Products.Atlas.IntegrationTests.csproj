@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\..\..\packages\security\src\Cadence.Security.csproj" />
     <ProjectReference Include="..\..\..\..\packages\testing\src\Cadence.Testing.csproj" />
     <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Core\Cadence.TestSupport.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Xunit\Cadence.TestSupport.Xunit.csproj" />
     <ProjectReference Include="..\..\Cadence.Products.Atlas.Contracts\Cadence.Products.Atlas.Contracts.csproj" />
     <ProjectReference Include="..\..\Cadence.Products.Atlas\Cadence.Products.Atlas.csproj" />
   </ItemGroup>
@@ -24,6 +25,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
   </ItemGroup>
 
 </Project>

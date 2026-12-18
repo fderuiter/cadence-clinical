@@ -24,7 +24,6 @@ using Cadence.Testing.Time;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -32,14 +31,15 @@ using Npgsql;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Beacon;
+namespace Cadence.Products.Beacon.IntegrationTests;
 
 /// <summary>
 /// Live PostgreSQL durability, forced tenant RLS, and concurrent TOCTOU verification for
 /// Beacon consent, participant eligibility, and transactional ePRO gating under a per-test
 /// <c>NOSUPERUSER NOBYPASSRLS</c> role.
 /// </summary>
-public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatabase db) : IClassFixture<ThrowawayPostgresDatabase>
+[Trait("Category", "Integration")]
+public sealed class BeaconConsentEligibilityPostgresTests(BeaconPostgresFixture fixture) : IClassFixture<BeaconPostgresFixture>
 {
     private const string SampleDigestV1 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; // # pragma: allowlist secret
 
@@ -54,10 +54,10 @@ public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatab
     [Fact]
     public async Task BeaconEligibilityAndTemplates_EnforceForcedTenantRls_UnderNoBypassRlsRole()
     {
-        db.SkipIfUnavailable();
+        fixture.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        string adminConn = db.AdminDatabaseConnectionString!;
-        string roleConn = await PrepareDatabaseAndNoBypassRoleAsync(adminConn, ct);
+        string adminConn = fixture.AdminDatabaseConnectionString!;
+        string roleConn = fixture.RlsConnectionString!;
 
         ClinicalTenantId tenantA = ClinicalTenantId.New();
         ClinicalTenantId tenantB = ClinicalTenantId.New();
@@ -128,10 +128,9 @@ public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatab
     [Fact]
     public async Task ZeroPriorConsentWithdrawal_SurvivesFreshDbContext_AndBlocksEproAndOfflineReplay_UnderForcedTenantRls()
     {
-        db.SkipIfUnavailable();
+        fixture.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        string adminConn = db.AdminDatabaseConnectionString!;
-        string roleConn = await PrepareDatabaseAndNoBypassRoleAsync(adminConn, ct);
+        string roleConn = fixture.RlsConnectionString!;
 
         using ServiceProvider sp = CreateGxPServiceProvider(out FakeGxPClock clock);
         var replayCache = new ReplayCache(new FakeClock(FixedNow));
@@ -181,10 +180,9 @@ public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatab
     [Fact]
     public async Task ConcurrentWithdrawalAndEproIngestion_UnderForcedTenantRls_SerializesWithoutToctouBypass()
     {
-        db.SkipIfUnavailable();
+        fixture.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        string adminConn = db.AdminDatabaseConnectionString!;
-        string roleConn = await PrepareDatabaseAndNoBypassRoleAsync(adminConn, ct);
+        string roleConn = fixture.RlsConnectionString!;
 
         using ServiceProvider sp = CreateGxPServiceProvider(out FakeGxPClock clock);
         var replayCache = new ReplayCache(new FakeClock(FixedNow));
@@ -287,51 +285,6 @@ public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatab
         postWithdrawal.DenialCode.Should().Be("BEACON.CONSENT_WITHDRAWN");
     }
 
-    private static async Task<string> PrepareDatabaseAndNoBypassRoleAsync(string adminConn, CancellationToken ct)
-    {
-        await using (var setupConn = new NpgsqlConnection(adminConn))
-        {
-            await setupConn.OpenAsync(ct);
-            await using var cmd = new NpgsqlCommand(
-                """
-                CREATE SCHEMA IF NOT EXISTS "kernel";
-                CREATE OR REPLACE FUNCTION "kernel".current_tenant_id() RETURNS uuid
-                    LANGUAGE sql STABLE
-                    AS $$ SELECT NULLIF(current_setting('cadence.current_tenant_id', true), '')::uuid $$;
-                """,
-                setupConn);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-
-        await using (var migrateCtx = new BeaconDbContext(CreateNpgsqlOptions(adminConn)))
-        {
-            await migrateCtx.Database.MigrateAsync(ct);
-        }
-
-        string roleName = $"beacon_elig_rls_{Guid.NewGuid():N}"[..30];
-        string rolePassword = System.Security.Cryptography.RandomNumberGenerator.GetHexString(32, lowercase: true);
-        await using (var grantConn = new NpgsqlConnection(adminConn))
-        {
-            await grantConn.OpenAsync(ct);
-            await using var cmd = new NpgsqlCommand(
-                $"""
-                CREATE ROLE "{roleName}" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{rolePassword}';
-                GRANT USAGE ON SCHEMA "kernel" TO "{roleName}";
-                GRANT EXECUTE ON FUNCTION "kernel".current_tenant_id() TO "{roleName}";
-                GRANT USAGE ON SCHEMA "beacon" TO "{roleName}";
-                GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "beacon" TO "{roleName}";
-                """,
-                grantConn);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-
-        return new NpgsqlConnectionStringBuilder(adminConn)
-        {
-            Username = roleName,
-            Password = rolePassword,
-        }.ConnectionString;
-    }
-
     private static DbContextOptions<BeaconDbContext> CreateNpgsqlOptions(string connectionString, ClinicalTenantId? rlsTenantId = null)
     {
         DbContextOptionsBuilder<BeaconDbContext> builder = new DbContextOptionsBuilder<BeaconDbContext>()
@@ -340,53 +293,11 @@ public sealed class BeaconConsentEligibilityPostgresTests(ThrowawayPostgresDatab
 
         if (rlsTenantId is { } tid)
         {
-            builder.UseCadenceStandaloneTenancy(new FixedTenantAccessor(tid), isRelational: true);
-            builder.AddInterceptors(new TenantRlsConnectionInterceptor(tid));
+            builder.UseCadenceStandaloneTenancy(new BeaconIntegrationHostSupport.FixedTenantAccessor(tid), isRelational: true);
+            builder.AddInterceptors(new BeaconIntegrationHostSupport.TenantRlsConnectionInterceptor(tid));
         }
 
         return builder.Options;
-    }
-
-    private sealed class FixedTenantAccessor(ClinicalTenantId tenantId) : ICurrentTenantAccessor
-    {
-        public Guid? GetCurrentTenantId() => tenantId.Value;
-
-        public ValueTask<Guid?> GetCurrentTenantIdAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<Guid?>(tenantId.Value);
-
-        public bool IsSystemSuppressed => false;
-
-        public bool HasHttpRequestWithoutTenant => false;
-
-        public bool IsCurrentTenantReadOnly => false;
-
-        public bool IsHttpWriteExemptFromExpiry => true;
-
-        public bool IsHttpProductFamilyExempt => true;
-
-        public IReadOnlyList<string>? CurrentTenantProductFamilies => null;
-
-        public TenantScopingCaps? CurrentTenantScoping => null;
-    }
-
-    private sealed class TenantRlsConnectionInterceptor(ClinicalTenantId tenantId) : DbConnectionInterceptor
-    {
-        public override void ConnectionOpened(System.Data.Common.DbConnection connection, ConnectionEndEventData eventData)
-        {
-            using System.Data.Common.DbCommand cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT set_config('cadence.current_tenant_id', '{tenantId.Value:D}', false);";
-            cmd.ExecuteNonQuery();
-        }
-
-        public override async Task ConnectionOpenedAsync(
-            System.Data.Common.DbConnection connection,
-            ConnectionEndEventData eventData,
-            CancellationToken cancellationToken = default)
-        {
-            await using System.Data.Common.DbCommand cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT set_config('cadence.current_tenant_id', '{tenantId.Value:D}', false);";
-            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
     }
 
     private static ServiceProvider CreateGxPServiceProvider(out FakeGxPClock clock)

@@ -9,10 +9,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\platform\core\Cadence.Core.GxP\Cadence.Core.GxP.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\database\src\Cadence.Database.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\security\src\Cadence.Security.csproj" />
     <ProjectReference Include="..\..\..\..\packages\testing\src\Cadence.Testing.csproj" />
     <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Core\Cadence.TestSupport.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Xunit\Cadence.TestSupport.Xunit.csproj" />
+    <ProjectReference Include="..\..\Cadence.Beacon.Edge.Contracts\Cadence.Beacon.Edge.Contracts.csproj" />
     <ProjectReference Include="..\..\Cadence.Products.Beacon.Contracts\Cadence.Products.Beacon.Contracts.csproj" />
     <ProjectReference Include="..\..\Cadence.Products.Beacon\Cadence.Products.Beacon.csproj" />
+    <ProjectReference Include="..\..\portal\Cadence.Beacon.Portal.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,7 +25,10 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="NSubstitute" />
     <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
 

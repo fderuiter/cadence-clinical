@@ -9,58 +9,48 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
-using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Beacon.Audit;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Endpoints;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
-using Cadence.Testing.Hosting;
-using Cadence.Testing.Security;
+using Cadence.TestSupport.Hosting;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Beacon;
+namespace Cadence.Products.Beacon.IntegrationTests;
 
 /// <summary>
 /// HTTP endpoint integration tests for Beacon consent disclosure auditing (CORE-FEAT-785, CORE-AMB-731):
 /// write capability separation, server-evaluated consent outcomes, participant site scope enforcement,
 /// fail-closed audit site scoping, and canonical RBAC governance role normalization.
 /// </summary>
-public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
+[Trait("Category", "Integration")]
+public sealed class BeaconDisclosureAuditEndpointsTests : IAsyncLifetime
 {
-    private const string SampleDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; // pragma: allowlist secret
-
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly JsonSerializerOptions SnakeCaseJson = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    };
+    private SingleProductTestHost _host = null!;
 
-    private readonly WebApplicationFactory<Cadence.Platform.Host.Program> _factory;
-
-    public BeaconDisclosureAuditEndpointsTests()
+    public async ValueTask InitializeAsync()
     {
-        _factory = CreatePlatformHostFactory();
+        _host = await BeaconIntegrationHostSupport.StartInMemoryBeaconHostAsync(
+            $"beacon-disclosure-audit-{Guid.NewGuid():N}");
     }
 
-    public void Dispose() => _factory.Dispose();
+    public async ValueTask DisposeAsync()
+    {
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+        }
+    }
 
     [Fact]
     [KernelRule("K-AUTH-1")]
@@ -76,14 +66,14 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         GrantCapabilities(tenantId, "crc-readonly", "beacon.consent.read");
         GrantCapabilities(tenantId, "crc-writer", "beacon.consent.write");
 
-        using HttpClient readOnlyClient = _factory.CreateSignedClient(new GatewayIdentity(
+        using HttpClient readOnlyClient = _host.CreateSignedClient(new GatewayIdentity(
             UserId: "crc-readonly",
             Roles: ["crc"],
             SiteIds: [siteId.ToString()],
             TenantId: tenantId.ToString(),
             StudyIds: [studyId.ToString()]));
 
-        using HttpClient writeClient = _factory.CreateSignedClient(new GatewayIdentity(
+        using HttpClient writeClient = _host.CreateSignedClient(new GatewayIdentity(
             UserId: "crc-writer",
             Roles: ["crc"],
             SiteIds: [siteId.ToString()],
@@ -102,18 +92,18 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         HttpResponseMessage denied = await readOnlyClient.PostAsJsonAsync(
             $"/api/v1/beacon/studies/{studyId}/consent-disclosures/evaluate",
             payload,
-            SnakeCaseJson,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         denied.StatusCode.Should().Be(HttpStatusCode.Forbidden, "read-only callers must not mutate disclosure audit logs");
 
         HttpResponseMessage allowed = await writeClient.PostAsJsonAsync(
             $"/api/v1/beacon/studies/{studyId}/consent-disclosures/evaluate",
             payload,
-            SnakeCaseJson,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         allowed.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        ConsentDisclosureAuditRecord? record = await allowed.Content.ReadFromJsonAsync<ConsentDisclosureAuditRecord>(SnakeCaseJson, ct);
+        ConsentDisclosureAuditRecord? record = await allowed.Content.ReadFromJsonAsync<ConsentDisclosureAuditRecord>(SingleProductTestHost.PlatformJsonOptions, ct);
         record.Should().NotBeNull();
         record!.Outcome.Should().Be(ConsentDisclosureOutcome.Permitted);
         record.PolicyContext.ConsentDirectiveId.Should().NotBeNullOrWhiteSpace();
@@ -140,7 +130,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         await SeedActiveConsentAsync(tenantId, studyId, siteId, ineligibleParticipant, ct);
         await SeedActiveConsentAsync(tenantId, studyId, siteId, withdrawnParticipant, ct);
 
-        using (IServiceScope scope = _factory.Services.CreateScope())
+        using (IServiceScope scope = _host.Services.CreateScope())
         {
             IBeaconConsentService consentService = scope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
             GxPCallerContext staff = new(
@@ -172,7 +162,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         }
 
         GrantCapabilities(tenantId, "crc-eval", "beacon.consent.write");
-        using HttpClient client = _factory.CreateSignedClient(new GatewayIdentity(
+        using HttpClient client = _host.CreateSignedClient(new GatewayIdentity(
             UserId: "crc-eval",
             Roles: ["crc"],
             SiteIds: [siteId.ToString()],
@@ -223,7 +213,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         await SeedActiveConsentAsync(tenantId, studyId, siteB, participantB, ct);
 
         GrantCapabilities(tenantId, "crc-site-a", "beacon.consent.write");
-        using HttpClient siteAClient = _factory.CreateSignedClient(new GatewayIdentity(
+        using HttpClient siteAClient = _host.CreateSignedClient(new GatewayIdentity(
             UserId: "crc-site-a",
             Roles: ["crc"],
             SiteIds: [siteA.ToString()],
@@ -234,7 +224,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         HttpResponseMessage crossSiteOmitted = await siteAClient.PostAsJsonAsync(
             $"/api/v1/beacon/studies/{studyId}/consent-disclosures/evaluate",
             BuildRequest(participantB.Value, siteKey: null),
-            SnakeCaseJson,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         crossSiteOmitted.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
@@ -242,7 +232,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         HttpResponseMessage conflictingSite = await siteAClient.PostAsJsonAsync(
             $"/api/v1/beacon/studies/{studyId}/consent-disclosures/evaluate",
             BuildRequest(participantB.Value, siteKey: siteA.Value),
-            SnakeCaseJson,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         conflictingSite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
@@ -250,7 +240,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         HttpResponseMessage unknownSite = await siteAClient.PostAsJsonAsync(
             $"/api/v1/beacon/studies/{studyId}/consent-disclosures/evaluate",
             BuildRequest(unknownSiteParticipant.Value, siteKey: null),
-            SnakeCaseJson,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         unknownSite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
@@ -277,7 +267,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         await SeedActiveConsentAsync(tenantA, studyId, siteB, participantB, ct);
 
         GrantCapabilities(tenantA, "writer-all", "beacon.consent.write");
-        using HttpClient writer = _factory.CreateSignedClient(new GatewayIdentity(
+        using HttpClient writer = _host.CreateSignedClient(new GatewayIdentity(
             UserId: "writer-all",
             Roles: ["crc"],
             SiteIds: ["*"],
@@ -289,7 +279,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
 
         // 1. Site A staff omitting ?siteKey= MUST see ONLY Site A (zero leakage of Site B)
         GrantCapabilities(tenantA, "crc-site-a-reader", "beacon.consent.read");
-        using HttpClient siteAReader = _factory.CreateSignedClient(new GatewayIdentity(
+        using HttpClient siteAReader = _host.CreateSignedClient(new GatewayIdentity(
             UserId: "crc-site-a-reader",
             Roles: ["crc"],
             SiteIds: [siteA.ToString()],
@@ -299,7 +289,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         BeaconDisclosureAuditEndpoints.DisclosureAuditResponse? siteAResponse = await siteAReader
             .GetFromJsonAsync<BeaconDisclosureAuditEndpoints.DisclosureAuditResponse>(
                 $"/api/v1/beacon/studies/{studyId}/consent-disclosures/audit",
-                SnakeCaseJson,
+                SingleProductTestHost.PlatformJsonOptions,
                 ct);
         siteAResponse.Should().NotBeNull();
         siteAResponse!.Items.Should().ContainSingle();
@@ -309,7 +299,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         BeaconDisclosureAuditEndpoints.DisclosureAuditResponse? crossSiteResponse = await siteAReader
             .GetFromJsonAsync<BeaconDisclosureAuditEndpoints.DisclosureAuditResponse>(
                 $"/api/v1/beacon/studies/{studyId}/consent-disclosures/audit?siteKey={siteB}",
-                SnakeCaseJson,
+                SingleProductTestHost.PlatformJsonOptions,
                 ct);
         crossSiteResponse.Should().NotBeNull();
         crossSiteResponse!.Items.Should().BeEmpty();
@@ -320,7 +310,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         {
             string actor = $"gov-{role.ToLowerInvariant().Replace(' ', '-')}";
             GrantCapabilities(tenantA, actor, "beacon.consent.read");
-            using HttpClient govClient = _factory.CreateSignedClient(new GatewayIdentity(
+            using HttpClient govClient = _host.CreateSignedClient(new GatewayIdentity(
                 UserId: actor,
                 Roles: [role],
                 SiteIds: [],
@@ -330,7 +320,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
             BeaconDisclosureAuditEndpoints.DisclosureAuditResponse? govResp = await govClient
                 .GetFromJsonAsync<BeaconDisclosureAuditEndpoints.DisclosureAuditResponse>(
                     $"/api/v1/beacon/studies/{studyId}/consent-disclosures/audit",
-                    SnakeCaseJson,
+                    SingleProductTestHost.PlatformJsonOptions,
                     ct);
             govResp.Should().NotBeNull();
             govResp!.Items.Should().HaveCount(2, $"governance role '{role}' must observe all tenant study disclosure records");
@@ -338,7 +328,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
 
         // 4. Cross-tenant governance auditor receives zero records
         GrantCapabilities(tenantB, "gov-tenant-b", "beacon.consent.read");
-        using HttpClient crossTenantGov = _factory.CreateSignedClient(new GatewayIdentity(
+        using HttpClient crossTenantGov = _host.CreateSignedClient(new GatewayIdentity(
             UserId: "gov-tenant-b",
             Roles: ["regulatory_inspector"],
             SiteIds: [],
@@ -348,7 +338,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         BeaconDisclosureAuditEndpoints.DisclosureAuditResponse? crossTenantResp = await crossTenantGov
             .GetFromJsonAsync<BeaconDisclosureAuditEndpoints.DisclosureAuditResponse>(
                 $"/api/v1/beacon/studies/{studyId}/consent-disclosures/audit",
-                SnakeCaseJson,
+                SingleProductTestHost.PlatformJsonOptions,
                 ct);
         crossTenantResp.Should().NotBeNull();
         crossTenantResp!.Items.Should().BeEmpty();
@@ -364,11 +354,11 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         HttpResponseMessage resp = await client.PostAsJsonAsync(
             $"/api/v1/beacon/studies/{studyId}/consent-disclosures/evaluate",
             BuildRequest(participantKey, siteKey),
-            SnakeCaseJson,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         string raw = await resp.Content.ReadAsStringAsync(ct);
         resp.StatusCode.Should().Be(HttpStatusCode.OK, $"evaluate failed with body: {raw}");
-        ConsentDisclosureAuditRecord? parsed = JsonSerializer.Deserialize<ConsentDisclosureAuditRecord>(raw, SnakeCaseJson);
+        ConsentDisclosureAuditRecord? parsed = JsonSerializer.Deserialize<ConsentDisclosureAuditRecord>(raw, SingleProductTestHost.PlatformJsonOptions);
         parsed.Should().NotBeNull();
         return parsed!;
     }
@@ -387,7 +377,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
 
     private void GrantCapabilities(ClinicalTenantId tenantId, string actorId, params string[] capabilities)
     {
-        using IServiceScope scope = _factory.Services.CreateScope();
+        using IServiceScope scope = _host.Services.CreateScope();
         IGxPAuthorityStore store = scope.ServiceProvider.GetRequiredService<IGxPAuthorityStore>();
         foreach (string capability in capabilities)
         {
@@ -402,7 +392,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         ClinicalParticipantId participantId,
         CancellationToken ct)
     {
-        using IServiceScope scope = _factory.Services.CreateScope();
+        using IServiceScope scope = _host.Services.CreateScope();
         BeaconDbContext db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
         Guid id = Guid.CreateVersion7();
         db.ConsentRecords.Add(new BeaconConsentRecord
@@ -418,7 +408,7 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
             ComprehensionScore = 100,
             LivenessMode = "camera",
             LivenessTokenHash = "hash-test",
-            DocumentDigestSha256 = SampleDigest,
+            DocumentDigestSha256 = BeaconIntegrationHostSupport.SampleDigest,
             SignatureReceiptId = Guid.CreateVersion7().ToString("D"),
             AuditBlockHash = "block-test",
             Status = "Active",
@@ -431,58 +421,4 @@ public sealed class BeaconDisclosureAuditEndpointsTests : IDisposable
         await db.SaveChangesAsync(ct);
         return id;
     }
-
-    private static WebApplicationFactory<Cadence.Platform.Host.Program> CreatePlatformHostFactory() =>
-        new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment("Development")
-                .UseTestPlatformHostSettings()
-                .UseTestBiometricLivenessKey()
-                .UseTestBeaconComprehensionKey();
-            builder.ConfigureAppConfiguration((_, config) =>
-            {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PlatformHost:EnableKernelPersistence"] = "false",
-                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                    ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
-                    ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
-                    ["BEACON_EDGE_INTERNAL_KEY"] = TestSecurityContext.BeaconEdgeInternalKey,
-                });
-            });
-            builder.ConfigureTestServices(services =>
-            {
-                string dbName = $"beacon-disclosure-audit-{Guid.NewGuid():N}";
-                services.RemoveAll<DbContextOptions<AssureDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
-                services.AddDbContext<AssureDbContext>(o =>
-                {
-                    o.UseInMemoryDatabase($"{dbName}-assure");
-                    o.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
-                services.AddDbContext<CoreAuditDbContext>(o =>
-                {
-                    o.UseInMemoryDatabase($"{dbName}-core");
-                    o.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.RemoveAll<DbContextOptions<CoreSignatureTokenDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<CoreSignatureTokenDbContext>>();
-                services.AddDbContext<CoreSignatureTokenDbContext>(o =>
-                {
-                    o.UseInMemoryDatabase($"{dbName}-core-sig");
-                    o.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.RemoveAll<DbContextOptions<BeaconDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<BeaconDbContext>>();
-                services.AddDbContext<BeaconDbContext>(o =>
-                {
-                    o.UseInMemoryDatabase($"{dbName}-beacon");
-                    o.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-            });
-        });
 }

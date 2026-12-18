@@ -4,119 +4,48 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Database.Tenancy;
-using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Products.Atlas.Startup;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
-using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
+using Cadence.TestSupport.Hosting;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Atlas;
+namespace Cadence.Products.Atlas.UnitTests;
 
-public sealed class AtlasGreenlightHttpEndpointTests : IDisposable
+/// <summary>
+/// HTTP endpoint unit tests for Atlas site startup greenlight certification and activation gating.
+/// </summary>
+public sealed class AtlasGreenlightHttpEndpointTests : IAsyncLifetime
 {
     private const string StudyCode = "STUDY-GL-01";
     private const string SiteCode = "SITE-GL-01";
     private const string ChangeReason = "21 CFR Part 11 site startup greenlight certification";
     private const string CertifyPath = "/api/v1/atlas/startup/greenlight/certify";
 
-    private static readonly JsonSerializerOptions PlatformJsonOptions = new(JsonSerializerDefaults.Web)
+    private SingleProductTestHost _host = null!;
+
+    public async ValueTask InitializeAsync()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    };
+        _host = await AtlasTestHostHelper.StartAtlasHostAsync(
+            $"atlas-greenlight-http-{Guid.NewGuid():N}",
+            writeLock: new AtlasTestHostHelper.AlwaysWritableClinicalLock());
 
-    private readonly WebApplicationFactory<Cadence.Platform.Host.Program> _factory;
-
-    public AtlasGreenlightHttpEndpointTests()
-    {
-        string atlasDbName = $"atlas-greenlight-http-{Guid.NewGuid():N}";
-        _factory = new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment("Development")
-                .UseTestPlatformHostSettings()
-                .UseTestDemographicsKey()
-                .UseTestRandomizationKey()
-                .UseTestCgtBarcodeKey();
-            builder.ConfigureAppConfiguration((_, config) =>
-            {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PlatformHost:EnableKernelPersistence"] = "false",
-                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                });
-            });
-            builder.ConfigureTestServices(services =>
-            {
-                TestSupport.TestEfServiceProviders.RemoveBackgroundHostedServices(services);
-                services.RemoveAll<DbContextOptions<AssureDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
-                services.AddDbContext<AssureDbContext>(options =>
-                {
-                    options.UseInMemoryDatabase($"{atlasDbName}-assure");
-                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
-                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.RemoveAll<DbContextOptions<AtlasDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
-                services.AddDbContext<AtlasDbContext>(options =>
-                {
-                    options.UseInMemoryDatabase(atlasDbName);
-                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
-                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.RemoveAll<DbContextOptions<CoreSignatureTokenDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<CoreSignatureTokenDbContext>>();
-                services.AddDbContext<CoreSignatureTokenDbContext>(options =>
-                {
-                    options.UseInMemoryDatabase($"{atlasDbName}-sig-tokens");
-                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
-                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
-                services.AddDbContext<CoreAuditDbContext>(options =>
-                {
-                    options.UseInMemoryDatabase($"{atlasDbName}-core-audit");
-                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
-                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
-                services.AddLogging(logging =>
-                {
-                    logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
-                    logging.AddFilter("MassTransit", LogLevel.None);
-                });
-            });
-        });
-
-        IGxPAuthorityStore store = _factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        IGxPAuthorityStore store = _host.Services.GetRequiredService<IGxPAuthorityStore>();
         var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
         foreach (string cap in new[] { "atlas.startup.read", "atlas.startup.write", "atlas.webhooks.etmf" })
         {
@@ -126,7 +55,7 @@ public sealed class AtlasGreenlightHttpEndpointTests : IDisposable
         store.Grant(tenantId, "pi-part11-1", "folio.ecrf.enter", SiteCode);
     }
 
-    public void Dispose() => _factory.Dispose();
+    public ValueTask DisposeAsync() => _host.DisposeAsync();
 
     [Fact]
     [GxPRequirement("PRD-SSU-003")]
@@ -163,16 +92,16 @@ public sealed class AtlasGreenlightHttpEndpointTests : IDisposable
             SiteCode: SiteCode);
 
         // 1. Missing X-Sig-Token -> 401 REAUTHENTICATION_REQUIRED with zero DB writes.
-        using (HttpClient unsignedClient = _factory.CreateSignedClient(identity))
+        using (HttpClient unsignedClient = _host.CreateSignedClient(identity))
         {
             HttpResponseMessage missingSigResp = await unsignedClient.PostAsJsonAsync(
-                CertifyPath, requestPayload, PlatformJsonOptions, ct);
+                CertifyPath, requestPayload, SingleProductTestHost.PlatformJsonOptions, ct);
             missingSigResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
             string missingBody = await missingSigResp.Content.ReadAsStringAsync(ct);
             missingBody.Should().Contain(SigTokenVerifier.ReauthenticationRequired);
         }
 
-        using (IServiceScope verifyEmptyScope = _factory.Services.CreateScope())
+        using (IServiceScope verifyEmptyScope = _host.Services.CreateScope())
         {
             AtlasDbContext db = verifyEmptyScope.ServiceProvider.GetRequiredService<AtlasDbContext>();
             (await db.SiteGreenlightRecords.CountAsync(ct)).Should().Be(0, "401 must fail closed before writing greenlight records");
@@ -185,10 +114,10 @@ public sealed class AtlasGreenlightHttpEndpointTests : IDisposable
             semanticAction: "atlas.greenlight.certify",
             roles: ["CTM"]);
 
-        using (HttpClient signedClient1 = _factory.CreateSignedClient(identity with { SigToken = firstSigToken }))
+        using (HttpClient signedClient1 = _host.CreateSignedClient(identity with { SigToken = firstSigToken }))
         {
             HttpResponseMessage unverifiedResp = await signedClient1.PostAsJsonAsync(
-                CertifyPath, requestPayload, PlatformJsonOptions, ct);
+                CertifyPath, requestPayload, SingleProductTestHost.PlatformJsonOptions, ct);
             unverifiedResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
             string unverifiedBody = await unverifiedResp.Content.ReadAsStringAsync(ct);
             unverifiedBody.Should().Contain("EssentialDocumentsFiled");
@@ -196,7 +125,7 @@ public sealed class AtlasGreenlightHttpEndpointTests : IDisposable
         }
 
         // 3. Seed persisted evidence (essential document + active DoA assignment).
-        using (IServiceScope seedScope = _factory.Services.CreateScope())
+        using (IServiceScope seedScope = _host.Services.CreateScope())
         {
             IAtlasDocumentService documents = seedScope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
             IAtlasDelegationService delegation = seedScope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
@@ -246,13 +175,13 @@ public sealed class AtlasGreenlightHttpEndpointTests : IDisposable
             semanticAction: "atlas.greenlight.certify",
             roles: ["CTM"]);
 
-        using (HttpClient signedClient2 = _factory.CreateSignedClient(identity with { SigToken = certifySigToken }))
+        using (HttpClient signedClient2 = _host.CreateSignedClient(identity with { SigToken = certifySigToken }))
         {
             HttpResponseMessage certifyResp = await signedClient2.PostAsJsonAsync(
-                CertifyPath, requestPayload, PlatformJsonOptions, ct);
+                CertifyPath, requestPayload, SingleProductTestHost.PlatformJsonOptions, ct);
             certifyResp.StatusCode.Should().Be(HttpStatusCode.OK);
             SiteGreenlightStatus? certified = await certifyResp.Content.ReadFromJsonAsync<SiteGreenlightStatus>(
-                PlatformJsonOptions, ct);
+                SingleProductTestHost.PlatformJsonOptions, ct);
 
             certified.Should().NotBeNull();
             certified!.IsGreenlit.Should().BeTrue();
@@ -270,42 +199,33 @@ public sealed class AtlasGreenlightHttpEndpointTests : IDisposable
 
             // 5. Replaying the exact same X-Sig-Token -> 401 REAUTHENTICATION_REQUIRED.
             HttpResponseMessage replayResp = await signedClient2.PostAsJsonAsync(
-                CertifyPath, requestPayload, PlatformJsonOptions, ct);
+                CertifyPath, requestPayload, SingleProductTestHost.PlatformJsonOptions, ct);
             replayResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
             string replayBody = await replayResp.Content.ReadAsStringAsync(ct);
             replayBody.Should().Contain(SigTokenVerifier.ReauthenticationRequired);
         }
 
         // 6. Site activation returns 422 before eTMF completeness, and 200 OK once eTMF completeness is synced.
-        using HttpClient client = _factory.CreateSignedClient(identity);
+        using HttpClient client = _host.CreateSignedClient(identity);
         HttpResponseMessage blockedActivateResp = await client.PostAsJsonAsync(
             $"/api/v1/atlas/sites/{SiteCode}/activate",
             new SiteActivationRequest(StudyCode),
-            PlatformJsonOptions,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         blockedActivateResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
         HttpResponseMessage webhookResp = await client.PostAsJsonAsync(
             "/api/v1/atlas/webhooks/etmf",
             new EtmfCompletenessWebhookPayload(StudyCode, SiteCode, "SITE_ACTIVATION", true, []),
-            PlatformJsonOptions,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         webhookResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
         HttpResponseMessage activateResp = await client.PostAsJsonAsync(
             $"/api/v1/atlas/sites/{SiteCode}/activate",
             new SiteActivationRequest(StudyCode),
-            PlatformJsonOptions,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         activateResp.StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
-    private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
-    {
-        public Task<bool> IsWritableAsync(
-            string studyCode,
-            string? siteCode,
-            string? subjectCode,
-            CancellationToken cancellationToken) => Task.FromResult(true);
     }
 }

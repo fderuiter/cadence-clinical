@@ -40,10 +40,10 @@
       "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Atlas/AtlasKernelTrustDoaPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/AtlasKernelTrustDoaPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Interop/SmartLaunchAndAuthorityFreshnessPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelAuthorityFreshnessPostgresTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasDoaHardeningTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaHardeningTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Gateway/GatewayAuthenticationTests.cs",
       "tests/Cadence.UnitTests/Gateway/GatewaySmartLaunchAndSessionPolicyTests.cs",
@@ -175,8 +175,8 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelSignatureEnlistmentPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/PlatFeat703PostgresQualificationTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconSubjectConsentSignatureEndpointTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationHttpEndpointTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSubjectConsentSignatureEndpointTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs",
       "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs",
@@ -447,7 +447,7 @@
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Allocate/AllocateBlindingIsolationPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
       "tests/Cadence.UnitTests/Allocate/AllocateBlindingAndCustodyUnitTests.cs",
       "tests/Cadence.UnitTests/Core/CoreGxPTests.cs",
       "tests/Cadence.UnitTests/Gateway/GatewayAuthenticationTests.cs",

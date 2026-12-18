@@ -30,6 +30,7 @@ namespace Cadence.Products.Atlas.IntegrationTests;
 /// (<c>NOSUPERUSER NOBYPASSRLS</c>), and persist single-use Part 11 signature tokens in
 /// <c>atlas.consumed_signature_tokens</c>.
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
     : IClassFixture<AtlasPostgresFixture>
 {

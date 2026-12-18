@@ -8,99 +8,68 @@ using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
-using Cadence.Products.Assure.Persistence;
+using Cadence.Products.Atlas;
 using Cadence.Products.Atlas.Contracts;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Testing;
-using Cadence.Testing.Hosting;
-using Cadence.Testing.Security;
+using Cadence.TestSupport.Hosting;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Atlas;
+namespace Cadence.Products.Atlas.IntegrationTests;
 
-public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleIntegrationTests.AtlasHostFactory>
+/// <summary>
+/// Single-product host integration tests for the Cadence Atlas module covering end-to-end site greenlight,
+/// live DoA propagation under one second, blinding isolation, and essential document storage.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class AtlasModuleIntegrationTests : IAsyncLifetime
 {
-    private readonly AtlasHostFactory _factory;
+    private SingleProductTestHost _host = null!;
 
-    public AtlasModuleIntegrationTests(AtlasHostFactory factory)
+    public async ValueTask InitializeAsync()
     {
-        _factory = factory;
-    }
-
-    public sealed class AtlasHostFactory : WebApplicationFactory<Cadence.Platform.Host.Program>
-    {
-        private readonly string _dbName = $"atlas-host-integration-{Guid.NewGuid():N}";
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        string dbName = $"atlas-host-integration-{Guid.NewGuid():N}";
+        _host = await SingleProductTestHost.StartAsync<AtlasModule>(builder =>
         {
-            builder.UseEnvironment("Development").UseTestPlatformHostSettings();
-            builder.ConfigureAppConfiguration((_, config) =>
-            {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PlatformHost:EnableKernelPersistence"] = "false",
-                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                });
-            });
-            builder.ConfigureTestServices(services =>
+            builder.ConfigureServices(services =>
             {
                 services.RemoveAll<DbContextOptions<AtlasDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
                 services.AddDbContext<AtlasDbContext>(options =>
                 {
-                    options.UseInMemoryDatabase(_dbName);
-                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.RemoveAll<DbContextOptions<AssureDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
-                services.AddDbContext<AssureDbContext>(options =>
-                {
-                    options.UseInMemoryDatabase($"{_dbName}-assure");
+                    options.UseInMemoryDatabase(dbName);
                     options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
                 services.RemoveAll<DbContextOptions<CoreAuditDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<CoreAuditDbContext>>();
                 services.AddDbContext<CoreAuditDbContext>(options =>
                 {
-                    options.UseInMemoryDatabase($"{_dbName}-core-audit");
+                    options.UseInMemoryDatabase($"{dbName}-core-audit");
                     options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
                 });
                 services.RemoveAll<IGxPClinicalWriteLock>();
                 services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
             });
-        }
-
-        private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
-        {
-            public Task<bool> IsWritableAsync(
-                string studyCode,
-                string? siteCode,
-                string? subjectCode,
-                CancellationToken cancellationToken) => Task.FromResult(true);
-        }
+        });
     }
+
+    public ValueTask DisposeAsync() => _host.DisposeAsync();
 
     [Fact]
     [KernelRule("K-AUTH-1")]
     public async Task PlatformHost_AtlasModule_EndToEndGreenlightAndLiveDoaPropagationUnderOneSecond()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using IServiceScope scope = _factory.Services.CreateScope();
+        using IServiceScope scope = _host.Services.CreateScope();
 
         IAtlasSiteStartupService startup = scope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
         IAtlasDelegationService delegation = scope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
@@ -212,7 +181,7 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
     public async Task PlatformHost_AtlasRoles_DeniedAllocateTreatmentArmAndStoreEssentialDocuments()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using IServiceScope scope = _factory.Services.CreateScope();
+        using IServiceScope scope = _host.Services.CreateScope();
 
         IAtlasDelegationService delegation = scope.ServiceProvider.GetRequiredService<IAtlasDelegationService>();
         IAtlasDocumentService documents = scope.ServiceProvider.GetRequiredService<IAtlasDocumentService>();
@@ -270,5 +239,14 @@ public sealed class AtlasModuleIntegrationTests : IClassFixture<AtlasModuleInteg
         retrieved!.Value.Payload.ContentBytes.Should().Equal(payload);
 
         (await audit.VerifyChainAsync(tenantKey, "AtlasEssentialDocumentRecord", ct)).IsValid.Should().BeTrue();
+    }
+
+    private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
+    {
+        public Task<bool> IsWritableAsync(
+            string studyCode,
+            string? siteCode,
+            string? subjectCode,
+            CancellationToken cancellationToken) => Task.FromResult(true);
     }
 }

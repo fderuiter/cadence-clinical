@@ -54,8 +54,8 @@
       "products/folio/Cadence.Products.Folio.Ecrf/Endpoints/FormEndpoints.cs"
     ],
     "test_evidence": [
-      "tests/Cadence.IntegrationTests/Atlas/AtlasKernelTrustDoaPostgresTests.cs",
-      "tests/Cadence.UnitTests/Atlas/AtlasDoaHardeningTests.cs"
+      "tests/Cadence.IntegrationTests/PlatformHost/AtlasKernelTrustDoaPostgresTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaHardeningTests.cs"
     ],
     "req_ids": [
       "PRD-CRF-013",

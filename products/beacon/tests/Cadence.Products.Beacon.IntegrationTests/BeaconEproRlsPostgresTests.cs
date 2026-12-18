@@ -19,6 +19,7 @@ namespace Cadence.Products.Beacon.IntegrationTests;
 /// Live PostgreSQL durability and forced tenant RLS verification for Beacon durable ePRO tables
 /// under a per-test <c>NOSUPERUSER NOBYPASSRLS</c> role.
 /// </summary>
+[Trait("Category", "Integration")]
 public sealed class BeaconEproRlsPostgresTests(BeaconPostgresFixture fixture) : IClassFixture<BeaconPostgresFixture>
 {
     [Fact]
