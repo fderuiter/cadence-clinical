@@ -3,7 +3,7 @@
 Expected output of the Schedule of Activities compiler and amendment diff
 (`tests/Cadence.UnitTests/Kernel/Protocol/ScheduleOfActivitiesTests.cs`,
 [ADR-2475](../../../docs/adr/2026-09-30-schedule-of-activities-as-a-rendering-with-typed-amendment-directives.md)).
-The input designs are in `tests/Cadence.TestSupport/Kernel/Protocol/SoaSamples.cs`.
+The input designs are in `tests/Cadence.TestSupport.Kernel/Kernel/Protocol/SoaSamples.cs`.
 
 | File                                     | What it is                                                                                                                                                                                 |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
