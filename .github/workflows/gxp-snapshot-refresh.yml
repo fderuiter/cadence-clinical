@@ -127,8 +127,9 @@ jobs:
           artifact-name: ${{ needs.dotnet-build.outputs.build_artifact_name }}
 
       # These tests validate the candidate that becomes the snapshot branch, not main as it stands, so the main
-      # snapshot commit-lag gate that the stale snapshot trips does not apply. Only RtmGeneratorService reads the ambient
-      # GITHUB_REF. CADENCE_GXP_SNAPSHOT stays unset here because unit tests that read it expect branch mode.
+      # snapshot commit-lag gate that the stale snapshot trips does not apply. RtmGeneratorService and the `check` command
+      # fall back to the ambient GITHUB_REF when no ref is passed. CADENCE_GXP_SNAPSHOT stays unset here because unit
+      # tests that read it expect branch mode.
       - name: Run Discovered .NET Unit & Architecture Tests
         run: |
           set -euo pipefail
