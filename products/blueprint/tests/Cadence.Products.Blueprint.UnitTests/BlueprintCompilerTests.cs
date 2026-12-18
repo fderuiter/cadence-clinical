@@ -21,6 +21,7 @@ using Cadence.Products.Blueprint.Compiler;
 using Cadence.Products.Blueprint.Contracts;
 using Cadence.Products.Blueprint.Persistence;
 using Cadence.Testing;
+using Cadence.TestSupport.Database;
 
 using FluentAssertions;
 
@@ -33,8 +34,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Blueprint;
+namespace Cadence.Products.Blueprint.UnitTests;
 
+/// <summary>
+/// Unit tests for Cadence Blueprint USDM/ODM compilation, amendment blast-radius analysis,
+/// and Blueprint persistence migration invariants.
+/// </summary>
+[Trait("Category", "Unit")]
 public sealed class BlueprintCompilerTests
 {
     private const string SampleUsdmV4 = """
@@ -146,7 +152,7 @@ public sealed class BlueprintCompilerTests
 
         DbContextOptions<BlueprintDbContext> dbOptions = new DbContextOptionsBuilder<BlueprintDbContext>()
             .UseInMemoryDatabase($"blueprint-unit-{Guid.NewGuid():N}")
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions)
+            .UseInternalServiceProvider(TestEfServiceProviders.InMemoryIgnoringTransactions)
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .Options;
         var db = new BlueprintDbContext(dbOptions);

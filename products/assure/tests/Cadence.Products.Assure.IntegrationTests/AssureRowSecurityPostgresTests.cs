@@ -10,10 +10,14 @@ using Npgsql;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Assure;
+namespace Cadence.Products.Assure.IntegrationTests;
 
+/// <summary>
+/// Live PostgreSQL Row-Level Security integration tests proving forced tenant isolation
+/// across all 11 <c>assure.*</c> tables under a <c>NOSUPERUSER NOBYPASSRLS</c> role.
+/// </summary>
 [Trait("Category", "Integration")]
-public sealed class AssureRowSecurityPostgresTests(ThrowawayPostgresDatabase database) : IClassFixture<ThrowawayPostgresDatabase>
+public sealed class AssureRowSecurityPostgresTests(AssurePostgresFixture fixture) : IClassFixture<AssurePostgresFixture>
 {
     private static readonly string[] TenantTables =
     [
@@ -34,12 +38,13 @@ public sealed class AssureRowSecurityPostgresTests(ThrowawayPostgresDatabase dat
     [KernelRule("K-SCOPE-1")]
     public async Task AssureSchema_ForcesTenantIsolationWithNonBypassRole()
     {
-        database.SkipIfUnavailable();
+        fixture.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        string admin = database.AdminDatabaseConnectionString!;
-        await AssureModuleIntegrationTests.MigrateAsync(admin, ct);
-        await using var conn = new NpgsqlConnection(admin);
-        await conn.OpenAsync(ct);
+        string admin = fixture.AdminDatabaseConnectionString!;
+        string rlsConn = fixture.RlsConnectionString!;
+
+        await using var adminConn = new NpgsqlConnection(admin);
+        await adminConn.OpenAsync(ct);
 
         foreach (string table in TenantTables)
         {
@@ -50,12 +55,11 @@ public sealed class AssureRowSecurityPostgresTests(ThrowawayPostgresDatabase dat
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'assure' AND c.relname = @table
                 """,
-                conn);
+                adminConn);
             metadata.Parameters.AddWithValue("table", table);
             (await metadata.ExecuteScalarAsync(ct)).Should().Be(true, "forced tenant RLS is mandatory for assure.{0}", table);
         }
 
-        string role = $"cadence_it_assure_{Guid.NewGuid():N}";
         Guid tenant = Guid.CreateVersion7();
         string insert = """
             INSERT INTO assure.assure_ctq_factors
@@ -63,42 +67,29 @@ public sealed class AssureRowSecurityPostgresTests(ThrowawayPostgresDatabase dat
             VALUES (gen_random_uuid(), @tenant, gen_random_uuid(), 'CTQ-RLS-1', 'RLS Isolation Proof', 'Critical', '0%', 'hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'assure-proof', 'Seed isolated CtQ', 1)
             """;
 
-        await ExecuteAsync(conn, $"""
-            CREATE ROLE "{role}" NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-            GRANT USAGE ON SCHEMA assure, kernel TO "{role}";
-            GRANT EXECUTE ON FUNCTION kernel.current_tenant_id() TO "{role}";
-            GRANT SELECT ON ALL TABLES IN SCHEMA assure TO "{role}";
-            GRANT INSERT ON assure.assure_ctq_factors TO "{role}";
-            """, ct);
-
-        try
+        await using (var seed = new NpgsqlCommand(insert, adminConn))
         {
-            await using (var seed = new NpgsqlCommand(insert, conn))
-            {
-                seed.Parameters.AddWithValue("tenant", tenant);
-                await seed.ExecuteNonQueryAsync(ct);
-            }
-
-            await ExecuteAsync(conn, $"SET ROLE \"{role}\"", ct);
-            (await CountFactorsAsync(conn, ct)).Should().Be(0L);
-            await SetTenantAsync(conn, Guid.CreateVersion7(), ct);
-            (await CountFactorsAsync(conn, ct)).Should().Be(0L);
-
-            await using (var rejected = new NpgsqlCommand(insert, conn))
-            {
-                rejected.Parameters.AddWithValue("tenant", tenant);
-                Func<Task> attempt = async () => { await rejected.ExecuteNonQueryAsync(ct); };
-                (await attempt.Should().ThrowAsync<PostgresException>()).Which.SqlState
-                    .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
-            }
-
-            await SetTenantAsync(conn, tenant, ct);
-            (await CountFactorsAsync(conn, ct)).Should().Be(1L);
+            seed.Parameters.AddWithValue("tenant", tenant);
+            await seed.ExecuteNonQueryAsync(ct);
         }
-        finally
+
+        await using var rls = new NpgsqlConnection(rlsConn);
+        await rls.OpenAsync(ct);
+
+        (await CountFactorsAsync(rls, ct)).Should().Be(0L);
+        await SetTenantAsync(rls, Guid.CreateVersion7(), ct);
+        (await CountFactorsAsync(rls, ct)).Should().Be(0L);
+
+        await using (var rejected = new NpgsqlCommand(insert, rls))
         {
-            await ExecuteAsync(conn, $"RESET ROLE; DROP OWNED BY \"{role}\"; DROP ROLE \"{role}\";", CancellationToken.None);
+            rejected.Parameters.AddWithValue("tenant", tenant);
+            Func<Task> attempt = async () => { await rejected.ExecuteNonQueryAsync(ct); };
+            (await attempt.Should().ThrowAsync<PostgresException>()).Which.SqlState
+                .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
         }
+
+        await SetTenantAsync(rls, tenant, ct);
+        (await CountFactorsAsync(rls, ct)).Should().Be(1L);
     }
 
     private static async Task<long> CountFactorsAsync(NpgsqlConnection conn, CancellationToken ct)
@@ -111,12 +102,6 @@ public sealed class AssureRowSecurityPostgresTests(ThrowawayPostgresDatabase dat
     {
         await using var command = new NpgsqlCommand("SELECT set_config('cadence.tenant_id', @tenant, false)", conn);
         command.Parameters.AddWithValue("tenant", tenant.ToString("D"));
-        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-    }
-
-    private static async Task ExecuteAsync(NpgsqlConnection conn, string sql, CancellationToken ct)
-    {
-        await using var command = new NpgsqlCommand(sql, conn);
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 }

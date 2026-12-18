@@ -11,13 +11,15 @@ using System.Threading.Tasks;
 using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
+using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
-using Cadence.IntegrationTests.Assure;
 using Cadence.Products.Assure;
 using Cadence.Products.Assure.Contracts;
 using Cadence.Products.Assure.Endpoints;
+using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Folio;
 using Cadence.Products.Folio.Contracts;
+using Cadence.Products.Folio.Persistence;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Hosting;
@@ -27,9 +29,13 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+
+using Npgsql;
 
 using Xunit;
 
@@ -119,9 +125,9 @@ public sealed class FolioModuleIntegrationTests(ThrowawayPostgresDatabase databa
         database.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
         string adminConn = database.AdminDatabaseConnectionString!;
-        await AssureModuleIntegrationTests.MigrateAsync(adminConn, ct);
+        await MigrateAsync(adminConn, ct);
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
-        await AssureModuleIntegrationTests.RegisterCanonicalTenantAsync(adminConn, tenantKey, ct);
+        await RegisterCanonicalTenantAsync(adminConn, tenantKey, ct);
         await using var factory = CreateFactory(adminConn);
         ClinicalStudyId studyKey = ClinicalStudyId.New();
         ClinicalSiteId siteKey = ClinicalSiteId.New();
@@ -275,4 +281,78 @@ public sealed class FolioModuleIntegrationTests(ThrowawayPostgresDatabase databa
                 services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock>(sp => sp.GetRequiredService<EnrollmentAwareKernelLockClient>()));
             });
         });
+
+    private static async Task MigrateAsync(string connection, CancellationToken ct)
+    {
+        await using (var postgres = new NpgsqlConnection(connection))
+        {
+            await postgres.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = new NpgsqlCommand(
+                """
+                CREATE SCHEMA IF NOT EXISTS assure;
+                CREATE SCHEMA IF NOT EXISTS core;
+                CREATE SCHEMA IF NOT EXISTS folio;
+                """,
+                postgres);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        await MigrateDbContextAsync(
+            new CoreSignatureTokenDbContext(
+                new DbContextOptionsBuilder<CoreSignatureTokenDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", CoreSignatureTokenDbContext.CoreSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new CoreAuditDbContext(
+                new DbContextOptionsBuilder<CoreAuditDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuditDbContext.MigrationsHistoryTableName, CoreAuditDbContext.CoreSchemaName))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new CoreAuthorityDbContext(
+                new DbContextOptionsBuilder<CoreAuthorityDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(CoreAuthorityDbContext.MigrationsHistoryTableName, CoreAuthorityDbContext.CoreSchemaName))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new AssureDbContext(
+                new DbContextOptionsBuilder<AssureDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", AssureDbContext.AssureSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+
+        await MigrateDbContextAsync(
+            new FolioDbContext(
+                new DbContextOptionsBuilder<FolioDbContext>()
+                    .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", FolioDbContext.FolioSchemaName))
+                    .ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options),
+            ct).ConfigureAwait(false);
+    }
+
+    private static async Task MigrateDbContextAsync(DbContext db, CancellationToken ct)
+    {
+        await using (db)
+        {
+            await db.Database.MigrateAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task RegisterCanonicalTenantAsync(string connection, ClinicalTenantId tenant, CancellationToken ct)
+    {
+        await using var postgres = new NpgsqlConnection(connection);
+        await postgres.OpenAsync(ct).ConfigureAwait(false);
+        await using var insert = new NpgsqlCommand(
+            "INSERT INTO kernel.tenants (id, code, name, is_active) VALUES (@id, @code, 'Folio integration test tenant', true)",
+            postgres);
+        insert.Parameters.AddWithValue("id", tenant.Value);
+        insert.Parameters.AddWithValue("code", tenant.ToString());
+        await insert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
 }

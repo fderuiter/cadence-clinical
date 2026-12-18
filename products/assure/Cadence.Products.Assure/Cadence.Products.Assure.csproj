@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Cadence.Products.Assure.UnitTests" />
     <InternalsVisibleTo Include="Cadence.UnitTests" />
   </ItemGroup>
 

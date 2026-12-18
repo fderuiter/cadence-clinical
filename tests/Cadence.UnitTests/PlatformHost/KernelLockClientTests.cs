@@ -16,8 +16,11 @@ using FluentAssertions;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Assure;
+namespace Cadence.UnitTests.PlatformHost;
 
+/// <summary>
+/// Unit tests for <see cref="KernelLockClient"/> HTTP lock readiness and hard-lock delegation.
+/// </summary>
 public sealed class KernelLockClientTests
 {
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

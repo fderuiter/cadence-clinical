@@ -26,8 +26,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Assure;
+namespace Cadence.Products.Assure.UnitTests;
 
+/// <summary>
+/// Unit tests for RFC 6962 Merkle inclusion proofs, PDF/A-2b inspection binder generation,
+/// and cryptographic binder verification in Cadence Assure.
+/// </summary>
+[Trait("Category", "Unit")]
 public sealed class AssureInspectionBinderAndMerkleTests
 {
     private sealed class StubWriteLock : IGxPClinicalWriteLock
