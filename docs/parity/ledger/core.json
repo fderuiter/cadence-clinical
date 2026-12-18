@@ -3192,11 +3192,11 @@
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelOutboxAndSealingPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconPortalPerimeterTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconPortalPerimeterTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconConsentAndOfflineReplayTests.cs",
       "products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconDisclosureAuditEndpointsTests.cs",
-      "tests/Cadence.IntegrationTests/Beacon/BeaconDisclosureAuditPostgresTests.cs"
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconDisclosureAuditEndpointsTests.cs",
+      "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconDisclosureAuditPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [
@@ -3816,7 +3816,7 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelIdentityVaultPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelPrivacyGovernancePostgresTests.cs",
       "tests/Cadence.UnitTests/Kernel/KernelPrivacyGovernanceUnitTests.cs",
-      "tests/Cadence.UnitTests/Beacon/BeaconResidencyPortTests.cs"
+      "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconResidencyPortTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],

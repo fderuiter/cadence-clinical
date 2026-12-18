@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-KERNEL-20261209-clinical-notification-subscription-profiles-and-matching, ADR-2664
-- **Enforced-By:** products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs, tests/Cadence.IntegrationTests/Beacon/BeaconDisclosureAuditEndpointsTests.cs, tests/Cadence.IntegrationTests/Beacon/BeaconDisclosureAuditPostgresTests.cs, tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs
+- **Enforced-By:** products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs, products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconDisclosureAuditEndpointsTests.cs, products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconDisclosureAuditPostgresTests.cs, tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 
@@ -65,4 +65,4 @@
 ## 6. Implementation & Verification
 
 - **Implementation:** `platform/core/Cadence.Core.GxP/Audit/ConsentDisclosureAudit.cs`, `products/beacon/Cadence.Products.Beacon/Persistence/BeaconConsentDisclosureAuditRecord.cs`, `products/beacon/Cadence.Products.Beacon/Persistence/BeaconDbContext.cs`, `products/beacon/Cadence.Products.Beacon/Audit/PostgresBeaconConsentDisclosureAuditService.cs`, `products/beacon/Cadence.Products.Beacon/Audit/BeaconConsentDisclosureEvaluator.cs`, `products/beacon/Cadence.Products.Beacon/Endpoints/BeaconDisclosureAuditEndpoints.cs`, and `products/beacon/Cadence.Products.Beacon/BeaconModule.cs`.
-- **Verification:** `products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs`, `tests/Cadence.IntegrationTests/Beacon/BeaconDisclosureAuditEndpointsTests.cs`, and `tests/Cadence.IntegrationTests/Beacon/BeaconDisclosureAuditPostgresTests.cs` verify PostgreSQL durability and forced tenant RLS, write capability separation, server-evaluated consent outcomes, fail-closed site scoping, canonical governance role normalization, and zero-leak masked retrieval.
+- **Verification:** `products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs`, `products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconDisclosureAuditEndpointsTests.cs`, and `products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconDisclosureAuditPostgresTests.cs` verify PostgreSQL durability and forced tenant RLS, write capability separation, server-evaluated consent outcomes, fail-closed site scoping, canonical governance role normalization, and zero-leak masked retrieval.

@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Data.Common;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,28 +11,27 @@ using Cadence.Database;
 using Cadence.Database.Tenancy;
 using Cadence.Products.Beacon.Audit;
 using Cadence.Products.Beacon.Persistence;
-using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Time;
 
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 using Npgsql;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Beacon;
+namespace Cadence.Products.Beacon.IntegrationTests;
 
 /// <summary>
 /// Live PostgreSQL durability, process-restart survival, Merkle chain verification, and forced tenant RLS
 /// tests for <see cref="PostgresBeaconConsentDisclosureAuditService"/> under a <c>NOSUPERUSER NOBYPASSRLS</c>
 /// role (CORE-FEAT-785, CORE-AMB-731).
 /// </summary>
-public sealed class BeaconDisclosureAuditPostgresTests(ThrowawayPostgresDatabase db) : IClassFixture<ThrowawayPostgresDatabase>
+[Trait("Category", "Integration")]
+public sealed class BeaconDisclosureAuditPostgresTests(BeaconPostgresFixture fixture) : IClassFixture<BeaconPostgresFixture>
 {
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 17, 14, 0, 0, TimeSpan.Zero);
 
@@ -55,10 +52,9 @@ public sealed class BeaconDisclosureAuditPostgresTests(ThrowawayPostgresDatabase
     [Fact]
     public async Task ConsentDisclosureAuditRecords_SurviveRestartAndVerifyMerkleChain_UnderForcedTenantRls()
     {
-        db.SkipIfUnavailable();
+        fixture.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        string adminConn = db.AdminDatabaseConnectionString!;
-        string roleConn = await PrepareDatabaseAndNoBypassRoleAsync(adminConn, ct);
+        string roleConn = fixture.RlsConnectionString!;
 
         ClinicalTenantId tenantA = ClinicalTenantId.New();
         Guid studyId = Guid.CreateVersion7();
@@ -143,10 +139,9 @@ public sealed class BeaconDisclosureAuditPostgresTests(ThrowawayPostgresDatabase
     [Fact]
     public async Task ConsentDisclosureAuditRecords_EnforceForcedTenantRls_AcrossTenantsEvenWithGovernancePrivilege()
     {
-        db.SkipIfUnavailable();
+        fixture.SkipIfUnavailable();
         CancellationToken ct = TestContext.Current.CancellationToken;
-        string adminConn = db.AdminDatabaseConnectionString!;
-        string roleConn = await PrepareDatabaseAndNoBypassRoleAsync(adminConn, ct);
+        string roleConn = fixture.RlsConnectionString!;
 
         ClinicalTenantId tenantA = ClinicalTenantId.New();
         ClinicalTenantId tenantB = ClinicalTenantId.New();
@@ -220,102 +215,11 @@ public sealed class BeaconDisclosureAuditPostgresTests(ThrowawayPostgresDatabase
                 npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BeaconDbContext.BeaconSchemaName));
             options.AddInterceptors(
                 new GxPAuditInterceptor(() => "beacon-disclosure-pg-test", new FakeClock(FixedNow)),
-                new TenantRlsConnectionInterceptor(rlsTenantId));
-            options.UseCadenceStandaloneTenancy(new FixedTenantAccessor(rlsTenantId), isRelational: true);
+                new BeaconIntegrationHostSupport.TenantRlsConnectionInterceptor(rlsTenantId));
+            options.UseCadenceStandaloneTenancy(new BeaconIntegrationHostSupport.FixedTenantAccessor(rlsTenantId), isRelational: true);
         });
         services.AddSingleton<IGxPMerkleAuditService<BeaconDbContext>, PostgresGxPMerkleAuditService<BeaconDbContext>>();
         services.AddSingleton<PostgresBeaconConsentDisclosureAuditService>();
         return services.BuildServiceProvider();
-    }
-
-    private static async Task<string> PrepareDatabaseAndNoBypassRoleAsync(string adminConn, CancellationToken ct)
-    {
-        await using (var setupConn = new NpgsqlConnection(adminConn))
-        {
-            await setupConn.OpenAsync(ct);
-            await using var cmd = new NpgsqlCommand(
-                """
-                CREATE SCHEMA IF NOT EXISTS "kernel";
-                CREATE OR REPLACE FUNCTION "kernel".current_tenant_id() RETURNS uuid
-                    LANGUAGE sql STABLE
-                    AS $$ SELECT NULLIF(current_setting('cadence.current_tenant_id', true), '')::uuid $$;
-                """,
-                setupConn);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-
-        DbContextOptions<BeaconDbContext> adminOptions = new DbContextOptionsBuilder<BeaconDbContext>()
-            .UseNpgsql(adminConn, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BeaconDbContext.BeaconSchemaName))
-            .Options;
-
-        await using (var migrateCtx = new BeaconDbContext(adminOptions))
-        {
-            await migrateCtx.Database.MigrateAsync(ct);
-        }
-
-        string roleName = $"beacon_disc_rls_{Guid.NewGuid():N}"[..30];
-        string rolePassword = RandomNumberGenerator.GetHexString(32, lowercase: true);
-        await using (var grantConn = new NpgsqlConnection(adminConn))
-        {
-            await grantConn.OpenAsync(ct);
-            await using var cmd = new NpgsqlCommand(
-                $"""
-                CREATE ROLE "{roleName}" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '{rolePassword}';
-                GRANT USAGE ON SCHEMA "kernel" TO "{roleName}";
-                GRANT EXECUTE ON FUNCTION "kernel".current_tenant_id() TO "{roleName}";
-                GRANT USAGE ON SCHEMA "beacon" TO "{roleName}";
-                GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "beacon" TO "{roleName}";
-                """,
-                grantConn);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-
-        return new NpgsqlConnectionStringBuilder(adminConn)
-        {
-            Username = roleName,
-            Password = rolePassword,
-        }.ConnectionString;
-    }
-
-    private sealed class FixedTenantAccessor(ClinicalTenantId tenantId) : ICurrentTenantAccessor
-    {
-        public Guid? GetCurrentTenantId() => tenantId.Value;
-
-        public ValueTask<Guid?> GetCurrentTenantIdAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<Guid?>(tenantId.Value);
-
-        public bool IsSystemSuppressed => false;
-
-        public bool HasHttpRequestWithoutTenant => false;
-
-        public bool IsCurrentTenantReadOnly => false;
-
-        public bool IsHttpWriteExemptFromExpiry => true;
-
-        public bool IsHttpProductFamilyExempt => true;
-
-        public IReadOnlyList<string>? CurrentTenantProductFamilies => null;
-
-        public TenantScopingCaps? CurrentTenantScoping => null;
-    }
-
-    private sealed class TenantRlsConnectionInterceptor(ClinicalTenantId tenantId) : DbConnectionInterceptor
-    {
-        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
-        {
-            using DbCommand cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT set_config('cadence.current_tenant_id', '{tenantId.Value:D}', false);";
-            cmd.ExecuteNonQuery();
-        }
-
-        public override async Task ConnectionOpenedAsync(
-            DbConnection connection,
-            ConnectionEndEventData eventData,
-            CancellationToken cancellationToken = default)
-        {
-            await using DbCommand cmd = connection.CreateCommand();
-            cmd.CommandText = $"SELECT set_config('cadence.current_tenant_id', '{tenantId.Value:D}', false);";
-            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
     }
 }

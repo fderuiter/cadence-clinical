@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -13,47 +14,36 @@ using System.Threading.Tasks;
 
 using Cadence.Beacon.Edge.Contracts;
 using Cadence.Beacon.Portal;
-using Cadence.Core.GxP.Audit;
 using Cadence.Core.GxP.Identity;
-using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
 using Cadence.Kernel.Time;
-using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Beacon.Consent;
 using Cadence.Products.Beacon.Contracts;
 using Cadence.Products.Beacon.Persistence;
 using Cadence.Products.Beacon.Subjects;
 using Cadence.Security.Authentication;
-using Cadence.Testing;
-using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
+using Cadence.TestSupport.Hosting;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 
 using Xunit;
 
-namespace Cadence.IntegrationTests.Beacon;
+namespace Cadence.Products.Beacon.IntegrationTests;
 
-public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<WebApplicationFactory<BeaconPortalEntryPoint>>, IDisposable
+/// <summary>
+/// End-to-end integration tests for Beacon biometric liveness HTTP evaluation, participant context
+/// hydration, internal tenant mismatch rejection, and coordinator fallback attestation.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class BeaconLivenessAndContextIntegrationTests(WebApplicationFactory<BeaconPortalEntryPoint> basePortalFactory)
+    : IClassFixture<WebApplicationFactory<BeaconPortalEntryPoint>>, IAsyncLifetime
 {
-    private const string SampleDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; // pragma: allowlist secret
-    private const string TestOidcIssuer = "https://auth.cadence.test/realms/cadence";
-    private const string TestOidcSigningSecret = "cadence-test-participant-oidc-hs256-signing-key-0123456789"; // pragma: allowlist secret
-
-    private static readonly SymmetricSecurityKey TestOidcSigningKey =
-        new(Encoding.UTF8.GetBytes(TestOidcSigningSecret));
-
     private static readonly IReadOnlyList<string> ValidFrames =
     [
         "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=",
@@ -82,82 +72,43 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
     }
 
     private readonly SwitchableLivenessHttpHandler _livenessHandler = new();
-    private readonly WebApplicationFactory<Cadence.Platform.Host.Program> _platformFactory;
-    private readonly WebApplicationFactory<BeaconPortalEntryPoint> _portalFactory;
+    private SingleProductTestHost _backendHost = null!;
+    private WebApplicationFactory<BeaconPortalEntryPoint> _portalFactory = null!;
 
-    public BeaconLivenessAndContextIntegrationTests(WebApplicationFactory<BeaconPortalEntryPoint> portalFactory)
+    public async ValueTask InitializeAsync()
     {
-        _platformFactory = new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment("Development")
-                .UseSetting("Beacon:BiometricLiveness:Endpoint", "http://127.0.0.1:18888/api/v1/liveness/evaluate")
-                .UseSetting("Beacon:BiometricLiveness:MinimumAntiSpoofScore", "0.80")
-                .UseSetting("Beacon:BiometricLiveness:TimeoutSeconds", "5")
-                .UseTestPlatformHostSettings()
-                .UseTestBiometricLivenessKey()
-                .UseTestBeaconComprehensionKey();
-            builder.ConfigureAppConfiguration((_, config) =>
+        _backendHost = await BeaconIntegrationHostSupport.StartInMemoryBeaconHostAsync(
+            $"beacon-liveness-ctx-{Guid.NewGuid():N}",
+            configureBuilder: builder =>
             {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PlatformHost:EnableKernelPersistence"] = "false",
-                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                    ["Security:GatewaySecret"] = TestSecurityContext.GatewaySecret,
-                    ["Security:AuditLogSecretKey"] = TestSecurityContext.AuditLogSecretKey,
-                    ["BEACON_EDGE_INTERNAL_KEY"] = TestSecurityContext.BeaconEdgeInternalKey,
-                    ["Beacon:BiometricLiveness:Endpoint"] = "http://127.0.0.1:18888/api/v1/liveness/evaluate",
-                    ["Beacon:BiometricLiveness:MinimumAntiSpoofScore"] = "0.80",
-                    ["Beacon:BiometricLiveness:TimeoutSeconds"] = "5",
-                });
-            });
-            builder.ConfigureTestServices(services =>
+                builder.UseSetting("Beacon:BiometricLiveness:Endpoint", "http://127.0.0.1:18888/api/v1/liveness/evaluate");
+                builder.UseSetting("Beacon:BiometricLiveness:MinimumAntiSpoofScore", "0.80");
+                builder.UseSetting("Beacon:BiometricLiveness:TimeoutSeconds", "5");
+            },
+            configureServices: services =>
             {
-                string dbPrefix = $"beacon-liveness-ctx-{Guid.NewGuid():N}";
-                ReplaceWithInMemory<AssureDbContext>(services, $"{dbPrefix}-assure");
-                ReplaceWithInMemory<CoreAuditDbContext>(services, $"{dbPrefix}-core-audit");
-                ReplaceWithInMemory<CoreSignatureTokenDbContext>(services, $"{dbPrefix}-core-sig");
-                ReplaceWithInMemory<BeaconDbContext>(services, $"{dbPrefix}-beacon");
-                services.Replace(ServiceDescriptor.Singleton<ISigTokenUseStore, ReplayCache>());
-                // Keep the real HttpBeaconBiometricLivenessEvaluator wired by BeaconModule; only swap the HTTP transport handler.
                 services.AddHttpClient(BeaconBiometricLivenessOptions.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => _livenessHandler);
             });
-        });
 
-        _portalFactory = portalFactory.WithWebHostBuilder(builder => builder
-            .UseTestBeaconPortalKeys()
-            .ConfigureTestServices(services =>
-            {
-                services.Configure<BeaconPortalAuthOptions>(options =>
-                {
-                    options.OidcValidIssuer = TestOidcIssuer;
-                    options.OidcSigningKey = TestOidcSigningKey;
-                    options.OidcAudience = BeaconPortalAuthOptions.DefaultOidcAudience;
-                });
-                services.AddHttpClient<BeaconInternalParticipantClient>()
-                    .ConfigurePrimaryHttpMessageHandler(() => _platformFactory.Server.CreateHandler());
-            }));
+        _portalFactory = BeaconIntegrationHostSupport.CreatePortalFactory(
+            basePortalFactory,
+            _backendHost,
+            configureOidc: true);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _portalFactory.Dispose();
-        _platformFactory.Dispose();
-        _livenessHandler.Dispose();
-    }
-
-    private static void ReplaceWithInMemory<TContext>(IServiceCollection services, string dbName)
-        where TContext : DbContext
-    {
-        services.RemoveAll<DbContextOptions<TContext>>();
-        services.RemoveAll<IDbContextOptionsConfiguration<TContext>>();
-        services.AddDbContext<TContext>(options =>
+        if (_portalFactory is not null)
         {
-            options.UseInMemoryDatabase(dbName);
-            options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-        });
+            await _portalFactory.DisposeAsync();
+        }
+        if (_backendHost is not null)
+        {
+            await _backendHost.DisposeAsync();
+        }
+
+        _livenessHandler.Dispose();
     }
 
     private static string CreateOidcParticipantToken(
@@ -189,12 +140,12 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
 
         var descriptor = new SecurityTokenDescriptor
         {
-            Issuer = TestOidcIssuer,
+            Issuer = BeaconIntegrationHostSupport.TestOidcIssuer,
             Audience = BeaconPortalAuthOptions.DefaultOidcAudience,
             Subject = new ClaimsIdentity(claims),
             NotBefore = now.AddMinutes(-1).UtcDateTime,
             Expires = now.AddMinutes(15).UtcDateTime,
-            SigningCredentials = new SigningCredentials(TestOidcSigningKey, SecurityAlgorithms.HmacSha256),
+            SigningCredentials = new SigningCredentials(BeaconIntegrationHostSupport.TestOidcSigningKey, SecurityAlgorithms.HmacSha256),
         };
         return new JwtSecurityTokenHandler().CreateEncodedJwt(descriptor);
     }
@@ -207,7 +158,7 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
         int enrollmentIndex,
         CancellationToken ct)
     {
-        using IServiceScope scope = _platformFactory.Services.CreateScope();
+        using IServiceScope scope = _backendHost.Services.CreateScope();
         BeaconDbContext db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
         var subject = ClinicalSubject.Create(
             tenantId,
@@ -229,7 +180,7 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
         ClinicalSiteId siteId,
         CancellationToken ct)
     {
-        using IServiceScope scope = _platformFactory.Services.CreateScope();
+        using IServiceScope scope = _backendHost.Services.CreateScope();
         IBeaconConsentService consentService = scope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
 
         var staffCaller = new GxPCallerContext(
@@ -251,7 +202,7 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
                 "v1.0",
                 "en",
                 "P-1.0",
-                SampleDigest,
+                BeaconIntegrationHostSupport.SampleDigest,
                 80,
                 false,
                 SystemClock.Instance.UtcNow,
@@ -270,7 +221,7 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
 
         await SeedParticipantAndTemplateAsync(tenantId, studyId, siteId, ct);
 
-        _platformFactory.Services.GetRequiredService<IBeaconBiometricLivenessEvaluator>()
+        _backendHost.Services.GetRequiredService<IBeaconBiometricLivenessEvaluator>()
             .Should().BeOfType<HttpBeaconBiometricLivenessEvaluator>();
 
         using HttpClient portalClient = _portalFactory.CreateClient();
@@ -423,41 +374,30 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
         await SeedEnrolledSubjectAsync(tenantId, studyId, siteId, participantId, 1, ct);
         await SeedEnrolledSubjectAsync(tenantId, studyId, otherSiteId, otherSiteParticipantId, 2, ct);
 
-        using (IServiceScope grantScope = _platformFactory.Services.CreateScope())
+        using (IServiceScope grantScope = _backendHost.Services.CreateScope())
         {
             IGxPAuthorityStore authorityStore = grantScope.ServiceProvider.GetRequiredService<IGxPAuthorityStore>();
             authorityStore.Grant(tenantId, "crc-fallback-staff", "beacon.consent.manage");
             authorityStore.Grant(tenantId, "crc-other-study", "beacon.consent.manage");
         }
 
-        using HttpClient platformClient = _platformFactory.CreateClient();
         string url = $"/api/v1/beacon/studies/{studyId}/participants/{participantId}/consent/liveness-fallback";
-
-        // 1. Authorized staff caller with beacon.consent.manage capability and matching study/site scope
-        using var authorizedReq = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = JsonContent.Create(new
-            {
-                site_key = siteId.Value,
-                reason = "In-person clinic government ID verification",
-                tenant_key = tenantId.Value,
-            }),
-        };
-        foreach (var (name, value) in TestSecurityContext.CreateHmacHeaders(new GatewayIdentity(
+        using HttpClient staffClient = _backendHost.CreateSignedClient(new GatewayIdentity(
             UserId: "crc-fallback-staff",
             Roles: ["STUDY_COORDINATOR"],
             TenantId: tenantId.ToString(),
             StudyIds: [studyId.ToString()],
             SiteIds: [siteId.ToString()],
-            ProductFamilies: TestSecurityContext.AllProductFamilies)))
-        {
-            authorizedReq.Headers.TryAddWithoutValidation(name, value);
-        }
+            ProductFamilies: TestSecurityContext.AllProductFamilies));
 
-        HttpResponseMessage authorizedRes = await platformClient.SendAsync(authorizedReq, ct);
+        // 1. Authorized staff caller with beacon.consent.manage capability and matching study/site scope
+        HttpResponseMessage authorizedRes = await staffClient.PostAsJsonAsync(
+            url,
+            new { site_key = siteId.Value, reason = "In-person clinic government ID verification", tenant_key = tenantId.Value },
+            ct);
         authorizedRes.StatusCode.Should().Be(HttpStatusCode.OK);
         ParticipantLivenessVerificationOutcome? fallbackResult = await authorizedRes.Content.ReadFromJsonAsync<ParticipantLivenessVerificationOutcome>(
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower },
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         fallbackResult.Should().NotBeNull();
         fallbackResult!.Status.Should().Be("VERIFIED");
@@ -466,7 +406,7 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
         fallbackResult.LivenessToken.Should().NotBeNullOrWhiteSpace();
 
         // 1b. Capture consent with the coordinator fallback token and assert stored record + CAPTURE_CONSENT audit entry
-        using (IServiceScope captureScope = _platformFactory.Services.CreateScope())
+        using (IServiceScope captureScope = _backendHost.Services.CreateScope())
         {
             IBeaconConsentService consentService = captureScope.ServiceProvider.GetRequiredService<IBeaconConsentService>();
             BeaconDbContext beaconDb = captureScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
@@ -484,31 +424,19 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
             ParticipantComprehensionAttemptOutcome comp = await consentService.SubmitComprehensionAttemptAsync(
                 participantCaller,
                 new ParticipantComprehensionAttemptRequest(
-                    tenantId,
-                    studyId,
-                    participantId,
-                    "ICF-MAIN",
-                    "v1.0",
-                    "en",
-                    SampleDigest,
-                    DefaultAnswerKey),
+                    tenantId, studyId, participantId, "ICF-MAIN", "v1.0", "en",
+                    BeaconIntegrationHostSupport.SampleDigest, DefaultAnswerKey),
                 ct);
             comp.Passed.Should().BeTrue();
 
             ParticipantConsentCaptureOutcome capture = await consentService.SubmitConsentAsync(
                 participantCaller,
                 new ParticipantConsentSubmissionRequest(
-                    tenantId,
-                    studyId,
-                    siteId,
-                    participantId,
-                    "ICF-MAIN",
-                    "v1.0",
-                    "en",
+                    tenantId, studyId, siteId, participantId, "ICF-MAIN", "v1.0", "en",
                     ComprehensionAttestationToken: comp.AttestationToken!,
                     LivenessAttestationToken: fallbackResult.LivenessToken!,
                     SigningIntent: "I voluntarily consent",
-                    DocumentDigestSha256: SampleDigest),
+                    DocumentDigestSha256: BeaconIntegrationHostSupport.SampleDigest),
                 ct);
             capture.Succeeded.Should().BeTrue();
 
@@ -521,11 +449,8 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
             records[0].LivenessMode.Should().Be(GxPAttestationConstants.CoordinatorFallbackLivenessMode);
             records[0].LivenessAttestedBy.Should().Be("crc-fallback-staff");
 
-            var captureAudits = await beaconDb.AuditLogEntries
-                .AsNoTracking()
-                .ToListAsync(ct);
-            var captureAudit = captureAudits
-                .Should().ContainSingle(e => e.Action == "CAPTURE_CONSENT").Subject;
+            var captureAudits = await beaconDb.AuditLogEntries.AsNoTracking().ToListAsync(ct);
+            var captureAudit = captureAudits.Should().ContainSingle(e => e.Action == "CAPTURE_CONSENT").Subject;
             captureAudit.ChangesJson.Should().NotBeNullOrWhiteSpace();
             using JsonDocument payloadDoc = JsonDocument.Parse(captureAudit.ChangesJson!);
             payloadDoc.RootElement.GetProperty("liveness_score").ValueKind.Should().Be(JsonValueKind.Null);
@@ -535,76 +460,32 @@ public sealed class BeaconLivenessAndContextIntegrationTests : IClassFixture<Web
 
         // 1c. Site-A coordinator requesting fallback for a Site-B participant is rejected with 403
         string otherSiteUrl = $"/api/v1/beacon/studies/{studyId}/participants/{otherSiteParticipantId}/consent/liveness-fallback";
-        using var crossSiteReq = new HttpRequestMessage(HttpMethod.Post, otherSiteUrl)
-        {
-            Content = JsonContent.Create(new
-            {
-                site_key = siteId.Value,
-                reason = "Cross-site attempt should fail",
-                tenant_key = tenantId.Value,
-            }),
-        };
-        foreach (var (name, value) in TestSecurityContext.CreateHmacHeaders(new GatewayIdentity(
-            UserId: "crc-fallback-staff",
-            Roles: ["STUDY_COORDINATOR"],
-            TenantId: tenantId.ToString(),
-            StudyIds: [studyId.ToString()],
-            SiteIds: [siteId.ToString()],
-            ProductFamilies: TestSecurityContext.AllProductFamilies)))
-        {
-            crossSiteReq.Headers.TryAddWithoutValidation(name, value);
-        }
-
-        HttpResponseMessage crossSiteRes = await platformClient.SendAsync(crossSiteReq, ct);
+        HttpResponseMessage crossSiteRes = await staffClient.PostAsJsonAsync(
+            otherSiteUrl,
+            new { site_key = siteId.Value, reason = "Cross-site attempt should fail", tenant_key = tenantId.Value },
+            ct);
         crossSiteRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // 1d. Unknown / unenrolled participant is rejected with 404
         string unknownUrl = $"/api/v1/beacon/studies/{studyId}/participants/{unknownParticipantId}/consent/liveness-fallback";
-        using var unknownReq = new HttpRequestMessage(HttpMethod.Post, unknownUrl)
-        {
-            Content = JsonContent.Create(new
-            {
-                site_key = siteId.Value,
-                reason = "Unknown participant attempt should fail",
-                tenant_key = tenantId.Value,
-            }),
-        };
-        foreach (var (name, value) in TestSecurityContext.CreateHmacHeaders(new GatewayIdentity(
-            UserId: "crc-fallback-staff",
-            Roles: ["STUDY_COORDINATOR"],
-            TenantId: tenantId.ToString(),
-            StudyIds: [studyId.ToString()],
-            SiteIds: [siteId.ToString()],
-            ProductFamilies: TestSecurityContext.AllProductFamilies)))
-        {
-            unknownReq.Headers.TryAddWithoutValidation(name, value);
-        }
-
-        HttpResponseMessage unknownRes = await platformClient.SendAsync(unknownReq, ct);
+        HttpResponseMessage unknownRes = await staffClient.PostAsJsonAsync(
+            unknownUrl,
+            new { site_key = siteId.Value, reason = "Unknown participant attempt should fail", tenant_key = tenantId.Value },
+            ct);
         unknownRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         // 2. Cross-study staff caller is rejected with 403
-        using var crossStudyReq = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = JsonContent.Create(new
-            {
-                site_key = siteId.Value,
-                reason = "Cross-study attempt should fail",
-                tenant_key = tenantId.Value,
-            }),
-        };
-        foreach (var (name, value) in TestSecurityContext.CreateHmacHeaders(new GatewayIdentity(
+        using HttpClient crossStudyClient = _backendHost.CreateSignedClient(new GatewayIdentity(
             UserId: "crc-other-study",
             Roles: ["STUDY_COORDINATOR"],
             TenantId: tenantId.ToString(),
             StudyIds: [otherStudyId.ToString()],
             SiteIds: [siteId.ToString()],
-            ProductFamilies: TestSecurityContext.AllProductFamilies)))
-        {
-            crossStudyReq.Headers.TryAddWithoutValidation(name, value);
-        }
-
-        HttpResponseMessage crossStudyRes = await platformClient.SendAsync(crossStudyReq, ct);
+            ProductFamilies: TestSecurityContext.AllProductFamilies));
+        HttpResponseMessage crossStudyRes = await crossStudyClient.PostAsJsonAsync(
+            url,
+            new { site_key = siteId.Value, reason = "Cross-study attempt should fail", tenant_key = tenantId.Value },
+            ct);
         crossStudyRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

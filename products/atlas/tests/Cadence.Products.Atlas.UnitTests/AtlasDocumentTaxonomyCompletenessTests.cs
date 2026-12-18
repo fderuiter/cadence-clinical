@@ -1,110 +1,49 @@
 using System;
-using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Security;
 using Cadence.Database.Tenancy;
-using Cadence.Products.Assure.Persistence;
 using Cadence.Products.Atlas.Contracts;
-using Cadence.Products.Atlas.Persistence;
+using Cadence.Products.Atlas.Endpoints;
 using Cadence.Security.Authentication;
-using Cadence.Testing;
-using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
+using Cadence.TestSupport.Hosting;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Atlas;
+namespace Cadence.Products.Atlas.UnitTests;
 
 /// <summary>
 /// Verifies canonical DIA TMF v3.3.1 enforcement, persisted filing completeness reporting,
 /// and immutable version &amp; 21 CFR Part 11 signature evidence in Cadence Atlas.
 /// </summary>
-public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
+public sealed class AtlasDocumentTaxonomyCompletenessTests : IAsyncLifetime
 {
     private const string Reason = "Atlas DIA TMF filing completeness and signature evidence verification";
 
-    private static readonly JsonSerializerOptions PlatformJsonOptions = new(JsonSerializerDefaults.Web)
+    private SingleProductTestHost _host = null!;
+
+    public async ValueTask InitializeAsync()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    };
+        _host = await AtlasTestHostHelper.StartAtlasHostAsync($"atlas-doc-tax-{Guid.NewGuid():N}");
 
-    private readonly WebApplicationFactory<Cadence.Platform.Host.Program> _factory;
-
-    public AtlasDocumentTaxonomyCompletenessTests()
-    {
-        string atlasDbName = $"atlas-doc-tax-{Guid.NewGuid():N}";
-        _factory = new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment("Development")
-                .UseTestPlatformHostSettings()
-                .UseTestDemographicsKey()
-                .UseTestRandomizationKey()
-                .UseTestCgtBarcodeKey();
-            builder.ConfigureAppConfiguration((_, config) =>
-            {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PlatformHost:EnableKernelPersistence"] = "false",
-                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                });
-            });
-            builder.ConfigureTestServices(services =>
-            {
-                TestSupport.TestEfServiceProviders.RemoveBackgroundHostedServices(services);
-                services.RemoveAll<DbContextOptions<AssureDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<AssureDbContext>>();
-                services.AddDbContext<AssureDbContext>(options =>
-                {
-                    options.UseInMemoryDatabase($"{atlasDbName}-assure");
-                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
-                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.RemoveAll<DbContextOptions<AtlasDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<AtlasDbContext>>();
-                services.AddDbContext<AtlasDbContext>(options =>
-                {
-                    options.UseInMemoryDatabase(atlasDbName);
-                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.InMemoryIgnoringTransactions);
-                    options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-                });
-                services.AddLogging(logging =>
-                {
-                    logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
-                    logging.AddFilter("MassTransit", LogLevel.None);
-                });
-            });
-        });
-
-        IGxPAuthorityStore store = _factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        IGxPAuthorityStore store = _host.Services.GetRequiredService<IGxPAuthorityStore>();
         var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
         store.Grant(tenantId, "ctm-atlas-doc", "atlas.documents.read");
         store.Grant(tenantId, "ctm-atlas-doc", "atlas.documents.write");
     }
 
-    public void Dispose() => _factory.Dispose();
+    public ValueTask DisposeAsync() => _host.DisposeAsync();
 
     [Fact]
     public async Task AtlasDocumentEndpoints_RejectInvalidDiaTmfCode_EvaluateCompleteness_AndExposeSignatureEvidence()
@@ -121,12 +60,12 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
             ChangeReason: Reason,
             StudyIds: [studyId.Value.ToString("D")]);
 
-        using HttpClient client = _factory.CreateSignedClient(identity);
+        using HttpClient client = _host.CreateSignedClient(identity);
 
         // 1. Invalid DIA TMF code -> 400 Bad Request.
         HttpResponseMessage invalidResp = await client.PostAsJsonAsync(
             "/api/v1/atlas/documents",
-            new Cadence.Products.Atlas.Endpoints.AtlasEndpoints.FileEssentialDocumentBody(
+            new AtlasEndpoints.FileEssentialDocumentBody(
                 studyId.Value,
                 siteId.Value,
                 "99.99.99",
@@ -135,7 +74,7 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
                 "application/pdf",
                 Convert.ToBase64String(Encoding.UTF8.GetBytes("%PDF-1.7 invalid")),
                 Reason),
-            PlatformJsonOptions,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         invalidResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
@@ -143,7 +82,7 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
         DateTimeOffset signedAt = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
         HttpResponseMessage file1572Resp = await client.PostAsJsonAsync(
             "/api/v1/atlas/documents",
-            new Cadence.Products.Atlas.Endpoints.AtlasEndpoints.FileEssentialDocumentBody(
+            new AtlasEndpoints.FileEssentialDocumentBody(
                 studyId.Value,
                 siteId.Value,
                 "05.02.01",
@@ -157,11 +96,11 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
                 SignedAtUtc: signedAt,
                 SignatureReceiptId: "sig-rcpt-1572",
                 SignatureManifestation: "Signed by Dr. Elena Vance, MD for Site Activation"),
-            PlatformJsonOptions,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         file1572Resp.StatusCode.Should().Be(HttpStatusCode.Created);
         EssentialDocumentDescriptor? filed1572 = await file1572Resp.Content.ReadFromJsonAsync<EssentialDocumentDescriptor>(
-            PlatformJsonOptions, ct);
+            SingleProductTestHost.PlatformJsonOptions, ct);
         filed1572.Should().NotBeNull();
         filed1572!.TmfZone.Should().Be(5);
         filed1572.TmfSection.Should().Be("05.02");
@@ -170,7 +109,7 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
 
         HttpResponseMessage fileDraftResp = await client.PostAsJsonAsync(
             "/api/v1/atlas/documents",
-            new Cadence.Products.Atlas.Endpoints.AtlasEndpoints.FileEssentialDocumentBody(
+            new AtlasEndpoints.FileEssentialDocumentBody(
                 studyId.Value,
                 siteId.Value,
                 "05.02.02",
@@ -180,7 +119,7 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
                 Convert.ToBase64String(Encoding.UTF8.GetBytes("%PDF-1.7 draft")),
                 Reason,
                 Status: "DRAFT"),
-            PlatformJsonOptions,
+            SingleProductTestHost.PlatformJsonOptions,
             ct);
         fileDraftResp.StatusCode.Should().Be(HttpStatusCode.Created);
 
@@ -190,7 +129,7 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
             ct);
         compResp.StatusCode.Should().Be(HttpStatusCode.OK);
         AtlasFilingCompletenessReport? report = await compResp.Content.ReadFromJsonAsync<AtlasFilingCompletenessReport>(
-            PlatformJsonOptions, ct);
+            SingleProductTestHost.PlatformJsonOptions, ct);
         report.Should().NotBeNull();
         report!.TaxonomyEdition.Should().Be("v3.3.1");
         report.IsComplete.Should().BeFalse();
@@ -206,7 +145,7 @@ public sealed class AtlasDocumentTaxonomyCompletenessTests : IDisposable
             ct);
         sigResp.StatusCode.Should().Be(HttpStatusCode.OK);
         EssentialDocumentSignatureEvidence? evidence = await sigResp.Content.ReadFromJsonAsync<EssentialDocumentSignatureEvidence>(
-            PlatformJsonOptions, ct);
+            SingleProductTestHost.PlatformJsonOptions, ct);
         evidence.Should().NotBeNull();
         evidence!.DocumentId.Should().Be(filed1572.DocumentId);
         evidence.TmfZoneCode.Should().Be("05.02.01");

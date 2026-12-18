@@ -19,26 +19,19 @@ using Cadence.Products.Beacon.Security;
 using Cadence.Products.Beacon.Subjects;
 using Cadence.Security.Authentication;
 using Cadence.Testing;
-using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
+using Cadence.TestSupport.Hosting;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 /// <summary>
 /// HTTP endpoint tests proving pseudonymous-by-default subject reads (<c>GET /api/v1/beacon/subjects</c>,
@@ -47,7 +40,7 @@ namespace Cadence.UnitTests.Beacon;
 /// site clinical authority, study/site scope, mandatory <c>X-Change-Reason</c>, and zero-PII Merkle auditing.
 /// </summary>
 [Trait("Category", "Unit")]
-public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
+public sealed class BeaconDemographicsRevealEndpointTests : IAsyncLifetime
 {
     private const string StudyCode = "STUDY-PII-01";
     private const string SiteCode = "SITE-PII-01";
@@ -56,72 +49,20 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
     private const string NoDemoSubjectCode = "SUBJ-PII-NODEMO";
     private const string MissingSubjectCode = "SUBJ-PII-MISSING";
 
-    private static readonly JsonSerializerOptions PlatformJsonOptions = new(JsonSerializerDefaults.Web)
+    private readonly SqliteConnection _sqliteConnection = new("DataSource=:memory:");
+    private readonly BeaconTestHostHelper.RecordingMerkleAuditService _auditCapture = new();
+    private SingleProductTestHost _host = null!;
+
+    public async ValueTask InitializeAsync()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    };
+        await _sqliteConnection.OpenAsync();
+        _host = await BeaconTestHostHelper.StartSqliteBeaconHostAsync(
+            _sqliteConnection,
+            auditActorId: "crc-pii-1",
+            _auditCapture,
+            includeInRegionResidencyPort: true);
 
-    private readonly SqliteConnection _sqliteConnection;
-    private readonly RecordingMerkleAuditService _auditCapture = new();
-    private readonly WebApplicationFactory<Cadence.Platform.Host.Program> _factory;
-
-    public BeaconDemographicsRevealEndpointTests()
-    {
-        _sqliteConnection = new SqliteConnection("DataSource=:memory:");
-        _sqliteConnection.Open();
-
-        _factory = new WebApplicationFactory<Cadence.Platform.Host.Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment("Development")
-                .UseTestPlatformHostSettings()
-                .UseTestDemographicsKey()
-                .UseTestRandomizationKey()
-                .UseTestCgtBarcodeKey()
-                .UseTestBiometricLivenessKey()
-                .UseTestBeaconComprehensionKey();
-            builder.ConfigureAppConfiguration((_, config) =>
-            {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PlatformHost:EnableKernelPersistence"] = "false",
-                    ["ConnectionStrings:cadence"] = TestHostSettings.PostgresConnectionString,
-                    ["GATEWAY_SECRET"] = TestSecurityContext.GatewaySecret,
-                    ["AUDIT_LOG_SECRET_KEY"] = TestSecurityContext.AuditLogSecretKey,
-                });
-            });
-            builder.ConfigureTestServices(services =>
-            {
-                TestSupport.TestEfServiceProviders.RemoveBackgroundHostedServices(services);
-                services.RemoveAll<DbContextOptions<BeaconDbContext>>();
-                services.RemoveAll<IDbContextOptionsConfiguration<BeaconDbContext>>();
-                services.AddDbContext<BeaconDbContext>(options =>
-                {
-                    options.UseSqlite(_sqliteConnection);
-                    options.UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite);
-                    options.AddInterceptors(new Cadence.Database.GxPAuditInterceptor(() => "crc-pii-1", Cadence.Kernel.Time.SystemClock.Instance));
-                });
-                services.RemoveAll<IGxPMerkleAuditService>();
-                services.RemoveAll<IGxPMerkleAuditService<BeaconDbContext>>();
-                services.AddSingleton(_auditCapture);
-                services.AddSingleton<IGxPMerkleAuditService>(_auditCapture);
-                services.AddSingleton<IGxPMerkleAuditService<BeaconDbContext>>(_auditCapture);
-                services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
-                services.AddSingleton<IGxPIdentityResidencyPort, AlwaysInRegionResidencyPort>();
-                services.AddLogging(logging =>
-                {
-                    logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
-                    logging.AddFilter("MassTransit", LogLevel.None);
-                });
-            });
-        });
-
-        using (IServiceScope initScope = _factory.Services.CreateScope())
-        {
-            BeaconDbContext db = initScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
-            db.Database.EnsureCreated();
-        }
-
-        IGxPAuthorityStore store = _factory.Services.GetRequiredService<IGxPAuthorityStore>();
+        IGxPAuthorityStore store = _host.Services.GetRequiredService<IGxPAuthorityStore>();
         var tenantId = new ClinicalTenantId(StandaloneTenantModelExtensions.ParseOrEmpty(TestSecurityContext.TenantCode));
 
         store.Grant(tenantId, "crc-authorized", "beacon.subjects.write");
@@ -137,10 +78,14 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
         store.Grant(tenantId, "crc-other-site", "beacon.subjects.pii.reveal");
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _factory.Dispose();
-        _sqliteConnection.Dispose();
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+        }
+
+        await _sqliteConnection.DisposeAsync();
     }
 
     [Fact]
@@ -158,7 +103,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
             StudyIds: [StudyCode]);
 
         // Seed subject with demographics and one without demographics.
-        using (HttpClient seedClient = _factory.CreateSignedClient(authorizedCrc))
+        using (HttpClient seedClient = _host.CreateSignedClient(authorizedCrc))
         {
             HttpResponseMessage createWithDemo = await seedClient.PostAsJsonAsync(
                 "/api/v1/beacon/subjects",
@@ -177,7 +122,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
                     strat_factors = new Dictionary<string, object?> { ["cohort"] = "A" },
                     change_reason = "Initial screening",
                 },
-                PlatformJsonOptions,
+                SingleProductTestHost.PlatformJsonOptions,
                 ct);
             createWithDemo.StatusCode.Should().Be(HttpStatusCode.Created, await createWithDemo.Content.ReadAsStringAsync(ct));
             string createBody = await createWithDemo.Content.ReadAsStringAsync(ct);
@@ -193,13 +138,13 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
                     site_key = SiteCode,
                     change_reason = "Initial screening without demographics",
                 },
-                PlatformJsonOptions,
+                SingleProductTestHost.PlatformJsonOptions,
                 ct);
             createNoDemo.StatusCode.Should().Be(HttpStatusCode.Created, await createNoDemo.Content.ReadAsStringAsync(ct));
         }
 
         // 1. Standard GET /subjects and GET /subjects/{subjectId} must return demographics: null.
-        using (HttpClient readClient = _factory.CreateSignedClient(authorizedCrc))
+        using (HttpClient readClient = _host.CreateSignedClient(authorizedCrc))
         {
             HttpResponseMessage listResp = await readClient.GetAsync($"/api/v1/beacon/subjects?study_key={StudyCode}", ct);
             listResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -220,7 +165,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
 
         // 2. Caller with only beacon.subjects.read (no beacon.subjects.pii.reveal) -> 403 Forbidden.
         var readOnlyCrc = authorizedCrc with { UserId = "crc-read-only", ChangeReason = "Identity check" };
-        using (HttpClient readOnlyClient = _factory.CreateSignedClient(readOnlyCrc))
+        using (HttpClient readOnlyClient = _host.CreateSignedClient(readOnlyCrc))
         {
             HttpResponseMessage resp = await readOnlyClient.PostAsync(revealPath, content: null, ct);
             resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -233,7 +178,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
             Roles = ["sponsor_monitor"],
             ChangeReason = "Sponsor review",
         };
-        using (HttpClient sponsorClient = _factory.CreateSignedClient(sponsorMonitor))
+        using (HttpClient sponsorClient = _host.CreateSignedClient(sponsorMonitor))
         {
             HttpResponseMessage resp = await sponsorClient.PostAsync(revealPath, content: null, ct);
             resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -246,7 +191,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
             SiteIds = [OtherSiteCode],
             ChangeReason = "Cross-site attempt",
         };
-        using (HttpClient otherSiteClient = _factory.CreateSignedClient(otherSiteCrc))
+        using (HttpClient otherSiteClient = _host.CreateSignedClient(otherSiteCrc))
         {
             HttpResponseMessage resp = await otherSiteClient.PostAsync(revealPath, content: null, ct);
             resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -254,7 +199,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
 
         // 5. Authorized CRC without X-Change-Reason -> 400 BEACON.CHANGE_REASON_REQUIRED.
         var missingReasonCrc = authorizedCrc with { ChangeReason = null };
-        using (HttpClient noReasonClient = _factory.CreateSignedClient(missingReasonCrc))
+        using (HttpClient noReasonClient = _host.CreateSignedClient(missingReasonCrc))
         {
             HttpResponseMessage resp = await noReasonClient.PostAsync(revealPath, content: null, ct);
             resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -262,7 +207,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
         }
 
         // 6. Subject without demographics or non-existent subject -> 404 Not Found.
-        using (HttpClient authClient = _factory.CreateSignedClient(authorizedCrc with { ChangeReason = "Verify participant identity" }))
+        using (HttpClient authClient = _host.CreateSignedClient(authorizedCrc with { ChangeReason = "Verify participant identity" }))
         {
             HttpResponseMessage noDemoResp = await authClient.PostAsync(
                 $"/api/v1/beacon/subjects/{NoDemoSubjectCode}/demographics/reveal", content: null, ct);
@@ -277,7 +222,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
             revealResp.StatusCode.Should().Be(HttpStatusCode.OK, await revealResp.Content.ReadAsStringAsync(ct));
 
             SubjectDemographicsRevealResponse? payload = await revealResp.Content
-                .ReadFromJsonAsync<SubjectDemographicsRevealResponse>(PlatformJsonOptions, ct);
+                .ReadFromJsonAsync<SubjectDemographicsRevealResponse>(SingleProductTestHost.PlatformJsonOptions, ct);
             payload.Should().NotBeNull();
             payload!.SubjectKey.Should().Be(SubjectCode);
             payload.Demographics["name"]?.ToString().Should().Be("Jane Synthetic");
@@ -310,7 +255,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
 
         // Encrypt a real v1 blob using the exact pre-v2 wire format: base64(nonce[12] || ct || tag[16]), no AAD.
         byte[] rawMasterKey = Convert.FromBase64String(
-            _factory.Services.GetRequiredService<IOptions<DemographicsEncryptionOptions>>().Value.KeyBase64.Trim());
+            _host.Services.GetRequiredService<IOptions<DemographicsEncryptionOptions>>().Value.KeyBase64.Trim());
         string legacyV1Blob = EncryptLegacyV1Blob(rawMasterKey, new Dictionary<string, object?>
         {
             ["name"] = "Legacy Patient",
@@ -318,7 +263,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
             ["gender"] = "M",
         });
 
-        using (IServiceScope seedScope = _factory.Services.CreateScope())
+        using (IServiceScope seedScope = _host.Services.CreateScope())
         {
             BeaconDbContext db = seedScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
             ClinicalSubject legacySubject = ClinicalSubject.Create(
@@ -354,7 +299,7 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
             ChangeReason: "Safety follow-up identity check",
             StudyIds: [StudyCode]);
 
-        using HttpClient authClient = _factory.CreateSignedClient(authorizedCrc);
+        using HttpClient authClient = _host.CreateSignedClient(authorizedCrc);
 
         // 1. Legacy v1 subject reveals cleanly over HTTP and is upgraded to v2 in the same transaction.
         HttpResponseMessage legacyResp = await authClient.PostAsync(
@@ -362,13 +307,13 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
         legacyResp.StatusCode.Should().Be(HttpStatusCode.OK, await legacyResp.Content.ReadAsStringAsync(ct));
 
         SubjectDemographicsRevealResponse? revealed = await legacyResp.Content
-            .ReadFromJsonAsync<SubjectDemographicsRevealResponse>(PlatformJsonOptions, ct);
+            .ReadFromJsonAsync<SubjectDemographicsRevealResponse>(SingleProductTestHost.PlatformJsonOptions, ct);
         revealed.Should().NotBeNull();
         revealed!.Demographics["name"]?.ToString().Should().Be("Legacy Patient");
         revealed.Demographics["birthdate"]?.ToString().Should().Be("1975-06-30");
         revealed.DisclosedFields.Should().Equal("birthdate", "gender", "name");
 
-        using (IServiceScope verifyScope = _factory.Services.CreateScope())
+        using (IServiceScope verifyScope = _host.Services.CreateScope())
         {
             BeaconDbContext db = verifyScope.ServiceProvider.GetRequiredService<BeaconDbContext>();
             var expectedCode = new BeaconSubjectCode(legacySubjectCode);
@@ -407,72 +352,5 @@ public sealed class BeaconDemographicsRevealEndpointTests : IDisposable
         ciphertext.CopyTo(output, 12);
         tag.CopyTo(output, 12 + ciphertext.Length);
         return Convert.ToBase64String(output);
-    }
-
-    private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock
-    {
-        public Task<bool> IsWritableAsync(
-            string studyCode,
-            string? siteCode,
-            string? subjectCode,
-            CancellationToken cancellationToken) => Task.FromResult(true);
-    }
-
-    private sealed class AlwaysInRegionResidencyPort : IGxPIdentityResidencyPort
-    {
-        public Task<GxPResidencyCheckResult> EnsureResidencyAsync(
-            ClinicalTenantId tenantId,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(GxPResidencyCheckResult.Allowed("EU", "EU"));
-    }
-
-    private sealed class RecordingMerkleAuditService : IGxPMerkleAuditService, IGxPMerkleAuditService<BeaconDbContext>
-    {
-        private readonly object _gate = new();
-        private readonly List<GxPAuditEntryInput> _entries = [];
-
-        public IReadOnlyList<GxPAuditEntryInput> Entries
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    return [.. _entries];
-                }
-            }
-        }
-
-        public GxPAuditChainEntry Append(GxPAuditEntryInput input)
-        {
-            lock (_gate)
-            {
-                _entries.Add(input);
-                return new GxPAuditChainEntry(
-                    Guid.NewGuid(),
-                    input.TenantId,
-                    input.ActorId,
-                    input.Action,
-                    input.EntityName,
-                    input.EntityKey,
-                    input.ReasonForChange,
-                    "GENESIS",
-                    $"hash-{_entries.Count}",
-                    input.OccurredAtUtc);
-            }
-        }
-
-        public Task<GxPAuditChainEntry> AppendAsync(GxPAuditEntryInput input, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Append(input));
-
-        public IReadOnlyList<GxPAuditChainEntry> GetChain(ClinicalTenantId tenantId, string? entityName = null) => [];
-
-        public Task<IReadOnlyList<GxPAuditChainEntry>> GetChainAsync(ClinicalTenantId tenantId, string? entityName = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(GetChain(tenantId, entityName));
-
-        public GxPAuditVerificationResult VerifyChain(ClinicalTenantId tenantId, string? entityName = null) =>
-            new(true, _entries.Count, null);
-
-        public Task<GxPAuditVerificationResult> VerifyChainAsync(ClinicalTenantId tenantId, string? entityName = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(VerifyChain(tenantId, entityName));
     }
 }

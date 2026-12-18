@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,6 +22,7 @@ using Cadence.Security.Authentication;
 using Cadence.Testing;
 using Cadence.Testing.Security;
 using Cadence.Testing.Time;
+using Cadence.TestSupport.Database;
 
 using FluentAssertions;
 
@@ -33,7 +33,7 @@ using Microsoft.Extensions.Options;
 
 using Xunit;
 
-namespace Cadence.UnitTests.Beacon;
+namespace Cadence.Products.Beacon.UnitTests;
 
 /// <summary>
 /// Verifies durable consent &amp; eligibility persistence across fresh <see cref="BeaconDbContext"/>
@@ -299,7 +299,7 @@ public sealed class BeaconConsentEligibilityGateTests
     {
         DbContextOptions<BeaconDbContext> options = new DbContextOptionsBuilder<BeaconDbContext>()
             .UseSqlite(connection)
-            .UseInternalServiceProvider(TestSupport.TestEfServiceProviders.Sqlite)
+            .UseInternalServiceProvider(TestEfServiceProviders.Sqlite)
             .AddInterceptors(new GxPAuditInterceptor(() => "beacon-gate-test", new FakeClock(FixedNow)))
             .Options;
         return new BeaconDbContext(options);
