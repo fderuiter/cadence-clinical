@@ -134,6 +134,8 @@ internal sealed class KernelDbContext(DbContextOptions<KernelDbContext> options)
 
     public DbSet<RecoveryEpochRecord> RecoveryEpochs => Set<RecoveryEpochRecord>();
 
+    public DbSet<ProductWriteReceiptRecord> ProductWriteReceipts => Set<ProductWriteReceiptRecord>();
+
     public DbSet<LineageNodeRecord> LineageNodes => Set<LineageNodeRecord>();
 
     public DbSet<LineageEdgeRecord> LineageEdges => Set<LineageEdgeRecord>();

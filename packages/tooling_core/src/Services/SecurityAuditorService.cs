@@ -18,7 +18,9 @@ public static class SecurityAuditorService
         string? baseRef = null,
         string? pushBefore = null,
         string? eventName = null,
-        string? gitRef = null)
+        string? gitRef = null,
+        bool forceTrackedScope = false,
+        bool includeUntracked = false)
     {
         repoRoot ??= WorkspacePrimitives.FindRepoRoot();
         Console.WriteLine("Executing hardcoded secret scanner and security audit...");
@@ -37,7 +39,7 @@ public static class SecurityAuditorService
                 return 1;
             }
 
-            var filesToScan = ResolveFilesToScan(repoRoot, files, preCommit, baseRef, pushBefore, reader, eventName, gitRef);
+            var filesToScan = ResolveFilesToScan(repoRoot, files, preCommit, baseRef, pushBefore, reader, eventName, gitRef, forceTrackedScope, includeUntracked);
             if (filesToScan.Count == 0)
             {
                 Console.WriteLine("✔ Security audit passed cleanly (no target files).");
@@ -76,7 +78,9 @@ public static class SecurityAuditorService
         string? pushBefore = null,
         GitIndexReader? reader = null,
         string? eventName = null,
-        string? gitRef = null)
+        string? gitRef = null,
+        bool forceTrackedScope = false,
+        bool includeUntracked = false)
     {
         if (targetFiles is { Length: 0 })
         {
@@ -90,7 +94,9 @@ public static class SecurityAuditorService
             baseRef: baseRef,
             pushBefore: pushBefore,
             eventName: eventName,
-            gitRef: gitRef);
+            gitRef: gitRef,
+            forceTrackedScope: forceTrackedScope,
+            includeUntracked: includeUntracked);
         IEnumerable<string> rawCandidates = scope.Kind == GitScopeKind.NonGitDirectory
             ? EnumerateDirectoryFiles(repoRoot)
             : scope.Files;

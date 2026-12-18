@@ -145,6 +145,13 @@ describe("ClinicalGovernanceBanner LIFO focus containment & inert cleanup", () =
     await reviewBtn.trigger("click");
     await flushPromises();
 
+    await vi.waitFor(() => {
+      expect(
+        wrapper
+          .find("[data-testid='ecrf-lock-readiness-blockers'] .node-ref-chip")
+          .exists()
+      ).toBe(true);
+    });
     const chip = wrapper.find(
       "[data-testid='ecrf-lock-readiness-blockers'] .node-ref-chip"
     );

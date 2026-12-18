@@ -2,7 +2,6 @@ using System.Threading.Tasks;
 
 using Cadence.Apps.Payments.Infrastructure.Persistence;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;
 

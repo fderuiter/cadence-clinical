@@ -2721,7 +2721,7 @@
       "apps/web/tests/auth.test.js",
       "apps/web/tests/router_rbac.test.js",
       "apps/web/tests/session_logout_signature_primitives.spec.ts",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -3030,7 +3030,7 @@
       "packages/ui/tests/signing.test.js",
       "tests/Cadence.IntegrationTests/Core/CoreSignatureReceiptEndpointsIntegrationTests.cs",
       "tests/Cadence.IntegrationTests/Database/CoreSignatureReceiptPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs",
       "tests/Cadence.UnitTests/Audit/GxPSignatureReceiptStoreListTests.cs"
     ],
     "req_ids": [],
@@ -3192,8 +3192,8 @@
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationHostPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelObservationPostgresTests.cs",
       "tests/Cadence.IntegrationTests/Kernel/KernelUnambiguousTimePostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormHostPostgresTests.cs",
-      "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionSdvAlertPostgresTests.cs"
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormHostPostgresTests.cs",
+      "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionSdvAlertPostgresTests.cs"
     ],
     "req_ids": [
       "PRD-SYS-001"

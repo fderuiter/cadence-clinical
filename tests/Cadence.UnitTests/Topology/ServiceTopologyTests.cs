@@ -50,6 +50,16 @@ public sealed class ServiceTopologyTests
         ServiceTopology.Get("kernel").LocalUrl.Should().Be(new Uri("http://localhost:8018/"));
         var unknown = () => ServiceTopology.Get("nope");
         unknown.Should().Throw<ArgumentException>();
+
+        services.Should().HaveCount(14, "Wave 1 retires eisf, org, and quality while keeping 2 CoreHost and 12 LegacyTransitional services");
+        services.Where(s => s.Tier == ServiceTier.CoreHost).Select(s => s.Name)
+            .Should().BeEquivalentTo(PlatformProductCatalog.KernelHostServiceName, PlatformProductCatalog.PlatformHostServiceName);
+        services.Where(s => s.Tier == ServiceTier.LegacyTransitional).Should().HaveCount(12);
+        services.Select(s => s.Name).Should().NotContain(["eisf", "org", "quality"]);
+        services.Select(s => s.Name).Should().Contain("fileshare");
+        PlatformProductCatalog.ProductPrefixes.Should().HaveCount(8);
+        PlatformProductCatalog.PlatformModuleContracts.Keys.Should().BeEquivalentTo(["platform", .. PlatformProductCatalog.ProductPrefixes]);
+        PlatformProductCatalog.KernelModuleContracts.Keys.Should().BeEquivalentTo("kernel", "intelligence", "execution_forms");
     }
 
     /// <summary>

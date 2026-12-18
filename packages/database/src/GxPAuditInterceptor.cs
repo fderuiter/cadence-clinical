@@ -164,6 +164,7 @@ public class GxPAuditInterceptor(
         }
 
         Tenancy.StandaloneTenantSaveChangesInterceptor.StampAuditEntries(context, chain.Added, targetTenantId);
+        PendingProductWriteReceipts.Record(context, targetTenantId, chain.Added);
         return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
     }
 
@@ -225,6 +226,7 @@ public class GxPAuditInterceptor(
         }
 
         InFlight.Remove(context);
+        PendingProductWriteReceipts.Clear(context);
         foreach (AuditLogEntry added in attempt.AddedEntries)
         {
             context.Entry(added).State = EntityState.Detached;

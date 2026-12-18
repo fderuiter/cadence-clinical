@@ -17,7 +17,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info. (deid-ignore)
-    public override string LastMigrationId => "20261216211415_AddBeaconParticipantEligibilityAndTemplates"; // pragma: allowlist secret
+    public override string LastMigrationId => "20261217210154_AddBeaconConsentDisclosureAuditRecords"; // pragma: allowlist secret
 
     internal static void BuildCurrentModel(ModelBuilder modelBuilder) =>
         new BeaconDbContextModelSnapshot().BuildModel(modelBuilder);
@@ -27,7 +27,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
 #pragma warning disable 612, 618
         modelBuilder
             .HasDefaultSchema("beacon")
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -107,6 +107,134 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("RetainUntil");
 
                 b.ToTable("consumed_signature_tokens", "beacon");
+            });
+
+        modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconConsentDisclosureAuditRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("ActorId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("actor_id");
+
+                b.Property<Guid>("AuditEntryId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audit_entry_id");
+
+                b.Property<string>("BlockHash")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("block_hash");
+
+                b.Property<string>("ConsentDirectiveId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("consent_directive_id");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamptz")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("created_by");
+
+                b.Property<string>("DataCategoriesJson")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("data_categories_json");
+
+                b.Property<string>("DelegatedClientId")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("delegated_client_id");
+
+                b.Property<string>("DenialCode")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("denial_code");
+
+                b.Property<DateTimeOffset>("EvaluatedAtUtc")
+                    .HasColumnType("timestamptz")
+                    .HasColumnName("evaluated_at_utc");
+
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("outcome");
+
+                b.Property<Guid>("ParticipantKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("participant_key");
+
+                b.Property<string>("PolicyId")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("policy_id");
+
+                b.Property<string>("PolicyVersion")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("policy_version");
+
+                b.Property<string>("PredecessorHash")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("predecessor_hash");
+
+                b.Property<string>("PurposeOfUse")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("purpose_of_use");
+
+                b.Property<string>("ReasonForChange")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("reason_for_change");
+
+                b.Property<string>("RecipientId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("recipient_id");
+
+                b.Property<Guid?>("SiteKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("site_key");
+
+                b.Property<Guid>("StudyKey")
+                    .HasColumnType("uuid")
+                    .HasColumnName("study_key");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<long>("VersionIndex")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint")
+                    .HasColumnName("version_index");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "StudyKey", "EvaluatedAtUtc");
+
+                b.HasIndex("TenantId", "StudyKey", "SiteKey", "ParticipantKey");
+
+                b.ToTable("consent_disclosure_audit_records", "beacon");
             });
 
         modelBuilder.Entity("Cadence.Products.Beacon.Persistence.BeaconConsentRecord", b =>

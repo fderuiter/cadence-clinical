@@ -1,0 +1,3401 @@
+{
+  "GitHubOnlyJobs": {
+    "ci-gate": "aggregates pull-request and merge-group validation job outcomes into one required branch ruleset status check",
+    "classify": "classifies changed paths on pull requests and merge-group runs and labels same-repository pull requests through the GitHub API",
+    "container-security-preflight": "pre-warms the shared GitHub Actions Buildx dotnet-restore cache (type=gha,scope=dotnet-restore) before parallel container-security builds; local cadence ci uses the local Docker daemon layer cache",
+    "deploy-docs": "deploys the documentation portal to GitHub Pages on pushes or ref-guarded dispatches to main",
+    "qualify-release-candidate": "calls the qualification producer workflow on pushes or ref-guarded dispatches to qualification-v* tags",
+    "release-and-archive": "calls the production pipeline on pushes or ref-guarded dispatches to main, release/* and v* tags"
+  },
+  "ActiveContainerScanTargets": [
+    {
+      "Target": "gateway",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "gateway",
+      "ImageTag": "cadence-gateway:latest"
+    },
+    {
+      "Target": "platform-host",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "platform-host",
+      "ImageTag": "cadence-platform-host:latest"
+    },
+    {
+      "Target": "beacon-portal",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "beacon-portal",
+      "ImageTag": "cadence-beacon-portal:latest"
+    },
+    {
+      "Target": "kernel-api",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "kernel-api",
+      "ImageTag": "cadence-kernel-api:latest"
+    },
+    {
+      "Target": "sce-python",
+      "Context": "docker/sce/python",
+      "Dockerfile": "docker/sce/python/Dockerfile",
+      "AppName": "",
+      "ImageTag": "cadence-sce-python:latest"
+    },
+    {
+      "Target": "sce-r",
+      "Context": "docker/sce/r",
+      "Dockerfile": "docker/sce/r/Dockerfile",
+      "AppName": "",
+      "ImageTag": "cadence-sce-r:latest"
+    }
+  ],
+  "ContainerScanTargets": [
+    {
+      "Target": "gateway",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "gateway",
+      "ImageTag": "cadence-gateway:latest"
+    },
+    {
+      "Target": "designer",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "designer",
+      "ImageTag": "cadence-designer:latest"
+    },
+    {
+      "Target": "platform-host",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "platform-host",
+      "ImageTag": "cadence-platform-host:latest"
+    },
+    {
+      "Target": "beacon-portal",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "beacon-portal",
+      "ImageTag": "cadence-beacon-portal:latest"
+    },
+    {
+      "Target": "etmf",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "etmf",
+      "ImageTag": "cadence-etmf:latest"
+    },
+    {
+      "Target": "interop",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "interop",
+      "ImageTag": "cadence-interop:latest"
+    },
+    {
+      "Target": "notifications",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "notifications",
+      "ImageTag": "cadence-notifications:latest"
+    },
+    {
+      "Target": "ctms",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "ctms",
+      "ImageTag": "cadence-ctms:latest"
+    },
+    {
+      "Target": "safety",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "safety",
+      "ImageTag": "cadence-safety:latest"
+    },
+    {
+      "Target": "tickets",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "tickets",
+      "ImageTag": "cadence-tickets:latest"
+    },
+    {
+      "Target": "econsent",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "econsent",
+      "ImageTag": "cadence-econsent:latest"
+    },
+    {
+      "Target": "fileshare",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "fileshare",
+      "ImageTag": "cadence-fileshare:latest"
+    },
+    {
+      "Target": "imaging",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "imaging",
+      "ImageTag": "cadence-imaging:latest"
+    },
+    {
+      "Target": "knowledge",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "knowledge",
+      "ImageTag": "cadence-knowledge:latest"
+    },
+    {
+      "Target": "payments",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "payments",
+      "ImageTag": "cadence-payments:latest"
+    },
+    {
+      "Target": "kernel-api",
+      "Context": ".",
+      "Dockerfile": "docker/Dockerfile.dotnet",
+      "AppName": "kernel-api",
+      "ImageTag": "cadence-kernel-api:latest"
+    },
+    {
+      "Target": "sce-python",
+      "Context": "docker/sce/python",
+      "Dockerfile": "docker/sce/python/Dockerfile",
+      "AppName": "",
+      "ImageTag": "cadence-sce-python:latest"
+    },
+    {
+      "Target": "sce-r",
+      "Context": "docker/sce/r",
+      "Dockerfile": "docker/sce/r/Dockerfile",
+      "AppName": "",
+      "ImageTag": "cadence-sce-r:latest"
+    }
+  ],
+  "ContainerScanExcludedGlobs": ["packages/cli/**/*.cs"],
+  "ContainerScanTriggerGlobs": [
+    "docker/Dockerfile.dotnet",
+    "docker/sce/python/*",
+    "docker/sce/r/*",
+    "Dockerfile*",
+    "*/Dockerfile*",
+    ".dockerignore",
+    ".github/workflows/ci.yml",
+    "scripts/release-container-targets.json",
+    ".config/dotnet-tools.json",
+    "Cadence.slnx",
+    "global.json",
+    ".editorconfig",
+    "BannedSymbols.txt",
+    "tests/architecture/BannedSymbols.Http.txt",
+    "Directory.Build.props",
+    "Directory.Build.targets",
+    "Directory.Packages.props",
+    "NuGet.Config",
+    "*.csproj",
+    "apps/**/*.cs",
+    "packages/**/*.cs",
+    "platform/**/*.cs",
+    "products/**/*.cs"
+  ],
+  "Jobs": [
+    {
+      "Key": "native-aot-build",
+      "Name": "Native AOT Compilation",
+      "Needs": [],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "native-aot-build",
+          "Name": "Publish the CLI as Native AOT",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "dotnet",
+              "Arguments": [
+                "publish",
+                "packages/cli/src/Cadence.Cli.csproj",
+                "-c",
+                "Release",
+                "-r",
+                "{AOT_RID}",
+                "-o",
+                "./bin"
+              ],
+              "CiText": "dotnet publish packages/cli/src/Cadence.Cli.csproj -c Release -r linux-x64 -o ./bin",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "static-and-lint",
+      "Name": "Static and Lint Verification",
+      "Needs": ["classify", "native-aot-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "static-and-lint",
+          "Name": "Set up Node.js and pnpm",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["install", "--frozen-lockfile"],
+              "CiText": "pnpm install --frozen-lockfile",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Run actionlint",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "actionlint",
+          "ToolHint": "provision actionlint 1.7.12 into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "actionlint"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Build frontend workspace",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["build"],
+              "CiText": "pnpm build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Run frontend style and lint",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": [
+                "exec",
+                "prettier",
+                "--check",
+                "--ignore-path",
+                ".prettierignore",
+                "**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,json,css,md,yaml,yml}"
+              ],
+              "CiText": "pnpm exec prettier --check --ignore-path .prettierignore \"**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,json,css,md,yaml,yml}\"",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "eslint"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "pnpm",
+              "Arguments": ["-r", "typecheck"],
+              "CiText": "pnpm -r typecheck",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Run frontend constitution policy and dependency gates",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["frontend:policy"],
+              "CiText": "pnpm frontend:policy",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "pnpm",
+              "Arguments": ["frontend:dependencies"],
+              "CiText": "pnpm frontend:dependencies",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Run frontend constitution RuleTester and component tests",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["frontend:test-rules"],
+              "CiText": "pnpm frontend:test-rules",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "pnpm",
+              "Arguments": [
+                "--filter",
+                "ui",
+                "exec",
+                "vitest",
+                "run",
+                "tests/clinical-primitives.test.ts",
+                "tests/clinical-workflows.test.ts"
+              ],
+              "CiText": "pnpm --filter ui exec vitest run tests/clinical-primitives.test.ts tests/clinical-workflows.test.ts",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "pnpm",
+              "Arguments": [
+                "--filter",
+                "web",
+                "exec",
+                "vitest",
+                "run",
+                "src/modules/_reference/pages/VisitNotesReferencePage.test.ts"
+              ],
+              "CiText": "pnpm --filter web exec vitest run src/modules/_reference/pages/VisitNotesReferencePage.test.ts",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Enforce initial JavaScript budget",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["frontend:bundle:check"],
+              "CiText": "pnpm frontend:bundle:check",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Run Hadolint on Dockerfiles",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "hadolint",
+          "ToolHint": "provision hadolint 2.15.1 into .cadence/bin via 'pnpm cadence doctor --auto-fix'",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "hadolint"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Validate Docker Compose configuration",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "docker",
+          "ToolHint": "install Docker CLI to validate Docker Compose files (docs/LOCAL_DEV_ENVIRONMENT.md)",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "compose",
+                "-f",
+                "docker/docker-compose.yml",
+                "config",
+                "-q"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Run ShellCheck on shell scripts",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "shellcheck",
+          "ToolHint": "provision shellcheck 0.11.0 into .cadence/bin via 'pnpm cadence doctor --auto-fix' (or pass --allow-missing-tools to skip)",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "shellcheck"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Run installer checksum tests",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "bash",
+          "ToolHint": "install bash (Git for Windows includes it)",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "bash",
+              "Arguments": ["scripts/test_installer_checksums.sh"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Run Markdown validation",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "markdown"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "static-and-lint",
+          "Name": "Validate web API clients against OpenAPI types",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "api-clients"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "repo-quality",
+      "Name": "Repository Quality & Sentinel Checks",
+      "Needs": ["native-aot-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "repo-quality",
+          "Name": "Guard against dirty derived governance artifacts",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": "pull_request-only GitHub guard inspects github.base_ref and github.head_ref against derived governance outputs",
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": []
+        },
+        {
+          "Job": "repo-quality",
+          "Name": "Run repository quality sentinels",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": [
+                "scripts/run-cli.js",
+                "check",
+                "--exclude",
+                "prettier",
+                "--exclude",
+                "eslint",
+                "--exclude",
+                "typecheck",
+                "--exclude",
+                "actionlint",
+                "--exclude",
+                "hadolint",
+                "--exclude",
+                "shellcheck",
+                "--exclude",
+                "api-clients",
+                "--exclude",
+                "vulnerabilities",
+                "--exclude",
+                "public-bundle",
+                "--exclude",
+                "architecture-tests",
+                "--exclude",
+                "unit-tests",
+                "--exclude",
+                "dotnet-format",
+                "--exclude",
+                "dotnet-format-style",
+                "--exclude",
+                "openapi",
+                "--exclude",
+                "schema-doc"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "dotnet-build",
+      "Name": ".NET 11 Solution Build",
+      "Needs": ["classify"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "dotnet-build",
+          "Name": "Restore NuGet Packages",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "dotnet",
+              "Arguments": ["restore", "Cadence.slnx"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "dotnet-build",
+          "Name": "Build .NET 11 Solution",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "dotnet",
+              "Arguments": [
+                "build",
+                "Cadence.slnx",
+                "--configuration",
+                "Release",
+                "--no-restore",
+                "-m",
+                "-p:BuildInParallel=true"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "dotnet",
+              "Arguments": ["build-server", "shutdown"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "dotnet-quality",
+      "Name": ".NET Quality & Sentinel Checks",
+      "Needs": ["classify", "dotnet-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "dotnet-quality",
+          "Name": "Run .NET quality sentinels",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "dotnet",
+              "Arguments": [
+                "run",
+                "--no-build",
+                "--configuration",
+                "Release",
+                "--project",
+                "packages/cli/src/Cadence.Cli.csproj",
+                "--",
+                "check",
+                "dotnet-format"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "dotnet",
+              "Arguments": [
+                "run",
+                "--no-build",
+                "--configuration",
+                "Release",
+                "--project",
+                "packages/cli/src/Cadence.Cli.csproj",
+                "--",
+                "check",
+                "dotnet-format-style"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "dotnet",
+              "Arguments": [
+                "run",
+                "--no-build",
+                "--configuration",
+                "Release",
+                "--project",
+                "packages/cli/src/Cadence.Cli.csproj",
+                "--",
+                "check",
+                "openapi"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "dotnet",
+              "Arguments": [
+                "run",
+                "--no-build",
+                "--configuration",
+                "Release",
+                "--project",
+                "packages/cli/src/Cadence.Cli.csproj",
+                "--",
+                "check",
+                "schema-doc"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "docs-build",
+      "Name": "Documentation Compilation",
+      "Needs": ["classify", "native-aot-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "docs-build",
+          "Name": "Set up Node.js and pnpm",
+          "Always": false,
+          "CoveredBy": "static-and-lint/Set up Node.js and pnpm",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["install", "--frozen-lockfile"],
+              "CiText": "pnpm install --frozen-lockfile",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "docs-build",
+          "Name": "Build UI package",
+          "Always": false,
+          "CoveredBy": "static-and-lint/Build frontend workspace",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["--filter", "ui", "build"],
+              "CiText": "pnpm --filter ui build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "docs-build",
+          "Name": "Run documentation compilation",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["docs:build:ci"],
+              "CiText": "pnpm docs:build:ci",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "docs-build",
+          "Name": "Build and stage co-hosted interactive demos",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["docs:stage-demos"],
+              "CiText": "pnpm docs:stage-demos",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "docs-build",
+          "Name": "Verify public bundles",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "public-bundle"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "security",
+      "Name": "Security and Vulnerability Audit",
+      "Needs": ["native-aot-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "security",
+          "Name": "Run dependency audit",
+          "Always": true,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "dotnet",
+              "Arguments": ["restore", "Cadence.slnx"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "vulnerabilities"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "security",
+          "Name": "Run secret detection",
+          "Always": true,
+          "CoveredBy": "repo-quality/Run repository quality sentinels",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "clean-secrets"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "security"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": true
+            }
+          ]
+        },
+        {
+          "Job": "security",
+          "Name": "Run DEID compliance scan",
+          "Always": true,
+          "CoveredBy": "repo-quality/Run repository quality sentinels",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [
+            {
+              "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+              "Name": "CADENCE_CLI_CACHE_HIT",
+              "Value": "true"
+            }
+          ],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "node",
+              "Arguments": ["scripts/run-cli.js", "check", "deid"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "container-security",
+      "Name": "Container Build & Vulnerability Scan",
+      "Needs": ["classify", "container-security-preflight"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "container-security",
+          "Name": "Build container image for security scan",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": true,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-gateway:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=gateway",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-designer:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=designer",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-platform-host:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=platform-host",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-beacon-portal:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=beacon-portal",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-etmf:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=etmf",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-interop:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=interop",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-notifications:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=notifications",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-ctms:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=ctms",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-safety:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=safety",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-tickets:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=tickets",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-econsent:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=econsent",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-fileshare:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=fileshare",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-imaging:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=imaging",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-knowledge:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=knowledge",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-payments:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=payments",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-kernel-api:latest",
+                "-f",
+                "docker/Dockerfile.dotnet",
+                "--target",
+                "runtime",
+                "--build-arg",
+                "APP_NAME=kernel-api",
+                "."
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-sce-python:latest",
+                "-f",
+                "docker/sce/python/Dockerfile",
+                "docker/sce/python"
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "docker",
+              "Arguments": [
+                "build",
+                "-t",
+                "cadence-sce-r:latest",
+                "-f",
+                "docker/sce/r/Dockerfile",
+                "docker/sce/r"
+              ],
+              "CiText": "docker build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "container-security",
+          "Name": "Run container vulnerability scan",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "trivy",
+          "ToolHint": "install Trivy on PATH (for example 'brew install trivy' or your system package manager)",
+          "NotRunLocally": null,
+          "NeedsDocker": true,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-gateway:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-designer:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-platform-host:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-beacon-portal:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-etmf:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-interop:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-notifications:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-ctms:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-safety:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-tickets:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-econsent:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-fileshare:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-imaging:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-knowledge:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-payments:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-kernel-api:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-sce-python:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "trivy",
+              "Arguments": [
+                "image",
+                "--exit-code",
+                "1",
+                "--ignore-unfixed",
+                "--pkg-types",
+                "os,library",
+                "--severity",
+                "CRITICAL,HIGH",
+                "cadence-sce-r:latest"
+              ],
+              "CiText": "trivy image",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "container-security",
+          "Name": "Upload Trivy scan results to GitHub Security tab",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": "uploads Trivy SARIF files to GitHub Code Scanning",
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": []
+        }
+      ]
+    },
+    {
+      "Key": "unit-tests",
+      "Name": "Frontend Unit Tests",
+      "Needs": ["classify"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "unit-tests",
+          "Name": "Set up Node.js and pnpm",
+          "Always": false,
+          "CoveredBy": "static-and-lint/Set up Node.js and pnpm",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["install", "--frozen-lockfile"],
+              "CiText": "pnpm install --frozen-lockfile",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "unit-tests",
+          "Name": "Build UI package",
+          "Always": false,
+          "CoveredBy": "static-and-lint/Build frontend workspace",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["--filter", "ui", "build"],
+              "CiText": "pnpm --filter ui build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "unit-tests",
+          "Name": "Run frontend unit tests",
+          "Always": true,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": ["TestResults/gxp-frontend"],
+          "Environment": {
+            "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-frontend"
+          },
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["-r", "test"],
+              "CiText": "pnpm -r test",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "pnpm",
+              "Arguments": [
+                "exec",
+                "vitest",
+                "run",
+                "--config",
+                "vitest.config.mjs"
+              ],
+              "CiText": "pnpm exec vitest run --config vitest.config.mjs",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "dotnet-test-unit",
+      "Name": ".NET 11 Unit & Architecture xUnit Tests",
+      "Needs": ["classify", "dotnet-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "dotnet-test-unit",
+          "Name": "Run Discovered .NET Unit & Architecture Tests",
+          "Always": true,
+          "CoveredBy": null,
+          "RequiredTool": "bash",
+          "ToolHint": "install bash to execute dynamically discovered unit and architecture test projects",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": ["TestResults/gxp-unit"],
+          "Environment": {
+            "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp-unit"
+          },
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/run-dotnet-test-tier.sh",
+                "unit",
+                "TestResults/gxp-unit"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "dotnet-test-unit",
+          "Name": "Verify .NET Unit TRX Evidence",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "bash",
+          "ToolHint": "install bash to verify unit/architecture/consumer TRX evidence",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "bash",
+              "Arguments": ["scripts/test-check-dotnet-unit-test-results.sh"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/check-dotnet-unit-test-results.sh",
+                "TestResults/gxp-unit"
+              ],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "dotnet-test-postgres-shard",
+      "Name": ".NET 11 PostgreSQL Tests (${{ matrix.shard }})",
+      "Needs": ["classify", "dotnet-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "dotnet-test-postgres-shard",
+          "Name": "Run PostgreSQL Test Shard",
+          "Always": true,
+          "CoveredBy": null,
+          "RequiredTool": "bash",
+          "ToolHint": "install bash to execute deterministic PostgreSQL integration and E2E test shards",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": true,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": ["TestResults/gxp"],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/run-postgres-test-shard.sh",
+                "integration-0",
+                "TestResults/gxp"
+              ],
+              "CiText": "bash scripts/run-postgres-test-shard.sh",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/run-postgres-test-shard.sh",
+                "integration-1",
+                "TestResults/gxp"
+              ],
+              "CiText": "bash scripts/run-postgres-test-shard.sh",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/run-postgres-test-shard.sh",
+                "integration-2",
+                "TestResults/gxp"
+              ],
+              "CiText": "bash scripts/run-postgres-test-shard.sh",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/run-postgres-test-shard.sh",
+                "e2e",
+                "TestResults/gxp"
+              ],
+              "CiText": "bash scripts/run-postgres-test-shard.sh",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "dotnet-test-postgres",
+      "Name": ".NET 11 PostgreSQL Integration & E2E Tests",
+      "Needs": ["classify", "dotnet-build", "dotnet-test-postgres-shard"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "dotnet-test-postgres",
+          "Name": "Fail the run when a PostgreSQL test did not execute",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "bash",
+          "ToolHint": "install bash to run the shell gate self-test; SyncGxPService.VerifyDatabaseEvidence checks TRX and *.database.txt reports",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": true,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": true,
+          "InProcessDisplay": "verify no PostgreSQL test in TestResults/gxp was skipped and *.database.txt evidence was recorded",
+          "InProcessCiText": "bash scripts/check-database-test-results.sh",
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "bash",
+              "Arguments": ["scripts/test-check-database-test-results.sh"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "e2e-static-a11y",
+      "Name": "Static & Accessibility E2E Testing",
+      "Needs": ["classify", "docs-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "e2e-static-a11y",
+          "Name": "Set up Node.js and pnpm",
+          "Always": false,
+          "CoveredBy": "static-and-lint/Set up Node.js and pnpm",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["install", "--frozen-lockfile"],
+              "CiText": "pnpm install --frozen-lockfile",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "e2e-static-a11y",
+          "Name": "Install Playwright Browsers",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": []
+        },
+        {
+          "Job": "e2e-static-a11y",
+          "Name": "Build UI package",
+          "Always": false,
+          "CoveredBy": "static-and-lint/Build frontend workspace",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["--filter", "ui", "build"],
+              "CiText": "pnpm --filter ui build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "e2e-static-a11y",
+          "Name": "Run Documentation Portal E2E Accessibility Tests",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {
+            "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp"
+          },
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": [
+                "--filter",
+                "subject-portal",
+                "test:e2e:docs-portal"
+              ],
+              "CiText": "pnpm --filter subject-portal test:e2e:docs-portal",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "e2e-static-a11y",
+          "Name": "Run Subject Portal E2E Accessibility Tests",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {
+            "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp"
+          },
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["--filter", "subject-portal", "test:e2e"],
+              "CiText": "pnpm --filter subject-portal test:e2e",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "e2e-static-a11y",
+          "Name": "Run Web Application E2E Accessibility Tests",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {
+            "CADENCE_TEST_BROWSER": "1",
+            "CADENCE_TEST_EVIDENCE_DIR": "TestResults/gxp"
+          },
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["--filter", "web", "test:e2e"],
+              "CiText": "pnpm --filter web test:e2e",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "e2e-live-stack",
+      "Name": "Live Stack & Workflow E2E Testing",
+      "Needs": ["classify", "dotnet-build"],
+      "NeedsStep": {},
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "e2e-live-stack",
+          "Name": "Set up Node.js and pnpm",
+          "Always": false,
+          "CoveredBy": "static-and-lint/Set up Node.js and pnpm",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["install", "--frozen-lockfile"],
+              "CiText": "pnpm install --frozen-lockfile",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "e2e-live-stack",
+          "Name": "Install Playwright Browsers",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": "cadence ci does not download browsers; run 'pnpm --filter web exec playwright install chromium' once yourself",
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": []
+        },
+        {
+          "Job": "e2e-live-stack",
+          "Name": "Build UI package",
+          "Always": false,
+          "CoveredBy": "static-and-lint/Build frontend workspace",
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "pnpm",
+              "Arguments": ["--filter", "ui", "build"],
+              "CiText": "pnpm --filter ui build",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "e2e-live-stack",
+          "Name": "Run Browser-to-Database Correction Integration Test",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": true,
+          "ScopedDatabaseTest": true,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {
+            "CADENCE_TEST_BROWSER": "1"
+          },
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "dotnet",
+              "Arguments": [
+                "test",
+                "tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj",
+                "--configuration",
+                "Release",
+                "--no-build",
+                "--blame-hang-timeout",
+                "3m",
+                "--filter",
+                "FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason",
+                "--results-directory",
+                "TestResults/gxp",
+                "--logger",
+                "trx;LogFilePrefix=gxp_browser"
+              ],
+              "CiText": "dotnet test tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 3m --filter FullyQualifiedName~BrowserCorrectionReachesTheDatabaseWithItsReason --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_browser\"",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "e2e-live-stack",
+          "Name": "Run Live Postgres SigningProxy E2E Workflow Tests",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": true,
+          "ScopedDatabaseTest": true,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {
+            "CADENCE_TEST_BROWSER": "1"
+          },
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "dotnet",
+              "Arguments": [
+                "test",
+                "tests/Cadence.E2ETests/Cadence.E2ETests.csproj",
+                "--configuration",
+                "Release",
+                "--no-build",
+                "--blame-hang-timeout",
+                "5m",
+                "--filter",
+                "FullyQualifiedName~LiveStackBrowserE2ETests",
+                "--results-directory",
+                "TestResults/gxp",
+                "--logger",
+                "trx;LogFilePrefix=gxp_live_browser"
+              ],
+              "CiText": "dotnet test tests/Cadence.E2ETests/Cadence.E2ETests.csproj --configuration Release --no-build --blame-hang-timeout 5m --filter FullyQualifiedName~LiveStackBrowserE2ETests --results-directory TestResults/gxp-browser --logger \"trx;LogFilePrefix=gxp_live_browser\"",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Key": "compliance",
+      "Name": "GxP Compliance & Qualification Reporting",
+      "Needs": [
+        "classify",
+        "native-aot-build",
+        "unit-tests",
+        "dotnet-test-unit",
+        "dotnet-test-postgres",
+        "e2e-static-a11y",
+        "e2e-live-stack"
+      ],
+      "NeedsStep": {
+        "unit-tests": "unit-tests/Run frontend unit tests"
+      },
+      "OnRequestOnly": null,
+      "Steps": [
+        {
+          "Job": "compliance",
+          "Name": "Verify Downloaded .NET TRX Evidence",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": "bash",
+          "ToolHint": "install bash to verify .NET unit and PostgreSQL TRX evidence before compliance reporting",
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": true,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": false,
+          "InProcessDisplay": null,
+          "InProcessCiText": null,
+          "InProcessForwardsBaseRef": false,
+          "Commands": [
+            {
+              "FileName": "bash",
+              "Arguments": [
+                "scripts/check-dotnet-unit-test-results.sh",
+                "TestResults/gxp-unit"
+              ],
+              "CiText": "bash scripts/check-dotnet-unit-test-results.sh TestResults/gxp/dotnet-unit",
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            },
+            {
+              "FileName": "bash",
+              "Arguments": ["scripts/check-database-test-results.sh"],
+              "CiText": null,
+              "AllowedExitCodes": null,
+              "ForwardsBaseRef": false
+            }
+          ]
+        },
+        {
+          "Job": "compliance",
+          "Name": "Generate Compliance Reports",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": true,
+          "InProcessDisplay": "generate the RTM and IQ/OQ/PQ report from TestResults/gxp into TestResults/gxp/preview (docs/SDLC with CADENCE_GXP_SNAPSHOT=1) and validate tags, results, and PostgreSQL evidence; nothing is staged",
+          "InProcessCiText": "node scripts/run-cli.js gxp sync --results-dir TestResults/gxp",
+          "InProcessForwardsBaseRef": false,
+          "Commands": []
+        },
+        {
+          "Job": "compliance",
+          "Name": "Check GxP Snapshot Policy",
+          "Always": false,
+          "CoveredBy": null,
+          "RequiredTool": null,
+          "ToolHint": null,
+          "NotRunLocally": null,
+          "NeedsDocker": false,
+          "NeedsPostgres": false,
+          "ScopedDatabaseTest": false,
+          "Files": "None",
+          "NoFilesMessage": null,
+          "CleanDirectories": [],
+          "Environment": {},
+          "EnvironmentIfPassed": [],
+          "RestoreFiles": [],
+          "HasInProcess": true,
+          "InProcessDisplay": "refuse branch changes to the generated GxP snapshot (CADENCE_GXP_SNAPSHOT=1: compare the regenerated documents with it)",
+          "InProcessCiText": "node scripts/run-cli.js check gxp-snapshot",
+          "InProcessForwardsBaseRef": true,
+          "Commands": []
+        }
+      ]
+    }
+  ],
+  "QualityGates": [
+    {
+      "Index": 0,
+      "Name": "dotnet-format",
+      "Aliases": [],
+      "Checks": "Whitespace formatting against `.editorconfig` (`dotnet format whitespace`)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "checks staged C# blobs; fails closed when `dotnet` is missing",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 1,
+      "Name": "dotnet-format-style",
+      "Aliases": [],
+      "Checks": "Roslyn code-style rules (`dotnet format style`)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "checks staged C# files and fails closed when `dotnet` is missing or unstaged edits overlap MSBuild inputs",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 2,
+      "Name": "prettier",
+      "Aliases": [],
+      "Checks": "Prettier formatting across JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue, CSS, JSON, Markdown and YAML files",
+      "PreCommit": "Quick",
+      "PreCommitNote": "streams staged JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue, CSS, JSON, Markdown and YAML blobs over stdin; fails closed when `pnpm` or `node_modules` is missing",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 3,
+      "Name": "eslint",
+      "Aliases": [],
+      "Checks": "Frontend ESLint and duplicate store identifier checks across tracked JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue, and CSS files via root eslint.config.mjs",
+      "PreCommit": "Quick",
+      "PreCommitNote": "lints staged JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue and CSS blobs over stdin; fails closed when `pnpm` or `node_modules` is missing",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 4,
+      "Name": "typecheck",
+      "Aliases": ["validate-typecheck"],
+      "Checks": "Workspace TypeScript and Vue SFC typecheck (`pnpm -r typecheck` via `vue-tsc` and `tsc`)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "runs `pnpm -r typecheck` when staged JS, TS (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), Vue, JSON or YAML files are present; fails closed when `pnpm` or `node_modules` is missing",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 5,
+      "Name": "actionlint",
+      "Aliases": ["validate-workflows"],
+      "Checks": "GitHub Actions workflow and composite-action static analysis via `actionlint` from `.cadence/bin` or `PATH` (fails closed when missing)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "validates staged `.github/workflows` and `.github/actions` blobs; fails closed when `actionlint` is missing",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 6,
+      "Name": "hadolint",
+      "Aliases": ["hadolint-docker", "validate-dockerfiles"],
+      "Checks": "Dockerfile best-practice and syntax linting (`hadolint --failure-threshold warning`) from `.cadence/bin` or `PATH` (fails closed when missing)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "lints staged `Dockerfile*` blobs; fails closed when `hadolint` is missing",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 7,
+      "Name": "shellcheck",
+      "Aliases": ["lint-shell", "validate-shell"],
+      "Checks": "POSIX and Bash script static analysis (`shellcheck -x`) across `*.sh` and `.githooks/*` from `.cadence/bin` or `PATH` (fails closed when missing)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "lints staged `*.sh` and `.githooks/*` blobs with `-x`; fails closed when `shellcheck` is missing",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 8,
+      "Name": "yaml",
+      "Aliases": ["check-yaml", "validate-yaml"],
+      "Checks": "YAML 1.2 syntax, indentation, quoted scalars, flow brackets and duplicate mapping keys",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 9,
+      "Name": "trailing-whitespace",
+      "Aliases": ["check-trailing-whitespace"],
+      "Checks": "No trailing spaces or tabs at the end of lines in text files",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 10,
+      "Name": "end-of-file",
+      "Aliases": ["end-of-file-fixer", "eof-newline"],
+      "Checks": "Non-empty UTF-8 text files end with a newline character",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 11,
+      "Name": "no-emojis",
+      "Aliases": ["check-no-emojis", "validate-no-emojis"],
+      "Checks": "Zero Unicode emoji, regional indicator flag, or keycap glyphs across `packages/ui`, `apps/web`, `apps/subject-portal`, `packages/demo-fixtures`, and `docs/.vitepress/theme` (ADR-2679)",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 12,
+      "Name": "clean-secrets",
+      "Aliases": ["clean-secrets-baseline"],
+      "Checks": "Verifies `baselines/secrets/config.json` and `baselines/secrets/*.secrets.baseline.json` shards are valid, normalized JSON with the canonical exclusion filter without mutating them",
+      "PreCommit": "Quick",
+      "PreCommitNote": "validates staged `baselines/secrets/` JSON shards without mutating the working tree",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 13,
+      "Name": "duplication",
+      "Aliases": ["detect-code-duplication"],
+      "Checks": "Duplicated code blocks over 15 normalized lines across `.cs`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`, `.vue` and `.css` files (including intra-file clones in JS, TS, and Vue), ratcheted by `.duplication-baseline.txt`",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 14,
+      "Name": "cli-docs",
+      "Aliases": ["validate-cli-docs"],
+      "Checks": "`docs/cli.md` documents every command in `Program.cs` and `PortCheckerService` ports, and all synthesized doc regions match code metadata",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 15,
+      "Name": "adrs",
+      "Aliases": ["validate-adrs"],
+      "Checks": "ADR schema, unique IDs, alphabetical sorting across `docs/adr/<domain>/index.md` and `docs/adr/legacy-index.md`, and an ADR for architectural changes",
+      "PreCommit": "Quick",
+      "PreCommitNote": "checks staged files for architectural changes, accepting ADRs already added on the branch",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 16,
+      "Name": "arch-drift",
+      "Aliases": ["validate-architecture-drift"],
+      "Checks": "Fail-closed parity of `docker/docker-compose.yml`, `ServiceTopology`, Vite ports, `core` hosts, EF Core module schemas, `RequireElectronicSignature` endpoints, durable signature token stores, and `GxPAuditInterceptor` hosts across `ARCHITECTURE.md`, `docs/OPERATIONAL_DATABASE.md`, and `docs/SDLC/Signature_Token_Cryptographic_Contract.md`",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 17,
+      "Name": "sanitizer",
+      "Aliases": ["path-requirement-sanitizer"],
+      "Checks": "Requirement tags in Markdown are upper case (`@req:PRD-…`); fixes them in normal mode and reports errors read-only during pre-commit",
+      "PreCommit": "Quick",
+      "PreCommitNote": "reports lowercase `@req:prd-…` tags in staged Markdown blobs without rewriting working-tree files",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 18,
+      "Name": "markdown",
+      "Aliases": ["validate-markdown"],
+      "Checks": "Markdown structure, links, and paths into .NET test project folders (`tests/Cadence.*`) that no longer exist",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 19,
+      "Name": "env-vars",
+      "Aliases": ["validate-environment-variables"],
+      "Checks": "Bidirectional parity of environment variables across source code, `.env.example`, and `docs/ENVIRONMENT_VARIABLES.md`, plus existence of every file path cited in `docs/ENVIRONMENT_VARIABLES.md`",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 20,
+      "Name": "dev-env",
+      "Aliases": ["validate-dev-environment", "dev-environment"],
+      "Checks": "Service ports, Vite ports, database schemas, `core` profile hosts, and standalone startup keys in `docs/LOCAL_DEV_ENVIRONMENT.md` match `ServiceTopology`, the gateway, and the Aspire AppHost",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 21,
+      "Name": "readmes",
+      "Aliases": ["validate-readmes"],
+      "Checks": "Each directory under `apps/` and `packages/` has a README with a title",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 22,
+      "Name": "codeowners",
+      "Aliases": ["validate-codeowners"],
+      "Checks": "Path pattern existence and owner handle syntax in `.github/CODEOWNERS`",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 23,
+      "Name": "workflow-security",
+      "Aliases": [
+        "validate-workflow-security",
+        "action-pinning",
+        "check-action-pinning"
+      ],
+      "Checks": "40-hex commit SHAs with version comments, `sha256:` digests on `docker://` refs, `persist-credentials: false` and no fork checkouts on `actions/checkout`, fork-guarded PR write permissions, typed non-interpolated `workflow_dispatch` inputs, no direct or nested `inputs.*` / untrusted `github.event.*` / `github.head_ref` interpolation in `run:` scripts, ref-guarded dispatch triggers, least-privilege permissions, and no masked shell errors across `.github/workflows` and `.github/actions`",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 24,
+      "Name": "rulesets",
+      "Aliases": ["validate-rulesets"],
+      "Checks": "Branch and signed `v*` tag rulesets in `.github/rulesets/*.json`, `pull_request`-only branch bypasses, release-admin-only tag bypasses, `merge_queue` policy, strict status checks, `CI Gate` upstream job coverage, `edited` / `merge_group` / `git merge-tree` conflict-check parity, and no `GITHUB_TOKEN` workflow merges",
+      "PreCommit": "Quick",
+      "PreCommitNote": "validates staged `.github/rulesets` and `.github/workflows` blobs",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 25,
+      "Name": "imports",
+      "Aliases": ["validate-imports"],
+      "Checks": "No cross-service direct imports, qualified namespace references, or reflection string lookups across `apps/<service>` (ratcheted by `cross-service-isolation.baseline.txt`)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "validates staged `apps/<service>` C# blobs and `cross-service-isolation.baseline.txt` against cross-service imports and reflection lookups",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 26,
+      "Name": "permission-matrix",
+      "Aliases": ["validate-permission-matrix", "rbac-matrix"],
+      "Checks": "Static role-to-permission grants in `PermissionMatrix` and repository RBAC sources do not exceed the shrink-only `permission-matrix/` shards",
+      "PreCommit": "Quick",
+      "PreCommitNote": "checks staged RBAC sources and `permission-matrix/` shards against the shrink-only grant inventory",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 27,
+      "Name": "security",
+      "Aliases": ["audit-security", "detect-secrets", "secrets-scan"],
+      "Checks": "Scans changed or tracked files for hard-coded secrets, high-entropy strings, credentials, and tokens against sharded `baselines/secrets/` SHA-1 hashes",
+      "PreCommit": "Quick",
+      "PreCommitNote": "scans staged blobs against sharded `baselines/secrets/` SHA-1 hashes without touching unstaged working-tree edits",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 28,
+      "Name": "deid",
+      "Aliases": ["deid-compliance-scan"],
+      "Checks": "PHI/PII in changed or tracked files including authored `docs/`, root portal docs, `.vue` templates and `stores/` (vendored `docs/CDISC/`, `docs/NCI/`, `docs/SDLC/runs/` and `baselines/` excluded), ratcheted by per-unit `baselines/deid/<unit>.baseline.txt` shards; a line that is not PHI takes a `deid-ignore` comment",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 29,
+      "Name": "openapi",
+      "Aliases": ["auto-stage-openapi"],
+      "Checks": "`docs/openapi` matches what the .NET services serve, and `docs/api` matches `docs/openapi`",
+      "PreCommit": "Quick",
+      "PreCommitNote": "exports specs only for the services the staged C# files touch, otherwise checks staged `docs/api` against staged `docs/openapi`",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 30,
+      "Name": "api-clients",
+      "Aliases": ["validate-api-clients"],
+      "Checks": "The web API types are generated from the current `docs/openapi`, and the frontend workspace typechecks against them (`pnpm -r typecheck`)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "runs `generate:api --check` and `pnpm -r typecheck` when staged files touch `docs/openapi` or frontend inputs; fails closed when `pnpm` or `apps/web/tsconfig.json` is missing",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 31,
+      "Name": "msw-parity",
+      "Aliases": ["validate-msw-parity"],
+      "Checks": "Every `/api/v1/*` MSW handler matches `docs/openapi/*_openapi.json` or is explicitly quarantined in `apps/web/src/mocks/demo-only-routes.json`, `packages/ui/mockGateway.js` enforces all signed endpoints in `docs/SDLC/Signature_Token_Cryptographic_Contract.md`, both MSW suites mount the pre-handler fail-closed gateway guard first, and `decodeReasonHeader` never injects a synthetic fallback reason",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 32,
+      "Name": "schema-doc",
+      "Aliases": ["auto-stage-schema-doc"],
+      "Checks": "`docs/schema` matches the EF Core models, and all 18 persistence modules pass snapshot, `.Designer.cs`, attribute, and DDL uniqueness checks",
+      "PreCommit": "Quick",
+      "PreCommitNote": "runs the drift check when staged files include Entity Framework entities, migrations, configurations, or `docs/schema`",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 33,
+      "Name": "path-patterns",
+      "Aliases": ["validate-path-patterns"],
+      "Checks": "No `tmp`, `temp`, `scratch` or `old_src` directories, `.vue` files only under `apps/`, `packages/` and `docs/.vitepress/`, `.sh` files only under `scripts/`",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 34,
+      "Name": "query-linter",
+      "Aliases": ["query-style-linter"],
+      "Checks": "No interpolated SQL string passed to `FromSqlRaw` or `ExecuteSqlRaw`, and no comparison with a boolean literal",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 35,
+      "Name": "vulnerabilities",
+      "Aliases": ["validate-vulnerabilities"],
+      "Checks": "NuGet and pnpm dependency vulnerabilities not exempted by a valid `docs/SDLC/vulnerability_exclusions_ledger.json` entry (fails closed on missing or broken scanners)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "validates `docs/SDLC/vulnerability_exclusions_ledger.json` offline and scans only ecosystems with staged manifests, lockfiles or ledger edits",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 36,
+      "Name": "dependencies",
+      "Aliases": ["validate-dependencies"],
+      "Checks": "Valid JSON/XML/YAML across workspace `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.config/dotnet-tools.json`, `Directory.Build.props`, and `Directory.Packages.props` manifests, lockstep NuGet/pnpm/CLI cohorts, `Directory.Packages.props` direct or transitive consumer reachability, comment-stripped `.csproj` and npm package usage, `pnpm-lock.yaml` catalog peer parity and ratcheted multi-version families, unique `.github/dependabot.yml` update targets and group/ignore rules, synchronized `PostgresTestImage` `@sha256` digests across Compose, CI, and AppHost, and no forbidden client-side crypto (`node-forge`, `elliptic`, `jose`) or runtime test-harness (`axe-core`, `@axe-core/playwright`, `vitest`, `@vue/test-utils`, `jsdom`, `fake-indexeddb`, `msw`) packages",
+      "PreCommit": "Quick",
+      "PreCommitNote": "validates staged dependency manifests, `.csproj`/C#/JS/TS consumers, `pnpm-lock.yaml`, `.github/dependabot.yml`, Compose, CI workflow, and AppHost blobs",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 37,
+      "Name": "doc-index",
+      "Aliases": ["validate-doc-index"],
+      "Checks": "Every non-ADR Markdown document under `docs/` is listed in its owning category shard (`docs/ROOT_INDEX.md`, `docs/<category>/INDEX.md`, `docs/<category>/DOC_INDEX.md`), sorted alphabetically by file path, and `docs/DOCUMENTATION_INDEX.md` links only to shards",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 38,
+      "Name": "demo-manifest",
+      "Aliases": ["validate-demo-manifest"],
+      "Checks": "`packages/demo-fixtures/demo-seed.json` matches `docker/cadence-realm.json` in memory with zero committed `manifest.js` or `manifest.d.ts` files",
+      "PreCommit": "Quick",
+      "PreCommitNote": "runs when staged files touch `packages/demo-fixtures`, `DevelopmentDemoData.cs`, `ExecutionDbSeeder.cs` or `docker/cadence-realm.json`, otherwise skips it",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 39,
+      "Name": "rtm",
+      "Aliases": ["gxp-rtm-validate"],
+      "Checks": "Requirement tags name known requirements and sit on test methods, and the generated documents match their integrity stamps and are not drafts",
+      "PreCommit": "Full",
+      "PreCommitNote": null,
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 40,
+      "Name": "gxp-snapshot",
+      "Aliases": ["gxp-snapshot-guard"],
+      "Checks": "The branch or push range does not change the generated RTM, IQ/OQ/PQ report or `docs/SDLC/runs/` unless `CADENCE_GXP_SNAPSHOT=1` (ADR-2532)",
+      "PreCommit": "Quick",
+      "PreCommitNote": "checks the staged files instead of the branch",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 41,
+      "Name": "baseline-ratchet",
+      "Aliases": ["baselines"],
+      "Checks": "No ratchet baseline gate (`*.baseline.txt`, `*-baseline.txt`, `baselines/deid/*.baseline.txt`, `baselines/secrets/*.secrets.baseline.json`) gained an entry without a `Baseline-Growth: <path> +<count> - <reason>` trailer on the commit that grew it",
+      "PreCommit": "Quick",
+      "PreCommitNote": "checks staged files against `HEAD`; `CADENCE_BASELINE_GROWTH=\"<path> +<count> - <reason>\"` admits growth",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 42,
+      "Name": "merge-readiness",
+      "Aliases": ["check-merge-readiness"],
+      "Checks": "Verifies `origin/main` (or `--base`) is present, shares history with `HEAD`, and merges cleanly via `git merge-tree --write-tree` without conflicts",
+      "PreCommit": "Skipped",
+      "PreCommitNote": "skipped so pre-commit stays offline and fast; runs in `cadence check`, `cadence ci`, pull requests, and `merge_group`",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 43,
+      "Name": "public-bundle",
+      "Aliases": ["validate-public-bundle"],
+      "Checks": "Zero-exemption post-build scan of `docs/.vitepress/dist`, `apps/web/dist`, and `apps/subject-portal/dist` for national IDs, unapproved emails, secrets, external assets, executable local URLs, CSP meta headers, `axe-core`/`keycloak-js` demo contamination, forbidden modulepreloads, and standalone/staged cold-boot byte budgets (skipped in unscoped `cadence check` only when all three `dist/` folders are absent; fails closed on partial `dist/` or direct `check public-bundle`)",
+      "PreCommit": "Skipped",
+      "PreCommitNote": "post-build gate; skipped in unscoped `check` only when all three `dist/` folders are absent, and enforced fail-closed in `docs-build` and `deploy-docs`",
+      "TakesFiles": false,
+      "PostBuild": true,
+      "PostBuildSkipNote": "post-build gate; none of docs/.vitepress/dist, apps/web/dist, or apps/subject-portal/dist exist yet (build bundles or run 'pnpm cadence check public-bundle')"
+    },
+    {
+      "Index": 44,
+      "Name": "branch-freshness",
+      "Aliases": ["check-branch-freshness", "validate-branch-freshness"],
+      "Checks": "Branch `HEAD` includes `origin/main` (or `--base <ref>`) so local and PR runs enforce strict branch-freshness policy",
+      "PreCommit": "Skipped",
+      "PreCommitNote": "skipped on commit so local work-in-progress commits stay offline; run by `cadence check` before push",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 45,
+      "Name": "architecture-tests",
+      "Aliases": ["arch-tests"],
+      "Checks": "Hexagonal layering, direct-write IL sentinels, RBAC grant inventory, cross-service isolation, and kernel boundary invariants across all discovered architecture test projects",
+      "PreCommit": "Quick",
+      "PreCommitNote": "runs when staged files touch backend C#/MSBuild, architecture baselines, or test files; skips docs-only and non-test frontend asset commits",
+      "TakesFiles": true,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    },
+    {
+      "Index": 46,
+      "Name": "unit-tests",
+      "Aliases": ["dotnet-unit-tests"],
+      "Checks": ".NET unit test suites dynamically discovered from Cadence.slnx (<CadenceTestTier>Unit</CadenceTestTier>)",
+      "PreCommit": "Skipped",
+      "PreCommitNote": "full xUnit unit test suite; run by `cadence check` and CI's `dotnet-test-unit` job",
+      "TakesFiles": false,
+      "PostBuild": false,
+      "PostBuildSkipNote": null
+    }
+  ]
+}

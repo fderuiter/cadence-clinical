@@ -17,7 +17,7 @@ namespace Cadence.Cli.Services;
 /// <c>GxPAuditInterceptor</c> host registrations). Rewritten by <c>cadence generate-cli-docs</c> and <c>cadence fix</c>;
 /// checked fail-closed by the <c>cli-docs</c> quality gate.
 /// </summary>
-public static class GateDocs
+public static partial class GateDocs
 {
     public sealed record GeneratedRegion(
         string RelativePath,
@@ -79,9 +79,6 @@ public static class GateDocs
         new("knowledge", "Cadence.Apps.Knowledge", "`KnowledgeDbContext`", "Features on its own schema", "Module (#5378)"),
         new("designer", "Cadence.Apps.Designer", "none yet", "Scaffold", "Module (#5378)"),
         new("tickets", "Cadence.Apps.Tickets", "`TicketsDbContext`", "Scaffold", "Module, built out in the host (#5377)"),
-        new("quality", "Cadence.Apps.Quality", "`QualityDbContext`", "Scaffold", "Module, built out in the host (#5376)"),
-        new("org", "Cadence.Apps.Org", "`OrgDbContext`", "Scaffold", "Module over kernel Grants and Qualifications (#5375)"),
-        new("eisf", "Cadence.Apps.Eisf", "`EisfDbContext`", "Scaffold", "Merges into etmf (#5371)"),
         new("fileshare", "Cadence.Apps.Fileshare", "`FileshareDbContext` + MinIO", "Scaffold (two background workers)", "Storage and conversion become a host capability; sharing merges into etmf (#5372)"),
         new("notifications", "Cadence.Apps.Notifications", "`NotificationsDbContext`", "Scaffold (one render route)", "Host capability (#5373)"),
         new(
@@ -99,12 +96,9 @@ public static class GateDocs
         ("docs/CI.md", RenderCiTable),
     ];
 
-    /// <summary>All synthesized documentation regions across portal, architecture, database, and SDLC guides.</summary>
+    /// <summary>Committed synthesized documentation regions across architecture, local dev, database, and SDLC guides.</summary>
     public static IReadOnlyList<GeneratedRegion> AllRegions { get; } =
     [
-        new("docs/cli.md", "quality-gates", BeginMarker, EndMarker, _ => RenderCliTable()),
-        new("docs/cli.md", "check-ports", CheckPortsBeginMarker, CheckPortsEndMarker, RenderCliCheckPortsRegion),
-        new("docs/CI.md", "quality-gates", BeginMarker, EndMarker, _ => RenderCiTable()),
         new("docs/LOCAL_DEV_ENVIRONMENT.md", "dev-service-ports", DevServicePortsBeginMarker, DevServicePortsEndMarker, RenderLocalDevPortsTable),
         new("ARCHITECTURE.md", "running-services", RunningServicesBeginMarker, RunningServicesEndMarker, RenderArchitectureServicesTable),
         new("ARCHITECTURE.md", "runtime-components", RuntimeComponentsBeginMarker, RuntimeComponentsEndMarker, RenderArchitectureRuntimeComponentsTable),
@@ -424,6 +418,11 @@ public static class GateDocs
                     passed = false;
                 }
             }
+        }
+
+        if (!CheckBuildTimeRegions(repoRoot))
+        {
+            passed = false;
         }
 
         return passed;

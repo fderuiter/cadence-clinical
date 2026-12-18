@@ -2627,54 +2627,10 @@
           }
         }
       },
-      "Platform_ClinicalParticipantId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
-      "Platform_ClinicalSiteId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
-      "Platform_ClinicalStudyId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
-      "Platform_ClinicalTenantId": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "is_empty": {
-            "type": "boolean"
-          }
-        }
-      },
+      "Platform_ClinicalParticipantId": {},
+      "Platform_ClinicalSiteId": {},
+      "Platform_ClinicalStudyId": {},
+      "Platform_ClinicalTenantId": {},
       "Platform_DeviceDeficiencyCreateRequest": {
         "required": [
           "study_code",

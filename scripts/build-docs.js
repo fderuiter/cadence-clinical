@@ -584,7 +584,7 @@ async function getMermaidValidator(docsDir, workspaceRoot) {
 
 /**
  * Validates every `mermaid` / `mmd` diagram across portal Markdown sources using the internal compiler.
- * Runs unconditionally in `pnpm docs:build` even when `CADENCE_DOCS_SKIP_CHECKS=1` is set.
+ * Runs unconditionally in `pnpm docs:build` and `pnpm docs:build:ci` (including with `--skip-prechecks`).
  * @param {string} docsDir - Portal `docs/` directory.
  * @param {{ repoRoot?: string, includeUnstagedRootDocs?: boolean, silent?: boolean }} [options]
  * @returns {Promise<{ filesScanned: number, pagesWithMermaid: number, diagramCount: number }>}
@@ -765,6 +765,122 @@ function cleanupStagedRootDocs() {
   }
 }
 
+const BUILD_TIME_CLI_DOC_REGIONS = [
+  {
+    relativePath: "docs/cli.md",
+    fragmentFile: "cli-quality-gates.md",
+    beginMarker:
+      "<!-- quality-gates:begin (generated from packages/cli/src/Services/QualityGates.cs by `pnpm cadence generate-cli-docs`; do not edit) -->",
+    endMarker: "<!-- quality-gates:end -->",
+  },
+  {
+    relativePath: "docs/cli.md",
+    fragmentFile: "cli-check-ports.md",
+    beginMarker:
+      "<!-- check-ports:begin (generated from packages/tooling_core/src/Services/PortCheckerService.cs by `pnpm cadence generate-cli-docs`; do not edit) -->",
+    endMarker: "<!-- check-ports:end -->",
+  },
+  {
+    relativePath: "docs/CI.md",
+    fragmentFile: "ci-quality-gates.md",
+    beginMarker:
+      "<!-- quality-gates:begin (generated from packages/cli/src/Services/QualityGates.cs by `pnpm cadence generate-cli-docs`; do not edit) -->",
+    endMarker: "<!-- quality-gates:end -->",
+  },
+];
+
+function getBuildTimeGeneratedDocsDir() {
+  return path.join(docsRoot, ".generated");
+}
+
+function replaceMarkerRegion(document, beginMarker, endMarker, body) {
+  const text = document.replace(/\r\n/g, "\n");
+  const begin = text.indexOf(`${beginMarker}\n`);
+  const end = text.indexOf(`\n${endMarker}`);
+  if (begin < 0 || end < begin) {
+    throw new Error(
+      `Missing or malformed build-time marker region '${beginMarker}' .. '${endMarker}'.`
+    );
+  }
+  const bodyStart = begin + beginMarker.length + 1;
+  return `${text.slice(0, bodyStart)}\n${body.trimEnd()}\n${text.slice(end)}`;
+}
+
+function readUtf8OrThrow(filePath, missingMessage) {
+  try {
+    return fs.readFileSync(filePath, "utf8");
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      throw new Error(missingMessage, { cause: err });
+    }
+    throw err;
+  }
+}
+
+function injectBuildTimeCliDocs(cliEnv) {
+  const existingRegions = BUILD_TIME_CLI_DOC_REGIONS.filter((region) =>
+    fs.existsSync(path.join(repoRoot, region.relativePath))
+  );
+  if (existingRegions.length === 0) {
+    return;
+  }
+
+  const generatedDir = getBuildTimeGeneratedDocsDir();
+  runCommand(
+    "node scripts/run-cli.js generate-cli-docs --output-dir docs/.generated",
+    cliEnv
+  );
+
+  for (const region of BUILD_TIME_CLI_DOC_REGIONS) {
+    const targetPath = path.join(repoRoot, region.relativePath);
+    const fragmentPath = path.join(generatedDir, region.fragmentFile);
+    const fragment = readUtf8OrThrow(
+      fragmentPath,
+      `Generated CLI doc fragment not found: ${path.relative(repoRoot, fragmentPath)}`
+    );
+
+    let fd;
+    try {
+      fd = fs.openSync(targetPath, "r+");
+    } catch (err) {
+      if (err && err.code === "ENOENT") {
+        throw new Error(
+          `Build-time doc target not found: ${region.relativePath}`,
+          { cause: err }
+        );
+      }
+      throw err;
+    }
+
+    try {
+      const currentContent = fs.readFileSync(fd, "utf8");
+      if (!originalFilesMap.has(targetPath)) {
+        originalFilesMap.set(targetPath, currentContent);
+      }
+      const updated = replaceMarkerRegion(
+        currentContent,
+        region.beginMarker,
+        region.endMarker,
+        fragment
+      );
+      fs.ftruncateSync(fd, 0);
+      fs.writeSync(fd, updated, 0, "utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+}
+
+function cleanupBuildTimeGeneratedDocs() {
+  const generatedDir = getBuildTimeGeneratedDocsDir();
+  try {
+    fs.rmSync(generatedDir, { recursive: true, force: true });
+    console.log(`Cleaned up ${generatedDir}`);
+  } catch (err) {
+    console.warn(`Could not clean up ${generatedDir}:`, err);
+  }
+}
+
 function runDevServer(extraArgs) {
   runPreflightChecks();
   prepareRootDocs();
@@ -872,26 +988,34 @@ if (require.main !== module) {
       .filter((arg) => arg !== "--dev" && arg !== "--");
     runDevServer(extraArgs);
   } else {
+    const skipPrechecks = process.argv.includes("--skip-prechecks");
+
     async function runDocsBuild() {
       // Run preflight checks before Step 1
       runPreflightChecks();
 
-      const cliEnv = buildRtmEnv(process.env);
-
       try {
-        // 1. Run validation scripts
-        console.log("--- Step 1: Pre-Build Validation ---");
-        runCommand("node scripts/run-cli.js check openapi", cliEnv);
-        runCommand("node scripts/run-cli.js check schema-doc", cliEnv);
-        runCommand("node scripts/run-cli.js check markdown", cliEnv);
+        const cliEnv = buildRtmEnv(process.env);
+        if (skipPrechecks) {
+          console.log(
+            "--- Skipping Steps 1–2 (--skip-prechecks): pre-build CLI validation gates are delegated to dedicated CI jobs ---"
+          );
+        } else {
+          // 1. Run validation scripts
+          console.log("--- Step 1: Pre-Build Validation ---");
+          runCommand("node scripts/run-cli.js check openapi", cliEnv);
+          runCommand("node scripts/run-cli.js check schema-doc", cliEnv);
+          runCommand("node scripts/run-cli.js check markdown", cliEnv);
 
-        // 2. Validate committed GxP snapshot without mutation
-        console.log("--- Step 2: Validating GxP Compliance Snapshot ---");
-        runCommand("node scripts/run-cli.js check rtm", cliEnv);
+          // 2. Validate committed GxP snapshot without mutation
+          console.log("--- Step 2: Validating GxP Compliance Snapshot ---");
+          runCommand("node scripts/run-cli.js check rtm", cliEnv);
+        }
 
         // 3. Prepare files for VitePress
         console.log("--- Step 3: Preparing Documentation Files ---");
         prepareRootDocs();
+        injectBuildTimeCliDocs(cliEnv);
 
         // Sweep and preprocess all docs files and subdirectories
         sweepAndPreprocessDocs(docsRoot);
@@ -932,6 +1056,7 @@ if (require.main !== module) {
         }
         // Clean up temporary staged docs files relative to repoRoot
         cleanupStagedRootDocs();
+        cleanupBuildTimeGeneratedDocs();
       }
     }
 

@@ -58,6 +58,21 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
         return (process.ExitCode, stdOut, stdErr);
     }
 
+    private static readonly string[] CanonicalReleaseTargets =
+    [
+        "beacon-portal",
+        "gateway",
+        "kernel-api",
+        "platform-host",
+        "sce-python",
+        "sce-r",
+    ];
+
+    private static string[] CreateCanonicalDigests(string owner = "fderuiter", char hexFill = '1') =>
+        CanonicalReleaseTargets
+            .Select((target, idx) => $"ghcr.io/{owner}/cadence-{target}@sha256:{new string((char)(hexFill + idx), 64)}")
+            .ToArray();
+
     private static Dictionary<string, object> CreateValidEnvelope(
         string releaseTag = "v2.4.0",
         string? sourceCommit = null,
@@ -73,11 +88,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             ["release_tag"] = releaseTag,
             ["source_commit"] = sourceCommit ?? new string('1', 40),
             ["predecessor_version"] = minReader,
-            ["image_digests"] = imageDigests ??
-            [
-                "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('a', 64),
-                "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('b', 64),
-            ],
+            ["image_digests"] = imageDigests ?? CreateCanonicalDigests(),
             ["config_revision_id"] = configRevisionId,
             ["config_revision_sha256"] = configRevisionSha256 ?? new string('c', 64),
             ["target_environment"] = targetEnvironment,
@@ -145,15 +156,30 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             missingFile.ExitCode.Should().NotBe(0, "missing qualification file must fail closed");
 
             var mismatchedDigest = CreateValidEnvelope(
-                imageDigests:
-                [
-                    "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('f', 64),
-                    "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('b', 64),
-                ]);
+                imageDigests: CreateCanonicalDigests()
+                    .Select(d => d.Contains("/cadence-gateway@", StringComparison.Ordinal)
+                        ? "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('f', 64)
+                        : d)
+                    .ToArray());
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedDigest));
             var digestResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
             digestResult.ExitCode.Should().NotBe(0, "post-qualification image digest drift must fail closed");
             digestResult.StdErr.Should().Contain("container image digests changed");
+
+            foreach (string requiredHost in new[] { "platform-host", "beacon-portal" })
+            {
+                string[] missingHostDigests = CreateCanonicalDigests()
+                    .Where(d => !d.Contains($"/cadence-{requiredHost}@", StringComparison.Ordinal))
+                    .ToArray();
+                var missingHostEnvelope = CreateValidEnvelope(imageDigests: missingHostDigests);
+                File.WriteAllText(manifestPath, JsonSerializer.Serialize(missingHostEnvelope));
+                File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(missingHostEnvelope));
+                var missingHostResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+                missingHostResult.ExitCode.Should().NotBe(0, $"omitting required 2+8 host '{requiredHost}' must fail closed");
+                missingHostResult.StdErr.Should().Contain(requiredHost);
+            }
+
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(baseline));
 
             var mismatchedConfig = CreateValidEnvelope(configRevisionSha256: new string('d', 64));
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedConfig));
@@ -457,33 +483,68 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
 
         int preflightIdx = qualWorkflow.IndexOf("preflight-qualification:", StringComparison.Ordinal);
         int rehearsalIdx = qualWorkflow.IndexOf("annex11-recovery-rehearsal:", StringComparison.Ordinal);
+        int prewarmIdx = qualWorkflow.IndexOf("prewarm-dotnet-restore:", StringComparison.Ordinal);
         int buildIdx = qualWorkflow.IndexOf("build-qualified-images:", StringComparison.Ordinal);
         int publishIdx = qualWorkflow.IndexOf("publish-qualification-envelope:", StringComparison.Ordinal);
 
         preflightIdx.Should().BeGreaterThan(0);
         rehearsalIdx.Should().BeGreaterThan(preflightIdx);
-        buildIdx.Should().BeGreaterThan(rehearsalIdx);
+        prewarmIdx.Should().BeGreaterThan(rehearsalIdx);
+        buildIdx.Should().BeGreaterThan(prewarmIdx);
         publishIdx.Should().BeGreaterThan(buildIdx);
+
+        string catalogPath = Path.Combine(repoRoot, "scripts", "release-container-targets.json");
+        File.Exists(catalogPath).Should().BeTrue("canonical release container targets catalog must exist");
+        using (JsonDocument catalogDoc = JsonDocument.Parse(File.ReadAllText(catalogPath)))
+        {
+            string[] catalogTargets = catalogDoc.RootElement
+                .EnumerateArray()
+                .Select(e => e.GetProperty("target").GetString() ?? string.Empty)
+                .ToArray();
+            catalogTargets.Should().Equal(CanonicalReleaseTargets);
+        }
 
         string preflightBlock = qualWorkflow[preflightIdx..rehearsalIdx];
         preflightBlock.Should().Contain("TARGET_RELEASE_TAG=\"${QUALIFICATION_TAG#qualification-}\"")
+            .And.Contain("scripts/release-container-targets.json")
+            .And.Contain("container_matrix:")
             .And.Contain("Missing required release envelope input")
             .And.Contain("gh release view \"qualification-${TARGET_RELEASE_TAG}\"")
             .And.Contain("gh release view \"$TARGET_RELEASE_TAG\"")
             .And.NotContain(".env.example")
             .And.NotContain("kernel-v1");
 
+        string prewarmBlock = qualWorkflow[prewarmIdx..buildIdx];
+        prewarmBlock.Should().Contain("needs: [preflight-qualification]")
+            .And.Contain("if: startsWith(github.ref, 'refs/tags/qualification-v')")
+            .And.Contain("persist-credentials: false")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: preflight-restore")
+            .And.NotContain("packages: write")
+            .And.NotContain("attestations: write");
+
         string buildBlock = qualWorkflow[buildIdx..publishIdx];
-        buildBlock.Should().Contain("needs: [preflight-qualification, annex11-recovery-rehearsal]")
-            .And.Contain("target: gateway")
-            .And.Contain("target: kernel-api")
-            .And.Contain("target: sce-python")
-            .And.Contain("target: sce-r")
+        buildBlock.Should().Contain("preflight-qualification,")
+            .And.Contain("annex11-recovery-rehearsal,")
+            .And.Contain("prewarm-dotnet-restore,")
+            .And.Contain("matrix: ${{ fromJson(needs.preflight-qualification.outputs.container_matrix) }}")
+            .And.Contain("uses: ./.github/actions/docker-buildx-cached")
+            .And.Contain("mode: build")
+            .And.Contain("target-name: ${{ matrix.target }}")
+            .And.Contain("push: \"true\"")
+            .And.Contain("provenance: \"false\"")
+            .And.Contain("steps.build_push.outputs.digest")
             .And.Contain("actions/attest-build-provenance@")
-            .And.Contain("push-to-registry: true");
+            .And.Contain("push-to-registry: true")
+            .And.NotContain("docker/setup-buildx-action@")
+            .And.NotContain("docker/build-push-action@")
+            .And.NotContain("mode=max")
+            .And.NotContain("docker build ")
+            .And.NotContain("docker push ");
 
         string publishBlock = qualWorkflow[publishIdx..];
-        publishBlock.Should().Contain("node scripts/verify-release-envelope.mjs --self-test")
+        publishBlock.Should().Contain("scripts/release-container-targets.json")
+            .And.Contain("node scripts/verify-release-envelope.mjs --self-test")
             .And.Contain("--manifest tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json")
             .And.Contain("--verify-release-assets tmp_qualification/SHA256SUMS")
             .And.Contain("actions/attest-build-provenance@")
@@ -689,11 +750,15 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.Contain("gh attestation verify \"$QUALIFIED_FILE\"")
             .And.Contain("--signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\"")
             .And.Contain("--source-ref \"refs/tags/${QUALIFICATION_TAG}\"")
-            .And.Contain("node scripts/verify-release-envelope.mjs");
+            .And.Contain("scripts/release-container-targets.json")
+            .And.Contain("promote_matrix:")
+            .And.Contain("node scripts/verify-release-envelope.mjs")
+            .And.Contain("--owner \"$OWNER_LC\"");
 
         string promoteBlock = workflow[promoteIdx..releaseIdx];
         promoteBlock.Should().MatchRegex(
                 @"needs:\s*\[\s*preflight-release-envelope,\s*release-and-archive,\s*annex11-recovery-rehearsal,?\s*\]")
+            .And.Contain("matrix: ${{ fromJson(needs.preflight-release-envelope.outputs.promote_matrix) }}")
             .And.NotContain("docker build ", "publish-container-images must promote qualified digests without rebuilding containers")
             .And.NotContain("docker push ", "publish-container-images must promote via imagetools rather than pushing rebuilt images")
             .And.Contain("QUALIFICATION_TAG=\"qualification-${TAG_NAME}\"")
@@ -738,15 +803,9 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             string qualifiedCommit = new string('a', 40);
             string mismatchedReleaseCommit = new string('b', 40);
 
-            string[] fourDigests =
-            [
-                "ghcr.io/fderuiter/cadence-gateway@sha256:" + new string('1', 64),
-                "ghcr.io/fderuiter/cadence-kernel-api@sha256:" + new string('2', 64),
-                "ghcr.io/fderuiter/cadence-sce-python@sha256:" + new string('3', 64),
-                "ghcr.io/fderuiter/cadence-sce-r@sha256:" + new string('4', 64),
-            ];
+            string[] sixDigests = CreateCanonicalDigests();
 
-            (int ExitCode, string StdOut, string StdErr) RunPreflightCandidateAndVerify(string releaseCommitSha)
+            (int ExitCode, string StdOut, string StdErr) RunPreflightCandidateAndVerify(string releaseCommitSha, string owner = "fderuiter")
             {
                 var assemblyPsi = new ProcessStartInfo("node")
                 {
@@ -757,7 +816,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
                 };
                 assemblyPsi.ArgumentList.Add("-e");
                 assemblyPsi.ArgumentList.Add(candidateAssemblyScript);
-                assemblyPsi.Environment["OWNER_LC"] = "fderuiter";
+                assemblyPsi.Environment["OWNER_LC"] = owner;
                 assemblyPsi.Environment["QUALIFIED_FILE"] = qualifiedPath;
                 assemblyPsi.Environment["CANDIDATE_FILE"] = candidatePath;
                 assemblyPsi.Environment["TAG_NAME"] = "v2.4.0";
@@ -779,21 +838,42 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
                     return (assemblyProc.ExitCode, assemblyOut, assemblyErr);
                 }
 
-                return RunNodeVerifier(repoRoot, "--manifest", candidatePath, "--qualified", qualifiedPath);
+                return RunNodeVerifier(repoRoot, "--manifest", candidatePath, "--qualified", qualifiedPath, "--owner", owner);
             }
 
             var qualifiedEnvelope = CreateValidEnvelope(
                 sourceCommit: qualifiedCommit,
-                imageDigests: fourDigests);
+                imageDigests: sixDigests);
             File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(qualifiedEnvelope));
 
             var matching = RunPreflightCandidateAndVerify(qualifiedCommit);
             matching.ExitCode.Should().Be(0, $"matching release and qualification commit must pass preflight: {matching.StdErr}");
 
+            var mismatchedOwner = RunPreflightCandidateAndVerify(qualifiedCommit, owner: "unexpected-owner");
+            mismatchedOwner.ExitCode.Should().NotBe(0, "preflight must refuse digests outside the repository owner namespace");
+            mismatchedOwner.StdErr.Should().Contain("unexpected-owner");
+
             var mismatched = RunPreflightCandidateAndVerify(mismatchedReleaseCommit);
             mismatched.ExitCode.Should().NotBe(0, "preflight must refuse promotion when v* commit differs from qualification-v* commit");
             mismatched.StdErr.Should().Contain("source_commit");
 
+            var missingPlatformHost = CreateValidEnvelope(
+                sourceCommit: qualifiedCommit,
+                imageDigests: sixDigests.Where(d => !d.Contains("/cadence-platform-host@", StringComparison.Ordinal)).ToArray());
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(missingPlatformHost));
+            var missingPlatformHostResult = RunPreflightCandidateAndVerify(qualifiedCommit);
+            missingPlatformHostResult.ExitCode.Should().NotBe(0, "preflight must refuse promotion when platform-host is missing");
+            missingPlatformHostResult.StdErr.Should().Contain("platform-host");
+
+            var missingBeaconPortal = CreateValidEnvelope(
+                sourceCommit: qualifiedCommit,
+                imageDigests: sixDigests.Where(d => !d.Contains("/cadence-beacon-portal@", StringComparison.Ordinal)).ToArray());
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(missingBeaconPortal));
+            var missingBeaconPortalResult = RunPreflightCandidateAndVerify(qualifiedCommit);
+            missingBeaconPortalResult.ExitCode.Should().NotBe(0, "preflight must refuse promotion when beacon-portal is missing");
+            missingBeaconPortalResult.StdErr.Should().Contain("beacon-portal");
+
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(qualifiedEnvelope));
             qualifiedEnvelope.Remove("source_commit");
             File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(qualifiedEnvelope));
             var missingCommit = RunPreflightCandidateAndVerify(qualifiedCommit);

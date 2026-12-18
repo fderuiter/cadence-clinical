@@ -325,7 +325,8 @@ public static partial class WorkflowSecurityValidatorService
                     slug.StartsWith("actions/attest", StringComparison.OrdinalIgnoreCase) ||
                     slug.StartsWith("softprops/action-gh-release", StringComparison.OrdinalIgnoreCase) ||
                     slug.StartsWith("ncipollo/release-action", StringComparison.OrdinalIgnoreCase) ||
-                    slug.StartsWith("docker/build-push-action", StringComparison.OrdinalIgnoreCase))
+                    slug.StartsWith("docker/build-push-action", StringComparison.OrdinalIgnoreCase) ||
+                    slug.Equals("./.github/actions/docker-buildx-cached", StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }

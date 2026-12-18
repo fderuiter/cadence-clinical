@@ -6,6 +6,7 @@ using System.Text.Json;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Time;
+using Cadence.Security.Rbac;
 
 namespace Cadence.Core.GxP.Audit;
 
@@ -68,6 +69,23 @@ public sealed record ConsentDisclosureAuditRecord(
 /// Caller authorization scope for querying consent disclosure audit records.
 /// Unrelated or unauthorized callers receive zero protected decision details, counts, or identifiers.
 /// </summary>
+/// <param name="TenantId">Strongly-typed tenant scope identifier.</param>
+/// <param name="CallerActorId">Authenticated caller actor identifier.</param>
+/// <param name="HasGovernanceAuditPrivilege">True when caller holds a canonical governance audit role.</param>
+/// <param name="StudyKey">Optional study key filter.</param>
+/// <param name="SiteKey">Optional site key filter.</param>
+/// <param name="ParticipantKey">Optional participant key filter.</param>
+/// <param name="AuthorizedStudyKeys">Study keys authorized for non-governance callers.</param>
+/// <param name="AuthorizedSiteKeys">Site keys authorized for site-scoped non-governance callers.</param>
+/// <param name="AuthorizedParticipantKeys">Optional participant keys authorized for caller.</param>
+/// <param name="FromUtc">Optional inclusive lower UTC timestamp bound.</param>
+/// <param name="ToUtc">Optional inclusive upper UTC timestamp bound.</param>
+/// <param name="Limit">Maximum records to return (clamped to 1..500).</param>
+/// <param name="SiteScopeUnrestricted">
+/// When <c>false</c> (default, fail-closed), non-governance callers must supply explicit
+/// <paramref name="AuthorizedSiteKeys"/> containing each record's non-null <c>SiteKey</c>.
+/// Set to <c>true</c> only for verified study-wide all-site staff callers.
+/// </param>
 public sealed record ConsentDisclosureAuditQuery(
     ClinicalTenantId TenantId,
     string CallerActorId,
@@ -80,7 +98,24 @@ public sealed record ConsentDisclosureAuditQuery(
     IReadOnlySet<Guid>? AuthorizedParticipantKeys = null,
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
-    int Limit = 100);
+    int Limit = 100,
+    bool SiteScopeUnrestricted = false)
+{
+    /// <summary>
+    /// Evaluates whether <paramref name="roles"/> includes a canonical governance audit role
+    /// (<c>auditor</c>, <c>inspector</c>, <c>regulatory_inspector</c>, or <c>sysadmin</c>)
+    /// via <see cref="RoleNormalization.GetNormalizedRoles"/>.
+    /// </summary>
+    /// <param name="roles">Raw or normalized role claims held by the caller.</param>
+    /// <returns><c>true</c> when any normalized role grants tenant-scoped governance audit visibility.</returns>
+    public static bool HasCanonicalGovernanceAuditPrivilege(IEnumerable<string>? roles)
+    {
+        IReadOnlyList<string> normalizedRoles = RoleNormalization.GetNormalizedRoles(roles);
+        return normalizedRoles.Any(static role =>
+            RoleNormalization.AUDITOR_ROLES.Contains(role)
+            || string.Equals(role, RoleNormalization.ROLE_SYSADMIN, StringComparison.OrdinalIgnoreCase));
+    }
+}
 
 /// <summary>
 /// Result of querying consent disclosure audit records under zero-leak caller masking.
@@ -326,7 +361,16 @@ internal sealed class ConsentDisclosureAuditService(
             return false;
         }
 
-        if (record.SiteKey is { } siteKey
+        if (!query.SiteScopeUnrestricted)
+        {
+            if (record.SiteKey is not { } requiredSiteKey
+                || query.AuthorizedSiteKeys is null
+                || !query.AuthorizedSiteKeys.Contains(requiredSiteKey))
+            {
+                return false;
+            }
+        }
+        else if (record.SiteKey is { } siteKey
             && query.AuthorizedSiteKeys is not null
             && !query.AuthorizedSiteKeys.Contains(siteKey))
         {

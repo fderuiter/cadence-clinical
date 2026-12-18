@@ -1366,6 +1366,27 @@ Indexes:
 - `AK_product_entitlements_tenant_id_id`: unique constraint (`tenant_id`, `id`)
 - `IX_product_entitlements_tenant_id_subscription_id_family`: (`tenant_id`, `subscription_id`, `family`)
 
+## kernel.product_write_receipts
+
+Entity: `ProductWriteReceiptRecord`
+
+| Column | Type | Null | Default | Key |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no |  | PK |
+| `action` | `character varying(64)` | no |  |  |
+| `block_hash` | `character varying(64)` | no |  |  |
+| `entity_id` | `character varying(256)` | no |  |  |
+| `entity_name` | `character varying(256)` | no |  |  |
+| `recorded_at_utc` | `timestamp with time zone` | no |  |  |
+| `schema_name` | `character varying(64)` | no |  |  |
+| `tenant_id` | `uuid` | no |  |  |
+| `version_index` | `bigint` | no |  |  |
+
+Indexes:
+
+- `IX_product_write_receipts_tenant_id_recorded_at_utc_schema_name`: (`tenant_id`, `recorded_at_utc`, `schema_name`)
+- `UX_product_write_receipts_natural_key`: unique (`tenant_id`, `schema_name`, `entity_name`, `entity_id`, `version_index`, `block_hash`)
+
 ## kernel.proposals
 
 Entity: `Proposal`

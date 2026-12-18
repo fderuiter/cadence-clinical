@@ -865,9 +865,9 @@ public class LocalCiRunnerTests
             Defaults with { RequestedJobs = ["container-security"] },
             readyEnv);
         forcedResults.Select(r => r.Outcome).Should().Equal(CiOutcome.Passed, CiOutcome.Passed, CiOutcome.Skipped);
-        capturedCommands.Should().HaveCount(42);
-        capturedCommands.Take(21).Should().OnlyContain(c => c.StartsWith("docker build ", StringComparison.Ordinal));
-        capturedCommands.Skip(21).Should().OnlyContain(c => c.StartsWith("trivy image ", StringComparison.Ordinal));
+        capturedCommands.Should().HaveCount(36);
+        capturedCommands.Take(18).Should().OnlyContain(c => c.StartsWith("docker build ", StringComparison.Ordinal));
+        capturedCommands.Skip(18).Should().OnlyContain(c => c.StartsWith("trivy image ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -928,8 +928,8 @@ public class LocalCiRunnerTests
 
             var dotnetJobs = CiPlan.Select(["dotnet-test-postgres"]);
             var strictUnitOnlyResults = LocalCiRunner.Run(dotnetJobs, Defaults with { AllowMissingTools = true }, envUnitOnly);
-            strictUnitOnlyResults.Single(r => r.Step.Name == "Run Discovered .NET PostgreSQL Integration & E2E Tests").Outcome.Should().Be(CiOutcome.Failed);
-            strictUnitOnlyResults.Single(r => r.Step.Name == "Run Discovered .NET PostgreSQL Integration & E2E Tests").Note
+            strictUnitOnlyResults.Single(r => r.Step.Name == "Run PostgreSQL Test Shard").Outcome.Should().Be(CiOutcome.Failed);
+            strictUnitOnlyResults.Single(r => r.Step.Name == "Run PostgreSQL Test Shard").Note
                 .Should().Contain("1 database test(s) did not execute").And.Contain("RlsTests.Isolates");
             strictUnitOnlyResults.Single(r => r.Step.Name == "Fail the run when a PostgreSQL test did not execute").Outcome.Should().Be(CiOutcome.NotRun);
 
@@ -946,8 +946,8 @@ public class LocalCiRunnerTests
             var envMissingMetadata = CreateInProcessTestEnvironment(tempRepo);
 
             var strictMissingMetadataResults = LocalCiRunner.Run(dotnetJobs, Defaults with { AllowMissingTools = true }, envMissingMetadata);
-            strictMissingMetadataResults.Single(r => r.Step.Name == "Run Discovered .NET PostgreSQL Integration & E2E Tests").Outcome.Should().Be(CiOutcome.Failed);
-            strictMissingMetadataResults.Single(r => r.Step.Name == "Run Discovered .NET PostgreSQL Integration & E2E Tests").Note
+            strictMissingMetadataResults.Single(r => r.Step.Name == "Run PostgreSQL Test Shard").Outcome.Should().Be(CiOutcome.Failed);
+            strictMissingMetadataResults.Single(r => r.Step.Name == "Run PostgreSQL Test Shard").Note
                 .Should().Contain("*.database.txt").And.Contain("--allow-db-skip");
             LocalCiRunner.Run([gateStepOnly], Defaults with { AllowMissingTools = true }, envMissingMetadata).Single().Outcome.Should().Be(CiOutcome.Failed);
             LocalCiRunner.Run([complianceOnly], Defaults with { AllowMissingTools = true }, envMissingMetadata).Single().Outcome.Should().Be(CiOutcome.Failed);

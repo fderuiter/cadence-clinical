@@ -1,0 +1,511 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Cadence.Kernel;
+using Cadence.Kernel.Authorization;
+using Cadence.Kernel.Commands;
+using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Protocol.Design;
+using Cadence.Products.Folio.Ecrf.Endpoints;
+using Cadence.Security.Authentication;
+using Cadence.Testing.Commands;
+using Cadence.Testing.Security;
+
+using FluentAssertions;
+
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+using Xunit;
+
+using static Cadence.Products.Folio.IntegrationTests.Ecrf.FolioEcrfScenario;
+
+namespace Cadence.Products.Folio.IntegrationTests.Ecrf;
+
+public sealed partial class ExecutionFormHostPostgresTests
+{
+    [Fact(DisplayName = "HostForm_ListForEnrollment_ReportsCompletenessQueryVerificationLockAndSignatureSummaries")]
+    public async Task HostFormListForEnrollmentReportsCompletenessQueryVerificationLockAndSignatureSummaries()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        const string monitorUser = "cra@execution-forms.test";
+        const string investigatorUser = "pi@execution-forms.test";
+
+        var code = $"T-CASE-{Guid.NewGuid():N}"[..16];
+        var tenant = TenantId.New();
+        await _scenario.OkAsync(
+            new ProvisionTenant(tenant, code, "Execution casebook summary tenant", FolioEcrfScenario.Key(), FolioEcrfScenario.Reason), ct);
+        var (_, study) = await _scenario.NewStudyAsync(tenant, ct);
+        await _scenario.EffectiveVersionAsync(tenant, study, ct);
+        var studySite = await _scenario.AddStudySiteAsync(tenant, study, ct);
+        var enrollment = await _scenario.ScreenAsync(tenant, studySite, ct);
+        var collectedAt = _scenario.Tick();
+
+        foreach (var capability in new[] { "collection.open", "collection.record", "execution.query.answer" })
+        {
+            await _scenario.OkAsync(
+                new IssueGrant(tenant, GrantId.New(), Actor.Person(Crc), capability, null, AuthorityScope.StudySite(studySite), _scenario.Tick(), null, false,
+                    FolioEcrfScenario.Key(), "Coordinator appointed"),
+                ct);
+        }
+
+        foreach (var capability in new[] { "execution.query.raise", "execution.query.manage", "observation.verify", "collection.record_unasked" })
+        {
+            await _scenario.OkAsync(
+                new IssueGrant(tenant, GrantId.New(), Actor.Person(monitorUser), capability, null, AuthorityScope.StudySite(studySite), _scenario.Tick(), null, false,
+                    FolioEcrfScenario.Key(), "Monitor appointed"),
+                ct);
+        }
+
+        await _scenario.OkAsync(
+            new IssueGrant(tenant, GrantId.New(), Actor.Person(investigatorUser), "collection.sign", null, AuthorityScope.StudySite(studySite), _scenario.Tick(), null, false,
+                FolioEcrfScenario.Key(), "Investigator appointed"),
+            ct);
+        foreach (var (consumer, capabilities) in new (string Consumer, string[] Capabilities)[]
+        {
+            ("execution-forms", ["execution.form.open"]),
+            ("execution-queries", ["observation.query", "observation.query.answer", "assertion.retract"]),
+            ("execution-sdv-alerts", ["execution.query.manage"]),
+        })
+        {
+            foreach (var capability in capabilities)
+            {
+                await _scenario.OkAsync(
+                    new IssueGrant(tenant, GrantId.New(), Actor.ServiceAccount(consumer), capability, null, AuthorityScope.Tenant(), _scenario.Tick(), null, false,
+                        FolioEcrfScenario.Key(), "Module consumer grant"),
+                    ct);
+            }
+        }
+
+        using var crc = Client(code, Crc);
+        using var monitor = Client(code, monitorUser);
+        using var investigator = Client(code, investigatorUser);
+
+        var scheduled = await SendAsync<FormStateResponse>(crc, HttpMethod.Post, string.Empty, "Scheduled visit #1", new
+        {
+            enrollment_id = enrollment.Value,
+            collection_spec_id = SpecId,
+            planned_activity_id = VisitId,
+            collected_at = collectedAt,
+        }, HttpStatusCode.Created, ct);
+
+        var repeating = await SendAsync<FormStateResponse>(crc, HttpMethod.Post, string.Empty, "Repeating measurement #2", new
+        {
+            enrollment_id = enrollment.Value,
+            collection_spec_id = SpecId,
+            planned_activity_id = VisitId,
+            collected_at = collectedAt.AddMinutes(15),
+        }, HttpStatusCode.Created, ct);
+
+        var unscheduled = await SendAsync<FormStateResponse>(crc, HttpMethod.Post, string.Empty, "Unscheduled vital check", new
+        {
+            enrollment_id = enrollment.Value,
+            collection_spec_id = SpecId,
+            planned_activity_id = (string?)null,
+            collected_at = collectedAt.AddHours(1),
+        }, HttpStatusCode.Created, ct);
+
+        // Scheduled form #1: save both required items, verify one, sign while complete, then raise + answer query on one and raise open query on the other.
+        var savedScheduled = await SendAsync<FormSavedResponse>(crc, HttpMethod.Put, $"/{scheduled.FormId:D}/values", SaveReason,
+            Page((Systolic, Quantity(122), 0), (Diastolic, Quantity(80), 0)), HttpStatusCode.OK, ct);
+        var systolicObs = ObservationId.FromGuid(savedScheduled.Values.Single(v => v.ItemId == Systolic).ObservationId);
+        var diastolicObs = ObservationId.FromGuid(savedScheduled.Values.Single(v => v.ItemId == Diastolic).ObservationId);
+
+        await _scenario.OkAsync(
+            new VerifyObservation(tenant, AssertionId.New(), enrollment, systolicObs, 1, FolioEcrfScenario.Key(), "Verified against chart"),
+            ct);
+
+        var detailBeforeSign = await SendAsync<FormResponse>(investigator, HttpMethod.Get, $"/{scheduled.FormId:D}", null, null, HttpStatusCode.OK, ct);
+        using (var signReq = Request(HttpMethod.Post, $"/{scheduled.FormId:D}/signatures", "I approve these values", new
+        {
+            meaning = "approved",
+            content_hash = detailBeforeSign.ContentHash,
+        }))
+        {
+            signReq.Headers.Add(
+                GatewayHeaders.SigToken,
+                TestSecurityContext.CreateSigToken(investigatorUser, FormSignatureEndpoints.SignAction(scheduled.FormId), FormSignatureEndpoints.SignSemanticAction));
+            using var signRes = await investigator.SendAsync(signReq, ct);
+            signRes.StatusCode.Should().Be(HttpStatusCode.Created, await signRes.Content.ReadAsStringAsync(ct));
+        }
+
+        var answeredQuery = await SendAsync<FormQueryResponse>(monitor, HttpMethod.Post, $"/{scheduled.FormId:D}/queries", "Check cuff size", new
+        {
+            observation_id = systolicObs.Value,
+            revision = 1,
+            text = "Confirm sitting posture",
+        }, HttpStatusCode.Created, ct);
+        await SendAsync<FormQueryResponse>(crc, HttpMethod.Post, $"/{scheduled.FormId:D}/queries/{answeredQuery.QueryId:D}/answer", "Answered query", new
+        {
+            text = "Sitting after 5 minutes rest",
+        }, HttpStatusCode.OK, ct);
+
+        var openQuery = await SendAsync<FormQueryResponse>(monitor, HttpMethod.Post, $"/{scheduled.FormId:D}/queries", "Confirm diastolic", new
+        {
+            observation_id = diastolicObs.Value,
+            revision = 1,
+            text = "Verify against source printout",
+        }, HttpStatusCode.Created, ct);
+
+        // Repeating form #2: save only Systolic and raise a missing-data query on blank Diastolic (NotAsked).
+        await SendAsync<FormSavedResponse>(crc, HttpMethod.Put, $"/{repeating.FormId:D}/values", SaveReason,
+            Page((Systolic, Quantity(130), 0)), HttpStatusCode.OK, ct);
+        await SendAsync<FormQueryResponse>(monitor, HttpMethod.Post, $"/{repeating.FormId:D}/queries", "Missing diastolic", new
+        {
+            item_id = Diastolic,
+            text = "Diastolic value missing on repeat check",
+        }, HttpStatusCode.Created, ct);
+
+        var summariesBeforeCorrection = await SendAsync<FormSummaryResponse[]>(monitor, HttpMethod.Get, $"?enrollment_id={enrollment.Value:D}", null, null, HttpStatusCode.OK, ct);
+        summariesBeforeCorrection.Should().HaveCount(3);
+
+        var s1 = summariesBeforeCorrection.Single(s => s.FormId == scheduled.FormId);
+        s1.Complete.Should().BeFalse("active queries block form completeness until answered and closed");
+        s1.MissingRequiredCount.Should().Be(0);
+        s1.RecordedCount.Should().Be(2);
+        s1.OpenQueryCount.Should().Be(1);
+        s1.AnsweredQueryCount.Should().Be(1);
+        s1.VerifiedCount.Should().Be(1);
+        s1.UnverifiedCount.Should().Be(1);
+        s1.Signed.Should().BeTrue();
+        s1.SignatureSuperseded.Should().BeFalse();
+        s1.SignatureCount.Should().Be(1);
+        s1.Locked.Should().BeFalse();
+        s1.Frozen.Should().BeFalse();
+
+        var s2 = summariesBeforeCorrection.Single(s => s.FormId == repeating.FormId);
+        s2.Complete.Should().BeFalse();
+        s2.MissingRequiredCount.Should().Be(1);
+        s2.RecordedCount.Should().Be(1, "a NotAsked placeholder from a missing-data query is not counted as recorded");
+        s2.OpenQueryCount.Should().Be(1);
+
+        var s3 = summariesBeforeCorrection.Single(s => s.FormId == unscheduled.FormId);
+        s3.PlannedActivityId.Should().BeNull();
+        s3.Complete.Should().BeFalse();
+        s3.MissingRequiredCount.Should().Be(2);
+        s3.RecordedCount.Should().Be(0);
+
+        // Resolve queries and correct diastolic on scheduled form #1 (supersedes signature), then freeze scheduled form #1.
+        await SendAsync<FormQueryResponse>(crc, HttpMethod.Post, $"/{scheduled.FormId:D}/queries/{openQuery.QueryId:D}/answer", "Answered diastolic query", new
+        {
+            text = "Printout reads 82 mmHg",
+        }, HttpStatusCode.OK, ct);
+        await SendAsync<FormQueryResponse>(monitor, HttpMethod.Post, $"/{scheduled.FormId:D}/queries/{answeredQuery.QueryId:D}/close", "Posture confirmed", null, HttpStatusCode.OK, ct);
+        await SendAsync<FormQueryResponse>(monitor, HttpMethod.Post, $"/{scheduled.FormId:D}/queries/{openQuery.QueryId:D}/close", "Diastolic updated", null, HttpStatusCode.OK, ct);
+        var savedClock = fixture.Clock.UtcNow;
+        try
+        {
+            if (Cadence.Kernel.Time.SystemClock.Instance.UtcNow > savedClock)
+            {
+                fixture.Clock.Set(Cadence.Kernel.Time.SystemClock.Instance.UtcNow);
+            }
+
+            var relayed = await fixture.OutboxRelay.RelayBatchAsync(10_000, ct);
+            relayed.Failed.Should().Be(0);
+        }
+        finally
+        {
+            fixture.Clock.Set(savedClock);
+        }
+
+        await SendAsync<FormSavedResponse>(crc, HttpMethod.Put, $"/{scheduled.FormId:D}/values", SaveReason,
+            Page((Diastolic, Quantity(82), 1)), HttpStatusCode.OK, ct);
+        await _scenario.OkAsync(
+            await _scenario.LockAsync(tenant, study, Cadence.Kernel.References.NodeRef.For(CollectionInstanceId.FromGuid(scheduled.FormId)), ct, LockKind.Frozen),
+            ct);
+
+        var summariesAfterFreeze = await SendAsync<FormSummaryResponse[]>(monitor, HttpMethod.Get, $"?enrollment_id={enrollment.Value:D}", null, null, HttpStatusCode.OK, ct);
+        var s1After = summariesAfterFreeze.Single(s => s.FormId == scheduled.FormId);
+        s1After.Signed.Should().BeFalse();
+        s1After.SignatureSuperseded.Should().BeTrue();
+        s1After.SignatureCount.Should().Be(1);
+        s1After.Frozen.Should().BeTrue();
+        s1After.Locked.Should().BeFalse();
+        s1After.LockCount.Should().Be(1);
+    }
+
+    /// <summary>
+    /// <c>PUT /forms/{formId}/values</c> resolves pre-command enrollment authority via <c>FindHeaderAsync</c> and reuses the
+    /// governing <see cref="ProtocolDesign"/> parsed during <see cref="RecordCollectedValues"/> so protocol JSON is parsed at
+    /// most once per save (including idempotent replay); <c>POST /forms/{formId}/signatures</c> likewise uses <c>FindHeaderAsync</c>
+    /// before signing while still returning the full <see cref="FormSignatureResponse"/> (<see cref="FormAttestationView"/>).
+    /// </summary>
+    [Fact(DisplayName = "HostForm_SaveAndSign_UseSlimPreChecksAndParseProtocolAtMostOnce")]
+    public async Task HostFormSaveAndSignUseSlimPreChecksAndParseProtocolAtMostOnce()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        const string investigatorUser = "pi@execution-slim-forms.test";
+
+        var code = $"T-SLIM-{Guid.NewGuid():N}"[..16];
+        var tenant = TenantId.New();
+        await _scenario.OkAsync(
+            new ProvisionTenant(tenant, code, "Execution slim form tenant", FolioEcrfScenario.Key(), FolioEcrfScenario.Reason), ct);
+        var (_, study) = await _scenario.NewStudyAsync(tenant, ct);
+        await _scenario.EffectiveVersionAsync(tenant, study, ct);
+        var studySite = await _scenario.AddStudySiteAsync(tenant, study, ct);
+        var enrollment = await _scenario.ScreenAsync(tenant, studySite, ct);
+        var collectedAt = _scenario.Tick();
+
+        foreach (var capability in new[] { "collection.open", "collection.record" })
+        {
+            await _scenario.OkAsync(
+                new IssueGrant(tenant, GrantId.New(), Actor.Person(Crc), capability, null, AuthorityScope.StudySite(studySite), _scenario.Tick(), null, false,
+                    FolioEcrfScenario.Key(), "Coordinator appointed"),
+                ct);
+        }
+
+        await _scenario.OkAsync(
+            new IssueGrant(tenant, GrantId.New(), Actor.Person(investigatorUser), "collection.sign", null, AuthorityScope.StudySite(studySite), _scenario.Tick(), null, false,
+                FolioEcrfScenario.Key(), "Investigator appointed"),
+            ct);
+        await _scenario.OkAsync(
+            new IssueGrant(tenant, GrantId.New(), Actor.ServiceAccount("execution-forms"), "execution.form.open", null, AuthorityScope.Tenant(), _scenario.Tick(), null, false,
+                FolioEcrfScenario.Key(), "Module consumer grant"),
+            ct);
+
+        using var crc = Client(code, Crc);
+        using var investigator = Client(code, investigatorUser);
+
+        var opened = await SendAsync<FormStateResponse>(crc, HttpMethod.Post, string.Empty, "Visit opened", new
+        {
+            enrollment_id = enrollment.Value,
+            collection_spec_id = SpecId,
+            planned_activity_id = VisitId,
+            collected_at = collectedAt,
+        }, HttpStatusCode.Created, ct);
+
+        var idempotencyKey = FolioEcrfScenario.Key();
+        FormSavedResponse saved;
+        IReadOnlyList<string> saveSql;
+        using (var reads = ProtocolDesignDocument.MeasureReads())
+        {
+            _sql.Reset();
+            using var req = new HttpRequestMessage(HttpMethod.Put, new Uri($"{FormEndpoints.RoutePrefix}/{opened.FormId:D}/values", UriKind.Relative))
+            {
+                Content = JsonContent.Create(Page((Systolic, Quantity(124), 0), (Diastolic, Quantity(80), 0))),
+            };
+            req.Headers.Add(FormEndpoints.IdempotencyKeyHeader, idempotencyKey);
+            req.Headers.Add(GatewayHeaders.ChangeReason, ChangeReasonHeader.Encode(SaveReason));
+            using var res = await crc.SendAsync(req, ct);
+            var body = await res.Content.ReadAsStringAsync(ct);
+            res.StatusCode.Should().Be(HttpStatusCode.OK, body);
+            saved = JsonSerializer.Deserialize<FormSavedResponse>(body, Json)!;
+            saveSql = _sql.Snapshot();
+            reads.Count.Should().Be(1, "SaveAsync parses governing protocol JSON once during command validation and reuses it when hydrating FormResponse");
+        }
+
+        saved.Form.Should().NotBeNull();
+        saved.Form!.Complete.Should().BeTrue();
+        saved.Form.ContentHash.Should().NotBeNullOrWhiteSpace();
+        saveSql.Count(sql => sql.Contains("attestations", StringComparison.Ordinal)).Should().Be(1, "pre-save FindHeaderAsync skips attestations; only post-save FindAsync reads them");
+
+        // Idempotent replay with the same Idempotency-Key also parses protocol JSON at most once.
+        using (var replayReads = ProtocolDesignDocument.MeasureReads())
+        {
+            using var replayReq = new HttpRequestMessage(HttpMethod.Put, new Uri($"{FormEndpoints.RoutePrefix}/{opened.FormId:D}/values", UriKind.Relative))
+            {
+                Content = JsonContent.Create(Page((Systolic, Quantity(124), 0), (Diastolic, Quantity(80), 0))),
+            };
+            replayReq.Headers.Add(FormEndpoints.IdempotencyKeyHeader, idempotencyKey);
+            replayReq.Headers.Add(GatewayHeaders.ChangeReason, ChangeReasonHeader.Encode(SaveReason));
+            using var replayRes = await crc.SendAsync(replayReq, ct);
+            var replayBody = await replayRes.Content.ReadAsStringAsync(ct);
+            replayRes.StatusCode.Should().Be(HttpStatusCode.OK, replayBody);
+            var replayed = JsonSerializer.Deserialize<FormSavedResponse>(replayBody, Json)!;
+            replayed.Version.Should().Be(saved.Version);
+            replayed.Form!.ContentHash.Should().Be(saved.Form.ContentHash);
+            replayReads.Count.Should().BeLessThanOrEqualTo(1);
+        }
+
+        // SignAsync uses FindHeaderAsync before signing and FindAttestationAsync after signing, so protocol JSON is parsed only once (during SignCollectionInstanceHandler readiness validation).
+        FormSignatureResponse signature;
+        IReadOnlyList<string> signSql;
+        using (var signReads = ProtocolDesignDocument.MeasureReads())
+        {
+            _sql.Reset();
+            using var signReq = Request(HttpMethod.Post, $"/{opened.FormId:D}/signatures", "Investigator approval", new
+            {
+                meaning = "approved",
+                content_hash = saved.Form.ContentHash,
+            });
+            signReq.Headers.Add(
+                GatewayHeaders.SigToken,
+                TestSecurityContext.CreateSigToken(investigatorUser, FormSignatureEndpoints.SignAction(opened.FormId), FormSignatureEndpoints.SignSemanticAction));
+            using var signRes = await investigator.SendAsync(signReq, ct);
+            var signBody = await signRes.Content.ReadAsStringAsync(ct);
+            signRes.StatusCode.Should().Be(HttpStatusCode.Created, signBody);
+            signature = JsonSerializer.Deserialize<FormSignatureResponse>(signBody, Json)!;
+            signSql = _sql.Snapshot();
+            signReads.Count.Should().Be(1, "SignAsync skips pre-command FindAsync and post-command FindAttestationAsync skips protocol reads, leaving a single protocol parse inside SignCollectionInstanceHandler");
+        }
+
+        signature.AttestationId.Should().NotBeEmpty();
+        signature.Meaning.Should().Be("Approved");
+        signature.SignedBy.Should().Be(investigatorUser);
+        signature.ContentHash.Should().Be(saved.Form.ContentHash);
+        signature.Superseded.Should().BeFalse();
+        signature.SignedValues.Should().NotBeNull();
+        signature.SignedValues!.Select(v => (v.ItemId, v.Revision)).Should().Equal((Diastolic, 1), (Systolic, 1));
+        signSql.Count(sql => sql.Contains("kernel.protocol_versions", StringComparison.Ordinal)).Should().Be(1);
+    }
+
+    [Fact(DisplayName = "HostForm_RejectsReservedNullFlavorsAndShortReasonsWith422_AndPersistsMissingDetail")]
+    public async Task HostFormRejectsReservedNullFlavorsAndShortReasonsWith422AndPersistsMissingDetail()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        var (code, enrollment, collectedAt) = await SeedAsync(ct);
+        using var crc = Client(code, Crc);
+
+        var opened = await SendAsync<FormStateResponse>(crc, HttpMethod.Post, string.Empty, "Week 12 visit performed", new
+        {
+            enrollment_id = enrollment.Value,
+            collection_spec_id = SpecId,
+            planned_activity_id = VisitId,
+            collected_at = collectedAt,
+        }, HttpStatusCode.Created, ct);
+
+        var baseline = await SendAsync<FormSavedResponse>(
+            crc, HttpMethod.Put, $"/{opened.FormId:D}/values", SaveReason, Page((Systolic, Quantity(122), 0)), HttpStatusCode.OK, ct);
+        var baselineHash = baseline.Form!.ContentHash;
+
+        foreach (var reserved in new[] { "Masked", "NotAsked" })
+        {
+            using var res = await crc.SendAsync(
+                Request(HttpMethod.Put, $"/{opened.FormId:D}/values", SaveReason, Page((Systolic, new { type = "missing", reason = reserved }, 1))),
+                ct);
+            res.StatusCode.Should().Be((HttpStatusCode)422);
+            (await ProblemCodeAsync(res, ct)).Should().Be(CollectionErrors.ValuesInvalid.Code);
+        }
+
+        foreach (var shortReason in new[] { "TooShort9", "   123456789   " })
+        {
+            using var res = await crc.SendAsync(
+                Request(HttpMethod.Put, $"/{opened.FormId:D}/values", shortReason, Page((Systolic, Quantity(130), 1))),
+                ct);
+            res.StatusCode.Should().Be((HttpStatusCode)422);
+            (await ProblemCodeAsync(res, ct)).Should().Be(KernelErrors.ReasonForChangeRequired.Code);
+        }
+
+        var unchanged = await SendAsync<FormResponse>(crc, HttpMethod.Get, $"/{opened.FormId:D}", null, null, HttpStatusCode.OK, ct);
+        unchanged.ContentHash.Should().Be(baselineHash);
+        unchanged.Items[0].Value.Should().Be(new QuantityValue(122m, "mm[Hg]"));
+        unchanged.Items[0].Revision.Should().Be(1);
+
+        var missingSaved = await SendAsync<FormSavedResponse>(
+            crc,
+            HttpMethod.Put,
+            $"/{opened.FormId:D}/values",
+            "Blood pressure cuff malfunction",
+            Page((Systolic, new { type = "missing", reason = "NotDone", detail = "Equipment cuff failure" }, 1)),
+            HttpStatusCode.OK,
+            ct);
+        missingSaved.Form!.ContentHash.Should().NotBe(baselineHash);
+        missingSaved.Form.Items[0].Value.Should().Be(new MissingValue(NullFlavor.NotDone, "Equipment cuff failure"));
+        missingSaved.Form.Items[0].Revision.Should().Be(2);
+    }
+
+    private static object Page(params (string Item, object Value, int ExpectedRevision)[] values) =>
+        new { values = values.Select(v => new { item_id = v.Item, value = v.Value, expected_revision = v.ExpectedRevision }).ToArray() };
+
+    // A typed value as a client sends it (ADR-2623).
+    private static object Quantity(decimal value) => new { type = "quantity", value, unit = "mm[Hg]" };
+
+    /// <summary>
+    /// A tenant whose study has the vital signs form in force, one screened participant, and the coordinator granted to
+    /// open and save forms at the participant's study site.
+    /// </summary>
+    private async Task<(string Code, EnrollmentId Enrollment, DateTimeOffset CollectedAt)> SeedAsync(CancellationToken ct)
+    {
+        var (code, _, enrollment, collectedAt) = await SeedWithTenantAsync(ct);
+        return (code, enrollment, collectedAt);
+    }
+
+    private async Task<(string Code, TenantId Tenant, EnrollmentId Enrollment, DateTimeOffset CollectedAt)> SeedWithTenantAsync(CancellationToken ct)
+    {
+        var code = $"T-FORM-{Guid.NewGuid():N}"[..16];
+        var tenant = TenantId.New();
+        await _scenario.OkAsync(
+            new ProvisionTenant(tenant, code, "Execution form host tenant", FolioEcrfScenario.Key(), FolioEcrfScenario.Reason), ct);
+        var (_, study) = await _scenario.NewStudyAsync(tenant, ct);
+        await _scenario.EffectiveVersionAsync(tenant, study, ct);
+        var studySite = await _scenario.AddStudySiteAsync(tenant, study, ct);
+        var enrollment = await _scenario.ScreenAsync(tenant, studySite, ct);
+        foreach (var capability in new[] { "collection.open", "collection.record" })
+        {
+            await _scenario.OkAsync(
+                new IssueGrant(tenant, GrantId.New(), Actor.Person(Crc), capability, null, AuthorityScope.StudySite(studySite), _scenario.Tick(), null, false,
+                    FolioEcrfScenario.Key(), "Appointed to role"),
+                ct);
+        }
+
+        await _scenario.OkAsync(
+            new IssueGrant(tenant, GrantId.New(), Actor.ServiceAccount("execution-forms"), "execution.form.open", null, AuthorityScope.Tenant(), _scenario.Tick(), null, false,
+                FolioEcrfScenario.Key(), "Module consumer grant"),
+            ct);
+
+        return (code, tenant, enrollment, _scenario.Tick());
+    }
+
+    private HttpClient Client(string tenantCode, string userId)
+    {
+        _host ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
+
+            // Every error a form endpoint returns must be one its command declares (ADR-2600 §4.5).
+            configureServices: services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.AddDeclaredKernelErrorsCheck();
+            },
+            configureLogging: logging => logging.AddProvider(_sql));
+        _host.Server.PreserveExecutionContext = true;
+        return _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
+    }
+
+    private static async Task<T> SendAsync<T>(
+        HttpClient client, HttpMethod method, string path, string? reason, object? body, HttpStatusCode expected, CancellationToken ct)
+    {
+        using var response = await client.SendAsync(Request(method, path, reason, body), ct);
+        var text = await response.Content.ReadAsStringAsync(ct);
+        response.StatusCode.Should().Be(expected, text);
+        return JsonSerializer.Deserialize<T>(text, Json)!;
+    }
+
+    private static async Task<string?> ProblemCodeAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        return problem.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null;
+    }
+
+    private static HttpRequestMessage Request(HttpMethod method, string path, string? reason, object? body)
+    {
+        var request = new HttpRequestMessage(method, new Uri($"{FormEndpoints.RoutePrefix}{path}", UriKind.Relative));
+        request.Headers.Add(FormEndpoints.IdempotencyKeyHeader, FolioEcrfScenario.Key());
+        if (reason is not null)
+        {
+            request.Headers.Add(GatewayHeaders.ChangeReason, ChangeReasonHeader.Encode(reason));
+        }
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        return request;
+    }
+}

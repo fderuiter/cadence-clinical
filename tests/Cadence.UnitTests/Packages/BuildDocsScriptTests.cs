@@ -236,8 +236,85 @@ public sealed class BuildDocsScriptTests : IDisposable
             .Steps
             .Single(s => s.Name == "Run documentation compilation");
 
-        docsStep.RestoreFiles.Should().BeEmpty("pnpm docs:build validates GxP snapshots without rewriting docs/SDLC");
-        docsStep.EnvironmentIfPassed.Should().BeEmpty("pnpm docs:build always runs openapi, schema-doc, markdown, and rtm checks");
+        docsStep.Commands.Select(c => c.MatchText).Should().Equal("pnpm docs:build:ci");
+        docsStep.RestoreFiles.Should().BeEmpty("pnpm docs:build:ci compiles docs without rewriting docs/SDLC");
+        docsStep.EnvironmentIfPassed.Should().BeEmpty("pnpm docs:build:ci delegates pre-build CLI gates to dedicated CI jobs without env overrides");
+    }
+
+    [Fact]
+    public void BuildDocs_WithSkipPrechecks_SkipsCliGates_IsolatesSecrets_StagesAndCleansRootDocs_AndBuildsVitePress()
+    {
+        var result = RunBuildDocs(
+            new Dictionary<string, string?>
+            {
+                ["FAKE_CLI_FAIL_ON"] = "check openapi",
+                ["AUDIT_LOG_SECRET_KEY"] = "super-secret-audit-key",
+                ["GATEWAY_SECRET_KEY"] = "super-secret-gateway-key",
+                ["GITHUB_TOKEN"] = "ghp_shouldNotLeakIntoVitePressBuild",
+            },
+            ["--skip-prechecks"]);
+
+        result.ExitCode.Should().Be(0, result.Output);
+        ReadCliLog().Should().BeEmpty("--skip-prechecks delegates openapi, schema-doc, markdown, and rtm gates to dedicated CI jobs");
+        ReadPnpmLog().Should().Contain("exec vitepress build docs");
+
+        string snapshotDuringBuild = File.ReadAllText(Path.Combine(_fixtureRoot, "vitepress-snapshot.txt"));
+        snapshotDuringBuild.Should().Contain("STAGED_ROOT_DOCS=true");
+        snapshotDuringBuild.Should().Contain("VITEPRESS_SECRETS=||");
+
+        AssertTrackedDocsUnchangedAndTempDocsCleaned();
+    }
+
+    [Theory]
+    [InlineData("ARCHITECTURE.md", "sequenceDiagram\n    A->>B: stale; 403\n")]
+    [InlineData("docs/guide.md", "graph TD\n    A -->|POST /protocols/{id}/amend| B\n")]
+    public void BuildDocs_WithSkipPrechecksAndInvalidMermaidSyntax_ExitsOne_SkipsVitePress_AndCleansUpStagedDocs(
+        string relativeMarkdownPath,
+        string invalidMermaidBody)
+    {
+        string repoRoot = FindRepoRoot();
+        string rootPkgJson = Path.Combine(_fixtureRoot, "package.json");
+        string rootNodeModulesLink = Path.Combine(_fixtureRoot, "node_modules");
+        string fixtureWebDir = Directory.CreateDirectory(Path.Combine(_fixtureRoot, "apps", "web")).FullName;
+        string webPkgJson = Path.Combine(fixtureWebDir, "package.json");
+        string webNodeModulesLink = Path.Combine(fixtureWebDir, "node_modules");
+
+        File.Copy(Path.Combine(repoRoot, "package.json"), rootPkgJson, overwrite: true);
+        File.Copy(Path.Combine(repoRoot, "apps", "web", "package.json"), webPkgJson, overwrite: true);
+        Directory.CreateSymbolicLink(rootNodeModulesLink, Path.Combine(repoRoot, "node_modules"));
+        Directory.CreateSymbolicLink(webNodeModulesLink, Path.Combine(repoRoot, "apps", "web", "node_modules"));
+
+        string fullTarget = Path.Combine(_fixtureRoot, relativeMarkdownPath.Replace('/', Path.DirectorySeparatorChar));
+        string originalTarget = File.ReadAllText(fullTarget);
+        File.WriteAllText(
+            fullTarget,
+            $"{originalTarget}\n```mermaid\n{invalidMermaidBody}```\n");
+
+        try
+        {
+            var result = RunBuildDocs(args: ["--skip-prechecks"]);
+
+            File.WriteAllText(fullTarget, originalTarget);
+
+            result.ExitCode.Should().Be(1, result.Output);
+            result.Output.Should().Contain(relativeMarkdownPath);
+            ReadCliLog().Should().BeEmpty("--skip-prechecks must skip CLI gates while still enforcing Mermaid syntax validation");
+            ReadPnpmLog().Should().NotContain("exec vitepress build docs");
+            AssertTrackedDocsUnchangedAndTempDocsCleaned();
+        }
+        finally
+        {
+            File.WriteAllText(fullTarget, originalTarget);
+            if (Directory.Exists(webNodeModulesLink))
+            {
+                Directory.Delete(webNodeModulesLink);
+            }
+
+            if (Directory.Exists(rootNodeModulesLink))
+            {
+                Directory.Delete(rootNodeModulesLink);
+            }
+        }
     }
 
     [Fact]
@@ -456,6 +533,79 @@ public sealed class BuildDocsScriptTests : IDisposable
         proc.ExitCode.Should().Be(0, combinedOutput);
 
         AssertAllEightStagedRootDocsRemoved();
+    }
+
+    [Fact]
+    public void BuildDocs_WhenCliAndCiDocsExist_SynthesizesFragmentsForVitePress_RestoresOriginals_AndCleansGeneratedDir()
+    {
+        const string initialCliDoc = """
+            # CLI Reference
+
+            <!-- quality-gates:begin (generated from packages/cli/src/Services/QualityGates.cs by `pnpm cadence generate-cli-docs`; do not edit) -->
+            _Synthesized at build time._
+            <!-- quality-gates:end -->
+
+            <!-- check-ports:begin (generated from packages/tooling_core/src/Services/PortCheckerService.cs by `pnpm cadence generate-cli-docs`; do not edit) -->
+            _Synthesized at build time._
+            <!-- check-ports:end -->
+            """;
+
+        const string initialCiDoc = """
+            # CI Reference
+
+            <!-- quality-gates:begin (generated from packages/cli/src/Services/QualityGates.cs by `pnpm cadence generate-cli-docs`; do not edit) -->
+            _Synthesized at build time._
+            <!-- quality-gates:end -->
+            """;
+
+        string cliDocPath = Path.Combine(_fixtureRoot, "docs", "cli.md");
+        string ciDocPath = Path.Combine(_fixtureRoot, "docs", "CI.md");
+        File.WriteAllText(cliDocPath, initialCliDoc);
+        File.WriteAllText(ciDocPath, initialCiDoc);
+
+        File.WriteAllText(
+            Path.Combine(_fixtureRoot, "scripts", "run-cli.js"),
+            """
+            const fs = require("fs");
+            const path = require("path");
+            const args = process.argv.slice(2).join(" ");
+            const rtmDraft = process.env.RTM_DRAFT ?? "";
+            const genDraft = process.env.GENERATE_RTM_DRAFT ?? "";
+            const root = path.resolve(__dirname, "..");
+            fs.appendFileSync(path.join(root, "cli-invocations.log"), `${args}|RTM_DRAFT=${rtmDraft}|GENERATE_RTM_DRAFT=${genDraft}\n`, "utf8");
+            if (args === "generate-cli-docs --output-dir docs/.generated") {
+              const outDir = path.join(root, "docs", ".generated");
+              fs.mkdirSync(outDir, { recursive: true });
+              fs.writeFileSync(path.join(outDir, "cli-quality-gates.md"), "| Gate | Summary |\n| --- | --- |\n| `cli-docs` | Synthesized CLI table |\n", "utf8");
+              fs.writeFileSync(path.join(outDir, "cli-check-ports.md"), "Probes 22 default ports.\n", "utf8");
+              fs.writeFileSync(path.join(outDir, "ci-quality-gates.md"), "| Gate | Summary |\n| --- | --- |\n| `cli-docs` | Synthesized CI table |\n", "utf8");
+            }
+            process.exit(0);
+            """);
+
+        string pnpmStubJs = Path.Combine(_fixtureRoot, "fake-bin", "pnpm-stub.js");
+        string existingStub = File.ReadAllText(pnpmStubJs);
+        File.WriteAllText(
+            pnpmStubJs,
+            existingStub.Replace(
+                "STAGED_ROOT_DOCS=${staged}\\nVITEPRESS_SECRETS=${secrets}\\n",
+                "STAGED_ROOT_DOCS=${staged}\\nVITEPRESS_SECRETS=${secrets}\\nCLI_DOC=${fs.readFileSync(path.join(root, 'docs', 'cli.md'), 'utf8')}\\nCI_DOC=${fs.readFileSync(path.join(root, 'docs', 'CI.md'), 'utf8')}\\n",
+                StringComparison.Ordinal));
+
+        var result = RunBuildDocs();
+
+        result.ExitCode.Should().Be(0, result.Output);
+        ReadCliLog().Should().Contain("generate-cli-docs --output-dir docs/.generated|RTM_DRAFT=|GENERATE_RTM_DRAFT=");
+
+        string snapshotDuringBuild = File.ReadAllText(Path.Combine(_fixtureRoot, "vitepress-snapshot.txt"));
+        snapshotDuringBuild.Should().Contain("Synthesized CLI table");
+        snapshotDuringBuild.Should().Contain("Probes 22 default ports.");
+        snapshotDuringBuild.Should().Contain("Synthesized CI table");
+
+        File.ReadAllText(cliDocPath).Should().Be(initialCliDoc);
+        File.ReadAllText(ciDocPath).Should().Be(initialCiDoc);
+        Directory.Exists(Path.Combine(_fixtureRoot, "docs", ".generated")).Should().BeFalse();
+        AssertTrackedDocsUnchangedAndTempDocsCleaned();
     }
 
     private static readonly string[] AllEightStagedNames =

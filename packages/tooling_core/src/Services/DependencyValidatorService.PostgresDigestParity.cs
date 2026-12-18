@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -8,6 +9,18 @@ namespace Cadence.ToolingCore.Services;
 
 public static partial class DependencyValidatorService
 {
+    private const string GcrMirrorPrefix = "mirror.gcr.io/library/";
+    private const string WorkflowsDirectoryPrefix = ".github/workflows/";
+    private const string Annex11RehearsalScriptPath = "scripts/run-annex11-recovery-rehearsal.sh";
+
+    private static readonly (string RelativePath, int MinMatches)[] RequiredWorkflowFloors =
+    [
+        (".github/workflows/ci.yml", 2),
+        (".github/workflows/production-pipeline.yml", 1),
+        (".github/workflows/qualify-release-candidate.yml", 1),
+        (".github/workflows/nightly-assurance.yml", 1),
+    ];
+
     [GeneratedRegex(@"^\s*image:\s*(?<image>\S+)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex ComposeImageLineRegex();
 
@@ -23,7 +36,7 @@ public static partial class DependencyValidatorService
     [GeneratedRegex(@"^postgres:(?<tag>(?<major>\d+)-[^\s@""']+)@sha256:(?<digest>[0-9a-f]{64})$", RegexOptions.CultureInvariant)]
     private static partial Regex PostgresPinnedImageRegex();
 
-    [GeneratedRegex(@"postgres:[0-9][^\s""']*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"postgres:[0-9][^\s""'}]*", RegexOptions.CultureInvariant)]
     private static partial Regex PostgresReferenceRegex();
 
     private static int ValidatePostgresDigestParity(RepoSnapshot snapshot, bool hasSolution)
@@ -55,9 +68,149 @@ public static partial class DependencyValidatorService
         }
 
         errors += ValidatePostgresImageInFile(snapshot, composePath, expectedImage, minMatches: 1, required: hasSolution);
-        errors += ValidatePostgresImageInFile(snapshot, ".github/workflows/ci.yml", expectedImage, minMatches: 2, required: hasSolution);
-        errors += ValidatePostgresImageInFile(snapshot, ".github/workflows/production-pipeline.yml", expectedImage, minMatches: 1, required: hasSolution);
+        errors += ValidatePostgresImageInFile(snapshot, Annex11RehearsalScriptPath, expectedImage, minMatches: 1, required: hasSolution);
+        errors += ValidatePostgresImageInWorkflows(snapshot, expectedImage, hasSolution);
         errors += ValidatePostgresImageInAppHost(snapshot, "apps/apphost/src/Program.cs", expectedTag, expectedDigest, required: hasSolution);
+        return errors;
+    }
+
+    private static bool IsGitHubWorkflowFile(string relativePath)
+    {
+        if (!relativePath.StartsWith(WorkflowsDirectoryPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string fileName = relativePath[WorkflowsDirectoryPrefix.Length..];
+        if (fileName.Contains('/', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return fileName.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsPostgresImageReference(string image)
+    {
+        int digestIndex = image.IndexOf('@', StringComparison.Ordinal);
+        string withoutDigest = digestIndex >= 0 ? image[..digestIndex] : image;
+        int lastSlash = withoutDigest.LastIndexOf('/');
+        string repoAndTag = lastSlash >= 0 ? withoutDigest[(lastSlash + 1)..] : withoutDigest;
+        int colonIndex = repoAndTag.IndexOf(':', StringComparison.Ordinal);
+        string repoName = colonIndex >= 0 ? repoAndTag[..colonIndex] : repoAndTag;
+        return string.Equals(repoName, "postgres", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int ValidatePostgresImageInWorkflows(
+        RepoSnapshot snapshot,
+        string expectedImage,
+        bool hasSolution)
+    {
+        var requiredFloors = new Dictionary<string, int>(StringComparer.Ordinal);
+        int errors = 0;
+
+        foreach ((string requiredPath, int minMatches) in RequiredWorkflowFloors)
+        {
+            requiredFloors[requiredPath] = minMatches;
+            if (hasSolution && !snapshot.Exists(requiredPath))
+            {
+                Console.WriteLine($"[DEPENDENCY VIOLATION] Missing '{requiredPath}' required for PostgresTestImage.Image parity.");
+                errors++;
+            }
+        }
+
+        List<string> workflowPaths = snapshot.EnumerateFiles(IsGitHubWorkflowFile);
+        foreach (string workflowPath in workflowPaths)
+        {
+            int minMatches = requiredFloors.TryGetValue(workflowPath, out int floor) ? floor : 0;
+            errors += ValidatePostgresImageInWorkflow(snapshot, workflowPath, expectedImage, minMatches);
+        }
+
+        return errors;
+    }
+
+    private static int ValidatePostgresImageInWorkflow(
+        RepoSnapshot snapshot,
+        string relativePath,
+        string expectedImage,
+        int minMatches)
+    {
+        if (!snapshot.TryReadText(relativePath, out string content, out string? readError))
+        {
+            Console.WriteLine($"[ERROR] Failed to read {relativePath}: {readError}");
+            return 1;
+        }
+
+        string expectedMirroredImage = GcrMirrorPrefix + expectedImage;
+        string[] lines = content.Split('\n');
+        int matchCount = 0;
+        int errors = 0;
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string strippedLine = YamlPrimitives.StripLineComment(lines[i].TrimEnd('\r'));
+            if (string.IsNullOrWhiteSpace(strippedLine))
+            {
+                continue;
+            }
+
+            Match imageMatch = ComposeImageLineRegex().Match(strippedLine);
+            if (imageMatch.Success)
+            {
+                string imageValue = YamlPrimitives.UnquoteScalar(imageMatch.Groups["image"].Value);
+                if (!IsPostgresImageReference(imageValue))
+                {
+                    continue;
+                }
+
+                matchCount++;
+                if (!string.Equals(imageValue, expectedMirroredImage, StringComparison.Ordinal))
+                {
+                    int lineNumber = i + 1;
+                    if (string.Equals(imageValue, expectedImage, StringComparison.Ordinal))
+                    {
+                        Console.WriteLine(
+                            $"[DEPENDENCY VIOLATION] {relativePath} line {lineNumber} service image '{imageValue}' must use the '{GcrMirrorPrefix}' mirror prefix ('{expectedMirroredImage}') to avoid Docker Hub anonymous pull rate limits (ADR-2533).");
+                    }
+                    else if (imageValue.StartsWith(GcrMirrorPrefix, StringComparison.Ordinal))
+                    {
+                        Console.WriteLine(
+                            $"[DEPENDENCY VIOLATION] {relativePath} line {lineNumber} PostgreSQL image '{imageValue}' drifts from '{expectedMirroredImage}'; synchronize PostgresTestImage.cs, docker-compose.yml, CI workflows, rehearsal scripts, and AppHost together (ADR-2533).");
+                    }
+                    else
+                    {
+                        Console.WriteLine(
+                            $"[DEPENDENCY VIOLATION] {relativePath} line {lineNumber} service image '{imageValue}' must match '{expectedMirroredImage}' with the '{GcrMirrorPrefix}' mirror prefix and canonical @sha256 digest (ADR-2533).");
+                    }
+
+                    errors++;
+                }
+
+                continue;
+            }
+
+            foreach (Match pgMatch in PostgresReferenceRegex().Matches(strippedLine))
+            {
+                matchCount++;
+                string actual = pgMatch.Value;
+                if (!string.Equals(actual, expectedImage, StringComparison.Ordinal))
+                {
+                    int lineNumber = i + 1;
+                    Console.WriteLine(
+                        $"[DEPENDENCY VIOLATION] {relativePath} line {lineNumber} PostgreSQL image '{actual}' drifts from PostgresTestImage.Image ('{expectedImage}'); synchronize PostgresTestImage.cs, docker-compose.yml, CI workflows, rehearsal scripts, and AppHost together (ADR-2533).");
+                    errors++;
+                }
+            }
+        }
+
+        if (matchCount < minMatches)
+        {
+            Console.WriteLine(
+                $"[DEPENDENCY VIOLATION] {relativePath} must contain at least {minMatches} PostgreSQL image pin(s) matching '{expectedImage}' (found {matchCount}).");
+            errors++;
+        }
+
         return errors;
     }
 

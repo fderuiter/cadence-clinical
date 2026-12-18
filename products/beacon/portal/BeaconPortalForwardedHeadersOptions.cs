@@ -38,7 +38,7 @@ public sealed class BeaconPortalForwardedHeadersOptions
     /// <summary>Explicit trusted proxy IP addresses permitted to supply forwarded headers.</summary>
     public string[] KnownProxies { get; set; } = [];
 
-    /// <summary>Explicit trusted proxy CIDR networks (e.g. <c>10.0.0.0/8</c>) permitted to supply forwarded headers.</summary>
+    /// <summary>Explicit trusted proxy CIDR networks (e.g. <c>10.0.0.0/8</c>) permitted to supply forwarded headers.</summary> // deid-ignore
     public string[] KnownNetworks { get; set; } = [];
 
     /// <summary>
@@ -100,7 +100,7 @@ public sealed class BeaconPortalForwardedHeadersOptions
                 else
                 {
                     throw new InvalidOperationException(
-                        $"{TrustedProxiesKey} entry '{entry}' is not an IP address or a CIDR range (for example 10.0.0.0/8).");
+                        $"{TrustedProxiesKey} entry '{entry}' is not an IP address or a CIDR range (for example 10.0.0.0/8)."); // deid-ignore
                 }
             }
         }
@@ -130,7 +130,7 @@ public sealed class BeaconPortalForwardedHeadersOptions
                     || !System.Net.IPNetwork.TryParse(entry, out System.Net.IPNetwork network))
                 {
                     throw new InvalidOperationException(
-                        $"{SectionName}:KnownNetworks entry '{rawNetwork}' is not a valid CIDR range (for example 10.0.0.0/8).");
+                        $"{SectionName}:KnownNetworks entry '{rawNetwork}' is not a valid CIDR range (for example 10.0.0.0/8)."); // deid-ignore
                 }
 
                 options.KnownIPNetworks.Add(network);

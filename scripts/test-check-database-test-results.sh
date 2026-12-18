@@ -156,6 +156,59 @@ gxp_beacon_pass='<TestRun><TestDefinitions><UnitTest id="10"><TestMethod codeBas
 printf '%s\n' "$gxp_beacon_pass" > "$dyn_root/TestResults/gxp/gxp_beacon_integration.trx"
 expect "dynamic Cadence.slnx discovery passes when per-product integration TRX is present" 0 "$dyn_root"
 
+# Multi-shard aggregation and shard-completeness regression cases:
+new_sharded_gxp_tree() {
+  local root="$work/$1"
+  mkdir -p "$root/TestResults/gxp"
+  printf '%s\n' "$gxp_integration_pass" > "$root/TestResults/gxp/gxp_integration_0_cadence_integrationtests.trx"
+  printf '%s\n' "$gxp_integration_pass" > "$root/TestResults/gxp/gxp_integration_1_cadence_integrationtests.trx"
+  printf '%s\n' "$gxp_integration_pass" > "$root/TestResults/gxp/gxp_integration_2_cadence_integrationtests.trx"
+  printf '%s\n' "$gxp_e2e_pass" > "$root/TestResults/gxp/gxp_e2e_cadence_e2etests.trx"
+  printf '%s\n' "$gxp_db_txt" > "$root/TestResults/gxp/integration-0.kernel.database.txt"
+  printf '%s\n' "$gxp_db_txt" > "$root/TestResults/gxp/e2e.kernel.database.txt"
+
+  cat > "$root/TestResults/gxp/shard-e2e.manifest.txt" <<'EOF'
+shard=e2e
+total_integration_shards=3
+project_count=1
+project=tests/Cadence.E2ETests/Cadence.E2ETests.csproj
+EOF
+
+  for idx in 0 1 2; do
+    cat > "$root/TestResults/gxp/shard-integration-${idx}.manifest.txt" <<EOF
+shard=integration-${idx}
+total_integration_shards=3
+discovered_count=3
+assigned_count=1
+discovered=tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj|Cadence.IntegrationTests.Suite0Tests
+discovered=tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj|Cadence.IntegrationTests.Suite1Tests
+discovered=tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj|Cadence.IntegrationTests.Suite2Tests
+assigned=tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj|Cadence.IntegrationTests.Suite${idx}Tests
+EOF
+  done
+  echo "$root"
+}
+
+sharded_pass="$(new_sharded_gxp_tree sharded_pass)"
+expect "multi-shard TestResults/gxp passes when all 4 shard manifests are complete and disjoint" 0 "$sharded_pass"
+
+sharded_missing_int="$(new_sharded_gxp_tree sharded_missing_int)"
+rm -f "$sharded_missing_int/TestResults/gxp/shard-integration-2.manifest.txt"
+expect "multi-shard TestResults/gxp fails when an integration shard manifest is missing" 1 "$sharded_missing_int"
+
+sharded_missing_e2e="$(new_sharded_gxp_tree sharded_missing_e2e)"
+rm -f "$sharded_missing_e2e/TestResults/gxp/shard-e2e.manifest.txt"
+expect "multi-shard TestResults/gxp fails when the e2e shard manifest is missing" 1 "$sharded_missing_e2e"
+
+sharded_dup="$(new_sharded_gxp_tree sharded_dup)"
+sed -i 's/Suite2Tests$/Suite1Tests/' "$sharded_dup/TestResults/gxp/shard-integration-2.manifest.txt"
+expect "multi-shard TestResults/gxp fails when a class is duplicated across shards" 1 "$sharded_dup"
+
+sharded_omitted="$(new_sharded_gxp_tree sharded_omitted)"
+grep -v '^assigned=' "$sharded_omitted/TestResults/gxp/shard-integration-2.manifest.txt" > "$sharded_omitted/TestResults/gxp/shard-integration-2.manifest.txt.tmp"
+mv "$sharded_omitted/TestResults/gxp/shard-integration-2.manifest.txt.tmp" "$sharded_omitted/TestResults/gxp/shard-integration-2.manifest.txt"
+expect "multi-shard TestResults/gxp fails when a discovered class is omitted from shard assignments" 1 "$sharded_omitted"
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures gate case(s) failed"
   exit 1

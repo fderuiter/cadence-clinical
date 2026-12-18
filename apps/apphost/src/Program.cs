@@ -260,15 +260,12 @@ if (full)
     Service(Project<Projects.Cadence_Apps_Interop>("interop"))
         .WithEnvironment("FIELD_LOOKUP_HASH_KEY", fieldLookupHashKey)
         .WithEnvironment("CADENCE_SCE_SIGNING_KEY", sceSigningKey);
-    Service(Project<Projects.Cadence_Apps_Quality>("quality"));
     Service(Project<Projects.Cadence_Apps_Notifications>("notifications"));
     Service(Project<Projects.Cadence_Apps_Safety>("safety"));
     Service(Project<Projects.Cadence_Apps_Tickets>("tickets"));
-    Service(Project<Projects.Cadence_Apps_Eisf>("eisf"));
     Service(Project<Projects.Cadence_Apps_Econsent>("econsent"))
         .WithEnvironment("FIELD_ENCRYPTION_KEY", fieldEncryptionKey)
         .WithEnvironment("CADENCE_BIOMETRIC_LIVENESS_KEY", biometricLivenessKey);
-    Service(Project<Projects.Cadence_Apps_Org>("org"));
     Service(Project<Projects.Cadence_Apps_Fileshare>("fileshare"));
     imaging = Service(Project<Projects.Cadence_Apps_Imaging>("imaging"))
         .WithEnvironment("CADENCE_IMAGING_DEID_SIGNING_KEY", imagingDeidSigningKey)

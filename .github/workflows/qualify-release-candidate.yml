@@ -51,6 +51,7 @@ jobs:
       contents: read
     outputs:
       target_release_tag: ${{ steps.validate.outputs.target_release_tag }}
+      container_matrix: ${{ steps.validate.outputs.container_matrix }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -107,32 +108,46 @@ jobs:
           fi
 
           node scripts/verify-release-envelope.mjs --self-test
-          TARGET_RELEASE_TAG="$TARGET_RELEASE_TAG" node <<'NODE'
-            const fs = require("node:fs");
-            const placeholderDigest = "0".repeat(64);
-            const manifest = {
-              release_tag: process.env.TARGET_RELEASE_TAG,
-              source_commit: process.env.COMMIT_SHA,
-              predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
-              image_digests: [
-                `ghcr.io/placeholder/cadence-gateway@sha256:${placeholderDigest}`
-              ],
-              config_revision_id: process.env.CONFIG_REVISION_ID,
-              config_revision_sha256: process.env.CONFIG_REVISION_SHA256,
-              target_environment: "production",
-              compatibility_envelope: {
-                min_compatible_reader_version: process.env.RELEASE_MIN_COMPATIBLE_READER_VERSION,
-                max_writer_version: process.env.RELEASE_MAX_WRITER_VERSION,
-                accepted_state_format: process.env.RELEASE_ACCEPTED_STATE_FORMAT
+          CONTAINER_MATRIX="$(
+            TARGET_RELEASE_TAG="$TARGET_RELEASE_TAG" node <<'NODE'
+              const fs = require("node:fs");
+              const targets = JSON.parse(
+                fs.readFileSync("scripts/release-container-targets.json", "utf8")
+              );
+              if (!Array.isArray(targets) || targets.length === 0) {
+                console.error("::error::scripts/release-container-targets.json must define a non-empty array of targets.");
+                process.exit(1);
               }
-            };
-            fs.writeFileSync("/tmp/preflight-qualification-envelope.json", JSON.stringify(manifest, null, 2) + "\n");
+              const placeholderDigest = "0".repeat(64);
+              const manifest = {
+                release_tag: process.env.TARGET_RELEASE_TAG,
+                source_commit: process.env.COMMIT_SHA,
+                predecessor_version: process.env.RELEASE_PREDECESSOR_VERSION,
+                image_digests: targets.map(
+                  (entry) => `ghcr.io/placeholder/cadence-${entry.target}@sha256:${placeholderDigest}`
+                ),
+                config_revision_id: process.env.CONFIG_REVISION_ID,
+                config_revision_sha256: process.env.CONFIG_REVISION_SHA256,
+                target_environment: "production",
+                compatibility_envelope: {
+                  min_compatible_reader_version: process.env.RELEASE_MIN_COMPATIBLE_READER_VERSION,
+                  max_writer_version: process.env.RELEASE_MAX_WRITER_VERSION,
+                  accepted_state_format: process.env.RELEASE_ACCEPTED_STATE_FORMAT
+                }
+              };
+              fs.writeFileSync("/tmp/preflight-qualification-envelope.json", JSON.stringify(manifest, null, 2) + "\n");
+              process.stdout.write(JSON.stringify({ include: targets }));
           NODE
+          )"
           node scripts/verify-release-envelope.mjs \
             --manifest /tmp/preflight-qualification-envelope.json \
-            --qualified /tmp/preflight-qualification-envelope.json
+            --qualified /tmp/preflight-qualification-envelope.json \
+            --owner placeholder
 
-          echo "target_release_tag=${TARGET_RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "target_release_tag=${TARGET_RELEASE_TAG}"
+            echo "container_matrix=${CONTAINER_MATRIX}"
+          } >> "$GITHUB_OUTPUT"
           echo "Qualification preflight passed for ${QUALIFICATION_TAG} -> ${TARGET_RELEASE_TAG}."
 
   annex11-recovery-rehearsal:
@@ -147,7 +162,7 @@ jobs:
       attestations: write
     services:
       postgres:
-        image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        image: mirror.gcr.io/library/postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
         env:
           POSTGRES_USER: cadence
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -205,9 +220,33 @@ jobs:
           if-no-files-found: error
           retention-days: 400
 
+  prewarm-dotnet-restore:
+    name: Pre-warm Shared .NET Restore Cache
+    needs: [preflight-qualification]
+    if: startsWith(github.ref, 'refs/tags/qualification-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Pre-warm shared .NET restore cache
+        uses: ./.github/actions/docker-buildx-cached
+        with:
+          mode: preflight-restore
+
   build-qualified-images:
     name: Build and Attest Qualified GHCR Containers
-    needs: [preflight-qualification, annex11-recovery-rehearsal]
+    needs:
+      [
+        preflight-qualification,
+        annex11-recovery-rehearsal,
+        prewarm-dotnet-restore,
+      ]
     if: startsWith(github.ref, 'refs/tags/qualification-v')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -218,24 +257,7 @@ jobs:
       attestations: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: gateway
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: gateway
-          - target: kernel-api
-            context: .
-            dockerfile: docker/Dockerfile.dotnet
-            app_name: kernel-api
-          - target: sce-python
-            context: docker/sce/python
-            dockerfile: docker/sce/python/Dockerfile
-            app_name: ""
-          - target: sce-r
-            context: docker/sce/r
-            dockerfile: docker/sce/r/Dockerfile
-            app_name: ""
+      matrix: ${{ fromJson(needs.preflight-qualification.outputs.container_matrix) }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -243,49 +265,54 @@ jobs:
           persist-credentials: false
 
       - name: Log in to GitHub Container Registry
+        id: ghcr_login
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REGISTRY_ACTOR: ${{ github.actor }}
         run: |
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$REGISTRY_ACTOR" --password-stdin
 
-      - name: Build, Push, and Record Qualified Digest-Pinned Container Image
-        id: push_image
+      - name: Resolve Qualified Image Repository
+        id: image_meta
         env:
           TARGET: ${{ matrix.target }}
-          CONTEXT: ${{ matrix.context }}
-          DOCKERFILE: ${{ matrix.dockerfile }}
-          APP_NAME: ${{ matrix.app_name }}
           REPO_OWNER: ${{ github.repository_owner }}
-          QUALIFICATION_TAG: ${{ github.ref_name }}
-          TARGET_RELEASE_TAG: ${{ needs.preflight-qualification.outputs.target_release_tag }}
-          COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
           IMAGE_REPO="ghcr.io/${OWNER_LC}/cadence-${TARGET}"
-          BUILD_ARGS=()
-          if [ -n "$APP_NAME" ]; then
-            BUILD_ARGS+=(
-              --target runtime
-              --build-arg "APP_NAME=$APP_NAME"
-              --build-arg "VERSION=$TARGET_RELEASE_TAG"
-              --build-arg "VCS_REF=$COMMIT_SHA"
-            )
-          fi
-          docker build \
-            -t "${IMAGE_REPO}:${QUALIFICATION_TAG}" \
-            -t "${IMAGE_REPO}:sha-${COMMIT_SHA}" \
-            -f "$DOCKERFILE" \
-            "${BUILD_ARGS[@]}" \
-            "$CONTEXT"
-          docker push "${IMAGE_REPO}:${QUALIFICATION_TAG}"
-          docker push "${IMAGE_REPO}:sha-${COMMIT_SHA}"
+          echo "image_repo=${IMAGE_REPO}" >> "$GITHUB_OUTPUT"
 
-          REPO_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_REPO}:${QUALIFICATION_TAG}")"
-          DIGEST="sha256:${REPO_DIGEST#*@sha256:}"
+      - name: Build and Push Qualified Container Image
+        id: build_push
+        uses: ./.github/actions/docker-buildx-cached
+        with:
+          mode: build
+          target-name: ${{ matrix.target }}
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.build_target }}
+          build-args: |
+            APP_NAME=${{ matrix.app_name }}
+            VERSION=${{ needs.preflight-qualification.outputs.target_release_tag }}
+            VCS_REF=${{ github.sha }}
+          tags: |
+            ${{ steps.image_meta.outputs.image_repo }}:${{ github.ref_name }}
+            ${{ steps.image_meta.outputs.image_repo }}:sha-${{ github.sha }}
+          push: "true"
+          provenance: "false"
+
+      - name: Record Qualified Digest-Pinned Container Image
+        id: push_image
+        env:
+          TARGET: ${{ matrix.target }}
+          IMAGE_REPO: ${{ steps.image_meta.outputs.image_repo }}
+          DIGEST: ${{ steps.build_push.outputs.digest }}
+          QUALIFICATION_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
           if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Failed to resolve immutable sha256 digest for ${IMAGE_REPO}:${QUALIFICATION_TAG} (got '$REPO_DIGEST')."
+            echo "::error::Failed to resolve immutable sha256 digest for ${IMAGE_REPO}:${QUALIFICATION_TAG} (got '${DIGEST:-<empty>}')."
             exit 1
           fi
 
@@ -313,6 +340,10 @@ jobs:
           path: ghcr-digests/ghcr-digest-${{ matrix.target }}.txt
           if-no-files-found: error
           retention-days: 400
+
+      - name: Log out of GitHub Container Registry
+        if: always() && steps.ghcr_login.outcome == 'success'
+        run: docker logout ghcr.io
 
   publish-qualification-envelope:
     name: Publish Immutable Qualification Envelope Prerelease
@@ -351,7 +382,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p tmp_qualification qualification-staging/ghcr-digests
-          for target in gateway kernel-api sce-python sce-r; do
+          mapfile -t TARGETS < <(node -e '
+            const fs = require("node:fs");
+            const targets = JSON.parse(fs.readFileSync("scripts/release-container-targets.json", "utf8"));
+            for (const entry of targets) {
+              console.log(entry.target);
+            }
+          ')
+          if [ "${#TARGETS[@]}" -eq 0 ]; then
+            echo "::error::No release container targets found in scripts/release-container-targets.json."
+            exit 1
+          fi
+          DIGEST_FILES=()
+          for target in "${TARGETS[@]}"; do
             latest_dir="$(
               find qualification-staging/ghcr-digests-raw -maxdepth 1 -mindepth 1 -type d \
                 -name "qualified-ghcr-digest-${target}-${EXPECTED_SHA}-${EXPECTED_RUN_ID}-*" \
@@ -368,14 +411,10 @@ jobs:
               echo "::error::Invalid digest-pinned GHCR reference in $digest_file."
               exit 1
             fi
+            DIGEST_FILES+=("qualification-staging/ghcr-digests/ghcr-digest-${target}.txt")
           done
 
-          LC_ALL=C sort \
-            qualification-staging/ghcr-digests/ghcr-digest-gateway.txt \
-            qualification-staging/ghcr-digests/ghcr-digest-kernel-api.txt \
-            qualification-staging/ghcr-digests/ghcr-digest-sce-python.txt \
-            qualification-staging/ghcr-digests/ghcr-digest-sce-r.txt \
-            > tmp_qualification/GHCR_IMAGE_DIGESTS.txt
+          LC_ALL=C sort "${DIGEST_FILES[@]}" > tmp_qualification/GHCR_IMAGE_DIGESTS.txt
 
           for required_var in \
             CONFIG_REVISION_ID \

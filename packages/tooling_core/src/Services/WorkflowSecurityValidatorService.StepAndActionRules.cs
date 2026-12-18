@@ -27,8 +27,18 @@ public static partial class WorkflowSecurityValidatorService
     [GeneratedRegex(@"\|\|\s*(?:true\b|:(?:\s|$|;|\))|exit\s+0\b|echo\b|printf\b)")]
     private static partial Regex MaskedShellErrorRegex();
 
-    [GeneratedRegex(@"\$\{\{\s*(?:inputs\.|github\.event\.inputs\.)")]
-    private static partial Regex DirectInputsInterpolationRegex();
+    [GeneratedRegex(@"'(?:''|[^'])*'")]
+    private static partial Regex SingleQuotedStringLiteralRegex();
+
+    [GeneratedRegex(
+        @"(?<![A-Za-z0-9_.-])(?:inputs|github\.event\.inputs)(?:\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])|\s*\[)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UntrustedInputsContextRegex();
+
+    [GeneratedRegex(
+        @"(?<![A-Za-z0-9_.-])github\.(?:head_ref|event\.(?:pull_request\.(?:title|body|head\.(?:ref|label|repo\.default_branch))|issue\.(?:title|body)|comment\.body|review\.body|review_comment\.body|discussion\.(?:title|body)|pages(?:\.\*|\[\s*\d+\s*\])\.page_name|commits(?:\.\*|\[\s*\d+\s*\])\.(?:message|author\.(?:email|name)|\*)|head_commit\.(?:message|author\.(?:email|name))|workflow_run\.(?:head_branch|head_commit\.(?:message|author\.(?:email|name)))))(?![A-Za-z0-9_-])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UntrustedEventContextRegex();
 
     private static void ValidateStep(
         string relativePath,
@@ -36,10 +46,7 @@ public static partial class WorkflowSecurityValidatorService
         bool triggersPullRequest,
         List<string> errors)
     {
-        foreach (var runLine in step.RunLines.Where(line => DirectInputsInterpolationRegex().IsMatch(line.Text)))
-        {
-            errors.Add($"{relativePath}:{runLine.LineNumber}: Step 'run:' script interpolates workflow inputs directly; pass 'inputs.*' through 'env:' variables to prevent script injection.");
-        }
+        ValidateStepRunInterpolation(relativePath, step, errors);
 
         if (step.Uses is { } uses)
         {
@@ -72,6 +79,30 @@ public static partial class WorkflowSecurityValidatorService
         }
 
         ValidateStepRunScript(relativePath, step, errors);
+    }
+
+    private static void ValidateStepRunInterpolation(string relativePath, ParsedStep step, List<string> errors)
+    {
+        foreach (var (lineNumber, text) in step.RunLines.Concat(step.CommentedRunLines))
+        {
+            bool reportedInputs = false;
+            foreach (Match exprMatch in GitHubExpressionRegex().Matches(text))
+            {
+                string exprBody = exprMatch.Value[3..^2];
+                string stripped = SingleQuotedStringLiteralRegex().Replace(exprBody, "''");
+
+                if (!reportedInputs && UntrustedInputsContextRegex().IsMatch(stripped))
+                {
+                    errors.Add($"{relativePath}:{lineNumber}: Step 'run:' script interpolates workflow inputs directly; pass 'inputs.*' through 'env:' variables to prevent script injection.");
+                    reportedInputs = true;
+                }
+
+                foreach (Match eventMatch in UntrustedEventContextRegex().Matches(stripped))
+                {
+                    errors.Add($"{relativePath}:{lineNumber}: Step 'run:' script interpolates untrusted GitHub context '{eventMatch.Value}' directly; pass it through an 'env:' variable to prevent script injection.");
+                }
+            }
+        }
     }
 
     private static void ValidateStepRunScript(string relativePath, ParsedStep step, List<string> errors)

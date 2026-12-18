@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 
+using Cadence.Topology;
+
 namespace Cadence.ToolingCore.Services;
 
 public static partial class PreCommitOpenApiService
@@ -73,24 +75,11 @@ public static partial class PreCommitOpenApiService
         return [.. projects];
     }
 
-    private static readonly HashSet<string> PlatformProductModules = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "allocate",
-        "assure",
-        "atlas",
-        "beacon",
-        "blueprint",
-        "folio",
-        "lens",
-        "vigil",
-    };
-
     private static bool IsKernelHostedModuleService(string service) =>
-        string.Equals(service, "execution_forms", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(service, "intelligence", StringComparison.OrdinalIgnoreCase);
+        PlatformProductCatalog.IsKernelHostedModule(service);
 
     private static bool IsPlatformHostedModuleService(string service) =>
-        PlatformProductModules.Contains(service);
+        PlatformProductCatalog.IsProductModule(service);
 
     private static string? TryFindServiceCsproj(string repoRoot, string service)
     {
@@ -374,7 +363,7 @@ public static partial class PreCommitOpenApiService
             if (productParts.Length >= 2)
             {
                 string product = productParts[1].ToLowerInvariant();
-                if (PlatformProductModules.Contains(product))
+                if (PlatformProductCatalog.IsProductModule(product))
                 {
                     return product;
                 }

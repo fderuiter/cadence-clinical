@@ -90,6 +90,12 @@ public static class KernelPersistenceServiceCollectionExtensions
         services.TryAddSingleton<IRecoveryScopeAuthorizer, RecoveryScopeAuthorizer>();
         services.TryAddSingleton<KernelWriteAuthorityGuard>();
         services.TryAddSingleton<IKernelWriteAuthorityGuard>(sp => sp.GetRequiredService<KernelWriteAuthorityGuard>());
+        services.TryAddSingleton<PostgresProductWriteReceiptStore>(sp =>
+            new PostgresProductWriteReceiptStore(
+                sp.GetRequiredService<KernelConnectionString>(),
+                sp.GetService<IClock>()));
+        services.TryAddSingleton<IProductWriteReceiptWriter>(sp => sp.GetRequiredService<PostgresProductWriteReceiptStore>());
+        services.TryAddSingleton<IProductWriteReceiptReader>(sp => sp.GetRequiredService<PostgresProductWriteReceiptStore>());
         services.TryAddSingleton<IKernelBackupCaptureService, KernelBackupCaptureService>();
         services.TryAddSingleton<IKernelRecoveryReconciler, KernelRecoveryReconciler>();
         services.TryAddSingleton<IKernelRecoveryActivationService, KernelRecoveryActivationService>();

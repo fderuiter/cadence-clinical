@@ -267,3 +267,22 @@ internal sealed class RecoveryEpochRecord
     public DateTimeOffset ActivatedAt { get; init; }
     public string ReasonForChange { get; init; } = string.Empty;
 }
+
+/// <summary>
+/// Durable product-schema write receipt (<c>kernel.product_write_receipts</c>, <c>CORE-NFR-704</c>) persisted
+/// atomically inside <c>GxPProductWriteTransaction</c> and verified by Host and CLI recovery reconcilers.
+/// Protected by forced Tenant RLS, <c>RESTRICTIVE</c> <c>allocate</c> blinding RLS, <c>KA001</c> insert-only
+/// immutability, and <c>KF001</c> write-authority epoch fencing.
+/// </summary>
+internal sealed class ProductWriteReceiptRecord
+{
+    public Guid Id { get; init; }
+    public TenantId TenantId { get; init; }
+    public string SchemaName { get; init; } = string.Empty;
+    public string EntityName { get; init; } = string.Empty;
+    public string EntityId { get; init; } = string.Empty;
+    public long VersionIndex { get; init; }
+    public string Action { get; init; } = string.Empty;
+    public string BlockHash { get; init; } = string.Empty;
+    public DateTimeOffset RecordedAtUtc { get; init; }
+}

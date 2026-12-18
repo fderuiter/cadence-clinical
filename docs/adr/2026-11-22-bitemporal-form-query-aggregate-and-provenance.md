@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-PLATFORM-20261201-product-taxonomy-and-branding
-- **Enforced-By:** tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormQueryHostPostgresTests.cs
+- **Enforced-By:** products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormQueryHostPostgresTests.cs
 
 > [!NOTE]
 > The 2026-12-01 amendment below governs target implementation. Earlier sections record the original decision and its implementation context.

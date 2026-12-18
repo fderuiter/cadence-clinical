@@ -11,7 +11,7 @@
 - **Superseded-By:** None
 - **Amends:** None
 - **Related-ADRs:** ADR-2449, ADR-2515, ADR-2668
-- **Enforced-By:** tests/Cadence.UnitTests/Security/ProductSigningEndpointGovernanceTests.cs, tests/Cadence.UnitTests/Beacon/BeaconSubjectConsentSignatureEndpointTests.cs, tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs, tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs, tests/Cadence.IntegrationTests/Database/AtomicSignatureConsumptionPostgresTests.cs, tests/Cadence.IntegrationTests/Kernel/KernelSignatureEnlistmentPostgresTests.cs
+- **Enforced-By:** tests/Cadence.UnitTests/Security/ProductSigningEndpointGovernanceTests.cs, products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSubjectConsentSignatureEndpointTests.cs, products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationHttpEndpointTests.cs, tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs, tests/Cadence.IntegrationTests/Database/AtomicSignatureConsumptionPostgresTests.cs, tests/Cadence.IntegrationTests/Kernel/KernelSignatureEnlistmentPostgresTests.cs
 - **Authors:** @fderuiter
 - **Deciders:** @fderuiter
 

@@ -5,6 +5,25 @@ using System.Linq;
 namespace Cadence.Topology;
 
 /// <summary>
+/// Deployment tier classifying whether a topology service is a mandatory 2+8 core host or an opt-in
+/// transitional standalone legacy service.
+/// </summary>
+public enum ServiceTier
+{
+    /// <summary>
+    /// Mandatory 2+8 core host (<c>kernel</c>, <c>platform-host</c>). Outside Development the gateway
+    /// fails closed at startup if its <c>*_SERVICE_URL</c> is missing.
+    /// </summary>
+    CoreHost,
+
+    /// <summary>
+    /// Transitional standalone microservice retained during migration to the 2+8 modular platform.
+    /// Outside Development, omitting its <c>*_SERVICE_URL</c> omits its gateway cluster and routes cleanly.
+    /// </summary>
+    LegacyTransitional,
+}
+
+/// <summary>
 /// One service the gateway routes to: what it is called, where it listens, how the gateway finds it and which API
 /// prefixes it serves.
 /// </summary>
@@ -19,6 +38,7 @@ namespace Cadence.Topology;
 /// </param>
 /// <param name="Database">Whether it needs the PostgreSQL connection and the audit-log key.</param>
 /// <param name="Core">Whether the AppHost's <c>core</c> profile runs it.</param>
+/// <param name="Tier">Whether this service is a mandatory 2+8 <see cref="ServiceTier.CoreHost"/> or an opt-in <see cref="ServiceTier.LegacyTransitional"/> service.</param>
 /// <param name="ReadmeRelativePath">Optional repository-relative path to the service README when not under <c>apps/</c>.</param>
 public sealed record CadenceService(
     string Name,
@@ -28,6 +48,7 @@ public sealed record CadenceService(
     IReadOnlyList<string> RoutePrefixes,
     bool Database,
     bool Core,
+    ServiceTier Tier = ServiceTier.LegacyTransitional,
     string? ReadmeRelativePath = null)
 {
     /// <summary>The gateway's cluster for this service.</summary>
@@ -54,23 +75,20 @@ public static class ServiceTopology
     /// <summary>Every service behind the gateway, in port order.</summary>
     public static IReadOnlyList<CadenceService> Services { get; } =
     [
-        new("designer", "designer", 8001, "DESIGNER_SERVICE_URL", ["studies", "protocols"], Database: false, Core: false),
-        new("etmf", "etmf", 8003, "ETMF_SERVICE_URL", ["etmf"], Database: true, Core: true),
-        new("interop", "interop", 8004, "INTEROP_SERVICE_URL", ["interop"], Database: true, Core: false),
-        new("quality", "quality", 8005, "QUALITY_SERVICE_URL", ["quality"], Database: true, Core: false),
-        new("notifications", "notifications", 8006, "NOTIFICATIONS_SERVICE_URL", ["notifications"], Database: true, Core: false),
-        new("ctms", "ctms", 8007, "CTMS_SERVICE_URL", ["ctms"], Database: true, Core: true),
-        new("safety", "safety", 8008, "SAFETY_SERVICE_URL", ["safety"], Database: true, Core: false),
-        new("tickets", "tickets", 8009, "TICKETS_SERVICE_URL", ["tickets"], Database: true, Core: false),
-        new("eisf", "eisf", 8010, "EISF_SERVICE_URL", ["eisf"], Database: true, Core: false),
-        new("econsent", "econsent", 8011, "ECONSENT_SERVICE_URL", ["econsent"], Database: true, Core: false),
-        new("org", "org", 8012, "ORG_SERVICE_URL", ["org"], Database: true, Core: false),
-        new("fileshare", "fileshare", 8013, "FILESHARE_SERVICE_URL", ["fileshare"], Database: true, Core: false),
-        new("imaging", "imaging", 8014, "IMAGING_SERVICE_URL", ["imaging"], Database: true, Core: false),
-        new("knowledge", "knowledge", 8015, "KNOWLEDGE_SERVICE_URL", ["knowledge", "training"], Database: true, Core: true),
-        new("payments", "payments", 8016, "PAYMENTS_SERVICE_URL", ["payments"], Database: true, Core: false),
-        new("kernel", "kernel-api", 8018, "KERNEL_SERVICE_URL", ["kernel", "ai", "execution/forms"], Database: true, Core: true),
-        new("platform-host", "platform-host", 8020, "PLATFORM_HOST_SERVICE_URL", ["platform", "core", "blueprint", "folio", "atlas", "beacon", "assure", "allocate", "vigil", "lens"], Database: true, Core: true, ReadmeRelativePath: "platform/host/Cadence.Platform.Host/README.md"),
+        new("designer", "designer", 8001, "DESIGNER_SERVICE_URL", ["studies", "protocols"], Database: false, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new("etmf", "etmf", 8003, "ETMF_SERVICE_URL", ["etmf"], Database: true, Core: true, Tier: ServiceTier.LegacyTransitional),
+        new("interop", "interop", 8004, "INTEROP_SERVICE_URL", ["interop"], Database: true, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new("notifications", "notifications", 8006, "NOTIFICATIONS_SERVICE_URL", ["notifications"], Database: true, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new("ctms", "ctms", 8007, "CTMS_SERVICE_URL", ["ctms"], Database: true, Core: true, Tier: ServiceTier.LegacyTransitional),
+        new("safety", "safety", 8008, "SAFETY_SERVICE_URL", ["safety"], Database: true, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new("tickets", "tickets", 8009, "TICKETS_SERVICE_URL", ["tickets"], Database: true, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new("econsent", "econsent", 8011, "ECONSENT_SERVICE_URL", ["econsent"], Database: true, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new("fileshare", "fileshare", 8013, "FILESHARE_SERVICE_URL", ["fileshare"], Database: true, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new("imaging", "imaging", 8014, "IMAGING_SERVICE_URL", ["imaging"], Database: true, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new("knowledge", "knowledge", 8015, "KNOWLEDGE_SERVICE_URL", ["knowledge", "training"], Database: true, Core: true, Tier: ServiceTier.LegacyTransitional),
+        new("payments", "payments", 8016, "PAYMENTS_SERVICE_URL", ["payments"], Database: true, Core: false, Tier: ServiceTier.LegacyTransitional),
+        new(PlatformProductCatalog.KernelHostServiceName, "kernel-api", 8018, "KERNEL_SERVICE_URL", PlatformProductCatalog.KernelHostRoutePrefixes, Database: true, Core: true, Tier: ServiceTier.CoreHost),
+        new(PlatformProductCatalog.PlatformHostServiceName, "platform-host", 8020, "PLATFORM_HOST_SERVICE_URL", PlatformProductCatalog.PlatformHostRoutePrefixes, Database: true, Core: true, Tier: ServiceTier.CoreHost, ReadmeRelativePath: "platform/host/Cadence.Platform.Host/README.md"),
     ];
 
     /// <summary>The service called <paramref name="name"/>.</summary>
