@@ -32,7 +32,6 @@ using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -290,11 +289,9 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
 
     private HttpClient Client(string tenantCode, string userId)
     {
-        _host ??= new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .ConfigureTestServices(services =>
+        _host ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
+            configureServices: services =>
             {
                 services.AddDeclaredKernelErrorsCheck();
                 services.RemoveAll<ICollectionInstanceRecords>();
@@ -302,7 +299,7 @@ public sealed partial class ExecutionOutboxEditChecksPostgresTests
                 services.AddSingleton<ICollectionInstanceRecords>(_recordsSpy);
                 services.RemoveAll<KernelBackgroundOptions>();
                 services.AddSingleton(new KernelBackgroundOptions { RelayInterval = TimeSpan.FromHours(1) });
-            }));
+            });
         return _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
     }
 

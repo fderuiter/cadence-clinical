@@ -41,7 +41,6 @@ using Cadence.TestSupport.Kernel.Protocol;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,8 +73,8 @@ public sealed partial class ExecutionFormQueryHostPostgresTests(FolioEcrfPostgre
 
     private readonly FolioEcrfScenario _scenario = new(fixture);
     private readonly SqlCommandCollector _sql = new();
-    private WebApplicationFactory<Cadence.Kernel.Host.Program>? _host;
-    private WebApplicationFactory<Cadence.Kernel.Host.Program>? _sharedClockHost;
+    private FolioEcrfTestHost? _host;
+    private FolioEcrfTestHost? _sharedClockHost;
 
     public void Dispose()
     {

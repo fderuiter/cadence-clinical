@@ -40,7 +40,6 @@ using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -256,11 +255,9 @@ public sealed partial class ExecutionFormProjectionPerfPostgresTests
 
         var escalationClock = new Cadence.Testing.Time.FakeClock(fixture.Clock.UtcNow.AddMinutes(1));
         var escalationSpy = new DelegatingRecordsSpy(fixture.CollectionInstanceRecords);
-        using var escalationHost = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .ConfigureTestServices(services =>
+        using var escalationHost = FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
+            configureServices: services =>
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IClock>();
@@ -274,7 +271,7 @@ public sealed partial class ExecutionFormProjectionPerfPostgresTests
                     RelayInterval = TimeSpan.FromHours(1),
                     ActivityInterval = TimeSpan.FromHours(1),
                 });
-            }));
+            });
         using var monitor = escalationHost.CreateSignedClient(new GatewayIdentity(Monitor, [], [], TenantId: code));
         foreach (var (_, _, formId, obsId) in sitesAndForms.Take(2))
         {

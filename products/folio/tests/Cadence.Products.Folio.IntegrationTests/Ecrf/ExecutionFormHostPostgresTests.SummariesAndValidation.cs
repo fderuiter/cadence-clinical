@@ -22,7 +22,6 @@ using Cadence.Testing.Security;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -464,18 +463,16 @@ public sealed partial class ExecutionFormHostPostgresTests
 
     private HttpClient Client(string tenantCode, string userId)
     {
-        _host ??= new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .ConfigureLogging(logging => logging.AddProvider(_sql))
+        _host ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
 
             // Every error a form endpoint returns must be one its command declares (ADR-2600 §4.5).
-            .ConfigureTestServices(services =>
+            configureServices: services =>
             {
                 services.RemoveAll<IHostedService>();
                 services.AddDeclaredKernelErrorsCheck();
-            }));
+            },
+            configureLogging: logging => logging.AddProvider(_sql));
         _host.Server.PreserveExecutionContext = true;
         return _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
     }

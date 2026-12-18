@@ -23,7 +23,6 @@ using Cadence.Testing.Security;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 using Npgsql;
 
@@ -191,11 +190,7 @@ public sealed class FolioEnrollmentSyncPostgresTests(
             new IssueGrant(tenant, GrantId.New(), Actor.Person(dmActor), "lock.read", null, AuthorityScope.Study(study), now, null, false, FolioEcrfScenario.Key(), "Grant lock readiness read"),
             ct);
 
-        await using var host = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseEnvironment("Development")
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", kernelFixture.ConnectionString));
+        await using var host = FolioEcrfTestHost.Start(kernelFixture.ConnectionString);
 
         using HttpClient client = host.CreateSignedClient(new GatewayIdentity(dmActor, ["data_manager"], [], TenantId: tenantCode));
 

@@ -23,7 +23,6 @@
     <ProjectReference Include="..\..\..\..\packages\kernel\src\Cadence.Standards\Cadence.Standards.csproj" />
     <ProjectReference Include="..\..\..\..\packages\security\src\Cadence.Security.csproj" />
     <ProjectReference Include="..\..\..\..\packages\testing\src\Cadence.Testing.csproj" />
-    <ProjectReference Include="..\..\..\..\apps\kernel-api\src\Cadence.Kernel.Host.csproj" />
     <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Core\Cadence.TestSupport.Core.csproj" />
     <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Kernel\Cadence.TestSupport.Kernel.csproj" />
     <ProjectReference Include="..\..\..\..\tests\Cadence.TestSupport.Xunit\Cadence.TestSupport.Xunit.csproj" />
@@ -37,7 +36,6 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="FluentAssertions" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>

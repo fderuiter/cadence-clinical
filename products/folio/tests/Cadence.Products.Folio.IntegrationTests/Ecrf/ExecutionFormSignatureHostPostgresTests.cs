@@ -24,7 +24,6 @@ using Cadence.Testing.Security;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 
@@ -51,7 +50,7 @@ public sealed class ExecutionFormSignatureHostPostgresTests(FolioEcrfPostgresFix
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, AllowOutOfOrderMetadataProperties = true };
 
     private readonly FolioEcrfScenario _scenario = new(fixture);
-    private WebApplicationFactory<Cadence.Kernel.Host.Program>? _host;
+    private FolioEcrfTestHost? _host;
 
     public void Dispose() => _host?.Dispose();
 
@@ -452,13 +451,11 @@ public sealed class ExecutionFormSignatureHostPostgresTests(FolioEcrfPostgresFix
 
     private HttpClient Client(string tenantCode, string userId)
     {
-        _host ??= new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
+        _host ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
 
             // Every error the signature route returns must be one its command declares (ADR-2600 §4.5).
-            .ConfigureTestServices(services => services.AddDeclaredKernelErrorsCheck()));
+            configureServices: services => services.AddDeclaredKernelErrorsCheck());
         return _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
     }
 

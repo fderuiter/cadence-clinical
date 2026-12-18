@@ -40,7 +40,6 @@ using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -90,7 +89,7 @@ public sealed partial class ExecutionFormProjectionPerfPostgresTests(
 
     private readonly FolioEcrfScenario _scenario = new(fixture);
     private DelegatingRecordsSpy? _recordsSpy;
-    private WebApplicationFactory<Cadence.Kernel.Host.Program>? _host;
+    private FolioEcrfTestHost? _host;
 
     public void Dispose() => _host?.Dispose();
 

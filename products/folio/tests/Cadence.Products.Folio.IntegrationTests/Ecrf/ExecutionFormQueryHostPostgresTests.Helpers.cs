@@ -41,7 +41,6 @@ using Cadence.TestSupport.Kernel.Protocol;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -102,14 +101,11 @@ public sealed partial class ExecutionFormQueryHostPostgresTests
 
     private HttpClient Client(string tenantCode, string userId)
     {
-        _host ??= new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .ConfigureLogging(logging => logging.AddProvider(_sql))
+        _host ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
 
             // Every error a query endpoint returns must be one its command declares (ADR-2600 §4.5).
-            .ConfigureTestServices(services =>
+            configureServices: services =>
             {
                 services.AddDeclaredKernelErrorsCheck();
                 services.RemoveAll<KernelBackgroundOptions>();
@@ -118,18 +114,17 @@ public sealed partial class ExecutionFormQueryHostPostgresTests
                     RelayInterval = TimeSpan.FromHours(1),
                     ActivityInterval = TimeSpan.FromHours(1),
                 });
-            }));
+            },
+            configureLogging: logging => logging.AddProvider(_sql));
         _host.Server.PreserveExecutionContext = true;
         return _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
     }
 
     private HttpClient ClientWithSharedClock(string tenantCode, string userId)
     {
-        _sharedClockHost ??= new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .ConfigureTestServices(services =>
+        _sharedClockHost ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
+            configureServices: services =>
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IClock>();
@@ -141,7 +136,7 @@ public sealed partial class ExecutionFormQueryHostPostgresTests
                     RelayInterval = TimeSpan.FromHours(1),
                     ActivityInterval = TimeSpan.FromHours(1),
                 });
-            }));
+            });
         return _sharedClockHost.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
     }
 

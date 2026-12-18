@@ -28,7 +28,6 @@ using Cadence.Testing.Security;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,7 +65,7 @@ public sealed class FormQueryWorklistBenchmarkPostgresTests(FolioEcrfPostgresFix
 
     private readonly FolioEcrfScenario _scenario = new(fixture);
     private readonly SqlCommandCollector _sql = new();
-    private WebApplicationFactory<Cadence.Kernel.Host.Program>? _host;
+    private FolioEcrfTestHost? _host;
 
     public void Dispose()
     {
@@ -290,16 +289,9 @@ public sealed class FormQueryWorklistBenchmarkPostgresTests(FolioEcrfPostgresFix
 
     private HttpClient Client(string tenantCode, string userId)
     {
-        _host ??= new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .ConfigureLogging(logging =>
-            {
-                logging.ClearProviders();
-                logging.AddProvider(_sql);
-            })
-            .ConfigureTestServices(services =>
+        _host ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
+            configureServices: services =>
             {
                 services.AddDeclaredKernelErrorsCheck();
                 services.RemoveAll<KernelBackgroundOptions>();
@@ -308,7 +300,12 @@ public sealed class FormQueryWorklistBenchmarkPostgresTests(FolioEcrfPostgresFix
                     RelayInterval = TimeSpan.FromHours(1),
                     ActivityInterval = TimeSpan.FromHours(1),
                 });
-            }));
+            },
+            configureLogging: logging =>
+            {
+                logging.ClearProviders();
+                logging.AddProvider(_sql);
+            });
         _host.Server.PreserveExecutionContext = true;
         return _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
     }

@@ -36,7 +36,6 @@ using Cadence.TestSupport.Kernel.Protocol;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -166,16 +165,9 @@ public sealed partial class ExecutionSdvAlertPostgresTests
 
     private HttpClient Client(string tenantCode, string userId)
     {
-        _host ??= new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .ConfigureLogging(logging =>
-            {
-                logging.ClearProviders();
-                logging.AddProvider(_sql);
-            })
-            .ConfigureTestServices(services =>
+        _host ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
+            configureServices: services =>
             {
                 services.AddDeclaredKernelErrorsCheck();
                 services.RemoveAll<IClock>();
@@ -188,7 +180,12 @@ public sealed partial class ExecutionSdvAlertPostgresTests
                 });
                 DecorateService<IObservationRecords>(services, inner => new CountingObservationRecords(inner, _probes));
                 DecorateService<IKernelReadAccess>(services, inner => new CountingKernelReadAccess(inner, _probes));
-            }));
+            },
+            configureLogging: logging =>
+            {
+                logging.ClearProviders();
+                logging.AddProvider(_sql);
+            });
         _host.Server.PreserveExecutionContext = true;
         return _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
     }

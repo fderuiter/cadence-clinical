@@ -40,7 +40,6 @@ using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -124,11 +123,9 @@ public sealed partial class ExecutionFormProjectionPerfPostgresTests
 
     private HttpClient Client(string tenantCode, string userId)
     {
-        _host ??= new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
-            .UseTestGatewaySecret()
-            .UseTestBiometricLivenessKey()
-            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .ConfigureTestServices(services =>
+        _host ??= FolioEcrfTestHost.Start(
+            fixture.ConnectionString,
+            configureServices: services =>
             {
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<IClock>();
@@ -143,7 +140,7 @@ public sealed partial class ExecutionFormProjectionPerfPostgresTests
                     RelayInterval = TimeSpan.FromHours(1),
                     ActivityInterval = TimeSpan.FromHours(1),
                 });
-            }));
+            });
         var client = _host.CreateSignedClient(new GatewayIdentity(userId, [], [], TenantId: tenantCode));
         client.Timeout = TimeSpan.FromMinutes(5);
         return client;

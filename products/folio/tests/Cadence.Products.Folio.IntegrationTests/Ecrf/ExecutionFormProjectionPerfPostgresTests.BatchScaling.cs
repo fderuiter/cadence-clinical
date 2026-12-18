@@ -40,7 +40,6 @@ using Cadence.TestSupport.Kernel.Protocol;
 
 using FluentAssertions;
 
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -55,6 +54,7 @@ using Xunit;
 using static Cadence.Products.Folio.IntegrationTests.Ecrf.FolioEcrfScenario;
 
 namespace Cadence.Products.Folio.IntegrationTests.Ecrf;
+
 public sealed partial class ExecutionFormProjectionPerfPostgresTests
 {
     [Fact(DisplayName = "BatchHydrationAndRulePackPreview_ScaleLinearlyAcross500To5000FormsInPostgres")]
