@@ -5,7 +5,7 @@ using Cadence.Kernel.Protocol.Design;
 namespace Cadence.TestSupport.Kernel.Protocol;
 
 /// <summary>Protocol designs (ADR-2472) for tests: a minimal one with no outside references, and a complete one.</summary>
-internal static class ProtocolDesignSamples
+public static class ProtocolDesignSamples
 {
     /// <summary>A two-arm design that refers to nothing outside itself, so it can be submitted in any tenant.</summary>
     public static string Minimal { get; } = ProtocolDesignDocument.Write(MinimalDesign());

@@ -13,7 +13,7 @@ namespace Cadence.TestSupport.Kernel.Standards;
 /// (1 mg/dL = 0.0555 mmol/L) is the sponsor's stated conversion, which is data in the specification, not a rule of the
 /// engine.
 /// </summary>
-internal static class SampleMappingSpecifications
+public static class SampleMappingSpecifications
 {
     /// <summary>The SDTM CT version the samples name.</summary>
     public static readonly CodeSystemVersionRef SdtmCt = new("sdtmct", "2024-09-27");

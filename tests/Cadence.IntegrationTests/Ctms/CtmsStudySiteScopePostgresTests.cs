@@ -15,7 +15,6 @@ using Cadence.Apps.Ctms.Infrastructure.Persistence;
 using Cadence.Database;
 using Cadence.Database.Audit;
 using Cadence.Database.Tenancy;
-using Cadence.IntegrationTests.Database;
 using Cadence.Security.Authentication;
 using Cadence.Testing.Hosting;
 using Cadence.Testing.Security;

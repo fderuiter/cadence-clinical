@@ -16,11 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Cadence.TestSupport.Core\Cadence.TestSupport.Core.csproj" />
-    <ProjectReference Include="..\..\packages\testing\src\Cadence.Testing.csproj" />
-    <ProjectReference Include="..\..\packages\topology\src\Cadence.Topology.csproj" />
-    <ProjectReference Include="..\..\packages\kernel\src\Cadence.Kernel.Domain\Cadence.Kernel.Domain.csproj" />
-    <ProjectReference Include="..\..\packages\kernel\src\Cadence.Kernel.Persistence\Cadence.Kernel.Persistence.csproj" />
-    <ProjectReference Include="..\..\packages\kernel\src\Cadence.Rules\Cadence.Rules.csproj" />
+    <ProjectReference Include="..\Cadence.TestSupport.Kernel\Cadence.TestSupport.Kernel.csproj" />
     <ProjectReference Include="..\..\apps\ctms\src\Cadence.Apps.Ctms.csproj" />
     <ProjectReference Include="..\..\apps\econsent\src\Cadence.Apps.Econsent.csproj" />
     <ProjectReference Include="..\..\apps\eisf\src\Cadence.Apps.Eisf.csproj" />
@@ -35,11 +31,6 @@
     <ProjectReference Include="..\..\apps\quality\src\Cadence.Apps.Quality.csproj" />
     <ProjectReference Include="..\..\apps\safety\src\Cadence.Apps.Safety.csproj" />
     <ProjectReference Include="..\..\apps\tickets\src\Cadence.Apps.Tickets.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- Pins EF Core Relational to the central version; see InMemorySubjectRepository for the conflict it avoids. -->
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
 
 </Project>

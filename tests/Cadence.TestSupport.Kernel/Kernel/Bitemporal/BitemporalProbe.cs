@@ -14,7 +14,7 @@ namespace Cadence.TestSupport.Kernel.Bitemporal;
 /// translation, K-TIME-1 trigger, K-TIME-2 exclusion constraint) before the first production bitemporal table lands.
 /// Test-only; never mapped by <see cref="KernelDbContext"/>.
 /// </summary>
-internal sealed class ProbeFact : IBitemporalEntity
+public sealed class ProbeFact : IBitemporalEntity
 {
     private ProbeFact()
     {
@@ -50,7 +50,7 @@ internal sealed class ProbeFact : IBitemporalEntity
 }
 
 /// <summary>Maps <see cref="ProbeFact"/> to <c>kernel.probe_facts</c> the way a kernel bitemporal table is mapped.</summary>
-internal sealed class ProbeDbContext(DbContextOptions<ProbeDbContext> options) : DbContext(options)
+public sealed class ProbeDbContext(DbContextOptions<ProbeDbContext> options) : DbContext(options)
 {
     public const string Table = "probe_facts";
 

@@ -238,6 +238,8 @@
     </Project>
     <Project Path="tests/Cadence.IntegrationTests/Cadence.IntegrationTests.csproj" />
     <Project Path="tests/Cadence.TestSupport.Core/Cadence.TestSupport.Core.csproj" />
+    <Project Path="tests/Cadence.TestSupport.Kernel/Cadence.TestSupport.Kernel.csproj" />
+    <Project Path="tests/Cadence.TestSupport.Xunit/Cadence.TestSupport.Xunit.csproj" />
     <Project Path="tests/Cadence.TestSupport/Cadence.TestSupport.csproj" />
     <Project Path="tests/Cadence.UnitTests/Cadence.UnitTests.csproj">
       <Platform Solution="*|x64" Project="x64" />

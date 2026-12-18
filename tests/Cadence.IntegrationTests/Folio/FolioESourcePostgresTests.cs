@@ -12,7 +12,6 @@ using Cadence.Core.GxP.Execution;
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
-using Cadence.IntegrationTests.Database;
 using Cadence.Products.Folio.Contracts;
 using Cadence.Products.Folio.Persistence;
 using Cadence.Security.Authentication;

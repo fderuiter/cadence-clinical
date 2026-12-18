@@ -4,7 +4,7 @@ using System.IO;
 namespace Cadence.TestSupport.Kernel.Protocol;
 
 /// <summary>The USDM documents in <c>tests/fixtures/usdm</c> (see its README for their sources and licence).</summary>
-internal static class UsdmSamples
+public static class UsdmSamples
 {
     /// <summary>The file name, without extension, of the CDISC USDM 4.0.0 example study "full_1".</summary>
     public const string CdiscExample = "cdisc_usdm4_full_1";

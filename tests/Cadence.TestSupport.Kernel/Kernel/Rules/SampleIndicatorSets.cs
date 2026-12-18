@@ -13,7 +13,7 @@ using Cadence.Rules.Packs;
 namespace Cadence.TestSupport.Kernel.Rules;
 
 /// <summary>A small Study Pulse indicator set (ADR-2488) and matching records, shared by the unit and integration tests.</summary>
-internal static class SampleIndicatorSets
+public static class SampleIndicatorSets
 {
     /// <summary>The population the enrollment indicators count.</summary>
     public const string Enrollments = KernelPopulations.Enrollments;

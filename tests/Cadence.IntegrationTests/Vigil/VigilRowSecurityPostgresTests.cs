@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Cadence.IntegrationTests.Database;
 using Cadence.Testing;
 
 using FluentAssertions;

@@ -12,7 +12,6 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Persistence;
 using Cadence.Core.GxP.Security;
-using Cadence.IntegrationTests.Database;
 using Cadence.IntegrationTests.Kernel;
 using Cadence.Kernel;
 using Cadence.Kernel.Application.Authorization;
