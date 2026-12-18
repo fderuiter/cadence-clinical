@@ -235,6 +235,92 @@ public sealed class BeaconEdgeHardeningTests(WebApplicationFactory<BeaconPortalE
             "spoofed X-Forwarded-For from an untrusted peer must be ignored so the peer IP is throttled");
     }
 
+    [Fact]
+    [KernelRule("K-SCOPE-1")]
+    public async Task PortalForwardedHeaders_ComposeEnvironment_PartitionsAnonymousRateLimitsAcrossForwardedClients()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+
+        // Exact CADENCE_TRUSTED_PROXIES convention from docker/docker-compose.yml (no BeaconPortal:ForwardedHeaders overrides).
+        const string composeTrustedProxies = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16";
+
+        // 1. Compose front proxy peer (172.18.0.5 inside 172.16.0.0/12): distinct forwarded clients get distinct buckets.
+        using WebApplicationFactory<BeaconPortalEntryPoint> composeProxyFactory = CreateRateLimitedPortalFactoryWithTrustedProxiesEnv(
+            simulatedPeerIp: IPAddress.Parse("172.18.0.5"),
+            cadenceTrustedProxies: composeTrustedProxies);
+        using HttpClient proxyClient = composeProxyFactory.CreateClient();
+
+        using (var reqA1 = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/participant/studies/{studyKey}/eligibility"))
+        {
+            reqA1.Headers.Add("X-Forwarded-For", "203.0.113.10");
+            (await proxyClient.SendAsync(reqA1, ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        using (var reqB1 = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/participant/studies/{studyKey}/eligibility"))
+        {
+            reqB1.Headers.Add("X-Forwarded-For", "203.0.113.11");
+            (await proxyClient.SendAsync(reqB1, ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized,
+                "two forwarded clients behind the compose proxy must receive separate anonymous rate-limit buckets");
+        }
+
+        using (var reqA2 = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/participant/studies/{studyKey}/eligibility"))
+        {
+            reqA2.Headers.Add("X-Forwarded-For", "203.0.113.10");
+            (await proxyClient.SendAsync(reqA2, ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests,
+                "repeat request from client A must exhaust only client A's 1-permit bucket");
+        }
+
+        // 2. Untrusted external peer (198.51.100.25 outside compose CIDRs): spoofed X-Forwarded-For is ignored.
+        using WebApplicationFactory<BeaconPortalEntryPoint> untrustedFactory = CreateRateLimitedPortalFactoryWithTrustedProxiesEnv(
+            simulatedPeerIp: IPAddress.Parse("198.51.100.25"),
+            cadenceTrustedProxies: composeTrustedProxies);
+        using HttpClient untrustedClient = untrustedFactory.CreateClient();
+
+        using (var spoofed1 = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/participant/studies/{studyKey}/eligibility"))
+        {
+            spoofed1.Headers.Add("X-Forwarded-For", "203.0.113.50");
+            (await untrustedClient.SendAsync(spoofed1, ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        using var spoofed2 = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/participant/studies/{studyKey}/eligibility");
+        spoofed2.Headers.Add("X-Forwarded-For", "203.0.113.99");
+        (await untrustedClient.SendAsync(spoofed2, ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests,
+            "spoofed X-Forwarded-For from an untrusted peer must be ignored under compose CADENCE_TRUSTED_PROXIES");
+    }
+
+    [Theory]
+    [InlineData("not-a-proxy")]
+    [InlineData("10.0.0.0/33")]
+    [KernelRule("K-SCOPE-1")]
+    public void PortalForwardedHeaders_MalformedCadenceTrustedProxies_FailsHostStartup(string malformedTrustedProxies)
+    {
+        using WebApplicationFactory<BeaconPortalEntryPoint> factory = new WebApplicationFactory<BeaconPortalEntryPoint>()
+            .WithWebHostBuilder(builder => builder
+                .UseTestBeaconPortalKeys()
+                .UseSetting(BeaconPortalForwardedHeadersOptions.TrustedProxiesKey, malformedTrustedProxies));
+
+        Action startHost = () => _ = factory.CreateClient();
+        startHost.Should().Throw<InvalidOperationException>()
+            .WithMessage($"*{BeaconPortalForwardedHeadersOptions.TrustedProxiesKey}*");
+    }
+
+    private WebApplicationFactory<BeaconPortalEntryPoint> CreateRateLimitedPortalFactoryWithTrustedProxiesEnv(
+        IPAddress simulatedPeerIp,
+        string cadenceTrustedProxies) =>
+        new WebApplicationFactory<BeaconPortalEntryPoint>()
+            .WithWebHostBuilder(builder => builder
+                .UseTestBeaconPortalKeys()
+                .UseSetting("BeaconPortal:RateLimiting:AnonymousPermitLimit", "1")
+                .UseSetting("BeaconPortal:RateLimiting:WindowSeconds", "60")
+                .UseSetting(BeaconPortalForwardedHeadersOptions.TrustedProxiesKey, cadenceTrustedProxies)
+                .ConfigureTestServices(services =>
+                {
+                    services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter>(new SimulatedRemoteIpStartupFilter(simulatedPeerIp)));
+                    services.AddHttpClient<BeaconInternalParticipantClient>()
+                        .ConfigurePrimaryHttpMessageHandler(() => _backendHost.Server.CreateHandler());
+                }));
+
     private WebApplicationFactory<BeaconPortalEntryPoint> CreateRateLimitedPortalFactory(
         IPAddress simulatedPeerIp,
         string knownProxyIp) =>
