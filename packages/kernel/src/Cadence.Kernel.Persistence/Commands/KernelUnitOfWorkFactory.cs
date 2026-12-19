@@ -27,7 +27,8 @@ internal enum CommitStage
 /// <summary>
 /// Creates a <see cref="KernelCommandTransaction"/> with its own <see cref="KernelDbContext"/> per command, able to open
 /// the registered module stores on the same connection (ADR-2600) and composing DI-registered transaction participants,
-/// K-TX-1 multi-aggregate rules, and SQL error classifiers.
+/// K-TX-1 multi-aggregate rules, and SQL error classifiers. The <see cref="KernelTransactionBuiltIns"/> are always
+/// included, so a factory composed without <c>AddKernelPersistence</c> still runs every required commit step.
 /// </summary>
 internal sealed class KernelUnitOfWorkFactory(
     KernelTenantDbContextFactory contextFactory,
@@ -39,10 +40,20 @@ internal sealed class KernelUnitOfWorkFactory(
 {
     private readonly IModuleCommandStore[] _moduleStores = [.. moduleStores];
     private readonly IKernelTransactionCommitParticipant[] _commitParticipants =
-        [.. (commitParticipants ?? []).OrderBy(p => p.Order)];
+        [.. KernelTransactionBuiltIns.WithBuiltIns(commitParticipants, KernelTransactionBuiltIns.CommitParticipants).OrderBy(p => p.Order)];
     private readonly IKernelMultiAggregateRule[] _multiAggregateRules =
-        [.. (multiAggregateRules ?? []).OrderBy(r => r.Order)];
-    private readonly IKernelSqlErrorClassifier[] _sqlErrorClassifiers = [.. (sqlErrorClassifiers ?? [])];
+        [.. KernelTransactionBuiltIns.WithBuiltIns(multiAggregateRules, KernelTransactionBuiltIns.MultiAggregateRules).OrderBy(r => r.Order)];
+    private readonly IKernelSqlErrorClassifier[] _sqlErrorClassifiers =
+        [.. KernelTransactionBuiltIns.WithBuiltIns(sqlErrorClassifiers, KernelTransactionBuiltIns.SqlErrorClassifiers)];
+
+    /// <summary>The commit participants every transaction from this factory runs, in execution order.</summary>
+    internal IReadOnlyList<IKernelTransactionCommitParticipant> CommitParticipants => _commitParticipants;
+
+    /// <summary>The K-TX-1 multi-aggregate rules every transaction from this factory applies, in evaluation order.</summary>
+    internal IReadOnlyList<IKernelMultiAggregateRule> MultiAggregateRules => _multiAggregateRules;
+
+    /// <summary>The SQL error classifiers every transaction from this factory consults.</summary>
+    internal IReadOnlyList<IKernelSqlErrorClassifier> SqlErrorClassifiers => _sqlErrorClassifiers;
 
     /// <summary>Test hook: invoked at each <see cref="CommitStage"/>; throwing aborts the commit.</summary>
     internal Action<CommitStage>? FaultInjector { get; set; }
