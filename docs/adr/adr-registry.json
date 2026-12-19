@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 660,
-    "active": 438,
+    "total": 661,
+    "active": 439,
     "byStatus": {
-      "Accepted": 180,
+      "Accepted": 181,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 308,
+    "activeWithConcreteEnforcement": 309,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.32
+    "enforcementCoveragePercent": 70.39
   },
   "adrs": [
     {
@@ -16414,6 +16414,39 @@
         "tests/Cadence.ArchitectureTests/Architecture/PrdRequirementCoverageTests.cs",
         "packages/cli/src/Services/PermissionMatrixRatchetService.cs",
         "packages/cli/src/Services/BaselineRatchetService.cs"
+      ]
+    },
+    {
+      "id": "ADR-SECURITY-20261219-unified-spdx-license-gate-fluentassertions-apache-pin-and-cyclonedx-sboms",
+      "title": "Unified SPDX License Gate, Apache-2.0 FluentAssertions 7.x Pin, and Attested CycloneDX Release SBOMs",
+      "category": "security",
+      "path": "docs/adr/security/2026-12-19-unified-spdx-license-gate-fluentassertions-apache-pin-and-cyclonedx-sboms.md",
+      "date": "2026-12-19",
+      "lastRevised": "2026-12-19",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "ICH E6(R3)",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2524",
+        "ADR-COMPLIANCE-20261213-core-regulatory-applicability-control-mapping-and-pre-deployment-gate"
+      ],
+      "enforcedBy": [
+        "packages/tooling_core/src/Services/LicenseComplianceService.cs",
+        "packages/tooling_core/src/Services/DependencyValidatorService.DotNetPackages.cs",
+        "packages/cli/src/Services/Gates/ContractsAndFrontendGates.cs",
+        ".github/workflows/ci.yml",
+        ".github/workflows/qualify-release-candidate.yml",
+        ".github/workflows/production-pipeline.yml",
+        "tests/Cadence.UnitTests/Packages/LicenseComplianceServiceTests.cs"
       ]
     },
     {
