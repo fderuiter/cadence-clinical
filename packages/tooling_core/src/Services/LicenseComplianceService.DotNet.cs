@@ -22,6 +22,27 @@ public static partial class LicenseComplianceService
         ["https://www.apache.org/licenses/LICENSE-2.0"] = "Apache-2.0",
     };
 
+    /// <summary>
+    /// SPDX <c>LicenseRef</c> reported for an embedded license file that reads as commercial, proprietary or copyleft. It
+    /// is on no allowlist, so the package fails unless the policy ledger grants it a scoped exemption.
+    /// </summary>
+    private const string CommercialOrCopyleftLicenseFileId = "LicenseRef-Commercial-Or-Copyleft-License-File";
+
+    /// <summary>Phrases that mark an embedded license file as commercial, proprietary or copyleft.</summary>
+    private static readonly string[] RestrictiveLicenseFileMarkers =
+    [
+        "commercial license",
+        "commercial use license",
+        "proprietary license",
+        "proprietary software",
+        "non-commercial",
+        "noncommercial",
+        "GNU AFFERO GENERAL PUBLIC LICENSE",
+        "GNU GENERAL PUBLIC LICENSE",
+        "Server Side Public License",
+        "Business Source License",
+    ];
+
     private static int ScanDotNetEcosystem(
         string repoRoot,
         LicensePolicyDocument policy,
@@ -49,7 +70,7 @@ public static partial class LicenseComplianceService
         foreach (string assetsPath in assetsFiles)
         {
             bool isTestProject = IsTestProjectAssetsPath(repoRoot, assetsPath);
-            CollectNugetPackagesFromAssets(assetsPath, isTestProject, packages, packageFolders);
+            CollectNugetPackagesFromAssets(repoRoot, assetsPath, isTestProject, packages, packageFolders, findings);
         }
 
         var projectRefMetadata = CollectNugetPackageReferenceMetadata(repoRoot);
@@ -167,10 +188,12 @@ public static partial class LicenseComplianceService
     }
 
     private static void CollectNugetPackagesFromAssets(
+        string repoRoot,
         string assetsPath,
         bool isTestProject,
         Dictionary<(string Id, string Version), ResolvedNugetPackage> packages,
-        HashSet<string> packageFolders)
+        HashSet<string> packageFolders,
+        List<LicenseFinding> findings)
     {
         try
         {
@@ -230,9 +253,17 @@ public static partial class LicenseComplianceService
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // Malformed project.assets.json is surfaced if zero packages resolve or via dotnet restore.
+            // Fail closed: an unreadable restore graph means this project's packages were never checked, so the
+            // compliance report must not pass.
+            string relativeAssetsPath = Path.GetRelativePath(repoRoot, assetsPath).Replace('\\', '/');
+            findings.Add(new LicenseFinding(
+                "nuget",
+                "<assets-unreadable>",
+                "0.0.0",
+                "<missing>",
+                $"Could not read '{relativeAssetsPath}': {ex.Message}. Run 'dotnet restore Cadence.slnx' and retry."));
         }
     }
 
@@ -344,6 +375,13 @@ public static partial class LicenseComplianceService
         if (text.Contains("SQLite is Public Domain", StringComparison.OrdinalIgnoreCase))
         {
             return "Unlicense";
+        }
+
+        // A commercial, proprietary or copyleft license often carries MIT or Apache third-party notices; classify it before
+        // the permissive markers so those notices cannot make the whole file read as permissive.
+        if (Array.Exists(RestrictiveLicenseFileMarkers, marker => text.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+        {
+            return CommercialOrCopyleftLicenseFileId;
         }
 
         if (text.Contains("Apache License", StringComparison.OrdinalIgnoreCase) &&
