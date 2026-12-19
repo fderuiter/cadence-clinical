@@ -70,6 +70,18 @@ public partial class LocalCiPlanTests
             frontendResult["frontend"].Should().Be("true", $"'{frontendPath}' must trigger FRONTEND=true so unit-tests runs vitest.config.mjs");
         }
 
+        foreach (string gxpSnapshotPath in new[]
+        {
+            "docs/SDLC/Requirements_Traceability_Matrix.md",
+            "docs/SDLC/IQ_OQ_PQ_Execution_Report.md",
+            "docs/SDLC/runs/IQ_OQ_PQ_Execution_Report_20261219_042500.md",
+        })
+        {
+            var gxpSnapshotResult = RunClassifyScript(gxpSnapshotPath);
+            gxpSnapshotResult["dotnet"].Should().Be("true", $"'{gxpSnapshotPath}' is a GxP snapshot document and needs the .NET evidence suites");
+            gxpSnapshotResult["frontend"].Should().Be("true", $"'{gxpSnapshotPath}' is a GxP snapshot document; without FRONTEND=true unit-tests is skipped and the snapshot comparison reports every Vitest-tagged test as not executed");
+        }
+
         var beaconContracts = RunClassifyScript("products/beacon/Cadence.Beacon.Edge.Contracts/Dto.cs");
         beaconContracts["container_scan"].Should().Be("true");
         ExtractMatrixTargets(beaconContracts["container_matrix"]).Should().Contain("platform-host")

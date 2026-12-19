@@ -1724,7 +1724,9 @@ jobs:
             esac
 
             case "$file" in
-              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/generate-env-registry.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|scripts/setup-git-hooks.js|docs/openapi/*)
+              apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*|tools/frontend-checks/*|tools/eslint-plugin-cadence/*|tools/generators/*|tools/approved-dependencies.json|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|DESIGN.md|vitest.config.*|eslint.config.*|eslint.frontend.config.*|.dependency-cruiser.frontend.cjs|.prettierrc|.prettierignore|tsconfig*.json|vite.config.*|docs/.vitepress/*|scripts/build-docs.js|scripts/generate-parity-views.mjs|scripts/generate-env-registry.mjs|scripts/stitch-sync.mjs|scripts/eslint/*|scripts/eslint-drawer-overlay-guard.mjs|scripts/playwright-*|scripts/vite-*|scripts/tests/*|scripts/check_duplicate_identifiers.js|scripts/setup-git-hooks.js|docs/openapi/*|docs/SDLC/Requirements_Traceability_Matrix.md|docs/SDLC/IQ_OQ_PQ_Execution_Report.md|docs/SDLC/runs/*)
+                # The GxP snapshot documents are regenerated from every evidence suite, including Vitest, so a
+                # snapshot pull request must run unit-tests or the snapshot comparison sees those tests as not executed.
                 FRONTEND=true
                 ;;
             esac
