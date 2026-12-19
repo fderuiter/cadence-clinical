@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 657,
-    "active": 435,
+    "total": 660,
+    "active": 438,
     "byStatus": {
-      "Accepted": 177,
+      "Accepted": 180,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 305,
+    "activeWithConcreteEnforcement": 308,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.11
+    "enforcementCoveragePercent": 70.32
   },
   "adrs": [
     {
@@ -1817,8 +1817,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
-        "tests/Cadence.IntegrationTests/Folio/FolioModuleIntegrationTests.cs"
+        "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioModuleUnitTests.cs",
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/FolioModuleIntegrationTests.cs"
       ]
     },
     {
@@ -5732,8 +5732,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
-        "tests/Cadence.IntegrationTests/Folio/FolioEnrollmentSyncPostgresTests.cs"
+        "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioModuleUnitTests.cs",
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/FolioEnrollmentSyncPostgresTests.cs"
       ]
     },
     {
@@ -12211,8 +12211,8 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.UnitTests/Folio/FolioModuleUnitTests.cs",
-        "tests/Cadence.IntegrationTests/Folio/FolioModuleIntegrationTests.cs"
+        "products/folio/tests/Cadence.Products.Folio.UnitTests/FolioModuleUnitTests.cs",
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/FolioModuleIntegrationTests.cs"
       ]
     },
     {
@@ -12272,7 +12272,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormSignatureHostPostgresTests.cs"
       ]
     },
     {
@@ -12325,7 +12325,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionOutboxEditChecksPostgresTests.cs"
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionOutboxEditChecksPostgresTests.cs"
       ]
     },
     {
@@ -12352,7 +12352,7 @@
         "ADR-PLATFORM-20261201-product-taxonomy-and-branding"
       ],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormQueryHostPostgresTests.cs"
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormQueryHostPostgresTests.cs"
       ]
     },
     {
@@ -14825,10 +14825,40 @@
       ],
       "relatedAdrs": [],
       "enforcedBy": [
-        "tests/Cadence.IntegrationTests/Beacon/BeaconEproParticipantSigningTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconEproParticipantSigningTests.cs",
         "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconEproIngestionServiceTests.cs",
         "apps/subject-portal/tests/epro-online-signing.test.js",
         "packages/ui/tests/clinical_signature_modal.spec.ts"
+      ]
+    },
+    {
+      "id": "ADR-FRONTEND-20261218-boundary-owned-frontend-harmony-tests-colocated-ui-declarations-declarative-manifests-and-subpath-enforcement",
+      "title": "Boundary-Owned Frontend Harmony Tests, Colocated UI Declarations, Declarative Manifests, and Subpath Enforcement",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-18-boundary-owned-frontend-harmony-tests-colocated-ui-declarations-declarative-manifests-and-subpath-enforcement.md",
+      "date": "2026-12-18",
+      "lastRevised": "2026-12-18",
+      "status": "Accepted",
+      "scope": [
+        "Workspace"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-FRONTEND-20261201-vue-frontend-constitution",
+        "ADR-FRONTEND-20261216-router-autodiscovery-and-ui-domain-subpath-exports"
+      ],
+      "enforcedBy": [
+        "packages/ui/tests/design_system_harmony.test.js",
+        "packages/ui/tests/subpath_exports_parity.test.ts",
+        "apps/web/tests/design_harmony",
+        "apps/web/tests/cold_boot_bundle.spec.ts",
+        "apps/subject-portal/tests/design_harmony/design_harmony.spec.js",
+        "eslint.config.mjs"
       ]
     },
     {
@@ -15605,7 +15635,7 @@
       "category": "platform",
       "path": "docs/adr/platform/2026-12-09-consent-disclosure-audit-and-subscription-activation-governance.md",
       "date": "2026-12-09",
-      "lastRevised": "2026-12-09",
+      "lastRevised": "2026-12-17",
       "status": "Accepted",
       "scope": [
         "Cross-Cutting"
@@ -15624,6 +15654,8 @@
       ],
       "enforcedBy": [
         "products/beacon/tests/Cadence.Products.Beacon.UnitTests/Bc06ConsentDisclosureAuditTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconDisclosureAuditEndpointsTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconDisclosureAuditPostgresTests.cs",
         "tests/Cadence.UnitTests/Kernel/Bc06ClinicalNotificationSubscriptionTests.cs"
       ]
     },
@@ -15687,8 +15719,8 @@
       "enforcedBy": [
         "tests/architecture/ModuleBoundaryTests.cs",
         "tests/architecture/GxpComplianceTests.cs",
-        "tests/Cadence.IntegrationTests/Folio/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
-        "tests/Cadence.IntegrationTests/Folio/FolioESourcePostgresTests.cs"
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/Ecrf/ExecutionFormReviewAndEditChecksHostPostgresTests.cs",
+        "products/folio/tests/Cadence.Products.Folio.IntegrationTests/FolioESourcePostgresTests.cs"
       ]
     },
     {
@@ -15873,7 +15905,66 @@
       "enforcedBy": [
         "tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs",
         "tests/Cadence.UnitTests/Gateway/GatewayOpenApiTests.cs",
-        "tests/Cadence.UnitTests/Packages/PreCommitGuardrailsTests.cs",
+        "tests/Cadence.UnitTests/Packages/Guardrails/OpenApiAndContractsGuardrailsTests.cs",
+        "apps/web/tests/api/generated_types.test.js"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261217-wave1-legacy-shell-retirement-and-canonical-topology-catalog",
+      "title": "Wave 1 Retirement of Zero-Route Legacy Shells and 2+8-First Canonical Topology Catalog",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-17-wave1-legacy-shell-retirement-and-canonical-topology-catalog.md",
+      "date": "2026-12-17",
+      "lastRevised": "2026-12-17",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261201-product-taxonomy-and-branding",
+        "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction",
+        "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary",
+        "ADR-PLATFORM-20261216-partition-platform-openapi-per-product-and-dynamic-aggregation"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Topology/ServiceTopologyTests.cs",
+        "tests/Cadence.UnitTests/Gateway/GatewayServiceUrlValidationTests.cs",
+        "tests/Cadence.UnitTests/Gateway/GatewayRouteCoverageTests.cs",
+        "tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261218-partition-kernel-openapi-by-bounded-context",
+      "title": "Partition Cadence.Kernel.Host OpenAPI, Exporter, Gateway, and Web Clients by Kernel Bounded Context",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-18-partition-kernel-openapi-by-bounded-context.md",
+      "date": "2026-12-18",
+      "lastRevised": "2026-12-18",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "None"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261204-folio-ecrf-kernel-module-boundary",
+        "ADR-PLATFORM-20261216-partition-platform-openapi-per-product-and-dynamic-aggregation"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Packages/OpenApiDriftTests.cs",
+        "tests/Cadence.UnitTests/Gateway/GatewayOpenApiTests.cs",
+        "tests/Cadence.UnitTests/Topology/ServiceTopologyTests.cs",
+        "tests/Cadence.UnitTests/Packages/Guardrails/OpenApiAndContractsGuardrailsTests.cs",
         "apps/web/tests/api/generated_types.test.js"
       ]
     },
@@ -16130,8 +16221,8 @@
       ],
       "enforcedBy": [
         "tests/Cadence.UnitTests/Security/ProductSigningEndpointGovernanceTests.cs",
-        "tests/Cadence.UnitTests/Beacon/BeaconSubjectConsentSignatureEndpointTests.cs",
-        "tests/Cadence.UnitTests/Atlas/AtlasDelegationHttpEndpointTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.UnitTests/BeaconSubjectConsentSignatureEndpointTests.cs",
+        "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationHttpEndpointTests.cs",
         "tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs",
         "tests/Cadence.IntegrationTests/Database/AtomicSignatureConsumptionPostgresTests.cs",
         "tests/Cadence.IntegrationTests/Kernel/KernelSignatureEnlistmentPostgresTests.cs"
@@ -16256,7 +16347,7 @@
       ],
       "enforcedBy": [
         "products/beacon/tests/Cadence.Products.Beacon.UnitTests/HttpBeaconBiometricLivenessEvaluatorTests.cs",
-        "tests/Cadence.IntegrationTests/Beacon/BeaconLivenessAndContextIntegrationTests.cs",
+        "products/beacon/tests/Cadence.Products.Beacon.IntegrationTests/BeaconLivenessAndContextIntegrationTests.cs",
         "packages/ui/tests/shared-portal-primitives.test.js",
         "apps/subject-portal/tests/portal_econsent.test.js"
       ]
