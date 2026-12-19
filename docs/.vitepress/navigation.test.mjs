@@ -103,10 +103,23 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         .map((entry) => entry.link.split("#")[0])
     );
 
-    const stagedNonReadmeRootCount = Object.keys(STAGED_ROOT_DOCS).filter(
-      (src) => src !== "README.md"
-    ).length;
-    expect(stagedNonReadmeRootCount).toBe(7);
+    const stagedNonReadmeEntries = Object.entries(STAGED_ROOT_DOCS).filter(
+      ([src]) => src !== "README.md"
+    );
+    expect(stagedNonReadmeEntries.length).toBeGreaterThan(0);
+    const seenStagedRoutes = new Set();
+    for (const [src, dest] of stagedNonReadmeEntries) {
+      expect(
+        fs.existsSync(path.join(repoRoot, src)),
+        `Expected staged root doc ${src} to exist on disk`
+      ).toBe(true);
+      const route = `/${dest.replace(/\.md$/i, "")}`;
+      expect(
+        seenStagedRoutes.has(route),
+        `Expected unique portal route for staged root doc ${src} -> ${route}`
+      ).toBe(false);
+      seenStagedRoutes.add(route);
+    }
     expect(activeDocsAndHomeRoutes.size).toBeGreaterThanOrEqual(75);
 
     const allActiveNonAdrPortalRoutes = new Set(
@@ -143,7 +156,10 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     for (const route of activeStagedRootRoutes) {
       expect(stagedRootRoutes.has(route), `${route} is staged`).toBe(true);
     }
-    expect(activeStagedRootRoutes.size).toBe(6);
+    expect(activeStagedRootRoutes.size).toBeGreaterThan(0);
+    expect(activeStagedRootRoutes.size).toBeLessThanOrEqual(
+      stagedRootRoutes.size
+    );
     expect(activeStagedRootRoutes.has("/CONTEXT")).toBe(false);
 
     // Active docs/ + home pages plus the active staged root guides/policies
@@ -196,10 +212,41 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     expect(sidebarLinks.has("/adr/index")).toBe(false);
     expect(sidebarLinks.has("/migration/index")).toBe(false);
 
-    // All 24 route-scoped sidebar groups (including the Active domain charters group from #6389) omit boolean
+    // Every canonical route prefix has >= 1 non-empty group and every group omits boolean
     // collapsed flags to avoid nested button controls
+    const canonicalRoutePrefixes = [
+      "/",
+      "/adr/",
+      "/api/",
+      "/blog/",
+      "/components/",
+      "/kernel/",
+      "/openapi/",
+      "/schema/",
+      "/SDLC/",
+      "/CDISC/",
+      "/agents/",
+      "/specs/",
+      "/strategy/",
+      "/ux/",
+      "/ai/",
+      "/migration/",
+      "/architecture/repository-migration/",
+    ];
+    for (const prefix of canonicalRoutePrefixes) {
+      expect(
+        Array.isArray(sidebar[prefix]) && sidebar[prefix].length >= 1,
+        `Expected canonical route prefix "${prefix}" to have >= 1 sidebar group`
+      ).toBe(true);
+      for (const group of sidebar[prefix]) {
+        expect(
+          Array.isArray(group.items) && group.items.length > 0,
+          `Expected sidebar group "${group.text}" under "${prefix}" to be non-empty`
+        ).toBe(true);
+      }
+    }
+
     const allSidebarGroups = Object.values(sidebar).flat();
-    expect(allSidebarGroups).toHaveLength(24);
     for (const group of allSidebarGroups) {
       expect(
         "collapsed" in group,
@@ -214,13 +261,181 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     const adrLinks = collectSidebarLinks(sidebar["/adr/"]);
     expect(adrLinks.has("/adr/")).toBe(true);
     expect(adrLinks.has("/adr/TEMPLATE")).toBe(true);
+    expect(adrLinks.has("/adr/legacy-index")).toBe(true);
     expect(
       adrLinks.has(
         "/adr/2026-09-29-clinical-kernel-modular-monolith-architecture"
       )
     ).toBe(true);
     expect(adrLinks.has("/adr/2023-01-01-neo4j-graph-database")).toBe(false);
-    expect(adrLinks.size).toBeLessThan(120);
+
+    const adrDomainSlugs = [
+      "kernel",
+      "platform",
+      "security",
+      "standards",
+      "operations",
+      "compliance",
+      "frontend",
+      "tooling",
+    ];
+    let kernelDomainAdrCount = 0;
+    for (const slug of adrDomainSlugs) {
+      expect(
+        adrLinks.has(`/adr/${slug}/`),
+        `Expected /adr/ sidebar to contain domain hub /adr/${slug}/`
+      ).toBe(true);
+      const domainDir = path.join(docsDir, "adr", slug);
+      const onDiskAdrs = fs
+        .readdirSync(domainDir)
+        .filter(
+          (f) =>
+            f.endsWith(".md") &&
+            !["index.md", "TEMPLATE.md", "README.md"].includes(f)
+        );
+      if (slug === "kernel") {
+        kernelDomainAdrCount = onDiskAdrs.length;
+      }
+      for (const filename of onDiskAdrs) {
+        const expectedRoute = `/adr/${slug}/${filename.replace(/\.md$/i, "")}`;
+        expect(
+          adrLinks.has(expectedRoute),
+          `Expected /adr/ sidebar to autodiscover ${expectedRoute}`
+        ).toBe(true);
+      }
+    }
+
+    // Zero pre-kernel legacy ADRs (< 2026-09-29) leak into /adr/ sidebar
+    for (const link of adrLinks) {
+      const match = link.match(/^\/adr\/(\d{4}-\d{2}-\d{2})-/);
+      if (match) {
+        expect(
+          match[1] >= "2026-09-29",
+          `Unexpected pre-kernel legacy ADR leaked into /adr/ sidebar: ${link}`
+        ).toBe(true);
+      }
+    }
+
+    // Inline Clinical Kernel K-decisions remain bounded (<= 8 inline + kernel shard items + hub/footer)
+    const kernelGroup = sidebar["/adr/"].find((g) =>
+      /Clinical Kernel/i.test(g.text)
+    );
+    expect(kernelGroup).toBeDefined();
+    expect(kernelGroup.items.length).toBeLessThanOrEqual(
+      8 + kernelDomainAdrCount + 2
+    );
+  });
+
+  it("autodiscovers unindexed domain ADRs and category docs from disk without editing index.md or DOC_INDEX.md", () => {
+    const tmpRepo = makeTempWorkspace();
+    const tmpDocs = path.join(tmpRepo, "docs");
+    const tmpAdrDir = path.join(tmpDocs, "adr");
+    const tmpPlatformAdrDir = path.join(tmpAdrDir, "platform");
+    const tmpApiDir = path.join(tmpDocs, "api");
+    fs.mkdirSync(tmpPlatformAdrDir, { recursive: true });
+    fs.mkdirSync(tmpApiDir, { recursive: true });
+
+    fs.writeFileSync(
+      path.join(tmpDocs, "DOCUMENTATION_INDEX.md"),
+      [
+        "# Documentation Index",
+        "",
+        "## Category documentation shards",
+        "",
+        "| Document | Status | What it is |",
+        "| --- | --- | --- |",
+        "| [REST API reference index](api/DOC_INDEX.md) | Generated | Per-service REST API docs |",
+        "",
+        "## Architecture decision records",
+        "",
+        "| Document | Status | What it is |",
+        "| --- | --- | --- |",
+        "| [ADR hub](adr/index.md) | Current | Static ADR hub |",
+        "| [Platform ADRs](adr/platform/index.md) | Current | Platform shard |",
+        "",
+      ].join("\n")
+    );
+    fs.writeFileSync(
+      path.join(tmpAdrDir, "index.md"),
+      "# Architectural Decision Records (Index)\n\n### 1. Core Platform & Execution Engine\n"
+    );
+    // Intentionally omit 2026-12-17-synthetic-test.md from platform/index.md
+    fs.writeFileSync(
+      path.join(tmpPlatformAdrDir, "index.md"),
+      "# Core Platform & Execution Engine ADRs (`platform`)\n\n## Decisions\n\n"
+    );
+    fs.writeFileSync(
+      path.join(tmpPlatformAdrDir, "2026-12-17-synthetic-test.md"),
+      "# ADR-PLATFORM-20261217-synthetic-test: Synthetic Platform Decision\n\n- **Status:** Accepted\n"
+    );
+
+    // Intentionally omit synthetic_service.md from api/DOC_INDEX.md
+    fs.writeFileSync(
+      path.join(tmpApiDir, "index.md"),
+      "# REST API Reference\n\nOverview.\n"
+    );
+    fs.writeFileSync(
+      path.join(tmpApiDir, "DOC_INDEX.md"),
+      [
+        "# REST API Reference Index",
+        "",
+        "## Developing and running",
+        "",
+        "| Document | Status | What it is |",
+        "| --- | --- | --- |",
+        "| [REST API reference](index.md) | Generated | Overview |",
+        "",
+      ].join("\n")
+    );
+    fs.writeFileSync(
+      path.join(tmpApiDir, "synthetic_service.md"),
+      "# Synthetic Service API\n\nGenerated endpoint reference.\n"
+    );
+
+    const tmpIndexPath = path.join(tmpDocs, "DOCUMENTATION_INDEX.md");
+    const sidebar = synthesizeSidebarFromIndex(tmpIndexPath, {
+      docsDir: tmpDocs,
+      repoRoot: tmpRepo,
+    });
+    const catalog = buildPortalSearchCatalog(tmpIndexPath, {
+      docsDir: tmpDocs,
+      repoRoot: tmpRepo,
+    });
+
+    const adrLinks = collectSidebarLinks(sidebar["/adr/"]);
+    expect(adrLinks.has("/adr/platform/2026-12-17-synthetic-test")).toBe(true);
+    const domainLogGroup = sidebar["/adr/"].find(
+      (g) => g.text === "Domain Decision Logs"
+    );
+    expect(domainLogGroup.items).toContainEqual({
+      text: "ADR-PLATFORM-20261217-synthetic-test: Synthetic Platform Decision",
+      link: "/adr/platform/2026-12-17-synthetic-test",
+    });
+
+    const apiLinks = collectSidebarLinks(sidebar["/api/"]);
+    expect(apiLinks.has("/api/synthetic_service")).toBe(true);
+    const apiGroup = sidebar["/api/"].find(
+      (g) => g.text === "REST API Reference"
+    );
+    expect(apiGroup.items).toContainEqual({
+      text: "Synthetic Service API",
+      link: "/api/synthetic_service",
+    });
+
+    expect(
+      catalog.shouldIndexPage(
+        "adr/platform/2026-12-17-synthetic-test.md",
+        null,
+        "# ADR-PLATFORM-20261217-synthetic-test: Synthetic Platform Decision\n\n- **Status:** Accepted\n"
+      )
+    ).toBe(true);
+    expect(
+      catalog.shouldIndexPage(
+        "api/synthetic_service.md",
+        null,
+        "# Synthetic Service API\n\nGenerated endpoint reference.\n"
+      )
+    ).toBe(true);
   });
 
   it("synthesizes the Engineering Blog group from published frontmatter newest-first under /blog/ and excludes draft blog posts", () => {

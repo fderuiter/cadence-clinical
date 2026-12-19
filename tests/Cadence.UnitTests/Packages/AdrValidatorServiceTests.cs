@@ -182,11 +182,16 @@ public sealed class AdrValidatorServiceTests : IDisposable
             .Should().Be(1);
 
         // Scaffold two security ADRs in reverse alphabetical order ("Zeta" then "Alpha") and one frontend ADR.
+        // By default, scaffolding does not dirty derived docs/adr/<domain>/index.md shards.
         ScaffoldCommands.ScaffoldAdr("Zeta Token Rotation", "security", repoRoot: repo, clock: clock)
             .Should().Be(0);
-        ScaffoldCommands.ScaffoldAdr("Alpha mTLS Binding", "security", repoRoot: repo, clock: clock)
+        File.Exists(Path.Combine(adrDir, "security", "index.md")).Should().BeFalse();
+        AdrValidatorService.FindIntegrityErrors(adrDir, enforceDomainShardFreshness: false).Should().BeEmpty();
+
+        // Explicit syncIndex: true populates and sorts the derived domain shard alphabetically.
+        ScaffoldCommands.ScaffoldAdr("Alpha mTLS Binding", "security", repoRoot: repo, clock: clock, syncIndex: true)
             .Should().Be(0);
-        ScaffoldCommands.ScaffoldAdr("Clinical Table Virtualization", "frontend", repoRoot: repo, clock: clock)
+        ScaffoldCommands.ScaffoldAdr("Clinical Table Virtualization", "frontend", repoRoot: repo, clock: clock, syncIndex: true)
             .Should().Be(0);
 
         // Duplicate filename fails closed without overwriting.
@@ -202,7 +207,8 @@ public sealed class AdrValidatorServiceTests : IDisposable
         File.ReadAllText(zetaFile).Should().StartWith("# ADR-SECURITY-20261127-zeta-token-rotation: Zeta Token Rotation\n");
         File.ReadAllText(frontendFile).Should().StartWith("# ADR-FRONTEND-20261127-clinical-table-virtualization: Clinical Table Virtualization\n");
 
-        // Security shard index must have Alpha before Zeta even though Zeta was scaffolded first.
+        // Syncing puts Zeta into security/index.md after Alpha (even though Zeta was scaffolded first).
+        AdrValidatorService.SyncAdrIndex(repo).Should().Be(0);
         string securityIndex = File.ReadAllText(Path.Combine(adrDir, "security", "index.md"));
         int alphaIdx = securityIndex.IndexOf("2026-11-27-alpha-mtls-binding.md", StringComparison.Ordinal);
         int zetaIdx = securityIndex.IndexOf("2026-11-27-zeta-token-rotation.md", StringComparison.Ordinal);
@@ -213,7 +219,7 @@ public sealed class AdrValidatorServiceTests : IDisposable
         File.ReadAllText(Path.Combine(adrDir, "index.md")).Should().Be(hubContent);
         File.ReadAllText(Path.Combine(adrDir, "legacy-index.md")).Should().Be(legacyContent);
 
-        AdrValidatorService.FindIntegrityErrors(adrDir).Should().BeEmpty();
+        AdrValidatorService.FindIntegrityErrors(adrDir, enforceDomainShardFreshness: true).Should().BeEmpty();
     }
 
     [Fact]
@@ -247,9 +253,14 @@ public sealed class AdrValidatorServiceTests : IDisposable
                 "- [Alpha](2026-11-27-alpha-policy.md)",
                 ""));
 
-        var errors = AdrValidatorService.FindIntegrityErrors(repoAdr);
-        errors.Should().Contain(e => e.Contains("security/2026-11-27-alpha-policy.md") && e.Contains("does not match directory domain 'SECURITY'"));
-        errors.Should().Contain(e => e.Contains("security/index.md") && e.Contains("not sorted alphabetically by filename"));
+        // Structural header mismatch is always enforced on PRs; shard sorting is gated on freshness.
+        var prErrors = AdrValidatorService.FindIntegrityErrors(repoAdr, enforceDomainShardFreshness: false);
+        prErrors.Should().Contain(e => e.Contains("security/2026-11-27-alpha-policy.md") && e.Contains("does not match directory domain 'SECURITY'"));
+        prErrors.Should().NotContain(e => e.Contains("not sorted alphabetically by filename"));
+
+        var strictErrors = AdrValidatorService.FindIntegrityErrors(repoAdr, enforceDomainShardFreshness: true);
+        strictErrors.Should().Contain(e => e.Contains("security/2026-11-27-alpha-policy.md") && e.Contains("does not match directory domain 'SECURITY'"));
+        strictErrors.Should().Contain(e => e.Contains("security/index.md") && e.Contains("not sorted alphabetically by filename"));
     }
 
     [Fact]
@@ -300,15 +311,12 @@ public sealed class AdrValidatorServiceTests : IDisposable
         RunGit(repo, "commit", "-q", "-m", "build: bump vitest major");
         AdrValidatorService.ValidateAdrs(checkGitDiff: true, repoRoot: repo).Should().BeFalse();
 
-        // Scaffolding a domain-sharded ADR satisfies both branch validation and subsequent --pre-commit edits.
+        // Scaffolding a domain-sharded ADR satisfies both branch validation and subsequent --pre-commit edits without touching index.md.
         var clock = new FakeClock(new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero));
         ScaffoldCommands.ScaffoldAdr("Gateway and toolchain", "tooling", repoRoot: repo, clock: clock).Should().Be(0);
         string adrPath = Path.Combine(repo, "docs", "adr", "tooling", "2026-11-20-gateway-and-toolchain.md");
         string scaffolded = File.ReadAllText(adrPath).Replace("PRD-SYS-001", "PRD-SYS-001", StringComparison.Ordinal) + "\nImplements PRD-SYS-001.\n";
         File.WriteAllText(adrPath, scaffolded);
-        File.WriteAllText(
-            Path.Combine(repo, "docs", "adr", "index.md"),
-            "# ADR Hub\n\n- [Legacy](legacy-index.md)\n- [Tooling](tooling/index.md)\n");
 
         RunGit(repo, "add", "-A");
         RunGit(repo, "commit", "-q", "-m", "docs: add domain ADR");
@@ -363,9 +371,10 @@ public sealed class AdrValidatorServiceTests : IDisposable
             Path.Combine(secDir, "index.md"),
             "# Security ADRs\n\n## Decisions\n\n- [ADR-SECURITY-20261120-zeta: Zeta](2026-11-20-zeta.md) (2026-11-20)\n");
 
-        AdrValidatorService.FindIntegrityErrors(repoAdrDir).Should().ContainSingle();
+        AdrValidatorService.FindIntegrityErrors(repoAdrDir, enforceDomainShardFreshness: false).Should().BeEmpty();
+        AdrValidatorService.FindIntegrityErrors(repoAdrDir, enforceDomainShardFreshness: true).Should().ContainSingle();
         AdrValidatorService.SyncAdrIndex(repoRoot).Should().Be(0);
-        AdrValidatorService.FindIntegrityErrors(repoAdrDir).Should().BeEmpty();
+        AdrValidatorService.FindIntegrityErrors(repoAdrDir, enforceDomainShardFreshness: true).Should().BeEmpty();
 
         string syncedShard = File.ReadAllText(Path.Combine(secDir, "index.md"));
         syncedShard.IndexOf("2026-11-19-alpha.md", StringComparison.Ordinal)

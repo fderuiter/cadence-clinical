@@ -171,7 +171,7 @@ jobs:
           DERIVED_FILES=()
           while IFS= read -r file; do
             case "$file" in
-              docs/adr/adr-registry.json|docs/adr/README.md|docs/parity/README.md|docs/parity/protection-ledger.md|docs/parity/01-foundation-parity-rtm.md|docs/parity/02-tier1-tier2-parity-rtm.md|docs/parity/03-tier3-backend-parity-rtm.md|docs/ENVIRONMENT_VARIABLES.md|.env.example)
+              docs/adr/adr-registry.json|docs/adr/README.md|docs/adr/*/index.md|docs/ROOT_INDEX.md|docs/*/INDEX.md|docs/*/DOC_INDEX.md|docs/parity/README.md|docs/parity/protection-ledger.md|docs/parity/01-foundation-parity-rtm.md|docs/parity/02-tier1-tier2-parity-rtm.md|docs/parity/03-tier3-backend-parity-rtm.md|docs/ENVIRONMENT_VARIABLES.md|.env.example)
                 DERIVED_FILES+=("$file")
                 ;;
             esac
@@ -183,7 +183,7 @@ jobs:
               echo "  - ${file}"
             done
             echo ""
-            echo "Edit the canonical sharded sources (docs/adr/**/*.md, docs/parity/ledger/*.json, docs/parity/amb-disposition/*.json, docs/env/*.json), validate locally with --dry-run, and restore the derived files:"
+            echo "Edit the canonical sharded sources (docs/adr/**/*.md, docs/**/*.md, docs/parity/ledger/*.json, docs/parity/amb-disposition/*.json, docs/env/*.json), validate locally with --dry-run (e.g. node scripts/generate-adr-register.mjs --dry-run), and restore the derived files:"
             echo "  git checkout origin/${BASE_BRANCH} -- ${DERIVED_FILES[*]}"
             exit 1
           fi

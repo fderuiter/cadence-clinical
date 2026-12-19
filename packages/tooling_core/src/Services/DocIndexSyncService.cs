@@ -66,8 +66,26 @@ public static partial class DocIndexSyncService
         return cmp != 0 ? cmp : string.CompareOrdinal(a, b);
     }
 
-    public static int SyncDocIndex(bool check = false, string? repoRoot = null)
+    /// <summary>
+    /// Returns whether strict documentation shard freshness validation is enabled via
+    /// <c>CADENCE_ENFORCE_DOC_INDEX_FRESHNESS</c>.
+    /// </summary>
+    public static bool IsDocIndexFreshnessEnforced()
     {
+        string? value = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_DOC_INDEX_FRESHNESS");
+        return string.Equals(value, "1", StringComparison.Ordinal) ||
+               string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Validates or synchronizes category documentation shards under <c>docs/</c>.
+    /// In <paramref name="check"/> mode, structural table, hub, and sorting errors fail unconditionally,
+    /// while shard freshness checks (<c>missingShardFiles</c>, <c>unindexedFiles</c>, and <c>driftedShards</c>)
+    /// are gated on <paramref name="enforceFreshness"/> or <c>CADENCE_ENFORCE_DOC_INDEX_FRESHNESS</c>.
+    /// </summary>
+    public static int SyncDocIndex(bool check = false, string? repoRoot = null, bool? enforceFreshness = null)
+    {
+        bool strictFreshness = enforceFreshness ?? IsDocIndexFreshnessEnforced();
         repoRoot ??= FindRepoRoot();
         string docsDir = Path.Combine(repoRoot, "docs");
         string hubPath = Path.Combine(docsDir, "DOCUMENTATION_INDEX.md");
@@ -204,39 +222,50 @@ public static partial class DocIndexSyncService
                 }
             }
 
-            if (missingShardFiles.Count > 0 || unlinkedShardsInHub.Count > 0)
+            var existingUnlinkedShards = unlinkedShardsInHub
+                .Where(s => !missingShardFiles.Contains(s, StringComparer.Ordinal))
+                .ToList();
+
+            if (existingUnlinkedShards.Count > 0)
             {
                 failed = true;
-                foreach (var missingShard in missingShardFiles)
-                {
-                    Console.WriteLine($"[ERROR] Missing category documentation shard 'docs/{missingShard}'.");
-                }
-
-                foreach (var unlinkedShard in unlinkedShardsInHub)
+                foreach (var unlinkedShard in existingUnlinkedShards)
                 {
                     Console.WriteLine($"[ERROR] Category shard 'docs/{unlinkedShard}' is not linked in 'docs/DOCUMENTATION_INDEX.md'.");
                 }
             }
 
-            if (unindexedFiles.Count > 0)
+            if (strictFreshness)
             {
-                failed = true;
-                Console.WriteLine($"[ERROR] Category documentation shards are missing entries for {unindexedFiles.Count} markdown file(s):");
-                foreach (var unindexed in unindexedFiles.Take(20))
+                if (missingShardFiles.Count > 0)
                 {
-                    Console.WriteLine($"  - docs/{unindexed}");
+                    failed = true;
+                    foreach (var missingShard in missingShardFiles)
+                    {
+                        Console.WriteLine($"[ERROR] Missing category documentation shard 'docs/{missingShard}'.");
+                    }
                 }
 
-                if (unindexedFiles.Count > 20)
+                if (unindexedFiles.Count > 0)
                 {
-                    Console.WriteLine($"  ... and {unindexedFiles.Count - 20} more file(s).");
-                }
-            }
+                    failed = true;
+                    Console.WriteLine($"[ERROR] Category documentation shards are missing entries for {unindexedFiles.Count} markdown file(s):");
+                    foreach (var unindexed in unindexedFiles.Take(20))
+                    {
+                        Console.WriteLine($"  - docs/{unindexed}");
+                    }
 
-            if (driftedShards.Count > 0)
-            {
-                failed = true;
-                Console.WriteLine($"[ERROR] Category documentation shard(s) have stale metadata, draft entries, or formatting drift: {string.Join(", ", driftedShards.Select(s => $"docs/{s}"))}");
+                    if (unindexedFiles.Count > 20)
+                    {
+                        Console.WriteLine($"  ... and {unindexedFiles.Count - 20} more file(s).");
+                    }
+                }
+
+                if (driftedShards.Count > 0)
+                {
+                    failed = true;
+                    Console.WriteLine($"[ERROR] Category documentation shard(s) have stale metadata, draft entries, or formatting drift: {string.Join(", ", driftedShards.Select(s => $"docs/{s}"))}");
+                }
             }
 
             if (failed)

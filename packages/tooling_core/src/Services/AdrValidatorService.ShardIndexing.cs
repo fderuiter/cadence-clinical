@@ -149,13 +149,28 @@ public static partial class AdrValidatorService
     }
 
     /// <summary>
-    /// Validates ADR integrity across <c>docs/adr/index.md</c>, <c>docs/adr/legacy-index.md</c>, and all
-    /// eight <c>docs/adr/&lt;domain&gt;/index.md</c> shards: valid headings, globally unique ADR IDs,
-    /// complete single-entry shard coverage, alphabetical sorting by filename within every shard section,
-    /// and valid relative links across all ADR indexes.
+    /// Returns whether strict ADR register and domain-shard freshness validation is enabled via
+    /// <c>CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS</c>.
     /// </summary>
-    public static IReadOnlyList<string> FindIntegrityErrors(string adrDir)
+    public static bool IsAdrRegisterFreshnessEnforced()
     {
+        string? value = Environment.GetEnvironmentVariable("CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS");
+        return string.Equals(value, "1", StringComparison.Ordinal) ||
+               string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Validates ADR integrity across <c>docs/adr/index.md</c>, <c>docs/adr/legacy-index.md</c>, and all
+    /// eight <c>docs/adr/&lt;domain&gt;/</c> shards: valid headings, globally unique ADR IDs, and valid
+    /// relative links across all existing ADR indexes. When <paramref name="enforceDomainShardFreshness"/>
+    /// (or <c>CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS</c>) is enabled, also enforces complete single-entry
+    /// domain-shard coverage and alphabetical sorting within every <c>docs/adr/&lt;domain&gt;/index.md</c>.
+    /// </summary>
+    public static IReadOnlyList<string> FindIntegrityErrors(
+        string adrDir,
+        bool? enforceDomainShardFreshness = null)
+    {
+        bool strictDomainShardFreshness = enforceDomainShardFreshness ?? IsAdrRegisterFreshnessEnforced();
         var errors = new List<string>();
 
         string hubIndexFile = Path.Combine(adrDir, "index.md");
@@ -288,19 +303,24 @@ public static partial class AdrValidatorService
 
             string shardIndexFile = Path.Combine(domainDir, "index.md");
             string shardLabel = $"{domain.Slug}/index.md";
-            if (!File.Exists(shardIndexFile))
+            Dictionary<string, int>? shardListedCounts = null;
+            if (File.Exists(shardIndexFile))
+            {
+                ValidateIndexLinks(shardIndexFile, shardLabel, errors);
+
+                if (strictDomainShardFreshness)
+                {
+                    shardListedCounts = ParseAndValidateShardBullets(
+                        shardIndexFile,
+                        shardLabel,
+                        ignoreNonAdrNavBullets: true,
+                        errors);
+                }
+            }
+            else if (strictDomainShardFreshness)
             {
                 errors.Add($"Domain ADR shard index '{shardLabel}' not found.");
-                continue;
             }
-
-            ValidateIndexLinks(shardIndexFile, shardLabel, errors);
-
-            var shardListedCounts = ParseAndValidateShardBullets(
-                shardIndexFile,
-                shardLabel,
-                ignoreNonAdrNavBullets: true,
-                errors);
 
             var domainFiles = Directory.GetFiles(domainDir, "*.md", SearchOption.TopDirectoryOnly)
                 .Select(Path.GetFileName)
@@ -353,14 +373,17 @@ public static partial class AdrValidatorService
                     }
                 }
 
-                int count = shardListedCounts.GetValueOrDefault(name);
-                if (count == 0)
+                if (strictDomainShardFreshness && shardListedCounts is not null)
                 {
-                    errors.Add($"File '{relFile}' is missing from {shardLabel}.");
-                }
-                else if (count > 1)
-                {
-                    errors.Add($"File '{relFile}' is listed {count} times in {shardLabel}; list each ADR exactly once.");
+                    int count = shardListedCounts.GetValueOrDefault(name);
+                    if (count == 0)
+                    {
+                        errors.Add($"File '{relFile}' is missing from {shardLabel}.");
+                    }
+                    else if (count > 1)
+                    {
+                        errors.Add($"File '{relFile}' is listed {count} times in {shardLabel}; list each ADR exactly once.");
+                    }
                 }
             }
         }

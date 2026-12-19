@@ -23,6 +23,48 @@ const scopes = [
   "Vigil",
   "Lens",
 ];
+const domainDefinitions = [
+  {
+    slug: "kernel",
+    sectionTitle: "0. Clinical Kernel (K001–K037)",
+    shortTitle: "Clinical Kernel",
+  },
+  {
+    slug: "platform",
+    sectionTitle: "1. Core Platform & Execution Engine",
+    shortTitle: "Core Platform & Execution Engine",
+  },
+  {
+    slug: "security",
+    sectionTitle: "2. API Gateway, Security & Identity",
+    shortTitle: "API Gateway, Security & Identity",
+  },
+  {
+    slug: "standards",
+    sectionTitle: "3. Clinical Data Interoperability & Standards",
+    shortTitle: "Clinical Data Interoperability & Standards",
+  },
+  {
+    slug: "operations",
+    sectionTitle: "4. Clinical Operations & Business Modules",
+    shortTitle: "Clinical Operations & Business Modules",
+  },
+  {
+    slug: "compliance",
+    sectionTitle: "5. Compliance, Audit & Governance",
+    shortTitle: "Compliance, Audit & Governance",
+  },
+  {
+    slug: "frontend",
+    sectionTitle: "6. Frontend & Design System",
+    shortTitle: "Frontend & Design System",
+  },
+  {
+    slug: "tooling",
+    sectionTitle: "7. DevOps, Tooling & CI/CD",
+    shortTitle: "DevOps, Tooling & CI/CD",
+  },
+];
 const auxiliary = new Set([
   "README.md",
   "TEMPLATE.md",
@@ -30,6 +72,54 @@ const auxiliary = new Set([
   "legacy-index.md",
 ]);
 const isActive = ({ status }) => status === "Accepted" || status === "Amended";
+
+function compareOrdinal(left, right) {
+  return left < right ? -1 : Number(left > right);
+}
+
+function buildGitHubHeadingSlug(heading) {
+  let slug = "";
+  for (const ch of heading.toLowerCase()) {
+    if (/[\p{L}\p{N}_-]/u.test(ch)) {
+      slug += ch;
+    } else if (/\s/u.test(ch)) {
+      slug += "-";
+    }
+  }
+  return slug;
+}
+
+function renderDomainShardIndex(domainDef, domainAdrs) {
+  const anchor = buildGitHubHeadingSlug(domainDef.sectionTitle);
+  const bullets = [...domainAdrs]
+    .sort((left, right) =>
+      compareOrdinal(
+        path.posix.basename(left.path),
+        path.posix.basename(right.path)
+      )
+    )
+    .map((adr) => {
+      const filename = path.posix.basename(adr.path);
+      const dateMatch = /^(\d{4}-\d{2}-\d{2})-/.exec(filename);
+      const suffix = dateMatch ? ` (${dateMatch[1]})` : "";
+      return `- [${adr.id}: ${adr.title}](${filename})${suffix}`;
+    });
+
+  return [
+    `# ${domainDef.shortTitle} ADRs (\`${domainDef.slug}\`)`,
+    "",
+    `Architectural Decision Record inventory for **${domainDef.sectionTitle}**. Use the [decision register](../README.md) for active decisions by product scope.`,
+    "",
+    `- [ADR Hub](../index.md) · [ADR Template](../TEMPLATE.md) · [Frozen Legacy Decisions](../legacy-index.md#${anchor})`,
+    `- Scaffold a new decision in this shard with \`pnpm cadence scaffold adr --domain ${domainDef.slug} "<title>"\`.`,
+    `- Entries below use \`# ADR-${domainDef.slug.toUpperCase()}-YYYYMMDD-<slug>: <title>\` and are sorted alphabetically by filename.`,
+    "",
+    "## Decisions",
+    "",
+    ...bullets,
+    "",
+  ].join("\n");
+}
 
 const read = (file) => readFileSync(path.join(root, file), "utf8");
 function markdownFiles(directory) {
@@ -211,9 +301,18 @@ for (const [heading, records] of statusSections) {
 
 const registryContent = JSON.stringify({ summary, adrs }, null, 2) + "\n";
 const readmeContent = lines.join("\n");
+const domainShardOutputs = domainDefinitions.map((domainDef) => {
+  const domainPrefix = `${adrRoot}/${domainDef.slug}/`;
+  const domainAdrs = adrs.filter((adr) => adr.path.startsWith(domainPrefix));
+  return [
+    path.join(root, adrRoot, domainDef.slug, "index.md"),
+    renderDomainShardIndex(domainDef, domainAdrs),
+  ];
+});
 const outputs = [
   [path.join(root, adrRoot, "adr-registry.json"), registryContent],
   [path.join(root, adrRoot, "README.md"), readmeContent],
+  ...domainShardOutputs,
 ];
 
 const args = process.argv.slice(2);
