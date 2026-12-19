@@ -41,23 +41,26 @@ export function useAtlasSiteGreenlightQuery(
   );
 }
 
+function invalidateGreenlightQueries(studyKey: string, siteKey: string): void {
+  void atlasQueryClient.invalidateQueries({
+    queryKey: [
+      ATLAS_QUERY_KEY_PREFIX,
+      "greenlight",
+      studyKey.trim(),
+      siteKey.trim(),
+    ],
+  });
+  void atlasQueryClient.invalidateQueries({
+    queryKey: [ATLAS_QUERY_KEY_PREFIX, "compliance"],
+  });
+}
+
 export function useEvaluateSiteGreenlightMutation() {
   return useMutation<SiteGreenlightStatus, Error, EvaluateSiteGreenlightInput>(
     {
       mutationFn: (input) => atlasApi.evaluateSiteGreenlight(input),
-      onSuccess: (_data, variables) => {
-        void atlasQueryClient.invalidateQueries({
-          queryKey: [
-            ATLAS_QUERY_KEY_PREFIX,
-            "greenlight",
-            variables.studyKey.trim(),
-            variables.siteKey.trim(),
-          ],
-        });
-        void atlasQueryClient.invalidateQueries({
-          queryKey: [ATLAS_QUERY_KEY_PREFIX, "compliance"],
-        });
-      },
+      onSuccess: (_data, variables) =>
+        invalidateGreenlightQueries(variables.studyKey, variables.siteKey),
     },
     atlasQueryClient
   );
@@ -67,19 +70,8 @@ export function useCertifySiteGreenlightMutation() {
   return useMutation<SiteGreenlightStatus, Error, CertifySiteGreenlightInput>(
     {
       mutationFn: (input) => atlasApi.certifySiteGreenlight(input),
-      onSuccess: (_data, variables) => {
-        void atlasQueryClient.invalidateQueries({
-          queryKey: [
-            ATLAS_QUERY_KEY_PREFIX,
-            "greenlight",
-            variables.studyKey.trim(),
-            variables.siteKey.trim(),
-          ],
-        });
-        void atlasQueryClient.invalidateQueries({
-          queryKey: [ATLAS_QUERY_KEY_PREFIX, "compliance"],
-        });
-      },
+      onSuccess: (_data, variables) =>
+        invalidateGreenlightQueries(variables.studyKey, variables.siteKey),
     },
     atlasQueryClient
   );

@@ -1,5 +1,9 @@
 import { createOpenApiClient } from "../client";
 import type { paths } from "../generated/atlas";
+import {
+  buildProductGovernanceHeaders,
+  createProductIdempotencyKey,
+} from "../productGovernanceHeaders";
 
 export const ATLAS_GREENLIGHT_CERTIFY_ACTION =
   "/api/v1/atlas/startup/greenlight/certify";
@@ -27,27 +31,5 @@ export function buildAtlasDoaSignatureAction(
 
 export const atlasClient = createOpenApiClient<paths>();
 
-export function createAtlasIdempotencyKey(prefix: string): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return `${prefix}-${crypto.randomUUID()}`;
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-export function buildAtlasGovernanceHeaders(
-  reasonForChange: string,
-  idempotencyKey: string,
-  sigToken?: string
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    "X-Change-Reason": reasonForChange.trim(),
-    "Idempotency-Key": idempotencyKey.trim(),
-  };
-  if (sigToken && sigToken.trim()) {
-    headers["X-Sig-Token"] = sigToken.trim();
-  }
-  return headers;
-}
+export const createAtlasIdempotencyKey = createProductIdempotencyKey;
+export const buildAtlasGovernanceHeaders = buildProductGovernanceHeaders;

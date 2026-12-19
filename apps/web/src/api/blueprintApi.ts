@@ -1,5 +1,9 @@
 import { createOpenApiClient, unwrapResponse } from "./client";
 import type { components, paths } from "./generated/blueprint";
+import {
+  buildProductGovernanceHeaders,
+  createProductIdempotencyKey,
+} from "./productGovernanceHeaders";
 
 export type BlueprintCompilationArtifact =
   components["schemas"]["Platform_BlueprintCompilationArtifact"];
@@ -49,30 +53,7 @@ export interface AnalyzeAmendmentImpactInput {
 
 export const blueprintClient = createOpenApiClient<paths>();
 
-function createIdempotencyKey(prefix: string): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return `${prefix}-${crypto.randomUUID()}`;
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-export function buildBlueprintGovernanceHeaders(
-  reasonForChange: string,
-  idempotencyKey: string,
-  sigToken?: string
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    "X-Change-Reason": reasonForChange.trim(),
-    "Idempotency-Key": idempotencyKey.trim(),
-  };
-  if (sigToken && sigToken.trim()) {
-    headers["X-Sig-Token"] = sigToken.trim();
-  }
-  return headers;
-}
+export const buildBlueprintGovernanceHeaders = buildProductGovernanceHeaders;
 
 export const blueprintApi = {
   listCompilations(
@@ -97,7 +78,8 @@ export const blueprintApi = {
     input: CompileProtocolInput
   ): Promise<BlueprintCompilationArtifact> {
     const idempotencyKey =
-      input.idempotencyKey?.trim() || createIdempotencyKey("blueprint-compile");
+      input.idempotencyKey?.trim() ||
+      createProductIdempotencyKey("blueprint-compile");
     const body: BlueprintCompilationRequest = {
       tenant_key: input.tenantKey.trim(),
       study_key: input.studyKey.trim(),
@@ -138,7 +120,7 @@ export const blueprintApi = {
   ): Promise<AmendmentBlastRadiusReport> {
     const idempotencyKey =
       input.idempotencyKey?.trim() ||
-      createIdempotencyKey("blueprint-amendment-impact");
+      createProductIdempotencyKey("blueprint-amendment-impact");
     const body: AmendmentImpactRequest = {
       tenant_key: input.tenantKey.trim(),
       study_key: input.studyKey.trim(),

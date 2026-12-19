@@ -74,29 +74,19 @@
       >
         {{ errorMessage }}
       </p>
-      <div class="blueprint-drawer-actions">
-        <button
-          id="btn-submit-blueprint-impact"
-          type="submit"
-          class="btn blueprint-primary-btn"
-          :disabled="
-            pending ||
-            !baselineVersion.trim() ||
-            !targetVersion.trim() ||
-            !reasonForChange.trim()
-          "
-        >
-          {{ pending ? "Analyzing..." : "Run impact analysis" }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-secondary"
-          :disabled="pending"
-          @click="emit('close')"
-        >
-          Cancel
-        </button>
-      </div>
+      <BlueprintDrawerActions
+        submit-id="btn-submit-blueprint-impact"
+        submit-label="Run impact analysis"
+        pending-label="Analyzing..."
+        :pending="pending"
+        :submit-disabled="
+          pending ||
+          !baselineVersion.trim() ||
+          !targetVersion.trim() ||
+          !reasonForChange.trim()
+        "
+        @close="emit('close')"
+      />
     </form>
   </ClinicalDrawer>
 </template>
@@ -104,6 +94,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { ClinicalDrawer, ClinicalInput } from "ui/components";
+import BlueprintDrawerActions from "./BlueprintDrawerActions.vue";
 
 const props = defineProps<{
   isOpen: boolean;

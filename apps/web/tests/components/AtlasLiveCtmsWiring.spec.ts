@@ -160,7 +160,7 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
       country_code: "US",
       completed_facet_count: 6,
       is_greenlit: false,
-      status: "READY",
+      status: "Ready",
       audit_block_hash: "hash-1",
       evaluated_at_utc: "2026-12-01T10:00:00Z",
       study_code: "CAD-101",
@@ -174,10 +174,12 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
       .mockResolvedValue({
         ...readyStatus,
         completed_facet_count: 5,
-        status: "BLOCKED",
+        status: "Pending",
         audit_block_hash: "hash-2",
         evaluated_at_utc: "2026-12-01T10:30:00Z",
-        unfulfilled_facets: ["REGULATORY_IRB"],
+        unfulfilled_facets: [
+          "RegulatoryApproved: IRB/IEC and regulatory approval is pending.",
+        ],
       } as never);
     const stepUpSpy = vi.spyOn(sigVerification, "requestStepUpSignature");
     const certifySpy = vi.spyOn(atlasApi, "certifySiteGreenlight");
@@ -211,6 +213,7 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
     expect(String(sigModal.props("error"))).toContain(
       "changed since you opened it"
     );
+    expect(sigModal.text()).toContain("changed since you opened it");
     wrapper.unmount();
   });
 
@@ -228,13 +231,15 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
         country_code: "US",
         completed_facet_count: 0,
         is_greenlit: false,
-        status: "BLOCKED",
+        status: "Pending",
         audit_block_hash: "hash-new",
         evaluated_at_utc: "2026-12-01T10:00:00Z",
         study_code: "CAD-101",
         site_code: "SITE-101",
         is_overridden: false,
-        unfulfilled_facets: ["REGULATORY_IRB"],
+        unfulfilled_facets: [
+          "RegulatoryApproved: IRB/IEC and regulatory approval is pending.",
+        ],
       } as never);
 
     const wrapper = mount(CtmsGreenlightSection, {

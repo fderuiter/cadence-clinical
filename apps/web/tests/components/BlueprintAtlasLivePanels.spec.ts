@@ -43,7 +43,7 @@ describe("Blueprint & Atlas Live Governance Panels", () => {
       {
         artifact_id: "art-1",
         protocol_version: "1.0",
-        build_fingerprint: "abcdef1234567890",
+        build_fingerprint: "build-fp-demo-0001",
         schedule_of_activities_count: 5,
         edit_check_count: 3,
         compiled_at_utc: "2026-12-01T12:00:00Z",
@@ -54,7 +54,7 @@ describe("Blueprint & Atlas Live Governance Panels", () => {
       .mockResolvedValue({
         artifact_id: "art-2",
         protocol_version: "1.1",
-        build_fingerprint: "fedcba9876543210",
+        build_fingerprint: "build-fp-demo-0002",
         schedule_of_activities_count: 3,
         edit_check_count: 1,
         compiled_at_utc: "2026-12-02T12:00:00Z",
@@ -67,7 +67,7 @@ describe("Blueprint & Atlas Live Governance Panels", () => {
 
     expect(wrapper.text()).toContain("1 Compiled Snapshot(s)");
     expect(wrapper.text()).toContain("v1.0");
-    expect(wrapper.text()).toContain("abcdef123456…");
+    expect(wrapper.text()).toContain("build-fp-dem…");
 
     await wrapper.find("#btn-open-blueprint-compile").trigger("click");
     await wrapper.find("#blueprint-compile-version").setValue("1.1");
