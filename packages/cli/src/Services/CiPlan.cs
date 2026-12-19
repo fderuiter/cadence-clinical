@@ -462,6 +462,16 @@ public static class CiPlan
             return normalizedPath.StartsWith(glob[..^1], StringComparison.Ordinal);
         }
 
+        int starIndex = glob.IndexOf('*');
+        if (starIndex > 0 && starIndex < glob.Length - 1 && glob.IndexOf('*', starIndex + 1) < 0)
+        {
+            string prefix = glob[..starIndex];
+            string suffix = glob[(starIndex + 1)..];
+            return normalizedPath.Length >= prefix.Length + suffix.Length
+                && normalizedPath.StartsWith(prefix, StringComparison.Ordinal)
+                && normalizedPath.EndsWith(suffix, StringComparison.Ordinal);
+        }
+
         return string.Equals(normalizedPath, glob, StringComparison.Ordinal);
     }
 }

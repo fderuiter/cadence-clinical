@@ -203,7 +203,15 @@
     "apps/**/*.cs",
     "packages/**/*.cs",
     "platform/**/*.cs",
-    "products/**/*.cs"
+    "products/**/*.cs",
+    "packages/demo-fixtures/demo-seed.json",
+    "apps/intelligence/src/Inference/Suppliers/*.json",
+    "apps/intelligence/src/Tasks/Starter/*.evalset.json",
+    "packages/ddf/Templates/*.liquid",
+    "packages/kernel/src/Cadence.Standards/Seed/*.json",
+    "packages/kernel/src/Cadence.Standards/Blocks/*.json",
+    "apps/safety/Templates/e2b_r3_icsr.xml.liquid",
+    "apps/safety/Schemas/ich-e2b-r3/*.xsd"
   ],
   "Jobs": [
     {

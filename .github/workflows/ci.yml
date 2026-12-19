@@ -1738,6 +1738,9 @@ jobs:
             esac
 
             case "$file" in
+              packages/demo-fixtures/demo-seed.json)
+                DOTNET=true
+                ;;
               apps/web/*|apps/subject-portal/*|packages/ui/*|packages/usdm-schemas/*|packages/demo-fixtures/*)
                 ;;
               Cadence.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|global.json|NuGet.Config|.editorconfig|BannedSymbols.txt|docker/docker-compose.yml|platform/*|products/*|tests/*|baselines/*|tools/*|.config/*|apps/*|packages/*|*.cs|*.csproj|*.sln|*.slnx|*.props|*.targets|*.razor|docs/SDLC/*|docs/adr/*|docs/parity/*|docs/env/*|docs/openapi/*|docs/schema/*)
@@ -1770,7 +1773,7 @@ jobs:
             case "$file" in
               packages/cli/**/*.cs)
                 ;;
-              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|scripts/release-container-targets.json|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs)
+              docker/Dockerfile.dotnet|docker/sce/python/*|docker/sce/r/*|Dockerfile*|*/Dockerfile*|.dockerignore|.github/workflows/ci.yml|scripts/release-container-targets.json|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|*.csproj|apps/**/*.cs|packages/**/*.cs|platform/**/*.cs|products/**/*.cs|packages/demo-fixtures/demo-seed.json|apps/intelligence/src/Inference/Suppliers/*.json|apps/intelligence/src/Tasks/Starter/*.evalset.json|packages/ddf/Templates/*.liquid|packages/kernel/src/Cadence.Standards/Seed/*.json|packages/kernel/src/Cadence.Standards/Blocks/*.json|apps/safety/Templates/e2b_r3_icsr.xml.liquid|apps/safety/Schemas/ich-e2b-r3/*.xsd)
                 echo "Container/dependency trigger file: $file"
                 case "$file" in
                   docker/sce/python/*)
@@ -1778,6 +1781,9 @@ jobs:
                     ;;
                   docker/sce/r/*)
                     add_target "sce-r"
+                    ;;
+                  packages/demo-fixtures/demo-seed.json)
+                    add_target "kernel-api"
                     ;;
                   docker/Dockerfile.dotnet|Dockerfile*|*/Dockerfile*|.config/dotnet-tools.json|Cadence.slnx|global.json|.editorconfig|BannedSymbols.txt|tests/architecture/BannedSymbols.Http.txt|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.Config|packages/*)
                     add_active_dotnet_targets
@@ -1796,8 +1802,19 @@ jobs:
                     add_target "platform-host"
                     add_target "beacon-portal"
                     ;;
+                  products/folio/Cadence.Products.Folio.Ecrf/*)
+                    add_target "platform-host"
+                    add_target "kernel-api"
+                    ;;
                   products/*)
                     add_target "platform-host"
+                    ;;
+                  apps/intelligence/*)
+                    add_target "kernel-api"
+                    ;;
+                  apps/safety/Templates/*|apps/safety/Schemas/ich-e2b-r3/*)
+                    add_target "platform-host"
+                    add_target "safety"
                     ;;
                   apps/*)
                     service="${file#apps/}"
