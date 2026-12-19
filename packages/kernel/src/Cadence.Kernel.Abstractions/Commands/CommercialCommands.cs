@@ -41,6 +41,7 @@ public sealed record ExpireSubscription(
 /// <see cref="BaselineKernelCommandAttribute"/> so expired trials cannot change tiers without completing scoping.
 /// </summary>
 [KernelCapability("subscription.switch_tier", VerbClass.Execute, Resource = nameof(SubscriptionId))]
+[KernelProductFamily(ExemptFromFamilyCheck = true)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record SwitchTrialTier(
     TenantId TenantId,
@@ -70,6 +71,7 @@ public sealed record ActivateSubscription(
 /// Never confers clinical study grants or unmasks clinical records.
 /// </summary>
 [KernelCapability("entitlement.grant", VerbClass.Execute, Resource = nameof(SubscriptionId))]
+[KernelProductFamily(ExemptFromFamilyCheck = true)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record GrantProductEntitlement(
     TenantId TenantId,
@@ -85,6 +87,7 @@ public sealed record GrantProductEntitlement(
 /// when switching to a narrower commercial tier. Never alters clinical study grants or existing clinical records.
 /// </summary>
 [KernelCapability("entitlement.revoke", VerbClass.Execute, Resource = nameof(SubscriptionId))]
+[KernelProductFamily(ExemptFromFamilyCheck = true)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record RevokeProductEntitlement(
     TenantId TenantId,

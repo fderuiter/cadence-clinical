@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Tenancy;
 
 namespace Cadence.Kernel.Commands;
 
@@ -14,6 +15,7 @@ namespace Cadence.Kernel.Commands;
 /// <para><c>Content</c>: The protocol document as JSON (CDISC USDM is the interchange format).</para>
 /// </remarks>
 [KernelCapability("protocol.draft", VerbClass.Propose, Resource = nameof(CreateProtocolDraft.StudyId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record CreateProtocolDraft(
     TenantId TenantId,
@@ -28,6 +30,7 @@ public sealed record CreateProtocolDraft(
 /// <para><c>Amendment</c>: The replacement amendment of a forked draft; null keeps the current one.</para>
 /// </remarks>
 [KernelCapability("protocol.revise_draft", VerbClass.Propose, Resource = nameof(ReviseProtocolDraft.ProtocolVersionId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record ReviseProtocolDraft(
     TenantId TenantId,
@@ -40,6 +43,7 @@ public sealed record ReviseProtocolDraft(
 
 /// <summary>Freezes a draft for review and computes its content hash, which approval attestations bind to.</summary>
 [KernelCapability("protocol.submit_for_review", VerbClass.Propose, Resource = nameof(SubmitProtocolVersionForReview.ProtocolVersionId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record SubmitProtocolVersionForReview(
     TenantId TenantId,
@@ -49,6 +53,7 @@ public sealed record SubmitProtocolVersionForReview(
 
 /// <summary>Returns a version in review to draft so it can be revised; its content hash is cleared.</summary>
 [KernelCapability("protocol.return_to_draft", VerbClass.Approve, Resource = nameof(ReturnProtocolVersionToDraft.ProtocolVersionId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record ReturnProtocolVersionToDraft(
     TenantId TenantId,
@@ -63,6 +68,7 @@ public sealed record ReturnProtocolVersionToDraft(
 /// protocol versions (either named by <c>ReviewAttestationId</c> or recorded in the tenant).
 /// </summary>
 [KernelCapability("protocol.approve", VerbClass.Approve, Resource = nameof(ApproveProtocolVersion.ProtocolVersionId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record ApproveProtocolVersion(
     TenantId TenantId,
@@ -78,6 +84,7 @@ public sealed record ApproveProtocolVersion(
 /// content hash.
 /// </summary>
 [KernelCapability("protocol.withdraw", VerbClass.Approve, Resource = nameof(WithdrawProtocolVersion.ProtocolVersionId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record WithdrawProtocolVersion(
     TenantId TenantId,
@@ -91,6 +98,7 @@ public sealed record WithdrawProtocolVersion(
 /// number and carries <c>Amendment</c>. The parent stays approved (spec §6.2).
 /// </summary>
 [KernelCapability("protocol.amend", VerbClass.Propose, Resource = nameof(ForkProtocolVersion.ParentVersionId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record ForkProtocolVersion(
     TenantId TenantId,
@@ -134,6 +142,7 @@ public sealed record StagedProtocolConcept(
 /// study's draft <c>ProtocolVersion</c> under the study's scope lock after structural import validation completes.
 /// </summary>
 [KernelCapability("protocol.import_draft", VerbClass.Propose, Resource = nameof(ImportProtocolDraft.StudyId), InCatalogue = false)]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [RaisesKernelErrors(
     typeof(KernelErrors),
     nameof(KernelErrors.AlreadyExists),

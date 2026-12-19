@@ -3,6 +3,7 @@ using System;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Simulation;
+using Cadence.Kernel.Tenancy;
 
 namespace Cadence.Kernel.Commands;
 
@@ -112,6 +113,7 @@ public sealed record ExportEnrollmentCasebook(
 /// <c>AttestationMeaning.Reviewed</c> before approving a forked amendment (K-SIM-5, K-PROT-2).
 /// </summary>
 [KernelCapability("simulation.save_report", VerbClass.Execute, Resource = nameof(StudyId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(
     typeof(EvidenceErrors),

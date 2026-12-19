@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Tenancy;
 
 namespace Cadence.Kernel.Commands;
 
@@ -21,6 +22,7 @@ namespace Cadence.Kernel.Commands;
 /// <para><c>ObservedAt</c>: When the fact held in the trial world (valid time); not after the command is recorded.</para>
 /// </remarks>
 [KernelCapability("observation.record", VerbClass.Execute, Resource = nameof(RecordObservation.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(
     typeof(ObservationErrors),
@@ -52,6 +54,7 @@ public sealed record RecordObservation(
 /// <para><c>ExpectedVersion</c>: The version the corrector saw (<see cref="ObservationState.Version"/>).</para>
 /// </remarks>
 [KernelCapability("observation.correct", VerbClass.Execute, Resource = nameof(CorrectObservation.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(
     typeof(ObservationErrors),

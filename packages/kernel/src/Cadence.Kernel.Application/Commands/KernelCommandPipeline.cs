@@ -2,23 +2,12 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Events;
-using Cadence.Kernel.Application.Evidence;
-using Cadence.Kernel.Application.Execution;
-using Cadence.Kernel.Application.Governance;
-using Cadence.Kernel.Application.Intelligence;
-using Cadence.Kernel.Application.Knowledge;
-using Cadence.Kernel.Application.Protocol;
-using Cadence.Kernel.Application.Tenancy;
-using Cadence.Kernel.Application.Trust;
-using Cadence.Kernel.Application.WorkQueues;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Events;
@@ -245,7 +234,7 @@ public sealed class KernelCommandPipeline(
         { Errors = errors };
     }
 
-    private static async Task<CommandResult<TResult>?> ReplayAsync<TResult>(
+    private async Task<CommandResult<TResult>?> ReplayAsync<TResult>(
         IKernelCommandTransaction transaction, CommandExecution execution, CancellationToken cancellationToken)
     {
         if (await transaction.FindPriorOutcomeAsync(cancellationToken).ConfigureAwait(false) is not { } prior)
@@ -254,7 +243,12 @@ public sealed class KernelCommandPipeline(
         }
 
         var expectedHash = prior.DigestVersion == IdempotencyDigestVersions.LegacyV0
-            ? ComputeLegacyRequestHash(execution.Command, execution.Command.GetType(), execution.Metadata.Proposal)
+            ? LegacyRequestHashCalculator.Compute(
+                execution.Command,
+                execution.Command.GetType(),
+                execution.Metadata.Proposal,
+                JsonOptions,
+                services.GetServices<ILegacyRequestHashProvider>())
             : execution.RequestHash;
 
         if (!string.Equals(prior.RequestHash, expectedHash, StringComparison.Ordinal))
@@ -280,35 +274,8 @@ public sealed class KernelCommandPipeline(
     /// proposal, used strictly to verify <see cref="IdempotencyDigestVersions.LegacyV0"/> receipts carried through the
     /// scoped idempotency migration.
     /// </summary>
-    internal static string ComputeLegacyRequestHash(ICommand command, Type commandType, ProposalId? proposal = null)
-    {
-        string serializedPayload;
-        if (command is ImportProtocolDraft { RequestFingerprint: { Length: > 0 } } importDraft)
-        {
-            serializedPayload = JsonSerializer.Serialize(
-                new
-                {
-                    importDraft.TenantId,
-                    importDraft.StudyId,
-                    importDraft.RequestFingerprint,
-                    importDraft.IdempotencyKey,
-                    importDraft.ReasonForChange,
-                },
-                JsonOptions);
-        }
-        else
-        {
-            serializedPayload = JsonSerializer.Serialize(command, commandType, JsonOptions);
-        }
-
-        var payload = commandType.FullName + "\n" + serializedPayload;
-        if (proposal is { } executed)
-        {
-            payload += "\nproposal:" + executed;
-        }
-
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
-    }
+    internal static string ComputeLegacyRequestHash(ICommand command, Type commandType, ProposalId? proposal = null) =>
+        LegacyRequestHashCalculator.Compute(command, commandType, proposal, JsonOptions);
 
     private async Task<KernelError?> CheckSubscriptionActiveAsync(
         IKernelCommandTransaction transaction, CommandExecution execution, CancellationToken cancellationToken)
@@ -342,7 +309,8 @@ public sealed class KernelCommandPipeline(
             return refusal;
         }
 
-        if (ResolveRequiredCommandFamilies(execution.Command) is { } requiredFamilies
+        var policyCatalog = services.GetService<KernelCommandPolicyCatalog>() ?? KernelCommandPolicyCatalog.Default;
+        if (policyCatalog.ResolveRequiredFamilies(execution.Command.GetType()) is { } requiredFamilies
             && !requiredFamilies.Any(required => snapshot.ProductFamilies.Contains(required)))
         {
             string familyList = string.Join(", ", requiredFamilies.Select(static f => f.ToString()));
@@ -366,7 +334,7 @@ public sealed class KernelCommandPipeline(
         }
 
         if (snapshot.Scoping is { } scoping
-            && await CheckSubscriptionScopingCapsAsync(execution.Command, execution.RecordedAt, scoping, cancellationToken).ConfigureAwait(false) is { } capDetail)
+            && await EvaluateScopingRulesAsync(execution.Command, execution.RecordedAt, scoping, cancellationToken).ConfigureAwait(false) is { } capDetail)
         {
             var condition = EvaluatedCondition.Unsatisfied("subscription.scoping", capDetail, tenantRef);
             var refusal = CommercialErrors.ScopingCapExceeded.WithMessage(capDetail) with
@@ -386,215 +354,21 @@ public sealed class KernelCommandPipeline(
         return null;
     }
 
-    private static readonly ProductFamily[] BlueprintCommandFamilies = [ProductFamily.Blueprint];
-    private static readonly ProductFamily[] CaptureCommandFamilies = [ProductFamily.Capture];
-    private static readonly ProductFamily[] StudySetupCommandFamilies = [ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit];
-    private static readonly ProductFamily[] AnyEntitledCommandFamilies =
-    [
-        ProductFamily.Blueprint,
-        ProductFamily.Capture,
-        ProductFamily.Orbit,
-        ProductFamily.Engage,
-        ProductFamily.Allocate,
-        ProductFamily.Vigil,
-        ProductFamily.Lens,
-        ProductFamily.Assure,
-    ];
-
-    private static IReadOnlyList<ProductFamily>? ResolveRequiredCommandFamilies(ICommand command)
-    {
-        if (command is SwitchTrialTier or GrantProductEntitlement or RevokeProductEntitlement)
-        {
-            return null;
-        }
-
-        if (command is CreateProtocolDraft
-            or ReviseProtocolDraft
-            or SubmitProtocolVersionForReview
-            or ReturnProtocolVersionToDraft
-            or ApproveProtocolVersion
-            or WithdrawProtocolVersion
-            or ForkProtocolVersion
-            or ImportProtocolDraft
-            or SaveSimulationReport
-            or RegisterCodeSystem
-            or ImportCodeSystemVersion
-            or DefineConcept
-            or ReviseConcept
-            or DeprecateConcept
-            or MapConcept
-            or ReviewConceptMapping)
-        {
-            return BlueprintCommandFamilies;
-        }
-
-        if (command is RegisterParticipant
-            or ScreenParticipant
-            or ChangeEnrollmentStatus
-            or WithdrawParticipant
-            or OpenCollectionInstance
-            or RecordCollectedValues
-            or RecordUnaskedCollectionItem
-            or RecordObservation
-            or CorrectObservation
-            or VerifyObservation
-            or RaiseQuery
-            or AnswerQuery
-            or RetractAssertion
-            or RecordPersonIdentity
-            or RecordSiteLocalIdentity
-            or LinkParticipantToPerson)
-        {
-            return CaptureCommandFamilies;
-        }
-
-        if (command is RegisterStudy
-            or RegisterStudyWithInitialProtocol
-            or WithdrawStudy
-            or RegisterSite
-            or LinkSiteToStudy
-            or DeclareEffectivity
-            or ChangeEffectivityStatus
-            or ActivateStudySite
-            or SetSiteTimeZone
-            or SetStudySiteTimeZone)
-        {
-            return StudySetupCommandFamilies;
-        }
-
-        string ns = command.GetType().Namespace ?? string.Empty;
-        if (ns.StartsWith("Cadence.Kernel.Standards", StringComparison.Ordinal))
-        {
-            return BlueprintCommandFamilies;
-        }
-
-        if (ns.StartsWith("Cadence.Products.Folio.Ecrf", StringComparison.Ordinal))
-        {
-            return CaptureCommandFamilies;
-        }
-
-        return AnyEntitledCommandFamilies;
-    }
-
-    private async Task<string?> CheckSubscriptionScopingCapsAsync(
+    private async Task<string?> EvaluateScopingRulesAsync(
         ICommand command,
         DateTimeOffset recordedAt,
         SubscriptionScoping scoping,
         CancellationToken cancellationToken)
     {
-        var usageReader = services.GetService<ISubscriptionScopingUsageReader>();
-
-        switch (command)
+        foreach (var rule in services.GetServices<ISubscriptionScopingRule>())
         {
-            case RegisterStudy registerStudy:
-                {
-                    string trimmedPhase = registerStudy.Phase?.Trim() ?? string.Empty;
-                    if (!string.IsNullOrWhiteSpace(trimmedPhase)
-                        && !string.Equals(trimmedPhase, scoping.StudyPhase, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return $"Study phase '{trimmedPhase}' does not match the workspace subscription's contracted phase ('{scoping.StudyPhase}').";
-                    }
-
-                    if (usageReader is not null)
-                    {
-                        int currentStudies = await usageReader
-                            .CountStudiesAsync(registerStudy.TenantId, registerStudy.StudyId, cancellationToken)
-                            .ConfigureAwait(false);
-                        if (currentStudies >= scoping.ActiveStudyCount)
-                        {
-                            return $"The workspace subscription allows at most {scoping.ActiveStudyCount} active study(ies), and {currentStudies} already exist.";
-                        }
-                    }
-
-                    return null;
-                }
-
-            case RegisterStudyWithInitialProtocol registerWithProtocol:
-                {
-                    string trimmedPhase = registerWithProtocol.Phase?.Trim() ?? string.Empty;
-                    if (!string.IsNullOrWhiteSpace(trimmedPhase)
-                        && !string.Equals(trimmedPhase, scoping.StudyPhase, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return $"Study phase '{trimmedPhase}' does not match the workspace subscription's contracted phase ('{scoping.StudyPhase}').";
-                    }
-
-                    if (usageReader is not null)
-                    {
-                        int currentStudies = await usageReader
-                            .CountStudiesAsync(registerWithProtocol.TenantId, registerWithProtocol.StudyId, cancellationToken)
-                            .ConfigureAwait(false);
-                        if (currentStudies >= scoping.ActiveStudyCount)
-                        {
-                            return $"The workspace subscription allows at most {scoping.ActiveStudyCount} active study(ies), and {currentStudies} already exist.";
-                        }
-                    }
-
-                    return null;
-                }
-
-            case RegisterSite registerSite:
-                {
-                    string trimmedCountry = registerSite.Country?.Trim() ?? string.Empty;
-                    if (!string.IsNullOrWhiteSpace(trimmedCountry)
-                        && !scoping.Countries.Any(c => string.Equals(c, trimmedCountry, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        return $"Country '{trimmedCountry}' is outside the workspace subscription's contracted countries ({string.Join(", ", scoping.Countries)}).";
-                    }
-
-                    if (usageReader is not null)
-                    {
-                        int currentSites = await usageReader
-                            .CountSitesAsync(registerSite.TenantId, registerSite.SiteId, cancellationToken)
-                            .ConfigureAwait(false);
-                        if (currentSites >= scoping.SiteCount)
-                        {
-                            return $"The workspace subscription allows at most {scoping.SiteCount} site(s), and {currentSites} already exist.";
-                        }
-                    }
-
-                    return null;
-                }
-
-            case DeclareEffectivity declareEffectivity:
-                {
-                    string trimmedCountry = declareEffectivity.Scope?.Country?.Trim() ?? string.Empty;
-                    if (scoping.Countries.Count > 0
-                        && !string.IsNullOrWhiteSpace(trimmedCountry)
-                        && !scoping.Countries.Any(c => string.Equals(c, trimmedCountry, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        return $"Country '{trimmedCountry}' is outside the workspace subscription's contracted countries ({string.Join(", ", scoping.Countries)}).";
-                    }
-
-                    if ((declareEffectivity.DeclaredAt - recordedAt).TotalDays > scoping.StudyDurationMonths * 31.0)
-                    {
-                        return $"Effectivity horizon exceeds the workspace subscription's contracted study duration ({scoping.StudyDurationMonths} months).";
-                    }
-
-                    return null;
-                }
-
-            case ChangeEffectivityStatus changeEffectivity
-                when (changeEffectivity.EffectiveAt - recordedAt).TotalDays > scoping.StudyDurationMonths * 31.0:
-                {
-                    return $"Effectivity horizon exceeds the workspace subscription's contracted study duration ({scoping.StudyDurationMonths} months).";
-                }
-
-            case RegisterParticipant registerParticipant when usageReader is not null:
-                {
-                    int currentParticipants = await usageReader
-                        .CountParticipantsAsync(registerParticipant.TenantId, registerParticipant.ParticipantId, cancellationToken)
-                        .ConfigureAwait(false);
-                    if (currentParticipants >= scoping.ParticipantCount)
-                    {
-                        return $"The workspace subscription allows at most {scoping.ParticipantCount} participant(s), and {currentParticipants} already exist.";
-                    }
-
-                    return null;
-                }
-
-            default:
-                return null;
+            if (await rule.CheckAsync(command, recordedAt, scoping, cancellationToken).ConfigureAwait(false) is { } violation)
+            {
+                return violation;
+            }
         }
+
+        return null;
     }
 
     /// <summary>
@@ -652,24 +426,14 @@ public sealed class KernelCommandPipeline(
         return null;
     }
 
-
     private NodeRef? ResolveCommandTarget(ICommand command, Type commandType)
     {
-        if (command is Attest attest)
+        foreach (var resolver in services.GetServices<ICommandTargetResolver>())
         {
-            if (attest.Target is { } evidenceTarget
-                && evidenceTarget.Id != Guid.Empty
-                && NodeKinds.IsRegistered(evidenceTarget.Kind))
+            if (resolver.CanResolve(commandType))
             {
-                return new NodeRef(evidenceTarget.Kind, evidenceTarget.Id);
+                return resolver.ResolveTarget(command);
             }
-
-            if (attest.Scope is { } scope)
-            {
-                return scope.Unversioned();
-            }
-
-            return !attest.TenantId.IsEmpty ? NodeRef.For(attest.TenantId) : null;
         }
 
         var catalog = services.GetService<KernelCommandCatalog>() ?? KernelCommandCatalog.Kernel;
@@ -718,8 +482,19 @@ public sealed class KernelCommandPipeline(
 /// <summary>Registers the kernel command pipeline.</summary>
 public static class KernelApplicationServiceCollectionExtensions
 {
+    private static readonly IKernelCommandSlice[] BuiltInSlices =
+        typeof(KernelCommandPipeline).Assembly
+            .GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false }
+                && typeof(IKernelCommandSlice).IsAssignableFrom(t)
+                && t.GetConstructor(Type.EmptyTypes) is not null)
+            .OrderBy(t => t.FullName, StringComparer.Ordinal)
+            .Select(t => (IKernelCommandSlice)Activator.CreateInstance(t)!)
+            .ToArray();
+
     /// <summary>
-    /// Registers <see cref="IKernelCommandSender"/> and the kernel's command handlers. The host must also register
+    /// Registers <see cref="IKernelCommandSender"/> and all self-registering <see cref="IKernelCommandSlice"/>
+    /// implementations in <c>Cadence.Kernel.Application</c>. The host must also register
     /// <see cref="ICurrentActor"/>, <see cref="IAuthorizer"/> and kernel persistence (which provides
     /// <see cref="IKernelUnitOfWorkFactory"/>, <see cref="IAttestationVerifier"/> and
     /// <see cref="Execution.IEnrollmentDirectory"/>).
@@ -729,29 +504,17 @@ public static class KernelApplicationServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IKernelCommandSender, KernelCommandPipeline>();
         services.TryAddSingleton<ISemanticPayloadCanonicalizer>(SemanticPayloadCanonicalizer.Instance);
+        services.TryAddSingleton(KernelCommandPolicyCatalog.Default);
         services.TryAddScoped<IKernelExplanationMasker, KernelExplanationMasker>();
         services.TryAddScoped<ConsumerActor>();
         services.TryAddScoped<ModuleServiceActor>();
         services.TryAddScoped<ServiceActorScope>();
-        services.AddTransient<ICommandHandler<ProvisionTenant, TenantId>, ProvisionTenantHandler>();
-        services.AddTransient<ICommandHandler<RegisterOrganization, OrganizationId>, RegisterOrganizationHandler>();
-        services.AddTransient<ICommandHandler<RegisterPerson, PersonId>, RegisterPersonHandler>();
-        services.AddTransient<ICommandHandler<RegisterTenantMembership, TenantMembershipId>, RegisterTenantMembershipHandler>();
-        services.AddKernelCommercialHandlers();
-        services.AddKernelKnowledgeHandlers();
-        services.AddKernelProtocolHandlers();
-        services.AddKernelTrustHandlers();
-        services.AddKernelExecutionHandlers();
-        services.AddKernelStudyHandlers();
-        services.AddKernelEvidenceHandlers();
-        services.AddKernelObservationHandlers();
-        services.AddKernelAssertionHandlers();
-        services.AddKernelCollectionHandlers();
-        services.AddKernelAuthorityHandlers();
-        services.AddKernelWorkQueueHandlers();
-        services.AddKernelEffectivityHandlers();
-        services.AddKernelProposalHandlers();
-        services.AddKernelGovernanceHandlers();
+
+        foreach (var slice in BuiltInSlices)
+        {
+            slice.Register(services);
+        }
+
         return services;
     }
 }
