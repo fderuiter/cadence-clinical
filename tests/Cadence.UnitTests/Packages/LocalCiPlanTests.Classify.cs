@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 using Cadence.Cli.Services;
 
@@ -87,6 +88,27 @@ public partial class LocalCiPlanTests
         ExtractMatrixTargets(beaconContracts["container_matrix"]).Should().Contain("platform-host")
             .And.Contain("beacon-portal");
 
+        var intelligenceSource = RunClassifyScript("apps/intelligence/src/Sample.cs");
+        intelligenceSource["dotnet"].Should().Be("true");
+        intelligenceSource["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(intelligenceSource["container_matrix"]).Should().Contain("kernel-api");
+
+        var folioEcrfSource = RunClassifyScript("products/folio/Cadence.Products.Folio.Ecrf/Sample.cs");
+        folioEcrfSource["dotnet"].Should().Be("true");
+        folioEcrfSource["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(folioEcrfSource["container_matrix"]).Should().Contain("platform-host")
+            .And.Contain("kernel-api");
+
+        var demoSeedJson = RunClassifyScript("packages/demo-fixtures/demo-seed.json");
+        demoSeedJson["dotnet"].Should().Be("true", "packages/demo-fixtures/demo-seed.json is embedded into Cadence.Kernel.Host and must trigger DOTNET=true");
+        demoSeedJson["container_scan"].Should().Be("true");
+        ExtractMatrixTargets(demoSeedJson["container_matrix"]).Should().BeEquivalentTo("kernel-api");
+
+        var demoFixturesTypeScript = RunClassifyScript("packages/demo-fixtures/src/index.ts");
+        demoFixturesTypeScript["dotnet"].Should().Be("false", "TypeScript-only edits under packages/demo-fixtures/src/* must keep DOTNET=false");
+        demoFixturesTypeScript["container_scan"].Should().Be("false", "TypeScript-only edits under packages/demo-fixtures/src/* must keep CONTAINER_SCAN=false");
+        demoFixturesTypeScript["container_matrix"].Should().BeEmpty();
+
         var bannedSymbolsHttp = RunClassifyScript("tests/architecture/BannedSymbols.Http.txt");
         bannedSymbolsHttp["container_scan"].Should().Be("true");
         ExtractMatrixTargets(bannedSymbolsHttp["container_matrix"]).Should().Contain(["gateway", "platform-host", "beacon-portal", "kernel-api"]);
@@ -144,6 +166,190 @@ public partial class LocalCiPlanTests
             allContainerResult["container_scan"].Should().Be("true", $"'{allContainerDependencyPath}' must trigger container-security for all active images");
             ExtractMatrixTargets(allContainerResult["container_matrix"]).Should().BeEquivalentTo("gateway", "platform-host", "beacon-portal", "kernel-api", "sce-python", "sce-r");
         }
+    }
+
+    [Fact]
+    public void ClassifyRouting_CoversEveryActiveDotnetContainerHostProjectReferenceAndEmbeddedResource()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string root = RepoRoot();
+        string catalogPath = Path.Combine(root, "scripts", "release-container-targets.json");
+        var catalog = JsonNode.Parse(File.ReadAllText(catalogPath))!.AsArray();
+        var activeDotnetTargets = catalog
+            .Select(item => item!.AsObject())
+            .Where(obj => string.Equals(obj["dockerfile"]!.GetValue<string>(), "docker/Dockerfile.dotnet", StringComparison.Ordinal))
+            .Select(obj => (Target: obj["target"]!.GetValue<string>(), AppName: obj["app_name"]!.GetValue<string>()))
+            .OrderBy(t => t.Target, StringComparer.Ordinal)
+            .ToList();
+
+        activeDotnetTargets.Select(t => t.Target).Should().BeEquivalentTo(
+            "beacon-portal",
+            "gateway",
+            "kernel-api",
+            "platform-host");
+
+        var classifyCache = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        Dictionary<string, string> ClassifyCached(string relPath)
+        {
+            if (!classifyCache.TryGetValue(relPath, out var cached))
+            {
+                cached = RunClassifyScript(relPath);
+                classifyCache[relPath] = cached;
+            }
+
+            return cached;
+        }
+
+        foreach (var (target, appName) in activeDotnetTargets)
+        {
+            string hostCsprojFullPath = ResolveActiveDotnetHostCsprojPath(root, appName);
+            var (projectDirs, embeddedResourceFiles) = CollectTransitiveProjectDependencies(root, hostCsprojFullPath);
+
+            projectDirs.Should().NotBeEmpty($"active .NET container target '{target}' must resolve at least its own project directory");
+
+            foreach (string projectDirRelPath in projectDirs)
+            {
+                string probePath = $"{projectDirRelPath}/Sample.cs";
+                var result = ClassifyCached(probePath);
+                result["dotnet"].Should().Be(
+                    "true",
+                    $"ProjectReference directory '{projectDirRelPath}' of container target '{target}' must set dotnet=true");
+                result["container_scan"].Should().Be(
+                    "true",
+                    $"ProjectReference directory '{projectDirRelPath}' of container target '{target}' must set container_scan=true");
+                ExtractMatrixTargets(result["container_matrix"]).Should().Contain(
+                    target,
+                    $"ProjectReference directory '{projectDirRelPath}' is compiled into container target '{target}' and must route to '{target}' in container_matrix");
+                CiPlan.IsContainerScanTrigger(probePath).Should().BeTrue(
+                    $"CiPlan.IsContainerScanTrigger must match '{probePath}' for container target '{target}'");
+            }
+
+            foreach (string embeddedRelPath in embeddedResourceFiles)
+            {
+                var result = ClassifyCached(embeddedRelPath);
+                result["dotnet"].Should().Be(
+                    "true",
+                    $"EmbeddedResource '{embeddedRelPath}' of container target '{target}' must set dotnet=true");
+                result["container_scan"].Should().Be(
+                    "true",
+                    $"EmbeddedResource '{embeddedRelPath}' of container target '{target}' must set container_scan=true");
+                ExtractMatrixTargets(result["container_matrix"]).Should().Contain(
+                    target,
+                    $"EmbeddedResource '{embeddedRelPath}' is embedded into container target '{target}' and must route to '{target}' in container_matrix");
+                CiPlan.IsContainerScanTrigger(embeddedRelPath).Should().BeTrue(
+                    $"CiPlan.IsContainerScanTrigger must match EmbeddedResource '{embeddedRelPath}' for container target '{target}'");
+            }
+        }
+    }
+
+    private static string ResolveActiveDotnetHostCsprojPath(string repoRoot, string appName)
+    {
+        string relativeDir = appName switch
+        {
+            "platform-host" => Path.Combine("platform", "host", "Cadence.Platform.Host"),
+            "beacon-portal" => Path.Combine("products", "beacon", "portal"),
+            _ => Path.Combine("apps", appName, "src"),
+        };
+
+        string fullDir = Path.Combine(repoRoot, relativeDir);
+        Directory.Exists(fullDir).Should().BeTrue($"container host directory '{relativeDir}' for '{appName}' must exist");
+        string[] csprojs = Directory.GetFiles(fullDir, "*.csproj", SearchOption.TopDirectoryOnly);
+        csprojs.Should().ContainSingle($"container host directory '{relativeDir}' for '{appName}' must contain a single .csproj");
+        return Path.GetFullPath(csprojs[0]);
+    }
+
+    private static (List<string> ProjectDirs, List<string> EmbeddedResourceFiles) CollectTransitiveProjectDependencies(
+        string repoRoot,
+        string rootCsprojFullPath)
+    {
+        var visitedProjects = new HashSet<string>(StringComparer.Ordinal);
+        var projectDirs = new SortedSet<string>(StringComparer.Ordinal);
+        var embeddedFiles = new SortedSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        pending.Push(Path.GetFullPath(rootCsprojFullPath));
+
+        while (pending.Count > 0)
+        {
+            string currentCsproj = pending.Pop();
+            if (!visitedProjects.Add(currentCsproj))
+            {
+                continue;
+            }
+
+            File.Exists(currentCsproj).Should().BeTrue($"referenced project '{currentCsproj}' must exist on disk");
+            string projectDir = Path.GetDirectoryName(currentCsproj)!;
+            projectDirs.Add(Path.GetRelativePath(repoRoot, projectDir).Replace('\\', '/'));
+
+            var doc = XDocument.Load(currentCsproj);
+            foreach (var element in doc.Descendants())
+            {
+                string? include = element.Attribute("Include")?.Value;
+                if (string.IsNullOrWhiteSpace(include))
+                {
+                    continue;
+                }
+
+                string normalizedInclude = include.Replace('\\', '/');
+                if (string.Equals(element.Name.LocalName, "ProjectReference", StringComparison.Ordinal))
+                {
+                    string refFullPath = Path.GetFullPath(Path.Combine(projectDir, normalizedInclude));
+                    pending.Push(refFullPath);
+                }
+                else if (string.Equals(element.Name.LocalName, "EmbeddedResource", StringComparison.Ordinal))
+                {
+                    var expanded = ExpandEmbeddedResourcePaths(projectDir, normalizedInclude);
+                    expanded.Should().NotBeEmpty(
+                        $"EmbeddedResource '{include}' in '{Path.GetRelativePath(repoRoot, currentCsproj).Replace('\\', '/')}' must match at least one real file on disk");
+                    foreach (string fullPath in expanded)
+                    {
+                        embeddedFiles.Add(Path.GetRelativePath(repoRoot, fullPath).Replace('\\', '/'));
+                    }
+                }
+            }
+        }
+
+        return ([.. projectDirs], [.. embeddedFiles]);
+    }
+
+    private static List<string> ExpandEmbeddedResourcePaths(string projectDir, string normalizedInclude)
+    {
+        if (!normalizedInclude.Contains('*', StringComparison.Ordinal) && !normalizedInclude.Contains('?', StringComparison.Ordinal))
+        {
+            string exactPath = Path.GetFullPath(Path.Combine(projectDir, normalizedInclude));
+            return File.Exists(exactPath) ? [exactPath] : [];
+        }
+
+        string[] segments = normalizedInclude.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        int wildcardIndex = Array.FindIndex(segments, s => s.Contains('*', StringComparison.Ordinal) || s.Contains('?', StringComparison.Ordinal));
+        string staticPrefix = wildcardIndex > 0 ? string.Join('/', segments[..wildcardIndex]) : string.Empty;
+        string searchRoot = Path.GetFullPath(string.IsNullOrEmpty(staticPrefix) ? projectDir : Path.Combine(projectDir, staticPrefix));
+        if (!Directory.Exists(searchRoot))
+        {
+            return [];
+        }
+
+        string globSuffix = string.Join('/', segments[wildcardIndex..]);
+        bool recursive = globSuffix.Contains("**", StringComparison.Ordinal);
+        var regex = BuildGlobRegex(globSuffix);
+
+        return Directory.EnumerateFiles(searchRoot, "*", recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
+            .Where(file => regex.IsMatch(Path.GetRelativePath(searchRoot, file).Replace('\\', '/')))
+            .OrderBy(file => file, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static Regex BuildGlobRegex(string glob)
+    {
+        string escaped = Regex.Escape(glob)
+            .Replace(@"\*\*/", "(?:.*/)?", StringComparison.Ordinal)
+            .Replace(@"\*\*", ".*", StringComparison.Ordinal)
+            .Replace(@"\*", "[^/]*", StringComparison.Ordinal)
+            .Replace(@"\?", "[^/]", StringComparison.Ordinal);
+        return new Regex($"^{escaped}$", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture);
     }
 
     [Fact]
