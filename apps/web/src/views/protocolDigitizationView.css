@@ -608,7 +608,7 @@
   cursor: pointer;
 }
 
-.btn-submit-correction:hover {
+.btn-submit-correction:hover:not(:disabled) {
   background-color: var(--semantic-color-warning-action);
 }
 
@@ -638,7 +638,7 @@
   gap: 8px;
 }
 
-.btn-mode:hover {
+.btn-mode:hover:not(:disabled) {
   background-color: var(--semantic-color-surface-header);
   border-color: var(--semantic-color-border-control);
 }
