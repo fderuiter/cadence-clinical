@@ -332,8 +332,10 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
     const tmpAdrDir = path.join(tmpDocs, "adr");
     const tmpPlatformAdrDir = path.join(tmpAdrDir, "platform");
     const tmpApiDir = path.join(tmpDocs, "api");
+    const tmpSdlcDir = path.join(tmpDocs, "SDLC");
     fs.mkdirSync(tmpPlatformAdrDir, { recursive: true });
     fs.mkdirSync(tmpApiDir, { recursive: true });
+    fs.mkdirSync(tmpSdlcDir, { recursive: true });
 
     fs.writeFileSync(
       path.join(tmpDocs, "DOCUMENTATION_INDEX.md"),
@@ -345,6 +347,7 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         "| Document | Status | What it is |",
         "| --- | --- | --- |",
         "| [REST API reference index](api/DOC_INDEX.md) | Generated | Per-service REST API docs |",
+        "| [SDLC, validation and GxP index](SDLC/INDEX.md) | Current | Validation and GxP artifacts |",
         "",
         "## Architecture decision records",
         "",
@@ -392,7 +395,43 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
       "# Synthetic Service API\n\nGenerated endpoint reference.\n"
     );
 
+    // Mirror docs/SDLC/INDEX.md starting with "## Developing and running" before "## Requirements, validation and GxP",
+    // and intentionally omit synthetic_gxp_guide.md from SDLC/INDEX.md
+    fs.writeFileSync(
+      path.join(tmpSdlcDir, "07_Operations_Deployment_Guide.md"),
+      "# Operations and Deployment Guide\n\nBaseline runbook.\n"
+    );
+    fs.writeFileSync(
+      path.join(tmpSdlcDir, "INDEX.md"),
+      [
+        "# SDLC, Validation & GxP Index",
+        "",
+        "## Developing and running",
+        "",
+        "| Document | Status | What it is |",
+        "| --- | --- | --- |",
+        "| [Operations and deployment guide](07_Operations_Deployment_Guide.md) | Baseline | Deployment topology |",
+        "",
+        "## Requirements, validation and GxP",
+        "",
+        "| Document | Status | What it is |",
+        "| --- | --- | --- |",
+        "",
+      ].join("\n")
+    );
+    fs.writeFileSync(
+      path.join(tmpSdlcDir, "synthetic_gxp_guide.md"),
+      "# Synthetic GxP Validation Guide\n\nUnindexed SDLC document.\n"
+    );
+
     const tmpIndexPath = path.join(tmpDocs, "DOCUMENTATION_INDEX.md");
+    const parsedEntries = parseDocumentationIndex(
+      fs.readFileSync(tmpIndexPath, "utf-8"),
+      {
+        docsDir: tmpDocs,
+        repoRoot: tmpRepo,
+      }
+    );
     const sidebar = synthesizeSidebarFromIndex(tmpIndexPath, {
       docsDir: tmpDocs,
       repoRoot: tmpRepo,
@@ -422,6 +461,29 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
       link: "/api/synthetic_service",
     });
 
+    const syntheticSdlcEntry = parsedEntries.find(
+      (entry) => entry.link === "/SDLC/synthetic_gxp_guide"
+    );
+    expect(syntheticSdlcEntry).toBeDefined();
+    expect(syntheticSdlcEntry.section).toBe("Requirements, validation and GxP");
+    const sdlcLinks = collectSidebarLinks(sidebar["/SDLC/"]);
+    expect(sdlcLinks.has("/SDLC/synthetic_gxp_guide")).toBe(true);
+    const sdlcGroup = sidebar["/SDLC/"].find(
+      (g) => g.text === "GxP & Validation"
+    );
+    expect(sdlcGroup.items).toContainEqual({
+      text: "Synthetic GxP Validation Guide",
+      link: "/SDLC/synthetic_gxp_guide",
+    });
+    const rootDevGroup = sidebar["/"]?.find(
+      (g) => g.text === "Developing & Running"
+    );
+    expect(
+      rootDevGroup?.items.some(
+        (item) => item.link === "/SDLC/synthetic_gxp_guide"
+      ) ?? false
+    ).toBe(false);
+
     expect(
       catalog.shouldIndexPage(
         "adr/platform/2026-12-17-synthetic-test.md",
@@ -434,6 +496,13 @@ describe("VitePress navigation synthesis and link/anchor plugins", () => {
         "api/synthetic_service.md",
         null,
         "# Synthetic Service API\n\nGenerated endpoint reference.\n"
+      )
+    ).toBe(true);
+    expect(
+      catalog.shouldIndexPage(
+        "SDLC/synthetic_gxp_guide.md",
+        null,
+        "# Synthetic GxP Validation Guide\n\nUnindexed SDLC document.\n"
       )
     ).toBe(true);
   });

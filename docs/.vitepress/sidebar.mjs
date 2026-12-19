@@ -155,10 +155,10 @@ function inferDefaultCategoryStatus(relToDocs) {
 }
 
 function inferDefaultCategorySection(relToDocs, shardEntries) {
-  const firstSection = shardEntries.find((entry) => entry.section)?.section;
-  if (firstSection) return firstSection;
   const topDir = relToDocs.includes("/") ? relToDocs.split("/")[0] : "";
   switch (topDir) {
+    case "":
+      return "Developing and running";
     case "blog":
       return "Engineering blog";
     case "kernel":
@@ -174,7 +174,10 @@ function inferDefaultCategorySection(relToDocs, shardEntries) {
     case "strategy":
       return "Product";
     default:
-      return "Developing and running";
+      return (
+        shardEntries.find((entry) => entry.section)?.section ||
+        "Developing and running"
+      );
   }
 }
 
