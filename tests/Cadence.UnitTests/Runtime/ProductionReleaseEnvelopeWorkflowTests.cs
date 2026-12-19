@@ -76,6 +76,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
     private static Dictionary<string, object> CreateValidEnvelope(
         string releaseTag = "v2.4.0",
         string? sourceCommit = null,
+        string? predecessorVersion = null,
         string[]? imageDigests = null,
         string configRevisionId = "cfg-v2.4.0",
         string? configRevisionSha256 = null,
@@ -87,7 +88,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
         {
             ["release_tag"] = releaseTag,
             ["source_commit"] = sourceCommit ?? new string('1', 40),
-            ["predecessor_version"] = minReader,
+            ["predecessor_version"] = predecessorVersion ?? minReader,
             ["image_digests"] = imageDigests ?? CreateCanonicalDigests(),
             ["config_revision_id"] = configRevisionId,
             ["config_revision_sha256"] = configRevisionSha256 ?? new string('c', 64),
@@ -126,9 +127,14 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.Contain("--source-digest \"$COMMIT_SHA\"");
 
         string assembleBlock = workflow[assembleIndex..publishIndex];
-        assembleBlock.Should().Contain("node scripts/verify-release-envelope.mjs --self-test")
+        assembleBlock.Should().Contain("REPO_OWNER: ${{ github.repository_owner }}")
+            .And.Contain("OWNER_LC=\"$(printf '%s' \"$REPO_OWNER\" | tr '[:upper:]' '[:lower:]')\"")
+            .And.Contain("^[a-z0-9][a-z0-9-]*$")
+            .And.Contain("^ghcr\\.io/${OWNER_LC}/cadence-${target}@sha256:[0-9a-f]{64}$")
+            .And.Contain("node scripts/verify-release-envelope.mjs --self-test")
             .And.Contain("--manifest tmp_etmf/RELEASE_ENVELOPE_MANIFEST.json")
-            .And.Contain("--qualified release-staging/qualified-envelope/RELEASE_ENVELOPE_MANIFEST.json");
+            .And.Contain("--qualified release-staging/qualified-envelope/RELEASE_ENVELOPE_MANIFEST.json")
+            .And.Contain("--owner \"$OWNER_LC\"");
     }
 
     [Fact]
@@ -147,14 +153,26 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(baseline));
             File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(baseline));
 
-            var matching = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            var matching = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
             matching.ExitCode.Should().Be(0, $"matching manifest and qualification envelope must pass: {matching.StdErr}");
 
-            var missingFlag = RunNodeVerifier(repoRoot, "--manifest", manifestPath);
+            var missingOwner = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            missingOwner.ExitCode.Should().NotBe(0, "omitting --owner must fail closed");
+            missingOwner.StdErr.Should().Contain("--owner");
+
+            var blankOwner = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "   ");
+            blankOwner.ExitCode.Should().NotBe(0, "blank --owner must fail closed");
+            blankOwner.StdErr.Should().Contain("--owner");
+
+            var mismatchedOwner = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "other-org");
+            mismatchedOwner.ExitCode.Should().NotBe(0, "mismatched --owner must fail closed");
+            mismatchedOwner.StdErr.Should().Contain("other-org");
+
+            var missingFlag = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--owner", "fderuiter");
             missingFlag.ExitCode.Should().NotBe(0, "omitting --qualified must fail closed");
             missingFlag.StdErr.Should().Contain("--qualified");
 
-            var missingFile = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", Path.Combine(tempDir, "does-not-exist.json"));
+            var missingFile = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", Path.Combine(tempDir, "does-not-exist.json"), "--owner", "fderuiter");
             missingFile.ExitCode.Should().NotBe(0, "missing qualification file must fail closed");
 
             var mismatchedDigest = CreateValidEnvelope(
@@ -164,7 +182,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
                         : d)
                     .ToArray());
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedDigest));
-            var digestResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            var digestResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
             digestResult.ExitCode.Should().NotBe(0, "post-qualification image digest drift must fail closed");
             digestResult.StdErr.Should().Contain("container image digests changed");
 
@@ -176,40 +194,75 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
                 var missingHostEnvelope = CreateValidEnvelope(imageDigests: missingHostDigests);
                 File.WriteAllText(manifestPath, JsonSerializer.Serialize(missingHostEnvelope));
                 File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(missingHostEnvelope));
-                var missingHostResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+                var missingHostResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
                 missingHostResult.ExitCode.Should().NotBe(0, $"omitting required 2+8 host '{requiredHost}' must fail closed");
                 missingHostResult.StdErr.Should().Contain(requiredHost);
             }
 
+            string[] extraUncataloguedDigests =
+            [
+                .. CreateCanonicalDigests(),
+                "ghcr.io/fderuiter/cadence-rogue-service@sha256:" + new string('a', 64),
+            ];
+            var extraUncataloguedEnvelope = CreateValidEnvelope(imageDigests: extraUncataloguedDigests);
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(extraUncataloguedEnvelope));
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(extraUncataloguedEnvelope));
+            var extraUncataloguedResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
+            extraUncataloguedResult.ExitCode.Should().NotBe(0, "extra uncatalogued cadence-* digests must fail closed");
+            extraUncataloguedResult.StdErr.Should().Contain("cadence-rogue-service");
+
+            var omittedPredecessorEnvelope = CreateValidEnvelope();
+            omittedPredecessorEnvelope.Remove("predecessor_version");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(omittedPredecessorEnvelope));
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(omittedPredecessorEnvelope));
+            var omittedPredecessorResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
+            omittedPredecessorResult.ExitCode.Should().NotBe(0, "omitting predecessor_version must fail closed");
+            omittedPredecessorResult.StdErr.Should().Contain("predecessor_version");
+
+            var emptyPredecessorEnvelope = CreateValidEnvelope(predecessorVersion: string.Empty);
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(emptyPredecessorEnvelope));
+            File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(emptyPredecessorEnvelope));
+            var emptyPredecessorResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
+            emptyPredecessorResult.ExitCode.Should().NotBe(0, "empty predecessor_version must fail closed");
+            emptyPredecessorResult.StdErr.Should().Contain("predecessor_version");
+
             File.WriteAllText(qualifiedPath, JsonSerializer.Serialize(baseline));
+
+            var driftedPredecessor = CreateValidEnvelope(predecessorVersion: "2.3.1");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(driftedPredecessor));
+            var driftedPredecessorResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
+            driftedPredecessorResult.ExitCode.Should().NotBe(0, "post-qualification predecessor_version drift must fail closed");
+            driftedPredecessorResult.StdErr.Should().Contain("predecessor_version")
+                .And.Contain("2.3.1")
+                .And.Contain("2.3.0");
 
             var mismatchedConfig = CreateValidEnvelope(configRevisionSha256: new string('d', 64));
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedConfig));
-            var configResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            var configResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
             configResult.ExitCode.Should().NotBe(0, "post-qualification config digest drift must fail closed");
             configResult.StdErr.Should().Contain("configuration revision or digest changed");
 
             var mismatchedEnv = CreateValidEnvelope(targetEnvironment: "staging");
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedEnv));
-            var envResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            var envResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
             envResult.ExitCode.Should().NotBe(0, "mismatched target_environment must fail closed");
             envResult.StdErr.Should().Contain("target_environment does not match");
 
             var mismatchedCompat = CreateValidEnvelope(acceptedFormat: "kernel-v3");
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedCompat));
-            var compatResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            var compatResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
             compatResult.ExitCode.Should().NotBe(0, "mismatched compatibility_envelope must fail closed");
             compatResult.StdErr.Should().Contain("compatibility_envelope changed");
 
             var mismatchedTag = CreateValidEnvelope(releaseTag: "v2.4.1", maxWriter: "2.4.1");
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedTag));
-            var tagResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            var tagResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
             tagResult.ExitCode.Should().NotBe(0, "replaying a qualification envelope for a different release_tag must fail closed");
             tagResult.StdErr.Should().Contain("release_tag");
 
             var mismatchedCommit = CreateValidEnvelope(sourceCommit: new string('2', 40));
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(mismatchedCommit));
-            var commitResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath);
+            var commitResult = RunNodeVerifier(repoRoot, "--manifest", manifestPath, "--qualified", qualifiedPath, "--owner", "fderuiter");
             commitResult.ExitCode.Should().NotBe(0, "promoting a qualification envelope from a different source_commit must fail closed");
             commitResult.StdErr.Should().Contain("source_commit");
         }
@@ -545,9 +598,14 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.NotContain("docker push ");
 
         string publishBlock = qualWorkflow[publishIdx..];
-        publishBlock.Should().Contain("scripts/release-container-targets.json")
+        publishBlock.Should().Contain("REPO_OWNER: ${{ github.repository_owner }}")
+            .And.Contain("OWNER_LC=\"$(printf '%s' \"$REPO_OWNER\" | tr '[:upper:]' '[:lower:]')\"")
+            .And.Contain("^[a-z0-9][a-z0-9-]*$")
+            .And.Contain("^ghcr\\.io/${OWNER_LC}/cadence-${target}@sha256:[0-9a-f]{64}$")
+            .And.Contain("scripts/release-container-targets.json")
             .And.Contain("node scripts/verify-release-envelope.mjs --self-test")
             .And.Contain("--manifest tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json")
+            .And.Contain("--owner \"$OWNER_LC\"")
             .And.Contain("--verify-release-assets tmp_qualification/SHA256SUMS")
             .And.Contain("actions/attest-build-provenance@")
             .And.Contain("gh release create \"$QUALIFICATION_TAG\"")

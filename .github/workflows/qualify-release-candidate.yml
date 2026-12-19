@@ -370,6 +370,7 @@ jobs:
 
       - name: Assemble and Validate Qualification Envelope
         env:
+          REPO_OWNER: ${{ github.repository_owner }}
           TARGET_RELEASE_TAG: ${{ needs.preflight-qualification.outputs.target_release_tag }}
           EXPECTED_SHA: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
@@ -381,6 +382,11 @@ jobs:
           RELEASE_ACCEPTED_STATE_FORMAT: ${{ inputs.release_accepted_state_format }}
         run: |
           set -euo pipefail
+          OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$OWNER_LC" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::Invalid repository owner '${REPO_OWNER}' for GHCR namespace pinning."
+            exit 1
+          fi
           mkdir -p tmp_qualification qualification-staging/ghcr-digests
           mapfile -t TARGETS < <(node -e '
             const fs = require("node:fs");
@@ -407,7 +413,7 @@ jobs:
               exit 1
             fi
             cp "$digest_file" "qualification-staging/ghcr-digests/ghcr-digest-${target}.txt"
-            if ! grep -Eq "^ghcr\.io/[^@]+/cadence-${target}@sha256:[0-9a-f]{64}$" "qualification-staging/ghcr-digests/ghcr-digest-${target}.txt"; then
+            if ! grep -Eq "^ghcr\.io/${OWNER_LC}/cadence-${target}@sha256:[0-9a-f]{64}$" "qualification-staging/ghcr-digests/ghcr-digest-${target}.txt"; then
               echo "::error::Invalid digest-pinned GHCR reference in $digest_file."
               exit 1
             fi
@@ -452,7 +458,8 @@ jobs:
           node scripts/verify-release-envelope.mjs --self-test
           node scripts/verify-release-envelope.mjs \
             --manifest tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json \
-            --qualified tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json
+            --qualified tmp_qualification/RELEASE_ENVELOPE_MANIFEST.json \
+            --owner "$OWNER_LC"
 
           (
             cd tmp_qualification
