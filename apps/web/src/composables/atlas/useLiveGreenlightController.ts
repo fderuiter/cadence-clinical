@@ -98,6 +98,52 @@ export function mapAtlasStatusToGate(
   };
 }
 
+/** Gate shown for a site that has no Atlas greenlight record yet. Nothing is written until a user evaluates it. */
+export function notEvaluatedGate(
+  study: string,
+  site: string,
+  countryCode: string
+): GreenlightGateShape {
+  return {
+    study_id: study,
+    site_id: site,
+    country_code: countryCode || "US",
+    facet_regulatory_irb: false,
+    facet_cta_budget: false,
+    facet_eisf_baseline: false,
+    facet_doa_log: false,
+    facet_staff_training: false,
+    facet_ip_release: false,
+    is_compliant: false,
+    overall_status: "NOT_EVALUATED",
+    greenlight_certified_by: null,
+    greenlight_certified_at: null,
+    blocking_reasons: [
+      "Not yet evaluated. Select Evaluate readiness to record the first evaluation.",
+    ],
+  };
+}
+
+const GATE_FACET_KEYS = [
+  "facet_regulatory_irb",
+  "facet_cta_budget",
+  "facet_eisf_baseline",
+  "facet_doa_log",
+  "facet_staff_training",
+  "facet_ip_release",
+] as const;
+
+/** True when the facets or overall status the signer saw differ from the current server state. */
+export function greenlightGateChanged(
+  shown: GreenlightGateShape,
+  current: GreenlightGateShape
+): boolean {
+  return (
+    shown.overall_status !== current.overall_status ||
+    GATE_FACET_KEYS.some((key) => Boolean(shown[key]) !== Boolean(current[key]))
+  );
+}
+
 export function useLiveGreenlightController(options: {
   studyInput: Ref<string>;
   siteInput: Ref<string>;
@@ -138,19 +184,37 @@ export function useLiveGreenlightController(options: {
     })
   );
 
+  function fetchGreenlightStatus(
+    study: string,
+    site: string,
+    fresh = false
+  ): Promise<SiteGreenlightStatus> {
+    return atlasQueryClient.fetchQuery({
+      queryKey: [ATLAS_QUERY_KEY_PREFIX, "greenlight", study, site],
+      queryFn: () => atlasApi.getSiteGreenlight(study, site),
+      ...(fresh ? { staleTime: 0 } : {}),
+    });
+  }
+
+  /**
+   * Loads the site's greenlight status. A site with no record yet shows as not evaluated; the first audited evaluation
+   * is written only when `evaluateIfMissing` is set, which the caller passes only for an explicit Evaluate readiness
+   * action, never for a page load.
+   */
   async function loadLiveGreenlight(
     study: string,
-    site: string
+    site: string,
+    loadOptions: { evaluateIfMissing?: boolean } = {}
   ): Promise<GreenlightGateShape> {
     let atlasStatus: SiteGreenlightStatus;
     try {
-      atlasStatus = await atlasQueryClient.fetchQuery({
-        queryKey: [ATLAS_QUERY_KEY_PREFIX, "greenlight", study, site],
-        queryFn: () => atlasApi.getSiteGreenlight(study, site),
-      });
+      atlasStatus = await fetchGreenlightStatus(study, site);
     } catch (err) {
       const httpStatus = (err as { status?: number })?.status;
       if (httpStatus !== 404) throw err;
+      if (!loadOptions.evaluateIfMissing) {
+        return notEvaluatedGate(study, site, options.countryCode.value);
+      }
       atlasStatus = await evaluateMutation.mutateAsync({
         tenantKey: options.tenantId.value || study,
         studyKey: study,
@@ -180,6 +244,20 @@ export function useLiveGreenlightController(options: {
       payload.customReason?.trim() ||
       payload.meaningLabel;
 
+    // Re-read the record right before signing: the facets below are stored and certified as sent, so they must be the
+    // current server state, not the copy loaded when the page opened.
+    const current = mapAtlasStatusToGate(
+      await fetchGreenlightStatus(study, site, true),
+      study,
+      site
+    );
+    if (greenlightGateChanged(gate, current)) {
+      options.singleGate.value = current;
+      throw new Error(
+        "Greenlight status changed since you opened it. Review it and sign again."
+      );
+    }
+
     const verification = await requestStepUpSignature({
       username: payload.username,
       password: payload.password,
@@ -192,16 +270,16 @@ export function useLiveGreenlightController(options: {
       tenantKey: options.tenantId.value || study,
       studyKey: study,
       siteKey: site,
-      countryCode: gate.country_code || options.countryCode.value,
-      regulatoryApproved: Boolean(gate.facet_regulatory_irb),
-      contractExecuted: Boolean(gate.facet_cta_budget),
-      essentialDocumentsFiled: Boolean(gate.facet_eisf_baseline),
-      staffDelegated: Boolean(gate.facet_doa_log),
-      trainingComplete: Boolean(gate.facet_staff_training),
-      supplyReady: Boolean(gate.facet_ip_release),
+      countryCode: current.country_code || options.countryCode.value,
+      regulatoryApproved: Boolean(current.facet_regulatory_irb),
+      contractExecuted: Boolean(current.facet_cta_budget),
+      essentialDocumentsFiled: Boolean(current.facet_eisf_baseline),
+      staffDelegated: Boolean(current.facet_doa_log),
+      trainingComplete: Boolean(current.facet_staff_training),
+      supplyReady: Boolean(current.facet_ip_release),
       reasonForChange: reason,
-      studyCode: gate.study_id,
-      siteCode: gate.site_id,
+      studyCode: current.study_id,
+      siteCode: current.site_id,
       sigToken: verification.sig_token,
     });
 

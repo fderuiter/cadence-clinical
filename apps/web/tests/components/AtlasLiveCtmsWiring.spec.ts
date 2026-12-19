@@ -151,6 +151,107 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
     greenlightWrapper.unmount();
   });
 
+  it("refuses to sign a greenlight certification when the readiness facets changed after the page loaded", async () => {
+    const readyStatus = {
+      greenlight_record_id: "gl-1",
+      tenant_key: TENANT_ID,
+      study_key: STUDY_ID,
+      site_key: SITE_ID,
+      country_code: "US",
+      completed_facet_count: 6,
+      is_greenlit: false,
+      status: "READY",
+      audit_block_hash: "hash-1",
+      evaluated_at_utc: "2026-12-01T10:00:00Z",
+      study_code: "CAD-101",
+      site_code: "SITE-101",
+      is_overridden: false,
+      unfulfilled_facets: [],
+    };
+    const getSpy = vi
+      .spyOn(atlasApi, "getSiteGreenlight")
+      .mockResolvedValueOnce(readyStatus as never)
+      .mockResolvedValue({
+        ...readyStatus,
+        completed_facet_count: 5,
+        status: "BLOCKED",
+        audit_block_hash: "hash-2",
+        evaluated_at_utc: "2026-12-01T10:30:00Z",
+        unfulfilled_facets: ["REGULATORY_IRB"],
+      } as never);
+    const stepUpSpy = vi.spyOn(sigVerification, "requestStepUpSignature");
+    const certifySpy = vi.spyOn(atlasApi, "certifySiteGreenlight");
+
+    const wrapper = mount(CtmsGreenlightSection, {
+      props: { studyCode: STUDY_ID, siteId: SITE_ID },
+    });
+    await flushPromises();
+
+    await wrapper
+      .find("#greenlight-certify-reason")
+      .setValue("All 6 startup facets verified");
+    await wrapper.find("#btn-certify-site-greenlight").trigger("click");
+    await flushPromises();
+
+    const sigModal = wrapper.findComponent({ name: "ClinicalSignatureModal" });
+    sigModal.vm.$emit("submit", {
+      username: "dr_investigator",
+      password: "secret-password",
+      totp: null,
+      signerName: "Jane Investigator",
+      signerRole: "Sponsor Admin",
+      meaningCode: "APPROVAL",
+      meaningLabel: "Certify Site Greenlight (Atlas)",
+    });
+    await flushPromises();
+
+    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(stepUpSpy).not.toHaveBeenCalled();
+    expect(certifySpy).not.toHaveBeenCalled();
+    expect(String(sigModal.props("errorMessage"))).toContain(
+      "changed since you opened it"
+    );
+    wrapper.unmount();
+  });
+
+  it("does not write a greenlight evaluation when a site with no record is only opened", async () => {
+    vi.spyOn(atlasApi, "getSiteGreenlight").mockRejectedValue(
+      Object.assign(new Error("Not Found"), { status: 404 })
+    );
+    const evaluateSpy = vi
+      .spyOn(atlasApi, "evaluateSiteGreenlight")
+      .mockResolvedValue({
+        greenlight_record_id: "gl-new",
+        tenant_key: TENANT_ID,
+        study_key: STUDY_ID,
+        site_key: SITE_ID,
+        country_code: "US",
+        completed_facet_count: 0,
+        is_greenlit: false,
+        status: "BLOCKED",
+        audit_block_hash: "hash-new",
+        evaluated_at_utc: "2026-12-01T10:00:00Z",
+        study_code: "CAD-101",
+        site_code: "SITE-101",
+        is_overridden: false,
+        unfulfilled_facets: ["REGULATORY_IRB"],
+      } as never);
+
+    const wrapper = mount(CtmsGreenlightSection, {
+      props: { studyCode: STUDY_ID, siteId: SITE_ID },
+    });
+    await flushPromises();
+
+    expect(evaluateSpy).not.toHaveBeenCalled();
+    expect(wrapper.find("#greenlight-not-evaluated-note").exists()).toBe(true);
+
+    await wrapper.find("#greenlight-scope-form").trigger("submit");
+    await flushPromises();
+
+    expect(evaluateSpy).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
   it("grants live Atlas DoA with record-bound step-up signature action", async () => {
     vi.spyOn(atlasApi, "listDelegations").mockResolvedValue([]);
     const stepUpSpy = vi

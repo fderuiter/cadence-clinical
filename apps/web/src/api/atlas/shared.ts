@@ -20,7 +20,9 @@ export function buildAtlasDoaSignatureAction(
   capability: string,
   scopeKey?: string | null
 ): string {
-  return `atlas.delegation.${operation}:${studyKey.trim()}:${siteKey.trim()}:${assigneeActorId.trim()}:${capability.trim().toLowerCase()}:${(scopeKey ?? "").trim()}`;
+  // The server formats the keys as lower-case GUIDs ({Value:D}), so normalize case or a pasted upper-case UUID makes the
+  // signed action mismatch and the PI's signature is refused.
+  return `atlas.delegation.${operation}:${studyKey.trim().toLowerCase()}:${siteKey.trim().toLowerCase()}:${assigneeActorId.trim()}:${capability.trim().toLowerCase()}:${(scopeKey ?? "").trim()}`;
 }
 
 export const atlasClient = createOpenApiClient<paths>();

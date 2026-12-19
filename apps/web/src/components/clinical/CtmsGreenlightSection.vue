@@ -36,7 +36,7 @@
           ? 'Select a study and country (and optionally a site) to evaluate startup greenlight gates.'
           : ''
       "
-      @submit="loadReadiness"
+      @submit="loadReadiness(true)"
     >
       <template #before-site>
         <ClinicalInput
@@ -94,6 +94,15 @@
           </span>
         </li>
       </ul>
+
+      <p
+        v-if="singleGate.overall_status === 'NOT_EVALUATED'"
+        id="greenlight-not-evaluated-note"
+        class="readonly-note"
+      >
+        Not yet evaluated. Select Evaluate readiness to record the first
+        evaluation.
+      </p>
 
       <p v-if="singleGate.greenlight_certified_at" class="certified-meta">
         Certified by {{ singleGate.greenlight_certified_by }} on
@@ -369,7 +378,11 @@ function getGateFacets(gate: SiteGreenlightGate): GateFacetSummary[] {
   ];
 }
 
-async function loadReadiness() {
+/**
+ * Loads startup readiness. `explicitEvaluate` is true only for the user's Evaluate readiness action, the one path allowed
+ * to write a first Atlas greenlight evaluation; page loads and scope changes only read.
+ */
+async function loadReadiness(explicitEvaluate = false) {
   const study = studyInput.value.trim();
   const site = siteInput.value.trim();
   if (!study) return;
@@ -382,10 +395,9 @@ async function loadReadiness() {
 
   try {
     if (liveGreenlight.isLiveAtlasScope.value) {
-      const gate = (await liveGreenlight.loadLiveGreenlight(
-        study,
-        site
-      )) as unknown as SiteGreenlightGate;
+      const gate = (await liveGreenlight.loadLiveGreenlight(study, site, {
+        evaluateIfMissing: explicitEvaluate,
+      })) as unknown as SiteGreenlightGate;
       singleGate.value = gate;
       countryMatrix.value = [gate];
       loaded.value = true;

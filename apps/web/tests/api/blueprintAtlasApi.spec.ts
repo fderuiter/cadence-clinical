@@ -132,6 +132,19 @@ describe("atlasApi (18 Platform Atlas OpenAPI operations)", () => {
     ).toBe(
       `atlas.delegation.revoke:${STUDY_ID}:${SITE_ID}:crc_jane:crf_data_entry:`
     );
+    // The server formats GUIDs in lower case, so a pasted upper-case UUID must produce the same signed action.
+    expect(
+      buildAtlasDoaSignatureAction(
+        "grant",
+        "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+        " FFFFFFFF-0000-4AAA-8BBB-CCCCCCCCCCCC ",
+        "crc_jane",
+        "CRF_DATA_ENTRY",
+        null
+      )
+    ).toBe(
+      "atlas.delegation.grant:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee:ffffffff-0000-4aaa-8bbb-cccccccccccc:crc_jane:crf_data_entry:"
+    );
     expect(ATLAS_GREENLIGHT_CERTIFY_ACTION).toBe(
       "/api/v1/atlas/startup/greenlight/certify"
     );
