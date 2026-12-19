@@ -189,7 +189,7 @@ public sealed class KernelCaptureAfterWithdrawalPostgresTests(KernelPostgresFixt
             .SingleAsync(ct)).Sequence;
         var captured = await db.AuditEntries.AsNoTracking().Where(a => a.AggregateType == nameof(Observation)).ToListAsync(ct);
         captured.Should().HaveCount(expectedObservations);
-        captured.Should().OnlyContain(c => c.Sequence < withdrawnAt, "no observation commits after the withdrawal");
+        captured.Should().NotContain(c => c.Sequence >= withdrawnAt, "no observation commits after the withdrawal");
     }
 
     private async Task<(int Observations, int Instances, int Revisions, int Audit, int Activities, int Events, int Outbox)> CountsAsync(

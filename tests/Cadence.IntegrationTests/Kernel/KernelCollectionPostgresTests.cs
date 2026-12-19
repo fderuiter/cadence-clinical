@@ -789,7 +789,7 @@ public sealed class KernelCollectionPostgresTests(KernelPostgresFixture fixture)
             .Where(a => a.AggregateType == nameof(CollectionInstance) && a.AggregateId == instanceKey && a.Action == "Updated")
             .ToListAsync(ct);
         saves.Should().HaveCount(expectedSaves);
-        saves.Should().OnlyContain(s => s.Sequence < lockSequence, "no value commits after the lock");
+        saves.Should().NotContain(s => s.Sequence >= lockSequence, "no value commits after the lock");
         (await db.AuditEntries.AsNoTracking().CountAsync(a => a.AggregateType == nameof(Observation) && a.Sequence > lockSequence, ct))
             .Should().Be(0);
     }
