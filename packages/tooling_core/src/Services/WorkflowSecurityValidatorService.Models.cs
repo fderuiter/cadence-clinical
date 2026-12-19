@@ -20,6 +20,8 @@ public static partial class WorkflowSecurityValidatorService
     {
         None,
         Permissions,
+        Strategy,
+        Concurrency,
         Steps,
     }
 
@@ -96,6 +98,10 @@ public static partial class WorkflowSecurityValidatorService
         public UsesEntry? ReusableWorkflowUses { get; set; }
 
         public (int LineNumber, string RawValue)? TimeoutMinutes { get; set; }
+
+        public bool HasMatrix { get; set; }
+
+        public (int LineNumber, string RawValue)? ConcurrencyGroup { get; set; }
 
         public List<ParsedStep> Steps { get; } = [];
 
@@ -354,5 +360,96 @@ public static partial class WorkflowSecurityValidatorService
                 _current.CheckoutRef = (lineNumber, value);
             }
         }
+    }
+
+    private static string? TryExtractFlowConcurrencyGroup(string flowText)
+    {
+        string inner = flowText[1..^1];
+        int start = 0;
+        int depth = 0;
+        char quote = '\0';
+
+        for (int i = 0; i <= inner.Length; i++)
+        {
+            char ch = i < inner.Length ? inner[i] : ',';
+            if (quote != '\0')
+            {
+                if (ch == quote)
+                {
+                    quote = '\0';
+                }
+
+                continue;
+            }
+
+            if (ch is '\'' or '"')
+            {
+                quote = ch;
+            }
+            else if (ch is '(' or '[' or '{')
+            {
+                depth++;
+            }
+            else if (ch is ')' or ']' or '}' && depth > 0)
+            {
+                depth--;
+            }
+            else if (ch == ',' && depth == 0)
+            {
+                string item = inner[start..i].Trim();
+                start = i + 1;
+                if (YamlPrimitives.TrySplitMapping(item, out string k, out string v) &&
+                    string.Equals(k, "group", StringComparison.Ordinal))
+                {
+                    return UnquoteLiteral(YamlPrimitives.StripInlineComment(v));
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static void ExtractInlineTriggers(string cleanVal, HashSet<string> triggers)
+    {
+        foreach (string name in YamlPrimitives.ParseFlowStringArray(cleanVal, decodeCommonEscapes: false))
+        {
+            if (name.Length > 0)
+            {
+                triggers.Add(name);
+            }
+        }
+    }
+
+    private static void ParseFlowPermissions(string flowText, int lineNumber, List<PermissionEntry> target)
+    {
+        string inner = flowText[1..^1];
+        foreach (string item in inner.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            ParsePermissionMappingLine(item, lineNumber, target);
+        }
+    }
+
+    private static void ParsePermissionMappingLine(string trimmed, int lineNumber, List<PermissionEntry> target)
+    {
+        if (YamlPrimitives.TrySplitMapping(trimmed, out string scope, out string rawAccess))
+        {
+            string access = UnquoteLiteral(YamlPrimitives.StripInlineComment(rawAccess));
+            if (access.Length > 0)
+            {
+                target.Add(new PermissionEntry(scope, access, lineNumber));
+            }
+        }
+    }
+
+    private static string UnquoteLiteral(string value)
+    {
+        string trimmed = value.Trim();
+        if (trimmed.Length >= 2 &&
+            ((trimmed[0] == '"' && trimmed[^1] == '"') || (trimmed[0] == '\'' && trimmed[^1] == '\'')))
+        {
+            return trimmed[1..^1];
+        }
+
+        return trimmed;
     }
 }

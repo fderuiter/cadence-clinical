@@ -1308,6 +1308,151 @@ public sealed class WorkflowSecurityValidatorServiceTests : IDisposable
         WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
     }
 
+    [Fact]
+    public void ValidateWorkflowSecurity_RejectsMatrixJobWithUnpartitionedBlockConcurrencyGroup()
+    {
+        Write(".github/workflows/matrix-block.yml", $$$"""
+            name: Matrix Block Concurrency
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              scan:
+                runs-on: ubuntu-latest
+                timeout-minutes: 30
+                concurrency:
+                  group: nightly-scan-${{ github.ref }}
+                  cancel-in-progress: false
+                strategy:
+                  fail-fast: false
+                  max-parallel: 4
+                  matrix:
+                    target: [gateway, designer]
+                permissions:
+                  contents: read
+                steps:
+                  - uses: actions/setup-node@{{{ValidSetupNodeSha}}} # v7
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+    }
+
+    [Fact]
+    public void ValidateWorkflowSecurity_RejectsMatrixJobWithUnpartitionedScalarConcurrencyGroup()
+    {
+        Write(".github/workflows/matrix-scalar.yml", $$$"""
+            name: Matrix Scalar Concurrency
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              scan:
+                runs-on: ubuntu-latest
+                timeout-minutes: 30
+                concurrency: my-group-${{ github.ref }}
+                strategy:
+                  matrix:
+                    target: [gateway, designer]
+                permissions:
+                  contents: read
+                steps:
+                  - uses: actions/setup-node@{{{ValidSetupNodeSha}}} # v7
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+    }
+
+    [Fact]
+    public void ValidateWorkflowSecurity_RejectsMatrixJobWithUnpartitionedFlowConcurrencyGroup()
+    {
+        Write(".github/workflows/matrix-flow.yml", $$$"""
+            name: Matrix Flow Concurrency
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              scan:
+                runs-on: ubuntu-latest
+                timeout-minutes: 30
+                concurrency: { group: my-group-${{ github.ref }}, cancel-in-progress: false }
+                strategy:
+                  matrix:
+                    target: [gateway, designer]
+                permissions:
+                  contents: read
+                steps:
+                  - uses: actions/setup-node@{{{ValidSetupNodeSha}}} # v7
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("nightly-assurance-container-scan-${{ github.ref }}-${{ matrix.target }}")]
+    [InlineData("nightly-assurance-container-scan-${{ github.ref }}-${{ matrix['target'] }}")]
+    [InlineData("nightly-assurance-container-scan-${{ github.ref }}-${{ toJSON(matrix) }}")]
+    public void ValidateWorkflowSecurity_AllowsMatrixJobWithMatrixPartitionedConcurrencyGroup(string groupExpression)
+    {
+        Write(".github/workflows/matrix-valid.yml", $$$"""
+            name: Matrix Partitioned Concurrency
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              scan:
+                runs-on: ubuntu-latest
+                timeout-minutes: 30
+                concurrency:
+                  group: {{{groupExpression}}}
+                  cancel-in-progress: false
+                strategy:
+                  fail-fast: false
+                  max-parallel: 6
+                  matrix:
+                    target: [gateway, designer]
+                permissions:
+                  contents: read
+                steps:
+                  - uses: actions/setup-node@{{{ValidSetupNodeSha}}} # v7
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(0);
+    }
+
+    [Fact]
+    public void ValidateWorkflowSecurity_AllowsNonMatrixJobWithJobLevelConcurrencyGroup()
+    {
+        Write(".github/workflows/non-matrix-concurrency.yml", $$$"""
+            name: Non-Matrix Job Concurrency
+            on: push
+            permissions:
+              contents: read
+            jobs:
+              annex11-rehearsal:
+                runs-on: ubuntu-latest
+                timeout-minutes: 65
+                concurrency:
+                  group: nightly-assurance-annex11-rehearsal-${{ github.ref }}
+                  cancel-in-progress: false
+                permissions:
+                  contents: read
+                steps:
+                  - uses: actions/setup-node@{{{ValidSetupNodeSha}}} # v7
+              sync-adr-register:
+                runs-on: ubuntu-latest
+                timeout-minutes: 15
+                concurrency:
+                  group: repo-sync-adr-register-${{ github.ref }}
+                  cancel-in-progress: false
+                permissions:
+                  contents: read
+                steps:
+                  - uses: actions/setup-node@{{{ValidSetupNodeSha}}} # v7
+            """);
+
+        WorkflowSecurityValidatorService.ValidateWorkflowSecurity(repoRoot: _root).Should().Be(0);
+    }
+
     private static string ExtractConflictCheckScript(string[] lines)
     {
         int start = Array.FindIndex(lines, l => l.Trim() == "set -euo pipefail");

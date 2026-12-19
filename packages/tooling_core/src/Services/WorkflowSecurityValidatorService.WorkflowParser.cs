@@ -299,6 +299,23 @@ public static partial class WorkflowSecurityValidatorService
         {
             ParsePermissionMappingLine(trimmed, lineNumber, currentJob.Permissions);
         }
+        else if (jobSection == JobSection.Strategy && indent > jobPropIndent)
+        {
+            if (!trimmed.StartsWith('-') &&
+                YamlPrimitives.TrySplitMapping(trimmed, out string strategyKey, out _) &&
+                string.Equals(strategyKey, "matrix", StringComparison.Ordinal))
+            {
+                currentJob.HasMatrix = true;
+            }
+        }
+        else if (jobSection == JobSection.Concurrency && indent > jobPropIndent)
+        {
+            if (YamlPrimitives.TrySplitMapping(trimmed, out string concurrencyKey, out string concurrencyVal) &&
+                string.Equals(concurrencyKey, "group", StringComparison.Ordinal))
+            {
+                currentJob.ConcurrencyGroup = (lineNumber, UnquoteLiteral(YamlPrimitives.StripInlineComment(concurrencyVal)));
+            }
+        }
         else if (jobSection == JobSection.Steps)
         {
             stepTracker.ProcessLine(trimmed, indent, lineNumber, workflow.Steps, currentJob.Steps, ref blockParentIndent);
@@ -353,6 +370,40 @@ public static partial class WorkflowSecurityValidatorService
         if (string.Equals(propKey, "timeout-minutes", StringComparison.Ordinal))
         {
             currentJob.TimeoutMinutes = (lineNumber, UnquoteLiteral(cleanVal));
+            return JobSection.None;
+        }
+
+        if (string.Equals(propKey, "strategy", StringComparison.Ordinal))
+        {
+            if (cleanVal.Length == 0)
+            {
+                return JobSection.Strategy;
+            }
+
+            if (cleanVal.StartsWith('{') && cleanVal.EndsWith('}') &&
+                cleanVal.Contains("matrix:", StringComparison.Ordinal))
+            {
+                currentJob.HasMatrix = true;
+            }
+
+            return JobSection.None;
+        }
+
+        if (string.Equals(propKey, "concurrency", StringComparison.Ordinal))
+        {
+            if (cleanVal.Length == 0)
+            {
+                return JobSection.Concurrency;
+            }
+
+            string? groupValue = cleanVal.StartsWith('{') && cleanVal.EndsWith('}') && cleanVal.Length > 2
+                ? TryExtractFlowConcurrencyGroup(cleanVal)
+                : UnquoteLiteral(cleanVal);
+            if (groupValue is not null)
+            {
+                currentJob.ConcurrencyGroup = (lineNumber, groupValue);
+            }
+
             return JobSection.None;
         }
 
@@ -480,49 +531,5 @@ public static partial class WorkflowSecurityValidatorService
 
         stepTracker.Flush(action.Steps, null);
         return action;
-    }
-
-    private static void ExtractInlineTriggers(string cleanVal, HashSet<string> triggers)
-    {
-        foreach (string name in YamlPrimitives.ParseFlowStringArray(cleanVal, decodeCommonEscapes: false))
-        {
-            if (name.Length > 0)
-            {
-                triggers.Add(name);
-            }
-        }
-    }
-
-    private static void ParseFlowPermissions(string flowText, int lineNumber, List<PermissionEntry> target)
-    {
-        string inner = flowText[1..^1];
-        foreach (string item in inner.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            ParsePermissionMappingLine(item, lineNumber, target);
-        }
-    }
-
-    private static void ParsePermissionMappingLine(string trimmed, int lineNumber, List<PermissionEntry> target)
-    {
-        if (YamlPrimitives.TrySplitMapping(trimmed, out string scope, out string rawAccess))
-        {
-            string access = UnquoteLiteral(YamlPrimitives.StripInlineComment(rawAccess));
-            if (access.Length > 0)
-            {
-                target.Add(new PermissionEntry(scope, access, lineNumber));
-            }
-        }
-    }
-
-    private static string UnquoteLiteral(string value)
-    {
-        string trimmed = value.Trim();
-        if (trimmed.Length >= 2 &&
-            ((trimmed[0] == '"' && trimmed[^1] == '"') || (trimmed[0] == '\'' && trimmed[^1] == '\'')))
-        {
-            return trimmed[1..^1];
-        }
-
-        return trimmed;
     }
 }
