@@ -313,8 +313,8 @@ removed, changes its command or `ForwardsBaseRef` flag, leaves `InProcess` null 
 
 ### `cadence rulesets`
 
-Validates the declarative GitHub Repository Rulesets in `.github/rulesets/*.json` (`main.json`, `release_branches.json`,
-`version_tags.json`) against `.github/workflows/*.yml` and reconciles them to GitHub via `gh api`.
+Validates the four declarative GitHub Repository Rulesets in `.github/rulesets/*.json` (`main.json`, `release_branches.json`,
+`version_tags.json`, `version_tags_creation.json`) against `.github/workflows/*.yml` and reconciles them to GitHub via `gh api`.
 
 ```bash
 pnpm cadence rulesets --dry-run                         # validate locally and preview planned gh api operations (paused-actions)
@@ -329,13 +329,16 @@ pnpm cadence rulesets --repo fderuiter/cadence-clinical # target an explicit own
 | `--repo <owner/repo>`                        | Target GitHub repository (`owner/repo`). Defaults to `GITHUB_REPOSITORY`, then `git remote get-url origin`.                                                                                                                   |
 | `--profile <paused-actions\|active-actions>` | Reconciliation profile. `paused-actions` (default while Actions runners are paused) omits `required_status_checks` and `merge_queue` from synced payloads; `active-actions` applies the full declarative ruleset payload.     |
 
-Before making any API request, `cadence rulesets` runs the `rulesets` quality gate (`RulesetService.Validate`, which also validates staged index blobs under `cadence check --pre-commit`): `.github/rulesets/` must contain `main.json`, `release_branches.json`, and `version_tags.json`; every branch ruleset must restrict any `bypass_actors` entries to repository admins (`RepositoryRole` `5`) with `bypass_mode: "pull_request"` (`"always"` bypasses are rejected on branches), while `version_tags.json` requires `creation`, `required_signatures`, `deletion`, and `non_fast_forward` on `refs/tags/v*` with `bypass_actors` pinned to release admins (`RepositoryRole` `5`, `bypass_mode: "always"`); `main.json` must configure a `merge_queue` rule (`SQUASH`, `ALLGREEN`); every branch ruleset must set `strict_required_status_checks_policy: true`, pin required status checks to GitHub Actions (`integration_id: 15368`), require `CI Gate` and `Check for Merge Conflicts`, and match active `pull_request` and `merge_group` workflow jobs (`CI Gate` in `.github/workflows/ci.yml` must use `if: always()` and evaluate every pull-request validation job, `.github/workflows/conflict-check.yml` must run on `opened`, `synchronize`, `reopened`, and `edited` plus `merge_group` and fail closed via `git merge-tree --write-tree`, and no workflow may run `automerge` or `gh pr merge` with `GITHUB_TOKEN`). When `.github/rulesets` is absent, `cadence rulesets --dry-run` still validates `CI Gate` and conflict-check workflow coverage and exits `0` when valid (or `1` if workflow validation fails), whereas `cadence check rulesets` and non-dry-run reconciliation both fail closed (`1`) without `.github/rulesets/*.json`.
+Before making any API request, `cadence rulesets` runs the `rulesets` quality gate (`RulesetService.Validate`, which also validates staged index blobs under `cadence check --pre-commit`): `.github/rulesets/` must contain `main.json`, `release_branches.json`, `version_tags.json`, and `version_tags_creation.json`; every branch ruleset must restrict any `bypass_actors` entries to repository admins (`RepositoryRole` `5`) with `bypass_mode: "pull_request"` (`"always"` bypasses are rejected on branches); version tag protection is split across two rulesets targeting both `refs/tags/v*` and `refs/tags/qualification-v*` — `version_tags.json` (`version-tags-protection`) enforces `required_signatures`, `deletion`, and `non_fast_forward` with zero `bypass_actors` (`[]`) and forbids `creation`, while `version_tags_creation.json` (`version-tags-creation-gate`) enforces exclusively `creation` with `bypass_actors` pinned to release admins (`RepositoryRole` `5`, `bypass_mode: "always"`); `main.json` must configure a `merge_queue` rule (`SQUASH`, `ALLGREEN`); every branch ruleset must set `strict_required_status_checks_policy: true`, pin required status checks to GitHub Actions (`integration_id: 15368`), require `CI Gate` and `Check for Merge Conflicts`, and match active `pull_request` and `merge_group` workflow jobs (`CI Gate` in `.github/workflows/ci.yml` must use `if: always()` and evaluate every pull-request validation job, `.github/workflows/conflict-check.yml` must run on `opened`, `synchronize`, `reopened`, and `edited` plus `merge_group` and fail closed via `git merge-tree --write-tree`, and no workflow may run `automerge` or `gh pr merge` with `GITHUB_TOKEN`). When `.github/rulesets` is absent, `cadence rulesets --dry-run` still validates `CI Gate` and conflict-check workflow coverage and exits `0` when valid (or `1` if workflow validation fails), whereas `cadence check rulesets` and non-dry-run reconciliation both fail closed (`1`) without `.github/rulesets/*.json`.
 
 Without `--dry-run`, it fetches `gh api --paginate repos/<owner>/<repo>/rulesets?per_page=100`, updates existing
 rulesets by `name` (`PUT repos/<owner>/<repo>/rulesets/<id> --input <file>`), and creates missing ones
 (`POST repos/<owner>/<repo>/rulesets --input <file>`). Requires `gh` authenticated with `Administration: write` on the
 target repository, and exits `1` whenever validation fails or any `gh api` call returns a non-zero exit code or invalid
-JSON.
+JSON. After merging changes to `.github/rulesets/*.json`, a repository administrator must run `pnpm cadence rulesets`
+(or `pnpm cadence rulesets --profile active-actions` when hosted runners are active) so GitHub reconciles
+`version-tags-protection` in-place via `PUT` (removing its admin bypass) and creates `version-tags-creation-gate` via
+`POST`.
 
 ### `cadence dev`
 

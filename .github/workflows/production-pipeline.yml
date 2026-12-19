@@ -337,7 +337,8 @@ jobs:
           gh attestation verify "$QUALIFIED_FILE" \
             --repo "$REPO" \
             --signer-workflow "${REPO}/.github/workflows/qualify-release-candidate.yml" \
-            --source-ref "refs/tags/${QUALIFICATION_TAG}"
+            --source-ref "refs/tags/${QUALIFICATION_TAG}" \
+            --source-digest "$COMMIT_SHA"
 
           OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
           PROMOTE_MATRIX="$(
@@ -435,6 +436,7 @@ jobs:
           TARGET: ${{ matrix.target }}
           REPO_OWNER: ${{ github.repository_owner }}
           TAG_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           OWNER_LC="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
@@ -467,7 +469,8 @@ jobs:
           gh attestation verify "oci://${QUALIFIED_REF}" \
             --repo "$REPO" \
             --signer-workflow "${REPO}/.github/workflows/qualify-release-candidate.yml" \
-            --source-ref "refs/tags/${QUALIFICATION_TAG}"
+            --source-ref "refs/tags/${QUALIFICATION_TAG}" \
+            --source-digest "$COMMIT_SHA"
 
           docker buildx imagetools create \
             --tag "${IMAGE_REPO}:${TAG_NAME}" \
@@ -545,6 +548,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           TAG_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           QUALIFICATION_TAG="qualification-${TAG_NAME}"
@@ -566,7 +570,8 @@ jobs:
           gh attestation verify "$QUALIFIED_FILE" \
             --repo "$REPO" \
             --signer-workflow "${REPO}/.github/workflows/qualify-release-candidate.yml" \
-            --source-ref "refs/tags/${QUALIFICATION_TAG}"
+            --source-ref "refs/tags/${QUALIFICATION_TAG}" \
+            --source-digest "$COMMIT_SHA"
 
       - name: Assemble Release Bundle and Checksum Manifest
         id: bundle
@@ -723,14 +728,14 @@ jobs:
             echo ""
             echo '```bash'
             echo "sha256sum -c SHA256SUMS"
-            echo "gh attestation verify ${CLI_ARCHIVE} --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
-            echo "gh attestation verify Requirements_Traceability_Matrix.md --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
-            echo "gh attestation verify IQ_OQ_PQ_Execution_Report.md --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
-            echo "gh attestation verify GHCR_IMAGE_DIGESTS.txt --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
-            echo "gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\""
+            echo "gh attestation verify ${CLI_ARCHIVE} --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\" --source-digest \"${COMMIT_SHA}\""
+            echo "gh attestation verify Requirements_Traceability_Matrix.md --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\" --source-digest \"${COMMIT_SHA}\""
+            echo "gh attestation verify IQ_OQ_PQ_Execution_Report.md --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\" --source-digest \"${COMMIT_SHA}\""
+            echo "gh attestation verify GHCR_IMAGE_DIGESTS.txt --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\" --source-digest \"${COMMIT_SHA}\""
+            echo "gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/${TAG_NAME}\" --source-digest \"${COMMIT_SHA}\""
             while IFS= read -r image_ref; do
               [ -n "$image_ref" ] || continue
-              echo "gh attestation verify oci://${image_ref} --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-${TAG_NAME}\""
+              echo "gh attestation verify oci://${image_ref} --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-${TAG_NAME}\" --source-digest \"${COMMIT_SHA}\""
             done < tmp_etmf/GHCR_IMAGE_DIGESTS.txt
             echo '```'
           } > "$PROVENANCE_DOC"

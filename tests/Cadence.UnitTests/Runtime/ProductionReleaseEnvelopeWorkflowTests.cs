@@ -115,13 +115,15 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
         assembleIndex.Should().BeLessThan(publishIndex);
 
         string fetchBlock = workflow[fetchIndex..assembleIndex];
-        fetchBlock.Should().Contain("QUALIFICATION_TAG=\"qualification-${TAG_NAME}\"")
+        fetchBlock.Should().Contain("COMMIT_SHA: ${{ github.sha }}")
+            .And.Contain("QUALIFICATION_TAG=\"qualification-${TAG_NAME}\"")
             .And.Contain("gh release download \"$QUALIFICATION_TAG\"")
             .And.Contain("--pattern \"RELEASE_ENVELOPE_MANIFEST.json\"")
             .And.Contain("gh attestation verify \"$QUALIFIED_FILE\"")
             .And.Contain("--repo \"$REPO\"")
             .And.Contain("--signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\"")
-            .And.Contain("--source-ref \"refs/tags/${QUALIFICATION_TAG}\"");
+            .And.Contain("--source-ref \"refs/tags/${QUALIFICATION_TAG}\"")
+            .And.Contain("--source-digest \"$COMMIT_SHA\"");
 
         string assembleBlock = workflow[assembleIndex..publishIndex];
         assembleBlock.Should().Contain("node scripts/verify-release-envelope.mjs --self-test")
@@ -269,7 +271,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
 
         publishBlock.Should().Contain("--verify-release-assets tmp_etmf/SHA256SUMS")
             .And.Contain("\"${RELEASE_ASSETS[@]}\"")
-            .And.Contain("gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO} --signer-workflow \\\"${REPO}/.github/workflows/production-pipeline.yml\\\" --source-ref \\\"refs/tags/${TAG_NAME}\\\"");
+            .And.Contain("gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO} --signer-workflow \\\"${REPO}/.github/workflows/production-pipeline.yml\\\" --source-ref \\\"refs/tags/${TAG_NAME}\\\" --source-digest \\\"${COMMIT_SHA}\\\"");
 
         string tempDir = Path.Combine(Path.GetTempPath(), $"cadence-assets-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -610,12 +612,23 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             proc.ExitCode.Should().Be(0, $"qualification notes dry-run must succeed: {stdout}{stderr}");
 
             string notes = File.ReadAllText(Path.Combine(tempDir, "QUALIFICATION_PROVENANCE.md"));
-            string expectedFlags = "--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-v2.4.0\"";
+            string commitSha = new string('a', 40);
+            string expectedFlags = $"--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-v2.4.0\" --source-digest \"{commitSha}\"";
 
             notes.Should().Contain($"gh attestation verify RELEASE_ENVELOPE_MANIFEST.json {expectedFlags}")
                 .And.Contain($"gh attestation verify GHCR_IMAGE_DIGESTS.txt {expectedFlags}")
                 .And.Contain($"gh attestation verify oci://{gatewayRef} {expectedFlags}")
                 .And.Contain($"gh attestation verify oci://{kernelRef} {expectedFlags}");
+
+            string[] verifyLines = notes
+                .Split('\n', StringSplitOptions.TrimEntries)
+                .Where(line => line.StartsWith("gh attestation verify ", StringComparison.Ordinal))
+                .ToArray();
+            verifyLines.Should().HaveCount(4);
+            foreach (string verifyLine in verifyLines)
+            {
+                verifyLine.Should().Contain($"--source-digest \"{commitSha}\"", $"qualification verification command must pin --source-digest: {verifyLine}");
+            }
         }
         finally
         {
@@ -690,8 +703,9 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             proc.ExitCode.Should().Be(0, $"production release notes dry-run must succeed: {stdout}{stderr}");
 
             string notes = File.ReadAllText(Path.Combine(tempDir, "SLSA_PROVENANCE.md"));
-            string expectedProductionFlags = "--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/v2.4.0\"";
-            string expectedQualificationFlags = "--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-v2.4.0\"";
+            string commitSha = new string('a', 40);
+            string expectedProductionFlags = $"--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/production-pipeline.yml\" --source-ref \"refs/tags/v2.4.0\" --source-digest \"{commitSha}\"";
+            string expectedQualificationFlags = $"--repo fderuiter/cadence-clinical --signer-workflow \"fderuiter/cadence-clinical/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/qualification-v2.4.0\" --source-digest \"{commitSha}\"";
 
             notes.Should().Contain($"gh attestation verify {cliArchive} {expectedProductionFlags}")
                 .And.Contain($"gh attestation verify Requirements_Traceability_Matrix.md {expectedProductionFlags}")
@@ -711,6 +725,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             {
                 verifyLine.Should().Contain("--signer-workflow \"", $"verification command must pin --signer-workflow: {verifyLine}")
                     .And.Contain("--source-ref \"", $"verification command must pin --source-ref: {verifyLine}")
+                    .And.Contain($"--source-digest \"{commitSha}\"", $"verification command must pin --source-digest: {verifyLine}")
                     .And.NotContain("oci:// ", "empty lines in GHCR_IMAGE_DIGESTS.txt must not emit malformed oci:// commands");
             }
         }
@@ -750,6 +765,7 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.Contain("gh attestation verify \"$QUALIFIED_FILE\"")
             .And.Contain("--signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\"")
             .And.Contain("--source-ref \"refs/tags/${QUALIFICATION_TAG}\"")
+            .And.Contain("--source-digest \"$COMMIT_SHA\"")
             .And.Contain("scripts/release-container-targets.json")
             .And.Contain("promote_matrix:")
             .And.Contain("node scripts/verify-release-envelope.mjs")
@@ -761,10 +777,12 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.Contain("matrix: ${{ fromJson(needs.preflight-release-envelope.outputs.promote_matrix) }}")
             .And.NotContain("docker build ", "publish-container-images must promote qualified digests without rebuilding containers")
             .And.NotContain("docker push ", "publish-container-images must promote via imagetools rather than pushing rebuilt images")
+            .And.Contain("COMMIT_SHA: ${{ github.sha }}")
             .And.Contain("QUALIFICATION_TAG=\"qualification-${TAG_NAME}\"")
             .And.Contain("gh attestation verify \"oci://${QUALIFIED_REF}\"")
             .And.Contain("--signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\"")
             .And.Contain("--source-ref \"refs/tags/${QUALIFICATION_TAG}\"")
+            .And.Contain("--source-digest \"$COMMIT_SHA\"")
             .And.Contain("docker buildx imagetools create")
             .And.Contain("docker buildx imagetools inspect")
             .And.Contain("ghcr-digests/ghcr-digest-${TARGET}.txt");
@@ -893,10 +911,14 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
     public void VersionTagsRuleset_ProtectsBothReleaseAndQualificationTags()
     {
         string repoRoot = FindRepoRoot();
-        using JsonDocument doc = JsonDocument.Parse(
+        using JsonDocument protectionDoc = JsonDocument.Parse(
             File.ReadAllText(Path.Combine(repoRoot, ".github", "rulesets", "version_tags.json")));
 
-        string[] includes = doc.RootElement
+        protectionDoc.RootElement.GetProperty("name").GetString().Should().Be("version-tags-protection");
+        protectionDoc.RootElement.GetProperty("bypass_actors").GetArrayLength()
+            .Should().Be(0, "immutability and cryptographic signing rules must apply to all actors with zero bypass");
+
+        string[] protectionIncludes = protectionDoc.RootElement
             .GetProperty("conditions")
             .GetProperty("ref_name")
             .GetProperty("include")
@@ -904,15 +926,44 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .Select(e => e.GetString() ?? string.Empty)
             .ToArray();
 
-        includes.Should().Contain("refs/tags/v*")
+        protectionIncludes.Should().Contain("refs/tags/v*")
             .And.Contain("refs/tags/qualification-v*");
 
-        string[] ruleTypes = doc.RootElement
+        string[] protectionRuleTypes = protectionDoc.RootElement
             .GetProperty("rules")
             .EnumerateArray()
             .Select(e => e.GetProperty("type").GetString() ?? string.Empty)
             .ToArray();
 
-        ruleTypes.Should().Contain(["creation", "required_signatures", "deletion", "non_fast_forward"]);
+        protectionRuleTypes.Should().BeEquivalentTo("required_signatures", "deletion", "non_fast_forward");
+
+        using JsonDocument creationDoc = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(repoRoot, ".github", "rulesets", "version_tags_creation.json")));
+
+        creationDoc.RootElement.GetProperty("name").GetString().Should().Be("version-tags-creation-gate");
+        JsonElement creationBypassActors = creationDoc.RootElement.GetProperty("bypass_actors");
+        creationBypassActors.GetArrayLength().Should().Be(1);
+        creationBypassActors[0].GetProperty("actor_id").GetInt64().Should().Be(5);
+        creationBypassActors[0].GetProperty("actor_type").GetString().Should().Be("RepositoryRole");
+        creationBypassActors[0].GetProperty("bypass_mode").GetString().Should().Be("always");
+
+        string[] creationIncludes = creationDoc.RootElement
+            .GetProperty("conditions")
+            .GetProperty("ref_name")
+            .GetProperty("include")
+            .EnumerateArray()
+            .Select(e => e.GetString() ?? string.Empty)
+            .ToArray();
+
+        creationIncludes.Should().Contain("refs/tags/v*")
+            .And.Contain("refs/tags/qualification-v*");
+
+        string[] creationRuleTypes = creationDoc.RootElement
+            .GetProperty("rules")
+            .EnumerateArray()
+            .Select(e => e.GetProperty("type").GetString() ?? string.Empty)
+            .ToArray();
+
+        creationRuleTypes.Should().Equal("creation");
     }
 }

@@ -48,7 +48,7 @@ public sealed class RulesetServiceTests : IDisposable
         int exitCode = RulesetService.Validate(repoRoot, writer);
 
         exitCode.Should().Be(0, writer.ToString());
-        writer.ToString().Should().Contain("Validated 3 declarative rulesets");
+        writer.ToString().Should().Contain("Validated 4 declarative rulesets");
 
         foreach (string branchFile in new[] { "main.json", "release_branches.json" })
         {
@@ -64,14 +64,24 @@ public sealed class RulesetServiceTests : IDisposable
         }
 
         using var tagDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(repoRoot, ".github", "rulesets", "version_tags.json")));
-        var tagBypassActors = tagDoc.RootElement.GetProperty("bypass_actors");
-        tagBypassActors.GetArrayLength().Should().BeGreaterThan(0);
-        foreach (var actor in tagBypassActors.EnumerateArray())
+        tagDoc.RootElement.GetProperty("bypass_actors").GetArrayLength().Should().Be(0);
+        tagDoc.RootElement.GetProperty("rules").EnumerateArray()
+            .Select(r => r.GetProperty("type").GetString())
+            .Should().BeEquivalentTo("required_signatures", "deletion", "non_fast_forward");
+
+        using var tagCreationDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(repoRoot, ".github", "rulesets", "version_tags_creation.json")));
+        var tagCreationBypassActors = tagCreationDoc.RootElement.GetProperty("bypass_actors");
+        tagCreationBypassActors.GetArrayLength().Should().BeGreaterThan(0);
+        foreach (var actor in tagCreationBypassActors.EnumerateArray())
         {
             actor.GetProperty("actor_id").GetInt64().Should().Be(RulesetService.RepositoryAdminRoleId);
             actor.GetProperty("actor_type").GetString().Should().Be("RepositoryRole");
             actor.GetProperty("bypass_mode").GetString().Should().Be("always");
         }
+
+        tagCreationDoc.RootElement.GetProperty("rules").EnumerateArray()
+            .Select(r => r.GetProperty("type").GetString())
+            .Should().Equal("creation");
     }
 
     [Fact]
@@ -82,7 +92,7 @@ public sealed class RulesetServiceTests : IDisposable
         int exitCode = RulesetService.Validate(_root, writer);
 
         exitCode.Should().Be(0, writer.ToString());
-        writer.ToString().Should().Contain("Validated 3 declarative rulesets");
+        writer.ToString().Should().Contain("Validated 4 declarative rulesets");
     }
 
     [Fact]
@@ -500,7 +510,7 @@ public sealed class RulesetServiceTests : IDisposable
         int exitCode = RulesetService.Validate(_root, writer);
 
         exitCode.Should().Be(0, writer.ToString());
-        writer.ToString().Should().Contain("Validated 3 declarative rulesets");
+        writer.ToString().Should().Contain("Validated 4 declarative rulesets");
     }
 
     [Fact]
@@ -638,11 +648,10 @@ public sealed class RulesetServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("[]", "bypass_actors")]
-    [InlineData("""[{ "actor_id": 2, "actor_type": "RepositoryRole", "bypass_mode": "always" }]""", "actor_id 5")]
-    [InlineData("""[{ "actor_id": 5, "actor_type": "Team", "bypass_mode": "always" }]""", "RepositoryRole")]
-    [InlineData("""[{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }]""", "bypass_mode 'always'")]
-    public void Validate_FailsWhenVersionTagsRulesetMisconfiguresReleaseAdminBypassActors(string bypassActorsJson, string expectedError)
+    [InlineData("""[{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }]""", "bypass_actors")]
+    [InlineData("""[{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }]""", "bypass_actors")]
+    [InlineData("""[{ "actor_id": 2, "actor_type": "Team", "bypass_mode": "always" }]""", "bypass_actors")]
+    public void Validate_FailsWhenVersionTagsImmutabilityRulesetConfiguresAnyBypassActors(string bypassActorsJson, string expectedError)
     {
         Write(".github/rulesets/version_tags.json", $$"""
             {
@@ -650,9 +659,8 @@ public sealed class RulesetServiceTests : IDisposable
               "target": "tag",
               "enforcement": "active",
               "bypass_actors": {{bypassActorsJson}},
-              "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
+              "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/qualification-v*"], "exclude": [] } },
               "rules": [
-                { "type": "creation" },
                 { "type": "required_signatures" },
                 { "type": "deletion" },
                 { "type": "non_fast_forward" }
@@ -666,24 +674,107 @@ public sealed class RulesetServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("""[{ "type": "required_signatures" }, { "type": "deletion" }, { "type": "non_fast_forward" }]""", "creation")]
-    [InlineData("""[{ "type": "creation" }, { "type": "deletion" }, { "type": "non_fast_forward" }]""", "required_signatures")]
-    public void Validate_FailsWhenVersionTagsRulesetOmitsCreationOrRequiredSignatures(string rulesJson, string missingRule)
+    [InlineData("""[{ "type": "creation" }, { "type": "required_signatures" }, { "type": "deletion" }, { "type": "non_fast_forward" }]""", "must not include 'creation'")]
+    [InlineData("""[{ "type": "deletion" }, { "type": "non_fast_forward" }]""", "required_signatures")]
+    [InlineData("""[{ "type": "required_signatures" }, { "type": "non_fast_forward" }]""", "deletion")]
+    [InlineData("""[{ "type": "required_signatures" }, { "type": "deletion" }]""", "non_fast_forward")]
+    public void Validate_FailsWhenVersionTagsImmutabilityRulesetHasInvalidRules(string rulesJson, string expectedError)
     {
         Write(".github/rulesets/version_tags.json", $$"""
             {
               "name": "version-tags-protection",
               "target": "tag",
               "enforcement": "active",
-              "bypass_actors": [{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }],
-              "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
+              "bypass_actors": [],
+              "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/qualification-v*"], "exclude": [] } },
               "rules": {{rulesJson}}
             }
             """);
         using var writer = new StringWriter();
 
         RulesetService.Validate(_root, writer).Should().Be(1);
-        writer.ToString().Should().Contain(missingRule);
+        writer.ToString().Should().Contain(expectedError);
+    }
+
+    [Theory]
+    [InlineData("[]", "bypass_actors")]
+    [InlineData("""[{ "actor_id": 2, "actor_type": "RepositoryRole", "bypass_mode": "always" }]""", "actor_id 5")]
+    [InlineData("""[{ "actor_id": 5, "actor_type": "Team", "bypass_mode": "always" }]""", "RepositoryRole")]
+    [InlineData("""[{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }]""", "bypass_mode 'always'")]
+    public void Validate_FailsWhenVersionTagsCreationRulesetMisconfiguresReleaseAdminBypassActors(string bypassActorsJson, string expectedError)
+    {
+        Write(".github/rulesets/version_tags_creation.json", $$"""
+            {
+              "name": "version-tags-creation-gate",
+              "target": "tag",
+              "enforcement": "active",
+              "bypass_actors": {{bypassActorsJson}},
+              "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/qualification-v*"], "exclude": [] } },
+              "rules": [
+                { "type": "creation" }
+              ]
+            }
+            """);
+        using var writer = new StringWriter();
+
+        RulesetService.Validate(_root, writer).Should().Be(1);
+        writer.ToString().Should().Contain(expectedError);
+    }
+
+    [Theory]
+    [InlineData("[]", "must include the 'creation' rule")]
+    [InlineData("""[{ "type": "creation" }, { "type": "required_signatures" }]""", "required_signatures")]
+    [InlineData("""[{ "type": "creation" }, { "type": "deletion" }]""", "deletion")]
+    [InlineData("""[{ "type": "creation" }, { "type": "non_fast_forward" }]""", "non_fast_forward")]
+    [InlineData("""[{ "type": "creation" }, { "type": "update" }]""", "update")]
+    public void Validate_FailsWhenVersionTagsCreationRulesetHasMissingOrDisallowedRules(string rulesJson, string expectedError)
+    {
+        Write(".github/rulesets/version_tags_creation.json", $$"""
+            {
+              "name": "version-tags-creation-gate",
+              "target": "tag",
+              "enforcement": "active",
+              "bypass_actors": [{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }],
+              "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/qualification-v*"], "exclude": [] } },
+              "rules": {{rulesJson}}
+            }
+            """);
+        using var writer = new StringWriter();
+
+        RulesetService.Validate(_root, writer).Should().Be(1);
+        writer.ToString().Should().Contain(expectedError);
+    }
+
+    [Theory]
+    [InlineData("version_tags.json", """["refs/tags/v*"]""")]
+    [InlineData("version_tags.json", """["refs/tags/qualification-v*"]""")]
+    [InlineData("version_tags_creation.json", """["refs/tags/v*"]""")]
+    [InlineData("version_tags_creation.json", """["refs/tags/qualification-v*"]""")]
+    public void Validate_FailsWhenEitherTagRulesetOmitsReleaseOrQualificationTagPattern(string fileName, string includeRefsJson)
+    {
+        bool isCreation = fileName == "version_tags_creation.json";
+        string name = isCreation ? "version-tags-creation-gate" : "version-tags-protection";
+        string bypassJson = isCreation
+            ? """[{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }]"""
+            : "[]";
+        string rulesJson = isCreation
+            ? """[{ "type": "creation" }]"""
+            : """[{ "type": "required_signatures" }, { "type": "deletion" }, { "type": "non_fast_forward" }]""";
+
+        Write($".github/rulesets/{fileName}", $$"""
+            {
+              "name": "{{name}}",
+              "target": "tag",
+              "enforcement": "active",
+              "bypass_actors": {{bypassJson}},
+              "conditions": { "ref_name": { "include": {{includeRefsJson}}, "exclude": [] } },
+              "rules": {{rulesJson}}
+            }
+            """);
+        using var writer = new StringWriter();
+
+        RulesetService.Validate(_root, writer).Should().Be(1);
+        writer.ToString().Should().Contain("refs/tags/qualification-v*");
     }
 
     [Theory]
@@ -719,7 +810,7 @@ public sealed class RulesetServiceTests : IDisposable
         exitCode.Should().Be(0);
         calls.Should().ContainSingle(c => c.FileName == "git");
         calls.Should().NotContain(c => c.FileName == "gh");
-        writer.ToString().Should().Contain("Dry-run complete: 3 rulesets validated for owner/repo");
+        writer.ToString().Should().Contain("Dry-run complete: 4 rulesets validated for owner/repo");
     }
 
     [Fact]
@@ -754,11 +845,12 @@ public sealed class RulesetServiceTests : IDisposable
             output: writer);
 
         exitCode.Should().Be(0, writer.ToString());
-        ghCalls.Should().HaveCount(4);
+        ghCalls.Should().HaveCount(5);
         ghCalls[0].Should().Equal("api", "--paginate", "repos/owner/repo/rulesets?per_page=100");
         ghCalls[1].Should().ContainInOrder("api", "--method", "PUT", "repos/owner/repo/rulesets/42", "--input");
         ghCalls[2].Should().ContainInOrder("api", "--method", "POST", "repos/owner/repo/rulesets", "--input");
         ghCalls[3].Should().ContainInOrder("api", "--method", "PUT", "repos/owner/repo/rulesets/77", "--input");
+        ghCalls[4].Should().ContainInOrder("api", "--method", "POST", "repos/owner/repo/rulesets", "--input");
     }
 
     [Fact]
@@ -901,7 +993,7 @@ public sealed class RulesetServiceTests : IDisposable
             .Should().Be(1, "pnpm cadence check --pre-commit must fail closed on staged ruleset deletions");
 
         // 2. Stage deletion of all ruleset files while leaving valid working-tree copies on disk.
-        RunGit("rm", "--cached", "-q", ".github/rulesets/release_branches.json", ".github/rulesets/version_tags.json");
+        RunGit("rm", "--cached", "-q", ".github/rulesets/release_branches.json", ".github/rulesets/version_tags.json", ".github/rulesets/version_tags_creation.json");
         using (var reader = GitIndexReader.TryOpen(_root))
         using (var writer = new StringWriter())
         {
@@ -1097,7 +1189,7 @@ public sealed class RulesetServiceTests : IDisposable
             environment: _ => null,
             output: pausedWriter).Should().Be(0, pausedWriter.ToString());
 
-        pausedPayloads.Should().HaveCount(3);
+        pausedPayloads.Should().HaveCount(4);
         using (var mainPausedDoc = JsonDocument.Parse(pausedPayloads[0]))
         {
             var ruleTypes = new List<string>();
@@ -1121,7 +1213,7 @@ public sealed class RulesetServiceTests : IDisposable
             environment: _ => null,
             output: activeWriter).Should().Be(0, activeWriter.ToString());
 
-        activePayloads.Should().HaveCount(3);
+        activePayloads.Should().HaveCount(4);
         using (var mainActiveDoc = JsonDocument.Parse(activePayloads[0]))
         {
             var ruleTypes = new List<string>();
@@ -1181,6 +1273,20 @@ public sealed class RulesetServiceTests : IDisposable
               "name": "version-tags-protection",
               "target": "tag",
               "enforcement": "active",
+              "bypass_actors": [],
+              "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/qualification-v*"], "exclude": [] } },
+              "rules": [
+                { "type": "required_signatures" },
+                { "type": "deletion" },
+                { "type": "non_fast_forward" }
+              ]
+            }
+            """);
+        Write(".github/rulesets/version_tags_creation.json", """
+            {
+              "name": "version-tags-creation-gate",
+              "target": "tag",
+              "enforcement": "active",
               "bypass_actors": [
                 {
                   "actor_id": 5,
@@ -1188,12 +1294,9 @@ public sealed class RulesetServiceTests : IDisposable
                   "bypass_mode": "always"
                 }
               ],
-              "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
+              "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/qualification-v*"], "exclude": [] } },
               "rules": [
-                { "type": "creation" },
-                { "type": "required_signatures" },
-                { "type": "deletion" },
-                { "type": "non_fast_forward" }
+                { "type": "creation" }
               ]
             }
             """);
