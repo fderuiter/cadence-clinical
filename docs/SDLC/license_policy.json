@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0.0",
+  "allowlist": [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BlueOak-1.0.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "MS-PL",
+    "PostgreSQL",
+    "Python-2.0",
+    "Unlicense",
+    "Zlib"
+  ],
+  "denylist": [
+    "GPL-*",
+    "AGPL-*",
+    "SSPL-*",
+    "BUSL-*",
+    "Proprietary",
+    "Commercial"
+  ],
+  "exemptions": [
+    {
+      "package_id": "SonarAnalyzer.CSharp",
+      "ecosystem": "nuget",
+      "version_constraint": "10.6.0.109712",
+      "spdx_expression": "LicenseRef-Sonar-Source-Available-1.0",
+      "scope": "build-time-only",
+      "justification": "Static code analysis build-time analyzer referenced with PrivateAssets=\"all\" in Directory.Build.props; never ships in runtime publish artifacts or containers.",
+      "approved_by": "@fderuiter",
+      "review_due_utc": "2027-06-30T00:00:00Z"
+    },
+    {
+      "package_id": "NetArchTest.Rules",
+      "ecosystem": "nuget",
+      "version_constraint": "1.3.2",
+      "spdx_expression": "MIT",
+      "scope": "test-only",
+      "justification": "Legacy architecture-test-only NuGet package whose 2021 .nuspec omits SPDX metadata (upstream repository LICENSE is MIT); referenced exclusively by test assemblies and never shipped in runtime artifacts.",
+      "approved_by": "@fderuiter",
+      "review_due_utc": "2027-06-30T00:00:00Z"
+    }
+  ]
+}

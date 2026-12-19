@@ -20,7 +20,8 @@
     <!-- AWSSDK.S3 stays on 4.0.x until a reviewed bump; the net10.0 cap (AWSSDK.Core >= 4.1.0 needs System.IO.Hashing 11.0.0) no longer applies on net11.0. -->
     <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
-    <PackageVersion Include="FluentAssertions" Version="8.11.0" />
+    <!-- FluentAssertions 8.x is commercially licensed; stay on Apache-2.0 7.2.0 until migrating to AwesomeAssertions (ADR-SECURITY-20261219-unified-spdx-license-gate-fluentassertions-apache-pin-and-cyclonedx-sboms). -->
+    <PackageVersion Include="FluentAssertions" Version="7.2.0" />
     <PackageVersion Include="FluentValidation" Version="$(FluentValidationVersion)" />
     <!-- Stay on Fluid.Core 2.41.x (security-patched 2.x) until FluidTemplateRenderer migrates to Fluid 3.x APIs (#5948). -->
     <PackageVersion Include="Fluid.Core" Version="2.41.2" />

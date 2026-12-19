@@ -333,6 +333,34 @@ jobs:
           subject-digest: ${{ steps.push_image.outputs.digest }}
           push-to-registry: true
 
+      - name: Generate CycloneDX 1.6 Container Image SBOM
+        run: mkdir -p sboms
+
+      - name: Scan Qualified Container Image for CycloneDX SBOM
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "image"
+          image-ref: "${{ steps.push_image.outputs.pinned_ref }}"
+          format: "cyclonedx"
+          output: "sboms/sbom-image-${{ matrix.target }}.cdx.json"
+          exit-code: "0"
+
+      - name: Attest Qualified Container Image CycloneDX SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ steps.push_image.outputs.image_repo }}
+          subject-digest: ${{ steps.push_image.outputs.digest }}
+          sbom-path: "sboms/sbom-image-${{ matrix.target }}.cdx.json"
+          push-to-registry: true
+
+      - name: Upload Qualified Container CycloneDX SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qualified-ghcr-sbom-${{ matrix.target }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: sboms/sbom-image-${{ matrix.target }}.cdx.json
+          if-no-files-found: error
+          retention-days: 400
+
       - name: Upload Qualified Container Digest Manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

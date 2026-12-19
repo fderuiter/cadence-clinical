@@ -387,7 +387,7 @@ public partial class LocalCiPlanTests
             .SelectMany(j => j.Steps)
             .Where(s => s.Commands.Any(c => c.FileName == "node" && c.Arguments.FirstOrDefault() == "scripts/run-cli.js"))
             .ToList();
-        nodeCliSteps.Should().HaveCount(11);
+        nodeCliSteps.Should().HaveCount(12);
         foreach (var step in nodeCliSteps)
         {
             step.EnvironmentIfPassed.Should().Contain(expectedCacheHit, $"{step.Job}/{step.Name} must reuse <worktreeRoot>/bin/cadence");
@@ -788,7 +788,7 @@ public partial class LocalCiPlanTests
         styleInstall.CoveredBy.Should().BeNull();
         styleInstall.Commands.Select(c => c.Display).Should().Equal("pnpm install --frozen-lockfile");
 
-        foreach (string coveredJob in new[] { "docs-build", "unit-tests", "e2e-static-a11y", "e2e-live-stack" })
+        foreach (string coveredJob in new[] { "docs-build", "security", "unit-tests", "e2e-static-a11y", "e2e-live-stack" })
         {
             var installStep = CiPlan.Jobs.Single(j => j.Key == coveredJob)
                 .Steps.Single(s => s.Name == "Set up Node.js and pnpm");
@@ -797,8 +797,6 @@ public partial class LocalCiPlanTests
         }
 
         CiPlan.Jobs.Single(j => j.Key == "repo-quality")
-            .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
-        CiPlan.Jobs.Single(j => j.Key == "security")
             .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");
         CiPlan.Jobs.Single(j => j.Key == "compliance")
             .Steps.Should().NotContain(s => s.Name == "Set up Node.js and pnpm");

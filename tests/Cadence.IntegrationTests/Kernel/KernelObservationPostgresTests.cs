@@ -545,7 +545,7 @@ public sealed class KernelObservationPostgresTests(KernelPostgresFixture fixture
             .Where(a => a.AggregateType == nameof(Observation) && a.AggregateId == key && a.Action == "Updated")
             .ToListAsync(ct);
         corrections.Should().HaveCount(expectedCorrections);
-        corrections.Should().OnlyContain(c => c.Sequence < lockSequence, "no correction commits after the lock");
+        corrections.Should().NotContain(c => c.Sequence >= lockSequence, "no correction commits after the lock");
     }
 
     private async Task<(int Revisions, int Audit, int Events, int Outbox)> CountsAsync(TenantId tenant, CancellationToken ct)

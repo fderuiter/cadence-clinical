@@ -285,6 +285,12 @@ public static partial class DependencyValidatorService
             return 1;
         }
 
+        if (string.Equals(id, "FluentAssertions", StringComparison.Ordinal) && IsVersionAtLeast(version, 8, 0))
+        {
+            Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay < 8.0.0 (Apache-2.0); 8.x requires a commercial license.");
+            return 1;
+        }
+
         if (string.Equals(id, "Fluid.Core", StringComparison.Ordinal) && IsVersionAtLeast(version, 3, 0))
         {
             Console.WriteLine($"[DEPENDENCY VIOLATION] {relativePath} package '{id}' ('{version}') must stay on 2.x until FluidTemplateRenderer migrates.");

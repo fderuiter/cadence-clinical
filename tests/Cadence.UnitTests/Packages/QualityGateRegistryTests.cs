@@ -281,6 +281,26 @@ public sealed class QualityGateRegistryTests : IDisposable
                 """[{ "vulnerability_id": "GHSA-0000", "package_name": "pkg", "severity": 9, "occurrence": 1, "detectability": 1, "rpn": 9, "justification": "j", "status": "Approved" }]""");
             return Context();
         },
+        ["licenses"] = () =>
+        {
+            // A malformed/empty allowlist in license_policy.json fails closed before scanning ecosystems.
+            Write("docs/SDLC/license_policy.json",
+                """{ "schema_version": "1.0.0", "allowlist": [], "denylist": ["GPL-*"], "exemptions": [] }""");
+            return Context();
+        },
+        ["frontend-dependencies"] = () =>
+        {
+            string realScript = Path.Combine(QualityGateOrchestrator.FindRepoRoot(), "tools", "frontend-checks", "approved-dependencies.mjs");
+            Write("tools/frontend-checks/approved-dependencies.mjs", File.ReadAllText(realScript));
+            Write("tools/approved-dependencies.json", """{ "packages": ["vue"] }""");
+            Write("package.json", """{ "dependencies": { "unapproved-pkg": "1.0.0" } }""");
+            Write("apps/web/package.json", """{}""");
+            Write("apps/subject-portal/package.json", """{}""");
+            Write("packages/ui/package.json", """{}""");
+            Write("packages/demo-fixtures/package.json", """{}""");
+            Write("packages/usdm-schemas/package.json", """{}""");
+            return Context();
+        },
         ["dependencies"] = () =>
         {
             Write("apps/web/package.json", """{ "dependencies": { "node-forge": "1.3.1" } }""");
@@ -396,7 +416,7 @@ public sealed class QualityGateRegistryTests : IDisposable
     [Fact]
     public void EveryGate_HasAFailingFixture()
     {
-        QualityGates.All.Should().HaveCount(47);
+        QualityGates.All.Should().HaveCount(49);
         Fixtures().Keys.Should().BeEquivalentTo(QualityGates.All.Select(g => g.Name));
         FailsClosedOnly.Keys.Should().BeSubsetOf(QualityGates.All.Select(g => g.Name));
     }
@@ -788,6 +808,16 @@ public sealed class QualityGateRegistryTests : IDisposable
         vulnerabilities.TakesFiles.Should().BeTrue();
         vulnerabilities.PreCommit.Should().Be(PreCommitMode.Quick);
         vulnerabilities.PreCommitNote.Should().NotBeNullOrWhiteSpace();
+
+        var licenses = QualityGates.Find("licenses")!;
+        licenses.TakesFiles.Should().BeTrue();
+        licenses.PreCommit.Should().Be(PreCommitMode.Quick);
+        licenses.PreCommitNote.Should().NotBeNullOrWhiteSpace();
+        QualityGates.Find("validate-licenses").Should().BeSameAs(licenses);
+        QualityGates.Find("spdx-licenses").Should().BeSameAs(licenses);
+
+        var frontendDeps = QualityGates.Find("frontend-dependencies")!;
+        QualityGates.Find("validate-frontend-dependencies").Should().BeSameAs(frontendDeps);
     }
 
     [Fact]

@@ -101,6 +101,24 @@
             "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs",
             "tests/Cadence.IntegrationTests/Kernel/KernelRecoveryZeroRpoPostgresTests.cs"
           ]
+        },
+        {
+          "control_id": "ANN11-3.1-SOUP-SBOM-LICENSE",
+          "requirement": "Third-party software components (SOUP) are inventoried, license-compliant, and cryptographically attested in every GxP release qualification package.",
+          "technical_control": "Automated Native AOT SPDX license compliance gate against docs/SDLC/license_policy.json across NuGet and pnpm graphs plus attested CycloneDX 1.6 SBOMs in qualification and production release pipelines.",
+          "verification_method": "CliGate",
+          "code_evidence": [
+            "packages/tooling_core/src/Services/LicenseComplianceService.cs",
+            "packages/cli/src/Services/QualityGates.cs",
+            "docs/SDLC/license_policy.json",
+            ".github/workflows/qualify-release-candidate.yml",
+            ".github/workflows/production-pipeline.yml"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Packages/LicenseComplianceServiceTests.cs",
+            "tests/Cadence.UnitTests/Packages/QualityGateRegistryTests.cs",
+            "tests/Cadence.UnitTests/Runtime/ProductionReleaseEnvelopeWorkflowTests.cs"
+          ]
         }
       ],
       "deviations": [],
@@ -194,6 +212,24 @@
           "test_evidence": [
             "tests/architecture/RegulatoryComplianceMappingTests.cs",
             "tests/architecture/ParityLedgerGovernanceTests.cs"
+          ]
+        },
+        {
+          "control_id": "CSA-SOUP-SBOM-TRACEABILITY",
+          "requirement": "Software of Unknown Provenance (SOUP) and third-party libraries are continuously verified for license allowlist compliance and accompanied by attested CycloneDX 1.6 SBOMs.",
+          "technical_control": "Version-controlled SPDX policy ledger, fail-closed compound SPDX expression evaluation in Cadence CLI, Apache-2.0 dependency version guards, and CycloneDX 1.6 SBOM generation/attestation in release pipelines.",
+          "verification_method": "CliGate",
+          "code_evidence": [
+            "packages/tooling_core/src/Services/LicenseComplianceService.cs",
+            "packages/tooling_core/src/Services/DependencyValidatorService.DotNetPackages.cs",
+            "docs/SDLC/license_policy.json",
+            ".github/workflows/qualify-release-candidate.yml",
+            ".github/workflows/production-pipeline.yml"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Packages/LicenseComplianceServiceTests.cs",
+            "tests/Cadence.UnitTests/Packages/QualityGateRegistryTests.cs",
+            "tests/architecture/RegulatoryComplianceMappingTests.cs"
           ]
         }
       ],
@@ -296,6 +332,22 @@
           "test_evidence": [
             "tests/architecture/RegulatoryComplianceMappingTests.cs",
             "tests/Cadence.IntegrationTests/Kernel/MultiSchemaRecoveryQualificationPostgresTests.cs"
+          ]
+        },
+        {
+          "control_id": "SOC2-CC8-SUPPLY-CHAIN-SBOM",
+          "requirement": "Change management and supply-chain controls prevent unauthorized commercial/copyleft dependencies and produce verifiable CycloneDX 1.6 SBOM attestations for source and container releases.",
+          "technical_control": "Pre-merge SPDX license and approved frontend dependency gates in Cadence CLI and CI, Dependabot major-version license guards, and SHA-pinned CycloneDX SBOM attestation and verification.",
+          "verification_method": "CliGate",
+          "code_evidence": [
+            "packages/tooling_core/src/Services/LicenseComplianceService.cs",
+            "packages/cli/src/Services/QualityGates.cs",
+            ".github/workflows/qualify-release-candidate.yml",
+            ".github/workflows/production-pipeline.yml"
+          ],
+          "test_evidence": [
+            "tests/Cadence.UnitTests/Packages/LicenseComplianceServiceTests.cs",
+            "tests/Cadence.UnitTests/Runtime/ProductionReleaseEnvelopeWorkflowTests.cs"
           ]
         }
       ],

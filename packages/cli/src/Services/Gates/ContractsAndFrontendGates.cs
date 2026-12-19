@@ -51,6 +51,17 @@ public static class ContractsAndFrontendGates
             PreCommit = PreCommitMode.Quick,
             PreCommitNote = "validates `docs/SDLC/vulnerability_exclusions_ledger.json` offline and scans only ecosystems with staged manifests, lockfiles or ledger edits",
         },
+        new("licenses", ["validate-licenses", "spdx-licenses"],
+            "SPDX license allowlist, denylist, and time-bounded exemption scope compliance across all resolved NuGet and pnpm dependencies against `docs/SDLC/license_policy.json`",
+            ctx => LicenseComplianceService.ValidateLicenses(ctx.RepoRoot, targetFiles: ctx.TargetFiles, preCommit: ctx.PreCommit, indexReader: ctx.IndexReader) == 0)
+        {
+            TakesFiles = true,
+            PreCommit = PreCommitMode.Quick,
+            PreCommitNote = "validates `docs/SDLC/license_policy.json` offline and scans only ecosystems with staged dependency manifests, lockfiles, or policy edits",
+        },
+        new("frontend-dependencies", ["validate-frontend-dependencies"],
+            "All direct frontend workspace dependencies in `package.json` manifests are allowlisted in `tools/approved-dependencies.json` (`tools/frontend-checks/approved-dependencies.mjs`)",
+            ctx => FrontendQualityGateService.CheckApprovedDependencies(ctx.RepoRoot) == 0),
         new("dependencies", ["validate-dependencies"],
             "Valid JSON/XML/YAML across workspace `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.config/dotnet-tools.json`, `Directory.Build.props`, and `Directory.Packages.props` manifests, lockstep NuGet/pnpm/CLI cohorts, `Directory.Packages.props` direct or transitive consumer reachability, comment-stripped `.csproj` and npm package usage, `pnpm-lock.yaml` catalog peer parity and ratcheted multi-version families, unique `.github/dependabot.yml` update targets and group/ignore rules, synchronized `PostgresTestImage` `@sha256` digests across Compose, CI, and AppHost, and no forbidden client-side crypto (`node-forge`, `elliptic`, `jose`) or runtime test-harness (`axe-core`, `@axe-core/playwright`, `vitest`, `@vue/test-utils`, `jsdom`, `fake-indexeddb`, `msw`) packages",
             ctx => DependencyValidatorService.ValidateDependencies(ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader) == 0)
