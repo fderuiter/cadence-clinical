@@ -297,11 +297,6 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Set up Node.js and pnpm
-        uses: ./.github/actions/setup-node-pnpm
-        with:
-          install-dependencies: "false"
-
       - name: Set up .NET SDK
         uses: ./.github/actions/setup-dotnet
         with:
@@ -311,8 +306,8 @@ jobs:
         env:
           CADENCE_ENFORCE_DOC_INDEX_FRESHNESS: "1"
         run: |
-          pnpm cadence generate-doc-index
-          pnpm cadence generate-doc-index --check
+          dotnet run --project packages/cli/src/Cadence.Cli.csproj -- generate-doc-index
+          dotnet run --no-build --project packages/cli/src/Cadence.Cli.csproj -- generate-doc-index --check
 
       - name: Push sync branch and open or update pull request
         env:

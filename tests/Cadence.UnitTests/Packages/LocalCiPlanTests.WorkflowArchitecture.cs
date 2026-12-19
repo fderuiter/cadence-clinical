@@ -276,8 +276,8 @@ public partial class LocalCiPlanTests
             cachedSetupDotnetCount += cachedInFile;
         }
 
-        setupDotnetCount.Should().Be(20);
-        cachedSetupDotnetCount.Should().Be(17);
+        setupDotnetCount.Should().Be(21);
+        cachedSetupDotnetCount.Should().Be(18);
         violations.Should().BeEmpty(
             "every restoring .NET setup step must enable NuGet caching (via ./.github/actions/setup-dotnet or complete cache-dependency-path), while non-restoring CLI artifact consumer jobs must disable cache");
 
@@ -569,11 +569,12 @@ public partial class LocalCiPlanTests
             .And.Contain("name: Check for Merge Conflicts");
         Regex.Matches(repoSyncRaw, @"runs-on: ubuntu-slim").Should().HaveCount(4);
         repoSyncRaw.Should().NotContain("repo-sync-${{ github.ref }}",
-            "repo-sync.yml must serialize sync-adr, sync-parity, and sync-env independently so one target cannot cancel or replace another");
+            "repo-sync.yml must serialize sync-adr, sync-doc-index, sync-parity, and sync-env independently so one target cannot cancel or replace another");
         repoSyncRaw.Should().Contain("group: sync-adr-register-${{ github.ref }}")
+            .And.Contain("group: sync-doc-index-${{ github.ref }}")
             .And.Contain("group: sync-parity-views-${{ github.ref }}")
             .And.Contain("group: sync-env-registry-${{ github.ref }}");
-        Regex.Matches(repoSyncRaw, @"cancel-in-progress:\s*false").Should().HaveCount(3);
+        Regex.Matches(repoSyncRaw, @"cancel-in-progress:\s*false").Should().HaveCount(4);
         stitchSyncRaw.Should().Contain("runs-on: ubuntu-slim");
 
         string[] ciLines = File.ReadAllLines(Path.Combine(workflowsDir, "ci.yml"));
