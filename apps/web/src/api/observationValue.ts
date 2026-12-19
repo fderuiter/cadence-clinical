@@ -1,5 +1,5 @@
 import { validatePartialIsoDateTime } from "ui/clinical";
-import type { components } from "./generated/kernel";
+import type { components } from "./generated/kernel_observations";
 
 type Schemas = components["schemas"];
 

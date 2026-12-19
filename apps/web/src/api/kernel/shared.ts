@@ -9,15 +9,15 @@ import {
   SUBSCRIPTION_EXPIRED_GUIDANCE,
 } from "../authorization.js";
 import { createOpenApiClient, requestGatewayStream } from "../client";
-import type { components, paths } from "../generated/kernel";
+import type { KernelPaths, KernelSchemas } from "./contracts";
 
 /**
  * Shared OpenAPI client, error helpers, bitemporal query normalizers, and streaming download utilities
  * used across the domain-sliced Clinical Kernel clients in `src/api/kernel/*.ts`.
  */
-export type KernelSchemas = components["schemas"];
+export type { KernelPaths, KernelSchemas };
 
-export const kernelClient = createOpenApiClient<paths>();
+export const kernelClient = createOpenApiClient<KernelPaths>();
 
 type KernelActionKeys<TModule> = {
   [K in keyof TModule]: TModule[K] extends (

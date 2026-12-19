@@ -1,40 +1,36 @@
 import { buildMutationHeaders, buildSignedMutationHeaders } from "ui/transport";
-import { unwrapResponse } from "./client";
-import type { components } from "./generated/kernel";
+import { createOpenApiClient, unwrapResponse } from "./client";
+import type { components as CoreComponents } from "./generated/kernel";
+import type { components, paths } from "./generated/kernel_governance";
 import { kernelGovernanceArtifactsSlice } from "./kernel/governanceArtifacts";
-import { kernelClient, unversioned } from "./kernel/shared";
+import { unversioned } from "./kernel/shared";
 import type { KernelLockMeaning, KernelProtocolVersion } from "./kernelApi";
 
 type Schemas = components["schemas"];
-
+type CoreSchemas = CoreComponents["schemas"];
+const governanceClient = createOpenApiClient<paths>();
 export type KernelArtifact = Schemas["Kernel_KernelArtifactResponse"];
 export type KernelArtifactReviewAttestation =
-  Schemas["Kernel_KernelArtifactReviewAttestationResponse"];
+  CoreSchemas["Kernel_KernelArtifactReviewAttestationResponse"];
 export type KernelProtocolApprovalReadiness =
   Schemas["Kernel_KernelProtocolApprovalReadinessResponse"];
 export type KernelEffectivity = Schemas["Kernel_KernelEffectivityResponse"];
 export type KernelEffectiveVersion =
   Schemas["Kernel_KernelEffectiveVersionResponse"];
 export type KernelStudySite = Schemas["Kernel_KernelStudySiteResponse"];
-
 export type KernelAmendmentClassification =
   "Substantial" | "NonSubstantial" | "UrgentSafetyMeasure";
-
 export type KernelTransitionPolicy =
   "NewParticipantsOnly" | "RequiresReconsent" | "Automatic" | "ByCohort";
-
 /** Gateway step-up semantic action for `POST /api/v1/kernel/protocol-versions/{versionRef}/approve`. */
 export const PROTOCOL_APPROVE_SEMANTIC_ACTION =
   "kernel.protocol_version.approve";
-
 /** Gateway step-up semantic action for `POST /api/v1/kernel/protocol-versions/{versionRef}/withdraw`. */
 export const PROTOCOL_WITHDRAW_SEMANTIC_ACTION =
   "kernel.protocol_version.withdraw";
-
 /** Gateway step-up semantic action for `POST /api/v1/kernel/artifact-versions/{artifactVersionRef}/review`. */
 export const ARTIFACT_VERSION_REVIEW_SEMANTIC_ACTION =
   "kernel.artifact_version.review";
-
 /** Gateway step-up target URL for `POST /api/v1/kernel/protocol-versions/{versionRef}/approve`. */
 export function protocolVersionApproveAction(versionRef: string): string {
   return `/api/v1/kernel/protocol-versions/${unversioned(versionRef)}/approve`;
@@ -105,7 +101,7 @@ export interface KernelReviewArtifactVersionInput {
 export interface KernelSaveSimulationReportInput {
   studyRef: string;
   title: string;
-  result: Schemas["Kernel_KernelSimulationResponse"];
+  result: CoreSchemas["Kernel_KernelSimulationResponse"];
   artifactId?: string | null;
   artifactVersionId?: string | null;
   reason: string;
@@ -186,21 +182,24 @@ export const kernelGovernanceApi = {
     idempotencyKey,
   }: KernelForkProtocolVersionInput): Promise<KernelProtocolVersion> {
     return unwrapResponse(
-      kernelClient.POST("/api/v1/kernel/protocol-versions/{versionRef}/fork", {
-        params: { path: { versionRef: unversioned(parentVersionRef) } },
-        body: {
-          intent,
-          rationale,
-          classification,
-          summary_of_changes: summaryOfChanges ?? null,
-          impacted_elements: impactedElements ?? [],
-          transition_policy: transitionPolicy,
-          ...(protocolVersionId
-            ? { protocol_version_id: protocolVersionId }
-            : {}),
-        },
-        headers: buildMutationHeaders(reason, idempotencyKey),
-      })
+      governanceClient.POST(
+        "/api/v1/kernel/protocol-versions/{versionRef}/fork",
+        {
+          params: { path: { versionRef: unversioned(parentVersionRef) } },
+          body: {
+            intent,
+            rationale,
+            classification,
+            summary_of_changes: summaryOfChanges ?? null,
+            impacted_elements: impactedElements ?? [],
+            transition_policy: transitionPolicy,
+            ...(protocolVersionId
+              ? { protocol_version_id: protocolVersionId }
+              : {}),
+          },
+          headers: buildMutationHeaders(reason, idempotencyKey),
+        }
+      )
     );
   },
 
@@ -209,7 +208,7 @@ export const kernelGovernanceApi = {
     versionRef: string
   ): Promise<KernelProtocolApprovalReadiness> {
     return unwrapResponse(
-      kernelClient.GET(
+      governanceClient.GET(
         "/api/v1/kernel/protocol-versions/{versionRef}/approval-readiness",
         {
           params: { path: { versionRef: unversioned(versionRef) } },
@@ -225,7 +224,7 @@ export const kernelGovernanceApi = {
     idempotencyKey,
   }: KernelProtocolLifecycleRequest): Promise<KernelProtocolVersion> {
     return unwrapResponse(
-      kernelClient.POST(
+      governanceClient.POST(
         "/api/v1/kernel/protocol-versions/{versionRef}/submit-for-review",
         {
           params: { path: { versionRef: unversioned(versionRef) } },
@@ -242,7 +241,7 @@ export const kernelGovernanceApi = {
     idempotencyKey,
   }: KernelProtocolLifecycleRequest): Promise<KernelProtocolVersion> {
     return unwrapResponse(
-      kernelClient.POST(
+      governanceClient.POST(
         "/api/v1/kernel/protocol-versions/{versionRef}/return-to-draft",
         {
           params: { path: { versionRef: unversioned(versionRef) } },
@@ -264,7 +263,7 @@ export const kernelGovernanceApi = {
     idempotencyKey,
   }: KernelApproveProtocolVersionInput): Promise<KernelProtocolVersion> {
     return unwrapResponse(
-      kernelClient.POST(
+      governanceClient.POST(
         "/api/v1/kernel/protocol-versions/{versionRef}/approve",
         {
           params: { path: { versionRef: unversioned(versionRef) } },
@@ -295,7 +294,7 @@ export const kernelGovernanceApi = {
     idempotencyKey,
   }: KernelWithdrawProtocolVersionInput): Promise<KernelProtocolVersion> {
     return unwrapResponse(
-      kernelClient.POST(
+      governanceClient.POST(
         "/api/v1/kernel/protocol-versions/{versionRef}/withdraw",
         {
           params: { path: { versionRef: unversioned(versionRef) } },

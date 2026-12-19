@@ -138,6 +138,47 @@ public sealed class OpenApiDriftTests : IDisposable
     }
 
     [Fact]
+    public void RenderAll_RendersSeparatePagesForAllEightKernelBoundedContexts()
+    {
+        string[] kernelContracts =
+        [
+            "kernel",
+            "kernel_governance",
+            "kernel_identity",
+            "kernel_locks",
+            "kernel_observations",
+            "kernel_proposals",
+            "kernel_trust",
+            "kernel_validation",
+        ];
+
+        foreach (string contract in kernelContracts)
+        {
+            File.WriteAllText(
+                Path.Combine(_committed, $"{contract}_openapi.json"),
+                $$"""
+                {
+                  "openapi": "3.1.2",
+                  "info": { "title": "Cadence.Kernel.Host | {{contract}}", "version": "1.0.0" },
+                  "paths": {
+                    "/api/v1/kernel/{{contract}}/probe": { "get": { "operationId": "{{contract}}Probe", "summary": "Probe for {{contract}}." } }
+                  }
+                }
+                """);
+        }
+
+        var pages = ApiDocsGeneratorService.RenderAll(_committed);
+
+        string[] expectedPages = [.. kernelContracts.Select(c => $"{c}.md").Append("index.md").OrderBy(k => k, StringComparer.Ordinal)];
+        pages.Keys.Should().Equal((IEnumerable<string>)expectedPages);
+        foreach (string contract in kernelContracts)
+        {
+            pages[$"{contract}.md"].Should().Contain($"# {contract} API").And.Contain($"`/api/v1/kernel/{contract}/probe`");
+            pages["index.md"].Should().Contain($"| [{contract}]({contract}.md) | `docs/openapi/{contract}_openapi.json` |");
+        }
+    }
+
+    [Fact]
     public void FindDrift_WhenTargetedExport_DoesNotReportStaleSpecsForUntargetedServices()
     {
         File.WriteAllText(Path.Combine(_exported, "ctms_openapi.json"), Spec);
@@ -161,6 +202,19 @@ public sealed class OpenApiDriftTests : IDisposable
     [InlineData("products/vigil/Cadence.Products.Vigil/VigilModule.cs", "vigil")]
     [InlineData("apps/kernel-api/src/Host/Program.cs", "kernel")]
     [InlineData("apps/kernel/src/Sample.cs", "kernel")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelProtocolGovernanceEndpoints.cs", "kernel_governance")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelObservationEndpoints.cs", "kernel_observations")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelExecutionEndpoints.cs", "kernel_observations")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelLockEndpoints.cs", "kernel_locks")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelProposalEndpoints.cs", "kernel_proposals")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelValidationEndpoints.cs", "kernel_validation")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelWorkQueueEndpoints.cs", "kernel_validation")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs", "kernel_trust")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelAuthorityControlEndpoints.cs", "kernel_trust")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelPatientIdentityEndpoints.cs", "kernel_identity")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelIdentityVaultEndpoints.cs", "kernel_identity")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelReadEndpoints.cs", "kernel")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/Runtime/KernelRuntimeOperationsEndpoints.cs", "kernel")]
     [InlineData("apps/ctms/src/Endpoints/CtmsEndpoints.cs", "ctms")]
     [InlineData("apps/intelligence/src/IntelligenceModule.cs", "intelligence")]
     [InlineData("packages/contracts/src/Dto/SubjectDto.cs", null)]
@@ -193,6 +247,55 @@ public sealed class OpenApiDriftTests : IDisposable
         closure.Should().BeEquivalentTo(
             "products/assure/Cadence.Products.Assure/Cadence.Products.Assure.csproj",
             "platform/host/Cadence.Platform.Host/Cadence.Platform.Host.csproj");
+    }
+
+    [Fact]
+    public void AnalyzeBackendContractChanges_WhenTargetingSingleKernelDomainEndpoint_IsolatesToThatDomainContract()
+    {
+        string repoRoot = PreCommitOpenApiService.FindRepoRoot();
+
+        var (shouldExport, targetServices, hasCsharpFiles) =
+            PreCommitOpenApiService.AnalyzeBackendContractChanges(
+                ["packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs"],
+                repoRoot);
+
+        hasCsharpFiles.Should().BeTrue();
+        shouldExport.Should().BeTrue();
+        targetServices.Should().Equal("kernel_trust");
+
+        var closure = PreCommitOpenApiService.ResolveTargetClosureProjects(
+            repoRoot,
+            ["packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs"],
+            targetServices,
+            out bool requireRepoWide);
+        requireRepoWide.Should().BeFalse();
+        closure.Should().BeEquivalentTo(
+            "packages/kernel/src/Cadence.Kernel.Api/Cadence.Kernel.Api.csproj",
+            "apps/kernel-api/src/Cadence.Kernel.Host.csproj");
+    }
+
+    [Theory]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelApiEndpointRouteBuilderExtensions.cs")]
+    [InlineData("packages/kernel/src/Cadence.Kernel.Api/KernelProblems.cs")]
+    [InlineData("apps/kernel-api/src/Program.cs")]
+    public void AnalyzeBackendContractChanges_WhenTargetingSharedKernelCoreFile_FansOutToAllEightKernelContracts(string path)
+    {
+        string repoRoot = PreCommitOpenApiService.FindRepoRoot();
+
+        var (shouldExport, targetServices, hasCsharpFiles) =
+            PreCommitOpenApiService.AnalyzeBackendContractChanges([path], repoRoot);
+
+        hasCsharpFiles.Should().BeTrue();
+        shouldExport.Should().BeTrue();
+        targetServices.Should().Equal(
+            "kernel",
+            "kernel_governance",
+            "kernel_identity",
+            "kernel_locks",
+            "kernel_observations",
+            "kernel_proposals",
+            "kernel_trust",
+            "kernel_validation");
     }
 
     [Fact]
@@ -376,7 +479,7 @@ public sealed class OpenApiDriftTests : IDisposable
         var perServiceSpecs = specFiles
             .Where(f => !string.Equals(Path.GetFileName(f), "cadence_openapi.json", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        perServiceSpecs.Should().HaveCount(24, "12 active legacy services + 3 kernel host contracts + 9 platform host contracts after Wave 1 retirement of eisf, org, and quality");
+        perServiceSpecs.Should().HaveCount(31, "12 active legacy services + 10 kernel host contracts (8 bounded contexts + execution_forms + intelligence) + 9 platform host contracts");
 
         foreach (string specFile in perServiceSpecs)
         {
