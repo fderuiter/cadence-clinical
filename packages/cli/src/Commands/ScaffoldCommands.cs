@@ -31,11 +31,17 @@ public static class ScaffoldCommands
             Description = $"Target ADR domain shard ({string.Join(", ", AdrValidatorService.DomainSlugs)})",
             Required = true,
         };
+        var syncIndex = new Option<bool>("--sync-index")
+        {
+            Description = "Also update derived docs/adr/<domain>/index.md locally (normally regenerated post-merge by repo-sync.yml)",
+        };
         command.Arguments.Add(title);
         command.Options.Add(domain);
+        command.Options.Add(syncIndex);
         command.SetAction(result => ScaffoldAdr(
             result.GetRequiredValue(title),
-            result.GetRequiredValue(domain)));
+            result.GetRequiredValue(domain),
+            syncIndex: result.GetValue(syncIndex)));
     }
 
     public static void ConfigurePost(Command command)
@@ -59,18 +65,24 @@ public static class ScaffoldCommands
         {
             Description = "Write draft: false so the post is published immediately instead of starting as a draft",
         };
+        var syncIndex = new Option<bool>("--sync-index")
+        {
+            Description = "Also update derived docs/blog/DOC_INDEX.md locally (normally regenerated post-merge by repo-sync.yml)",
+        };
 
         command.Arguments.Add(title);
         command.Options.Add(author);
         command.Options.Add(tags);
         command.Options.Add(summary);
         command.Options.Add(publish);
+        command.Options.Add(syncIndex);
         command.SetAction(result => ScaffoldPost(
             result.GetRequiredValue(title),
             author: result.GetValue(author),
             tags: result.GetValue(tags),
             summary: result.GetValue(summary),
-            draft: !result.GetValue(publish)));
+            draft: !result.GetValue(publish),
+            syncIndex: result.GetValue(syncIndex)));
     }
 
     /// <summary>Builds the <see cref="ProcessStartInfo"/> that runs <c>scripts/migrate_service_wizard.sh</c> with <paramref name="name"/> as <c>$1</c>.</summary>
@@ -92,11 +104,17 @@ public static class ScaffoldCommands
         return p?.ExitCode ?? 0;
     }
 
+    /// <summary>
+    /// Scaffolds a new domain-sharded ADR markdown file under <c>docs/adr/&lt;domain&gt;/</c>.
+    /// Derived <c>docs/adr/&lt;domain&gt;/index.md</c> shards are left untouched by default so feature PRs
+    /// remain free of merge conflicts; pass <paramref name="syncIndex"/> = <c>true</c> to update the shard locally.
+    /// </summary>
     public static int ScaffoldAdr(
         string title,
         string domain,
         string? repoRoot = null,
-        IClock? clock = null)
+        IClock? clock = null,
+        bool syncIndex = false)
     {
         string normalizedDomain = (domain ?? string.Empty).Trim().ToLowerInvariant();
         if (!AdrValidatorService.IsValidDomain(normalizedDomain))
@@ -199,21 +217,29 @@ Describe the background, architectural context, and the specific technical or bu
         File.WriteAllText(filepath, template.Replace("\r\n", "\n", StringComparison.Ordinal));
         AnsiConsole.MarkupLine($"[green]Successfully created ADR file: {Markup.Escape(filepath)}[/]");
 
-        string shardIndexFile = Path.Combine(domainDir, "index.md");
-        if (AdrValidatorService.InsertSortedDomainShardEntry(
-                shardIndexFile,
-                normalizedDomain,
-                filename,
-                adrId,
-                cleanTitle,
-                todayIso))
+        if (syncIndex)
         {
-            AnsiConsole.MarkupLine($"[green]Successfully indexed {Markup.Escape(filename)} in {Markup.Escape(shardIndexFile)}[/]");
+            string shardIndexFile = Path.Combine(domainDir, "index.md");
+            if (AdrValidatorService.InsertSortedDomainShardEntry(
+                    shardIndexFile,
+                    normalizedDomain,
+                    filename,
+                    adrId,
+                    cleanTitle,
+                    todayIso))
+            {
+                AnsiConsole.MarkupLine($"[green]Successfully indexed {Markup.Escape(filename)} in {Markup.Escape(shardIndexFile)}[/]");
+            }
         }
 
         return 0;
     }
 
+    /// <summary>
+    /// Scaffolds a new engineering blog post under <c>docs/blog/</c>.
+    /// Derived <c>docs/blog/DOC_INDEX.md</c> shards are left untouched by default so feature PRs
+    /// remain free of merge conflicts; pass <paramref name="syncIndex"/> = <c>true</c> to update the shard locally.
+    /// </summary>
     public static int ScaffoldPost(
         string title,
         string? repoRoot = null,
@@ -221,7 +247,8 @@ Describe the background, architectural context, and the specific technical or bu
         string? author = null,
         IReadOnlyList<string>? tags = null,
         string? summary = null,
-        bool draft = true)
+        bool draft = true,
+        bool syncIndex = false)
     {
         AnsiConsole.MarkupLine($"[cyan]Scaffolding new engineering blog post: {Markup.Escape(title)}[/]");
         string resolvedRoot = repoRoot ?? Services.QualityGateOrchestrator.FindRepoRoot();
@@ -300,14 +327,17 @@ Document how the change is verified across automated unit, architecture, or end-
         File.WriteAllText(filepath, template.Replace("\r\n", "\n", StringComparison.Ordinal));
         AnsiConsole.MarkupLine($"[green]Successfully created blog post: {Markup.Escape(filepath)}[/]");
 
-        string docsDir = Path.Combine(resolvedRoot, "docs");
-        if (File.Exists(Path.Combine(docsDir, "DOCUMENTATION_INDEX.md")) ||
-            File.Exists(Path.Combine(blogDir, "DOC_INDEX.md")))
+        if (syncIndex)
         {
-            int syncExit = DocIndexSyncService.SyncDocIndex(check: false, repoRoot: resolvedRoot);
-            if (syncExit != 0)
+            string docsDir = Path.Combine(resolvedRoot, "docs");
+            if (File.Exists(Path.Combine(docsDir, "DOCUMENTATION_INDEX.md")) ||
+                File.Exists(Path.Combine(blogDir, "DOC_INDEX.md")))
             {
-                return syncExit;
+                int syncExit = DocIndexSyncService.SyncDocIndex(check: false, repoRoot: resolvedRoot);
+                if (syncExit != 0)
+                {
+                    return syncExit;
+                }
             }
         }
 

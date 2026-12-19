@@ -5,8 +5,20 @@ on:
     branches:
       - main
     paths:
-      - "docs/adr/**/*.md"
+      - "docs/**/*.md"
       - "!docs/adr/README.md"
+      - "!docs/adr/*/index.md"
+      - "!docs/ROOT_INDEX.md"
+      - "!docs/*/INDEX.md"
+      - "!docs/*/DOC_INDEX.md"
+      - "!docs/ENVIRONMENT_VARIABLES.md"
+      - "!docs/parity/README.md"
+      - "!docs/parity/protection-ledger.md"
+      - "!docs/parity/01-foundation-parity-rtm.md"
+      - "!docs/parity/02-tier1-tier2-parity-rtm.md"
+      - "!docs/parity/03-tier3-backend-parity-rtm.md"
+      - "!docs/clean-room-baseline/**"
+      - "!docs/SDLC/runs/**"
       - "scripts/generate-adr-register.mjs"
       - "docs/parity/ledger/*.json"
       - "docs/parity/protection-ledger.json"
@@ -24,6 +36,7 @@ on:
         options:
           - all
           - adr
+          - doc-index
           - parity
           - env
 
@@ -42,6 +55,7 @@ jobs:
           github.event_name == 'push' &&
           github.actor != 'github-actions[bot]' &&
           !startsWith(github.event.head_commit.message, 'chore(adr): sync generated ADR register') &&
+          !startsWith(github.event.head_commit.message, 'chore(docs): sync generated documentation index shards') &&
           !startsWith(github.event.head_commit.message, 'chore(parity): sync generated parity views') &&
           !startsWith(github.event.head_commit.message, 'chore(env): sync generated environment variable registry')
         )
@@ -52,6 +66,7 @@ jobs:
       contents: read
     outputs:
       run_adr: ${{ steps.scope.outputs.run_adr }}
+      run_doc_index: ${{ steps.scope.outputs.run_doc_index }}
       run_parity: ${{ steps.scope.outputs.run_parity }}
       run_env: ${{ steps.scope.outputs.run_env }}
     steps:
@@ -72,6 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           RUN_ADR="false"
+          RUN_DOC_INDEX="false"
           RUN_PARITY="false"
           RUN_ENV="false"
 
@@ -79,11 +95,15 @@ jobs:
             case "$INPUT_TARGET" in
               all)
                 RUN_ADR="true"
+                RUN_DOC_INDEX="true"
                 RUN_PARITY="true"
                 RUN_ENV="true"
                 ;;
               adr)
                 RUN_ADR="true"
+                ;;
+              doc-index)
+                RUN_DOC_INDEX="true"
                 ;;
               parity)
                 RUN_PARITY="true"
@@ -99,10 +119,15 @@ jobs:
           elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$BEFORE_SHA" HEAD; then
             while IFS= read -r file; do
               case "$file" in
-                docs/adr/README.md)
+                docs/adr/README.md|docs/adr/*/index.md)
                   ;;
                 docs/adr/*.md|scripts/generate-adr-register.mjs)
                   RUN_ADR="true"
+                  ;;
+                docs/ROOT_INDEX.md|docs/*/INDEX.md|docs/*/DOC_INDEX.md|docs/adr/*|docs/clean-room-baseline/*|docs/SDLC/runs/*|docs/ENVIRONMENT_VARIABLES.md|docs/parity/README.md|docs/parity/protection-ledger.md|docs/parity/01-foundation-parity-rtm.md|docs/parity/02-tier1-tier2-parity-rtm.md|docs/parity/03-tier3-backend-parity-rtm.md)
+                  ;;
+                docs/*.md)
+                  RUN_DOC_INDEX="true"
                   ;;
                 docs/parity/ledger/*.json|docs/parity/protection-ledger.json|docs/parity/amb-disposition/*.json|scripts/generate-parity-views.mjs)
                   RUN_PARITY="true"
@@ -114,13 +139,15 @@ jobs:
             done < <(git diff --name-only "${BEFORE_SHA}..HEAD")
           else
             RUN_ADR="true"
+            RUN_DOC_INDEX="true"
             RUN_PARITY="true"
             RUN_ENV="true"
           fi
 
-          echo "Resolved repo-sync scope: run_adr=${RUN_ADR}, run_parity=${RUN_PARITY}, run_env=${RUN_ENV}"
+          echo "Resolved repo-sync scope: run_adr=${RUN_ADR}, run_doc_index=${RUN_DOC_INDEX}, run_parity=${RUN_PARITY}, run_env=${RUN_ENV}"
           {
             echo "run_adr=${RUN_ADR}"
+            echo "run_doc_index=${RUN_DOC_INDEX}"
             echo "run_parity=${RUN_PARITY}"
             echo "run_env=${RUN_ENV}"
           } >> "$GITHUB_OUTPUT"
@@ -153,6 +180,8 @@ jobs:
           install-dependencies: "false"
 
       - name: Regenerate ADR register outputs
+        env:
+          CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS: "1"
         run: |
           node scripts/generate-adr-register.mjs
           node scripts/generate-adr-register.mjs --check
@@ -166,6 +195,14 @@ jobs:
           GENERATED_OUTPUTS=(
             "docs/adr/adr-registry.json"
             "docs/adr/README.md"
+            "docs/adr/kernel/index.md"
+            "docs/adr/platform/index.md"
+            "docs/adr/security/index.md"
+            "docs/adr/standards/index.md"
+            "docs/adr/operations/index.md"
+            "docs/adr/compliance/index.md"
+            "docs/adr/frontend/index.md"
+            "docs/adr/tooling/index.md"
           )
 
           if git diff --quiet -- "${GENERATED_OUTPUTS[@]}" && [ -z "$(git ls-files --others --exclude-standard -- "${GENERATED_OUTPUTS[@]}")" ]; then
@@ -176,11 +213,19 @@ jobs:
           SYNC_BRANCH="chore/sync-adr-register"
           PR_TITLE="chore(adr): sync generated ADR register"
           PR_BODY=$(cat <<'EOF'
-          Automated post-merge sync of derived ADR register artifacts from `main`.
+          Automated post-merge sync of derived ADR register and domain shard artifacts from `main`.
 
           ### Updated files
           - `docs/adr/adr-registry.json`
           - `docs/adr/README.md`
+          - `docs/adr/kernel/index.md`
+          - `docs/adr/platform/index.md`
+          - `docs/adr/security/index.md`
+          - `docs/adr/standards/index.md`
+          - `docs/adr/operations/index.md`
+          - `docs/adr/compliance/index.md`
+          - `docs/adr/frontend/index.md`
+          - `docs/adr/tooling/index.md`
 
           Generated by `.github/workflows/repo-sync.yml` via `node scripts/generate-adr-register.mjs`.
           EOF
@@ -217,6 +262,111 @@ jobs:
                     echo "### ADR Register Sync Branch Updated"
                     echo ""
                     echo "Pushed regenerated ADR register outputs to \`${SYNC_BRANCH}\`, but automated PR creation is blocked by repository Actions permissions."
+                    echo ""
+                    echo "- **Open PR now:** ${COMPARE_URL}"
+                    echo "- **Enable automated PRs:** Repository Settings → Actions → General → Workflow permissions → *Allow GitHub Actions to create and approve pull requests* (or configure \`PARITY_SYNC_TOKEN\`)."
+                  } >> "$GITHUB_STEP_SUMMARY"
+                fi
+              else
+                printf '%s\n' "$PR_OUTPUT" >&2
+                exit 1
+              fi
+            else
+              printf '%s\n' "$PR_OUTPUT"
+            fi
+          fi
+
+  sync-doc-index:
+    name: Regenerate and sync category documentation index shards
+    needs: [detect-sync-scope]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      needs.detect-sync-scope.outputs.run_doc_index == 'true'
+    concurrency:
+      group: sync-doc-index-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: ./.github/actions/setup-dotnet
+        with:
+          cache: "true"
+
+      - name: Regenerate and verify category documentation index shards
+        env:
+          CADENCE_ENFORCE_DOC_INDEX_FRESHNESS: "1"
+        run: |
+          dotnet run --project packages/cli/src/Cadence.Cli.csproj -- generate-doc-index
+          dotnet run --no-build --project packages/cli/src/Cadence.Cli.csproj -- generate-doc-index --check
+
+      - name: Push sync branch and open or update pull request
+        env:
+          GH_TOKEN: ${{ secrets.PARITY_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          mapfile -t CHANGED_SHARDS < <(
+            {
+              git diff --name-only -- docs/DOCUMENTATION_INDEX.md docs/ROOT_INDEX.md 'docs/*/INDEX.md' 'docs/*/DOC_INDEX.md'
+              git ls-files --others --exclude-standard -- docs/DOCUMENTATION_INDEX.md docs/ROOT_INDEX.md 'docs/*/INDEX.md' 'docs/*/DOC_INDEX.md'
+            } | sort -u
+          )
+
+          if [ "${#CHANGED_SHARDS[@]}" -eq 0 ]; then
+            echo "Documentation index shards are already up to date."
+            exit 0
+          fi
+
+          SYNC_BRANCH="chore/sync-doc-index"
+          PR_TITLE="chore(docs): sync generated documentation index shards"
+          PR_BODY=$(cat <<'EOF'
+          Automated post-merge sync of derived category documentation index shards from `main`.
+
+          Generated by `.github/workflows/repo-sync.yml` via `pnpm cadence generate-doc-index`.
+          EOF
+          )
+
+          git checkout -B "$SYNC_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "${CHANGED_SHARDS[@]}"
+          git commit --no-verify -m "$PR_TITLE"
+
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
+            push --force origin "HEAD:refs/heads/${SYNC_BRANCH}"
+
+          EXISTING_PR="$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          else
+            if ! PR_OUTPUT="$(gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head "$SYNC_BRANCH" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY" 2>&1)"; then
+              if printf '%s\n' "$PR_OUTPUT" | grep -qiE 'not permitted to create or approve pull requests|Resource not accessible by integration'; then
+                COMPARE_URL="https://github.com/${GITHUB_REPOSITORY}/compare/main...${SYNC_BRANCH}?expand=1"
+                echo "::warning::Updated branch '${SYNC_BRANCH}' successfully, but GitHub Actions is not permitted to create pull requests with GITHUB_TOKEN. Enable Settings -> Actions -> General -> 'Allow GitHub Actions to create and approve pull requests' or configure secrets.PARITY_SYNC_TOKEN. Open PR manually: ${COMPARE_URL}"
+                if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                  {
+                    echo "### Documentation Index Shards Sync Branch Updated"
+                    echo ""
+                    echo "Pushed regenerated category documentation index shards to \`${SYNC_BRANCH}\`, but automated PR creation is blocked by repository Actions permissions."
                     echo ""
                     echo "- **Open PR now:** ${COMPARE_URL}"
                     echo "- **Enable automated PRs:** Repository Settings → Actions → General → Workflow permissions → *Allow GitHub Actions to create and approve pull requests* (or configure \`PARITY_SYNC_TOKEN\`)."

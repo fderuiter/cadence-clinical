@@ -109,11 +109,27 @@ public sealed class ScaffoldPostAndBlogGatesTests : IDisposable
         File.ReadAllText(postPath).Should().Contain("draft: false");
         File.ReadAllText(postPath).Should().Contain("tags: [\"engineering\"]");
 
+        // By default, scaffolding does not dirty derived blog/DOC_INDEX.md on feature branches.
+        string defaultShard = File.ReadAllText(Path.Combine(docsDir, "blog", "DOC_INDEX.md"));
+        defaultShard.Should().NotContain("2026-11-20-immediate-release-note.md");
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: false).Should().Be(0);
+
+        // Explicit syncIndex: true updates blog/DOC_INDEX.md and passes strict freshness validation.
+        ScaffoldCommands.ScaffoldPost(
+            "Second Release Note",
+            repoRoot: _tempDir,
+            clock: clock,
+            summary: "Synced explicitly.",
+            draft: false,
+            syncIndex: true)
+            .Should().Be(0);
+
         string updatedShard = File.ReadAllText(Path.Combine(docsDir, "blog", "DOC_INDEX.md"));
         updatedShard.Should().Contain("2026-11-20-immediate-release-note.md");
         updatedShard.Should().Contain("2026-11-20 — Published immediately for subscribers.");
+        updatedShard.Should().Contain("2026-11-20-second-release-note.md");
         File.ReadAllText(Path.Combine(docsDir, "DOCUMENTATION_INDEX.md")).Should().Be(hubContent);
-        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir).Should().Be(0);
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: true).Should().Be(0);
 
         ScaffoldCommands.ScaffoldPost("Immediate Release Note", repoRoot: _tempDir, clock: clock, draft: false)
             .Should().Be(1, "scaffolding an existing dated blog post must not overwrite it");

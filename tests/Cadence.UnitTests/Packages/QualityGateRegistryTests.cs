@@ -293,9 +293,9 @@ public sealed class QualityGateRegistryTests : IDisposable
                 "# Documentation index\n\n## Category documentation shards\n\n| Document | Status | What it is |\n| --- | --- | --- |\n| [Root](ROOT_INDEX.md) | Current | Root guides |\n");
             Write(
                 "docs/ROOT_INDEX.md",
-                "# Root guides\n\n## Developing and running\n\n| Document | Status | What it is |\n| --- | --- | --- |\n| [Listed](listed.md) | Current | Listed guide |\n");
-            Write("docs/listed.md", "# Listed\n");
-            Write("docs/unlisted.md", "# Unlisted\n");
+                "# Root guides\n\n## Developing and running\n\n| Document | Status | What it is |\n| --- | --- | --- |\n| [Beta](beta.md) | Current | Beta guide |\n| [Alpha](alpha.md) | Current | Alpha guide |\n");
+            Write("docs/alpha.md", "# Alpha\n");
+            Write("docs/beta.md", "# Beta\n");
             return Context();
         },
         ["demo-manifest"] = () =>
@@ -927,7 +927,12 @@ public sealed class QualityGateRegistryTests : IDisposable
         docIndexGate.Run(Context()).Should().BeTrue("complete, alphabetically sorted category shards pass doc-index");
 
         Write("docs/kernel/beta.md", "# Beta\n\nBeta spec.\n");
-        docIndexGate.Run(Context()).Should().BeFalse("an unlisted Markdown file in a category folder must fail doc-index");
+        docIndexGate.Run(Context()).Should().BeTrue("unlisted Markdown files are deferred to post-merge repo-sync in default PR mode");
+
+        Write(
+            "docs/kernel/INDEX.md",
+            "# Clinical Kernel Index\n\n## Kernel and roadmap\n\n| Document | Status | What it is |\n| --- | --- | --- |\n| [Beta](beta.md) | Current | Beta spec |\n| [Alpha](alpha.md) | Current | Alpha spec |\n");
+        docIndexGate.Run(Context()).Should().BeFalse("unsorted entries in a category shard must fail doc-index unconditionally");
 
         Write(
             "docs/kernel/INDEX.md",
@@ -949,7 +954,7 @@ public sealed class QualityGateRegistryTests : IDisposable
         adrsGate.Run(Context()).Should().BeTrue("valid legacy and domain ADR shards pass adrs");
 
         Write("docs/adr/security/2026-11-27-unlisted-policy.md", "# ADR-SECURITY-20261127-unlisted-policy: Unlisted Policy" + adrBody);
-        adrsGate.Run(Context()).Should().BeFalse("an unlisted domain ADR file must fail adrs");
+        adrsGate.Run(Context()).Should().BeTrue("unlisted domain ADR files are deferred to post-merge repo-sync in default PR mode");
 
         File.Delete(Path.Combine(_root, "docs", "adr", "security", "2026-11-27-unlisted-policy.md"));
         Write("docs/adr/2026-10-02-duplicate-legacy.md", "# ADR-2500: Duplicate Legacy" + adrBody);

@@ -205,13 +205,14 @@ public sealed class DocIndexSyncServiceTests : IDisposable
         File.WriteAllText(Path.Combine(kernelDir, "ZETA_SPEC.md"), "# Zeta Spec\nZeta description\n");
         File.WriteAllText(Path.Combine(kernelDir, "ALPHA_SPEC.md"), "# Alpha Spec\nAlpha description\n");
 
-        // Check fails because kernel/ALPHA_SPEC.md is missing from kernel/INDEX.md.
-        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir).Should().Be(1);
+        // Default PR mode passes when a new unindexed file is added; strict freshness mode fails until synced.
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: false).Should().Be(0);
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: true).Should().Be(1);
 
         // Sync updates only kernel/INDEX.md, inserting ALPHA_SPEC.md before ZETA_SPEC.md, leaving hub and ROOT_INDEX.md untouched.
         string rootShardBefore = File.ReadAllText(Path.Combine(docsDir, "ROOT_INDEX.md"));
         DocIndexSyncService.SyncDocIndex(check: false, repoRoot: _tempDir).Should().Be(0);
-        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir).Should().Be(0);
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: true).Should().Be(0);
 
         File.ReadAllText(Path.Combine(docsDir, "DOCUMENTATION_INDEX.md")).Should().Be(hubContent);
         File.ReadAllText(Path.Combine(docsDir, "ROOT_INDEX.md")).Should().Be(rootShardBefore);
@@ -405,29 +406,30 @@ public sealed class DocIndexSyncServiceTests : IDisposable
         initialShard.IndexOf("2026-11-19-milestone.md", StringComparison.Ordinal)
             .Should().BeLessThan(initialShard.IndexOf("(index.md)", StringComparison.Ordinal));
 
-        // Update title, summary, and date on the existing post: check mode must detect stale metadata
+        // Update title, summary, and date on the existing post: strict freshness mode detects stale metadata
         File.WriteAllText(
             postPath,
             "---\ntitle: \"Revised Milestone Title\"\ndate: \"2026-11-20T12:00:00Z\"\nsummary: \"Revised summary text.\"\ndraft: false\n---\n\n# Initial Milestone Title\n");
 
-        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir).Should().Be(1);
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: false).Should().Be(0);
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: true).Should().Be(1);
         DocIndexSyncService.SyncDocIndex(check: false, repoRoot: _tempDir).Should().Be(0);
-        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir).Should().Be(0);
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: true).Should().Be(0);
 
         string refreshedShard = File.ReadAllText(Path.Combine(blogDir, "DOC_INDEX.md"));
         refreshedShard.Should().Contain("[Revised Milestone Title](2026-11-19-milestone.md)");
         refreshedShard.Should().Contain("2026-11-20 — Revised summary text.");
         refreshedShard.Should().NotContain("Initial Milestone Title");
 
-        // Revert post back to draft: true — check mode must fail until the row is removed
+        // Revert post back to draft: true — strict freshness mode fails until the row is removed
         File.WriteAllText(
             postPath,
             "---\ntitle: \"Revised Milestone Title\"\ndate: \"2026-11-20\"\nsummary: \"Revised summary text.\"\ndraft: true\n---\n\n# Initial Milestone Title\n");
 
         DocIndexSyncService.ScanMarkdownFiles(docsDir).Should().NotContain(f => f.RelativePath == "blog/2026-11-19-milestone.md");
-        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir).Should().Be(1);
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: true).Should().Be(1);
         DocIndexSyncService.SyncDocIndex(check: false, repoRoot: _tempDir).Should().Be(0);
-        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir).Should().Be(0);
+        DocIndexSyncService.SyncDocIndex(check: true, repoRoot: _tempDir, enforceFreshness: true).Should().Be(0);
 
         string afterRevertShard = File.ReadAllText(Path.Combine(blogDir, "DOC_INDEX.md"));
         afterRevertShard.Should().NotContain("2026-11-19-milestone.md");

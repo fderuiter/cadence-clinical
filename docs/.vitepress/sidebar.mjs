@@ -64,11 +64,219 @@ const ADR_DOMAIN_SHARDS = [
   },
 ];
 
+const EXCLUDED_CATEGORY_SCAN_DIRS = new Set([
+  "node_modules",
+  ".vitepress",
+  "bin",
+  "obj",
+  ".git",
+  ".vs",
+  ".venv",
+  ".cadence",
+  "runs",
+  "adr",
+  "clean-room-baseline",
+]);
+const EXCLUDED_CATEGORY_INDEX_FILES = new Set([
+  "DOCUMENTATION_INDEX.md",
+  "ROOT_INDEX.md",
+  "INDEX.md",
+  "DOC_INDEX.md",
+]);
+const STAGED_ROOT_DOC_DESTS = new Set([
+  ...Object.values(STAGED_ROOT_DOCS).map((dest) => dest.toLowerCase()),
+  "index.md",
+]);
+const GENERATED_CATEGORY_PREFIXES = new Set(["api", "schema", "openapi"]);
+const ADR_AUXILIARY_FILES = new Set(["index.md", "TEMPLATE.md", "README.md"]);
+
+function compareOrdinal(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareSortKeys(a, b) {
+  const lowerCmp = compareOrdinal(a.toLowerCase(), b.toLowerCase());
+  return lowerCmp !== 0 ? lowerCmp : compareOrdinal(a, b);
+}
+
 function isCategoryShardRelPath(relToDocs) {
   return (
     relToDocs === "ROOT_INDEX.md" ||
     /^[^/]+\/(?:INDEX|DOC_INDEX)\.md$/.test(relToDocs)
   );
+}
+
+function humanizeDocFilename(filePath) {
+  const stem = path.basename(filePath, path.extname(filePath));
+  return stem
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function extractDiskDocTitleAndDraft(filePath) {
+  const raw = fs.readFileSync(filePath, "utf-8");
+  const { frontmatter, body } = parseBlogFrontmatter(raw);
+  const isDraft =
+    frontmatter?.draft === true ||
+    /^true$/i.test(String(frontmatter?.draft ?? "").trim());
+  if (isDraft) {
+    return { isDraft: true, title: "" };
+  }
+
+  const fmTitle =
+    typeof frontmatter?.title === "string" ? frontmatter.title.trim() : "";
+  if (fmTitle) {
+    return { isDraft: false, title: fmTitle };
+  }
+
+  for (const line of body.split(/\r?\n/)) {
+    const h1Match = line.match(/^#\s+(.+?)\s*$/);
+    if (h1Match) {
+      return { isDraft: false, title: h1Match[1].trim() };
+    }
+  }
+
+  return { isDraft: false, title: humanizeDocFilename(filePath) };
+}
+
+function inferDefaultCategoryStatus(relToDocs) {
+  const topDir = relToDocs.includes("/") ? relToDocs.split("/")[0] : "";
+  if (GENERATED_CATEGORY_PREFIXES.has(topDir)) return "Generated";
+  if (
+    topDir === "migration" ||
+    relToDocs.startsWith("architecture/repository-migration/")
+  ) {
+    return "Historical";
+  }
+  if (topDir === "specs") return "Baseline";
+  return "Current";
+}
+
+function inferDefaultCategorySection(relToDocs, shardEntries) {
+  const topDir = relToDocs.includes("/") ? relToDocs.split("/")[0] : "";
+  switch (topDir) {
+    case "":
+      return "Developing and running";
+    case "blog":
+      return "Engineering blog";
+    case "kernel":
+    case "ai":
+    case "ux":
+      return "Kernel and roadmap";
+    case "SDLC":
+      return "Requirements, validation and GxP";
+    case "CDISC":
+      return "Standards reference material";
+    case "agents":
+      return "Repository policies";
+    case "strategy":
+      return "Product";
+    default:
+      return (
+        shardEntries.find((entry) => entry.section)?.section ||
+        "Developing and running"
+      );
+  }
+}
+
+function walkCategoryMarkdownFiles(dir, docsDir, recursive) {
+  if (!fs.existsSync(dir)) return [];
+  const files = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!recursive || EXCLUDED_CATEGORY_SCAN_DIRS.has(entry.name)) continue;
+      files.push(...walkCategoryMarkdownFiles(fullPath, docsDir, true));
+      continue;
+    }
+    if (!entry.name.endsWith(".md")) continue;
+    if (EXCLUDED_CATEGORY_INDEX_FILES.has(entry.name)) continue;
+    const relToDocs = path.relative(docsDir, fullPath).replace(/\\/g, "/");
+    if (!recursive && STAGED_ROOT_DOC_DESTS.has(entry.name.toLowerCase())) {
+      continue;
+    }
+    if (isExcludedPortalDocFile(fullPath, docsDir)) continue;
+    const stat = fs.statSync(fullPath);
+    if (stat.size === 0) continue;
+    files.push({ fullPath, relToDocs });
+  }
+  files.sort((a, b) => compareSortKeys(a.relToDocs, b.relToDocs));
+  return files;
+}
+
+function mergeCategoryDiskEntries(
+  shardEntries,
+  shardRelToDocs,
+  { docsDir, repoRoot }
+) {
+  const isRootShard = shardRelToDocs === "ROOT_INDEX.md";
+  const categoryDir = isRootShard
+    ? docsDir
+    : path.join(docsDir, path.dirname(shardRelToDocs));
+  const diskFiles = walkCategoryMarkdownFiles(
+    categoryDir,
+    docsDir,
+    !isRootShard
+  );
+  if (diskFiles.length === 0) {
+    return shardEntries;
+  }
+
+  const coveredHrefs = new Set(
+    shardEntries.map((entry) =>
+      splitAnchor(entry.rawHref)[0].replace(/^\.\//, "").toLowerCase()
+    )
+  );
+  const coveredLinks = new Set(
+    shardEntries.map((entry) => normalizeRouteKey(entry.link).toLowerCase())
+  );
+
+  const synthesized = [];
+  for (const { fullPath, relToDocs } of diskFiles) {
+    if (coveredHrefs.has(relToDocs.toLowerCase())) continue;
+    const link = toSidebarLink(relToDocs, {
+      docsDir,
+      repoRoot,
+      baseDir: docsDir,
+    });
+    if (!link) continue;
+    if (coveredLinks.has(normalizeRouteKey(link).toLowerCase())) continue;
+
+    const { isDraft, title } = extractDiskDocTitleAndDraft(fullPath);
+    if (isDraft) continue;
+
+    synthesized.push({
+      section: inferDefaultCategorySection(relToDocs, shardEntries),
+      status: inferDefaultCategoryStatus(relToDocs),
+      text: title,
+      rawHref: relToDocs,
+      link,
+    });
+  }
+
+  if (synthesized.length === 0) {
+    return shardEntries;
+  }
+
+  const merged = [...shardEntries];
+  for (const item of synthesized) {
+    const insertIdx = merged.findIndex(
+      (existing) =>
+        existing.section === item.section &&
+        compareSortKeys(
+          splitAnchor(existing.rawHref)[0],
+          splitAnchor(item.rawHref)[0]
+        ) > 0
+    );
+    if (insertIdx >= 0) {
+      merged.splice(insertIdx, 0, item);
+    } else {
+      merged.push(item);
+    }
+  }
+  return merged;
 }
 
 const ADR_SUPERSEDED_RE =
@@ -296,7 +504,12 @@ export function parseDocumentationIndex(
             expandShards: false,
             shardOverrides,
           });
-          entries.push(...shardEntries);
+          entries.push(
+            ...mergeCategoryDiskEntries(shardEntries, relToDocs, {
+              docsDir,
+              repoRoot,
+            })
+          );
           continue;
         }
       }
@@ -388,13 +601,53 @@ function parseAdrShardEntries(shardContent, domainSlug) {
   return items;
 }
 
+function discoverDomainAdrsFromDisk(adrDir, domainSlug) {
+  const domainDir = path.join(adrDir, domainSlug);
+  if (!fs.existsSync(domainDir) || !fs.statSync(domainDir).isDirectory()) {
+    return { exists: false, hasIndex: false, items: [] };
+  }
+
+  const hasIndex = fs.existsSync(path.join(domainDir, "index.md"));
+  const filenames = fs
+    .readdirSync(domainDir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".md") &&
+        !ADR_AUXILIARY_FILES.has(entry.name)
+    )
+    .map((entry) => entry.name)
+    .sort(compareOrdinal);
+
+  const items = [];
+  for (const filename of filenames) {
+    const fullPath = path.join(domainDir, filename);
+    const firstLine =
+      fs.readFileSync(fullPath, "utf-8").split(/\r?\n/, 1)[0] ?? "";
+    const headingMatch = firstLine.match(/^#\s+(ADR-[^:]+):\s*(.+?)\s*$/);
+    const stem = filename.replace(/\.md$/i, "");
+    const text = headingMatch
+      ? `${headingMatch[1].trim()}: ${headingMatch[2].trim()}`
+      : firstLine.startsWith("# ")
+        ? firstLine.slice(2).trim()
+        : humanizeDocFilename(fullPath);
+    items.push({
+      text,
+      link: `/adr/${domainSlug}/${stem}`,
+      domain: domainSlug,
+    });
+  }
+
+  return { exists: true, hasIndex, items };
+}
+
 /**
  * Extracts active Clinical Kernel ADR links, K-decision table items, security ADR routes,
  * domain shard entries, and domain section headings across `docs/adr/index.md`,
- * `docs/adr/legacy-index.md`, and `docs/adr/<domain>/index.md`.
+ * `docs/adr/legacy-index.md`, and on-disk `docs/adr/<domain>/*.md` files.
  *
  * @param {string} adrIndexContent
- * @param {{ adrDir?: string }} [options]
+ * @param {{ adrDir?: string, adrShardOverrides?: Record<string, string> }} [options]
  */
 function parseAdrIndexStructure(adrIndexContent, options = {}) {
   let kernelHeading = "0. Clinical Kernel (K001–K037)";
@@ -510,13 +763,27 @@ function parseAdrIndexStructure(adrIndexContent, options = {}) {
     }
 
     for (const { slug } of ADR_DOMAIN_SHARDS) {
-      const shardPath = path.join(adrDir, slug, "index.md");
-      if (!fs.existsSync(shardPath)) continue;
-      availableDomainShards.add(slug);
-      const parsedShard = parseAdrShardEntries(
-        fs.readFileSync(shardPath, "utf-8"),
+      const { exists, hasIndex, items } = discoverDomainAdrsFromDisk(
+        adrDir,
         slug
       );
+      if (!exists) continue;
+      if (hasIndex || items.length > 0) {
+        availableDomainShards.add(slug);
+      }
+      domainShardItems.push(...items);
+      if (slug === "kernel") {
+        kernelItems.push(...items);
+      } else if (slug === "security") {
+        securityItems.push(...items);
+      }
+    }
+  } else if (options.adrShardOverrides) {
+    for (const { slug } of ADR_DOMAIN_SHARDS) {
+      const shardContent = options.adrShardOverrides[slug];
+      if (!shardContent) continue;
+      availableDomainShards.add(slug);
+      const parsedShard = parseAdrShardEntries(shardContent, slug);
       domainShardItems.push(...parsedShard);
       if (slug === "kernel") {
         kernelItems.push(...parsedShard);
