@@ -154,26 +154,29 @@ public static partial class AdrValidatorService
     /// complete single-entry shard coverage, alphabetical sorting by filename within every shard section,
     /// and valid relative links across all ADR indexes.
     /// </summary>
-    public static IReadOnlyList<string> FindIntegrityErrors(string adrDir)
+    public static IReadOnlyList<string> FindIntegrityErrors(string adrDir) =>
+        FindIntegrityErrors(adrDir, indexReader: null, repoRoot: null);
+
+    internal static IReadOnlyList<string> FindIntegrityErrors(string adrDir, GitIndexReader? indexReader, string? repoRoot = null)
     {
+        var source = AdrContentSource.Create(indexReader, repoRoot);
         var errors = new List<string>();
 
         string hubIndexFile = Path.Combine(adrDir, "index.md");
-        if (!File.Exists(hubIndexFile))
+        if (!source.FileExists(hubIndexFile))
         {
             errors.Add($"ADR index '{hubIndexFile}' not found.");
             return errors;
         }
 
-        ValidateIndexLinks(hubIndexFile, "index.md", errors);
+        ValidateIndexLinks(hubIndexFile, "index.md", source, errors);
 
         string legacyIndexFile = Path.Combine(adrDir, "legacy-index.md");
-        bool hasLegacyIndex = File.Exists(legacyIndexFile);
+        bool hasLegacyIndex = source.FileExists(legacyIndexFile);
 
         // Reject unrecognized subdirectories under docs/adr/
-        foreach (string subDir in Directory.GetDirectories(adrDir).Order(StringComparer.Ordinal))
+        foreach (string subName in source.GetDirectSubdirectoryNames(adrDir).Order(StringComparer.Ordinal))
         {
-            string subName = Path.GetFileName(subDir);
             if (subName.StartsWith('.'))
             {
                 continue;
@@ -200,7 +203,7 @@ public static partial class AdrValidatorService
         }
 
         // 1. Validate frozen legacy ADRs in root docs/adr/*.md
-        var legacyAdrFiles = Directory.GetFiles(adrDir, "*.md", SearchOption.TopDirectoryOnly)
+        var legacyAdrFiles = source.GetTopLevelMarkdownFiles(adrDir)
             .Select(Path.GetFileName)
             .OfType<string>()
             .Where(name => !RootIgnoreFiles.Contains(name))
@@ -209,7 +212,7 @@ public static partial class AdrValidatorService
 
         foreach (string name in legacyAdrFiles)
         {
-            string firstLine = File.ReadLines(Path.Combine(adrDir, name)).FirstOrDefault() ?? "";
+            string firstLine = source.ReadFirstLine(Path.Combine(adrDir, name));
             int? number = ParseAdrNumber(firstLine);
             if (number is null)
             {
@@ -232,10 +235,10 @@ public static partial class AdrValidatorService
         string legacySourceLabel = hasLegacyIndex ? "legacy-index.md" : "index.md";
         if (hasLegacyIndex)
         {
-            ValidateIndexLinks(legacyIndexFile, "legacy-index.md", errors);
+            ValidateIndexLinks(legacyIndexFile, "legacy-index.md", source, errors);
 
             // Ensure root index.md stays static and does not directly list per-ADR YYYY-MM-DD-*.md bullets.
-            string[] hubLines = File.ReadAllLines(hubIndexFile);
+            string[] hubLines = source.ReadAllLines(hubIndexFile);
             for (int i = 0; i < hubLines.Length; i++)
             {
                 var hubBullet = IndexEntryRegex().Match(hubLines[i]);
@@ -262,6 +265,7 @@ public static partial class AdrValidatorService
             legacySourceFile,
             legacySourceLabel,
             ignoreNonAdrNavBullets: true,
+            source,
             errors);
 
         foreach (string name in legacyAdrFiles)
@@ -281,28 +285,29 @@ public static partial class AdrValidatorService
         foreach (var domain in DomainDefinitions)
         {
             string domainDir = Path.Combine(adrDir, domain.Slug);
-            if (!Directory.Exists(domainDir))
+            if (!source.DirectoryExists(domainDir))
             {
                 continue;
             }
 
             string shardIndexFile = Path.Combine(domainDir, "index.md");
             string shardLabel = $"{domain.Slug}/index.md";
-            if (!File.Exists(shardIndexFile))
+            if (!source.FileExists(shardIndexFile))
             {
                 errors.Add($"Domain ADR shard index '{shardLabel}' not found.");
                 continue;
             }
 
-            ValidateIndexLinks(shardIndexFile, shardLabel, errors);
+            ValidateIndexLinks(shardIndexFile, shardLabel, source, errors);
 
             var shardListedCounts = ParseAndValidateShardBullets(
                 shardIndexFile,
                 shardLabel,
                 ignoreNonAdrNavBullets: true,
+                source,
                 errors);
 
-            var domainFiles = Directory.GetFiles(domainDir, "*.md", SearchOption.TopDirectoryOnly)
+            var domainFiles = source.GetTopLevelMarkdownFiles(domainDir)
                 .Select(Path.GetFileName)
                 .OfType<string>()
                 .Where(name => !ShardIgnoreFiles.Contains(name))
@@ -313,7 +318,7 @@ public static partial class AdrValidatorService
             foreach (string name in domainFiles)
             {
                 string relFile = $"{domain.Slug}/{name}";
-                string firstLine = File.ReadLines(Path.Combine(domainDir, name)).FirstOrDefault()?.TrimEnd('\r') ?? "";
+                string firstLine = source.ReadFirstLine(Path.Combine(domainDir, name)).TrimEnd('\r');
 
                 int? accidentalLegacyNum = ParseAdrNumber(firstLine);
                 if (accidentalLegacyNum is not null)
@@ -389,10 +394,10 @@ public static partial class AdrValidatorService
         return errors;
     }
 
-    private static void ValidateIndexLinks(string indexFilePath, string indexLabel, List<string> errors)
+    private static void ValidateIndexLinks(string indexFilePath, string indexLabel, AdrContentSource source, List<string> errors)
     {
         string baseDir = Path.GetDirectoryName(indexFilePath)!;
-        string[] lines = File.ReadAllLines(indexFilePath);
+        string[] lines = source.ReadAllLines(indexFilePath);
         for (int i = 0; i < lines.Length; i++)
         {
             foreach (Match link in MarkdownLinkRegex().Matches(lines[i]))
@@ -412,7 +417,7 @@ public static partial class AdrValidatorService
                 }
 
                 string resolved = Path.GetFullPath(Path.Combine(baseDir, pathPart));
-                if (!File.Exists(resolved) && !Directory.Exists(resolved))
+                if (!source.FileExists(resolved) && !source.DirectoryExists(resolved))
                 {
                     errors.Add($"{indexLabel} line {i + 1} links to '{target}', which does not exist.");
                 }
@@ -424,10 +429,11 @@ public static partial class AdrValidatorService
         string indexFilePath,
         string indexLabel,
         bool ignoreNonAdrNavBullets,
+        AdrContentSource source,
         List<string> errors)
     {
         var listedCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        string[] lines = File.ReadAllLines(indexFilePath);
+        string[] lines = source.ReadAllLines(indexFilePath);
         string? prevInSection = null;
 
         for (int i = 0; i < lines.Length; i++)
