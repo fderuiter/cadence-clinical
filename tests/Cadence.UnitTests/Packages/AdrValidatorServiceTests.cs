@@ -339,6 +339,16 @@ public sealed class AdrValidatorServiceTests : IDisposable
     [InlineData("packages/ui/src/components/Button.vue", true)]
     [InlineData("apps/ctms/src/Domain/StudySchema.cs", true)]
     [InlineData("apps/edc/src/Infrastructure/DatabaseMigration.cs", true)]
+    [InlineData("platform/core/Cadence.Core.GxP/Persistence/CoreAuditDbContext.cs", true)]
+    [InlineData("platform/core/Cadence.Core.GxP/Persistence/Migrations/20261209000000_InitialCoreSignatureTokens.cs", true)]
+    [InlineData("products/folio/Cadence.Products.Folio/Persistence/FolioDbContext.cs", true)]
+    [InlineData("products/assure/Cadence.Products.Assure/Persistence/Migrations/20261201000000_InitialAssureSchema.cs", true)]
+    [InlineData("products/folio/Cadence.Products.Folio.Ecrf/Infrastructure/Migrations/20261201000000_Initial.cs", true)]
+    [InlineData("products/folio/Cadence.Products.Folio/Endpoints/VisitEndpoints.cs", false)]
+    [InlineData("products/assure/Cadence.Products.Assure/Quality/CapaService.cs", false)]
+    [InlineData("products/assure/tests/Cadence.Products.Assure.UnitTests/Persistence/AssureDbContextTests.cs", false)]
+    [InlineData("platform/core/tests/Cadence.Core.GxP.Tests/Persistence/CoreAuditDbContextTests.cs", false)]
+    [InlineData("products/beacon/portal/src/views/DatabaseConsentView.vue", false)]
     public void IsArchitecturalFile_ExcludesFrontendAppsAndExtensions_WhileFlaggingBackendAndUiPackage(string relativePath, bool expected)
     {
         AdrValidatorService.IsArchitecturalFile(relativePath, _adrDir).Should().Be(expected);
@@ -425,6 +435,158 @@ public sealed class AdrValidatorServiceTests : IDisposable
             "pre-commit mode must inspect staged index changes only and ignore unstaged working-tree edits");
         AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: false).Should().BeFalse(
             "full validation still flags unstaged architectural changes in the working tree");
+    }
+
+    [Fact]
+    [Trait("Category", "Tooling")]
+    public void ValidateAdrs_InPreCommitMode_IgnoresUnstagedMalformedOrUnlistedAdrs_OnCleanStagedCommit()
+    {
+        string repoRoot = CreateMinimalGitAdrRepo("precommit-unstaged-adr");
+
+        // Stage a clean non-architectural file.
+        File.WriteAllText(Path.Combine(repoRoot, "docs", "note.md"), "# Clean Note\n");
+        RunGit(repoRoot, "add", "docs/note.md");
+
+        // Leave an unstaged malformed/unlisted ADR, an unstaged unknown ADR domain directory,
+        // and an unstaged broken link in docs/adr/index.md in the working tree.
+        string platformDir = Path.Combine(repoRoot, "docs", "adr", "platform");
+        Directory.CreateDirectory(platformDir);
+        File.WriteAllText(
+            Path.Combine(platformDir, "2026-12-18-unstaged-draft.md"),
+            "Broken heading without required sections or requirement links\n");
+        Directory.CreateDirectory(Path.Combine(repoRoot, "docs", "adr", "unknown-domain"));
+        File.WriteAllText(
+            Path.Combine(repoRoot, "docs", "adr", "unknown-domain", "2026-12-18-rogue.md"),
+            "# Not valid\n");
+        File.WriteAllText(
+            Path.Combine(repoRoot, "docs", "adr", "index.md"),
+            "# ADR Hub\n\n- [Broken](does-not-exist.md)\n");
+
+        using var sharedReader = GitIndexReader.TryOpen(repoRoot);
+        sharedReader.Should().NotBeNull();
+        sharedReader!.HasAuthoritativeIndex.Should().BeTrue();
+
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: true, indexReader: sharedReader).Should().BeTrue(
+            "pre-commit mode must read docs/adr/ exclusively from the staged Git index and ignore unstaged working-tree drafts");
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: true).Should().BeTrue(
+            "pre-commit mode must also resolve an owned GitIndexReader when none is supplied");
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: false).Should().BeFalse(
+            "normal working-tree validation must still catch malformed/unlisted working-tree ADRs");
+    }
+
+    [Fact]
+    [Trait("Category", "Tooling")]
+    public void ValidateAdrs_InPreCommitMode_RejectsStagedMalformedOrUnlistedAdr_EvenWhenRepairedInWorkingTree()
+    {
+        string repoRoot = CreateMinimalGitAdrRepo("precommit-staged-broken-adr");
+        string platformDir = Path.Combine(repoRoot, "docs", "adr", "platform");
+        Directory.CreateDirectory(platformDir);
+
+        string shardIndexPath = Path.Combine(platformDir, "index.md");
+        File.WriteAllText(shardIndexPath, "# Platform ADRs\n\n## Decisions\n");
+        string adrFilePath = Path.Combine(platformDir, "2026-12-18-staged-persistence.md");
+        File.WriteAllText(adrFilePath, "# ADR-PLATFORM-20261218-staged-persistence: Staged Persistence\n\nIncomplete draft.\n");
+
+        // Stage the broken/unlisted ADR and empty shard index.
+        RunGit(repoRoot, "add", "docs/adr/platform/index.md", "docs/adr/platform/2026-12-18-staged-persistence.md");
+
+        // Repair both files ONLY in the working tree without re-staging.
+        File.WriteAllText(
+            adrFilePath,
+            string.Join(
+                '\n',
+                "# ADR-PLATFORM-20261218-staged-persistence: Staged Persistence",
+                "",
+                "## 1. Context & Problem Statement",
+                "Implements PRD-SYS-001.",
+                "",
+                "## 2. Decision Drivers & Constraints",
+                "GxP.",
+                "",
+                "## 3. Options Considered",
+                "Option A.",
+                "",
+                "## 4. Decision Outcome",
+                "Adopt Option A.",
+                "",
+                "## 5. Consequences & Trade-offs",
+                "None.",
+                "",
+                "## 6. Implementation & Verification",
+                "Verified by unit tests.",
+                ""));
+        File.WriteAllText(
+            shardIndexPath,
+            "# Platform ADRs\n\n## Decisions\n\n- [ADR-PLATFORM-20261218-staged-persistence: Staged Persistence](2026-12-18-staged-persistence.md) (2026-12-18)\n");
+
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: true).Should().BeFalse(
+            "pre-commit mode must evaluate the staged blob and fail until the working-tree fix is staged");
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: false).Should().BeTrue(
+            "working-tree validation sees the repaired files on disk");
+
+        // Staging the fix makes pre-commit pass.
+        RunGit(repoRoot, "add", "docs/adr/platform/index.md", "docs/adr/platform/2026-12-18-staged-persistence.md");
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: true).Should().BeTrue(
+            "once the repaired ADR and shard index are staged, pre-commit validation passes");
+    }
+
+    [Theory]
+    [Trait("Category", "Tooling")]
+    [InlineData("products/folio/Cadence.Products.Folio/Persistence/FolioDbContext.cs")]
+    [InlineData("platform/core/Cadence.Core.GxP/Persistence/Migrations/20261218000000_AddAuditIndex.cs")]
+    public void ValidateAdrs_InPreCommitMode_RequiresStagedAdrForPlatformAndProductsPersistenceChanges(string persistenceRelPath)
+    {
+        string repoRoot = CreateMinimalGitAdrRepo($"precommit-persistence-{Path.GetFileNameWithoutExtension(persistenceRelPath)}");
+        string fullTarget = Path.Combine(repoRoot, persistenceRelPath.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(fullTarget)!);
+        File.WriteAllText(fullTarget, "public sealed class Placeholder {}\n");
+        RunGit(repoRoot, "add", persistenceRelPath);
+
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: true).Should().BeFalse(
+            $"staging '{persistenceRelPath}' without an ADR must fail pre-commit validation");
+
+        // Writing a valid ADR only in the unstaged working tree must NOT satisfy pre-commit mode.
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+        ScaffoldCommands.ScaffoldAdr("Persistence Schema Update", "platform", repoRoot: repoRoot, clock: clock).Should().Be(0);
+        string adrRelPath = "docs/adr/platform/2026-12-18-persistence-schema-update.md";
+        string adrFullPath = Path.Combine(repoRoot, adrRelPath.Replace('/', Path.DirectorySeparatorChar));
+        File.AppendAllText(adrFullPath, "\nImplements PRD-SYS-001.\n");
+
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: true).Should().BeFalse(
+            "an unstaged working-tree ADR must not satisfy a staged persistence change in pre-commit mode");
+
+        // Staging the domain-sharded ADR alone satisfies pre-commit validation (derived shard indexes are synced post-merge).
+        RunGit(repoRoot, "add", adrRelPath);
+        AdrValidatorService.ValidateAdrs(repoRoot: repoRoot, preCommit: true).Should().BeTrue(
+            "staging a valid domain-sharded ADR must satisfy the persistence change in pre-commit mode without modifying derived shard indexes");
+    }
+
+    private string CreateMinimalGitAdrRepo(string name)
+    {
+        string repoRoot = Path.Combine(_adrDir, name);
+        string repoAdrDir = Path.Combine(repoRoot, "docs", "adr");
+        Directory.CreateDirectory(repoAdrDir);
+        Directory.CreateDirectory(Path.Combine(repoRoot, "docs", "SDLC"));
+
+        File.WriteAllText(Path.Combine(repoRoot, "docs", "SDLC", "prd.md"), "#### PRD-SYS-001: Governance baseline\n");
+        File.WriteAllText(Path.Combine(repoAdrDir, "TEMPLATE.md"), "# ADR-[NUMBER]: Title\n");
+        File.WriteAllText(Path.Combine(repoAdrDir, "README.md"), "# Decision register\n");
+        File.WriteAllText(
+            Path.Combine(repoAdrDir, "2025-12-01-init.md"),
+            "# ADR-100: Init\n\n## Status\nAccepted\n\n## Context\nInit.\n\n## Decision\nInit.\n\n## Alternatives Considered\nNone.\n\n## Trade-offs\nNone.\n");
+        File.WriteAllText(
+            Path.Combine(repoAdrDir, "legacy-index.md"),
+            "# Legacy ADRs\n\n- [ADR-100: Init](2025-12-01-init.md) (2025-12-01)\n");
+        File.WriteAllText(
+            Path.Combine(repoAdrDir, "index.md"),
+            "# ADR Hub\n\n- [ADR Template](TEMPLATE.md)\n- [Legacy](legacy-index.md)\n");
+
+        RunGit(repoRoot, "init", "-q", "-b", "main");
+        RunGit(repoRoot, "add", "-A");
+        RunGit(repoRoot, "commit", "-q", "-m", "init");
+        RunGit(repoRoot, "update-ref", "refs/remotes/origin/main", "HEAD");
+        RunGit(repoRoot, "checkout", "-q", "-b", "feature");
+        return repoRoot;
     }
 
     private static void RunGit(string workingDir, params string[] args)

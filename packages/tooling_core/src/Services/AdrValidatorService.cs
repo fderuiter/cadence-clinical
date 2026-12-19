@@ -208,124 +208,127 @@ public static partial class AdrValidatorService
         string? baseRef = null,
         string? pushBefore = null,
         string? eventName = null,
-        string? gitRef = null)
+        string? gitRef = null,
+        GitIndexReader? indexReader = null)
     {
         repoRoot ??= FindRepoRoot();
         string adrDir = Path.Combine(repoRoot, "docs", "adr");
         AnsiConsole.MarkupLine("[cyan]Validating Architectural Decision Records (ADRs)...[/]");
 
-        if (!Directory.Exists(adrDir))
+        var reader = GitIndexReader.ResolvePreCommitReader(repoRoot, preCommit, indexReader, out var ownedReader);
+        using (ownedReader)
         {
-            AnsiConsole.MarkupLine($"[red]Error: Directory {Markup.Escape(adrDir)} not found.[/]");
-            return false;
-        }
+            var activeReader = reader is { HasAuthoritativeIndex: true } ? reader : null;
+            var source = AdrContentSource.Create(activeReader, repoRoot);
 
-        var validReqs = GetValidRequirements(repoRoot);
-        bool allPassed = true;
-
-        // 1. Directory-wide integrity across root hub, legacy-index.md, and all 8 domain shards.
-        foreach (var error in FindIntegrityErrors(adrDir))
-        {
-            AnsiConsole.MarkupLine($"[red]Error: {Markup.Escape(error)}[/]");
-            allPassed = false;
-        }
-
-        var filesToValidate = targets is { Length: > 0 }
-            ? targets.Where(File.Exists).ToList()
-            : EnumerateAllAdrMarkdownFiles(adrDir);
-
-        foreach (var filepath in filesToValidate)
-        {
-            string filename = Path.GetFileName(filepath);
-            string relToAdr = Path.GetRelativePath(adrDir, filepath).Replace('\\', '/');
-            bool isRootAdrFile = !relToAdr.Contains('/', StringComparison.Ordinal);
-            if (isRootAdrFile ? RootIgnoreFiles.Contains(filename) : ShardIgnoreFiles.Contains(filename))
+            if (!source.DirectoryExists(adrDir))
             {
-                continue;
+                AnsiConsole.MarkupLine($"[red]Error: Directory {Markup.Escape(adrDir)} not found.[/]");
+                return false;
             }
 
-            // 2. Check filename pattern
-            if (!FilenameRegex().IsMatch(filename))
+            var validReqs = GetValidRequirements(repoRoot, source);
+            bool allPassed = true;
+
+            // 1. Directory-wide integrity across root hub, legacy-index.md, and all 8 domain shards.
+            foreach (var error in FindIntegrityErrors(adrDir, activeReader, repoRoot))
             {
-                AnsiConsole.MarkupLine($"[red]Error: File '{Markup.Escape(relToAdr)}' does not follow the standard date pattern (YYYY-MM-DD-...).[/]");
+                AnsiConsole.MarkupLine($"[red]Error: {Markup.Escape(error)}[/]");
                 allPassed = false;
             }
 
-            // 3. Check contents
-            string content;
-            try
-            {
-                content = File.ReadAllText(filepath);
-            }
-            catch (Exception ex)
-            {
-                AnsiConsole.MarkupLine($"[red]Error reading '{Markup.Escape(filepath)}': {Markup.Escape(ex.Message)}[/]");
-                allPassed = false;
-                continue;
-            }
+            var filesToValidate = targets is { Length: > 0 }
+                ? targets.Where(source.FileExists).ToList()
+                : EnumerateAllAdrMarkdownFiles(adrDir, source);
 
-            bool isLegacyTemplate = !content.Contains(RequiredSectionsNew[0], StringComparison.Ordinal) &&
-                content.Split('\n').Any(l => l.TrimEnd() == "## Status");
-            var requiredSections = isLegacyTemplate ? RequiredSectionsOld : RequiredSectionsNew;
-            var missingSections = requiredSections.Where(s => !content.Contains(s, StringComparison.Ordinal)).ToList();
-            if (missingSections.Count > 0)
+            foreach (var filepath in filesToValidate)
             {
-                AnsiConsole.MarkupLine($"[red]Error: File '{Markup.Escape(relToAdr)}' missing required sections: {Markup.Escape(string.Join(", ", missingSections))}[/]");
-                allPassed = false;
-            }
-
-            // 4. Validate requirement links
-            var refs = ExtractRequirementReferences(content);
-            if (IsPost2026Adr(filename))
-            {
-                if (refs.Count == 0)
+                string filename = Path.GetFileName(filepath);
+                string relToAdr = Path.GetRelativePath(adrDir, filepath).Replace('\\', '/');
+                bool isRootAdrFile = !relToAdr.Contains('/', StringComparison.Ordinal);
+                if (isRootAdrFile ? RootIgnoreFiles.Contains(filename) : ShardIgnoreFiles.Contains(filename))
                 {
-                    AnsiConsole.MarkupLine($"[red]Error: Post-2026 ADR file '{Markup.Escape(relToAdr)}' lacks a requirement reference.[/]");
+                    continue;
+                }
+
+                // 2. Check filename pattern
+                if (!FilenameRegex().IsMatch(filename))
+                {
+                    AnsiConsole.MarkupLine($"[red]Error: File '{Markup.Escape(relToAdr)}' does not follow the standard date pattern (YYYY-MM-DD-...).[/]");
                     allPassed = false;
                 }
-                else
+
+                // 3. Check contents
+                if (!source.TryReadText(filepath, out string content, out string? readError))
                 {
-                    var invalidRefs = refs.Where(r => !validReqs.Contains(r)).ToList();
-                    if (invalidRefs.Count > 0)
+                    AnsiConsole.MarkupLine($"[red]Error reading '{Markup.Escape(filepath)}': {Markup.Escape(readError ?? "Unable to read file.")}[/]");
+                    allPassed = false;
+                    continue;
+                }
+
+                bool isLegacyTemplate = !content.Contains(RequiredSectionsNew[0], StringComparison.Ordinal) &&
+                    content.Split('\n').Any(l => l.TrimEnd() == "## Status");
+                var requiredSections = isLegacyTemplate ? RequiredSectionsOld : RequiredSectionsNew;
+                var missingSections = requiredSections.Where(s => !content.Contains(s, StringComparison.Ordinal)).ToList();
+                if (missingSections.Count > 0)
+                {
+                    AnsiConsole.MarkupLine($"[red]Error: File '{Markup.Escape(relToAdr)}' missing required sections: {Markup.Escape(string.Join(", ", missingSections))}[/]");
+                    allPassed = false;
+                }
+
+                // 4. Validate requirement links
+                var refs = ExtractRequirementReferences(content);
+                if (IsPost2026Adr(filename))
+                {
+                    if (refs.Count == 0)
                     {
-                        AnsiConsole.MarkupLine($"[red]Error: Post-2026 ADR '{Markup.Escape(relToAdr)}' references invalid requirement(s): {Markup.Escape(string.Join(", ", invalidRefs))}[/]");
+                        AnsiConsole.MarkupLine($"[red]Error: Post-2026 ADR file '{Markup.Escape(relToAdr)}' lacks a requirement reference.[/]");
                         allPassed = false;
+                    }
+                    else
+                    {
+                        var invalidRefs = refs.Where(r => !validReqs.Contains(r)).ToList();
+                        if (invalidRefs.Count > 0)
+                        {
+                            AnsiConsole.MarkupLine($"[red]Error: Post-2026 ADR '{Markup.Escape(relToAdr)}' references invalid requirement(s): {Markup.Escape(string.Join(", ", invalidRefs))}[/]");
+                            allPassed = false;
+                        }
                     }
                 }
             }
-        }
 
-        if (checkGitDiff && !CheckArchitecturalChangesRequireAdr(repoRoot, preCommit, baseRef, pushBefore, eventName, gitRef))
-        {
-            allPassed = false;
-        }
+            if (checkGitDiff && !CheckArchitecturalChangesRequireAdr(repoRoot, preCommit, baseRef, pushBefore, eventName, gitRef, activeReader))
+            {
+                allPassed = false;
+            }
 
-        if (allPassed)
-        {
-            AnsiConsole.MarkupLine("  [green][[OK]] All ADRs compliant.[/]");
-        }
+            if (allPassed)
+            {
+                AnsiConsole.MarkupLine("  [green][[OK]] All ADRs compliant.[/]");
+            }
 
-        return allPassed;
+            return allPassed;
+        }
     }
 
-    private static List<string> EnumerateAllAdrMarkdownFiles(string adrDir)
+    private static List<string> EnumerateAllAdrMarkdownFiles(string adrDir, AdrContentSource source)
     {
         var files = new List<string>();
         files.AddRange(
-            Directory.GetFiles(adrDir, "*.md", SearchOption.TopDirectoryOnly)
+            source.GetTopLevelMarkdownFiles(adrDir)
                 .Where(f => !RootIgnoreFiles.Contains(Path.GetFileName(f)))
                 .Order(StringComparer.Ordinal));
 
         foreach (var domain in DomainDefinitions)
         {
             string domainDir = Path.Combine(adrDir, domain.Slug);
-            if (!Directory.Exists(domainDir))
+            if (!source.DirectoryExists(domainDir))
             {
                 continue;
             }
 
             files.AddRange(
-                Directory.GetFiles(domainDir, "*.md", SearchOption.TopDirectoryOnly)
+                source.GetTopLevelMarkdownFiles(domainDir)
                     .Where(f => !ShardIgnoreFiles.Contains(Path.GetFileName(f)))
                     .Order(StringComparer.Ordinal));
         }
@@ -431,16 +434,14 @@ public static partial class AdrValidatorService
         return new DomainAdrHeader(id, domain, compactDate, slug, title);
     }
 
-    private static HashSet<string> GetValidRequirements(string repoRoot)
+    private static HashSet<string> GetValidRequirements(string repoRoot, AdrContentSource source)
     {
         string docsDir = Path.Combine(repoRoot, "docs");
 
         var reqs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!Directory.Exists(docsDir)) return reqs;
+        if (!source.DirectoryExists(docsDir)) return reqs;
 
-        var files = Directory.GetFiles(docsDir, "*.md", SearchOption.AllDirectories);
-
-        foreach (var file in files)
+        foreach (var file in source.GetAllMarkdownFilesRecursive(docsDir))
         {
             if (Path.GetFileName(file) == "Requirements_Traceability_Matrix.md" ||
                 Path.GetFileName(file) == "IQ_OQ_PQ_Execution_Report.md")
@@ -448,16 +449,14 @@ public static partial class AdrValidatorService
                 continue;
             }
 
-            try
+            if (!source.TryReadText(file, out string content, out string? readError))
             {
-                string content = File.ReadAllText(file);
-                foreach (Match m in PrdDefinitionRegex().Matches(content)) reqs.Add(m.Value.ToUpperInvariant());
-                foreach (Match m in TraceDefinitionRegex().Matches(content)) reqs.Add($"Trace-{m.Groups[1].Value}");
+                Debug.WriteLine($"Failed to read requirement file {file}: {readError}");
+                continue;
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Failed to read requirement file {file}: {ex.Message}");
-            }
+
+            foreach (Match m in PrdDefinitionRegex().Matches(content)) reqs.Add(m.Value.ToUpperInvariant());
+            foreach (Match m in TraceDefinitionRegex().Matches(content)) reqs.Add($"Trace-{m.Groups[1].Value}");
         }
 
         return reqs;
