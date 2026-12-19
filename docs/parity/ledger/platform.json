@@ -167,7 +167,11 @@
       "products/atlas/Cadence.Products.Atlas/Delegation/AtlasDelegationService.cs",
       "products/atlas/Cadence.Products.Atlas/Endpoints/AtlasEndpoints.cs",
       "products/beacon/Cadence.Products.Beacon/Endpoints/BeaconSubjectEndpoints.cs",
-      "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.cs"
+      "products/beacon/Cadence.Products.Beacon/Subjects/BeaconSubjectService.cs",
+      "apps/web/src/api/blueprintApi.ts",
+      "apps/web/src/api/atlasApi.ts",
+      "apps/web/src/composables/useBlueprintQueries.ts",
+      "apps/web/src/composables/useAtlasQueries.ts"
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/Database/AtomicSignatureConsumptionPostgresTests.cs",
@@ -181,7 +185,9 @@
       "tests/Cadence.UnitTests/Core/GxPESignatureHmacTests.cs",
       "tests/Cadence.UnitTests/Platform/PlatFeat703AuditAndSignaturesQualificationTests.cs",
       "tests/Cadence.UnitTests/Security/ProductSigningEndpointGovernanceTests.cs",
-      "tests/Cadence.UnitTests/Security/SigTokenExtendedBindingTests.cs"
+      "tests/Cadence.UnitTests/Security/SigTokenExtendedBindingTests.cs",
+      "apps/web/tests/api/blueprintAtlasApi.spec.ts",
+      "apps/web/tests/composables/useBlueprintAtlasQueries.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [

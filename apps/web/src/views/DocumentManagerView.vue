@@ -124,6 +124,11 @@
           role="tabpanel"
           aria-labelledby="btn-etmf-tab-binder"
         >
+          <AtlasDocumentGovernancePanel
+            v-if="isLiveUuidScope"
+            :study-key="liveStudyKey"
+            :site-key="liveSiteKey"
+          />
           <DocumentGrid
             :documents="etmfStore.documents"
             @preview="handlePreviewDocument"
@@ -518,6 +523,9 @@ const PdfPreviewModal = defineLazyOverlay(
 const SupportDetails = defineLazyOverlay(
   () => import("../components/canvas/SupportDetails.vue")
 );
+const AtlasDocumentGovernancePanel = defineLazyOverlay(
+  () => import("../components/clinical/AtlasDocumentGovernancePanel.vue")
+);
 </script>
 
 <script setup>
@@ -560,6 +568,7 @@ import {
   formatClinicalStatus,
   formatDocumentModality,
 } from "../utils/clinicalLabels";
+import { useLiveProductScope } from "../composables/useLiveProductScope";
 
 const props = defineProps({
   studyId: {
@@ -660,6 +669,10 @@ const effectiveStudyId = computed(
 const effectiveSiteId = computed(
   () => props.siteId || etmfStore.currentSiteId || clinicalStore.activeSiteId
 );
+const { liveStudyKey, liveSiteKey, isLiveUuidScope } = useLiveProductScope({
+  studyCandidates: () => [route?.query?.studyKey, effectiveStudyId.value],
+  siteCandidates: () => [route?.query?.siteKey, effectiveSiteId.value],
+});
 
 const studyOptions = computed(() => {
   const map = new Map();
@@ -1098,382 +1111,4 @@ defineExpose({
 });
 </script>
 
-<style scoped>
-.document-manager-layout {
-  display: flex;
-  height: calc(100vh - 120px);
-  height: calc(100dvh - 120px);
-  gap: 20px;
-  background-color: var(--semantic-color-surface-muted);
-  margin: -20px;
-  padding: 20px;
-  overflow: hidden;
-  position: relative;
-}
-
-.etmf-role-restricted-card {
-  flex: 1;
-  align-self: flex-start;
-  background: var(--semantic-color-surface);
-  border: 1px solid var(--semantic-color-warning-border);
-  border-left: 4px solid var(--semantic-color-warning-border-strong);
-  border-radius: 8px;
-  padding: 24px;
-  color: var(--semantic-color-text);
-}
-
-.etmf-restricted-heading {
-  margin: 0 0 8px 0;
-  font-size: 1rem;
-}
-
-.etmf-role-restricted-card p {
-  margin: 0;
-  font-size: 0.9rem;
-  color: var(--semantic-color-text-secondary);
-}
-
-.etmf-standalone-header {
-  padding: 12px 16px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--semantic-color-surface);
-}
-
-.etmf-page-title {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: var(--semantic-color-text);
-}
-
-.sidebar-binder-tree {
-  width: 340px;
-  min-width: 300px;
-  background-color: var(--semantic-color-surface);
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-  box-sizing: border-box;
-}
-
-.document-content-area {
-  flex: 1;
-  min-width: 0;
-  background-color: var(--semantic-color-surface);
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-.etmf-workspace-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--semantic-color-surface-muted);
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-.etmf-scope-form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.etmf-scope-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--semantic-color-text-secondary);
-}
-
-.etmf-scope-input {
-  padding: 5px 10px;
-  font-size: 12px;
-  border: 1px solid var(--semantic-color-border-control);
-  border-radius: 6px;
-  background: var(--semantic-color-surface);
-  color: var(--semantic-color-text);
-  min-width: 140px;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.etmf-scope-site-input {
-  min-width: 125px;
-}
-
-.etmf-scope-apply-btn {
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.etmf-scope-guidance-banner {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 12px 16px 0;
-  padding: 12px 16px;
-  background: var(--semantic-color-warning-bg-soft);
-  border: 1px solid var(--semantic-color-warning-border);
-  border-left: 4px solid var(--semantic-color-warning-border-strong);
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--semantic-color-warning-text);
-}
-
-#etmf-workspace-panel-binder,
-#etmf-workspace-panel-qc-queue {
-  min-width: 0;
-  max-width: 100%;
-}
-
-@media (max-width: 900px) {
-  .document-manager-layout {
-    flex-direction: column;
-    height: auto;
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-    gap: 12px;
-    background-color: transparent;
-    overflow-x: hidden;
-    overflow-y: visible;
-  }
-
-  .sidebar-binder-tree {
-    width: 100%;
-    min-width: 0;
-    max-height: 300px;
-  }
-
-  .document-content-area {
-    width: 100%;
-    min-width: 0;
-    overflow: visible;
-  }
-
-  .etmf-workspace-bar {
-    padding: 10px 12px;
-    gap: 10px;
-  }
-
-  .etmf-scope-form {
-    width: 100%;
-  }
-
-  .etmf-scope-input,
-  .etmf-scope-site-input {
-    min-width: 0;
-    flex: 1 1 100%;
-    width: 100%;
-  }
-
-  .etmf-scope-apply-btn {
-    width: 100%;
-  }
-}
-
-.etmf-study-chip {
-  font-size: 12px;
-  color: var(--semantic-color-text-secondary);
-}
-
-.qc-accept-panel {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.qc-reason-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px 8px;
-  font-size: 12px;
-  border: 1px solid var(--semantic-color-border-control);
-  background: var(--semantic-color-surface);
-  color: var(--semantic-color-text);
-  border-radius: 4px;
-}
-
-.qc-role-note {
-  margin: 0;
-  font-size: var(--font-size-2xs);
-  color: var(--semantic-color-warning-text);
-  background: var(--semantic-color-warning-bg-soft);
-  border: 1px solid var(--semantic-color-warning-border);
-  border-radius: 4px;
-  padding: 6px 8px;
-}
-
-.qc-error-note {
-  margin: 0;
-  font-size: var(--font-size-2xs);
-  color: var(--semantic-color-error-text-dark);
-  background: var(--semantic-color-error-bg-soft);
-  border: 1px solid var(--semantic-color-error-border-soft);
-  border-radius: 4px;
-  padding: 6px 8px;
-}
-
-.metadata-drawer-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  max-width: 100vw;
-  background: var(--semantic-color-backdrop-soft);
-  z-index: 1000;
-  display: flex;
-  justify-content: flex-end;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-}
-
-.metadata-drawer {
-  width: var(
-    --semantic-drawer-width-sm,
-    var(--drawer-width-sm, min(100vw, 440px))
-  );
-  max-width: 100vw;
-  background: var(--semantic-color-surface);
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  box-shadow: var(--shadow-drawer-left);
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-}
-
-.drawer-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.drawer-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-}
-
-.btn-close-drawer {
-  min-width: 44px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.drawer-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.section-heading {
-  margin: 0;
-  font-size: var(--font-size-2xs);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--text-muted);
-}
-
-.meta-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.meta-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.meta-label {
-  font-size: var(--font-size-2xs);
-  color: var(--semantic-color-text-secondary);
-  font-weight: 500;
-}
-
-.meta-val {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--semantic-color-text);
-}
-
-.font-mono {
-  font-family: var(--semantic-font-mono);
-}
-
-.reason-box {
-  background: var(--semantic-color-surface-muted);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--semantic-color-primary);
-  padding: 10px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-.crypto-seal-card {
-  padding: 10px 12px;
-  background: var(--semantic-color-surface-muted);
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-}
-
-.sha256-hash-display {
-  display: block;
-  font-family: var(--semantic-font-mono);
-  font-size: var(--font-size-2xs);
-  color: var(--semantic-color-primary);
-  word-break: break-all;
-}
-
-.intelligence-card {
-  padding: 12px;
-  background: var(--semantic-color-surface-muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.text-success {
-  color: var(--semantic-color-success);
-}
-
-.text-warning {
-  color: var(--semantic-color-warning);
-}
-
-.drawer-footer {
-  padding: 16px 20px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: flex-end;
-}
-</style>
+<style scoped src="./documentManagerView.css"></style>

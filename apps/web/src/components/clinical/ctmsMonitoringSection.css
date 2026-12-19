@@ -1,0 +1,46 @@
+.visit-signed_off,
+.visit-completed {
+  background: var(--semantic-color-success-bg);
+  color: var(--semantic-color-success-dark);
+}
+
+.visit-scheduled {
+  background: var(--semantic-color-primary-light);
+  color: var(--semantic-color-primary-dark);
+}
+
+.card-subheader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.checkbox-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.letter-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.letter-item {
+  padding: 10px;
+  background: var(--semantic-color-surface);
+  border: 1px solid var(--semantic-color-border);
+  border-radius: 6px;
+}
+
+.letter-body {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  font-size: 0.82rem;
+  color: var(--semantic-color-text-body);
+}

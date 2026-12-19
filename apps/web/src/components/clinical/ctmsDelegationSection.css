@@ -1,0 +1,25 @@
+.pi-banner {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--semantic-color-text-dark);
+}
+
+.role-hint {
+  color: var(--semantic-color-text-secondary);
+  font-size: 0.82rem;
+}
+
+.doa-active {
+  background: var(--semantic-color-success-bg);
+  color: var(--semantic-color-success-dark);
+}
+
+.doa-pending_pi_signature {
+  background: var(--semantic-color-warning-bg-badge);
+  color: var(--semantic-color-warning-text);
+}
+
+.doa-revoked {
+  background: var(--semantic-color-error-bg);
+  color: var(--semantic-color-error-dark);
+}

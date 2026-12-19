@@ -1,0 +1,260 @@
+<template>
+  <section
+    id="blueprint-amendment-impact-panel"
+    class="blueprint-live-panel"
+    aria-labelledby="blueprint-amendment-impact-title"
+  >
+    <ClinicalGovernanceBanner
+      id="blueprint-amendment-impact-banner"
+      :status="bannerStatus"
+      :status-label="bannerLabel"
+      :summary="bannerSummary"
+      aria-label="Blueprint amendment impact governance status"
+    >
+      <template #actions>
+        <ClinicalGatedAction
+          :permitted="canAnalyze"
+          :reason="analyzeGateReason"
+        >
+          <template #default="{ disabled }">
+            <button
+              id="btn-open-blueprint-amendment-impact"
+              type="button"
+              class="btn blueprint-primary-btn"
+              :disabled="disabled || analyzeMutation.isPending.value"
+              @click="impactDrawerOpen = true"
+            >
+              Run amendment blast-radius dry-run
+            </button>
+          </template>
+        </ClinicalGatedAction>
+      </template>
+    </ClinicalGovernanceBanner>
+
+    <div class="blueprint-panel-header">
+      <div>
+        <h3 id="blueprint-amendment-impact-title" class="blueprint-panel-title">
+          Amendment Blast-Radius Dry-Runs
+        </h3>
+        <p class="blueprint-panel-subtitle">
+          Persisted Blueprint amendment impact assessments evaluating affected
+          visits, forms, edit checks, and participants ({{ timezoneLabel }}).
+        </p>
+      </div>
+    </div>
+
+    <p
+      v-if="impactsQuery.isError.value"
+      id="blueprint-amendments-error"
+      class="blueprint-error-note"
+      role="alert"
+    >
+      {{
+        impactsQuery.error.value?.message ||
+        "Unable to load Blueprint amendment impact assessments."
+      }}
+    </p>
+    <p v-else-if="!resolvedStudyKey" class="blueprint-muted-note" role="status">
+      Select a clinical study with a resolved study key to run or inspect
+      Blueprint amendment blast-radius assessments.
+    </p>
+    <p
+      v-else-if="impactsQuery.isPending.value"
+      class="blueprint-muted-note"
+      role="status"
+    >
+      Loading persisted amendment impact assessments...
+    </p>
+    <p v-else-if="!impacts.length" class="blueprint-muted-note" role="status">
+      No persisted amendment impact assessments recorded for this study yet.
+    </p>
+    <ClinicalDataTable
+      v-else
+      hide-header
+      plain
+      labelled-by="blueprint-amendment-impact-title"
+      table-id="blueprint-amendment-impacts-table"
+      table-class="data-table blueprint-tabular-table"
+      :columns="columns"
+      :data="impacts"
+      row-key="assessment_id"
+    >
+      <template #cell-versions="{ row }">
+        <strong class="tabular-num"
+          >v{{ row.baseline_version }} → v{{ row.target_version }}</strong
+        >
+      </template>
+      <template #cell-affected_visits="{ row }">
+        <span class="tabular-num">{{ row.affected_visits.length }}</span>
+      </template>
+      <template #cell-affected_forms="{ row }">
+        <span class="tabular-num">{{ row.affected_forms.length }}</span>
+      </template>
+      <template #cell-affected_participants="{ row }">
+        <span class="tabular-num">{{
+          row.affected_participant_count ?? 0
+        }}</span>
+      </template>
+      <template #cell-preserves_prior_evidence="{ row }">
+        <span
+          class="clinical-badge"
+          :class="
+            row.preserves_prior_evidence
+              ? 'clinical-badge--verified'
+              : 'clinical-badge--alert'
+          "
+        >
+          {{ row.preserves_prior_evidence ? "Preserved" : "Regression Risk" }}
+        </span>
+      </template>
+      <template #cell-evaluated_at_utc="{ row }">
+        <ClinicalTimestamp
+          :value="row.evaluated_at_utc"
+          :timezone="timezoneLabel"
+        />
+      </template>
+    </ClinicalDataTable>
+
+    <BlueprintAmendmentDrawer
+      :is-open="impactDrawerOpen"
+      :pending="analyzeMutation.isPending.value"
+      :error-message="analyzeError"
+      :baseline-version-hint="baselineVersionHint"
+      :target-version-hint="targetVersionHint"
+      @close="impactDrawerOpen = false"
+      @submit="submitImpactAnalysis"
+    />
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import {
+  ClinicalDataTable,
+  ClinicalGatedAction,
+  ClinicalGovernanceBanner,
+  ClinicalTimestamp,
+} from "ui/components";
+import { resolveDisplayTimeZone } from "ui/clinical";
+import {
+  useAnalyzeAmendmentImpactMutation,
+  useBlueprintAmendmentImpactsQuery,
+  type AmendmentBlastRadiusReport,
+} from "../../composables/useBlueprintQueries";
+import { useAuthStore } from "../../stores/auth";
+import { useToastStore } from "../../stores/toasts.js";
+import { isUuidLike } from "../../utils/uuidScope";
+import BlueprintAmendmentDrawer from "./BlueprintAmendmentDrawer.vue";
+import "./productGovernancePanel.css";
+
+const props = defineProps<{
+  studyKey?: string | null;
+  baselineVersionHint?: string | null;
+  targetVersionHint?: string | null;
+}>();
+
+const authStore = useAuthStore();
+const toasts = useToastStore();
+const timezoneLabel = resolveDisplayTimeZone();
+
+const resolvedStudyKey = computed<string | null>(() => {
+  const raw = props.studyKey?.trim() ?? "";
+  return isUuidLike(raw) ? raw : null;
+});
+const tenantKey = computed<string>(() => {
+  const raw = authStore.identity?.tenantId;
+  return typeof raw === "string" ? raw.trim() : "";
+});
+
+const impactsQuery = useBlueprintAmendmentImpactsQuery(resolvedStudyKey);
+const analyzeMutation = useAnalyzeAmendmentImpactMutation();
+const impacts = computed<AmendmentBlastRadiusReport[]>(
+  () => impactsQuery.data.value ?? []
+);
+
+const canAnalyze = computed<boolean>(() =>
+  Boolean(resolvedStudyKey.value && tenantKey.value)
+);
+const analyzeGateReason = computed<string>(() =>
+  canAnalyze.value
+    ? ""
+    : "An active study key and tenant context are required to run amendment impact analysis."
+);
+
+const bannerStatus = computed<"loading" | "ready" | "blocked">(() => {
+  if (impactsQuery.isPending.value && resolvedStudyKey.value) return "loading";
+  const latest = impacts.value[0];
+  if (latest && !latest.preserves_prior_evidence) return "blocked";
+  return resolvedStudyKey.value ? "ready" : "blocked";
+});
+const bannerLabel = computed<string>(() => {
+  if (!resolvedStudyKey.value) return "Scope Required";
+  const latest = impacts.value[0];
+  if (!latest) return "No Dry-Runs Yet";
+  return latest.preserves_prior_evidence
+    ? "Evidence Preserved"
+    : "Regression Alert";
+});
+const bannerSummary = computed<string>(() => {
+  if (!resolvedStudyKey.value) {
+    return "Resolve a study key to simulate amendment blast-radius in Cadence Blueprint.";
+  }
+  const latest = impacts.value[0];
+  if (!latest) {
+    return "Run a blast-radius dry-run to preview affected visits, forms, and subjects.";
+  }
+  return `Latest assessment v${latest.baseline_version} → v${latest.target_version}: ${latest.affected_visits.length} visit(s), ${latest.affected_forms.length} form(s), ${latest.affected_participant_count ?? 0} participant(s).`;
+});
+
+const columns = [
+  { key: "versions", label: "Amendment", rowHeader: true },
+  { key: "affected_visits", label: "Visits", align: "right" },
+  { key: "affected_forms", label: "Forms", align: "right" },
+  { key: "affected_participants", label: "Participants", align: "right" },
+  { key: "preserves_prior_evidence", label: "Prior Evidence" },
+  { key: "evaluated_at_utc", label: `Evaluated (${timezoneLabel})` },
+];
+
+const impactDrawerOpen = ref(false);
+const analyzeError = ref("");
+
+async function submitImpactAnalysis(payload: {
+  baselineVersion: string;
+  targetVersion: string;
+  baselineVisits: string[];
+  targetVisits: string[];
+  baselineForms: string[];
+  targetForms: string[];
+  reasonForChange: string;
+}) {
+  if (!resolvedStudyKey.value || !tenantKey.value) return;
+  analyzeError.value = "";
+  try {
+    const report = await analyzeMutation.mutateAsync({
+      tenantKey: tenantKey.value,
+      studyKey: resolvedStudyKey.value,
+      baselineVersion: payload.baselineVersion,
+      targetVersion: payload.targetVersion,
+      baselineVisits: payload.baselineVisits,
+      targetVisits: payload.targetVisits,
+      baselineForms: payload.baselineForms,
+      targetForms: payload.targetForms,
+      baselineEditChecks: [],
+      targetEditChecks: [],
+      regressionCases: [],
+      reasonForChange: payload.reasonForChange,
+      saveSimulationReport: true,
+    });
+    impactDrawerOpen.value = false;
+    toasts.push({
+      tone: "success",
+      title: `Amendment impact analyzed (v${report.baseline_version} → v${report.target_version})`,
+      message: `${report.affected_forms.length} affected form(s), ${report.affected_visits.length} affected visit(s).`,
+    });
+  } catch (err) {
+    analyzeError.value =
+      err instanceof Error ? err.message : "Amendment impact analysis failed.";
+    toasts.apiError("Amendment impact analysis failed", err);
+  }
+}
+</script>

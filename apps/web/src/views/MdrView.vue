@@ -57,6 +57,11 @@
 
     <!-- TAB 1: INTERACTIVE SOA WORKSPACE -->
     <div v-if="activeTab === 'soa'">
+      <BlueprintCompilationsPanel
+        v-if="isLiveUuidScope"
+        :study-key="liveStudyKey"
+        style="margin-bottom: 20px"
+      />
       <!-- Real-time Synthesis Summary Metrics Dashboard Card (Appears upon USDM Synthesis) -->
       <div
         v-if="synthesisResult"
@@ -1808,6 +1813,11 @@ import { debounce } from "ui/builders";
 import ReasonModal from "../components/ReasonModal.vue";
 import CrfAuthoringCanvas from "../components/crf/CrfAuthoringCanvas.vue";
 import { useDesignerStore } from "../stores/designer.js";
+import { defineLazyOverlay } from "../utils/lazyOverlay.js";
+import { useLiveProductScope } from "../composables/useLiveProductScope";
+const BlueprintCompilationsPanel = defineLazyOverlay(
+  () => import("../components/blueprint/BlueprintCompilationsPanel.vue")
+);
 const route = useRoute();
 
 const mdrReasonOptions = [
@@ -1821,6 +1831,14 @@ const store = useClinicalStore();
 const toasts = useToastStore();
 const { presentError } = useErrorPresenter();
 const designerStore = useDesignerStore();
+
+const { liveStudyKey, isLiveUuidScope } = useLiveProductScope({
+  studyCandidates: () => [
+    route?.query?.studyKey,
+    route?.query?.studyId,
+    store.activeStudyId,
+  ],
+});
 
 const showUsdmJson = ref(false);
 const selectedFieldId = computed(() => designerStore.selectedFieldId);
@@ -3379,110 +3397,4 @@ function navigateToSoa() {
 }
 </script>
 
-<style scoped>
-.synthesis-metrics-card {
-  box-shadow: var(--shadow-sm);
-}
-
-.dropzone-area:hover,
-.dropzone-area.dragging {
-  border-color: var(--primary) !important;
-  background-color: var(--semantic-color-info-bg) !important;
-}
-
-.crf-canvas-touch-container {
-  touch-action: pan-y;
-  width: 100%;
-}
-
-.metric-panel {
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.synthesis-metric-panel {
-  background: var(--semantic-color-surface-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md, 8px);
-  padding: 14px;
-}
-
-.synthesis-metric-heading {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--semantic-color-text-secondary);
-  text-transform: uppercase;
-  margin-bottom: 6px;
-}
-
-.synthesis-metric-count {
-  font-size: 1.4rem;
-  font-weight: 800;
-  color: var(--text-main);
-  margin-bottom: 6px;
-}
-
-.synthesis-metric-count--success {
-  color: var(--semantic-color-success);
-}
-
-.synthesis-metric-unit {
-  font-size: 0.8rem;
-  font-weight: normal;
-  color: var(--semantic-color-text-secondary);
-}
-
-.synthesis-metric-details {
-  font-size: 0.78rem;
-  color: var(--semantic-color-text-secondary);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.metric-panel:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-sm);
-}
-
-:deep(.usdm-ingestion-dialog) {
-  max-width: 780px;
-}
-
-:deep(.usdm-ingestion-dialog .modal-header) {
-  background-color: var(--primary);
-  color: var(--semantic-color-text-on-primary);
-}
-
-:deep(.usdm-ingestion-dialog .modal-title) {
-  color: inherit;
-}
-
-:deep(.usdm-ingestion-dialog .modal-close-btn) {
-  color: inherit;
-}
-
-:deep(.usdm-ingestion-dialog .modal-footer) {
-  background-color: var(--neutral-light);
-  border-top: 1px solid var(--border);
-}
-
-.autocomplete-dropdown {
-  position: absolute;
-  background: var(--semantic-color-surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  width: 100%;
-  z-index: 100;
-  max-height: 150px;
-  overflow-y: auto;
-  box-shadow: var(--shadow-sm);
-}
-
-.autocomplete-option {
-  padding: 6px;
-  cursor: pointer;
-  border-bottom: 1px solid var(--semantic-color-surface-header);
-}
-</style>
+<style scoped src="./mdrView.css"></style>

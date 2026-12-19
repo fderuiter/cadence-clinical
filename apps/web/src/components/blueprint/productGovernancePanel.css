@@ -1,0 +1,112 @@
+.blueprint-live-panel,
+.atlas-governance-panel {
+  margin-top: 16px;
+  margin-bottom: 16px;
+  padding: 16px;
+  background: var(--semantic-color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.blueprint-live-panel {
+  border-top: 3px solid var(--cadence-accent-blueprint, #4f46e5);
+}
+
+.atlas-governance-panel {
+  border-top: 3px solid var(--cadence-accent-atlas, #0d9488);
+}
+
+.blueprint-panel-header,
+.atlas-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.blueprint-panel-title,
+.atlas-panel-title {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--cadence-core-charcoal, #1e293b);
+}
+
+.blueprint-panel-subtitle,
+.atlas-panel-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--semantic-color-text-secondary);
+}
+
+.blueprint-primary-btn {
+  background: var(--cadence-accent-blueprint, #4f46e5);
+  color: #ffffff;
+  border-color: var(--cadence-accent-blueprint, #4f46e5);
+}
+
+.atlas-primary-btn {
+  background: var(--cadence-accent-atlas, #0d9488);
+  color: #ffffff;
+  border-color: var(--cadence-accent-atlas, #0d9488);
+}
+
+.blueprint-tabular-table,
+.atlas-tabular-table,
+.tabular-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono-digest,
+.mono-code {
+  font-family: var(--semantic-font-mono);
+  font-size: 0.85rem;
+}
+
+.blueprint-muted-note,
+.atlas-muted-note {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--semantic-color-text-secondary);
+}
+
+.blueprint-error-note,
+.atlas-error-note {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--semantic-color-error);
+}
+
+.blueprint-drawer-form,
+.atlas-drawer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.blueprint-drawer-actions,
+.atlas-drawer-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.atlas-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.atlas-evidence-grid dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--semantic-color-text-secondary);
+}
+
+.atlas-evidence-grid dd {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+}

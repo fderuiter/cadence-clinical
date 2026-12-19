@@ -392,12 +392,20 @@
     "scorecard_link": null,
     "code_evidence": [
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs",
-      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs"
+      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs",
+      "apps/web/src/api/blueprintApi.ts",
+      "apps/web/src/composables/useBlueprintQueries.ts",
+      "apps/web/src/components/blueprint/BlueprintCompilationsPanel.vue",
+      "apps/web/src/views/MdrView.vue",
+      "apps/web/src/views/ProtocolDigitizationView.vue"
     ],
     "test_evidence": [
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
-      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs",
+      "apps/web/tests/api/blueprintAtlasApi.spec.ts",
+      "apps/web/tests/composables/useBlueprintAtlasQueries.spec.ts",
+      "apps/web/tests/components/BlueprintAtlasLivePanels.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2059,12 +2067,18 @@
     "scorecard_link": null,
     "code_evidence": [
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs",
-      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs"
+      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs",
+      "apps/web/src/api/blueprintApi.ts",
+      "apps/web/src/composables/useBlueprintQueries.ts",
+      "apps/web/src/components/blueprint/BlueprintAmendmentImpactPanel.vue",
+      "apps/web/src/components/canvas/ProtocolVersionsSection.vue"
     ],
     "test_evidence": [
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
-      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs",
+      "apps/web/tests/api/blueprintAtlasApi.spec.ts",
+      "apps/web/tests/components/BlueprintAtlasLivePanels.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2095,12 +2109,19 @@
     "code_evidence": [
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs",
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs",
-      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs"
+      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs",
+      "apps/web/src/api/blueprintApi.ts",
+      "apps/web/src/composables/useBlueprintQueries.ts",
+      "apps/web/src/components/blueprint/BlueprintCompilationsPanel.vue",
+      "apps/web/src/components/blueprint/BlueprintAmendmentImpactPanel.vue"
     ],
     "test_evidence": [
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
-      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs",
+      "apps/web/tests/api/blueprintAtlasApi.spec.ts",
+      "apps/web/tests/composables/useBlueprintAtlasQueries.spec.ts",
+      "apps/web/tests/components/BlueprintAtlasLivePanels.spec.ts"
     ],
     "req_ids": [],
     "adr_refs": [],
