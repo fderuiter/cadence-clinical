@@ -517,10 +517,10 @@ jobs:
             echo ""
             echo '```bash'
             echo "sha256sum -c SHA256SUMS"
-            echo "gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/${QUALIFICATION_TAG}\""
-            echo "gh attestation verify GHCR_IMAGE_DIGESTS.txt --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/${QUALIFICATION_TAG}\""
+            echo "gh attestation verify RELEASE_ENVELOPE_MANIFEST.json --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/${QUALIFICATION_TAG}\" --source-digest \"${COMMIT_SHA}\""
+            echo "gh attestation verify GHCR_IMAGE_DIGESTS.txt --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/${QUALIFICATION_TAG}\" --source-digest \"${COMMIT_SHA}\""
             while IFS= read -r image_ref; do
-              echo "gh attestation verify oci://${image_ref} --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/${QUALIFICATION_TAG}\""
+              echo "gh attestation verify oci://${image_ref} --repo ${REPO} --signer-workflow \"${REPO}/.github/workflows/qualify-release-candidate.yml\" --source-ref \"refs/tags/${QUALIFICATION_TAG}\" --source-digest \"${COMMIT_SHA}\""
             done < tmp_qualification/GHCR_IMAGE_DIGESTS.txt
             echo '```'
           } > "$PROVENANCE_DOC"

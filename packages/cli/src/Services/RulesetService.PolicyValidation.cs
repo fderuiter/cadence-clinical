@@ -11,11 +11,17 @@ public static partial class RulesetService
         "main.json",
         "release_branches.json",
         "version_tags.json",
+        "version_tags_creation.json",
+    ];
+
+    private static readonly string[] RequiredTagRefPatterns =
+    [
+        "refs/tags/v*",
+        "refs/tags/qualification-v*",
     ];
 
     private static readonly string[] RequiredTagRuleTypes =
     [
-        "creation",
         "required_signatures",
         "deletion",
         "non_fast_forward",
@@ -40,7 +46,8 @@ public static partial class RulesetService
             errors.Add($"{prefix}: 'conditions.ref_name.include' must specify at least one ref pattern.");
         }
 
-        if (!def.RuleTypes.Contains("deletion", StringComparer.Ordinal) || !def.RuleTypes.Contains("non_fast_forward", StringComparer.Ordinal))
+        if (def.FileName != "version_tags_creation.json"
+            && (!def.RuleTypes.Contains("deletion", StringComparer.Ordinal) || !def.RuleTypes.Contains("non_fast_forward", StringComparer.Ordinal)))
         {
             errors.Add($"{prefix}: 'rules' must include both 'deletion' and 'non_fast_forward'.");
         }
@@ -58,6 +65,12 @@ public static partial class RulesetService
         if (def.FileName == "version_tags.json")
         {
             ValidateTagRuleset(def, prefix, errors);
+            return;
+        }
+
+        if (def.FileName == "version_tags_creation.json")
+        {
+            ValidateTagCreationRuleset(def, prefix, errors);
             return;
         }
 
@@ -80,22 +93,48 @@ public static partial class RulesetService
 
     private static void ValidateTagRuleset(RulesetDefinition def, string prefix, List<string> errors)
     {
-        if (def.Target != "tag" || !def.IncludeRefs.Contains("refs/tags/v*", StringComparer.Ordinal))
-        {
-            errors.Add($"{prefix}: must target tag pattern 'refs/tags/v*'.");
-        }
+        ValidateRequiredTagPatterns(def, prefix, errors);
 
         var missingTagRules = RequiredTagRuleTypes
             .Where(required => !def.RuleTypes.Contains(required, StringComparer.Ordinal))
             .ToList();
         if (missingTagRules.Count > 0)
         {
-            errors.Add($"{prefix}: version tag ruleset must require {string.Join(", ", missingTagRules.Select(r => $"'{r}'"))}.");
+            errors.Add($"{prefix}: version tag immutability ruleset must require {string.Join(", ", missingTagRules.Select(r => $"'{r}'"))}.");
+        }
+
+        if (def.RuleTypes.Contains("creation", StringComparer.Ordinal))
+        {
+            errors.Add($"{prefix}: version tag immutability ruleset must not include 'creation' (delegate creation gating to '.github/rulesets/version_tags_creation.json').");
+        }
+
+        if (def.HasBypassActors)
+        {
+            errors.Add($"{prefix}: version tag immutability ruleset must not configure 'bypass_actors' (set 'bypass_actors' to []).");
+        }
+    }
+
+    private static void ValidateTagCreationRuleset(RulesetDefinition def, string prefix, List<string> errors)
+    {
+        ValidateRequiredTagPatterns(def, prefix, errors);
+
+        if (!def.RuleTypes.Contains("creation", StringComparer.Ordinal))
+        {
+            errors.Add($"{prefix}: version tag creation ruleset must include the 'creation' rule.");
+        }
+
+        var unexpectedRules = def.RuleTypes
+            .Where(rule => !string.Equals(rule, "creation", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (unexpectedRules.Count > 0)
+        {
+            errors.Add($"{prefix}: version tag creation ruleset must contain only 'creation' (found disallowed rules: {string.Join(", ", unexpectedRules.Select(r => $"'{r}'"))}).");
         }
 
         if (def.BypassActors.Count == 0)
         {
-            errors.Add($"{prefix}: version tag ruleset must pin 'bypass_actors' to release admins (RepositoryRole actor_id {RepositoryAdminRoleId}, bypass_mode 'always').");
+            errors.Add($"{prefix}: version tag creation ruleset must pin 'bypass_actors' to release admins (RepositoryRole actor_id {RepositoryAdminRoleId}, bypass_mode 'always').");
             return;
         }
 
@@ -105,8 +144,19 @@ public static partial class RulesetService
                 || actor.ActorType != "RepositoryRole"
                 || actor.BypassMode != "always")
             {
-                errors.Add($"{prefix}: 'bypass_actors' on version tags may only grant release admins (actor_type 'RepositoryRole', actor_id {RepositoryAdminRoleId}, bypass_mode 'always').");
+                errors.Add($"{prefix}: 'bypass_actors' on version tag creation may only grant release admins (actor_type 'RepositoryRole', actor_id {RepositoryAdminRoleId}, bypass_mode 'always').");
             }
+        }
+    }
+
+    private static void ValidateRequiredTagPatterns(RulesetDefinition def, string prefix, List<string> errors)
+    {
+        var missingPatterns = RequiredTagRefPatterns
+            .Where(pattern => !def.IncludeRefs.Contains(pattern, StringComparer.Ordinal))
+            .ToList();
+        if (def.Target != "tag" || missingPatterns.Count > 0)
+        {
+            errors.Add($"{prefix}: must target tag patterns 'refs/tags/v*' and 'refs/tags/qualification-v*'.");
         }
     }
 
