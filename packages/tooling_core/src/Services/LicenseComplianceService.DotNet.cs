@@ -332,7 +332,7 @@ public static partial class LicenseComplianceService
         string text = File.ReadAllText(fullPath);
         if (text.Contains("SONAR Source-Available License", StringComparison.OrdinalIgnoreCase))
         {
-            return "LicenseRef-Sonar-Source-Available-1.0";
+            return "LicenseRef-Sonar-Source-Available-1.0"; // deid-ignore: SPDX LicenseRef identifier, not PHI
         }
 
         if (text.Contains("GNU LESSER GENERAL PUBLIC LICENSE", StringComparison.OrdinalIgnoreCase) &&
