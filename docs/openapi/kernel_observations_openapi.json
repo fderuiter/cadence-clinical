@@ -1,0 +1,2562 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Cadence.Kernel.Host | kernel_observations",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/kernel/observations/{observationRef}": {
+      "get": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "An observation with its revisions, the locks covering it, the assertions about it and its kernel audit entries.",
+        "operationId": "KernelGetObservation",
+        "parameters": [
+          {
+            "name": "observationRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelObservationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/kernel/observations": {
+      "post": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Records an observation for the participant of an enrollment (observation.record).",
+        "operationId": "KernelRecordObservation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelRecordObservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelObservationStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Observation.EnrollmentUnknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Observation.ParticipantWithdrawn\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.ObservedAtInvalid\u0060, \u0060K.Observation.ValueInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Observation.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Observation.EnrollmentUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Observation.ParticipantWithdrawn",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.ObservedAtInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.ValueInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/observations/{observationRef}/corrections": {
+      "post": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Corrects an observation\u0027s value with the signed reason for change (observation.correct).",
+        "operationId": "KernelCorrectObservation",
+        "parameters": [
+          {
+            "name": "observationRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelCorrectObservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelObservationStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Observation.VersionStale\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Collection.ValuesInvalid\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Observation.ValueInvalid\u0060, \u0060K.Observation.ValueUnchanged\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Observation.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Observation.VersionStale",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Collection.ValuesInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.ValueInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.ValueUnchanged",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/observations/{observationRef}/verifications": {
+      "post": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Verifies the current revision of an observation against source with the signed reason for change (observation.verify).",
+        "operationId": "KernelVerifyObservation",
+        "parameters": [
+          {
+            "name": "observationRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelVerifyObservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelAssertionStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Assertion.AlreadyVerified\u0060, \u0060K.Assertion.QueryOpen\u0060, \u0060K.Assertion.RevisionStale\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Assertion.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.AlreadyVerified",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.QueryOpen",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.RevisionStale",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Assertion.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/observations/{observationRef}/reviews": {
+      "post": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Records medical or source data review of the current revision of an observation with the signed reason for change (observation.review).",
+        "operationId": "KernelReviewObservation",
+        "parameters": [
+          {
+            "name": "observationRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelReviewObservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelAssertionStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Assertion.AlreadyReviewed\u0060, \u0060K.Assertion.QueryOpen\u0060, \u0060K.Assertion.RevisionStale\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Assertion.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.AlreadyReviewed",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.QueryOpen",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.RevisionStale",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Assertion.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/assertions/{assertionRef}/retraction": {
+      "post": {
+        "tags": [
+          "Kernel observations"
+        ],
+        "summary": "Retracts a verification, review, answer or query assertion with the signed reason for change (assertion.retract).",
+        "operationId": "KernelRetractAssertion",
+        "parameters": [
+          {
+            "name": "assertionRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelRetractAssertionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelAssertionStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Assertion.AlreadyRetracted\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Assertion.NotRetractable\u0060, \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Assertion.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.AlreadyRetracted",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Assertion.NotRetractable",
+            "status": 422
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Assertion.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/enrollments/screen": {
+      "post": {
+        "tags": [
+          "Kernel enrollments"
+        ],
+        "summary": "Registers a pseudonymous participant when needed and starts a screening enrollment at a study site (participant.screen).",
+        "operationId": "KernelScreenEnrollment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelScreenEnrollmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelEnrollmentStateResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelEnrollmentStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Execution.ParticipantUnknown\u0060, \u0060K.Execution.StudySiteUnknown\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.AlreadyExists\u0060, \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Execution.AlreadyActiveAtSite\u0060, \u0060K.Execution.SubjectCodeTaken\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Execution.SubjectCodeInvalid\u0060, \u0060K.Execution.TransitionTimeInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Observation.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Execution.ParticipantUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Execution.StudySiteUnknown",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.AlreadyExists",
+            "status": 409
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Execution.AlreadyActiveAtSite",
+            "status": 409
+          },
+          {
+            "code": "K.Execution.SubjectCodeTaken",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Execution.SubjectCodeInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Execution.TransitionTimeInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/enrollments/{enrollmentId}/status": {
+      "post": {
+        "tags": [
+          "Kernel enrollments"
+        ],
+        "summary": "Transitions an enrollment along EnrollmentTransitions and assigns a gap-free enrollment number on Enrolled (enrollment.change_status).",
+        "operationId": "KernelChangeEnrollmentStatus",
+        "parameters": [
+          {
+            "name": "enrollmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelChangeEnrollmentStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelEnrollmentStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Execution.InvalidTransition\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Execution.TransitionTimeInvalid\u0060, \u0060K.Execution.WithdrawalRequiresCommand\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Observation.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Execution.InvalidTransition",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Execution.TransitionTimeInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Execution.WithdrawalRequiresCommand",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.Locked",
+            "status": 423
+          }
+        ]
+      }
+    },
+    "/api/v1/kernel/enrollments/{enrollmentId}/withdraw": {
+      "post": {
+        "tags": [
+          "Kernel enrollments"
+        ],
+        "summary": "Withdraws a participant from an active enrollment with a signed attestation (participant.withdraw).",
+        "operationId": "KernelWithdrawParticipant",
+        "parameters": [
+          {
+            "name": "enrollmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kernel_KernelWithdrawParticipantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_KernelEnrollmentStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Kernel errors: \u0060K.Actor.Unresolved\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Kernel errors: \u0060K.Authorization.Denied\u0060, \u0060K.Subscription.Expired\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found. Kernel errors: \u0060K.Aggregate.NotFound\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Execution.InvalidTransition\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity. Kernel errors: \u0060K.Command.IdempotencyKeyRequired\u0060, \u0060K.Command.Invalid\u0060, \u0060K.Command.ReasonForChangeRequired\u0060, \u0060K.Command.TenantRequired\u0060, \u0060K.Execution.AttestationRejected\u0060, \u0060K.Execution.TransitionTimeInvalid\u0060, \u0060K.Execution.WithdrawalKindInvalid\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked. Kernel errors: \u0060K.Observation.Locked\u0060.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kernel_ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-kernel-errors": [
+          {
+            "code": "K.Actor.Unresolved",
+            "status": 401
+          },
+          {
+            "code": "K.Authorization.Denied",
+            "status": 403
+          },
+          {
+            "code": "K.Subscription.Expired",
+            "status": 403
+          },
+          {
+            "code": "K.Aggregate.NotFound",
+            "status": 404
+          },
+          {
+            "code": "K.Aggregate.ConcurrencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyConflict",
+            "status": 409
+          },
+          {
+            "code": "K.Execution.InvalidTransition",
+            "status": 409
+          },
+          {
+            "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Command.IdempotencyKeyRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.Invalid",
+            "status": 422
+          },
+          {
+            "code": "K.Command.ReasonForChangeRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Command.TenantRequired",
+            "status": 422
+          },
+          {
+            "code": "K.Execution.AttestationRejected",
+            "status": 422
+          },
+          {
+            "code": "K.Execution.TransitionTimeInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Execution.WithdrawalKindInvalid",
+            "status": 422
+          },
+          {
+            "code": "K.Observation.Locked",
+            "status": 423
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Kernel_AssertionId": {
+        "type": "string",
+        "description": "Strongly-typed identifier for an Assertion (spec \u00A78.2): a statement by an actor with authority about an observation,\nanother assertion or a lock scope, such as Verified, Queried or Locked (ADR-2621)."
+      },
+      "Kernel_AssertionKind": {
+        "enum": [
+          "Verified",
+          "Reviewed",
+          "Queried",
+          "QueryAnswered",
+          "CodedAs",
+          "Adjudicated",
+          "Frozen",
+          "Locked"
+        ],
+        "description": "What an Assertion states (spec \u00A78.2). Assertions are append-only: a later assertion of the same kind retracts an\nearlier one, and nothing about the observation changes (ADR-2621)."
+      },
+      "Kernel_AssertionView": {
+        "required": [
+          "assertion_id",
+          "kind",
+          "target",
+          "revision",
+          "text",
+          "asserted_by",
+          "asserted_at",
+          "reason_for_change",
+          "retracted_by",
+          "retracted_at"
+        ],
+        "type": "object",
+        "properties": {
+          "assertion_id": {
+            "$ref": "#/components/schemas/Kernel_AssertionId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kernel_AssertionKind"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Kernel_NodeRef"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "asserted_by": {
+            "type": "string"
+          },
+          "asserted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "retracted_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_AssertionId"
+              }
+            ]
+          },
+          "retracted_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "masked": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "description": "One assertion about an observation, or about another assertion about it (spec \u00A78.2)."
+      },
+      "Kernel_AttestationId": {
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for an Attestation (21 CFR Part 11 electronic signature ceremony and audit manifest)."
+      },
+      "Kernel_CodelistOptionView": {
+        "required": [
+          "code",
+          "display"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The code recorded in string CodedValue.Code."
+          },
+          "display": {
+            "type": "string",
+            "description": "Human-readable label for the code."
+          },
+          "submission_value": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional standards submission value (for example CDISC CT submission value)."
+          }
+        },
+        "description": "One option in a collection item\u0027s governed codelist."
+      },
+      "Kernel_CodeSystemVersionId": {
+        "type": "string",
+        "description": "Strongly-typed UUIDv7 identifier for an immutable, checksum-verified release of a code system in the Concept Registry."
+      },
+      "Kernel_DateTimePrecision": {
+        "enum": [
+          "Year",
+          "Month",
+          "Day",
+          "Minute",
+          "Second",
+          null
+        ]
+      },
+      "Kernel_KernelAssertionStateResponse": {
+        "required": [
+          "ref",
+          "kind",
+          "target",
+          "revision",
+          "retracts",
+          "asserted_at",
+          "asserted_by"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "retracts": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "asserted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "asserted_by": {
+            "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelChangeEnrollmentStatusRequest": {
+        "required": [
+          "status",
+          "effective_at"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "effective_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelCorrectObservationRequest": {
+        "required": [
+          "enrollment_ref",
+          "value",
+          "expected_version"
+        ],
+        "type": "object",
+        "properties": {
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_ObservationValue"
+              }
+            ]
+          },
+          "expected_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "Kernel_KernelEnrollmentStateResponse": {
+        "required": [
+          "ref",
+          "enrollment_id",
+          "participant_id",
+          "study_id",
+          "study_site_id",
+          "subject_code",
+          "enrollment_status",
+          "status_since",
+          "enrollment_number",
+          "content_hash"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "enrollment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "study_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "study_site_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "enrollment_status": {
+            "type": "string"
+          },
+          "status_since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "enrollment_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "content_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "Kernel_KernelObservationResponse": {
+        "required": [
+          "ref",
+          "enrollment_ref",
+          "concept",
+          "value",
+          "observed_at",
+          "version",
+          "locks",
+          "revisions",
+          "assertions",
+          "audit"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Kernel_ObservationValue"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "locks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_LockView"
+            }
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_ObservationRevisionView"
+            }
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_AssertionView"
+            }
+          },
+          "audit": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kernel_ObservationAuditView"
+            }
+          },
+          "form_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "item_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected_value_kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected_unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected_code_system_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "expected_codelist": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected_codelist_options": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Kernel_CodelistOptionView"
+            }
+          },
+          "sdv_required": {
+            "type": "boolean",
+            "default": true
+          },
+          "medical_review_required": {
+            "type": "boolean",
+            "default": false
+          },
+          "observed_offset_minutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelObservationStateResponse": {
+        "required": [
+          "ref",
+          "enrollment_ref",
+          "value",
+          "version",
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Kernel_ObservationValue"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "Kernel_KernelRecordObservationRequest": {
+        "required": [
+          "observation_id",
+          "enrollment_ref",
+          "concept",
+          "value",
+          "observed_at"
+        ],
+        "type": "object",
+        "properties": {
+          "observation_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kernel_ObservationValue"
+              }
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observed_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelRetractAssertionRequest": {
+        "required": [
+          "enrollment_ref"
+        ],
+        "type": "object",
+        "properties": {
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "assertion_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "Kernel_KernelReviewObservationRequest": {
+        "required": [
+          "enrollment_ref",
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assertion_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "Kernel_KernelScreenEnrollmentRequest": {
+        "required": [
+          "participant_id",
+          "enrollment_id",
+          "study_code",
+          "site_code",
+          "subject_code",
+          "screened_at"
+        ],
+        "type": "object",
+        "properties": {
+          "participant_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "enrollment_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "study_code": {
+            "type": "string"
+          },
+          "site_code": {
+            "type": "string"
+          },
+          "subject_code": {
+            "type": "string"
+          },
+          "screened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_KernelVerifyObservationRequest": {
+        "required": [
+          "enrollment_ref",
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "enrollment_ref": {
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assertion_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "Kernel_KernelWithdrawParticipantRequest": {
+        "required": [
+          "kind",
+          "attestation_id",
+          "effective_at"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "attestation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effective_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_LockKind": {
+        "enum": [
+          "Frozen",
+          "Locked"
+        ],
+        "description": "The two kinds of lock (spec \u00A710.5)."
+      },
+      "Kernel_LockView": {
+        "required": [
+          "lock_id",
+          "kind",
+          "scope",
+          "attestation_id",
+          "locked_at",
+          "locked_by",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "lock_id": {
+            "$ref": "#/components/schemas/Kernel_AssertionId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kernel_LockKind"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Kernel_NodeRef"
+          },
+          "attestation_id": {
+            "$ref": "#/components/schemas/Kernel_AttestationId"
+          },
+          "locked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "locked_by": {
+            "type": "string"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "masked": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "description": "A lock in force (spec \u00A710.5)."
+      },
+      "Kernel_NodeRef": {
+        "description": "            The public reference to any kernel object (ADR-2481, spec \u00A73.4): \u0060kind:id\u0060 or \u0060kind:id@version\u0060, for\n            example \u0060study_site:0192f3c4-5e6a-7b8c-9d0e-1f2a3b4c5d6e@3\u0060. The same string is used in URLs, the command\n            palette, trace links and event envelopes.\n            * kind is a registered NodeKinds value.\n* id is the object\u0027s UUID in lower-case hyphenated form (never empty).\n* version is the object\u0027s positive version index. Without it the reference means \u0022the object as of\n            the read\u0027s (valid_at, known_at)\u0022.\n            Each reference has exactly one string form: parsing rejects upper case, braces, leading zeros and unregistered\n            kinds, so two different strings never name the same object version."
+      },
+      "Kernel_NullFlavor": {
+        "enum": [
+          "NotDone",
+          "Unknown",
+          "AskedButUnknown",
+          "NotAsked",
+          "NotApplicable",
+          "Masked"
+        ],
+        "description": "Why a value is missing (HL7 null flavors, narrowed to the ones clinical data collection uses)."
+      },
+      "Kernel_ObservationAuditView": {
+        "required": [
+          "sequence",
+          "recorded_at",
+          "actor_id",
+          "action",
+          "subject",
+          "version",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "reason_for_change": {
+            "type": "string"
+          }
+        },
+        "description": "One kernel audit-chain entry about an observation or an assertion covering it."
+      },
+      "Kernel_ObservationRevisionView": {
+        "required": [
+          "number",
+          "value",
+          "reason_for_change",
+          "recorded_by",
+          "recorded_at",
+          "recorded_until"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Kernel_ObservationValue"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "recorded_by": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recorded_until": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recorded_at_offset_minutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "recorded_at_time_zone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "One revision of an observation\u0027s value."
+      },
+      "Kernel_ObservationValue": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Kernel_ObservationValueQuantityValue"
+          },
+          {
+            "$ref": "#/components/schemas/Kernel_ObservationValueCodedValue"
+          },
+          {
+            "$ref": "#/components/schemas/Kernel_ObservationValueTextValue"
+          },
+          {
+            "$ref": "#/components/schemas/Kernel_ObservationValueBooleanValue"
+          },
+          {
+            "$ref": "#/components/schemas/Kernel_ObservationValueDateTimeValue"
+          },
+          {
+            "$ref": "#/components/schemas/Kernel_ObservationValueMissingValue"
+          }
+        ],
+        "description": "The value of a recorded clinical fact (spec \u00A78.1, K-FACT-2, K-FACT-3, ADR-2623): exactly one of a quantity with its\nUCUM unit, a code from a pinned code-system version, text, a boolean, an ISO 8601 date or time at the precision it was\nknown, or a reasoned absence. It is the value \u003Cem\u003Eas entered\u003C/em\u003E: a normalised unit, a standardised result or a\ndecoded label is a derivation of it, never a replacement (K-FACT-2).",
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "quantity": "#/components/schemas/Kernel_ObservationValueQuantityValue",
+            "coded": "#/components/schemas/Kernel_ObservationValueCodedValue",
+            "text": "#/components/schemas/Kernel_ObservationValueTextValue",
+            "boolean": "#/components/schemas/Kernel_ObservationValueBooleanValue",
+            "dateTime": "#/components/schemas/Kernel_ObservationValueDateTimeValue",
+            "missing": "#/components/schemas/Kernel_ObservationValueMissingValue"
+          }
+        }
+      },
+      "Kernel_ObservationValueBooleanValue": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "boolean"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean",
+            "description": "The answer."
+          }
+        },
+        "description": "A yes or no answer."
+      },
+      "Kernel_ObservationValueCodedValue": {
+        "required": [
+          "code_system_version_id",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "coded"
+            ],
+            "type": "string"
+          },
+          "code_system_version_id": {
+            "description": "The code-system version the code was chosen from.",
+            "$ref": "#/components/schemas/Kernel_CodeSystemVersionId"
+          },
+          "code": {
+            "type": "string",
+            "description": "The code, exactly as the code system writes it."
+          }
+        },
+        "description": "A code from one pinned code-system version (spec \u00A76.1), such as an NCI CT submission value in CDISC CT 2025-09-26 or\na LOINC answer code. The version is part of the value, so the same code read years later still means what it meant."
+      },
+      "Kernel_ObservationValueDateTimeValue": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "dateTime"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "The ISO 8601 text."
+          },
+          "time_zone": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Optional IANA timezone identifier (e.g. \u0060America/New_York\u0060)."
+          },
+          "precision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "How precisely the date or time is known, or null when string DateTimeValue.Value is not valid ISO 8601.",
+                "$ref": "#/components/schemas/Kernel_DateTimePrecision"
+              }
+            ]
+          }
+        },
+        "description": "An ISO 8601 date or date and time at the precision it was known (ISO 8601-1 reduced precision): \u00602026\u0060,\n\u00602026-03\u0060, \u00602026-03-14\u0060, \u00602026-03-14T09:30\u0060 or \u00602026-03-14T09:30:15\u0060. A time may carry \u003C!-- deid-ignore: ISO 8601 format examples, not PHI --\u003E\u0060Z\u0060 or an offset; without one it is the local time where it was observed. An optional IANA TimeZone\nqualifies the local time and enforces DST gap rejection, fall-back fold disambiguation, and historic offset agreement\n(\u0060CORE-NFR-713\u0060, \u0060PLAT-NFR-708\u0060). A partial date is never padded to a full one."
+      },
+      "Kernel_ObservationValueMissingValue": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "missing"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why there is no value.",
+            "$ref": "#/components/schemas/Kernel_NullFlavor"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "More about why, such as the reason a test was not done (SDTM \u0060--REASND\u0060); optional."
+          }
+        },
+        "description": "A value that was not obtained, with why (K-FACT-3): the test was not done, the answer is unknown, the question does\nnot apply, and so on. It is a recorded fact in its own right, corrected like any other value."
+      },
+      "Kernel_ObservationValueQuantityValue": {
+        "required": [
+          "value",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "quantity"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "The amount as entered.",
+            "format": "double"
+          },
+          "unit": {
+            "type": "string",
+            "description": "The UCUM unit expression, case-sensitive; \u00601\u0060 for a dimensionless quantity."
+          },
+          "comparator": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "For a bound, how the true amount relates to Value; null for an exact amount.",
+                "$ref": "#/components/schemas/Kernel_QuantityComparator"
+              }
+            ]
+          }
+        },
+        "description": "A measured amount in the UCUM unit it was entered in (K-FACT-2), such as 120 \u0060mm[Hg]\u0060, with an optional\ncomparator for a bound such as \u0026lt;0.5 \u0060mg/dL\u0060. The decimal keeps the precision it was entered with (1.50 stays\n1.50)."
+      },
+      "Kernel_ObservationValueTextValue": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "text"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "The text."
+          }
+        },
+        "description": "Free text as entered, such as a verbatim adverse event term."
+      },
+      "Kernel_ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Kernel_QuantityComparator": {
+        "enum": [
+          "\u003C",
+          "\u003C=",
+          "\u003E",
+          "\u003E=",
+          null
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Kernel enrollments"
+    },
+    {
+      "name": "Kernel observations"
+    }
+  ]
+}

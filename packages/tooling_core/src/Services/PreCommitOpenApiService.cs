@@ -134,6 +134,16 @@ public static partial class PreCommitOpenApiService
         {
             string? normalized = GitIndexReader.TryNormalizeRelativePath(effectiveRepoRoot, file);
             string candidate = string.IsNullOrEmpty(normalized) ? file.Replace('\\', '/') : normalized;
+            if (TryResolveKernelBoundedContextContracts(candidate, out IReadOnlyList<string> kernelContracts))
+            {
+                foreach (string contract in kernelContracts)
+                {
+                    detectedServices.Add(contract);
+                }
+
+                continue;
+            }
+
             string? nearestCsproj = FindNearestCsprojInSet(effectiveRepoRoot, candidate, allProjects);
             if (!string.IsNullOrEmpty(nearestCsproj))
             {

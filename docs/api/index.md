@@ -22,6 +22,13 @@ Each page lists the operations a .NET service or product module serves. The spec
 | [intelligence](intelligence.md) | `docs/openapi/intelligence_openapi.json` |
 | [interop](interop.md) | `docs/openapi/interop_openapi.json` |
 | [kernel](kernel.md) | `docs/openapi/kernel_openapi.json` |
+| [kernel_governance](kernel_governance.md) | `docs/openapi/kernel_governance_openapi.json` |
+| [kernel_identity](kernel_identity.md) | `docs/openapi/kernel_identity_openapi.json` |
+| [kernel_locks](kernel_locks.md) | `docs/openapi/kernel_locks_openapi.json` |
+| [kernel_observations](kernel_observations.md) | `docs/openapi/kernel_observations_openapi.json` |
+| [kernel_proposals](kernel_proposals.md) | `docs/openapi/kernel_proposals_openapi.json` |
+| [kernel_trust](kernel_trust.md) | `docs/openapi/kernel_trust_openapi.json` |
+| [kernel_validation](kernel_validation.md) | `docs/openapi/kernel_validation_openapi.json` |
 | [knowledge](knowledge.md) | `docs/openapi/knowledge_openapi.json` |
 | [lens](lens.md) | `docs/openapi/lens_openapi.json` |
 | [notifications](notifications.md) | `docs/openapi/notifications_openapi.json` |

@@ -53,6 +53,7 @@ using Microsoft.Extensions.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddCadenceWebDefaults();
+builder.Services.AddCadenceKernelOpenApiDocuments();
 builder.Services.AddCadenceSecurity();
 
 // snake_case on the wire, like Execution, so the generated web clients read the same way.
@@ -227,21 +228,28 @@ app.MapCadenceHealthAndStatusEndpoints(
     "Clinical Kernel API health probe.",
     "Returns the Clinical Kernel API's operational status.");
 app.MapKernelRuntimeOperations();
-app.MapKernelApi()
+app.MapKernelApi(KernelOpenApiDocuments.Core)
     .MapKernelReads()
-    .MapKernelTrust()
     .MapKernelStudyImports()
-    .MapKernelProtocolGovernance()
-    .MapKernelObservations()
-    .MapKernelExecution()
-    .MapKernelLocks()
-    .MapKernelProposals()
-    .MapKernelValidation()
-    .MapKernelWorkQueues()
     .MapKernelEntitlements()
-    .MapKernelPatientIdentity()
-    .MapKernelIdentityVault()
     .MapTrialOnboarding();
+app.MapKernelApi(KernelOpenApiDocuments.Governance)
+    .MapKernelProtocolGovernance();
+app.MapKernelApi(KernelOpenApiDocuments.Observations)
+    .MapKernelObservations()
+    .MapKernelExecution();
+app.MapKernelApi(KernelOpenApiDocuments.Locks)
+    .MapKernelLocks();
+app.MapKernelApi(KernelOpenApiDocuments.Proposals)
+    .MapKernelProposals();
+app.MapKernelApi(KernelOpenApiDocuments.Validation)
+    .MapKernelValidation()
+    .MapKernelWorkQueues();
+app.MapKernelApi(KernelOpenApiDocuments.Trust)
+    .MapKernelTrust();
+app.MapKernelApi(KernelOpenApiDocuments.Identity)
+    .MapKernelPatientIdentity()
+    .MapKernelIdentityVault();
 app.MapIntelligenceModule();
 app.MapFolioEcrfModule();
 app.MapIntelligenceMcp();

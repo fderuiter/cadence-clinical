@@ -1,3 +1,5 @@
+using System;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -13,8 +15,8 @@ public static class KernelApiEndpointRouteBuilderExtensions
     /// <summary>Route prefix for all kernel endpoints.</summary>
     public const string RoutePrefix = "/api/v1/kernel";
 
-    /// <summary>Named OpenAPI document and endpoint group name for kernel routes.</summary>
-    public const string OpenApiDocument = "kernel";
+    /// <summary>Named OpenAPI document and endpoint group name for core kernel routes.</summary>
+    public const string OpenApiDocument = KernelOpenApiDocuments.Core;
 
     /// <summary>
     /// The host policy every kernel route requires: a signed-in caller (ADR-2516). The kernel then authorizes each
@@ -23,9 +25,24 @@ public static class KernelApiEndpointRouteBuilderExtensions
     /// </summary>
     public const string SignedInCallerPolicy = "SignedInCaller";
 
-    /// <summary>Maps the kernel route group and returns it so slices can add endpoints.</summary>
-    public static RouteGroupBuilder MapKernelApi(this IEndpointRouteBuilder endpoints)
+    /// <summary>
+    /// Maps a kernel route group bound to the specified Kernel bounded-context OpenAPI document (defaulting to
+    /// <see cref="OpenApiDocument"/>) without altering the <c>/api/v1/kernel</c> route prefix, default tag, or
+    /// <see cref="SignedInCallerPolicy"/> authorization policy.
+    /// </summary>
+    /// <param name="endpoints">Host endpoint route builder.</param>
+    /// <param name="openApiDocument">Target Kernel OpenAPI document name (see <see cref="KernelOpenApiDocuments"/>).</param>
+    /// <returns>A configured <see cref="RouteGroupBuilder"/> scoped to <paramref name="openApiDocument"/>.</returns>
+    public static RouteGroupBuilder MapKernelApi(
+        this IEndpointRouteBuilder endpoints,
+        string openApiDocument = OpenApiDocument)
     {
-        return endpoints.MapGroup(RoutePrefix).WithGroupName(OpenApiDocument).WithTags("Kernel").RequireAuthorization(SignedInCallerPolicy);
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentException.ThrowIfNullOrWhiteSpace(openApiDocument);
+
+        return endpoints.MapGroup(RoutePrefix)
+            .WithGroupName(openApiDocument)
+            .WithTags("Kernel")
+            .RequireAuthorization(SignedInCallerPolicy);
     }
 }

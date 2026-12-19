@@ -23,6 +23,13 @@ Generated per-service REST API Markdown pages (`pnpm cadence generate-api-docs`)
 | [intelligence API](intelligence.md) | Generated | Generated from `docs/openapi/intelligence_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [interop API](interop.md) | Generated | Generated from `docs/openapi/interop_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [kernel API](kernel.md) | Generated | Generated from `docs/openapi/kernel_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
+| [kernel_governance API](kernel_governance.md) | Generated | Generated from `docs/openapi/kernel_governance_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this fil... |
+| [kernel_identity API](kernel_identity.md) | Generated | Generated from `docs/openapi/kernel_identity_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file ... |
+| [kernel_locks API](kernel_locks.md) | Generated | Generated from `docs/openapi/kernel_locks_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by ... |
+| [kernel_observations API](kernel_observations.md) | Generated | Generated from `docs/openapi/kernel_observations_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this f... |
+| [kernel_proposals API](kernel_proposals.md) | Generated | Generated from `docs/openapi/kernel_proposals_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file... |
+| [kernel_trust API](kernel_trust.md) | Generated | Generated from `docs/openapi/kernel_trust_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by ... |
+| [kernel_validation API](kernel_validation.md) | Generated | Generated from `docs/openapi/kernel_validation_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this fil... |
 | [knowledge API](knowledge.md) | Generated | Generated from `docs/openapi/knowledge_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [lens API](lens.md) | Generated | Generated from `docs/openapi/lens_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by hand. |
 | [notifications API](notifications.md) | Generated | Generated from `docs/openapi/notifications_openapi.json` by `pnpm cadence generate-api-docs`. Don't edit this file by... |
