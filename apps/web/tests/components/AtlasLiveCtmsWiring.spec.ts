@@ -18,6 +18,7 @@ import { useAuthStore } from "../../src/stores/auth";
 const TENANT_ID = "11111111-1111-4111-8111-111111111111";
 const STUDY_ID = "22222222-2222-4222-8222-222222222222";
 const SITE_ID = "33333333-3333-4333-8333-333333333333";
+const SYNTHETIC_SIGNER_CREDENTIAL = "test-only-credential";
 
 describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)", () => {
   beforeEach(() => {
@@ -124,7 +125,7 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
 
     sigModal.vm.$emit("submit", {
       username: "dr_investigator",
-      password: "secret-password",
+      password: SYNTHETIC_SIGNER_CREDENTIAL,
       totp: null,
       signerName: "Jane Investigator",
       signerRole: "Sponsor Admin",
@@ -198,7 +199,7 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
     const sigModal = wrapper.findComponent({ name: "ClinicalSignatureModal" });
     sigModal.vm.$emit("submit", {
       username: "dr_investigator",
-      password: "secret-password",
+      password: SYNTHETIC_SIGNER_CREDENTIAL,
       totp: null,
       signerName: "Jane Investigator",
       signerRole: "Sponsor Admin",
@@ -295,7 +296,7 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
     expect(sigModal.props("isOpen")).toBe(true);
     sigModal.vm.$emit("submit", {
       username: "dr_investigator",
-      password: "secret-password",
+      password: SYNTHETIC_SIGNER_CREDENTIAL,
       totp: null,
       signerName: "Jane Investigator",
       signerRole: "Site PI",
