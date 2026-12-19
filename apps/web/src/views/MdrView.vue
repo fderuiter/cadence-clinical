@@ -1813,10 +1813,13 @@ import { debounce } from "ui/builders";
 import ReasonModal from "../components/ReasonModal.vue";
 import CrfAuthoringCanvas from "../components/crf/CrfAuthoringCanvas.vue";
 import { useDesignerStore } from "../stores/designer.js";
+import { isDemoBuild } from "../utils/demoMode.js";
 import { defineLazyOverlay } from "../utils/lazyOverlay.js";
 import { useLiveProductScope } from "../composables/useLiveProductScope";
-const BlueprintCompilationsPanel = defineLazyOverlay(
-  () => import("../components/blueprint/BlueprintCompilationsPanel.vue")
+const BlueprintCompilationsPanel = defineLazyOverlay(() =>
+  isDemoBuild()
+    ? Promise.resolve({ default: { render: () => null } })
+    : import("../components/blueprint/BlueprintCompilationsPanel.vue")
 );
 const route = useRoute();
 

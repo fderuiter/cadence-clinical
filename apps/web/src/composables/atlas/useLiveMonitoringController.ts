@@ -1,14 +1,10 @@
 import { computed, type Ref } from "vue";
-import {
-  ATLAS_QUERY_KEY_PREFIX,
-  atlasApi,
-  atlasQueryClient,
-  useFileMonitoringReportMutation,
-  useScheduleMonitoringVisitMutation,
-  type MonitoringVisitSummary,
-} from "../useAtlasQueries";
+import type { MonitoringVisitSummary } from "../useAtlasQueries";
 import { isDemoBuild } from "../../utils/demoMode";
 import { isUuidLike } from "../../utils/uuidScope";
+
+const loadAtlasQueries = () =>
+  isDemoBuild() ? Promise.resolve(null) : import("../useAtlasQueries");
 
 export interface MappedMonitoringVisitRow {
   id: string;
@@ -31,9 +27,6 @@ export function useLiveMonitoringController(options: {
   siteInput: Ref<string>;
   tenantId: Ref<string>;
 }) {
-  const scheduleMutation = useScheduleMonitoringVisitMutation();
-  const fileReportMutation = useFileMonitoringReportMutation();
-
   const isLiveAtlasMonitoringScope = computed(
     () => !isDemoBuild() && isUuidLike(options.studyInput.value.trim())
   );
@@ -60,10 +53,17 @@ export function useLiveMonitoringController(options: {
     study: string,
     site: string
   ): Promise<MappedMonitoringVisitRow[]> {
+    const atlas = await loadAtlasQueries();
+    if (!atlas) return [];
     const siteKey = isUuidLike(site) ? site : undefined;
-    const atlasVisits = await atlasQueryClient.fetchQuery({
-      queryKey: [ATLAS_QUERY_KEY_PREFIX, "monitoring", study, siteKey ?? ""],
-      queryFn: () => atlasApi.listMonitoringVisits(study, siteKey),
+    const atlasVisits = await atlas.atlasQueryClient.fetchQuery({
+      queryKey: [
+        atlas.ATLAS_QUERY_KEY_PREFIX,
+        "monitoring",
+        study,
+        siteKey ?? "",
+      ],
+      queryFn: () => atlas.atlasApi.listMonitoringVisits(study, siteKey),
     });
     return atlasVisits.map(mapVisit);
   }
@@ -76,7 +76,9 @@ export function useLiveMonitoringController(options: {
     scheduledDateUtc: string;
     reasonForChange: string;
   }) {
-    return scheduleMutation.mutateAsync({
+    const atlas = await loadAtlasQueries();
+    if (!atlas) throw new Error("Atlas monitoring unavailable in demo mode.");
+    const result = await atlas.atlasApi.scheduleMonitoringVisit({
       tenantKey: options.tenantId.value || input.study,
       studyKey: input.study,
       siteKey: input.site,
@@ -86,6 +88,8 @@ export function useLiveMonitoringController(options: {
       findings: [],
       reasonForChange: input.reasonForChange,
     });
+    atlas.invalidateAtlasMonitoring(input.study);
+    return result;
   }
 
   async function fileLiveReport(input: {
@@ -93,12 +97,17 @@ export function useLiveMonitoringController(options: {
     findings: Array<{ severity: string; text: string }>;
     reasonForChange: string;
   }) {
-    return fileReportMutation.mutateAsync({
+    const atlas = await loadAtlasQueries();
+    if (!atlas) throw new Error("Atlas monitoring unavailable in demo mode.");
+    const studyKey = options.studyInput.value.trim();
+    const result = await atlas.atlasApi.fileMonitoringReport({
       visitId: input.visitId,
-      studyKey: options.studyInput.value.trim(),
+      studyKey,
       findings: input.findings.map((f) => `${f.severity}: ${f.text}`),
       reasonForChange: input.reasonForChange,
     });
+    atlas.invalidateAtlasMonitoring(studyKey);
+    return result;
   }
 
   return {

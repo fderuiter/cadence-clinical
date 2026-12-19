@@ -24,6 +24,54 @@ export function clearAtlasQueryCache(): void {
   atlasQueryClient.clear();
 }
 
+export function invalidateAtlasGreenlight(
+  studyKey: string,
+  siteKey: string
+): void {
+  void atlasQueryClient.invalidateQueries({
+    queryKey: [
+      ATLAS_QUERY_KEY_PREFIX,
+      "greenlight",
+      studyKey.trim(),
+      siteKey.trim(),
+    ],
+  });
+  void atlasQueryClient.invalidateQueries({
+    queryKey: [ATLAS_QUERY_KEY_PREFIX, "compliance"],
+  });
+}
+
+export function invalidateAtlasCompliance(): void {
+  void atlasQueryClient.invalidateQueries({
+    queryKey: [ATLAS_QUERY_KEY_PREFIX, "compliance"],
+  });
+  void atlasQueryClient.invalidateQueries({
+    queryKey: [ATLAS_QUERY_KEY_PREFIX, "greenlight"],
+  });
+}
+
+export function invalidateAtlasDelegation(
+  studyKey: string,
+  siteKey: string
+): void {
+  void atlasQueryClient.invalidateQueries({
+    queryKey: [
+      ATLAS_QUERY_KEY_PREFIX,
+      "delegation",
+      studyKey.trim(),
+      siteKey.trim(),
+    ],
+  });
+}
+
+export function invalidateAtlasMonitoring(studyKey?: string): void {
+  void atlasQueryClient.invalidateQueries({
+    queryKey: studyKey?.trim()
+      ? [ATLAS_QUERY_KEY_PREFIX, "monitoring", studyKey.trim()]
+      : [ATLAS_QUERY_KEY_PREFIX, "monitoring"],
+  });
+}
+
 registerLogoutCleanup(clearAtlasQueryCache);
 registerSessionCacheClearHandler(() => {
   clearAtlasQueryCache();

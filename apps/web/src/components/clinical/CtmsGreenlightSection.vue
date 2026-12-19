@@ -199,11 +199,15 @@
       </template>
     </div>
     <ClinicalSignatureModal
+      v-if="
+        liveGreenlight.certifyModalOpen.value &&
+        Boolean(liveGreenlight.certifyAttestation.value)
+      "
       :is-open="liveGreenlight.certifyModalOpen.value"
-      :attestation="liveGreenlight.certifyAttestation.value"
+      :attestation="liveGreenlight.certifyAttestation.value!"
       :username="signerUsername"
       :submitting="certifying"
-      :error-message="liveGreenlight.certifyModalError.value"
+      :error="liveGreenlight.certifyModalError.value"
       :teleport="false"
       @cancel="liveGreenlight.certifyModalOpen.value = false"
       @submit="submitAtlasGreenlightCert"
@@ -215,7 +219,6 @@
 import { computed, onMounted, ref } from "vue";
 import {
   ClinicalInput,
-  ClinicalSignatureModal,
   ClinicalTimestamp,
   type ClinicalSignatureSubmitPayload,
 } from "ui/components";
@@ -229,6 +232,7 @@ import {
 import { useLiveGreenlightController } from "../../composables/atlas/useLiveGreenlightController";
 import { formatClinicalStatus } from "../../utils/clinicalLabels";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
+import { LazyClinicalSignatureModal as ClinicalSignatureModal } from "../../composables/atlas/lazyLoaders";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
 const CtmsGreenlightMatrixTable = defineLazyOverlay(

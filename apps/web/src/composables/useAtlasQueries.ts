@@ -3,6 +3,10 @@ export {
   ATLAS_QUERY_KEY_PREFIX,
   atlasQueryClient,
   clearAtlasQueryCache,
+  invalidateAtlasCompliance,
+  invalidateAtlasDelegation,
+  invalidateAtlasGreenlight,
+  invalidateAtlasMonitoring,
 } from "./atlas/queryClient";
 export {
   useActivateSiteMutation,

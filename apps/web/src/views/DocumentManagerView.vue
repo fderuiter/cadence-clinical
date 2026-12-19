@@ -523,8 +523,11 @@ const PdfPreviewModal = defineLazyOverlay(
 const SupportDetails = defineLazyOverlay(
   () => import("../components/canvas/SupportDetails.vue")
 );
-const AtlasDocumentGovernancePanel = defineLazyOverlay(
-  () => import("../components/clinical/AtlasDocumentGovernancePanel.vue")
+import { isDemoBuild } from "../utils/demoMode.js";
+const AtlasDocumentGovernancePanel = defineLazyOverlay(() =>
+  isDemoBuild()
+    ? Promise.resolve({ default: { render: () => null } })
+    : import("../components/clinical/AtlasDocumentGovernancePanel.vue")
 );
 </script>
 

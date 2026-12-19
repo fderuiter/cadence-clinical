@@ -4,22 +4,12 @@ import type {
   Part11AttestationContext,
 } from "ui/components";
 import { requestStepUpSignature } from "../../api/signatureVerification";
-import { buildWorkspaceAttestation } from "../../features/signatures/attestation";
 import { useAuthStore } from "../../stores/auth.js";
 import { useToastStore } from "../../stores/toasts.js";
-import {
-  ATLAS_DELEGATION_GRANT_SEMANTIC_ACTION,
-  ATLAS_DELEGATION_REVOKE_SEMANTIC_ACTION,
-  ATLAS_QUERY_KEY_PREFIX,
-  atlasApi,
-  atlasQueryClient,
-  buildAtlasDoaSignatureAction,
-  useGrantDelegationMutation,
-  useRevokeDelegationMutation,
-  type DoaPropagationReceipt,
-} from "../useAtlasQueries";
+import type { DoaPropagationReceipt } from "../useAtlasQueries";
 import { isDemoBuild } from "../../utils/demoMode";
 import { isUuidLike } from "../../utils/uuidScope";
+import { loadAtlasQueries, loadAttestation } from "./lazyLoaders";
 
 export const DOA_TABLE_COLUMNS = [
   {
@@ -112,8 +102,6 @@ export function useLiveDelegationController(options: {
 }) {
   const authStore = useAuthStore();
   const toasts = useToastStore();
-  const grantMutation = useGrantDelegationMutation();
-  const revokeMutation = useRevokeDelegationMutation();
 
   const signerUsername = computed(
     () =>
@@ -142,13 +130,15 @@ export function useLiveDelegationController(options: {
 
   const pendingAtlasDoaAction = ref<PendingAtlasDoaAction | null>(null);
   const atlasDoaModalError = ref("");
+  const atlasDoaAttestation = ref<Part11AttestationContext | null>(null);
 
-  const atlasDoaAttestation = computed<Part11AttestationContext>(() => {
-    const pending = pendingAtlasDoaAction.value;
-    const isRevoke = pending?.operation === "revoke";
-    const cap = pending?.capability ?? "Delegation";
-    const assignee = pending?.assigneeActorId ?? "Site Staff";
-    return buildWorkspaceAttestation({
+  async function refreshAtlasDoaAttestation(pending: PendingAtlasDoaAction) {
+    const mod = await loadAttestation();
+    if (!mod || !pendingAtlasDoaAction.value) return;
+    const isRevoke = pending.operation === "revoke";
+    const cap = pending.capability ?? "Delegation";
+    const assignee = pending.assigneeActorId ?? "Site Staff";
+    atlasDoaAttestation.value = mod.buildWorkspaceAttestation({
       username: signerUsername.value,
       signerName: signerDisplayName.value,
       verifiedRole: "Site PI",
@@ -162,15 +152,17 @@ export function useLiveDelegationController(options: {
         isRevoke ? "PI Authority Revocation" : "PI Delegation of Authority",
       ],
     });
-  });
+  }
 
   async function loadLiveDelegations(
     site: string
   ): Promise<MappedDelegationRow[]> {
+    const atlas = await loadAtlasQueries();
+    if (!atlas) return [];
     const study = options.studyKey.value;
-    const receipts = await atlasQueryClient.fetchQuery({
-      queryKey: [ATLAS_QUERY_KEY_PREFIX, "delegation", study, site],
-      queryFn: () => atlasApi.listDelegations(study, site),
+    const receipts = await atlas.atlasQueryClient.fetchQuery({
+      queryKey: [atlas.ATLAS_QUERY_KEY_PREFIX, "delegation", study, site],
+      queryFn: () => atlas.atlasApi.listDelegations(study, site),
     });
     return mapAtlasReceiptsToDoaRows(site, receipts);
   }
@@ -180,13 +172,15 @@ export function useLiveDelegationController(options: {
   ): Promise<PendingAtlasDoaAction> {
     const pending = pendingAtlasDoaAction.value;
     if (!pending) throw new Error("No pending Atlas delegation action.");
+    const atlas = await loadAtlasQueries();
+    if (!atlas) throw new Error("Atlas delegation unavailable in demo mode.");
     const study = options.studyKey.value;
     const site = options.siteInput.value.trim();
     const verification = await requestStepUpSignature({
       username: payload.username,
       password: payload.password,
       totp: payload.totp,
-      action: buildAtlasDoaSignatureAction(
+      action: atlas.buildAtlasDoaSignatureAction(
         pending.operation,
         study,
         site,
@@ -196,8 +190,8 @@ export function useLiveDelegationController(options: {
       ),
       semanticAction:
         pending.operation === "grant"
-          ? ATLAS_DELEGATION_GRANT_SEMANTIC_ACTION
-          : ATLAS_DELEGATION_REVOKE_SEMANTIC_ACTION,
+          ? atlas.ATLAS_DELEGATION_GRANT_SEMANTIC_ACTION
+          : atlas.ATLAS_DELEGATION_REVOKE_SEMANTIC_ACTION,
     });
     const mutationInput = {
       tenantKey: tenantId.value || study,
@@ -212,10 +206,11 @@ export function useLiveDelegationController(options: {
       sigToken: verification.sig_token,
     };
     if (pending.operation === "grant") {
-      await grantMutation.mutateAsync(mutationInput);
+      await atlas.atlasApi.grantDelegation(mutationInput);
     } else {
-      await revokeMutation.mutateAsync(mutationInput);
+      await atlas.atlasApi.revokeDelegation(mutationInput);
     }
+    atlas.invalidateAtlasDelegation(study, site);
     return pending;
   }
 
@@ -226,13 +221,16 @@ export function useLiveDelegationController(options: {
     reasonForChange: string
   ) {
     atlasDoaModalError.value = "";
-    pendingAtlasDoaAction.value = {
+    atlasDoaAttestation.value = null;
+    const pending: PendingAtlasDoaAction = {
       operation,
       assigneeActorId,
       capability,
       scopeKey: null,
       reasonForChange,
     };
+    pendingAtlasDoaAction.value = pending;
+    void refreshAtlasDoaAttestation(pending);
   }
 
   async function submitAtlasDoaSignature(

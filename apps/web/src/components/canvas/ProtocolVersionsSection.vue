@@ -1052,6 +1052,7 @@ import {
   type InspectorVerbRequest,
 } from "../../stores/studyCanvas";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
+import { isDemoBuild } from "../../utils/demoMode.js";
 import { useLiveProductScope } from "../../composables/useLiveProductScope";
 import KernelExplanation from "./KernelExplanation.vue";
 import NodeRefChip from "./NodeRefChip.vue";
@@ -1061,8 +1062,12 @@ import SupportDetails from "./SupportDetails.vue";
 const SignatureCaptureModal = defineLazyOverlay(
   () => import("../SignatureCaptureModal.vue")
 );
-const BlueprintAmendmentImpactPanel = defineLazyOverlay(
-  () => import("../blueprint/BlueprintAmendmentImpactPanel.vue")
+const BlueprintAmendmentImpactPanel = defineLazyOverlay(() =>
+  isDemoBuild()
+    ? Promise.resolve({
+        default: { render: () => null },
+      } as unknown as typeof import("../blueprint/BlueprintAmendmentImpactPanel.vue"))
+    : import("../blueprint/BlueprintAmendmentImpactPanel.vue")
 );
 
 /**

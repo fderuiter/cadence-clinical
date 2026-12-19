@@ -308,11 +308,15 @@
       </form>
     </template>
     <ClinicalSignatureModal
+      v-if="
+        Boolean(liveDoa.pendingAtlasDoaAction.value) &&
+        Boolean(liveDoa.atlasDoaAttestation.value)
+      "
       :is-open="Boolean(liveDoa.pendingAtlasDoaAction.value)"
-      :attestation="liveDoa.atlasDoaAttestation.value"
+      :attestation="liveDoa.atlasDoaAttestation.value!"
       :username="resolveSignerUsername()"
       :submitting="saving"
-      :error-message="liveDoa.atlasDoaModalError.value"
+      :error="liveDoa.atlasDoaModalError.value"
       :teleport="false"
       @cancel="liveDoa.pendingAtlasDoaAction.value = null"
       @submit="liveDoa.submitAtlasDoaSignature"
@@ -322,11 +326,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import {
-  ClinicalDataTable,
-  ClinicalInput,
-  ClinicalSignatureModal,
-} from "ui/components";
+import { ClinicalDataTable, ClinicalInput } from "ui/components";
 import { useInlineFocusHandoff } from "ui/composables";
 import { ctmsApi, type DelegationRecord, type DoaLog } from "../../api/ctmsApi";
 import { requestStepUpSignature } from "../../api/signatureVerification";
@@ -351,6 +351,7 @@ import {
   formatClinicalEnum,
   formatClinicalStatus,
 } from "../../utils/clinicalLabels";
+import { LazyClinicalSignatureModal as ClinicalSignatureModal } from "../../composables/atlas/lazyLoaders";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
 const props = defineProps(scopedWorkspaceSectionProps);

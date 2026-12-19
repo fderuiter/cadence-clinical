@@ -10,11 +10,11 @@
 }
 
 .blueprint-live-panel {
-  border-top: 3px solid var(--cadence-accent-blueprint, #4f46e5);
+  border-top: 3px solid var(--color-cadence-blueprint);
 }
 
 .atlas-governance-panel {
-  border-top: 3px solid var(--cadence-accent-atlas, #0d9488);
+  border-top: 3px solid var(--color-cadence-atlas);
 }
 
 .blueprint-panel-header,
@@ -30,7 +30,7 @@
 .atlas-panel-title {
   margin: 0;
   font-size: 1.05rem;
-  color: var(--cadence-core-charcoal, #1e293b);
+  color: var(--text-main);
 }
 
 .blueprint-panel-subtitle,
@@ -41,15 +41,15 @@
 }
 
 .blueprint-primary-btn {
-  background: var(--cadence-accent-blueprint, #4f46e5);
-  color: #ffffff;
-  border-color: var(--cadence-accent-blueprint, #4f46e5);
+  background: var(--color-cadence-blueprint);
+  color: var(--semantic-color-text-on-primary);
+  border-color: var(--color-cadence-blueprint);
 }
 
 .atlas-primary-btn {
-  background: var(--cadence-accent-atlas, #0d9488);
-  color: #ffffff;
-  border-color: var(--cadence-accent-atlas, #0d9488);
+  background: var(--color-cadence-atlas);
+  color: var(--semantic-color-text-on-primary);
+  border-color: var(--color-cadence-atlas);
 }
 
 .blueprint-tabular-table,

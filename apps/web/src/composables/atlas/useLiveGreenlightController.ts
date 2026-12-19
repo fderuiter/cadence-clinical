@@ -1,22 +1,13 @@
-import { computed, ref, type Ref } from "vue";
+import { computed, ref, watch, type Ref } from "vue";
 import type {
   ClinicalSignatureSubmitPayload,
   Part11AttestationContext,
 } from "ui/components";
 import { requestStepUpSignature } from "../../api/signatureVerification";
-import { buildWorkspaceAttestation } from "../../features/signatures/attestation";
-import {
-  ATLAS_GREENLIGHT_CERTIFY_ACTION,
-  ATLAS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
-  ATLAS_QUERY_KEY_PREFIX,
-  atlasApi,
-  atlasQueryClient,
-  useCertifySiteGreenlightMutation,
-  useEvaluateSiteGreenlightMutation,
-  type SiteGreenlightStatus,
-} from "../useAtlasQueries";
+import type { SiteGreenlightStatus } from "../useAtlasQueries";
 import { isDemoBuild } from "../../utils/demoMode";
 import { isUuidLike } from "../../utils/uuidScope";
+import { loadAtlasQueries, loadAttestation } from "./lazyLoaders";
 
 export interface GreenlightGateShape {
   study_id: string;
@@ -36,9 +27,7 @@ export interface GreenlightGateShape {
 }
 
 function hasFacet(missing: Set<string>, token: string): boolean {
-  for (const item of missing) {
-    if (item.includes(token)) return false;
-  }
+  for (const item of missing) if (item.includes(token)) return false;
   return true;
 }
 
@@ -154,9 +143,6 @@ export function useLiveGreenlightController(options: {
   signerDisplayName: Ref<string>;
   tenantId: Ref<string>;
 }) {
-  const evaluateMutation = useEvaluateSiteGreenlightMutation();
-  const certifyMutation = useCertifySiteGreenlightMutation();
-
   const isLiveAtlasScope = computed(
     () =>
       !isDemoBuild() &&
@@ -166,41 +152,49 @@ export function useLiveGreenlightController(options: {
 
   const certifyModalOpen = ref(false);
   const certifyModalError = ref("");
+  const certifyAttestation = ref<Part11AttestationContext | null>(null);
 
-  const certifyAttestation = computed<Part11AttestationContext>(() =>
-    buildWorkspaceAttestation({
-      username: options.signerUsername.value,
-      signerName: options.signerDisplayName.value,
-      verifiedRole: "Sponsor Admin",
-      recordTitle: `Site ${options.singleGate.value?.site_id || options.siteInput.value.trim()} Greenlight Certification`,
-      recordType: "Atlas Startup Greenlight",
-      recordVersion: "v1.0",
-      recordScope:
-        options.singleGate.value?.country_code || options.countryCode.value,
-      reasons: [
-        "Certify Site Greenlight (Atlas)",
-        "Startup Readiness Verification",
-      ],
-    })
+  watch(
+    certifyModalOpen,
+    (open) => {
+      if (!open) return;
+      certifyAttestation.value = null;
+      void loadAttestation().then((mod) => {
+        if (!mod || !certifyModalOpen.value) return;
+        certifyAttestation.value = mod.buildWorkspaceAttestation({
+          username: options.signerUsername.value,
+          signerName: options.signerDisplayName.value,
+          verifiedRole: "Sponsor Admin",
+          recordTitle: `Site ${options.singleGate.value?.site_id || options.siteInput.value.trim()} Greenlight Certification`,
+          recordType: "Atlas Startup Greenlight",
+          recordVersion: "v1.0",
+          recordScope:
+            options.singleGate.value?.country_code || options.countryCode.value,
+          reasons: [
+            "Certify Site Greenlight (Atlas)",
+            "Startup Readiness Verification",
+          ],
+        });
+      });
+    },
+    { flush: "sync" }
   );
 
-  function fetchGreenlightStatus(
+  async function fetchGreenlightStatus(
     study: string,
     site: string,
     fresh = false
   ): Promise<SiteGreenlightStatus> {
-    return atlasQueryClient.fetchQuery({
-      queryKey: [ATLAS_QUERY_KEY_PREFIX, "greenlight", study, site],
-      queryFn: () => atlasApi.getSiteGreenlight(study, site),
+    const atlas = await loadAtlasQueries();
+    if (!atlas) throw new Error("Atlas greenlight unavailable in demo mode.");
+    return atlas.atlasQueryClient.fetchQuery({
+      queryKey: [atlas.ATLAS_QUERY_KEY_PREFIX, "greenlight", study, site],
+      queryFn: () => atlas.atlasApi.getSiteGreenlight(study, site),
       ...(fresh ? { staleTime: 0 } : {}),
     });
   }
 
-  /**
-   * Loads the site's greenlight status. A site with no record yet shows as not evaluated; the first audited evaluation
-   * is written only when `evaluateIfMissing` is set, which the caller passes only for an explicit Evaluate readiness
-   * action, never for a page load.
-   */
+  /** Loads greenlight status; writes an audited evaluation only when `evaluateIfMissing` is explicitly set. */
   async function loadLiveGreenlight(
     study: string,
     site: string,
@@ -210,12 +204,14 @@ export function useLiveGreenlightController(options: {
     try {
       atlasStatus = await fetchGreenlightStatus(study, site);
     } catch (err) {
-      const httpStatus = (err as { status?: number })?.status;
-      if (httpStatus !== 404) throw err;
-      if (!loadOptions.evaluateIfMissing) {
+      if ((err as { status?: number })?.status !== 404) throw err;
+      const atlas = loadOptions.evaluateIfMissing
+        ? await loadAtlasQueries()
+        : null;
+      if (!atlas) {
         return notEvaluatedGate(study, site, options.countryCode.value);
       }
-      atlasStatus = await evaluateMutation.mutateAsync({
+      atlasStatus = await atlas.atlasApi.evaluateSiteGreenlight({
         tenantKey: options.tenantId.value || study,
         studyKey: study,
         siteKey: site,
@@ -228,6 +224,7 @@ export function useLiveGreenlightController(options: {
         supplyReady: false,
         reasonForChange: "Initial Atlas greenlight readiness evaluation",
       });
+      atlas.invalidateAtlasGreenlight(study, site);
     }
     return mapAtlasStatusToGate(atlasStatus, study, site);
   }
@@ -258,15 +255,17 @@ export function useLiveGreenlightController(options: {
       );
     }
 
+    const atlas = await loadAtlasQueries();
+    if (!atlas) throw new Error("Atlas greenlight unavailable in demo mode.");
     const verification = await requestStepUpSignature({
       username: payload.username,
       password: payload.password,
       totp: payload.totp,
-      action: ATLAS_GREENLIGHT_CERTIFY_ACTION,
-      semanticAction: ATLAS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
+      action: atlas.ATLAS_GREENLIGHT_CERTIFY_ACTION,
+      semanticAction: atlas.ATLAS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
     });
 
-    const certified = await certifyMutation.mutateAsync({
+    const certified = await atlas.atlasApi.certifySiteGreenlight({
       tenantKey: options.tenantId.value || study,
       studyKey: study,
       siteKey: site,
@@ -282,6 +281,7 @@ export function useLiveGreenlightController(options: {
       siteCode: current.site_id,
       sigToken: verification.sig_token,
     });
+    atlas.invalidateAtlasGreenlight(study, site);
 
     return mapAtlasStatusToGate(certified, study, site);
   }

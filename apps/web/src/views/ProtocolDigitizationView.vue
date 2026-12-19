@@ -693,13 +693,16 @@ import IECriteriaTable from "../components/clinical/IECriteriaTable.vue";
 import SoaMatrixGrid from "../components/clinical/SoaMatrixGrid.vue";
 import UsdmConceptStagingDrawer from "../components/clinical/UsdmConceptStagingDrawer.vue";
 import TherapeuticAreaWizard from "../components/clinical/TherapeuticAreaWizard.vue";
+import { isDemoBuild } from "../utils/demoMode.js";
 import { defineLazyOverlay } from "../utils/lazyOverlay.js";
 import { resolveRouteAndRouter } from "../composables/useRouteScopeSync";
 import { useLiveProductScope } from "../composables/useLiveProductScope";
 import { useClinicalScopeStore } from "../stores/clinicalScope";
 
-const BlueprintCompilationsPanel = defineLazyOverlay(
-  () => import("../components/blueprint/BlueprintCompilationsPanel.vue")
+const BlueprintCompilationsPanel = defineLazyOverlay(() =>
+  isDemoBuild()
+    ? Promise.resolve({ default: { render: () => null } })
+    : import("../components/blueprint/BlueprintCompilationsPanel.vue")
 );
 const { route } = resolveRouteAndRouter();
 const clinicalScopeStore = useClinicalScopeStore();
@@ -1309,3 +1312,8 @@ const commitAndActivateEDC = async () => {
 </script>
 
 <style scoped src="./protocolDigitizationView.css"></style>
+<style scoped>
+.step-item.completed .step-circle {
+  color: var(--semantic-color-text-on-status);
+}
+</style>

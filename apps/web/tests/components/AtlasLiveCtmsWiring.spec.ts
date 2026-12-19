@@ -208,7 +208,7 @@ describe("Atlas Live CTMS Views Wiring (Greenlight, Activation, DoA, Monitoring)
     expect(getSpy).toHaveBeenCalledTimes(2);
     expect(stepUpSpy).not.toHaveBeenCalled();
     expect(certifySpy).not.toHaveBeenCalled();
-    expect(String(sigModal.props("errorMessage"))).toContain(
+    expect(String(sigModal.props("error"))).toContain(
       "changed since you opened it"
     );
     wrapper.unmount();
