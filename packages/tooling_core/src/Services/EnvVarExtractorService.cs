@@ -34,7 +34,7 @@ public static partial class EnvVarExtractorService
     [GeneratedRegex(@"`([^`]+)`")]
     private static partial Regex BacktickTokenRegex();
 
-    [GeneratedRegex(@"`((?:apps|packages|scripts|tests|docs|\.github)/[^`\s]+)`")]
+    [GeneratedRegex(@"`((?:apps|packages|platform|products|scripts|tests|docs|\.github)/[^`\s]+)`")]
     private static partial Regex CitedRepoPathRegex();
 
     [GeneratedRegex(@":\d+(?:-\d+)?$")]
@@ -42,129 +42,205 @@ public static partial class EnvVarExtractorService
 
     private static readonly HashSet<string> IgnoredOsEnvironmentVariables = new(StringComparer.OrdinalIgnoreCase)
     {
-        "PATH",
-        "PATHEXT",
-        "HOME",
-        "USER",
-        "USERNAME",
-        "USERPROFILE",
-        "APPDATA",
-        "LOCALAPPDATA",
-        "SYSTEMROOT",
-        "COMSPEC",
-        "TMP",
-        "TEMP",
-        "TMPDIR",
-        "SHELL",
-        "TERM",
-        "NO_COLOR",
+        "PATH", "PATHEXT", "HOME", "USER", "USERNAME", "USERPROFILE",
+        "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "COMSPEC",
+        "TMP", "TEMP", "TMPDIR", "SHELL", "TERM", "NO_COLOR",
     };
 
-    public static int ExtractAndValidateEnvVars(bool checkOnly = true, string? repoRoot = null)
+    private static readonly string[] SearchDirs = ["apps", "packages", "platform", "products"];
+
+    /// <summary>
+    /// Extracts environment variable and configuration reads across <c>apps/</c>, <c>packages/</c>,
+    /// <c>platform/</c>, and <c>products/</c> and validates them against <c>docs/env/*.json</c> shards
+    /// (or monolithic <c>.env.example</c> / <c>docs/ENVIRONMENT_VARIABLES.md</c>).
+    /// Reads staged Git index blobs hermetically when <paramref name="preCommit"/> is true.
+    /// </summary>
+    public static int ExtractAndValidateEnvVars(
+        bool checkOnly = true,
+        string? repoRoot = null,
+        bool preCommit = false,
+        GitIndexReader? indexReader = null)
     {
         repoRoot ??= WorkspacePrimitives.FindRepoRoot();
         Console.WriteLine("Extracting and verifying environment variable declarations...");
 
-        var envVars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var screamingConstantsByIdent = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        var referencedConfigIdents = new HashSet<string>(StringComparer.Ordinal);
+        var reader = GitIndexReader.ResolvePreCommitReader(repoRoot, preCommit, indexReader, out var ownedReader);
+        using (ownedReader)
+        {
+            var envVars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var screamingConstantsByIdent = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            var referencedConfigIdents = new HashSet<string>(StringComparer.Ordinal);
 
-        var searchDirs = new[] { "apps", "packages" };
-        foreach (var dir in searchDirs)
+            ScanSourceFiles(repoRoot, reader, envVars, screamingConstantsByIdent, referencedConfigIdents);
+
+            foreach (string identRef in referencedConfigIdents)
+            {
+                int lastDot = identRef.LastIndexOf('.');
+                string shortIdent = lastDot >= 0 ? identRef[(lastDot + 1)..] : identRef;
+                if (screamingConstantsByIdent.TryGetValue(shortIdent, out var values))
+                {
+                    foreach (string val in values)
+                    {
+                        envVars.Add(val);
+                    }
+                }
+            }
+
+            envVars.RemoveWhere(IgnoredOsEnvironmentVariables.Contains);
+            Console.WriteLine($"Discovered {envVars.Count} distinct environment variable accesses in code.");
+
+            string envExamplePath = Path.Combine(repoRoot, ".env.example");
+            string envDocPath = Path.Combine(repoRoot, "docs", "ENVIRONMENT_VARIABLES.md");
+
+            bool envExampleExists = reader is not null ? reader.FileExists(".env.example") : File.Exists(envExamplePath);
+            if (!envExampleExists)
+            {
+                Console.WriteLine($"[ERROR] .env.example not found at {envExamplePath}");
+                return 1;
+            }
+
+            bool hasError = false;
+
+            if (checkOnly)
+            {
+                if (EnvRegistryShardLoader.HasShardedRegistry(repoRoot, reader))
+                {
+                    hasError |= ValidateAgainstShards(repoRoot, envVars, envExamplePath, envDocPath, reader);
+                }
+                else
+                {
+                    hasError |= ValidateAgainstMonolithicFiles(repoRoot, envVars, envExamplePath, envDocPath, reader);
+                }
+            }
+
+            if (hasError)
+            {
+                Console.WriteLine("❌ Environment variable verification failed with discrepancies.");
+                return 1;
+            }
+
+            Console.WriteLine("✔ Environment variable extraction and verification complete.");
+            return 0;
+        }
+    }
+
+    private static void ScanSourceFiles(
+        string repoRoot,
+        GitIndexReader? reader,
+        HashSet<string> envVars,
+        Dictionary<string, HashSet<string>> screamingConstantsByIdent,
+        HashSet<string> referencedConfigIdents)
+    {
+        if (reader is { HasAuthoritativeIndex: true })
+        {
+            StringComparison pathComparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+
+            foreach (string relPath in reader.Paths)
+            {
+                if (!StartsWithAnySearchDir(relPath, pathComparison) || IsExcludedSourcePath(relPath))
+                {
+                    continue;
+                }
+
+                string ext = Path.GetExtension(relPath).ToLowerInvariant();
+                if (!IsSupportedSourceExtension(ext) || !reader.TryReadText(relPath, out string content))
+                {
+                    continue;
+                }
+
+                ExtractFromSourceContent(ext, content, envVars, screamingConstantsByIdent, referencedConfigIdents);
+            }
+
+            return;
+        }
+
+        foreach (string dir in SearchDirs)
         {
             string fullPath = Path.Combine(repoRoot, dir);
             if (!Directory.Exists(fullPath)) continue;
 
-            foreach (var file in Directory.EnumerateFiles(fullPath, "*.*", SearchOption.AllDirectories))
+            foreach (string file in Directory.EnumerateFiles(fullPath, "*.*", SearchOption.AllDirectories))
             {
-                if (file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
-                    file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
-                    file.Contains($"{Path.DirectorySeparatorChar}dist{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
-                    file.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
-                    file.Contains($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                string normalized = file.Replace('\\', '/');
+                if (IsExcludedSourcePath(normalized))
                 {
                     continue;
                 }
 
                 string ext = Path.GetExtension(file).ToLowerInvariant();
+                if (!IsSupportedSourceExtension(ext))
+                {
+                    continue;
+                }
+
                 string content;
                 try { content = File.ReadAllText(file); } catch { continue; }
 
-                if (ext == ".cs")
-                {
-                    ExtractDotnetEnvVarsFromContent(content, envVars, screamingConstantsByIdent, referencedConfigIdents);
-                }
-                else if (ext is ".js" or ".mjs" or ".cjs" or ".ts" or ".vue")
-                {
-                    var viteMatches = ViteImportMetaEnvRegex().Matches(content);
-                    for (int i = 0; i < viteMatches.Count; i++)
-                    {
-                        if (viteMatches[i].Groups[1].Success)
-                        {
-                            envVars.Add(viteMatches[i].Groups[1].Value);
-                        }
-                    }
-                }
+                ExtractFromSourceContent(ext, content, envVars, screamingConstantsByIdent, referencedConfigIdents);
             }
         }
+    }
 
-        foreach (string identRef in referencedConfigIdents)
+    private static bool StartsWithAnySearchDir(string relPath, StringComparison comparison)
+    {
+        foreach (string dir in SearchDirs)
         {
-            int lastDot = identRef.LastIndexOf('.');
-            string shortIdent = lastDot >= 0 ? identRef[(lastDot + 1)..] : identRef;
-            if (screamingConstantsByIdent.TryGetValue(shortIdent, out var values))
+            if (relPath.Length > dir.Length &&
+                relPath[dir.Length] == '/' &&
+                relPath.AsSpan(0, dir.Length).Equals(dir.AsSpan(), comparison))
             {
-                foreach (string val in values)
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsExcludedSourcePath(string normalizedPath) =>
+        normalizedPath.Contains("/bin/", StringComparison.Ordinal) ||
+        normalizedPath.Contains("/obj/", StringComparison.Ordinal) ||
+        normalizedPath.Contains("/dist/", StringComparison.Ordinal) ||
+        normalizedPath.Contains("/node_modules/", StringComparison.Ordinal) ||
+        normalizedPath.Contains("/tests/", StringComparison.Ordinal);
+
+    private static bool IsSupportedSourceExtension(string ext) =>
+        ext is ".cs" or ".js" or ".mjs" or ".cjs" or ".ts" or ".vue";
+
+    private static void ExtractFromSourceContent(
+        string ext,
+        string content,
+        HashSet<string> envVars,
+        Dictionary<string, HashSet<string>> screamingConstantsByIdent,
+        HashSet<string> referencedConfigIdents)
+    {
+        if (ext == ".cs")
+        {
+            ExtractDotnetEnvVarsFromContent(content, envVars, screamingConstantsByIdent, referencedConfigIdents);
+        }
+        else
+        {
+            var viteMatches = ViteImportMetaEnvRegex().Matches(content);
+            for (int i = 0; i < viteMatches.Count; i++)
+            {
+                if (viteMatches[i].Groups[1].Success)
                 {
-                    envVars.Add(val);
+                    envVars.Add(viteMatches[i].Groups[1].Value);
                 }
             }
         }
-
-        envVars.RemoveWhere(IgnoredOsEnvironmentVariables.Contains);
-        Console.WriteLine($"Discovered {envVars.Count} distinct environment variable accesses in code.");
-
-        string envExamplePath = Path.Combine(repoRoot, ".env.example");
-        string envDocPath = Path.Combine(repoRoot, "docs", "ENVIRONMENT_VARIABLES.md");
-
-        if (!File.Exists(envExamplePath))
-        {
-            Console.WriteLine($"[ERROR] .env.example not found at {envExamplePath}");
-            return 1;
-        }
-
-        bool hasError = false;
-
-        if (checkOnly)
-        {
-            if (EnvRegistryShardLoader.HasShardedRegistry(repoRoot))
-            {
-                hasError |= ValidateAgainstShards(repoRoot, envVars, envExamplePath, envDocPath);
-            }
-            else
-            {
-                hasError |= ValidateAgainstMonolithicFiles(repoRoot, envVars, envExamplePath, envDocPath);
-            }
-        }
-
-        if (hasError)
-        {
-            Console.WriteLine("❌ Environment variable verification failed with discrepancies.");
-            return 1;
-        }
-
-        Console.WriteLine("✔ Environment variable extraction and verification complete.");
-        return 0;
     }
 
     private static bool ValidateAgainstShards(
         string repoRoot,
         HashSet<string> codeEnvVars,
         string envExamplePath,
-        string envDocPath)
+        string envDocPath,
+        GitIndexReader? reader)
     {
         bool hasError = false;
-        var loaded = EnvRegistryShardLoader.Load(repoRoot);
+        var loaded = EnvRegistryShardLoader.Load(repoRoot, reader);
         foreach (string err in loaded.Errors)
         {
             Console.WriteLine($"[ERROR] {err}");
@@ -189,13 +265,14 @@ public static partial class EnvVarExtractorService
         }
 
         string combinedCitedText = string.Join('\n', loaded.CitedTexts);
-        foreach (string missingPath in FindMissingCitedPaths(repoRoot, combinedCitedText))
+        foreach (string missingPath in FindMissingCitedPaths(repoRoot, combinedCitedText, reader))
         {
             Console.WriteLine($"[ERROR] docs/env/*.json cites non-existent repository path '{missingPath}'.");
             hasError = true;
         }
 
-        if (!File.Exists(envDocPath))
+        bool envDocExists = reader is not null ? reader.FileExists(envDocPath) : File.Exists(envDocPath);
+        if (!envDocExists)
         {
             Console.WriteLine($"[ERROR] Documentation file not found at {envDocPath}");
             hasError = true;
@@ -206,9 +283,9 @@ public static partial class EnvVarExtractorService
                                string.Equals(enforceFreshness, "true", StringComparison.OrdinalIgnoreCase);
         if (strictFreshness)
         {
-            hasError |= ValidateAgainstMonolithicFiles(repoRoot, codeEnvVars, envExamplePath, envDocPath);
+            hasError |= ValidateAgainstMonolithicFiles(repoRoot, codeEnvVars, envExamplePath, envDocPath, reader);
 
-            var exampleVars = ExtractVarsFromEnvFile(envExamplePath);
+            var exampleVars = ExtractVarsFromEnvFile(envExamplePath, reader);
             var missingFromDiskExample = loaded.ActiveEnvKeys
                 .Where(k => !exampleVars.Contains(k))
                 .Order(StringComparer.Ordinal)
@@ -247,10 +324,11 @@ public static partial class EnvVarExtractorService
         string repoRoot,
         HashSet<string> envVars,
         string envExamplePath,
-        string envDocPath)
+        string envDocPath,
+        GitIndexReader? reader)
     {
         bool hasError = false;
-        var exampleVars = ExtractVarsFromEnvFile(envExamplePath);
+        var exampleVars = ExtractVarsFromEnvFile(envExamplePath, reader);
         var exampleVarsCaseInsensitive = new HashSet<string>(exampleVars, StringComparer.OrdinalIgnoreCase);
         var missingInExample = envVars
             .Where(v => !exampleVarsCaseInsensitive.Contains(v))
@@ -268,9 +346,10 @@ public static partial class EnvVarExtractorService
             hasError = true;
         }
 
-        if (File.Exists(envDocPath))
+        bool envDocExists = reader is not null ? reader.FileExists(envDocPath) : File.Exists(envDocPath);
+        if (envDocExists)
         {
-            string docText = File.ReadAllText(envDocPath);
+            string docText = ReadText(envDocPath, reader);
             var docConcreteKeys = ExtractConcreteDocKeys(docText);
 
             foreach (var v in exampleVars.Order(StringComparer.Ordinal))
@@ -297,7 +376,7 @@ public static partial class EnvVarExtractorService
                 hasError = true;
             }
 
-            foreach (string missingPath in FindMissingCitedPaths(repoRoot, docText))
+            foreach (string missingPath in FindMissingCitedPaths(repoRoot, docText, reader))
             {
                 Console.WriteLine($"[ERROR] docs/ENVIRONMENT_VARIABLES.md cites non-existent repository path '{missingPath}'.");
                 hasError = true;
@@ -376,10 +455,13 @@ public static partial class EnvVarExtractorService
         }
     }
 
-    public static HashSet<string> ExtractVarsFromEnvFile(string filePath)
+    /// <summary>
+    /// Extracts active variable names from a dotenv file (reading from <paramref name="reader"/> when provided).
+    /// </summary>
+    public static HashSet<string> ExtractVarsFromEnvFile(string filePath, GitIndexReader? reader = null)
     {
         var vars = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var line in File.ReadLines(filePath))
+        foreach (var line in ReadLines(filePath, reader))
         {
             string trimmed = line.Trim();
             if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('#')) continue;
@@ -438,7 +520,11 @@ public static partial class EnvVarExtractorService
         return keys;
     }
 
-    public static IReadOnlyList<string> FindMissingCitedPaths(string repoRoot, string docText)
+    /// <summary>
+    /// Returns all backticked repository paths cited in <paramref name="docText"/> that do not exist
+    /// (checking the staged Git index when <paramref name="reader"/> is provided).
+    /// </summary>
+    public static IReadOnlyList<string> FindMissingCitedPaths(string repoRoot, string docText, GitIndexReader? reader = null)
     {
         var missing = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -455,13 +541,28 @@ public static partial class EnvVarExtractorService
                 continue;
             }
 
-            string fullPath = Path.Combine(repoRoot, pathOnly.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
+            bool exists = reader is not null
+                ? reader.FileExists(pathOnly) || reader.DirectoryExists(pathOnly)
+                : File.Exists(Path.Combine(repoRoot, pathOnly.Replace('/', Path.DirectorySeparatorChar))) ||
+                  Directory.Exists(Path.Combine(repoRoot, pathOnly.Replace('/', Path.DirectorySeparatorChar)));
+            if (!exists)
             {
                 missing.Add(raw);
             }
         }
 
         return missing;
+    }
+
+    private static string ReadText(string filePath, GitIndexReader? reader)
+    {
+        if (reader is null) return File.ReadAllText(filePath);
+        return reader.TryReadText(filePath, out string staged) ? staged : string.Empty;
+    }
+
+    private static IEnumerable<string> ReadLines(string filePath, GitIndexReader? reader)
+    {
+        if (reader is null) return File.ReadLines(filePath);
+        return reader.TryReadLines(filePath, out string[] staged) ? staged : [];
     }
 }
