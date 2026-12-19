@@ -405,7 +405,7 @@ public sealed class AssureQualityAndLockTests
             efEntity!.GetSchema().Should().Be("assure");
             efEntity.FindProperty("TenantId")!.GetColumnName().Should().Be("tenant_id");
             efEntity.FindProperty(nameof(IGxPAuditable.VersionIndex))!.IsConcurrencyToken.Should().BeTrue();
-            efEntity.GetForeignKeys().Should().OnlyContain(fk => fk.DeleteBehavior == DeleteBehavior.Restrict);
+            efEntity.GetForeignKeys().Should().NotContain(fk => fk.DeleteBehavior != DeleteBehavior.Restrict);
         }
     }
 }

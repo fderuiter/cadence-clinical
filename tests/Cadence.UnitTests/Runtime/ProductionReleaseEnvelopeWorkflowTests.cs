@@ -1024,4 +1024,22 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
 
         creationRuleTypes.Should().Equal("creation");
     }
+
+    [Fact]
+    public void ReleaseWorkflows_GenerateVerifyAndAttestCycloneDxSbomsAndSpdxLicenseCompliance()
+    {
+        string repoRoot = FindRepoRoot();
+        string qualifyWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "qualify-release-candidate.yml"));
+        string prodWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+
+        qualifyWorkflow.Should().Contain("format: \"cyclonedx\"")
+            .And.Contain("sboms/sbom-image-${{ matrix.target }}.cdx.json")
+            .And.Contain("uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0");
+
+        prodWorkflow.Should().Contain("node scripts/run-cli.js check licenses | tee tmp_etmf/LICENSE_COMPLIANCE_REPORT.txt")
+            .And.Contain("tmp_etmf/sbom-source-dotnet.cdx.json")
+            .And.Contain("tmp_etmf/sbom-source-pnpm.cdx.json")
+            .And.Contain("--predicate-type https://cyclonedx.org/bom")
+            .And.Contain("uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0");
+    }
 }

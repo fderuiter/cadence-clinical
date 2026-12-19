@@ -133,7 +133,19 @@
         }
       ]
     },
+    "security/Set up Node.js and pnpm": {
+      "CoveredBy": "static-and-lint/Set up Node.js and pnpm"
+    },
     "security/Run dependency audit": {
+      "EnvironmentIfPassed": [
+        {
+          "StepKey": "native-aot-build/Publish the CLI as Native AOT",
+          "Name": "CADENCE_CLI_CACHE_HIT",
+          "Value": "true"
+        }
+      ]
+    },
+    "security/Run SPDX license compliance check": {
       "EnvironmentIfPassed": [
         {
           "StepKey": "native-aot-build/Publish the CLI as Native AOT",

@@ -65,6 +65,9 @@ updates:
       # MassTransit 9 is commercial and needs a license key; 8.x stays under Apache 2.0 (#5520, ADR-2524).
       - dependency-name: "MassTransit*"
         update-types: ["version-update:semver-major"]
+      # FluentAssertions 8.x is commercially licensed; stay on Apache-2.0 7.2.0 until AwesomeAssertions migration.
+      - dependency-name: "FluentAssertions"
+        versions: [">= 8.0.0"]
       # .NET major versions are locked to .NET 11 across global.json and Directory.Build.props (ADR-2233, ADR-2527, ADR-PLATFORM-20261207-dotnet-11-platform-upgrade).
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types: ["version-update:semver-major"]

@@ -321,6 +321,37 @@ public static partial class FrontendQualityGateService
         return 0;
     }
 
+    /// <summary>
+    /// Verifies all declared direct frontend dependencies across workspace <c>package.json</c> manifests against
+    /// <c>tools/approved-dependencies.json</c> via <c>tools/frontend-checks/approved-dependencies.mjs</c>.
+    /// </summary>
+    public static int CheckApprovedDependencies(string? repoRoot = null)
+    {
+        repoRoot ??= FindRepoRoot();
+
+        string scriptPath = Path.Combine(repoRoot, "tools", "frontend-checks", "approved-dependencies.mjs");
+        if (!File.Exists(scriptPath))
+        {
+            Console.WriteLine($"[ERROR] Approved frontend dependencies check script not found at '{scriptPath}'.");
+            return 1;
+        }
+
+        string? node = ProcessPrimitives.FindExecutableOnPath("node", Environment.GetEnvironmentVariable("PATH"));
+        if (node is null)
+        {
+            Console.WriteLine("[ERROR] 'node' executable was not found on PATH; cannot run frontend-dependencies gate.");
+            return 1;
+        }
+
+        if (RunProcess(repoRoot, node, ["tools/frontend-checks/approved-dependencies.mjs"]) != 0)
+        {
+            Console.WriteLine("[ERROR] Frontend approved-dependencies check ('tools/frontend-checks/approved-dependencies.mjs') failed.");
+            return 1;
+        }
+
+        return 0;
+    }
+
     public static List<string> BuildEslintArgs(IEnumerable<string> additionalArgs) =>
         ["exec", "eslint", "--no-warn-ignored", "--max-warnings", "0", .. additionalArgs];
 

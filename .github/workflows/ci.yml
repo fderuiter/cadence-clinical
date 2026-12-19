@@ -244,7 +244,7 @@ jobs:
               echo "CADENCE_GXP_SNAPSHOT=1" >> "$GITHUB_ENV"
             fi
           fi
-          node scripts/run-cli.js check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude public-bundle --exclude architecture-tests --exclude unit-tests --exclude dotnet-format --exclude dotnet-format-style --exclude openapi --exclude schema-doc "${SCOPE_ARGS[@]}"
+          node scripts/run-cli.js check --exclude prettier --exclude eslint --exclude typecheck --exclude actionlint --exclude hadolint --exclude shellcheck --exclude api-clients --exclude vulnerabilities --exclude licenses --exclude public-bundle --exclude architecture-tests --exclude unit-tests --exclude dotnet-format --exclude dotnet-format-style --exclude openapi --exclude schema-doc "${SCOPE_ARGS[@]}"
 
       - name: Upload Duplication Summary
         if: always()
@@ -478,6 +478,7 @@ jobs:
       contents: read
     outputs:
       audit_outcome: ${{ steps.run_audit.outcome }}
+      licenses_outcome: ${{ steps.run_licenses.outcome }}
       secrets_outcome: ${{ steps.run_secrets.outcome }}
       deid_outcome: ${{ steps.run_deid_scan.outcome }}
     steps:
@@ -497,8 +498,6 @@ jobs:
 
       - name: Set up Node.js and pnpm
         uses: ./.github/actions/setup-node-pnpm
-        with:
-          install-dependencies: "false"
 
       - name: Run dependency audit
         id: run_audit
@@ -506,6 +505,11 @@ jobs:
         run: |
           dotnet restore Cadence.slnx
           node scripts/run-cli.js check vulnerabilities
+
+      - name: Run SPDX license compliance check
+        id: run_licenses
+        if: always()
+        run: node scripts/run-cli.js check licenses
 
       - name: Run secret detection
         id: run_secrets
