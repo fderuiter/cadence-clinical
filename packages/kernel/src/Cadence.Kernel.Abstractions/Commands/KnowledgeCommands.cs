@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Tenancy;
 
 namespace Cadence.Kernel.Commands;
 
@@ -11,6 +12,7 @@ namespace Cadence.Kernel.Commands;
 /// (spec §6.1). A known URI must carry the licence class <see cref="KnownCodeSystems"/> gives it (K-SEM-2).
 /// </summary>
 [KernelCapability("code_system.register", VerbClass.Execute)]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record RegisterCodeSystem(
     TenantId TenantId,
@@ -27,6 +29,7 @@ public sealed record RegisterCodeSystem(
 /// specification, rule and projection names the version it used, never "the latest" (spec §6.1).
 /// </summary>
 [KernelCapability("code_system.import_version", VerbClass.Execute, Resource = nameof(ImportCodeSystemVersion.CodeSystemId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record ImportCodeSystemVersion(
     TenantId TenantId,
@@ -63,6 +66,7 @@ public sealed record CodeSystemEntryData(
 /// (<paramref name="ExternalCode"/>), which is unique in the tenant; a sponsor concept has none.
 /// </summary>
 [KernelCapability("concept.define", VerbClass.Execute)]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record DefineConcept(
     TenantId TenantId,
@@ -80,6 +84,7 @@ public sealed record DefineConcept(
 /// meaning it was recorded against.
 /// </summary>
 [KernelCapability("concept.revise", VerbClass.Execute, Resource = nameof(ReviseConcept.ConceptId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record ReviseConcept(
     TenantId TenantId,
@@ -91,6 +96,7 @@ public sealed record ReviseConcept(
 
 /// <summary>Deprecates a concept: no new references should use it; existing ones still resolve.</summary>
 [KernelCapability("concept.deprecate", VerbClass.Approve, Resource = nameof(DeprecateConcept.ConceptId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record DeprecateConcept(
     TenantId TenantId,
@@ -104,6 +110,7 @@ public sealed record DeprecateConcept(
 /// why the mapping holds (a CDISC publication, a reviewer's rationale).
 /// </summary>
 [KernelCapability("concept.map", VerbClass.Propose)]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record MapConcept(
     TenantId TenantId,
@@ -118,6 +125,7 @@ public sealed record MapConcept(
 
 /// <summary>Confirms or rejects a proposed mapping, or rejects a confirmed one that turned out wrong.</summary>
 [KernelCapability("concept_mapping.review", VerbClass.Approve, Resource = nameof(ReviewConceptMapping.ConceptMappingId))]
+[KernelProductFamily(ProductFamily.Blueprint)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record ReviewConceptMapping(
     TenantId TenantId,

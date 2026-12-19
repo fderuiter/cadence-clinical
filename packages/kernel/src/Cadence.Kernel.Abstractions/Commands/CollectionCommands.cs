@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Protocol.Design;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Trust;
 
 namespace Cadence.Kernel.Commands;
@@ -22,6 +23,7 @@ namespace Cadence.Kernel.Commands;
 /// <para><c>CollectedAt</c>: When the values were collected in the trial world; not after the command is recorded.</para>
 /// </remarks>
 [KernelCapability("collection.open", VerbClass.Execute, Resource = nameof(OpenCollectionInstance.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(
     typeof(CollectionErrors),
@@ -57,6 +59,7 @@ public sealed record OpenCollectionInstance(
 /// <para><c>Values</c>: At most one per CollectionSpec item.</para>
 /// </remarks>
 [KernelCapability("collection.record", VerbClass.Execute, Resource = nameof(RecordCollectedValues.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(typeof(CollectionErrors), nameof(CollectionErrors.ValuesInvalid), nameof(CollectionErrors.RevisionStale))]
 [RaisesKernelErrors(
@@ -121,6 +124,7 @@ public sealed record SignCollectionInstance(
 /// <param name="IdempotencyKey">The client's idempotency key (K-TX-3).</param>
 /// <param name="ReasonForChange">Why the unasked item is recorded.</param>
 [KernelCapability("collection.record_unasked", VerbClass.Execute, Resource = nameof(RecordUnaskedCollectionItem.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(typeof(CollectionErrors), nameof(CollectionErrors.ValuesInvalid))]
 [RaisesKernelErrors(typeof(AssertionErrors), nameof(AssertionErrors.Locked))]

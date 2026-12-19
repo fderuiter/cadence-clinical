@@ -2,6 +2,7 @@ using System;
 
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Execution;
+using Cadence.Kernel.Tenancy;
 
 namespace Cadence.Kernel.Commands;
 
@@ -10,6 +11,7 @@ namespace Cadence.Kernel.Commands;
 /// (spec §7.4, §9.2). Study membership is an <see cref="ScreenParticipant">enrollment</see>.
 /// </summary>
 [KernelCapability("participant.register", VerbClass.Execute)]
+[KernelProductFamily(ProductFamily.Capture)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 public sealed record RegisterParticipant(
@@ -27,6 +29,7 @@ public sealed record RegisterParticipant(
 /// <para><c>ScreenedAt</c>: When screening began in the trial world (valid time, K-TIME-9); not after the command is recorded.</para>
 /// </remarks>
 [KernelCapability("participant.screen", VerbClass.Execute, Resource = nameof(ScreenParticipant.StudySiteId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
@@ -58,6 +61,7 @@ public sealed record ScreenParticipant(
 /// <para><c>EffectiveAt</c>: When the change happened in the trial world: after the current status began and not after the command is recorded.</para>
 /// </remarks>
 [KernelCapability("enrollment.change_status", VerbClass.Execute, Resource = nameof(ChangeEnrollmentStatus.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
@@ -81,6 +85,7 @@ public sealed record ChangeEnrollmentStatus(
 /// The reason for change is the withdrawal reason.
 /// </summary>
 [KernelCapability("participant.withdraw", VerbClass.Execute, Resource = nameof(WithdrawParticipant.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]

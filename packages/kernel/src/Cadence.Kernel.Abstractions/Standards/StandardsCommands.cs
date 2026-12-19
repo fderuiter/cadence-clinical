@@ -3,6 +3,9 @@ using System.Text.Json;
 
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Tenancy;
+
+[assembly: KernelProductFamily(ProductFamily.Blueprint, NamespacePrefix = "Cadence.Kernel.Standards")]
 
 namespace Cadence.Kernel.Standards;
 

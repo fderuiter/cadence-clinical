@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Protocol;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Trust;
 
 namespace Cadence.Kernel.Commands;
@@ -80,6 +81,7 @@ public static class StudyContentHash
 /// tenant; protocol versions, study sites, enrollments and grant scopes then hang off the study.
 /// </summary>
 [KernelCapability("study.register", VerbClass.Execute)]
+[KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(
     typeof(StudyErrors),
@@ -110,6 +112,7 @@ public sealed record RegisteredStudyWithProtocol(
 /// transaction after fail-closed conformance validation (CORE-FEAT-701).
 /// </summary>
 [KernelCapability("study.register_with_protocol", VerbClass.Execute, InCatalogue = false)]
+[KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(
     typeof(StudyErrors),
@@ -145,6 +148,7 @@ public sealed record RegisterStudyWithInitialProtocol(
 /// unique for the institution, and the country is an ISO 3166-1 alpha-2 code.
 /// </summary>
 [KernelCapability("site.register", VerbClass.Execute)]
+[KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(
     typeof(StudyErrors),
@@ -171,6 +175,7 @@ public sealed record RegisterSite(
 /// Activation follows with <see cref="ActivateStudySite"/> once a protocol version is effective there (K-TIME-4).
 /// </summary>
 [KernelCapability("study_site.link", VerbClass.Execute, Resource = nameof(StudyId))]
+[KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists))]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
 [RaisesKernelErrors(
@@ -196,6 +201,7 @@ public sealed record LinkSiteToStudy(
 /// Setting the zone the site already has changes nothing and raises no event.
 /// </summary>
 [KernelCapability("site.set_time_zone", VerbClass.Execute)]
+[KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
 [RaisesKernelErrors(typeof(StudyErrors), nameof(StudyErrors.SiteUnknown), nameof(StudyErrors.TimeZoneInvalid))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
@@ -212,6 +218,7 @@ public sealed record SetSiteTimeZone(
 /// blank zone clears the override. Setting the override the study site already has changes nothing and raises no event.
 /// </summary>
 [KernelCapability("study_site.set_time_zone", VerbClass.Execute, Resource = nameof(SetStudySiteTimeZone.StudySiteId))]
+[KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
 [RaisesKernelErrors(typeof(EffectivityErrors), nameof(EffectivityErrors.StudySiteUnknown))]
 [RaisesKernelErrors(typeof(StudyErrors), nameof(StudyErrors.TimeZoneInvalid))]
@@ -242,6 +249,7 @@ public sealed record StudySiteTimeZoneState(StudySiteId StudySiteId, string? Tim
 /// remaining retrievable by authorized records custodians under the configured retention policy.
 /// </summary>
 [KernelCapability("study.withdraw", VerbClass.Approve, Resource = nameof(WithdrawStudy.StudyId), InCatalogue = false)]
+[KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(
     typeof(StudyErrors),
     nameof(StudyErrors.StudyUnknown),

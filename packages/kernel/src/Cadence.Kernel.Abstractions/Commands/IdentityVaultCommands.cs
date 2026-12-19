@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Governance;
 using Cadence.Kernel.Identity;
+using Cadence.Kernel.Tenancy;
 
 namespace Cadence.Kernel.Commands;
 
@@ -17,6 +18,7 @@ namespace Cadence.Kernel.Commands;
 /// details it carries.</para>
 /// </remarks>
 [KernelCapability("identity.record.person", VerbClass.Execute, Resource = nameof(PersonId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record RecordPersonIdentity(
     TenantId TenantId,
@@ -33,6 +35,7 @@ public sealed record RecordPersonIdentity(
 /// <para><c>Details</c> is never serialized, as for <see cref="RecordPersonIdentity"/>.</para>
 /// </remarks>
 [KernelCapability("identity.record.site_local", VerbClass.Execute, Resource = nameof(ParticipantId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record RecordSiteLocalIdentity(
     TenantId TenantId,
@@ -129,6 +132,7 @@ public sealed record EraseSiteLocalIdentity(
 /// linking it again to the same person is a no-op.
 /// </summary>
 [KernelCapability("identity.link.cross_study", VerbClass.Execute, Resource = nameof(PersonId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(
     typeof(IdentityErrors),
     nameof(IdentityErrors.TenantUnknown))]

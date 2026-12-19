@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Evidence;
 using Cadence.Kernel.References;
+using Cadence.Kernel.Tenancy;
 using Cadence.Kernel.Trust;
 
 namespace Cadence.Kernel.Commands;
@@ -95,6 +96,7 @@ public sealed record ReleaseLock(
 /// <see cref="LockKind.Locked"/> lock covers the observation.
 /// </summary>
 [KernelCapability("observation.verify", VerbClass.Execute, Resource = nameof(VerifyObservation.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(
     typeof(AssertionErrors),
@@ -143,6 +145,7 @@ public sealed record ReviewObservation(
 /// Refused when a <see cref="LockKind.Locked"/> lock covers the observation.
 /// </summary>
 [KernelCapability("observation.query", VerbClass.Execute, Resource = nameof(RaiseQuery.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(
     typeof(AssertionErrors),
@@ -166,6 +169,7 @@ public sealed record RaiseQuery(
 /// preserve the originating actor and value revision. Refused when the query is closed or a lock covers its observation.
 /// </summary>
 [KernelCapability("observation.query.answer", VerbClass.Execute, Resource = nameof(AnswerQuery.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(
     typeof(AssertionErrors),
@@ -192,6 +196,7 @@ public sealed record AnswerQuery(
 /// The retracted assertion stays readable. Locks are released with <see cref="ReleaseLock"/> instead.
 /// </summary>
 [KernelCapability("assertion.retract", VerbClass.Execute, Resource = nameof(RetractAssertion.EnrollmentId))]
+[KernelProductFamily(ProductFamily.Capture)]
 [RaisesKernelErrors(typeof(KernelErrors), nameof(KernelErrors.AlreadyExists), nameof(KernelErrors.NotFound))]
 [RaisesKernelErrors(
     typeof(AssertionErrors),

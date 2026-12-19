@@ -1,9 +1,11 @@
 using System;
 
 using Cadence.Database.Signatures;
+using Cadence.Kernel.Commands;
 using Cadence.Kernel.Execution;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.Search;
+using Cadence.Kernel.Tenancy;
 using Cadence.Products.Folio.Ecrf.Application;
 using Cadence.Products.Folio.Ecrf.Endpoints;
 using Cadence.Products.Folio.Ecrf.Infrastructure;
@@ -14,6 +16,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+
+[assembly: KernelProductFamily(ProductFamily.Capture)]
 
 namespace Cadence.Products.Folio.Ecrf;
 
