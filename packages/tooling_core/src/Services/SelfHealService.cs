@@ -9,8 +9,10 @@ namespace Cadence.ToolingCore.Services;
 
 /// <summary>
 /// Executes the <c>cadence fix</c> self-healing pipeline from any repository directory, running fast formatters,
-/// baseline normalizers, and index synchronizers by default while regenerating EF Core schema documentation, OpenAPI
-/// specifications, API Markdown pages, and web TypeScript API client types on demand or when relevant changes exist.
+/// baseline normalizers, and documentation and ADR index validation by default while regenerating EF Core schema
+/// documentation, OpenAPI specifications, API Markdown pages, and web TypeScript API client types on demand or when
+/// relevant changes exist. Derived index shards are regenerated post-merge by <c>repo-sync.yml</c>, so the pipeline
+/// rewrites them only when <c>syncIndex</c> is requested.
 /// </summary>
 public static class SelfHealService
 {
@@ -18,7 +20,8 @@ public static class SelfHealService
         string? repoRoot = null,
         bool full = false,
         bool openApi = false,
-        Func<string, int>? syncCliDocs = null)
+        Func<string, int>? syncCliDocs = null,
+        bool syncIndex = false)
     {
         repoRoot ??= FindRepoRoot();
         Console.WriteLine($"Executing Self-Healing Pipeline in '{repoRoot}'...\n");
@@ -62,17 +65,7 @@ public static class SelfHealService
             Console.WriteLine($"✔ Requirement tags verified ({sanitized} Markdown file(s) updated).");
         }
 
-        Console.WriteLine("\n  5. Synchronizing Documentation & ADR Indexes...");
-        if (Directory.Exists(Path.Combine(repoRoot, "docs", "adr")))
-        {
-            ok &= AdrValidatorService.SyncAdrIndex(repoRoot) == 0;
-            ok &= AdrValidatorService.ValidateAdrs(checkGitDiff: false, repoRoot: repoRoot);
-        }
-
-        if (Directory.Exists(Path.Combine(repoRoot, "docs")))
-        {
-            ok &= DocIndexSyncService.SyncDocIndex(check: false, repoRoot: repoRoot) == 0;
-        }
+        ok &= SynchronizeIndexes(repoRoot, syncIndex);
 
         Console.WriteLine("\n  6. Synchronizing EF Core Schema Documentation...");
         bool shouldExportSchemaDocs = full || changedFiles.Any(PreCommitOpenApiService.AffectsEfCoreSchema);
@@ -122,6 +115,43 @@ public static class SelfHealService
 
         Console.WriteLine(ok ? "\nSelf-Healing Pipeline Complete." : "\n[ERROR] Self-Healing Pipeline finished with failures (see above).");
         return ok ? 0 : 1;
+    }
+
+    /// <summary>
+    /// Runs step 5 of the pipeline. By default it validates ADRs and the documentation index structure without
+    /// writing the derived shards (<c>docs/adr/&lt;domain&gt;/index.md</c>, <c>docs/ROOT_INDEX.md</c>,
+    /// <c>docs/&lt;category&gt;/INDEX.md</c>, <c>docs/&lt;category&gt;/DOC_INDEX.md</c>), which feature branches must not
+    /// commit and <c>repo-sync.yml</c> regenerates after merge. Pass <paramref name="syncIndex"/> = <c>true</c> to
+    /// rewrite them locally.
+    /// </summary>
+    /// <param name="repoRoot">Repository root to operate on.</param>
+    /// <param name="syncIndex">Whether to rewrite the derived ADR and documentation index shards.</param>
+    /// <returns><c>true</c> when every index step succeeded.</returns>
+    internal static bool SynchronizeIndexes(string repoRoot, bool syncIndex)
+    {
+        bool ok = true;
+        Console.WriteLine(syncIndex
+            ? "\n  5. Synchronizing Documentation & ADR Indexes..."
+            : "\n  5. Validating Documentation & ADR Indexes (shards are regenerated post-merge; pass --sync-index to rewrite them locally)...");
+
+        if (Directory.Exists(Path.Combine(repoRoot, "docs", "adr")))
+        {
+            if (syncIndex)
+            {
+                ok &= AdrValidatorService.SyncAdrIndex(repoRoot) == 0;
+            }
+
+            ok &= AdrValidatorService.ValidateAdrs(checkGitDiff: false, repoRoot: repoRoot);
+        }
+
+        if (Directory.Exists(Path.Combine(repoRoot, "docs")))
+        {
+            ok &= syncIndex
+                ? DocIndexSyncService.SyncDocIndex(check: false, repoRoot: repoRoot) == 0
+                : DocIndexSyncService.SyncDocIndex(check: true, repoRoot: repoRoot, enforceFreshness: false) == 0;
+        }
+
+        return ok;
     }
 
     public static string FindRepoRoot() => WorkspacePrimitives.FindRepoRoot();
