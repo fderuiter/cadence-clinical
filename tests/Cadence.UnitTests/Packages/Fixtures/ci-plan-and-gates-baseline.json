@@ -3098,7 +3098,7 @@
       "Index": 19,
       "Name": "env-vars",
       "Aliases": ["validate-environment-variables"],
-      "Checks": "Bidirectional parity of environment variables across source code, `.env.example`, and `docs/ENVIRONMENT_VARIABLES.md`, plus existence of every file path cited in `docs/ENVIRONMENT_VARIABLES.md`",
+      "Checks": "Parity of environment variables across `apps/`, `packages/`, `platform/`, and `products/` source code and `docs/env/*.json` shards (or `.env.example` and `docs/ENVIRONMENT_VARIABLES.md`), plus existence of every cited repository path (hermetic staged-blob reads in pre-commit)",
       "PreCommit": "Full",
       "PreCommitNote": null,
       "TakesFiles": false,

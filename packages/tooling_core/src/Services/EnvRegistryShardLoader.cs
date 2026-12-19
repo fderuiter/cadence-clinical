@@ -25,10 +25,20 @@ public static partial class EnvRegistryShardLoader
         IReadOnlyList<string> CitedTexts,
         IReadOnlyList<string> Errors);
 
-    public static bool HasShardedRegistry(string repoRoot) =>
-        File.Exists(Path.Combine(repoRoot, "docs", "env", "manifest.json"));
+    /// <summary>
+    /// Returns true when the repository contains a sharded <c>docs/env/manifest.json</c> registry
+    /// (reading from the staged Git index when <paramref name="reader"/> is provided).
+    /// </summary>
+    public static bool HasShardedRegistry(string repoRoot, GitIndexReader? reader = null) =>
+        reader is not null
+            ? reader.FileExists("docs/env/manifest.json")
+            : File.Exists(Path.Combine(repoRoot, "docs", "env", "manifest.json"));
 
-    public static LoadedEnvShards Load(string repoRoot)
+    /// <summary>
+    /// Loads and validates all sharded environment variable definitions under <c>docs/env/</c>,
+    /// reading from staged Git blobs when <paramref name="reader"/> is provided.
+    /// </summary>
+    public static LoadedEnvShards Load(string repoRoot, GitIndexReader? reader = null)
     {
         var concreteKeys = new HashSet<string>(StringComparer.Ordinal);
         var activeEnvKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -37,7 +47,9 @@ public static partial class EnvRegistryShardLoader
 
         string envDir = Path.Combine(repoRoot, "docs", "env");
         string manifestPath = Path.Combine(envDir, "manifest.json");
-        if (!File.Exists(manifestPath))
+        const string manifestRel = "docs/env/manifest.json";
+        bool manifestExists = reader is not null ? reader.FileExists(manifestRel) : File.Exists(manifestPath);
+        if (!manifestExists)
         {
             errors.Add($"Missing environment variable manifest at {manifestPath}");
             return new LoadedEnvShards(concreteKeys, activeEnvKeys, citedTexts, errors);
@@ -46,7 +58,21 @@ public static partial class EnvRegistryShardLoader
         List<string> domains;
         try
         {
-            using JsonDocument manifestDoc = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+            byte[] manifestBytes;
+            if (reader is not null)
+            {
+                if (!reader.TryReadBytes(manifestRel, out manifestBytes))
+                {
+                    errors.Add($"Failed to read {manifestRel} from staged Git index.");
+                    return new LoadedEnvShards(concreteKeys, activeEnvKeys, citedTexts, errors);
+                }
+            }
+            else
+            {
+                manifestBytes = File.ReadAllBytes(manifestPath);
+            }
+
+            using JsonDocument manifestDoc = JsonDocument.Parse(manifestBytes);
             JsonElement root = manifestDoc.RootElement;
             if (!root.TryGetProperty("domains", out JsonElement domainsElement) ||
                 domainsElement.ValueKind != JsonValueKind.Array)
@@ -98,17 +124,56 @@ public static partial class EnvRegistryShardLoader
             return new LoadedEnvShards(concreteKeys, activeEnvKeys, citedTexts, errors);
         }
 
-        string[] subdirs = Directory.GetDirectories(envDir);
-        if (subdirs.Length > 0)
+        string[] subdirs;
+        string[] actualFiles;
+        if (reader is { HasAuthoritativeIndex: true })
         {
-            errors.Add($"Unexpected subdirectories in docs/env: {string.Join(", ", subdirs.Select(Path.GetFileName))}");
+            const string envPrefix = "docs/env/";
+            StringComparison pathComparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            var stagedSubdirs = new SortedSet<string>(StringComparer.Ordinal);
+            var stagedFiles = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (string stagedPath in reader.Paths)
+            {
+                if (!stagedPath.StartsWith(envPrefix, pathComparison))
+                {
+                    continue;
+                }
+
+                string remainder = stagedPath[envPrefix.Length..];
+                int slashIdx = remainder.IndexOf('/');
+                if (slashIdx >= 0)
+                {
+                    stagedSubdirs.Add(remainder[..slashIdx]);
+                }
+                else if (remainder.Length > 0)
+                {
+                    stagedFiles.Add(remainder);
+                }
+            }
+
+            subdirs = [.. stagedSubdirs];
+            actualFiles = [.. stagedFiles];
+        }
+        else
+        {
+            subdirs = Directory.GetDirectories(envDir)
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+            actualFiles = Directory.GetFiles(envDir)
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .Order(StringComparer.Ordinal)
+                .ToArray();
         }
 
-        string[] actualFiles = Directory.GetFiles(envDir)
-            .Select(Path.GetFileName)
-            .OfType<string>()
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+        if (subdirs.Length > 0)
+        {
+            errors.Add($"Unexpected subdirectories in docs/env: {string.Join(", ", subdirs)}");
+        }
         string[] expectedFiles = domains
             .Select(d => $"{d}.json")
             .Append("manifest.json")
@@ -131,7 +196,21 @@ public static partial class EnvRegistryShardLoader
             string shardPath = Path.Combine(envDir, $"{domain}.json");
             try
             {
-                using JsonDocument shardDoc = JsonDocument.Parse(File.ReadAllBytes(shardPath));
+                byte[] shardBytes;
+                if (reader is not null)
+                {
+                    if (!reader.TryReadBytes(shardRel, out shardBytes))
+                    {
+                        errors.Add($"Failed to read {shardRel} from staged Git index.");
+                        continue;
+                    }
+                }
+                else
+                {
+                    shardBytes = File.ReadAllBytes(shardPath);
+                }
+
+                using JsonDocument shardDoc = JsonDocument.Parse(shardBytes);
                 JsonElement root = shardDoc.RootElement;
                 if (root.ValueKind != JsonValueKind.Object)
                 {
