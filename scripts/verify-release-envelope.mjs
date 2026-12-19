@@ -5,7 +5,7 @@
  * rollback readability (CORE-FEAT-756, CORE-FEAT-757, CORE-NFR-707).
  *
  * Usage:
- *   node scripts/verify-release-envelope.mjs --manifest <path> --qualified <path> [--owner <owner>] [--rollback-target <semver>]
+ *   node scripts/verify-release-envelope.mjs --manifest <path> --qualified <path> --owner <owner> [--rollback-target <semver>]
  *   node scripts/verify-release-envelope.mjs --verify-release-assets <sha256sums-path> <asset-path...>
  *   node scripts/verify-release-envelope.mjs --self-test
  */
@@ -142,17 +142,18 @@ export function verifyReleaseEnvelope(
     );
   } else {
     const trimmedDigests = [];
+    const requiredTargetSet = new Set(requiredTargets);
     for (const ref of imageDigests) {
-      if (
-        typeof ref !== "string" ||
-        !/^ghcr\.io\/[^/@]+\/cadence-[a-z0-9-]+@sha256:[0-9a-f]{64}$/.test(
-          ref.trim()
-        )
-      ) {
+      const trimmed = typeof ref === "string" ? ref.trim() : "";
+      const refMatch =
+        /^ghcr\.io\/[^/@]+\/cadence-([a-z0-9-]+)@sha256:[0-9a-f]{64}$/.exec(
+          trimmed
+        );
+      if (!refMatch) {
         errors.push(`Unpinned or invalid container image reference: '${ref}'.`);
         continue;
       }
-      const trimmed = ref.trim();
+      const targetName = refMatch[1];
       trimmedDigests.push(trimmed);
       if (
         expectedOwner &&
@@ -160,6 +161,11 @@ export function verifyReleaseEnvelope(
       ) {
         errors.push(
           `Container image reference '${trimmed}' does not belong to expected GHCR owner 'ghcr.io/${expectedOwner}/'.`
+        );
+      }
+      if (!requiredTargetSet.has(targetName)) {
+        errors.push(
+          `Uncatalogued container image target 'cadence-${targetName}' in '${trimmed}' is not declared in release-container-targets.json.`
         );
       }
     }
@@ -225,17 +231,19 @@ export function verifyReleaseEnvelope(
     }
   }
 
-  if (manifest.predecessor_version && minReader) {
-    const predecessor = parseSemVer(manifest.predecessor_version);
-    if (!predecessor) {
-      errors.push(
-        `Invalid predecessor_version: '${manifest.predecessor_version}'.`
-      );
-    } else if (compareSemVer(predecessor, minReader) < 0) {
-      errors.push(
-        `Overlap blocked: predecessor ${predecessor.raw} is below min_compatible_reader_version ${minReader.raw}.`
-      );
-    }
+  const predecessorRaw = manifest.predecessor_version;
+  const predecessor =
+    typeof predecessorRaw === "string" && predecessorRaw.trim().length > 0
+      ? parseSemVer(predecessorRaw)
+      : null;
+  if (!predecessor) {
+    errors.push(
+      `Invalid or missing predecessor_version SemVer: '${predecessorRaw ?? ""}'.`
+    );
+  } else if (minReader && compareSemVer(predecessor, minReader) < 0) {
+    errors.push(
+      `Overlap blocked: predecessor ${predecessor.raw} is below min_compatible_reader_version ${minReader.raw}.`
+    );
   }
 
   if (requireQualified && (!qualified || typeof qualified !== "object")) {
@@ -264,6 +272,21 @@ export function verifyReleaseEnvelope(
     ) {
       errors.push(
         `Post-qualification drift detected: source_commit '${sourceCommit}' does not match qualified source_commit '${qualified.source_commit}'.`
+      );
+    }
+    const qualifiedPredecessorRaw = qualified.predecessor_version;
+    const qualifiedPredecessor =
+      typeof qualifiedPredecessorRaw === "string" &&
+      qualifiedPredecessorRaw.trim().length > 0
+        ? parseSemVer(qualifiedPredecessorRaw)
+        : null;
+    if (!qualifiedPredecessor) {
+      errors.push(
+        `Qualification evidence envelope is missing a valid predecessor_version SemVer (got '${qualifiedPredecessorRaw ?? ""}').`
+      );
+    } else if (predecessor && predecessorRaw !== qualifiedPredecessorRaw) {
+      errors.push(
+        `Post-qualification drift detected: predecessor_version '${predecessorRaw}' does not match qualified predecessor_version '${qualifiedPredecessorRaw}'.`
       );
     }
     if (
@@ -485,6 +508,78 @@ function runSelfTest() {
   if (badRollback.ok)
     throw new Error("Expected incompatible rollback target 2.2.0 to fail.");
 
+  const { predecessor_version: _omittedPredecessor, ...missingPredecessor } =
+    base;
+  const missingPredecessorResult = verifyReleaseEnvelope(
+    missingPredecessor,
+    missingPredecessor,
+    null,
+    { owner: "fderuiter" }
+  );
+  if (missingPredecessorResult.ok)
+    throw new Error("Expected omitted predecessor_version to fail closed.");
+
+  const emptyPredecessor = { ...base, predecessor_version: "" };
+  const emptyPredecessorResult = verifyReleaseEnvelope(
+    emptyPredecessor,
+    emptyPredecessor,
+    null,
+    { owner: "fderuiter" }
+  );
+  if (emptyPredecessorResult.ok)
+    throw new Error("Expected empty predecessor_version to fail closed.");
+
+  const driftedPredecessor = { ...base, predecessor_version: "2.3.1" };
+  const driftedPredecessorResult = verifyReleaseEnvelope(
+    driftedPredecessor,
+    base,
+    null,
+    { owner: "fderuiter" }
+  );
+  if (
+    driftedPredecessorResult.ok ||
+    !driftedPredecessorResult.errors.some((err) =>
+      err.includes("predecessor_version '2.3.1'")
+    )
+  )
+    throw new Error(
+      "Expected drifted predecessor_version vs. qualified to fail closed."
+    );
+
+  const missingQualifiedPredecessorResult = verifyReleaseEnvelope(
+    base,
+    missingPredecessor,
+    null,
+    { owner: "fderuiter" }
+  );
+  if (missingQualifiedPredecessorResult.ok)
+    throw new Error(
+      "Expected missing qualified predecessor_version to fail closed."
+    );
+
+  const extraUncatalogued = {
+    ...base,
+    image_digests: [
+      ...base.image_digests,
+      "ghcr.io/fderuiter/cadence-rogue-service@sha256:" + "a".repeat(64),
+    ],
+  };
+  const extraUncataloguedResult = verifyReleaseEnvelope(
+    extraUncatalogued,
+    extraUncatalogued,
+    null,
+    { owner: "fderuiter" }
+  );
+  if (
+    extraUncataloguedResult.ok ||
+    !extraUncataloguedResult.errors.some((err) =>
+      err.includes("cadence-rogue-service")
+    )
+  )
+    throw new Error(
+      "Expected extra uncatalogued cadence-* container digest to fail closed."
+    );
+
   const sampleSums = `${"e".repeat(64)}  RELEASE_ENVELOPE_MANIFEST.json\n${"f".repeat(64)}  GHCR_IMAGE_DIGESTS.txt\n`;
   const missingAsset = verifyReleaseAssets(
     sampleSums,
@@ -509,7 +604,7 @@ function runSelfTest() {
       `Expected complete release assets to pass, got: ${completeAssets.errors.join("; ")}`
     );
 
-  console.log("verify-release-envelope self-test PASSED (12/12 scenarios).");
+  console.log("verify-release-envelope self-test PASSED (17/17 scenarios).");
 }
 
 function readJsonFile(filePath, label) {
@@ -573,12 +668,13 @@ function main() {
 
   const manifestPath = getArg("--manifest");
   const qualifiedPath = getArg("--qualified");
-  if (!manifestPath || !qualifiedPath) {
+  const owner = getArg("--owner")?.trim() ?? "";
+  if (!manifestPath || !qualifiedPath || !owner || owner.startsWith("--")) {
     console.error(
-      "::error::Both --manifest <file> and --qualified <file> are required to verify a production release against independently retained qualification evidence."
+      "::error::--manifest <file>, --qualified <file>, and --owner <owner> are required to verify a production release against independently retained qualification evidence."
     );
     console.error(
-      "Usage: node scripts/verify-release-envelope.mjs --manifest <file> --qualified <file> [--owner <owner>] [--rollback-target <semver>]"
+      "Usage: node scripts/verify-release-envelope.mjs --manifest <file> --qualified <file> --owner <owner> [--rollback-target <semver>]"
     );
     process.exit(2);
   }
@@ -588,7 +684,6 @@ function main() {
     qualifiedPath,
     "qualification evidence envelope"
   );
-  const owner = getArg("--owner");
   const rollbackTarget = getArg("--rollback-target");
 
   const result = verifyReleaseEnvelope(manifest, qualified, rollbackTarget, {
