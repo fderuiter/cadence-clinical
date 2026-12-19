@@ -188,6 +188,7 @@
     "*/Dockerfile*",
     ".dockerignore",
     ".github/workflows/ci.yml",
+    ".github/actions/docker-buildx-cached/*",
     "scripts/release-container-targets.json",
     ".config/dotnet-tools.json",
     "Cadence.slnx",

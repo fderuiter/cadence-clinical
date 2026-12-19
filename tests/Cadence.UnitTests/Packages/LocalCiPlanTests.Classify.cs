@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 using Cadence.Cli.Services;
+using Cadence.ToolingCore.Services;
 
 using FluentAssertions;
 
@@ -160,6 +161,7 @@ public partial class LocalCiPlanTests
         {
             ".dockerignore",
             ".github/workflows/ci.yml",
+            ".github/actions/docker-buildx-cached/action.yml",
         })
         {
             var allContainerResult = RunClassifyScript(allContainerDependencyPath);
@@ -392,6 +394,56 @@ public partial class LocalCiPlanTests
         {
             CiPlan.IsContainerScanTrigger(source).Should().BeTrue(
                 $"every explicit repository file copied in docker/Dockerfile.dotnet ('{source}') must be covered by CiPlan.ContainerScanTriggerGlobs");
+        }
+    }
+
+    [Fact]
+    public void ContainerScanTriggerGlobs_CoverEveryLocalCompositeActionUsedByContainerJobs()
+    {
+        string ciWorkflowPath = Path.Combine(RepoRoot(), ".github", "workflows", "ci.yml");
+        var jobs = CiWorkflowParser.ParseWorkflow(File.ReadAllLines(ciWorkflowPath));
+
+        string[] containerJobKeys = ["container-security-preflight", "container-security"];
+        var localCompositeActions = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (string jobKey in containerJobKeys)
+        {
+            var job = jobs.Should().ContainSingle(
+                j => string.Equals(j.Key, jobKey, StringComparison.Ordinal),
+                $"ci.yml must define container job '{jobKey}'").Subject;
+
+            foreach (var step in job.Steps)
+            {
+                if (step.Uses is not null && step.Uses.StartsWith("./.github/actions/", StringComparison.Ordinal))
+                {
+                    localCompositeActions.Add(step.Uses.TrimEnd('/'));
+                }
+            }
+        }
+
+        localCompositeActions.Should().NotBeEmpty(
+            "container-security-preflight and container-security must reference at least one local composite action");
+
+        var expectedActiveTargets = CiPlan.ActiveContainerScanTargets
+            .Select(t => t.Target)
+            .ToArray();
+
+        foreach (string actionUses in localCompositeActions)
+        {
+            string actionManifestPath = $"{actionUses[2..]}/action.yml";
+            CiPlan.IsContainerScanTrigger(actionManifestPath).Should().BeTrue(
+                $"local composite action '{actionUses}' used by container jobs must match CiPlan.IsContainerScanTrigger('{actionManifestPath}')");
+
+            if (!OperatingSystem.IsWindows())
+            {
+                var result = RunClassifyScript(actionManifestPath);
+                result["container_scan"].Should().Be(
+                    "true",
+                    $"local composite action '{actionUses}' used by container jobs must emit container_scan=true in ci.yml classify");
+                ExtractMatrixTargets(result["container_matrix"]).Should().BeEquivalentTo(
+                    expectedActiveTargets,
+                    $"local composite action '{actionUses}' used by container jobs must trigger all active container targets");
+            }
         }
     }
 

@@ -924,11 +924,13 @@ public partial class LocalCiPlanTests
         CiPlan.IsContainerScanTrigger("docker/sce/r/Dockerfile").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".dockerignore").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".github/workflows/ci.yml").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".github/actions/docker-buildx-cached/action.yml").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("Cadence.slnx").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".editorconfig").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("BannedSymbols.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger("tests/architecture/BannedSymbols.Http.txt").Should().BeTrue();
         CiPlan.IsContainerScanTrigger(".config/dotnet-tools.json").Should().BeTrue();
+        CiPlan.IsContainerScanTrigger(".github/actions/setup-dotnet/action.yml").Should().BeFalse();
         CiPlan.IsContainerScanTrigger(".github/dependabot.yml").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("docker/docker-compose.yml").Should().BeFalse();
         CiPlan.IsContainerScanTrigger("docker/docker-compose.tls.yml").Should().BeFalse();
