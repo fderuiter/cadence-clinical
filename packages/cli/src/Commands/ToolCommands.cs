@@ -19,12 +19,18 @@ public static class ToolCommands
         {
             Description = "Force OpenAPI specification export, API docs generation, and web client type generation",
         };
+        var syncIndex = new Option<bool>("--sync-index")
+        {
+            Description = "Also rewrite derived ADR and documentation index shards locally (normally regenerated post-merge by repo-sync.yml)",
+        };
         command.Options.Add(full);
         command.Options.Add(openApi);
+        command.Options.Add(syncIndex);
         command.SetAction(result => SelfHealService.ExecuteSelfHealing(
             full: result.GetValue(full),
             openApi: result.GetValue(openApi),
-            syncCliDocs: GateDocs.Write));
+            syncCliDocs: GateDocs.Write,
+            syncIndex: result.GetValue(syncIndex)));
     }
 
     public static void ConfigureCleanSecretsBaseline(Command command)

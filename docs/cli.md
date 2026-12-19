@@ -348,16 +348,17 @@ Resolves the repository root from any working directory (`Cadence.sln`) and runs
 1. `dotnet format whitespace` and `dotnet format style` in the repository root (scoped to changed C# files by default; full `Cadence.sln` with `--full`).
 2. Synthesized documentation marker regions (`GateDocs.Write`) across `docs/cli.md`, `docs/CI.md`, `docs/LOCAL_DEV_ENVIRONMENT.md`, `ARCHITECTURE.md`, `docs/OPERATIONAL_DATABASE.md`, and `docs/SDLC/Signature_Token_Cryptographic_Contract.md`, followed by root-wide Prettier auto-formatting across tracked JS, TS, Vue, CSS, JSON, Markdown and YAML files respecting `.prettierignore`.
 3. `baselines/secrets/` shard normalization (`SecretsBaselineCleanerService.CleanSecretsBaseline`) and upper-case `@req:PRD-...` tag sanitization in `docs/**/*.md` (excluding `docs/SDLC/runs/`).
-4. ADR domain shard synchronization (`docs/adr/<domain>/index.md`) and schema validation (`AdrValidatorService.ValidateAdrs` without git diff), category documentation shard sync (`docs/ROOT_INDEX.md`, `docs/<category>/INDEX.md`, `docs/<category>/DOC_INDEX.md`), and demo study manifest sync (`packages/demo-fixtures`).
+4. ADR schema validation (`AdrValidatorService.ValidateAdrs` without git diff) and a structural check of the category documentation shards. The derived shards (`docs/adr/<domain>/index.md`, `docs/ROOT_INDEX.md`, `docs/<category>/INDEX.md`, `docs/<category>/DOC_INDEX.md`) are regenerated post-merge by `repo-sync.yml` and rejected in feature PRs, so `fix` rewrites them only with `--sync-index`.
 5. Diff-based EF Core schema documentation (`docs/schema/`): runs `generate-schema-doc` when EF Core entities, configurations, or migrations changed (or with `--full`), skipping otherwise.
 6. Diff-based OpenAPI specifications, API Markdown pages, and web TypeScript client types: exports `docs/openapi/` and regenerates `docs/api/` when backend C# contracts changed (or with `--openapi` / `--full`), and runs `pnpm --filter web run generate:api` whenever OpenAPI specs are exported or `apps/web/src/api/generated/` is stale so `check api-clients` passes.
 
 Options:
 
-| Option      | What it does                                                                                                     |
-| ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| `--openapi` | Force full OpenAPI specification export, `docs/api/` regeneration, and `pnpm --filter web run generate:api`.     |
-| `--full`    | Force full regeneration of EF Core `docs/schema/`, all OpenAPI specs, `docs/api/`, and web OpenAPI client types. |
+| Option         | What it does                                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--openapi`    | Force full OpenAPI specification export, `docs/api/` regeneration, and `pnpm --filter web run generate:api`.     |
+| `--full`       | Force full regeneration of EF Core `docs/schema/`, all OpenAPI specs, `docs/api/`, and web OpenAPI client types. |
+| `--sync-index` | Also rewrite the derived ADR domain shards and category documentation shards locally.                            |
 
 It exits `1` if any step fails.
 
