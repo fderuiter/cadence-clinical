@@ -1042,4 +1042,30 @@ public sealed class ProductionReleaseEnvelopeWorkflowTests
             .And.Contain("--predicate-type https://cyclonedx.org/bom")
             .And.Contain("uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0");
     }
+
+    [Fact]
+    public void ReleaseWorkflows_NeverAttestAnSbomAgainstAQualificationReport()
+    {
+        string repoRoot = FindRepoRoot();
+        foreach (string workflowName in new[] { "production-pipeline.yml", "qualify-release-candidate.yml" })
+        {
+            string workflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", workflowName));
+            MatchCollection sbomSteps = Regex.Matches(
+                workflow,
+                @"uses: actions/attest-sbom@[^\n]*\n\s*with:\n(?<with>(?:\s{10,}[^\n]*\n)+)");
+
+            sbomSteps.Count.Should().BePositive($"{workflowName} attests at least one CycloneDX SBOM");
+            foreach (Match step in sbomSteps)
+            {
+                string withBlock = step.Groups["with"].Value;
+                withBlock.Should().NotContain(
+                    ".md\"",
+                    $"{workflowName} must not bind an SBOM attestation to a markdown report such as the RTM or the IQ/OQ/PQ report; attest it against the release manifest or the image it describes");
+            }
+        }
+
+        string prodWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "production-pipeline.yml"));
+        prodWorkflow.Should().NotContain("subject-path: \"tmp_etmf/Requirements_Traceability_Matrix.md\"")
+            .And.NotContain("subject-path: \"tmp_etmf/IQ_OQ_PQ_Execution_Report.md\"");
+    }
 }
