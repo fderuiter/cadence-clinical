@@ -7,11 +7,11 @@
   <ItemGroup>
     <!-- Keep PackageVersion pins globally sorted alphabetically (OrdinalIgnoreCase); enforced by DependencyValidatorService. -->
     <!-- AI model port and providers (ADR-2630). -->
-    <PackageVersion Include="Anthropic" Version="13.14.0" />
-    <PackageVersion Include="Anthropic.Aws" Version="1.0.2" />
-    <PackageVersion Include="Anthropic.Bedrock" Version="1.0.6" />
-    <PackageVersion Include="Anthropic.Foundry" Version="1.0.0" />
-    <PackageVersion Include="Anthropic.Vertex" Version="1.0.3" />
+    <PackageVersion Include="Anthropic" Version="13.20.0" />
+    <PackageVersion Include="Anthropic.Aws" Version="1.0.4" />
+    <PackageVersion Include="Anthropic.Bedrock" Version="1.1.3" />
+    <PackageVersion Include="Anthropic.Foundry" Version="1.0.2" />
+    <PackageVersion Include="Anthropic.Vertex" Version="1.0.7" />
     <!-- Aspire AppHost & Orchestration (keep all Aspire.Hosting.* packages aligned with Aspire.AppHost.Sdk in Cadence.AppHost.csproj). -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="$(AspireHostingVersion)" />
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="$(AspireHostingVersion)" />
