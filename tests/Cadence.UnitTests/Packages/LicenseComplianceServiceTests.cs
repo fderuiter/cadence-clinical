@@ -161,6 +161,81 @@ public sealed class LicenseComplianceServiceTests : IDisposable
     }
 
     [Fact]
+    public void ValidateLicenses_NuGet_FailsClosedWhenAProjectAssetsFileIsUnreadable()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero));
+        WriteValidPolicy();
+
+        string nugetCache = Path.Combine(_root, "nuget-cache");
+        string escapedCache = nugetCache.Replace("\\", "\\\\");
+        Write("apps/demo/obj/project.assets.json", $$"""
+            {
+              "packageFolders": { "{{escapedCache}}": {} },
+              "libraries": {
+                "GoodLib/1.0.0": { "type": "package", "path": "goodlib/1.0.0" }
+              }
+            }
+            """);
+        Write("nuget-cache/goodlib/1.0.0/goodlib.nuspec",
+            """<package><metadata><id>GoodLib</id><version>1.0.0</version><license type="expression">MIT</license></metadata></package>""");
+
+        LicenseComplianceService.ValidateLicenses(_root, clock: clock)
+            .Should().Be(0, "the readable project's MIT package passes on its own");
+
+        // A second project's restore graph is truncated, so its packages were never checked.
+        Write("apps/other/obj/project.assets.json", "{");
+
+        LicenseComplianceService.ValidateLicenses(_root, clock: clock)
+            .Should().Be(1, "an unreadable project.assets.json must fail the gate instead of skipping that project");
+    }
+
+    [Fact]
+    public void ValidateLicenses_NuGet_RejectsCommercialLicenseFileWithAppendedPermissiveNotices()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero));
+        WriteValidPolicy();
+
+        string nugetCache = Path.Combine(_root, "nuget-cache");
+        string escapedCache = nugetCache.Replace("\\", "\\\\");
+        Write("apps/demo/obj/project.assets.json", $$"""
+            {
+              "packageFolders": { "{{escapedCache}}": {} },
+              "libraries": {
+                "VendorLib/8.0.0": { "type": "package", "path": "vendorlib/8.0.0" }
+              }
+            }
+            """);
+        Write("nuget-cache/vendorlib/8.0.0/vendorlib.nuspec",
+            """<package><metadata><id>VendorLib</id><version>8.0.0</version><license type="file">LICENSE.txt</license></metadata></package>""");
+
+        // A plain MIT license file is classified as MIT and passes.
+        Write("nuget-cache/vendorlib/8.0.0/LICENSE.txt", """
+            MIT License
+
+            Permission is hereby granted, free of charge, to any person obtaining a copy of this software.
+
+            THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+            """);
+        LicenseComplianceService.ValidateLicenses(_root, clock: clock)
+            .Should().Be(0, "a plain MIT license file is permissive");
+
+        // A commercial license with an appended MIT third-party notice must not read as MIT.
+        Write("nuget-cache/vendorlib/8.0.0/LICENSE.txt", """
+            Vendor Commercial License Agreement
+
+            This software is licensed under a commercial license. Use requires a paid subscription.
+
+            Third-party notices:
+
+            Permission is hereby granted, free of charge, to any person obtaining a copy of this software.
+
+            THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+            """);
+        LicenseComplianceService.ValidateLicenses(_root, clock: clock)
+            .Should().Be(1, "a commercial license file with appended MIT notices must fail closed");
+    }
+
+    [Fact]
     public void ValidateLicenses_NuGet_EnforcesBuildTimeOnlyPrivateAssetsInvariant()
     {
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero));
