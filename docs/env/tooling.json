@@ -217,6 +217,24 @@
       ]
     },
     {
+      "key": "CADENCE_ENFORCE_ADR_REGISTER_FRESHNESS",
+      "read_by": "`packages/tooling_core/src/Services/AdrValidatorService.ShardIndexing.cs`, `tests/architecture/AdrGovernanceTests.cs`, and `.github/workflows/repo-sync.yml` (`1` or `true` enforces byte-for-byte freshness of derived `docs/adr/adr-registry.json`, `docs/adr/README.md`, and `docs/adr/<domain>/index.md` shards in addition to structural ADR invariants)",
+      "default": "off",
+      "example_value": "",
+      "example_comment": [
+        "Enforce strict freshness of derived ADR register and domain index shards (`docs/adr/adr-registry.json`, `docs/adr/README.md`, `docs/adr/*/index.md`) (\"1\" or \"true\" to enable)."
+      ]
+    },
+    {
+      "key": "CADENCE_ENFORCE_DOC_INDEX_FRESHNESS",
+      "read_by": "`packages/tooling_core/src/Services/DocIndexSyncService.cs` and `.github/workflows/repo-sync.yml` (`1` or `true` enforces completeness and on-disk freshness of derived `docs/ROOT_INDEX.md`, `docs/*/INDEX.md`, and `docs/*/DOC_INDEX.md` shards in addition to structural table/hub checks)",
+      "default": "off",
+      "example_value": "",
+      "example_comment": [
+        "Enforce strict freshness of derived documentation index shards (`docs/ROOT_INDEX.md`, `docs/*/INDEX.md`, `docs/*/DOC_INDEX.md`) (\"1\" or \"true\" to enable)."
+      ]
+    },
+    {
       "key": "CADENCE_UPDATE_GOLDEN",
       "read_by": "`tests/Cadence.UnitTests/Packages/UsdmDesignImporterTests.cs` (`1` rewrites the expected design of the USDM import golden test; review the diff before committing)",
       "default": "off",
