@@ -35,8 +35,8 @@ public static class DocsAndGovernanceGates
             ctx => MarkdownValidatorService.ValidateMarkdown(ctx.Files, ctx.RepoRoot, ctx.PreCommit, ctx.IndexReader) == 0)
         { TakesFiles = true },
         new("env-vars", ["validate-environment-variables"],
-            "Bidirectional parity of environment variables across source code, `.env.example`, and `docs/ENVIRONMENT_VARIABLES.md`, plus existence of every file path cited in `docs/ENVIRONMENT_VARIABLES.md`",
-            ctx => EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: ctx.RepoRoot) == 0),
+            "Parity of environment variables across `apps/`, `packages/`, `platform/`, and `products/` source code and `docs/env/*.json` shards (or `.env.example` and `docs/ENVIRONMENT_VARIABLES.md`), plus existence of every cited repository path (hermetic staged-blob reads in pre-commit)",
+            ctx => EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: ctx.RepoRoot, preCommit: ctx.PreCommit, indexReader: ctx.IndexReader) == 0),
         new("dev-env", ["validate-dev-environment", "dev-environment"],
             "Service ports, Vite ports, database schemas, `core` profile hosts, and standalone startup keys in `docs/LOCAL_DEV_ENVIRONMENT.md` match `ServiceTopology`, the gateway, and the Aspire AppHost",
             ctx => DevEnvironmentValidatorService.ValidateDevEnvironment(ctx.RepoRoot) == 0),

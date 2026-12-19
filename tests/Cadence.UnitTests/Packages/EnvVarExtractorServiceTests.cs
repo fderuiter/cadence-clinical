@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 
 using Cadence.Cli.Commands;
@@ -147,6 +148,207 @@ public class EnvVarExtractorServiceTests
             Environment.SetEnvironmentVariable("CADENCE_ENFORCE_ENV_REGISTRY_FRESHNESS", prior);
             Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void ExtractAndValidateEnvVars_Shards_DetectsUndocumentedVarsInPlatformAndProducts()
+    {
+        string tempDir = CreateTempShardedEnvRepo();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir, "platform", "host"));
+            Directory.CreateDirectory(Path.Combine(tempDir, "products", "beacon"));
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "platform", "host", "PlatformOptions.cs"),
+                """
+                namespace Demo.Platform;
+                public sealed class PlatformOptions
+                {
+                    public const string ConfigurationKey = "PLATFORM_ONLY_KEY";
+                }
+                """);
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "products", "beacon", "BeaconProtocol.cs"),
+                """
+                namespace Demo.Products;
+                public static class BeaconProtocol
+                {
+                    public const string SecretEnvVar = "PRODUCT_ONLY_SECRET";
+                    public static string? Read(Microsoft.Extensions.Configuration.IConfiguration cfg) => cfg[SecretEnvVar];
+                }
+                """);
+
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir)
+                .Should().Be(1, "undocumented env vars in platform/ and products/ must fail closed");
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "docs", "env", "database.json"),
+                """
+                {
+                  "domain": "database",
+                  "title": "Database",
+                  "columns": ["Key", "Read by", "Default", "Required"],
+                  "entries": [
+                    {
+                      "key": "PLATFORM_ONLY_KEY",
+                      "read_by": "`platform/host/PlatformOptions.cs`",
+                      "default": "none",
+                      "required": "yes",
+                      "example_value": "val1"
+                    },
+                    {
+                      "key": "PRODUCT_ONLY_SECRET",
+                      "read_by": "`products/beacon/BeaconProtocol.cs`",
+                      "default": "none",
+                      "required": "yes",
+                      "example_value": "val2"
+                    }
+                  ]
+                }
+                """);
+
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir)
+                .Should().Be(0, "declaring platform/ and products/ keys in docs/env/*.json must pass");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("platform/host/MissingPlatformFile.cs")]
+    [InlineData("products/beacon/MissingProductFile.cs")]
+    public void ExtractAndValidateEnvVars_Shards_RejectsBrokenCitedPathsUnderPlatformAndProducts(string missingCitedPath)
+    {
+        string tempDir = CreateTempShardedEnvRepo(
+            hostingShardJson: $$"""
+                {
+                  "domain": "hosting",
+                  "title": "Hosting",
+                  "columns": ["Key", "Read by", "Default", "Required"],
+                  "entries": [
+                    {
+                      "key": "EXISTING_SHARD_VAR",
+                      "read_by": "`{{missingCitedPath}}`",
+                      "default": "none",
+                      "required": "no",
+                      "example_value": "val"
+                    }
+                  ]
+                }
+                """);
+        try
+        {
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir)
+                .Should().Be(1, $"broken cited path '{missingCitedPath}' must fail closed");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExtractAndValidateEnvVars_PreCommit_ReadsStagedGitIndexHermetically()
+    {
+        string tempDir = CreateTempShardedEnvRepo();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir, "products", "beacon"));
+            string productFile = Path.Combine(tempDir, "products", "beacon", "BeaconService.cs");
+            string shardFile = Path.Combine(tempDir, "docs", "env", "database.json");
+            File.WriteAllText(productFile, "namespace Demo;\npublic static class BeaconService { }\n");
+
+            RunGit(tempDir, "init");
+            RunGit(tempDir, "config", "user.email", "test@cadence.local");
+            RunGit(tempDir, "config", "user.name", "Cadence Test");
+            RunGit(tempDir, "add", ".");
+            RunGit(tempDir, "-c", "commit.gpgsign=false", "commit", "-m", "initial");
+
+            // Case 1: Unstaged undocumented var on disk must NOT fail pre-commit when the staged index is clean.
+            File.WriteAllText(
+                productFile,
+                """
+                namespace Demo;
+                public static class BeaconService
+                {
+                    public const string ConfigurationKey = "UNSTAGED_BEACON_SECRET";
+                }
+                """);
+
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir, preCommit: false)
+                .Should().Be(1, "working-tree scan must catch the unstaged undocumented variable");
+
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir, preCommit: true)
+                .Should().Be(0, "pre-commit mode must read staged blobs and ignore unstaged working-tree edits");
+
+            using (var sharedReader = GitIndexReader.TryOpen(tempDir))
+            {
+                sharedReader.Should().NotBeNull();
+                EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir, preCommit: true, indexReader: sharedReader)
+                    .Should().Be(0, "pre-commit mode with a shared GitIndexReader must also pass on a clean index");
+            }
+
+            // Case 2: Staged undocumented var must fail pre-commit even if an unstaged docs/env/*.json edit declares it on disk.
+            RunGit(tempDir, "add", "products/beacon/BeaconService.cs");
+            File.WriteAllText(
+                shardFile,
+                """
+                {
+                  "domain": "database",
+                  "title": "Database",
+                  "columns": ["Key", "Read by", "Default", "Required"],
+                  "entries": [
+                    {
+                      "key": "UNSTAGED_BEACON_SECRET",
+                      "read_by": "`products/beacon/BeaconService.cs`",
+                      "default": "none",
+                      "required": "yes",
+                      "example_value": "val"
+                    }
+                  ]
+                }
+                """);
+
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir, preCommit: false)
+                .Should().Be(0, "working-tree scan sees the unstaged shard declaration on disk");
+
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir, preCommit: true)
+                .Should().Be(1, "pre-commit mode must reject staged undocumented var even when unstaged docs/env/*.json declares it on disk");
+
+            // Once the shard declaration is staged as well, pre-commit passes.
+            RunGit(tempDir, "add", "docs/env/database.json");
+            EnvVarExtractorService.ExtractAndValidateEnvVars(checkOnly: true, repoRoot: tempDir, preCommit: true)
+                .Should().Be(0, "staging the matching docs/env/*.json declaration must satisfy pre-commit");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static void RunGit(string workingDir, params string[] args)
+    {
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (string arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        using Process proc = Process.Start(psi)!;
+        string stdout = proc.StandardOutput.ReadToEnd();
+        string stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+        proc.ExitCode.Should().Be(0, $"git {string.Join(' ', args)} failed: {stdout}\n{stderr}");
     }
 
     private static string CreateTempShardedEnvRepo(
