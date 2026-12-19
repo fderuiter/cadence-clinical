@@ -62,7 +62,7 @@ jobs:
         startsWith(github.ref, 'refs/tags/v')
       ))
     concurrency:
-      group: nightly-assurance-container-scan-${{ github.ref }}
+      group: nightly-assurance-container-scan-${{ github.ref }}-${{ matrix.target }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30

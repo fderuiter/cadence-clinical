@@ -12,8 +12,8 @@ namespace Cadence.ToolingCore.Services;
 /// <c>sha256:</c> digests on <c>docker://</c> references, <c>persist-credentials: false</c> on <c>actions/checkout</c>,
 /// least-privilege workflow token permissions, ref-guarded <c>workflow_dispatch</c> controls with typed inputs,
 /// blocking direct or nested <c>inputs.*</c> and untrusted <c>github.event.*</c> / <c>github.head_ref</c> interpolation
-/// in <c>run:</c> scripts, bot actor gating on <c>issue_comment</c> mutation jobs, and explicit bounded job-level
-/// <c>timeout-minutes</c>.
+/// in <c>run:</c> scripts, bot actor gating on <c>issue_comment</c> mutation jobs, explicit bounded job-level
+/// <c>timeout-minutes</c>, and matrix job-level <c>concurrency.group</c> partitioning.
 /// </summary>
 public static partial class WorkflowSecurityValidatorService
 {

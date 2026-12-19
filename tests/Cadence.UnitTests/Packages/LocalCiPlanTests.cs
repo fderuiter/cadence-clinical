@@ -968,7 +968,7 @@ public partial class LocalCiPlanTests
         legacySection.Should().Contain("max-parallel: 6")
             .And.Contain("fail-fast: false")
             .And.Contain("timeout-minutes: 30")
-            .And.Contain("group: nightly-assurance-container-scan-${{ github.ref }}")
+            .And.Contain("group: nightly-assurance-container-scan-${{ github.ref }}-${{ matrix.target }}")
             .And.Contain("cancel-in-progress: false")
             .And.Contain("(inputs.target_suite == 'container-scan' || inputs.target_suite == 'all')");
 

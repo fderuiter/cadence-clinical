@@ -28,6 +28,9 @@ public static partial class WorkflowSecurityValidatorService
     [GeneratedRegex(@"\b(?:gh\s+release\s+(?:create|upload|edit)|docker\s+push)\b")]
     private static partial Regex PublishCommandRegex();
 
+    [GeneratedRegex(@"\$\{\{(?:(?!\}\}).)*(?:(?<![.\w])matrix\.[A-Za-z0-9_-]+|(?<![.\w])matrix\[|\btoJSON\s*\(\s*matrix\s*\))", RegexOptions.IgnoreCase)]
+    private static partial Regex MatrixContextExpressionRegex();
+
     private static void ValidateWorkflowPermissionsAndTriggers(
         string relativePath,
         ParsedWorkflow workflow,
@@ -61,6 +64,24 @@ public static partial class WorkflowSecurityValidatorService
                 triggersWorkflowDispatch,
                 errors);
             ValidateJobTimeout(relativePath, job, errors);
+            ValidateJobMatrixConcurrency(relativePath, job, errors);
+        }
+    }
+
+    private static void ValidateJobMatrixConcurrency(
+        string relativePath,
+        ParsedJob job,
+        List<string> errors)
+    {
+        if (!job.HasMatrix || job.ConcurrencyGroup is not { } concurrencyGroup)
+        {
+            return;
+        }
+
+        if (!MatrixContextExpressionRegex().IsMatch(concurrencyGroup.RawValue))
+        {
+            errors.Add(
+                $"{relativePath}:{concurrencyGroup.LineNumber}: Matrix job '{job.Key}' declares job-level concurrency group '{concurrencyGroup.RawValue}' without a 'matrix.*' discriminator; include '${{{{ matrix.<key> }}}}' so sibling matrix legs do not cancel each other.");
         }
     }
 
