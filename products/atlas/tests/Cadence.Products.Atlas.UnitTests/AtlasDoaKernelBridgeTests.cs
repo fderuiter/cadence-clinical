@@ -373,6 +373,172 @@ public sealed class AtlasDoaKernelBridgeTests
             ct);
         revokeResult.EffectiveImmediately.Should().BeFalse("EffectiveImmediately must be false when active grant is still returned on read-back");
     }
+
+    [Fact]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task HttpKernelTrustAuthorityBridge_StudySiteGrant_DoesNotAuthorizeDelegationForAnotherStudyAtTheSameSite()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenantId = ClinicalTenantId.New();
+        var studyA = ClinicalStudyId.New();
+        var studyB = ClinicalStudyId.New();
+        var siteX = ClinicalSiteId.New();
+        Guid studySiteAx = Guid.CreateVersion7();
+        Guid parentGrantId = Guid.CreateVersion7();
+        var clock = new FixedTestGxPClock(new DateTimeOffset(2026, 12, 20, 16, 0, 0, TimeSpan.Zero));
+
+        object SiteGrant(Guid grantId, string capability) => new
+        {
+            grant_id = grantId,
+            capability,
+            capabilities = new[] { capability },
+            scope_level = "StudySite",
+            scope_target_id = studySiteAx,
+            study_id = studyA.Value,
+            study_code = StudyCode,
+            site_id = siteX.Value,
+            site_code = SiteCode,
+            study_site_id = studySiteAx,
+            with_grant_option = true,
+            in_effect = true,
+            revoked = false,
+        };
+
+        using HttpClient httpClient = CreateGrantListClient(
+            [SiteGrant(parentGrantId, "collection.record"), SiteGrant(Guid.CreateVersion7(), "grant.issue")]);
+        var bridge = new HttpKernelTrustAuthorityBridge(httpClient, clock);
+        GxPCallerContext caller = Caller("crc-coordinator", tenantId, studyA, siteX);
+
+        GxPDelegatorAuthorityCheck otherStudy = await bridge.VerifyDelegatorAuthorityAsync(caller, "collection.record", studyB, siteX, SiteCode, ct);
+        otherStudy.IsAuthorized.Should().BeFalse("a Study A / Site X grant must not authorize delegation for Study B at Site X");
+        otherStudy.ParentGrantId.Should().BeNull();
+
+        GxPDelegatorAuthorityCheck sameStudy = await bridge.VerifyDelegatorAuthorityAsync(caller, "collection.record", studyA, siteX, SiteCode, ct);
+        sameStudy.IsAuthorized.Should().BeTrue();
+        sameStudy.ParentGrantId.Should().Be(parentGrantId);
+    }
+
+    [Fact]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task HttpKernelTrustAuthorityBridge_StudyCountryGrant_DoesNotAuthorizeDelegationStudyWideThroughTheScopeKey()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenantId = ClinicalTenantId.New();
+        var studyA = ClinicalStudyId.New();
+        var siteInAnotherCountry = ClinicalSiteId.New();
+        var clock = new FixedTestGxPClock(new DateTimeOffset(2026, 12, 20, 16, 5, 0, TimeSpan.Zero));
+
+        object CountryGrant(string capability) => new
+        {
+            grant_id = Guid.CreateVersion7(),
+            capability,
+            capabilities = new[] { capability },
+            scope_level = "StudyCountry",
+            scope_target_id = studyA.Value,
+            scope_country = "US",
+            study_id = studyA.Value,
+            study_code = StudyCode,
+            with_grant_option = true,
+            in_effect = true,
+            revoked = false,
+        };
+
+        using HttpClient httpClient = CreateGrantListClient([CountryGrant("collection.record"), CountryGrant("grant.issue")]);
+        var bridge = new HttpKernelTrustAuthorityBridge(httpClient, clock);
+        GxPCallerContext caller = Caller("country-lead", tenantId, studyA, siteInAnotherCountry);
+
+        GxPDelegatorAuthorityCheck byStudyCode = await bridge.VerifyDelegatorAuthorityAsync(
+            caller, "collection.record", studyA, siteInAnotherCountry, StudyCode, ct);
+        byStudyCode.IsAuthorized.Should().BeFalse("a grant limited to one country must not cover every site in the study");
+
+        GxPDelegatorAuthorityCheck byStudyId = await bridge.VerifyDelegatorAuthorityAsync(
+            caller, "collection.record", studyA, siteInAnotherCountry, studyA.Value.ToString("D"), ct);
+        byStudyId.IsAuthorized.Should().BeFalse();
+    }
+
+    [Fact]
+    [GxPRequirement("SRS-SYS-005")]
+    public async Task KernelTrustAuthorityBridge_StudySiteGrant_DoesNotAuthorizeDelegationForAnotherStudyAtTheSameSite()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenantId = ClinicalTenantId.New();
+        var studyA = ClinicalStudyId.New();
+        var studyB = ClinicalStudyId.New();
+        var siteX = ClinicalSiteId.New();
+        Guid studySiteAx = Guid.CreateVersion7();
+        Guid parentGrantId = Guid.CreateVersion7();
+        var clock = new FixedTestGxPClock(new DateTimeOffset(2026, 12, 20, 16, 10, 0, TimeSpan.Zero));
+
+        KernelGrantReadModel SiteGrant(Guid grantId, string capability) => new(
+            GrantId.FromGuid(grantId),
+            VersionIndex: 1,
+            ParentGrantId: null,
+            GranteeKind: ActorKind.Person,
+            GranteeId: "crc-coordinator",
+            Capability: capability,
+            RoleId: null,
+            RoleCode: null,
+            RoleName: null,
+            Capabilities: [capability],
+            ScopeLevel: ScopeLevel.StudySite,
+            ScopeTargetId: studySiteAx,
+            ScopeCountry: null,
+            StudyId: StudyId.FromGuid(studyA.Value),
+            StudyCode: StudyCode,
+            SiteId: SiteId.FromGuid(siteX.Value),
+            SiteCode: SiteCode,
+            StudySiteId: StudySiteId.FromGuid(studySiteAx),
+            WithGrantOption: true,
+            IssuedBy: "sponsor-admin",
+            InEffect: true,
+            ValidFrom: clock.UtcNow.AddDays(-1),
+            ValidTo: null,
+            Revoked: false,
+            Periods: []);
+
+        var bridge = new KernelTrustAuthorityBridge(
+            new FakeKernelCommandSender(clock),
+            new FakeKernelTrustReader([SiteGrant(parentGrantId, "collection.record"), SiteGrant(Guid.CreateVersion7(), "grant.issue")]),
+            new FakeAuthorityEvaluator { NextResult = true },
+            clock,
+            new FakeStudyDirectory(studyA.Value, siteX.Value, studySiteAx, StudyCode, SiteCode));
+        GxPCallerContext caller = Caller("crc-coordinator", tenantId, studyA, siteX);
+
+        GxPDelegatorAuthorityCheck otherStudy = await bridge.VerifyDelegatorAuthorityAsync(caller, "collection.record", studyB, siteX, SiteCode, ct);
+        otherStudy.IsAuthorized.Should().BeFalse("a Study A / Site X grant must not authorize delegation for Study B at Site X");
+
+        GxPDelegatorAuthorityCheck sameStudy = await bridge.VerifyDelegatorAuthorityAsync(caller, "collection.record", studyA, siteX, SiteCode, ct);
+        sameStudy.IsAuthorized.Should().BeTrue();
+        sameStudy.ParentGrantId.Should().Be(parentGrantId);
+    }
+
+    private static HttpClient CreateGrantListClient(object[] grantRows)
+    {
+        var handler = new DelegateHttpMessageHandler((req, _) =>
+        {
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/v1/kernel/grants")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(grantRows), Encoding.UTF8, "application/json"),
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest));
+        });
+
+        return new HttpClient(handler) { BaseAddress = new Uri("https://kernel.internal") };
+    }
+
+    private static GxPCallerContext Caller(string actorId, ClinicalTenantId tenantId, ClinicalStudyId studyId, ClinicalSiteId siteId) =>
+        new(
+            actorId,
+            tenantId,
+            new HashSet<string>(["study_coordinator"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([siteId.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyId.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
 }
 
 internal sealed class FixedTestGxPClock(DateTimeOffset utcNow) : IGxPClock

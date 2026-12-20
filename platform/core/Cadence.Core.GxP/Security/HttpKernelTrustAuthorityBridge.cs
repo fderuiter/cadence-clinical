@@ -292,11 +292,30 @@ public sealed class HttpKernelTrustAuthorityBridge(
             return grant.StudyId == st.Value || grant.ScopeTargetId == st.Value;
         }
 
-        if (siteId is { IsEmpty: false } s && parsedLevel == ScopeLevel.StudySite)
+        if (parsedLevel == ScopeLevel.StudySite)
         {
+            // A site can serve several studies, so a site-level grant covers the request only for its own study.
+            // A grant that names no study cannot be shown to cover a study-bound request, so it fails closed.
+            if (siteId is not { IsEmpty: false } s)
+            {
+                return false;
+            }
+
+            if (studyId is { IsEmpty: false } requestedStudy && grant.StudyId != requestedStudy.Value)
+            {
+                return false;
+            }
+
             return grant.StudySiteId == s.Value
                 || grant.SiteId == s.Value
                 || grant.ScopeTargetId == s.Value;
+        }
+
+        if (parsedLevel == ScopeLevel.StudyCountry)
+        {
+            // The bridge does not know the target site's country, so a country-limited grant never covers a
+            // site or study request here; matching it on the study id or code would widen it to the whole study.
+            return false;
         }
 
         if (!string.IsNullOrWhiteSpace(scopeKey))
