@@ -12,23 +12,29 @@ Report vulnerabilities privately through [SECURITY.md](../SECURITY.md).
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Linear workspace `cadence-clinical`, team **CAD**               | Planned work: every Now and Next issue, review findings, and their projects.         |
 | [Parity ledger](parity/README.md) (`docs/parity/ledger/*.json`) | Requirement status and evidence. The ledger, not Linear, decides when a row is done. |
-| GitHub Issues (forms in `.github/ISSUE_TEMPLATE/`)              | Public reports and legacy issue history. Issue sync with Linear is off.              |
+| GitHub Issues (forms in `.github/ISSUE_TEMPLATE/`)              | Public reports and legacy issue history. New reports sync into Linear (see below).   |
 | Discussions                                                     | Feedback, questions, and raw ideas that are not committed work.                      |
 
 Linear is a planning tool, not a validated GxP record. Qualification evidence stays in the
 repository: the ledger row, its tests, the merged PR and the generated RTM and IQ/OQ/PQ outputs.
-Never treat a Linear status as proof that a requirement is met.
+Internal review and acceptance receipts live in Linear as engineering evidence (see
+[Review findings and acceptance receipts](#review-findings-and-acceptance-receipts)); they are not
+regulatory sign-off. Never treat a Linear status as proof that a requirement is met.
 
 ### Public intake and rollout
 
-GitHub Issues remain open for public reports, but do not mirror the internal backlog. Only the bug
-report form applies GitHub labels (`type:bug`, `status:needs-triage`); these are intake labels, not
-Linear planning status. Review the repository’s open GitHub reports separately from CAD Triage,
-including unlabeled feature and maintenance reports. For a report that warrants work, search CAD for
-an existing ticket. A maintainer can link the public report from
-that ticket or create one scoped ticket in Triage when capacity permits. Keep private details in
-approved systems and do not publish Linear issue descriptions, private links, trial data, credentials,
-or confidential logs. Do not expect a status change or comment to propagate between trackers.
+GitHub Issues remain open for public reports. GitHub issue sync runs in one direction for new
+issues: a new GitHub issue creates a linked CAD ticket, and a new CAD ticket never creates a GitHub
+issue, so the internal backlog is not mirrored. Once a pair exists, updates to it flow both ways, so
+anything written on a synced CAD ticket can reach the public report. Only the bug report form applies
+GitHub labels (`type:bug`, `status:needs-triage`); these are intake labels, not Linear planning status.
+
+Triage an imported report on its synced CAD ticket rather than creating a second one, and search CAD
+for an existing ticket before creating work. When a report needs internal work, create a separate
+native CAD ticket for that deliverable and link the public report from it. Keep internal context,
+private links, sponsor details, trial or participant data, credentials and private test logs off
+synced pairs and out of public GitHub. Do not close, edit or relabel a synced pair without accepting
+its public effect.
 
 Pull-request linking is separate from GitHub Issue sync. There is no automatic issue creation for
 unlinked merges in this rollout. If the Free plan is at its 250 non-archived issue limit, preserve
@@ -63,15 +69,19 @@ project also has a "Parity audit" milestone for rows that still read Unassessed.
 `Triage → Backlog → Todo → In Progress → In Review → Done → Verified`, with `Canceled` and
 `Duplicate` as closed states.
 
-| State       | Meaning                                                                                        |
-| ----------- | ---------------------------------------------------------------------------------------------- |
-| Triage      | New review findings and public reports a maintainer promotes. Review weekly.                   |
-| Backlog     | Accepted, not yet admitted. Next-horizon work lives here with a priority.                      |
-| Todo        | Now-horizon work that meets the Definition of Ready.                                           |
-| In Progress | Implementation has started; opening a linked draft PR moves the issue here.                    |
-| In Review   | Review has started; a linked PR's review request or review activity moves the issue here.      |
-| Done        | A linked PR closes the issue on merge, or a maintainer records completion evidence.            |
-| Verified    | GxP-critical only: the ledger row reads Implemented with test evidence at the merged revision. |
+Linear's native pull-request mapping is the only intended automated status path for linked PRs: it
+moves an issue to In Progress or In Review as the table says, and is not a one-way state machine. Every other status
+change, and the priority, project, milestone, labels, assignee and scope, belongs to the maintainer.
+
+| State       | Meaning                                                                                                                                   |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Triage      | New blocking review findings and imported public reports. Review weekly.                                                                  |
+| Backlog     | Accepted, not yet admitted. Next-horizon work lives here with a priority.                                                                 |
+| Todo        | Now-horizon work that meets the Definition of Ready.                                                                                      |
+| In Progress | Implementation has started. Opening a linked draft or open PR, or closing it unmerged, moves the issue here.                              |
+| In Review   | A linked PR's review request, review activity, readiness for merge, or merge moves the issue here.                                        |
+| Done        | Only the maintainer moves an issue here, after checking acceptance evidence. A merge never means Done.                                    |
+| Verified    | GxP-critical only, and a separate manual maintainer decision: the ledger row reads Implemented with test evidence at the merged revision. |
 
 ### Labels
 
@@ -114,8 +124,10 @@ row's `parity_status`, `pr_ref` and `last_verified_sha` in the same PR or its fo
 ## Linking pull requests
 
 Put the actual Linear key in the PR title or description. Use `Fixes CAD-<number>` only when the
-merge completes the ticket. Use `Refs CAD-<number>` for partial or follow-up work: it links the PR
-and can advance review states, but does not mark the ticket Done on merge. A branch copied from the
+merge fulfils the ticket's acceptance criteria. Use `Refs CAD-<number>` for partial, contributing or
+follow-up work. Either keyword links the PR and lets the native mapping move the ticket to In Progress
+or In Review; neither marks it Done on merge. GitHub linkbacks can expose the linked ticket's details,
+so link only public-safe CAD tickets from a public PR. A branch copied from the
 issue can also link the PR, but does not replace an explicit closing or contributing reference.
 GitHub issue closing references (for example, `Closes #123`) are separate and only close the public
 report when appropriate.
@@ -124,6 +136,31 @@ This applies to planned human and agent work alike. If no ticket applies (for ex
 unplanned dependency maintenance), or filing is temporarily blocked, explain why in the PR and
 link any relevant public source. Never invent a key or repurpose an unrelated ticket. Before
 requiring the link in CI, verify one real ticket-to-PR handoff and its state transitions.
+
+## Review findings and acceptance receipts
+
+Every pull request gets an independent behavioral review before merge. The review is one native
+GitHub **Comment** review per batch, anchored to the reviewed head, with each finding marked
+blocking, non-blocking or question and giving its location, effect and requested correction. Each
+review ends with an explicit conclusion at the full current head and target: BLOCKED, INCOMPLETE or
+ZERO OPEN BLOCKERS. A changed head needs a fresh conclusion. Reviews never approve or merge, and
+silence never clears a finding.
+
+File each blocking finding into CAD Triage with the **Review finding** template (PR and reviewed
+commit, severity, what breaks and for whom, what proves the fix) after searching for an existing
+ticket. The reviewer may push a fix to an open PR's branch and leave a handoff comment that lists the
+fix, its commit and its test and asks the PR's author to review it. For a PR that has already merged,
+the fix goes in one follow-up PR from `main`, which the reviewer carries until CI is green and then
+hands to the maintainer to merge.
+
+After the maintainer merges, the reviewer checks that the merge reached the intended branch, compares
+the merged tree with the reviewed work, tests at the merged revision, and assesses each acceptance
+criterion. The result is one receipt per ticket and merged revision, posted as an internal comment on
+the ticket the PR delivers and on its parent where there is one, and read back after writing. A receipt
+uses full commit IDs and a verdict of PASS (stated scope only), PARTIAL, FAIL or BLOCKED. A changed
+result gets a new receipt that names the one it supersedes. Receipts never go on a public PR. A
+receipt is evidence for the maintainer's decision, not acceptance: the maintainer decides acceptance
+and moves the ticket to Done.
 
 ## Definition of Ready
 
