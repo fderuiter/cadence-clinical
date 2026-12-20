@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -10,6 +11,7 @@ using Cadence.Apps.Fileshare.Domain;
 using Cadence.Apps.Fileshare.Infrastructure.Persistence;
 using Cadence.Apps.Quality.Domain;
 using Cadence.Apps.Quality.Infrastructure.Persistence;
+using Cadence.Core.Domain.Audit;
 using Cadence.Database;
 using Cadence.Kernel.Time;
 using Cadence.Testing;
@@ -245,5 +247,74 @@ public class GxPAuditTrailGenerationTests
         int written = await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         written.Should().Be(0);
+    }
+
+    [Fact]
+    [Trait("Category", "GxP_OQ")]
+    [GxPRequirement("PRD-SYS-001")]
+    public async Task SaveChanges_WithDirectAuditEntryAndSameEntityMutation_ChainsLinearlyWithoutForking()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var options = new DbContextOptionsBuilder<CtmsDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .AddInterceptors(new GxPAuditInterceptor(() => TestUser, SystemClock.Instance))
+            .Options;
+
+        await using var context = new CtmsDbContext(options);
+        var milestone = new CtmsSiteMilestone(Guid.NewGuid().ToString(), CtmsSiteMilestoneStatus.Active)
+        {
+            SiteId = "SITE-101",
+            StudyId = "ST-1001",
+            MilestoneType = "INITIATION",
+            ReasonForChange = "Initial milestone creation"
+        };
+        context.CtmsSiteMilestones.Add(milestone);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        AuditLogEntry initialEntry = await context.AuditLogEntries
+            .AsNoTracking()
+            .SingleAsync(x => x.EntityName == nameof(CtmsSiteMilestone), TestContext.Current.CancellationToken);
+
+        // Stage a direct Merkle audit entry (as IGxPMerkleAuditService.StageAppendAsync does) and mutate
+        // the same EntityName in one SaveChangesAsync call.
+        DateTime directTimestamp = AuditLogEntry.NormalizeTimestamp(SystemClock.Instance.UtcNow.UtcDateTime);
+        string directBlockHash = AuditLogEntry.ComputeBlockHash(
+            nameof(CtmsSiteMilestone),
+            milestone.Id,
+            "CUSTOM_PROMOTE",
+            directTimestamp,
+            TestUser,
+            2,
+            "{}",
+            initialEntry.BlockHash);
+        var directEntry = new AuditLogEntry
+        {
+            Id = Guid.CreateVersion7(),
+            EntityName = nameof(CtmsSiteMilestone),
+            EntityId = milestone.Id,
+            Action = "CUSTOM_PROMOTE",
+            Timestamp = directTimestamp,
+            UserId = TestUser,
+            ReasonForChange = "Direct staged promotion audit",
+            VersionIndex = 2,
+            ChangesJson = "{}",
+            PredecessorHash = initialEntry.BlockHash,
+            BlockHash = directBlockHash,
+        };
+        context.AuditLogEntries.Add(directEntry);
+        milestone.MilestoneType = "PROMOTED";
+        milestone.ReasonForChange = "Link milestone after promotion";
+
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        List<AuditLogEntry> chain = await context.AuditLogEntries
+            .AsNoTracking()
+            .Where(x => x.EntityName == nameof(CtmsSiteMilestone))
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        chain.Should().HaveCount(3);
+        chain.Select(e => e.PredecessorHash).Should().OnlyHaveUniqueItems("a single save must never fork the Merkle chain");
+        AuditLogEntry modifiedEntry = chain.Single(e => e.Action == "Modified");
+        modifiedEntry.PredecessorHash.Should().Be(directEntry.BlockHash);
     }
 }

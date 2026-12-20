@@ -304,6 +304,7 @@ public sealed class BlueprintPromotionAndSimulationPostgresTests(ThrowawayPostgr
             BlueprintPromotionResult retryResult = (await retryResp.Content.ReadFromJsonAsync<BlueprintPromotionResult>(SnakeCaseJson, Ct))!;
             retryResult.AlreadyPromoted.Should().BeTrue();
             retryResult.KernelProtocolVersionId.Should().Be(v1Promoted.KernelProtocolVersionId);
+            retryResult.KernelStatus.Should().Be("Draft");
         }
 
         // 6. Submit and approve v1 in Core Kernel so v2.0 can be forked from it.
@@ -322,6 +323,19 @@ public sealed class BlueprintPromotionAndSimulationPostgresTests(ThrowawayPostgr
             att.IsSuccess.Should().BeTrue(att.Error?.Message);
             var app = await sender.SendAsync(new ApproveProtocolVersion(tenantId, v1Id, att.Value, $"app-v1-{suffix}", "Approve protocol version v1"), cancellationToken: Ct);
             app.IsSuccess.Should().BeTrue(app.Error?.Message);
+        }
+
+        // 6b. Replaying promote after Kernel approval reports the live Approved status via IProtocolVersionReader.
+        string postApproveSigToken = TestSecurityContext.CreateSigToken(lead.UserId, promoteV1Path, "blueprint.compilations.promote", issuedAt: hostNow);
+        using (var replayAfterApproveReq = new HttpRequestMessage(HttpMethod.Post, promoteV1Path) { Content = JsonContent.Create(promoteV1Req, options: SnakeCaseJson) })
+        {
+            replayAfterApproveReq.Headers.Add("X-Sig-Token", postApproveSigToken);
+            HttpResponseMessage replayResp = await client.SendAsync(replayAfterApproveReq, Ct);
+            replayResp.StatusCode.Should().Be(HttpStatusCode.OK, await replayResp.Content.ReadAsStringAsync(Ct));
+            BlueprintPromotionResult approvedReplay = (await replayResp.Content.ReadFromJsonAsync<BlueprintPromotionResult>(SnakeCaseJson, Ct))!;
+            approvedReplay.AlreadyPromoted.Should().BeTrue();
+            approvedReplay.KernelProtocolVersionId.Should().Be(v1Promoted.KernelProtocolVersionId);
+            approvedReplay.KernelStatus.Should().Be("Approved");
         }
 
         // 7. Compile v2.0 amended USDM and promote via ForkApproved.

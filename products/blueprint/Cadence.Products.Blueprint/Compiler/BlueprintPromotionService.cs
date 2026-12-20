@@ -388,7 +388,7 @@ public sealed class BlueprintPromotionService(
         hash.AsSpan(0, 16).CopyTo(guidBytes);
         guidBytes[6] = (byte)((guidBytes[6] & 0x0F) | 0x50);
         guidBytes[8] = (byte)((guidBytes[8] & 0x3F) | 0x80);
-        return new Guid(guidBytes);
+        return new Guid(guidBytes, bigEndian: true);
     }
 
     private static ProtocolDraftImportMode MapPromotionMode(BlueprintPromotionMode mode) => mode switch
