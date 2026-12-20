@@ -25,7 +25,6 @@
     <!-- Stepper Navigation -->
     <div class="wizard-stepper">
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-      <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <div
         class="step-item"
         :class="{ active: currentStep === 1, completed: currentStep > 1 }"
@@ -35,7 +34,6 @@
         <div class="step-label">Document Ingestion</div>
       </div>
       <div class="step-divider" :class="{ completed: currentStep > 1 }" />
-      <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <div
         class="step-item"
@@ -47,7 +45,6 @@
       </div>
       <div class="step-divider" :class="{ completed: currentStep > 2 }" />
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-      <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <div
         class="step-item"
         :class="{ active: currentStep === 3, completed: currentStep > 3 }"
@@ -57,7 +54,6 @@
         <div class="step-label">Interactive SoA &amp; Verification</div>
       </div>
       <div class="step-divider" :class="{ completed: currentStep > 3 }" />
-      <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <div
         class="step-item"
@@ -181,6 +177,12 @@
       <div v-else-if="step1Mode === 'wizard'">
         <TherapeuticAreaWizard @synthesize="handleWizardSynthesize" />
       </div>
+
+      <BlueprintCompilationsPanel
+        v-if="isLiveUuidScope"
+        :study-key="liveStudyKey"
+        style="margin-top: 20px"
+      />
     </div>
 
     <!-- STEP 2: REAL-TIME EXTRACTION PIPELINE -->
@@ -691,6 +693,26 @@ import IECriteriaTable from "../components/clinical/IECriteriaTable.vue";
 import SoaMatrixGrid from "../components/clinical/SoaMatrixGrid.vue";
 import UsdmConceptStagingDrawer from "../components/clinical/UsdmConceptStagingDrawer.vue";
 import TherapeuticAreaWizard from "../components/clinical/TherapeuticAreaWizard.vue";
+import { isDemoBuild } from "../utils/demoMode.js";
+import { defineLazyOverlay } from "../utils/lazyOverlay.js";
+import { resolveRouteAndRouter } from "../composables/useRouteScopeSync";
+import { useLiveProductScope } from "../composables/useLiveProductScope";
+import { useClinicalScopeStore } from "../stores/clinicalScope";
+
+const BlueprintCompilationsPanel = defineLazyOverlay(() =>
+  isDemoBuild()
+    ? Promise.resolve({ default: { render: () => null } })
+    : import("../components/blueprint/BlueprintCompilationsPanel.vue")
+);
+const { route } = resolveRouteAndRouter();
+const clinicalScopeStore = useClinicalScopeStore();
+const { liveStudyKey, isLiveUuidScope } = useLiveProductScope({
+  studyCandidates: () => [
+    route?.query?.studyKey,
+    route?.query?.studyId,
+    clinicalScopeStore.activeStudyId,
+  ],
+});
 
 const { presentError } = useErrorPresenter();
 const { scopedWorkflowPath } = useScopedNavigation();
@@ -1289,662 +1311,9 @@ const commitAndActivateEDC = async () => {
 };
 </script>
 
+<style scoped src="./protocolDigitizationView.css"></style>
 <style scoped>
-.header-badges {
-  display: flex;
-  gap: 6px;
-}
-
-.wizard-stepper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 24px;
-  background-color: var(--semantic-color-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md, 8px);
-  padding: 16px 24px;
-}
-
-.step-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-}
-
-.step-circle {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background-color: var(--semantic-color-surface-header);
-  border: 2px solid var(--semantic-color-border-control);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 0.9rem;
-  color: var(--semantic-color-text-secondary);
-}
-
-.step-item.active .step-circle {
-  background-color: var(--primary);
-  border-color: var(--primary);
-  color: var(--semantic-color-text-on-primary);
-}
-
 .step-item.completed .step-circle {
-  background-color: var(--semantic-color-success);
-  border-color: var(--semantic-color-success);
   color: var(--semantic-color-text-on-status);
-}
-
-.step-label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--semantic-color-text-secondary);
-}
-
-.step-item.active .step-label,
-.step-item.completed .step-label {
-  color: var(--semantic-color-text);
-}
-
-.step-divider {
-  flex: 1;
-  height: 2px;
-  background-color: var(--semantic-color-surface-header);
-  margin: 0 16px;
-}
-
-.step-divider.completed {
-  background-color: var(--semantic-color-success);
-}
-
-.wizard-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.dropzone {
-  border: 2px dashed var(--semantic-color-border-control);
-  border-radius: 8px;
-  padding: 48px 24px;
-  text-align: center;
-  background-color: var(--semantic-color-surface-muted);
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.dropzone:hover,
-.dropzone.dragging {
-  border-color: var(--primary);
-  background-color: var(--semantic-color-surface-header);
-}
-
-.dropzone-icon {
-  font-size: 3rem;
-  margin-bottom: 12px;
-}
-
-.dropzone-title {
-  font-size: 1.1rem;
-  font-weight: 700;
-  margin: 0 0 6px 0;
-  color: var(--text-main);
-}
-
-.dropzone-hint {
-  font-size: 0.85rem;
-  color: var(--semantic-color-text-secondary);
-  margin: 0 0 16px 0;
-}
-
-.supported-formats {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-
-.format-tag {
-  background-color: var(--semantic-color-surface-header);
-  color: var(--semantic-color-text-body);
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.file-meta-box {
-  background-color: var(--semantic-color-surface-muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 12px 16px;
-  margin-top: 16px;
-}
-
-.file-meta-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.file-hash-row {
-  margin-top: 8px;
-  font-size: 0.8rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.hash-label {
-  color: var(--semantic-color-text-secondary);
-}
-
-.hash-code {
-  background-color: var(--semantic-color-surface-header);
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: var(--semantic-color-primary);
-}
-
-.step-action-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 20px;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.extraction-progress-card {
-  padding: 24px;
-}
-
-.extraction-header h2,
-.extraction-header h3 {
-  margin: 0 0 6px 0;
-  font-weight: 700;
-  color: var(--text-main);
-}
-
-.extraction-header p {
-  margin: 0 0 20px 0;
-  color: var(--semantic-color-text-secondary);
-  font-size: 0.9rem;
-}
-
-.progress-bar-container {
-  width: 100%;
-  height: 10px;
-  background-color: var(--semantic-color-surface-header);
-  border-radius: 6px;
-  overflow: hidden;
-  margin-bottom: 8px;
-}
-
-.progress-bar-fill {
-  height: 100%;
-  background-color: var(--semantic-color-success);
-  transition: width 0.3s ease;
-}
-
-.progress-percentage-label {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--semantic-color-success);
-  text-align: right;
-  margin-bottom: 20px;
-}
-
-.extraction-stages-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 24px;
-}
-
-.stage-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 6px;
-  background-color: var(--semantic-color-surface-muted);
-  border: 1px solid var(--border);
-}
-
-.stage-row.active {
-  background-color: var(--semantic-color-info-bg);
-  border-color: var(--semantic-color-info-border);
-}
-
-.stage-row.completed {
-  background-color: var(--semantic-color-success-bg-soft);
-  border-color: var(--semantic-color-success-border-soft);
-}
-
-.stage-name {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--semantic-color-text-dark);
-}
-
-.stage-desc {
-  font-size: 0.75rem;
-  color: var(--semantic-color-text-secondary);
-}
-
-.confidence-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background-color: var(--semantic-color-success-bg-soft);
-  border: 1px solid var(--semantic-color-success-border);
-  padding: 12px 16px;
-  border-radius: 6px;
-  margin-bottom: 20px;
-}
-
-.confidence-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--semantic-color-success-dark);
-}
-
-.confidence-meter {
-  flex: 1;
-  height: 8px;
-  background-color: var(--semantic-color-success-bg);
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.confidence-meter-fill {
-  height: 100%;
-  background-color: var(--semantic-color-success);
-}
-
-.confidence-value {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--semantic-color-success-dark);
-}
-
-.study-summary-card {
-  padding: 16px;
-  background-color: var(--semantic-color-surface-muted);
-}
-
-.study-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-}
-
-.study-meta-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.study-meta-item.wide {
-  grid-column: 1 / -1;
-}
-
-.meta-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--semantic-color-text-secondary);
-  text-transform: uppercase;
-}
-
-.meta-value {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--semantic-color-text-dark);
-}
-
-.badge-phase {
-  display: inline-block;
-  background-color: var(--semantic-color-info-light);
-  color: var(--semantic-color-info);
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 0.8rem;
-  width: fit-content;
-}
-
-.review-tabs-nav {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
-}
-
-.json-code-block {
-  background-color: var(--semantic-color-surface-inverse);
-  color: var(--semantic-color-text-inverse);
-  padding: 16px;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  position: relative;
-  overflow-x: auto;
-  max-height: 480px;
-}
-
-.commit-wizard-card {
-  padding: 24px;
-}
-
-.synthesis-header h2,
-.synthesis-header h3 {
-  margin: 0 0 6px 0;
-  font-weight: 700;
-  color: var(--text-main);
-}
-
-.synthesis-header p {
-  margin: 0 0 20px 0;
-  color: var(--semantic-color-text-secondary);
-  font-size: 0.9rem;
-}
-
-.synthesized-forms-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.synthesized-form-card {
-  background-color: var(--semantic-color-surface-muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 16px;
-  position: relative;
-}
-
-.form-card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.domain-badge {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 4px;
-}
-
-.badge-vs {
-  background-color: var(--semantic-color-primary-light);
-  color: var(--semantic-color-primary);
-}
-.badge-eg {
-  background-color: var(--semantic-color-warning-bg-badge);
-  color: var(--semantic-color-warning);
-}
-.badge-lb {
-  background-color: var(--semantic-color-purple-bg);
-  color: var(--semantic-color-purple-text);
-}
-.badge-qs {
-  background-color: var(--semantic-color-success-bg);
-  color: var(--semantic-color-success);
-}
-.badge-pe {
-  background-color: var(--semantic-color-error-bg);
-  color: var(--semantic-color-error);
-}
-
-.field-count {
-  font-size: 0.75rem;
-  color: var(--semantic-color-text-secondary);
-}
-
-.form-title {
-  margin: 0 0 8px 0;
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--semantic-color-text-dark);
-}
-
-.form-items-preview {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 12px 0;
-  font-size: 0.8rem;
-  color: var(--semantic-color-text-secondary);
-}
-
-.form-items-preview li {
-  margin-bottom: 4px;
-}
-
-.widget-pill {
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 4px;
-  display: inline-block;
-}
-
-.widget-pill.vas {
-  background-color: var(--semantic-color-success-bg-soft);
-  color: var(--semantic-color-success-dark);
-}
-
-.widget-pill.bodymap {
-  background-color: var(--semantic-color-error-bg-row);
-  color: var(--semantic-color-rose-text);
-}
-
-.gxp-commit-box {
-  background-color: var(--semantic-color-surface-muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 16px;
-  margin-bottom: 20px;
-}
-
-.gxp-label {
-  display: block;
-  font-size: 0.85rem;
-  color: var(--semantic-color-text-dark);
-  margin-bottom: 8px;
-}
-
-.input-text-gxp {
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--semantic-color-border-control);
-  border-radius: 4px;
-  font-size: 0.9rem;
-}
-
-.btn-commit-edc {
-  background-color: var(--semantic-color-success);
-  border-color: var(--semantic-color-success);
-  font-size: 0.95rem;
-  padding: 10px 20px;
-}
-
-.commit-success-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  background-color: var(--semantic-color-success-bg-soft);
-  border: 1px solid var(--semantic-color-success-border);
-  padding: 20px;
-  border-radius: 8px;
-  margin-top: 24px;
-}
-
-.success-icon {
-  font-size: 2rem;
-}
-
-.success-title {
-  margin: 0 0 6px 0;
-  color: var(--semantic-color-success-dark);
-  font-weight: 700;
-}
-
-.success-desc {
-  margin: 0 0 16px 0;
-  color: var(--semantic-color-success);
-  font-size: 0.9rem;
-}
-
-.success-actions {
-  display: flex;
-  gap: 12px;
-}
-
-.escalation-alert-card {
-  background-color: var(--semantic-color-warning-bg-soft);
-  border: 2px solid var(--semantic-color-warning-border-strong);
-  border-radius: 8px;
-  padding: 20px;
-  margin: 16px 0;
-}
-
-.escalation-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.escalation-header h3,
-.escalation-header h4 {
-  margin: 0;
-  color: var(--semantic-color-warning-text);
-  font-size: 1.1rem;
-}
-
-.badge-escalation {
-  background-color: var(--semantic-color-warning-action);
-  color: var(--semantic-color-text-on-solid);
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-weight: 700;
-  font-size: 0.8rem;
-}
-
-.escalation-description {
-  color: var(--semantic-color-warning-text);
-  margin-bottom: 12px;
-}
-
-.validation-errors-box {
-  background-color: var(--semantic-color-warning-bg-badge);
-  border-left: 4px solid var(--semantic-color-warning-border-strong);
-  padding: 12px;
-  margin-bottom: 16px;
-  border-radius: 4px;
-}
-
-.validation-errors-box ul {
-  margin: 6px 0 0 16px;
-  padding: 0;
-  color: var(--semantic-color-warning-text);
-}
-
-.correction-fields-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.esignature-section {
-  background-color: var(--semantic-color-surface);
-  border: 1px solid var(--semantic-color-border);
-  border-radius: 6px;
-  padding: 16px;
-}
-
-.esignature-section h4,
-.esignature-section h5 {
-  margin: 0 0 12px 0;
-  color: var(--semantic-color-text-dark);
-}
-
-.esignature-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-
-.escalation-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 12px;
-}
-
-.btn-submit-correction {
-  background-color: var(--semantic-color-warning-action);
-  color: var(--semantic-color-text-on-solid);
-  border: none;
-  font-weight: 600;
-  padding: 10px 20px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.btn-submit-correction:hover {
-  background-color: var(--semantic-color-warning-action);
-}
-
-.ingestion-mode-tabs {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.btn-mode {
-  flex: 1;
-  padding: 12px 20px;
-  background-color: var(--semantic-color-surface-muted);
-  border: 2px solid var(--semantic-color-border);
-  border-radius: 8px;
-  font-weight: 700;
-  font-size: 0.95rem;
-  color: var(--semantic-color-text-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    border-color 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.btn-mode:hover {
-  background-color: var(--semantic-color-surface-header);
-  border-color: var(--semantic-color-border-control);
-}
-
-.btn-mode.active {
-  background-color: var(--semantic-color-surface-inverse);
-  border-color: var(--semantic-color-text);
-  color: var(--semantic-color-text-inverse);
-  box-shadow: var(--shadow-md);
-}
-
-.btn-mode.active:focus-visible {
-  box-shadow:
-    0 0 0 2px var(--focus-ring-halo-color, var(--semantic-color-text-on-solid)),
-    var(--shadow-md);
 }
 </style>

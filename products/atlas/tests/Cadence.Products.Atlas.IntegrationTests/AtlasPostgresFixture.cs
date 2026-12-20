@@ -7,15 +7,18 @@ using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
 using Cadence.Database.Tenancy;
+using Cadence.Kernel.Time;
 using Cadence.Products.Atlas;
 using Cadence.Products.Atlas.Persistence;
 using Cadence.Testing;
 using Cadence.Testing.Security;
 using Cadence.TestSupport.Database;
+using Cadence.TestSupport.Hosting;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cadence.Products.Atlas.IntegrationTests;
 
@@ -59,6 +62,28 @@ public sealed class AtlasPostgresFixture : ProductSchemaPostgresFixture<AtlasDbC
         services.AddCadenceProductModule<AtlasModule>(configuration);
         services.AddSingleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>();
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>Starts a lightweight <see cref="SingleProductTestHost"/> wired with <see cref="AtlasModule"/> against real PostgreSQL.</summary>
+    public static Task<SingleProductTestHost> StartHostAsync(
+        string connectionString,
+        CancellationToken cancellationToken = default) =>
+        SingleProductTestHost.StartAsync<AtlasModule>(
+            builder =>
+            {
+                builder.Clock = SystemClock.Instance;
+                builder.GxPClock = new ClockBackedGxPClock(SystemClock.Instance);
+                builder.UseConnectionString(connectionString);
+                builder.ConfigureServices((services, _) =>
+                {
+                    services.Replace(ServiceDescriptor.Singleton<IGxPClinicalWriteLock, AlwaysWritableClinicalLock>());
+                });
+            },
+            cancellationToken);
+
+    private sealed class ClockBackedGxPClock(IClock inner) : IGxPClock
+    {
+        public DateTimeOffset UtcNow => inner.UtcNow;
     }
 
     private sealed class AlwaysWritableClinicalLock : IGxPClinicalWriteLock

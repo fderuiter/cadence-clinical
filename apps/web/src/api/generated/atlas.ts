@@ -960,6 +960,7 @@ export interface components {
       /** @default false */
       is_overridden: boolean;
       override_justification?: null | string;
+      expected_readiness_revision?: null | string;
     };
     Platform_SiteGreenlightStatus: {
       /** Format: uuid */
@@ -985,6 +986,7 @@ export interface components {
       /** @default false */
       is_overridden: boolean;
       unfulfilled_facets?: null | string[];
+      readiness_revision?: null | string;
     };
   };
   responses: never;
@@ -1079,6 +1081,24 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
         headers: {
           [name: string]: unknown;
         };

@@ -555,7 +555,6 @@ import * as VueRouter from "vue-router";
 import { ClinicalFieldLayout, ClinicalInput } from "ui/components";
 import { handoffFocus } from "ui/composables";
 import { ctmsApi } from "../../api/ctmsApi";
-import { executionApi } from "../../api/executionApi";
 import { describeKernelError, kernelApi } from "../../api/kernelApi";
 import { kernelGovernanceApi } from "../../api/kernelGovernanceApi";
 import {
@@ -570,6 +569,7 @@ import {
   syncCallerSiteScope,
 } from "../../canvas/kernelStudy";
 import { useKernelCanI } from "../../composables/useKernelCanI";
+import { useLiveSiteActivationController } from "../../composables/atlas/useLiveSiteActivationController";
 import { useAuthStore } from "../../stores/auth";
 import { useClinicalScopeStore } from "../../stores/clinicalScope";
 import { syncActiveStudyScope } from "../../stores/studyScopeBridge";
@@ -648,6 +648,9 @@ const reason = ref("");
 const activating = ref(false);
 const showExplanation = ref(false);
 const canI = useKernelCanI();
+const atlasActivation = useLiveSiteActivationController(() => {
+  if (checked.value && canCheck.value && !loading.value) void checkStatus();
+});
 
 const isKernelPermitted = computed(() =>
   canI.decision.value ? Boolean(canI.decision.value.permitted) : true
@@ -1078,7 +1081,7 @@ async function checkStatus() {
   showExplanation.value = false;
   void canI.probeStudySiteActivate(study, site);
   try {
-    compliance.value = await executionApi.getSiteComplianceStatus(site, study);
+    compliance.value = await atlasActivation.fetchComplianceStatus(site, study);
     void refreshKernelSites(study);
   } catch (err) {
     if (isForbiddenScopeError(err)) {
@@ -1113,7 +1116,7 @@ async function activate() {
   }
   activating.value = true;
   try {
-    const result = await executionApi.activateSite(
+    const result = await atlasActivation.activateSite(
       current.site_id,
       current.study_id,
       why
@@ -1125,7 +1128,7 @@ async function activate() {
     });
     reason.value = "";
     try {
-      const refreshed = await executionApi.getSiteComplianceStatus(
+      const refreshed = await atlasActivation.fetchComplianceStatus(
         current.site_id,
         current.study_id
       );
@@ -1179,307 +1182,4 @@ onMounted(() => {
 defineExpose({ checkStatus, loadStudySites });
 </script>
 
-<style scoped>
-.site-activation {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md, 16px);
-  padding: 20px;
-}
-
-.scope,
-.activate {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-sm, 8px);
-}
-
-.scope label,
-.activate label {
-  font-weight: bold;
-}
-
-.scope :deep(.clinical-input) {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 0;
-}
-
-.scope :deep(.clinical-input label) {
-  margin-bottom: 0;
-  white-space: nowrap;
-}
-
-.scope :deep(.clinical-input-control) {
-  width: 12rem;
-  min-width: 0;
-}
-
-.quick-field,
-.kernel-field {
-  margin-bottom: 0;
-}
-
-.assigned-scope {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  font-size: 0.85rem;
-}
-
-.scope-pill-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.scope-pill-label {
-  color: var(--semantic-color-text-secondary);
-  font-weight: 600;
-}
-
-.scope-pill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--semantic-color-border-control);
-  background: var(--semantic-color-surface-muted);
-  color: var(--semantic-color-text);
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.scope-pill.active {
-  background: var(--semantic-color-primary);
-  border-color: var(--semantic-color-primary);
-  color: var(--semantic-color-text-on-primary);
-}
-
-.activate {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.activate textarea {
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
-
-.activate button {
-  align-self: flex-start;
-}
-
-.activate-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-xs);
-}
-
-.activation-explanation {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-sm);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--semantic-color-border);
-  background: var(--semantic-color-surface-muted);
-  color: var(--semantic-color-text);
-  font-size: var(--font-size-sm);
-}
-
-.activation-conditions {
-  margin: 0;
-  padding-left: var(--spacing-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2xs);
-}
-
-.status {
-  margin: 0;
-}
-
-.status-complete {
-  color: var(--semantic-color-success-dark);
-  font-weight: 600;
-}
-
-.status-incomplete {
-  color: var(--semantic-color-warning-text);
-  font-weight: 600;
-}
-
-.status-error {
-  color: var(--semantic-color-error);
-  font-weight: 600;
-}
-
-.status-scope-guidance {
-  padding: 12px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--semantic-color-warning-border-strong);
-  background: var(--semantic-color-warning-bg-soft);
-  color: var(--semantic-color-warning-text);
-}
-
-.scope-guidance-text {
-  margin: 0;
-}
-
-.activated-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--semantic-color-success-border);
-  background: var(--semantic-color-success-bg-soft);
-  color: var(--semantic-color-success-dark);
-  font-size: 0.92rem;
-}
-
-.activated-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--semantic-color-success-interactive);
-  color: var(--semantic-color-text-on-solid);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.readonly-note {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 6px;
-  background: var(--semantic-color-surface-muted);
-  border: 1px solid var(--semantic-color-border);
-  color: var(--semantic-color-text-secondary);
-  font-size: 0.9rem;
-}
-
-.unavailable-note {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--semantic-color-warning-text);
-  background: var(--semantic-color-warning-bg-soft);
-  border: 1px solid var(--semantic-color-warning-border);
-  border-radius: 4px;
-  padding: 8px 12px;
-}
-
-.quick-site-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--semantic-color-surface-muted);
-}
-
-.quick-site-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
-}
-
-.quick-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.quick-field-wide {
-  grid-column: 1 / -1;
-}
-
-.quick-field label {
-  font-weight: 600;
-  font-size: 0.84rem;
-}
-
-.quick-field input {
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--semantic-color-surface);
-}
-
-.quick-site-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.kernel-governance {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.kernel-governance-title {
-  margin: 0;
-  font-size: 0.95rem;
-}
-
-.kernel-link-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.kernel-link-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
-  width: 100%;
-}
-
-.kernel-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.85rem;
-}
-
-.kernel-field label {
-  font-weight: 600;
-}
-
-.kernel-input {
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--semantic-color-surface);
-}
-
-.kernel-banner {
-  padding: 8px 10px;
-  border-radius: 6px;
-  font-size: 0.88rem;
-}
-
-.kernel-banner-success {
-  background: var(--semantic-color-success-bg-soft);
-  border: 1px solid var(--semantic-color-success-border);
-  color: var(--semantic-color-success-dark);
-}
-
-.kernel-banner-error {
-  background: var(--semantic-color-error-bg-soft);
-  border: 1px solid var(--semantic-color-error-border);
-  color: var(--semantic-color-error);
-}
-</style>
+<style scoped src="./siteActivationPanel.css"></style>

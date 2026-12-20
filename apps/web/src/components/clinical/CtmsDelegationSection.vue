@@ -307,6 +307,20 @@
         </div>
       </form>
     </template>
+    <ClinicalSignatureModal
+      v-if="
+        Boolean(liveDoa.pendingAtlasDoaAction.value) &&
+        Boolean(liveDoa.atlasDoaAttestation.value)
+      "
+      :is-open="Boolean(liveDoa.pendingAtlasDoaAction.value)"
+      :attestation="liveDoa.atlasDoaAttestation.value!"
+      :username="resolveSignerUsername()"
+      :submitting="saving"
+      :error="liveDoa.atlasDoaModalError.value"
+      :teleport="false"
+      @cancel="liveDoa.pendingAtlasDoaAction.value = null"
+      @submit="liveDoa.submitAtlasDoaSignature"
+    />
   </section>
 </template>
 
@@ -328,9 +342,16 @@ import {
   useScopedWorkspaceSection,
 } from "../../composables/useScopedWorkspaceSection";
 import {
+  DOA_TABLE_COLUMNS as doaColumns,
+  downloadDoaPdfBlob,
+  resolveDelegationStatus as delegationStatus,
+  useLiveDelegationController,
+} from "../../composables/atlas/useLiveDelegationController";
+import {
   formatClinicalEnum,
   formatClinicalStatus,
 } from "../../utils/clinicalLabels";
+import { LazyClinicalSignatureModal as ClinicalSignatureModal } from "../../composables/atlas/lazyLoaders";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
 const props = defineProps(scopedWorkspaceSectionProps);
@@ -358,20 +379,6 @@ const {
 
 const canManage = computed(() => canManageDoa(authStore));
 const canSignOff = computed(() => canSignOffDoa(authStore));
-const doaColumns = [
-  {
-    key: "staff_user_id",
-    label: "Staff",
-    rowHeader: true,
-    sticky: "left",
-    cardRole: "identifier",
-    sortable: true,
-  },
-  { key: "task_codes", label: "Delegated tasks", cardRole: "title" },
-  { key: "start_date", label: "Start date", sortable: true },
-  { key: "status", label: "Status", cardRole: "status", sortable: true },
-  { key: "actions", label: "Actions", sticky: "right", cardRole: "actions" },
-];
 const exporting = ref(false);
 const showExportPrompt = ref(false);
 const exportCredential = ref("");
@@ -403,18 +410,22 @@ const revokeHandoff = useInlineFocusHandoff({
   closeFallback: "#ctms-delegation-title",
   scrollIfOffscreen: true,
 });
-
-function delegationStatus(
-  rec: DelegationRecord
-): "ACTIVE" | "PENDING_PI_SIGNATURE" | "REVOKED" {
-  if (!rec.is_active || rec.end_date) {
-    return "REVOKED";
-  }
-  if (!rec.signed_off) {
-    return "PENDING_PI_SIGNATURE";
-  }
-  return "ACTIVE";
-}
+const liveDoa = useLiveDelegationController({
+  studyKey: computed(() =>
+    (props.studyCode || clinicalStore.activeStudyId || "").trim()
+  ),
+  siteInput,
+  saving,
+  onGrantReset: () => {
+    newStaffUserId.value = "";
+    newReason.value = "";
+  },
+  onRevokeReset: () => {
+    activeRevokeRecord.value = null;
+    revokeReason.value = "";
+  },
+  onReload: loadDoaLog,
+});
 
 async function loadDoaLog() {
   const site = siteInput.value.trim();
@@ -426,6 +437,16 @@ async function loadDoaLog() {
   scopeGuidance.value = "";
 
   try {
+    if (liveDoa.isLiveAtlasDoaScope.value) {
+      doaLog.value = {
+        site_id: site,
+        pi_name: resolveSignerUsername(),
+        delegated_staff: await liveDoa.loadLiveDelegations(site),
+        audit_history: [],
+      };
+      loaded.value = true;
+      return;
+    }
     doaLog.value = await ctmsApi.getSiteDoaLog(site);
     loaded.value = true;
   } catch (err) {
@@ -444,7 +465,10 @@ async function submitDelegation() {
   const site = siteInput.value.trim();
   const staff = newStaffUserId.value.trim();
   const reason = newReason.value.trim();
-  if (!site || !staff || !newStartDate.value || !reason || !canManage.value) {
+  if (!site || !staff || !newStartDate.value || !reason || !canManage.value)
+    return;
+  if (liveDoa.isLiveAtlasDoaScope.value) {
+    liveDoa.queueAction("grant", staff, newTaskCode.value, reason);
     return;
   }
   saving.value = true;
@@ -578,7 +602,15 @@ async function confirmRevoke() {
   const rec = activeRevokeRecord.value;
   const reason = revokeReason.value.trim();
   if (!rec || !reason || !canManage.value) return;
-
+  if (liveDoa.isLiveAtlasDoaScope.value) {
+    liveDoa.queueAction(
+      "revoke",
+      rec.staff_user_id,
+      rec.task_codes[0] || "CRF_DATA_ENTRY",
+      reason
+    );
+    return;
+  }
   saving.value = true;
   try {
     await ctmsApi.revokeSiteTasks(
@@ -647,14 +679,7 @@ async function confirmExportPdf() {
       semanticAction: CTMS_DOA_EXPORT_PDF_SEMANTIC_ACTION,
     });
     const blob = await ctmsApi.exportSiteDoaPdf(site, verification.sig_token);
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `DOA_Log_${site}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
+    downloadDoaPdfBlob(site, blob);
     showExportPrompt.value = false;
     exporting.value = false;
     void exportHandoff.restoreTrigger([
@@ -675,30 +700,4 @@ onMounted(() => {
 });
 </script>
 
-<style scoped>
-.pi-banner {
-  margin: 0;
-  font-size: 0.9rem;
-  color: var(--semantic-color-text-dark);
-}
-
-.role-hint {
-  color: var(--semantic-color-text-secondary);
-  font-size: 0.82rem;
-}
-
-.doa-active {
-  background: var(--semantic-color-success-bg);
-  color: var(--semantic-color-success-dark);
-}
-
-.doa-pending_pi_signature {
-  background: var(--semantic-color-warning-bg-badge);
-  color: var(--semantic-color-warning-text);
-}
-
-.doa-revoked {
-  background: var(--semantic-color-error-bg);
-  color: var(--semantic-color-error-dark);
-}
-</style>
+<style scoped src="./ctmsDelegationSection.css"></style>

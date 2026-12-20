@@ -23,6 +23,7 @@ namespace Cadence.Products.Atlas.Contracts;
 /// <param name="SiteCode">Optional human-readable site code correlating with eTMF <c>SiteComplianceCache</c>.</param>
 /// <param name="IsOverridden">Optional sponsor medical/QA override flag for greenlight certification.</param>
 /// <param name="OverrideJustification">Mandatory justification when <paramref name="IsOverridden"/> is true.</param>
+/// <param name="ExpectedReadinessRevision">Expected readiness revision reviewed by the signer; required for greenlight certification and validated atomically against current server state.</param>
 public sealed record SiteGreenlightRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -38,7 +39,8 @@ public sealed record SiteGreenlightRequest(
     string? StudyCode = null,
     string? SiteCode = null,
     bool IsOverridden = false,
-    string? OverrideJustification = null);
+    string? OverrideJustification = null,
+    string? ExpectedReadinessRevision = null);
 
 /// <summary>
 /// Evaluated and audited site greenlight readiness state for a clinical site.
@@ -61,6 +63,7 @@ public sealed record SiteGreenlightRequest(
 /// <param name="SignatureReceiptId">Verified single-use Part 11 signature token receipt identifier.</param>
 /// <param name="IsOverridden">True when certified under an explicit audited override.</param>
 /// <param name="UnfulfilledFacets">Structured diagnostics for any unverified or incomplete greenlight facets.</param>
+/// <param name="ReadinessRevision">Opaque optimistic-concurrency revision token covering the greenlight record and all live server-verified readiness inputs.</param>
 public sealed record SiteGreenlightStatus(
     Guid GreenlightRecordId,
     ClinicalTenantId TenantKey,
@@ -79,7 +82,8 @@ public sealed record SiteGreenlightStatus(
     DateTimeOffset? CertifiedAtUtc = null,
     string? SignatureReceiptId = null,
     bool IsOverridden = false,
-    IReadOnlyList<string>? UnfulfilledFacets = null);
+    IReadOnlyList<string>? UnfulfilledFacets = null,
+    string? ReadinessRevision = null);
 
 /// <summary>
 /// Request payload to grant a live Delegation of Authority (DoA) capability to a site staff member.

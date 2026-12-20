@@ -1109,22 +1109,24 @@ public sealed class EtmfCompletenessWebhookTests : IDisposable
             false,
             null);
 
+        var greenlightRequest = new SiteGreenlightRequest(
+            tenantId,
+            studyId,
+            siteId,
+            "US",
+            RegulatoryApproved: true,
+            ContractExecuted: true,
+            EssentialDocumentsFiled: true,
+            StaffDelegated: true,
+            TrainingComplete: true,
+            SupplyReady: true,
+            ReasonForChange: Reason,
+            StudyCode: studyCode,
+            SiteCode: siteCode);
+        SiteGreenlightStatus evaluated = await startup.EvaluateGreenlightAsync(caller, greenlightRequest, ct);
         SiteGreenlightStatus certified = await startup.CertifyGreenlightAsync(
             caller,
-            new SiteGreenlightRequest(
-                tenantId,
-                studyId,
-                siteId,
-                "US",
-                RegulatoryApproved: true,
-                ContractExecuted: true,
-                EssentialDocumentsFiled: true,
-                StaffDelegated: true,
-                TrainingComplete: true,
-                SupplyReady: true,
-                ReasonForChange: Reason,
-                StudyCode: studyCode,
-                SiteCode: siteCode),
+            greenlightRequest with { ExpectedReadinessRevision = evaluated.ReadinessRevision },
             verifiedSignerDisplayName: "sponsor-dm-1",
             signatureReceiptId: $"sig-gl-{Guid.NewGuid():N}",
             ct);

@@ -117,6 +117,26 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Entity",
             "content": {
@@ -2018,6 +2038,12 @@
               "null",
               "string"
             ]
+          },
+          "expected_readiness_revision": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2122,6 +2148,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "readiness_revision": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       }

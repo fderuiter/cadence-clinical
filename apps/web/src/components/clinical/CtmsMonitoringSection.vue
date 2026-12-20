@@ -546,6 +546,7 @@ import {
   formatClinicalEnum,
   formatClinicalStatus,
 } from "../../utils/clinicalLabels";
+import { useLiveMonitoringController } from "../../composables/atlas/useLiveMonitoringController";
 import SupportDetails from "../canvas/SupportDetails.vue";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
@@ -618,6 +619,16 @@ const visitColumns = [
 ];
 
 const visits = ref<MonitoringVisitRow[]>([]);
+const tenantId = computed(() =>
+  typeof authStore.identity?.tenantId === "string"
+    ? authStore.identity.tenantId.trim()
+    : ""
+);
+const liveMonitoring = useLiveMonitoringController({
+  studyInput,
+  siteInput,
+  tenantId,
+});
 const newVisitType = ref("IMV");
 const newCraId = ref(authStore.userId || "cra_monitor");
 const newScheduledDate = ref("");
@@ -676,10 +687,15 @@ async function loadVisits() {
   scopeGuidance.value = "";
 
   try {
-    visits.value = await ctmsApi.listMonitoringVisits({
-      studyId: study,
-      siteId: site || undefined,
-    });
+    visits.value = liveMonitoring.isLiveAtlasMonitoringScope.value
+      ? ((await liveMonitoring.loadLiveVisits(
+          study,
+          site
+        )) as MonitoringVisitRow[])
+      : await ctmsApi.listMonitoringVisits({
+          studyId: study,
+          siteId: site || undefined,
+        });
     loaded.value = true;
   } catch (err) {
     visits.value = [];
@@ -704,17 +720,31 @@ async function scheduleVisit() {
   }
   saving.value = true;
   try {
-    await ctmsApi.scheduleMonitoringVisit(
-      {
-        study_id: study,
-        site_id: site,
-        cra_id: newCraId.value.trim(),
-        visit_type: newVisitType.value,
-        scheduled_date: `${newScheduledDate.value}T09:00:00Z`,
-        reason_for_change: reason,
-      },
-      reason
-    );
+    if (
+      liveMonitoring.isLiveAtlasMonitoringScope.value &&
+      liveMonitoring.isUuidLike(site)
+    ) {
+      await liveMonitoring.scheduleLiveVisit({
+        study,
+        site,
+        visitType: newVisitType.value,
+        monitorActorId: newCraId.value.trim(),
+        scheduledDateUtc: `${newScheduledDate.value}T09:00:00Z`,
+        reasonForChange: reason,
+      });
+    } else {
+      await ctmsApi.scheduleMonitoringVisit(
+        {
+          study_id: study,
+          site_id: site,
+          cra_id: newCraId.value.trim(),
+          visit_type: newVisitType.value,
+          scheduled_date: `${newScheduledDate.value}T09:00:00Z`,
+          reason_for_change: reason,
+        },
+        reason
+      );
+    }
     newReason.value = "";
     toasts.push({
       tone: "success",
@@ -803,15 +833,23 @@ async function confirmComplete() {
 
   saving.value = true;
   try {
-    await ctmsApi.completeMonitoringVisit(
-      visit.id,
-      {
-        actual_date: `${completeActualDate.value}T17:00:00Z`,
+    if (liveMonitoring.isLiveAtlasMonitoringScope.value) {
+      await liveMonitoring.fileLiveReport({
+        visitId: visit.id,
         findings,
-        reason_for_change: reason,
-      },
-      reason
-    );
+        reasonForChange: reason,
+      });
+    } else {
+      await ctmsApi.completeMonitoringVisit(
+        visit.id,
+        {
+          actual_date: `${completeActualDate.value}T17:00:00Z`,
+          findings,
+          reason_for_change: reason,
+        },
+        reason
+      );
+    }
     activeCompleteVisit.value = null;
     completeReason.value = "";
     structuredFindings.value = [];
@@ -1044,51 +1082,4 @@ onMounted(() => {
 });
 </script>
 
-<style scoped>
-.visit-signed_off,
-.visit-completed {
-  background: var(--semantic-color-success-bg);
-  color: var(--semantic-color-success-dark);
-}
-
-.visit-scheduled {
-  background: var(--semantic-color-primary-light);
-  color: var(--semantic-color-primary-dark);
-}
-
-.card-subheader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.checkbox-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.letter-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-
-.letter-item {
-  padding: 10px;
-  background: var(--semantic-color-surface);
-  border: 1px solid var(--semantic-color-border);
-  border-radius: 6px;
-}
-
-.letter-body {
-  margin: 8px 0 0;
-  white-space: pre-wrap;
-  font-size: 0.82rem;
-  color: var(--semantic-color-text-body);
-}
-</style>
+<style scoped src="./ctmsMonitoringSection.css"></style>

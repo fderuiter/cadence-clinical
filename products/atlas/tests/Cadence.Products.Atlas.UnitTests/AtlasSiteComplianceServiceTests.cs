@@ -127,22 +127,24 @@ public sealed class AtlasSiteComplianceServiceTests
         await db.SaveChangesAsync(ct);
 
         var startup = new AtlasSiteStartupService(db, clock, audit, configuration);
+        var greenlightRequest = new SiteGreenlightRequest(
+            caller.TenantId,
+            studyId,
+            siteId,
+            "US",
+            RegulatoryApproved: true,
+            ContractExecuted: true,
+            EssentialDocumentsFiled: true,
+            StaffDelegated: true,
+            TrainingComplete: true,
+            SupplyReady: true,
+            ReasonForChange: "Part 11 greenlight certification",
+            StudyCode: "STUDY-ATLAS-01",
+            SiteCode: "SITE-101");
+        SiteGreenlightStatus evaluated = await startup.EvaluateGreenlightAsync(caller, greenlightRequest, ct);
         SiteGreenlightStatus certified = await startup.CertifyGreenlightAsync(
             caller,
-            new SiteGreenlightRequest(
-                caller.TenantId,
-                studyId,
-                siteId,
-                "US",
-                RegulatoryApproved: true,
-                ContractExecuted: true,
-                EssentialDocumentsFiled: true,
-                StaffDelegated: true,
-                TrainingComplete: true,
-                SupplyReady: true,
-                ReasonForChange: "Part 11 greenlight certification",
-                StudyCode: "STUDY-ATLAS-01",
-                SiteCode: "SITE-101"),
+            greenlightRequest with { ExpectedReadinessRevision = evaluated.ReadinessRevision },
             verifiedSignerDisplayName: "dm-01",
             signatureReceiptId: "sig-greenlight-001",
             ct);

@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Cadence.Products.Atlas.Endpoints;
 
@@ -22,6 +21,17 @@ namespace Cadence.Products.Atlas.Endpoints;
 /// </summary>
 public static class AtlasEndpoints
 {
+    /// <summary>
+    /// Builds the canonical composite target action string for 21 CFR Part 11 <c>X-Sig-Token</c> binding
+    /// on site greenlight certification, cryptographically binding the signer's attestation to the reviewed
+    /// study, site, and readiness revision.
+    /// </summary>
+    public static string BuildGreenlightCertifySignatureAction(
+        ClinicalStudyId studyKey,
+        ClinicalSiteId siteKey,
+        string expectedReadinessRevision) =>
+        $"atlas.greenlight.certify:{studyKey.Value:D}:{siteKey.Value:D}:{expectedReadinessRevision.Trim()}";
+
     public sealed record FileMonitoringReportRequest(IReadOnlyList<string> Findings, string ReasonForChange);
 
     public sealed record FileEssentialDocumentBody(
@@ -50,30 +60,7 @@ public static class AtlasEndpoints
             .WithTags("Cadence Atlas")
             .AddEndpointFilter(new AtlasAllocateBlindingDenialFilter());
 
-        RouteGroupBuilder startup = atlas.MapGroup("/startup");
-        startup.MapPost("/greenlight", EvaluateGreenlightAsync)
-            .WithName("AtlasEvaluateSiteGreenlight")
-            .RequireGxPCapability("atlas.startup.write")
-            .Produces<SiteGreenlightStatus>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
-
-        startup.MapPost("/greenlight/certify", CertifyGreenlightAsync)
-            .WithName("AtlasCertifySiteGreenlight")
-            .RequireGxPCapability("atlas.startup.write")
-            .RequireGxPProductSignature("atlas.greenlight.certify", static http => http.Request.Path.Value ?? "/api/v1/atlas/startup/greenlight/certify")
-            .Produces<SiteGreenlightStatus>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
-
-        startup.MapGet("/studies/{studyKey:guid}/sites/{siteKey:guid}/greenlight", GetGreenlightAsync)
-            .RequireGxPCapability("atlas.startup.read")
-            .Produces<SiteGreenlightStatus>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
-
+        atlas.MapAtlasStartupRoutes();
         atlas.MapAtlasDelegationRoutes();
 
         RouteGroupBuilder monitoring = atlas.MapGroup("/monitoring");
@@ -128,84 +115,6 @@ public static class AtlasEndpoints
         atlas.MapSiteComplianceRoutes();
 
         return endpoints;
-    }
-
-    private static async Task<IResult> EvaluateGreenlightAsync(
-        [FromBody] SiteGreenlightRequest request,
-        [FromServices] IAtlasSiteStartupService startupService,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        SiteGreenlightStatus status = await startupService
-            .EvaluateGreenlightAsync(caller, request, cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Ok(status);
-    }
-
-    private static async Task<IResult> CertifyGreenlightAsync(
-        [FromBody] SiteGreenlightRequest request,
-        [FromServices] IAtlasSiteStartupService startupService,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        string? changeReason = SiteComplianceEndpoints.ReadChangeReason(httpContext.Request);
-        if (string.IsNullOrWhiteSpace(changeReason))
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "ATLAS.CHANGE_REASON_REQUIRED",
-                detail: "The X-Change-Reason header is required for 21 CFR Part 11 audit compliance.");
-        }
-
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
-        string? signatureReceiptId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
-        if (string.IsNullOrWhiteSpace(signatureReceiptId))
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status401Unauthorized,
-                title: "REAUTHENTICATION_REQUIRED",
-                detail: "A verified single-use 21 CFR Part 11 X-Sig-Token is required for greenlight certification.");
-        }
-
-        SiteGreenlightRequest effectiveRequest = request with { ReasonForChange = changeReason };
-        SiteGreenlightStatus status = await startupService
-            .CertifyGreenlightAsync(caller, effectiveRequest, verifiedSigner, signatureReceiptId, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (!status.IsGreenlit)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status422UnprocessableEntity,
-                title: "ATLAS.GREENLIGHT_FACETS_UNFULFILLED",
-                detail: "Site greenlight certification failed because one or more of the six required facets are unfulfilled.",
-                extensions: new Dictionary<string, object?>
-                {
-                    ["completed_facet_count"] = status.CompletedFacetCount,
-                    ["status"] = status.Status,
-                    ["unfulfilled_facets"] = status.UnfulfilledFacets ?? [],
-                });
-        }
-
-        return TypedResults.Ok(status);
-    }
-
-    private static async Task<IResult> GetGreenlightAsync(
-        Guid studyKey,
-        Guid siteKey,
-        [FromServices] IAtlasSiteStartupService startupService,
-        [FromServices] IGxPScopeGuard scopeGuard,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
-    {
-        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
-        SiteGreenlightStatus? status = await startupService
-            .GetGreenlightStatusAsync(caller.TenantId, new ClinicalStudyId(studyKey), new ClinicalSiteId(siteKey), cancellationToken)
-            .ConfigureAwait(false);
-        return status is null ? TypedResults.NotFound() : TypedResults.Ok(status);
     }
 
     private static async Task<IResult> ScheduleVisitAsync(

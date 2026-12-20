@@ -36,7 +36,7 @@
           ? 'Select a study and country (and optionally a site) to evaluate startup greenlight gates.'
           : ''
       "
-      @submit="loadReadiness"
+      @submit="loadReadiness(true)"
     >
       <template #before-site>
         <ClinicalInput
@@ -95,9 +95,18 @@
         </li>
       </ul>
 
+      <p
+        v-if="singleGate.overall_status === 'NOT_EVALUATED'"
+        id="greenlight-not-evaluated-note"
+        class="readonly-note"
+      >
+        Not yet evaluated. Select Evaluate readiness to record the first
+        evaluation.
+      </p>
+
       <p v-if="singleGate.greenlight_certified_at" class="certified-meta">
         Certified by {{ singleGate.greenlight_certified_by }} on
-        {{ formatUtcDate(singleGate.greenlight_certified_at) }}
+        <ClinicalTimestamp :value="singleGate.greenlight_certified_at" />
       </p>
 
       <div
@@ -123,7 +132,7 @@
           type="button"
           class="btn btn-primary"
           :disabled="!certifyReason.trim() || certifying"
-          @click="certifySingleSite"
+          @click="handleCertifyClick"
         >
           {{ certifying ? "Certifying..." : `Certify ${singleGate.site_id}` }}
         </button>
@@ -189,12 +198,30 @@
         </div>
       </template>
     </div>
+    <ClinicalSignatureModal
+      v-if="
+        liveGreenlight.certifyModalOpen.value &&
+        Boolean(liveGreenlight.certifyAttestation.value)
+      "
+      :is-open="liveGreenlight.certifyModalOpen.value"
+      :attestation="liveGreenlight.certifyAttestation.value!"
+      :username="signerUsername"
+      :submitting="certifying"
+      :error="liveGreenlight.certifyModalError.value"
+      :teleport="false"
+      @cancel="liveGreenlight.certifyModalOpen.value = false"
+      @submit="submitAtlasGreenlightCert"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ClinicalInput } from "ui/components";
+import {
+  ClinicalInput,
+  ClinicalTimestamp,
+  type ClinicalSignatureSubmitPayload,
+} from "ui/components";
 import { handoffFocus } from "ui/composables";
 import { ctmsApi, type SiteGreenlightGate } from "../../api/ctmsApi";
 import { canCertifyGreenlight } from "../../canvas/authority";
@@ -202,8 +229,10 @@ import {
   scopedWorkspaceSectionProps,
   useScopedWorkspaceSection,
 } from "../../composables/useScopedWorkspaceSection";
+import { useLiveGreenlightController } from "../../composables/atlas/useLiveGreenlightController";
 import { formatClinicalStatus } from "../../utils/clinicalLabels";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
+import { LazyClinicalSignatureModal as ClinicalSignatureModal } from "../../composables/atlas/lazyLoaders";
 import CtmsSectionScopeBar from "./CtmsSectionScopeBar.vue";
 import "./ctmsWorkspaceSection.css";
 const CtmsGreenlightMatrixTable = defineLazyOverlay(
@@ -262,6 +291,36 @@ const selectedMatrixSites = ref<string[]>([]);
 const certifyReason = ref("");
 const batchReason = ref("");
 const certifying = ref(false);
+const signerUsername = computed(
+  () =>
+    authStore.identity?.username ||
+    authStore.user?.username ||
+    authStore.userId ||
+    "sponsor_admin"
+);
+const signerDisplayName = computed(
+  () =>
+    `${authStore.identity?.firstName ?? ""} ${authStore.identity?.lastName ?? ""}`.trim() ||
+    signerUsername.value
+);
+const tenantId = computed(() =>
+  typeof authStore.identity?.tenantId === "string"
+    ? authStore.identity.tenantId.trim()
+    : ""
+);
+const liveGreenlight = useLiveGreenlightController({
+  studyInput,
+  siteInput,
+  countryCode,
+  singleGate: singleGate as unknown as import("vue").Ref<
+    | import("../../composables/atlas/useLiveGreenlightController").GreenlightGateShape
+    | null
+  >,
+  certifyReason,
+  signerUsername,
+  signerDisplayName,
+  tenantId,
+});
 
 interface GateFacetSummary {
   facet_code: string;
@@ -323,13 +382,11 @@ function getGateFacets(gate: SiteGreenlightGate): GateFacetSummary[] {
   ];
 }
 
-function formatUtcDate(iso?: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toUTCString();
-}
-
-async function loadReadiness() {
+/**
+ * Loads startup readiness. `explicitEvaluate` is true only for the user's Evaluate readiness action, the one path allowed
+ * to write a first Atlas greenlight evaluation; page loads and scope changes only read.
+ */
+async function loadReadiness(explicitEvaluate = false) {
   const study = studyInput.value.trim();
   const site = siteInput.value.trim();
   if (!study) return;
@@ -341,15 +398,21 @@ async function loadReadiness() {
   selectedMatrixSites.value = [];
 
   try {
-    const matrixPromise = ctmsApi.getCountryGreenlightMatrix(
-      study,
-      countryCode.value
-    );
-    const gatePromise = site
-      ? ctmsApi.evaluateSiteGreenlight(site, study, countryCode.value)
-      : Promise.resolve(null);
-
-    const [matrix, gate] = await Promise.all([matrixPromise, gatePromise]);
+    if (liveGreenlight.isLiveAtlasScope.value) {
+      const gate = (await liveGreenlight.loadLiveGreenlight(study, site, {
+        evaluateIfMissing: explicitEvaluate,
+      })) as unknown as SiteGreenlightGate;
+      singleGate.value = gate;
+      countryMatrix.value = [gate];
+      loaded.value = true;
+      return;
+    }
+    const [matrix, gate] = await Promise.all([
+      ctmsApi.getCountryGreenlightMatrix(study, countryCode.value),
+      site
+        ? ctmsApi.evaluateSiteGreenlight(site, study, countryCode.value)
+        : Promise.resolve(null),
+    ]);
     countryMatrix.value = matrix || [];
     singleGate.value = gate;
     loaded.value = true;
@@ -359,6 +422,45 @@ async function loadReadiness() {
     recordLoadFailure(err, study, site);
   } finally {
     loading.value = false;
+  }
+}
+
+function handleCertifyClick() {
+  if (!singleGate.value || !certifyReason.value.trim() || !canCertify.value)
+    return;
+  if (liveGreenlight.isLiveAtlasScope.value) {
+    liveGreenlight.certifyModalError.value = "";
+    liveGreenlight.certifyModalOpen.value = true;
+    return;
+  }
+  void certifySingleSite();
+}
+
+async function submitAtlasGreenlightCert(
+  payload: ClinicalSignatureSubmitPayload
+) {
+  certifying.value = true;
+  liveGreenlight.certifyModalError.value = "";
+  try {
+    const gate = (await liveGreenlight.certifyLiveGreenlight(
+      payload
+    )) as unknown as SiteGreenlightGate;
+    singleGate.value = gate;
+    countryMatrix.value = [gate];
+    certifyReason.value = "";
+    liveGreenlight.certifyModalOpen.value = false;
+    toasts.push({
+      tone: "success",
+      title: `Site ${gate.site_id} certified`,
+      message: "21 CFR Part 11 greenlight certification recorded.",
+    });
+    void handoffFocus("#ctms-greenlight-title");
+  } catch (err) {
+    liveGreenlight.certifyModalError.value =
+      err instanceof Error ? err.message : "Site certification failed.";
+    toasts.apiError("Site certification failed", err);
+  } finally {
+    certifying.value = false;
   }
 }
 
@@ -434,123 +536,4 @@ onMounted(() => {
 });
 </script>
 
-<style scoped>
-.gate-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--semantic-color-border);
-  border-radius: 8px;
-  background: var(--semantic-color-surface-muted);
-}
-
-.gate-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.meta-sep {
-  margin: 0 6px;
-  color: var(--semantic-color-text-subtle);
-}
-
-.gate-badge {
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.gate-certified,
-.gate-ready {
-  background: var(--semantic-color-success-bg);
-  color: var(--semantic-color-success-dark);
-}
-
-.gate-blocked,
-.gate-pending {
-  background: var(--semantic-color-warning-bg-badge);
-  color: var(--semantic-color-warning-text);
-}
-
-.facet-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.facet-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 10px;
-  background: var(--semantic-color-surface);
-  border: 1px solid var(--semantic-color-border);
-  border-radius: 6px;
-  font-size: 0.88rem;
-}
-
-@media (max-width: 640px) {
-  .facet-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-}
-
-.facet-name {
-  font-weight: 600;
-}
-
-.facet-detail {
-  color: var(--semantic-color-text-secondary);
-}
-
-.facet-ok {
-  color: var(--semantic-color-success-dark);
-  font-weight: 600;
-}
-
-.facet-blocked {
-  color: var(--semantic-color-error);
-  font-weight: 600;
-}
-
-.certified-meta {
-  margin: 0;
-  color: var(--semantic-color-success-dark);
-  font-size: 0.88rem;
-  font-weight: 600;
-}
-
-.certify-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.certify-box :deep(.certify-input-field) {
-  flex: 1 1 240px;
-  min-width: 0;
-  max-width: 100%;
-  margin-bottom: 0;
-  box-sizing: border-box;
-}
-
-.subsection-title {
-  margin: 0 0 8px;
-  font-size: 1rem;
-}
-
-.muted-inline {
-  color: var(--semantic-color-text-subtle);
-}
-</style>
+<style scoped src="./ctmsGreenlightSection.css"></style>

@@ -958,6 +958,12 @@
       @imported="onDraftImported"
     />
 
+    <BlueprintAmendmentImpactPanel
+      v-if="isLiveUuidScope"
+      :study-key="liveStudyKey"
+      style="margin-top: 20px"
+    />
+
     <SignatureCaptureModal
       v-if="approvingVersion && approvingVersion.ref && approvingAttestation"
       :is-open="Boolean(approvingVersion)"
@@ -1046,6 +1052,8 @@ import {
   type InspectorVerbRequest,
 } from "../../stores/studyCanvas";
 import { defineLazyOverlay } from "../../utils/lazyOverlay";
+import { isDemoBuild } from "../../utils/demoMode.js";
+import { useLiveProductScope } from "../../composables/useLiveProductScope";
 import KernelExplanation from "./KernelExplanation.vue";
 import NodeRefChip from "./NodeRefChip.vue";
 import ProtocolImportPanel from "./ProtocolImportPanel.vue";
@@ -1053,6 +1061,13 @@ import SupportDetails from "./SupportDetails.vue";
 
 const SignatureCaptureModal = defineLazyOverlay(
   () => import("../SignatureCaptureModal.vue")
+);
+const BlueprintAmendmentImpactPanel = defineLazyOverlay(() =>
+  isDemoBuild()
+    ? Promise.resolve({
+        default: { render: () => null },
+      } as unknown as typeof import("../blueprint/BlueprintAmendmentImpactPanel.vue"))
+    : import("../blueprint/BlueprintAmendmentImpactPanel.vue")
 );
 
 /**
@@ -1205,6 +1220,12 @@ const {
 });
 
 const studyNodeRef = computed(() => studyRef.value ?? "");
+const { liveStudyKey, isLiveUuidScope } = useLiveProductScope({
+  studyCandidates: () => [
+    parseNodeRef(studyNodeRef.value)?.id,
+    props.studyCode,
+  ],
+});
 
 const artifactForm = reactive({
   kind: "EthicsApproval",
@@ -2092,360 +2113,4 @@ async function onDraftImported(summary: KernelProtocolDraftSummary) {
 }
 </script>
 
-<style scoped>
-.versions {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.versions-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.versions-header-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.versions-header-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.versions-fork-btn,
-.versions-soa-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  text-decoration: none;
-}
-
-.versions h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.amendment-review {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.amendment-review-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.amendment-review-title {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--neutral-dark);
-}
-
-.amendment-review-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.amendment-review-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--neutral-light);
-}
-
-.amendment-check-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 0.85rem;
-}
-
-.amendment-check-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border-radius: 999px;
-}
-
-.amendment-check-icon--met {
-  background: var(--semantic-color-success-bg-soft);
-  color: var(--semantic-color-success-dark, var(--semantic-color-success));
-}
-
-.amendment-check-icon--unmet {
-  background: var(--semantic-color-warning-bg-soft);
-  color: var(--warning);
-}
-
-.amendment-check-copy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.amendment-inline-explanation {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--semantic-color-surface);
-}
-
-.gov-actions-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-#btn-approve-protocol-version {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.btn-withdraw {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--semantic-control-target-min, 32px);
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--neutral-dark);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.btn-withdraw:hover:not(:disabled) {
-  color: var(--semantic-color-error);
-  background: var(--semantic-color-error-bg-soft);
-  border-color: var(--semantic-color-error-border);
-}
-
-.btn-withdraw:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.status-line {
-  margin: 0;
-  color: var(--neutral-dark);
-}
-
-:deep(.versions-table tr.selected) {
-  background: var(--neutral-light);
-}
-
-.row-select {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--semantic-control-target-min, 24px);
-  min-width: var(--semantic-control-target-min, 24px);
-  border: none;
-  border-radius: 4px;
-  background: none;
-  padding: 2px 4px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--text-main);
-  cursor: pointer;
-  box-sizing: border-box;
-}
-.gov-banner {
-  padding: 10px 12px;
-  border-radius: 6px;
-  font-size: 0.9rem;
-}
-
-.gov-banner-success {
-  background: var(--semantic-color-success-bg-soft);
-  border: 1px solid var(--semantic-color-success-border);
-  color: var(--semantic-color-success-dark);
-}
-
-.gov-banner-error {
-  background: var(--semantic-color-error-bg-soft);
-  border: 1px solid var(--semantic-color-error-border);
-  color: var(--semantic-color-error);
-}
-
-.gov-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--semantic-color-surface);
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.gov-card-header h3 {
-  margin: 0 0 4px;
-  font-size: 0.95rem;
-}
-
-.gov-subtitle {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--neutral-dark);
-  overflow-wrap: anywhere;
-}
-
-.gov-controls,
-.gov-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.gov-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 10px;
-  min-width: 0;
-}
-
-.gov-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 0;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.gov-label {
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.gov-file-input {
-  font-size: 0.84rem;
-  min-width: 0;
-  max-width: 100%;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.gov-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.gov-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.gov-list-item,
-.gov-effectivity-item {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--semantic-color-surface-muted);
-  font-size: 0.88rem;
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.gov-effectivity-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.gov-transition-box {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.gov-evidence-fieldset {
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.gov-checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.85rem;
-}
-
-.gov-pill {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.76rem;
-  font-weight: 600;
-  background: var(--semantic-color-surface-header);
-}
-
-.gov-pill-effective {
-  background: var(--semantic-color-success-bg-soft);
-  color: var(--semantic-color-success-dark);
-}
-
-.gov-meta,
-.gov-ref,
-.gov-empty {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--neutral-dark);
-}
-</style>
+<style scoped src="./protocolVersionsSection.css"></style>
