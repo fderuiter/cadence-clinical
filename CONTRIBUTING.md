@@ -3,7 +3,10 @@
 This guide covers the maintainer workflow for setup, development, local checks, and pull requests.
 For feedback and feature ideas, see the [README’s contribution guidance](README.md#contributing).
 Coding rules live in [AGENTS.md](AGENTS.md) and apply to everyone, human or AI agent.
+Everyone taking part in the project follows the [Code of Conduct](https://github.com/fderuiter/cadence-clinical/blob/main/CODE_OF_CONDUCT.md).
 Use the [project plan](docs/PROJECT_PLAN.md) to find the module owner and the [goals and priorities](docs/GOALS_AND_PRIORITIES.md) to find the active work and its verification outcome.
+
+Cadence is not looking for code contributions right now. Discussion is welcome: share feedback, questions and ideas in [GitHub Discussions](https://github.com/fderuiter/cadence-clinical/discussions).
 
 ## Quick reference
 
@@ -69,8 +72,9 @@ To run the services locally, see [README: Running the services](README.md#runnin
 2. Branch from `main` using Linear's branch name (`<user>/cad-<number>-<slug>`) or
    `feature/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`, `chore/<slug>`, and put the Linear
    key in the PR (`Fixes CAD-<number>` for work completed by this merge, or `Refs CAD-<number>`
-   for contributing work). If no CAD ticket applies or filing is blocked, say why. Public GitHub
-   reports are handled separately; there is no automatic GitHub Issue sync.
+   for contributing work). If no CAD ticket applies or filing is blocked, say why. A merge moves the
+   ticket to In Review; only the maintainer moves it to Done. A new public GitHub report creates a
+   synced CAD ticket whose updates flow both ways, so keep internal details off it.
 3. Make the change, with tests and the documentation it affects (see section 5).
 4. Run the local checks (section 3). Commit with a
    [Conventional Commits](https://www.conventionalcommits.org/) message, for example

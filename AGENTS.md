@@ -124,9 +124,13 @@ for dispositions, priority scoring and Stage D evidence. The generated
 
 - Planned work lives in Linear (team `CAD`); GitHub Issues are for public reports
   only. Put the Linear key in every PR title or description that implements
-  planned work: `Fixes CAD-<number>` closes it on merge; `Refs CAD-<number>` links
-  contributing work without closing it. If no key applies or filing is blocked, explain why.
-  Issue mirroring is off; do not file a GitHub issue as a substitute. See
+  planned work: `Fixes CAD-<number>` when the merge meets its acceptance criteria;
+  `Refs CAD-<number>` for contributing work. If no key applies or filing is blocked,
+  explain why. A merge moves the ticket to In Review, never Done; only the maintainer
+  moves it to Done. New GitHub issues create synced CAD tickets, but CAD tickets never
+  create GitHub issues, so do not file a GitHub issue as a substitute and keep internal
+  details off synced pairs. Blocking review findings go to CAD Triage and acceptance
+  receipts live in Linear, never on a public PR. See
   [issue management](docs/ISSUE_MANAGEMENT.md). The parity ledger, not a Linear
   status, decides when a requirement is done.
 - Check current code, recent PRs and the applicable roadmap gate before proposing

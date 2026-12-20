@@ -6,8 +6,8 @@ body:
       value:
         This report is public. Use synthetic data only; do not include credentials, PHI, real participant data,
         private ticket links, or confidential logs. [Report vulnerabilities privately](https://github.com/fderuiter/cadence-clinical/security/advisories/new).
-        GitHub reports do not sync to Linear. A maintainer may link or promote the report into Linear after
-        triage; filing it does not commit the project to the work.
+        A new report also opens a linked ticket in the maintainers' Linear workspace for triage, and later
+        updates sync between the two; filing it does not commit the project to the work.
   - type: dropdown
     id: area
     attributes:
