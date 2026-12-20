@@ -17,7 +17,8 @@ namespace Cadence.Kernel.Api;
 /// <summary>
 /// Sets the IANA time zone a site, or one study at a site, keeps clinical time in (<c>CORE-NFR-713</c>). The zone decides
 /// the site-local dates of the visit schedule and the zone recorded with eCRF form times, so each change carries a
-/// reason for change, is audited and raises an event; it is refused while a write-denying lock covers the study.
+/// reason for change, is audited and raises an event; it is refused while a write-denying lock covers the study, and
+/// once a visit is recorded at a study site whose effective zone would change.
 /// </summary>
 public static class KernelSiteTimeZoneEndpoints
 {
@@ -33,6 +34,7 @@ public static class KernelSiteTimeZoneEndpoints
                 .. KernelErrors.CommandPipeline,
                 StudyErrors.SiteUnknown,
                 StudyErrors.TimeZoneInvalid,
+                StudyErrors.TimeZoneFixedByRecordedVisits,
                 ObservationErrors.Locked,
             ]);
 
@@ -46,6 +48,7 @@ public static class KernelSiteTimeZoneEndpoints
                 .. KernelErrors.CommandPipeline,
                 EffectivityErrors.StudySiteUnknown,
                 StudyErrors.TimeZoneInvalid,
+                StudyErrors.TimeZoneFixedByRecordedVisits,
                 ObservationErrors.Locked,
             ]);
     }

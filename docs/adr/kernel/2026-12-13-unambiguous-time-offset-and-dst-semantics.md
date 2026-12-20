@@ -82,7 +82,7 @@ PostgreSQL `timestamptz` stores instants as canonical UTC microseconds and disca
 
 - **Positive Impact:** Unambiguous clinical time is now enforced uniformly across Kernel capture, PostgreSQL 18 persistence, site-local schedule projection, multi-format regulatory exports, and FHIR eSource ingestion, closing `CORE-NFR-713` (4/4) and `PLAT-NFR-708` (7/7).
 - **Negative Impact / Technical Debt:** Legacy rows created before the additive migrations have `null` companion offset/timezone metadata and render in canonical UTC (`+00:00`) when exported.
-- **Mitigation Strategy:** All new writes populate `*_offset_minutes` and `*_time_zone` automatically through domain factories and command handlers; `Site` and `StudySite` IANA timezones can be populated via `RegisterSite` / `LinkSiteToStudy` / `SetTimeZone` for existing studies.
+- **Mitigation Strategy:** All new writes populate `*_offset_minutes` and `*_time_zone` automatically through domain factories and command handlers; `Site` and `StudySite` IANA timezones can be populated via `RegisterSite` / `LinkSiteToStudy` / `SetTimeZone` for existing studies. A zone change that would move the effective calendar of a study site that already has a recorded visit (an opened eCRF form or a recorded observation) is refused with `K.Study.TimeZoneFixedByRecordedVisits`, so the zone has to be set before the first visit is recorded there.
 
 ## 6. Implementation & Verification
 

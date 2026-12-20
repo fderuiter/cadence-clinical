@@ -4102,7 +4102,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060, \u0060K.Study.TimeZoneFixedByRecordedVisits\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -4159,6 +4159,10 @@
           },
           {
             "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Study.TimeZoneFixedByRecordedVisits",
             "status": 409
           },
           {
@@ -4273,7 +4277,7 @@
             }
           },
           "409": {
-            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060.",
+            "description": "Conflict. Kernel errors: \u0060K.Aggregate.ConcurrencyConflict\u0060, \u0060K.Command.IdempotencyConflict\u0060, \u0060K.Recovery.WriteAuthorityFenced\u0060, \u0060K.Study.TimeZoneFixedByRecordedVisits\u0060.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -4330,6 +4334,10 @@
           },
           {
             "code": "K.Recovery.WriteAuthorityFenced",
+            "status": 409
+          },
+          {
+            "code": "K.Study.TimeZoneFixedByRecordedVisits",
             "status": 409
           },
           {

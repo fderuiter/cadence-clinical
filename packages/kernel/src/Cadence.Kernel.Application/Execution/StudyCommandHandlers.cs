@@ -332,7 +332,9 @@ internal sealed class WithdrawStudyHandler(IAttestationVerifier verifier) : ICom
 /// <summary>
 /// Handles <see cref="SetSiteTimeZone"/>. The zone must be a known IANA identifier, or null/blank to clear it. The change
 /// is refused while a write-denying lock covers any study, or study site, the site takes part in, because the zone
-/// decides how that study's local dates and visit windows read (CORE-NFR-713). An unchanged zone raises no event.
+/// decides how that study's local dates and visit windows read (CORE-NFR-713). It is also refused, failing closed, once
+/// any study site that takes its zone from the site (has no override of its own) has a recorded visit, since the change
+/// would move the site-local dates of visits already recorded. An unchanged zone raises no event.
 /// </summary>
 internal sealed class SetSiteTimeZoneHandler : ICommandHandler<SetSiteTimeZone, SiteTimeZoneState>
 {
@@ -370,6 +372,13 @@ internal sealed class SetSiteTimeZoneHandler : ICommandHandler<SetSiteTimeZone, 
             return CommandResult<SiteTimeZoneState>.Success(new SiteTimeZoneState(site.Id, previous, false));
         }
 
+        // A study site with its own override keeps its calendar whatever the site's zone is; every other one moves.
+        var following = studySites.Where(s => s.TimeZone is null).Select(s => s.Id).ToList();
+        if (await RecordedVisits.AnyAtAsync(context.Work, following, cancellationToken).ConfigureAwait(false))
+        {
+            return StudyErrors.TimeZoneFixedByRecordedVisits;
+        }
+
         site.SetTimeZone(zone, command.ReasonForChange);
         context.Work.Raise(new SiteTimeZoneChanged(site.TenantId, site.Id, previous, site.TimeZone));
         return CommandResult<SiteTimeZoneState>.Success(new SiteTimeZoneState(site.Id, site.TimeZone, true));
@@ -378,7 +387,9 @@ internal sealed class SetSiteTimeZoneHandler : ICommandHandler<SetSiteTimeZone, 
 
 /// <summary>
 /// Handles <see cref="SetStudySiteTimeZone"/>: sets or clears the study site's own zone, which overrides its site's zone
-/// for that study. Refused while a write-denying lock covers the study or study site. An unchanged zone raises no event.
+/// for that study. Refused while a write-denying lock covers the study or study site, and, failing closed, when the
+/// study site's effective zone would change after a visit has been recorded there (CORE-NFR-713). An unchanged zone
+/// raises no event.
 /// </summary>
 internal sealed class SetStudySiteTimeZoneHandler : ICommandHandler<SetStudySiteTimeZone, StudySiteTimeZoneState>
 {
@@ -414,12 +425,52 @@ internal sealed class SetStudySiteTimeZoneHandler : ICommandHandler<SetStudySite
                 new StudySiteTimeZoneState(studySite.Id, previous, previous ?? site.TimeZone, false));
         }
 
+        if (!string.Equals(previous ?? site.TimeZone, zone ?? site.TimeZone, StringComparison.Ordinal)
+            && await RecordedVisits.AnyAtAsync(context.Work, [studySite.Id], cancellationToken).ConfigureAwait(false))
+        {
+            return StudyErrors.TimeZoneFixedByRecordedVisits;
+        }
+
         studySite.SetTimeZone(zone, command.ReasonForChange);
         var effective = studySite.TimeZone ?? site.TimeZone;
         context.Work.Raise(new StudySiteTimeZoneChanged(
             studySite.TenantId, studySite.Id, studySite.StudyId, previous, studySite.TimeZone, effective));
         return CommandResult<StudySiteTimeZoneState>.Success(
             new StudySiteTimeZoneState(studySite.Id, studySite.TimeZone, effective, true));
+    }
+}
+
+/// <summary>
+/// Whether a visit has been recorded at any of a set of study sites: an eCRF form opened there, or an observation recorded
+/// for one of its enrollments (directly or through a form). Once one exists, the study site's calendar is fixed.
+/// </summary>
+internal static class RecordedVisits
+{
+    public static async Task<bool> AnyAtAsync(
+        IKernelUnitOfWork work, IReadOnlyCollection<StudySiteId> studySites, CancellationToken cancellationToken)
+    {
+        if (studySites.Count == 0)
+        {
+            return false;
+        }
+
+        var ids = studySites.ToList();
+        var forms = await work.ReadAllAsync<CollectionInstance>(c => ids.Contains(c.StudySiteId), cancellationToken).ConfigureAwait(false);
+        if (forms.Count > 0)
+        {
+            return true;
+        }
+
+        var enrollments = await work.ReadAllAsync<Enrollment>(e => ids.Contains(e.StudySiteId), cancellationToken).ConfigureAwait(false);
+        if (enrollments.Count == 0)
+        {
+            return false;
+        }
+
+        var enrollmentIds = enrollments.Select(e => e.Id).ToList();
+        var observations = await work.ReadAllHeadAsync<Observation>(o => enrollmentIds.Contains(o.EnrollmentId), cancellationToken)
+            .ConfigureAwait(false);
+        return observations.Count > 0;
     }
 }
 

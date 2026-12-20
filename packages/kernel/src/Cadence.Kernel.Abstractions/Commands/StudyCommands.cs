@@ -197,13 +197,18 @@ public sealed record LinkSiteToStudy(
 /// <summary>
 /// Sets or clears a site's IANA time zone (ADR-KERNEL-20261213-unambiguous-time-offset-and-dst-semantics), raising
 /// <c>SiteTimeZoneChanged</c>. The zone is the default calendar for every study site at the site that has no override,
-/// so the change is refused while a write-denying lock covers any study at the site. A null or blank zone clears it.
-/// Setting the zone the site already has changes nothing and raises no event.
+/// so the change is refused while a write-denying lock covers any study at the site, and once any study site that takes
+/// its zone from the site has a recorded visit (an opened eCRF form or a recorded observation). A null or blank zone
+/// clears it. Setting the zone the site already has changes nothing and raises no event.
 /// </summary>
 [KernelCapability("site.set_time_zone", VerbClass.Execute)]
 [KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
-[RaisesKernelErrors(typeof(StudyErrors), nameof(StudyErrors.SiteUnknown), nameof(StudyErrors.TimeZoneInvalid))]
+[RaisesKernelErrors(
+    typeof(StudyErrors),
+    nameof(StudyErrors.SiteUnknown),
+    nameof(StudyErrors.TimeZoneInvalid),
+    nameof(StudyErrors.TimeZoneFixedByRecordedVisits))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record SetSiteTimeZone(
     TenantId TenantId,
@@ -214,14 +219,15 @@ public sealed record SetSiteTimeZone(
 
 /// <summary>
 /// Sets or clears a study site's IANA time-zone override, raising <c>StudySiteTimeZoneChanged</c>. With no override the
-/// study site uses its site's zone. Refused while a write-denying lock covers the study or the study site. A null or
-/// blank zone clears the override. Setting the override the study site already has changes nothing and raises no event.
+/// study site uses its site's zone. Refused while a write-denying lock covers the study or the study site, and when the
+/// study site's effective zone would change after a visit has been recorded there. A null or blank zone clears the
+/// override. Setting the override the study site already has changes nothing and raises no event.
 /// </summary>
 [KernelCapability("study_site.set_time_zone", VerbClass.Execute, Resource = nameof(SetStudySiteTimeZone.StudySiteId))]
 [KernelProductFamily(ProductFamily.Blueprint, ProductFamily.Capture, ProductFamily.Orbit)]
 [RaisesKernelErrors(typeof(ObservationErrors), nameof(ObservationErrors.Locked))]
 [RaisesKernelErrors(typeof(EffectivityErrors), nameof(EffectivityErrors.StudySiteUnknown))]
-[RaisesKernelErrors(typeof(StudyErrors), nameof(StudyErrors.TimeZoneInvalid))]
+[RaisesKernelErrors(typeof(StudyErrors), nameof(StudyErrors.TimeZoneInvalid), nameof(StudyErrors.TimeZoneFixedByRecordedVisits))]
 [NoValidator(NoValidatorAttribute.HandlerChecksInputs)]
 public sealed record SetStudySiteTimeZone(
     TenantId TenantId,
@@ -284,6 +290,17 @@ public static class StudyErrors
 
     public static readonly KernelError TimeZoneInvalid =
         new("K.Study.TimeZoneInvalid", 422, "The IANA time zone identifier is not recognized.");
+
+    /// <summary>
+    /// A time zone change that would move the site-local calendar of a study site that already has a recorded visit (an
+    /// opened eCRF form or a recorded observation). Visit dates and windows already reviewed against the old zone would
+    /// silently read differently, so the change is refused (CORE-NFR-713).
+    /// </summary>
+    public static readonly KernelError TimeZoneFixedByRecordedVisits =
+        new(
+            "K.Study.TimeZoneFixedByRecordedVisits",
+            409,
+            "Visits are already recorded at this study site, so its time zone cannot change: the change would move the site-local dates of those visits.");
 
     public static readonly KernelError SponsorUnknown =
         new("K.Study.SponsorUnknown", 404, "The sponsor organization does not exist in this tenant.");

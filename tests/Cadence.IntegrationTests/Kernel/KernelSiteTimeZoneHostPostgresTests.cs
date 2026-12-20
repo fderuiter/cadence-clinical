@@ -312,6 +312,70 @@ public sealed class KernelSiteTimeZoneHostPostgresTests(ExecutionFormModulePostg
             parisValue.ObservedAt.Should().Be(collectedAt);
             parisValue.ObservedAtOffsetMinutes.Should().Be(120);
         }
+
+        // Forms are now recorded here, so the site's calendar is fixed: moving it would shift their site-local dates.
+        await ExpectProblemAsync(admin, HttpMethod.Put, $"/api/v1/kernel/sites/{NodeRef.For(siteId)}/time-zone", "Site moved to Chicago",
+            new { time_zone = "America/Chicago" }, HttpStatusCode.Conflict, StudyErrors.TimeZoneFixedByRecordedVisits.Code, ct);
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            (await db.Sites.AsNoTracking().SingleAsync(s => s.Id == siteId, ct)).TimeZone.Should().Be("America/New_York");
+        }
+    }
+
+    [Fact]
+    public async Task ZoneChangeAfterARecordedVisit_IsRefusedWhileOneBeforeAnyVisitStillWorks()
+    {
+        fixture.SkipIfUnavailable();
+        var ct = TestContext.Current.CancellationToken;
+        fixture.Clock.Set(new DateTimeOffset(2026, 8, 3, 12, 0, 0, TimeSpan.Zero));
+
+        var (tenant, code, study) = await NewTenantStudyAsync("T-TZV", ct);
+        var visited = await _scenario.Observations.AddStudySiteAsync(tenant, study, ct);
+        var quiet = await _scenario.Observations.AddStudySiteAsync(tenant, study, ct);
+        var enrollment = await _scenario.Observations.ScreenAsync(tenant, visited, ct);
+        await _scenario.Observations.ScreenAsync(tenant, quiet, ct);
+        SiteId visitedSite;
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            visitedSite = await db.StudySites.AsNoTracking().Where(s => s.Id == visited).Select(s => s.SiteId).SingleAsync(ct);
+        }
+
+        await GrantAsync(tenant, Admin, ct,
+            ("site.set_time_zone", AuthorityScope.Tenant()),
+            ("study_site.set_time_zone", AuthorityScope.Study(study)));
+        using var admin = Client(code, Admin);
+        var siteZone = $"/api/v1/kernel/sites/{NodeRef.For(visitedSite)}/time-zone";
+        var visitedZone = $"/api/v1/kernel/study-sites/{NodeRef.For(visited)}/time-zone";
+
+        // Screening alone records no visit, so the zone can still be set and corrected.
+        (await SendAsync<KernelSiteTimeZoneResponse>(admin, HttpMethod.Put, siteZone, "Site is in Chicago",
+            new { time_zone = "America/Chicago" }, HttpStatusCode.OK, ct)).Changed.Should().BeTrue();
+
+        // A visit recorded straight through the observation path, with no eCRF form, fixes the calendar too.
+        await _scenario.Observations.RecordAsync(tenant, enrollment, KernelObservationScenario.Mmhg(121), ct);
+        fixture.Clock.Set(fixture.Clock.UtcNow.AddMinutes(1));
+
+        await ExpectProblemAsync(admin, HttpMethod.Put, siteZone, "Site moved to Denver",
+            new { time_zone = "America/Denver" }, HttpStatusCode.Conflict, StudyErrors.TimeZoneFixedByRecordedVisits.Code, ct);
+        await ExpectProblemAsync(admin, HttpMethod.Put, siteZone, "Clear the site's zone",
+            new { time_zone = (string?)null }, HttpStatusCode.Conflict, StudyErrors.TimeZoneFixedByRecordedVisits.Code, ct);
+        await ExpectProblemAsync(admin, HttpMethod.Put, visitedZone, "Study runs from Tokyo",
+            new { time_zone = "Asia/Tokyo" }, HttpStatusCode.Conflict, StudyErrors.TimeZoneFixedByRecordedVisits.Code, ct);
+        (await SendAsync<KernelSiteTimeZoneResponse>(admin, HttpMethod.Put, siteZone, "Site is in Chicago",
+            new { time_zone = "America/Chicago" }, HttpStatusCode.OK, ct)).Changed.Should().BeFalse("restating the zone moves nothing");
+
+        // A study site with no recorded visit can still take its own zone.
+        var quietState = await SendAsync<KernelStudySiteTimeZoneResponse>(admin, HttpMethod.Put,
+            $"/api/v1/kernel/study-sites/{NodeRef.For(quiet)}/time-zone", "Study runs from Tokyo",
+            new { time_zone = "Asia/Tokyo" }, HttpStatusCode.OK, ct);
+        quietState.EffectiveTimeZone.Should().Be("Asia/Tokyo");
+
+        await using (var db = fixture.CreateContext(tenant))
+        {
+            (await db.Sites.AsNoTracking().SingleAsync(s => s.Id == visitedSite, ct)).TimeZone.Should().Be("America/Chicago");
+            (await db.StudySites.AsNoTracking().SingleAsync(s => s.Id == visited, ct)).TimeZone.Should().BeNull();
+            (await db.StudySites.AsNoTracking().SingleAsync(s => s.Id == quiet, ct)).TimeZone.Should().Be("Asia/Tokyo");
+        }
     }
 
     private async Task<(TenantId Tenant, string Code, StudyId Study)> NewTenantStudyAsync(string prefix, CancellationToken ct)
