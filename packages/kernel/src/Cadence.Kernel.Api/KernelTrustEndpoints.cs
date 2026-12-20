@@ -270,7 +270,7 @@ public static class KernelTrustEndpoints
             return KernelErrorEndpoints.Problem(roleError);
         }
 
-        var resolvedScope = await ResolveScopeAsync(
+        var resolvedScope = await KernelTrustScopeResolver.ResolveScopeAsync(
             tenant,
             request.ScopeLevel,
             request.ScopeTargetRef,
@@ -278,6 +278,8 @@ public static class KernelTrustEndpoints
             request.ScopeCountry,
             request.StudyCode,
             request.SiteCode,
+            request.StudyId,
+            request.SiteId,
             context,
             cancellationToken).ConfigureAwait(false);
         if (resolvedScope.Error is { } scopeError)
@@ -309,7 +311,7 @@ public static class KernelTrustEndpoints
             return KernelErrorEndpoints.Problem(result.Error!);
         }
 
-        var response = await HydrateGrantResponseAsync(tenant, result.Value!, resolvedScope, resolvedRole, context, now, cancellationToken).ConfigureAwait(false);
+        var response = await HydrateGrantResponseAsync(tenant, result.Value!, resolvedScope, resolvedRole, context, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         return TypedResults.Created($"{KernelApiEndpointRouteBuilderExtensions.RoutePrefix}/grants/{response.Ref}", response);
     }
 
@@ -352,7 +354,7 @@ public static class KernelTrustEndpoints
             return KernelErrorEndpoints.Problem(roleError);
         }
 
-        var resolvedScope = await ResolveScopeAsync(
+        var resolvedScope = await KernelTrustScopeResolver.ResolveScopeAsync(
             tenant,
             request.ScopeLevel,
             request.ScopeTargetRef,
@@ -360,6 +362,8 @@ public static class KernelTrustEndpoints
             request.ScopeCountry,
             request.StudyCode,
             request.SiteCode,
+            request.StudyId,
+            request.SiteId,
             context,
             cancellationToken).ConfigureAwait(false);
         if (resolvedScope.Error is { } scopeError)
@@ -392,7 +396,7 @@ public static class KernelTrustEndpoints
             return KernelErrorEndpoints.Problem(result.Error!);
         }
 
-        var response = await HydrateGrantResponseAsync(tenant, result.Value!, resolvedScope, resolvedRole, context, now, cancellationToken).ConfigureAwait(false);
+        var response = await HydrateGrantResponseAsync(tenant, result.Value!, resolvedScope, resolvedRole, context, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         return TypedResults.Created($"{KernelApiEndpointRouteBuilderExtensions.RoutePrefix}/grants/{response.Ref}", response);
     }
 
@@ -699,7 +703,7 @@ public static class KernelTrustEndpoints
         }
 
         var tenant = KernelRequestTenant.Get(context);
-        var resolvedScope = await ResolveScopeAsync(
+        var resolvedScope = await KernelTrustScopeResolver.ResolveScopeAsync(
             tenant,
             request.ScopeLevel,
             request.ScopeTargetRef,
@@ -707,6 +711,8 @@ public static class KernelTrustEndpoints
             request.ScopeCountry,
             request.StudyCode,
             request.SiteCode,
+            studyId: null,
+            siteId: null,
             context,
             cancellationToken).ConfigureAwait(false);
         if (resolvedScope.Error is { } scopeError)
@@ -896,158 +902,6 @@ public static class KernelTrustEndpoints
         return found is null
             ? (null, null, null, null, AuthorityErrors.RoleUnknown)
             : (found.RoleId, found.Code, found.Name, found.Capabilities, null);
-    }
-
-    private readonly record struct ResolvedGrantScope(
-        AuthorityScope? Scope,
-        StudyId? StudyId,
-        string? StudyCode,
-        SiteId? SiteId,
-        string? SiteCode,
-        StudySiteId? StudySiteId,
-        KernelError? Error);
-
-    private static async Task<ResolvedGrantScope> ResolveScopeAsync(
-        TenantId tenant,
-        string? scopeLevelRaw,
-        string? scopeTargetRef,
-        Guid? scopeTargetId,
-        string? scopeCountry,
-        string? studyCode,
-        string? siteCode,
-        HttpContext context,
-        CancellationToken cancellationToken)
-    {
-        if (!string.IsNullOrWhiteSpace(studyCode) || !string.IsNullOrWhiteSpace(siteCode))
-        {
-            var directory = context.RequestServices.GetService<IStudyDirectory>();
-            if (directory is null)
-            {
-                return new ResolvedGrantScope(null, null, null, null, null, null, AuthorityErrors.ScopeUnknown);
-            }
-
-            StudyDirectoryEntry? study = null;
-            if (!string.IsNullOrWhiteSpace(studyCode))
-            {
-                study = await directory.FindStudyByCodeAsync(tenant, studyCode.Trim(), cancellationToken).ConfigureAwait(false);
-                if (study is null)
-                {
-                    return new ResolvedGrantScope(null, null, null, null, null, null, AuthorityErrors.ScopeUnknown);
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(siteCode))
-            {
-                var site = await directory.FindSiteByCodeAsync(tenant, siteCode.Trim(), cancellationToken: cancellationToken).ConfigureAwait(false);
-                if (site is null)
-                {
-                    return new ResolvedGrantScope(null, null, null, null, null, null, AuthorityErrors.ScopeUnknown);
-                }
-
-                if (study is not null)
-                {
-                    var studySite = await directory.FindStudySiteBySiteAsync(tenant, study.StudyId, site.SiteId, cancellationToken).ConfigureAwait(false);
-                    if (studySite is null)
-                    {
-                        return new ResolvedGrantScope(null, null, null, null, null, null, AuthorityErrors.ScopeUnknown);
-                    }
-
-                    return new ResolvedGrantScope(
-                        AuthorityScope.StudySite(studySite.StudySiteId),
-                        study.StudyId,
-                        study.StudyCode,
-                        site.SiteId,
-                        site.SiteCode,
-                        studySite.StudySiteId,
-                        null);
-                }
-
-                var allStudies = await directory.ListStudiesAsync(tenant, cancellationToken).ConfigureAwait(false);
-                foreach (var candidateStudy in allStudies)
-                {
-                    var linked = await directory.FindStudySiteBySiteAsync(tenant, candidateStudy.StudyId, site.SiteId, cancellationToken).ConfigureAwait(false);
-                    if (linked is not null)
-                    {
-                        return new ResolvedGrantScope(
-                            AuthorityScope.StudySite(linked.StudySiteId),
-                            candidateStudy.StudyId,
-                            candidateStudy.StudyCode,
-                            site.SiteId,
-                            site.SiteCode,
-                            linked.StudySiteId,
-                            null);
-                    }
-                }
-
-                return new ResolvedGrantScope(null, null, null, null, null, null, AuthorityErrors.ScopeUnknown);
-            }
-
-            if (!string.IsNullOrWhiteSpace(scopeCountry))
-            {
-                return new ResolvedGrantScope(
-                    AuthorityScope.StudyCountry(study!.StudyId, scopeCountry.Trim()),
-                    study.StudyId,
-                    study.StudyCode,
-                    null,
-                    null,
-                    null,
-                    null);
-            }
-
-            return new ResolvedGrantScope(
-                AuthorityScope.Study(study!.StudyId),
-                study.StudyId,
-                study.StudyCode,
-                null,
-                null,
-                null,
-                null);
-        }
-
-        Guid? resolvedTargetId = scopeTargetId;
-        ScopeLevel parsedLevel = ScopeLevel.Tenant;
-        if (!string.IsNullOrWhiteSpace(scopeTargetRef))
-        {
-            if (!NodeRef.TryParse(scopeTargetRef.Trim(), out var targetNode))
-            {
-                return new ResolvedGrantScope(null, null, null, null, null, null, AuthorityErrors.ScopeInvalid);
-            }
-
-            resolvedTargetId = targetNode.Id;
-            if (string.IsNullOrWhiteSpace(scopeLevelRaw))
-            {
-                parsedLevel = targetNode.Kind switch
-                {
-                    NodeKinds.Tenant => ScopeLevel.Tenant,
-                    NodeKinds.Organization => ScopeLevel.Organization,
-                    NodeKinds.Study => string.IsNullOrWhiteSpace(scopeCountry) ? ScopeLevel.Study : ScopeLevel.StudyCountry,
-                    NodeKinds.StudySite => ScopeLevel.StudySite,
-                    _ => (ScopeLevel)(-1),
-                };
-                if (!Enum.IsDefined(parsedLevel))
-                {
-                    return new ResolvedGrantScope(null, null, null, null, null, null, AuthorityErrors.ScopeInvalid);
-                }
-
-                if (parsedLevel == ScopeLevel.Tenant)
-                {
-                    resolvedTargetId = null;
-                }
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(scopeLevelRaw)
-            && (!Enum.TryParse(scopeLevelRaw.Trim(), ignoreCase: true, out parsedLevel) || !Enum.IsDefined(parsedLevel)))
-        {
-            return new ResolvedGrantScope(null, null, null, null, null, null, AuthorityErrors.ScopeInvalid);
-        }
-
-        var scope = new AuthorityScope(
-            parsedLevel,
-            parsedLevel == ScopeLevel.Tenant ? null : resolvedTargetId,
-            string.IsNullOrWhiteSpace(scopeCountry) ? null : scopeCountry.Trim());
-
-        return new ResolvedGrantScope(scope, null, null, null, null, null, null);
     }
 
     private static async Task<(StudyId? StudyId, SiteId? SiteId, StudySiteId? StudySiteId, bool NotFound)> ResolveGrantFilterIdsAsync(

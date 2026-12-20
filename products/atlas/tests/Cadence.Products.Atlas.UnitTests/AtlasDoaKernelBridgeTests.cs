@@ -127,45 +127,100 @@ public sealed class AtlasDoaKernelBridgeTests
         Guid createdGrantId = Guid.CreateVersion7();
         var clock = new FixedTestGxPClock(new DateTimeOffset(2026, 12, 15, 2, 0, 0, TimeSpan.Zero));
 
-        var handler = new DelegateHttpMessageHandler((req, _) =>
+        bool crcGrantActive = false;
+        string? observedScopeLevel = null;
+        Guid? observedStudyId = null;
+        Guid? observedSiteId = null;
+        string? observedOptionReason = null;
+        bool rawReasonHeaderAttached = false;
+
+        var handler = new DelegateHttpMessageHandler(async (req, token) =>
         {
             if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/v1/kernel/grants")
             {
-                string json = JsonSerializer.Serialize(new[]
+                string query = req.RequestUri.Query;
+                object[] rows;
+                if (query.Contains("grantee_id=pi-remote-1", StringComparison.Ordinal))
                 {
-                    new
-                    {
-                        grant_id = parentGrantId,
-                        capability = "collection.record",
-                        capabilities = new[] { "collection.record" },
-                        scope_level = "study_site",
-                        scope_target_id = siteId.Value,
-                        with_grant_option = true,
-                        in_effect = true,
-                        revoked = false,
-                    },
-                });
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    rows =
+                    [
+                        new
+                        {
+                            grant_id = parentGrantId,
+                            capability = "collection.record",
+                            capabilities = new[] { "collection.record" },
+                            scope_level = "StudySite",
+                            scope_target_id = siteId.Value,
+                            study_id = studyId.Value,
+                            site_id = siteId.Value,
+                            study_site_id = siteId.Value,
+                            with_grant_option = true,
+                            in_effect = true,
+                            revoked = false,
+                        },
+                    ];
+                }
+                else if (crcGrantActive)
+                {
+                    rows =
+                    [
+                        new
+                        {
+                            grant_id = createdGrantId,
+                            capability = "collection.record",
+                            capabilities = new[] { "collection.record" },
+                            scope_level = "StudySite",
+                            scope_target_id = siteId.Value,
+                            study_id = studyId.Value,
+                            site_id = siteId.Value,
+                            study_site_id = siteId.Value,
+                            with_grant_option = false,
+                            in_effect = true,
+                            revoked = false,
+                        },
+                    ];
+                }
+                else
+                {
+                    rows = [];
+                }
+
+                string json = JsonSerializer.Serialize(rows);
+                return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(json, Encoding.UTF8, "application/json"),
-                });
+                };
             }
 
             if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == $"/api/v1/kernel/grants/{parentGrantId:D}/delegate")
             {
+                req.Options.TryGetValue(GxPKernelRequestOptions.ChangeReason, out observedOptionReason);
+                rawReasonHeaderAttached = req.Headers.Contains("X-Change-Reason");
+                string body = await req.Content!.ReadAsStringAsync(token);
+                using JsonDocument doc = JsonDocument.Parse(body);
+                observedScopeLevel = doc.RootElement.GetProperty("scope_level").GetString();
+                observedStudyId = doc.RootElement.GetProperty("study_id").GetGuid();
+                observedSiteId = doc.RootElement.GetProperty("site_id").GetGuid();
+                crcGrantActive = true;
+
                 string json = JsonSerializer.Serialize(new { grant_id = createdGrantId, in_effect = true, revoked = false });
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+                return new HttpResponseMessage(HttpStatusCode.Created)
                 {
                     Content = new StringContent(json, Encoding.UTF8, "application/json"),
-                });
+                };
             }
 
             if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == $"/api/v1/kernel/grants/{createdGrantId:D}/revoke")
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+                crcGrantActive = false;
+                string json = JsonSerializer.Serialize(new { grant_id = createdGrantId, in_effect = false, revoked = true });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                };
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+            return new HttpResponseMessage(HttpStatusCode.Forbidden);
         });
 
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://kernel.internal") };
@@ -188,12 +243,135 @@ public sealed class AtlasDoaKernelBridgeTests
             new GxPAuthorityGrantRequest(tenantId, "pi-remote-1", "crc-1", "collection.record", studyId, siteId, SiteCode, "Remote grant", "idem-1", false, parentGrantId),
             ct);
         granted.GrantId.Should().Be(createdGrantId);
+        granted.EffectiveImmediately.Should().BeTrue();
+        observedScopeLevel.Should().Be("StudySite");
+        observedStudyId.Should().Be(studyId.Value);
+        observedSiteId.Should().Be(siteId.Value);
+        observedOptionReason.Should().Be("Remote grant");
+        rawReasonHeaderAttached.Should().BeFalse("reason must be passed via typed GxPKernelRequestOptions so GxPProductKernelCallerHandler signs it");
 
         GxPAuthorityMutationResult revoked = await bridge.RevokeAsync(
             new GxPAuthorityRevokeRequest(tenantId, "pi-remote-1", "crc-1", "collection.record", createdGrantId, SiteCode, "Remote revoke", "idem-2"),
             ct);
         revoked.GrantId.Should().Be(createdGrantId);
         revoked.EffectiveImmediately.Should().BeTrue();
+    }
+
+    [Fact]
+    [GxPRequirement("ATLA-FEAT-751")]
+    [GxPRequirement("ATLA-FEAT-752")]
+    public async Task HttpKernelTrustAuthorityBridge_MatchesGrant_PrefersMostSpecificScope_AndReportsUnverifiedReadBackAsFalse()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var tenantId = ClinicalTenantId.New();
+        var studyId = ClinicalStudyId.New();
+        var siteId = ClinicalSiteId.New();
+        var studySiteId = Guid.CreateVersion7();
+        Guid studyParentGrantId = Guid.CreateVersion7();
+        Guid siteParentGrantId = Guid.CreateVersion7();
+        Guid createdGrantId = Guid.CreateVersion7();
+        var clock = new FixedTestGxPClock(new DateTimeOffset(2026, 12, 15, 2, 30, 0, TimeSpan.Zero));
+
+        var handler = new DelegateHttpMessageHandler((req, _) =>
+        {
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/v1/kernel/grants")
+            {
+                if (req.RequestUri.Query.Contains("grantee_id=pi-spec", StringComparison.Ordinal))
+                {
+                    // Return Study grant before StudySite grant (matched via kernel site_id) to verify specificity ordering.
+                    string json = JsonSerializer.Serialize(new object[]
+                    {
+                        new
+                        {
+                            grant_id = studyParentGrantId,
+                            capability = "collection.record",
+                            capabilities = new[] { "collection.record" },
+                            scope_level = "Study",
+                            scope_target_id = studyId.Value,
+                            study_id = studyId.Value,
+                            with_grant_option = true,
+                            in_effect = true,
+                            revoked = false,
+                        },
+                        new
+                        {
+                            grant_id = siteParentGrantId,
+                            capability = "collection.record",
+                            capabilities = new[] { "collection.record" },
+                            scope_level = "StudySite",
+                            scope_target_id = studySiteId,
+                            study_id = studyId.Value,
+                            site_id = siteId.Value,
+                            study_site_id = studySiteId,
+                            with_grant_option = true,
+                            in_effect = true,
+                            revoked = false,
+                        },
+                    });
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                    });
+                }
+
+                // Read-back for crc-unverified returns empty list on grant (simulating unpropagated grant)
+                // and returns still-active grant on revoke (simulating unpropagated revoke).
+                bool isRevokeCheck = req.RequestUri.Query.Contains("grantee_id=crc-still-active", StringComparison.Ordinal);
+                object[] rows = isRevokeCheck
+                    ? [new { grant_id = createdGrantId, capability = "collection.record", scope_level = "StudySite", in_effect = true, revoked = false }]
+                    : [];
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(rows), Encoding.UTF8, "application/json"),
+                });
+            }
+
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == $"/api/v1/kernel/grants/{siteParentGrantId:D}/delegate")
+            {
+                string json = JsonSerializer.Serialize(new { grant_id = createdGrantId, in_effect = true, revoked = false });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                });
+            }
+
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == $"/api/v1/kernel/grants/{createdGrantId:D}/revoke")
+            {
+                string json = JsonSerializer.Serialize(new { grant_id = createdGrantId, in_effect = false, revoked = true });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest));
+        });
+
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://kernel.internal") };
+        var bridge = new HttpKernelTrustAuthorityBridge(httpClient, clock);
+
+        var caller = new GxPCallerContext(
+            "pi-spec",
+            tenantId,
+            new HashSet<string>(["principal_investigator"], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([siteId.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>([studyId.Value.ToString("D")], StringComparer.OrdinalIgnoreCase),
+            false,
+            null);
+
+        GxPDelegatorAuthorityCheck check = await bridge.VerifyDelegatorAuthorityAsync(caller, "collection.record", studyId, siteId, SiteCode, ct);
+        check.IsAuthorized.Should().BeTrue();
+        check.ParentGrantId.Should().Be(siteParentGrantId, "bridge must prefer the most specific StudySite parent grant matched via site_id");
+
+        GxPAuthorityMutationResult grantResult = await bridge.GrantAsync(
+            new GxPAuthorityGrantRequest(tenantId, "pi-spec", "crc-unverified", "collection.record", studyId, siteId, SiteCode, "Verify live read-back", "idem-unv-1", false, siteParentGrantId),
+            ct);
+        grantResult.EffectiveImmediately.Should().BeFalse("EffectiveImmediately must reflect live read-back rather than being hardcoded true");
+
+        GxPAuthorityMutationResult revokeResult = await bridge.RevokeAsync(
+            new GxPAuthorityRevokeRequest(tenantId, "pi-spec", "crc-still-active", "collection.record", createdGrantId, SiteCode, "Verify live revoke read-back", "idem-unv-2"),
+            ct);
+        revokeResult.EffectiveImmediately.Should().BeFalse("EffectiveImmediately must be false when active grant is still returned on read-back");
     }
 }
 

@@ -15,6 +15,7 @@ using Cadence.Kernel.Application.Authorization;
 using Cadence.Kernel.Application.Commands;
 using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.Explanations;
 using Cadence.Kernel.Modules;
 using Cadence.Kernel.References;
@@ -257,6 +258,90 @@ public sealed class KernelTrustEndpointsTests
         unknownBody.Should().NotContain(unknownGrantId.Value.ToString());
     }
 
+    [Fact(DisplayName = "TrustMutations_StudySiteScope_ResolvesStudySiteIdAndSiteId_AndFailsClosedOnUnlinkedOrMismatch")]
+    public async Task TrustMutationsStudySiteScopeResolvesStudySiteIdAndSiteIdAndFailsClosedOnUnlinkedOrMismatch()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var studyId = StudyId.New();
+        var otherStudyId = StudyId.New();
+        var siteId = SiteId.New();
+        var studySiteId = StudySiteId.New();
+        var unlinkedSiteId = SiteId.New();
+
+        var directory = new StubStudyDirectory(studyId, siteId, studySiteId);
+        var harness = new TrustEndpointHarness(Pi, allowOperations: true, studyDirectory: directory);
+        await using var app = await harness.BuildAsync(ct);
+        using var client = app.GetTestClient();
+
+        // 1. IssueGrant with canonical StudySite + direct StudySiteId -> resolves to StudySite(studySiteId).
+        using (var res = await client.SendAsync(PostJson("/api/v1/kernel/grants", "idem-ss-1", new
+        {
+            grantee_id = "crc@site.test",
+            capability = "collection.record",
+            scope_level = "StudySite",
+            scope_target_id = studySiteId.Value,
+            study_id = studyId.Value,
+        }), ct))
+        {
+            res.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        harness.LastCommand.Should().BeOfType<IssueGrant>()
+            .Which.Scope.Should().Be(AuthorityScope.StudySite(studySiteId));
+
+        // 2. DelegateGrant with canonical StudySite + (study_id, site_id) where site_id != study_site_id -> resolves SiteId -> StudySiteId.
+        var grantRef = Uri.EscapeDataString(NodeRef.For(ActiveGrantId).ToString());
+        using (var res = await client.SendAsync(PostJson($"/api/v1/kernel/grants/{grantRef}/delegate", "idem-ss-2", new
+        {
+            grantee_id = "crc@site.test",
+            capability = "collection.record",
+            scope_level = "StudySite",
+            scope_target_id = siteId.Value,
+            study_id = studyId.Value,
+            site_id = siteId.Value,
+        }), ct))
+        {
+            res.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        harness.LastCommand.Should().BeOfType<DelegateGrant>()
+            .Which.Scope.Should().Be(AuthorityScope.StudySite(studySiteId));
+
+        // 3. Mismatched study_id -> fails closed with AuthorityErrors.ScopeUnknown and dispatches zero commands.
+        int commandsBeforeFailure = harness.CommandCount;
+        using (var res = await client.SendAsync(PostJson($"/api/v1/kernel/grants/{grantRef}/delegate", "idem-ss-3", new
+        {
+            grantee_id = "crc@site.test",
+            capability = "collection.record",
+            scope_level = "StudySite",
+            scope_target_id = studySiteId.Value,
+            study_id = otherStudyId.Value,
+        }), ct))
+        {
+            res.IsSuccessStatusCode.Should().BeFalse();
+            (await res.Content.ReadAsStringAsync(ct)).Should().Contain(AuthorityErrors.ScopeUnknown.Code);
+        }
+
+        harness.CommandCount.Should().Be(commandsBeforeFailure, "mismatched study_id must fail closed without dispatching any command");
+
+        // 4. Unlinked site_id -> fails closed with AuthorityErrors.ScopeUnknown and never widens to Study or Tenant.
+        using (var res = await client.SendAsync(PostJson("/api/v1/kernel/grants", "idem-ss-4", new
+        {
+            grantee_id = "crc@site.test",
+            capability = "collection.record",
+            scope_level = "StudySite",
+            scope_target_id = unlinkedSiteId.Value,
+            study_id = studyId.Value,
+            site_id = unlinkedSiteId.Value,
+        }), ct))
+        {
+            res.IsSuccessStatusCode.Should().BeFalse();
+            (await res.Content.ReadAsStringAsync(ct)).Should().Contain(AuthorityErrors.ScopeUnknown.Code);
+        }
+
+        harness.CommandCount.Should().Be(commandsBeforeFailure, "unlinked site_id must fail closed without widening to Study or Tenant");
+    }
+
     private static HttpRequestMessage PostJson(string path, string idempotencyKey, object body)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, path)
@@ -267,13 +352,15 @@ public sealed class KernelTrustEndpointsTests
         return req;
     }
 
-    private sealed class TrustEndpointHarness(Actor actor, bool allowOperations = true)
+    private sealed class TrustEndpointHarness(Actor actor, bool allowOperations = true, IStudyDirectory? studyDirectory = null)
     {
         private readonly FakeClock _clock = new(new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero));
         private StubTrustReader? _reader;
         private StubSender? _sender;
 
         public int ListCallCount => _reader?.ListCallCount ?? 0;
+
+        public int CommandCount => _sender?.CommandCount ?? 0;
 
         public object? LastCommand => _sender?.LastCommand;
 
@@ -292,6 +379,11 @@ public sealed class KernelTrustEndpointsTests
             builder.Services.AddSingleton<INodeVisibility>(new StubVisibility(allowOperations));
             builder.Services.AddSingleton<IAuthorizationProbe>(new StubProbe(allowOperations));
             builder.Services.AddSingleton<IKernelExplanationMasker>(new StubExplanationMasker(allowOperations));
+            if (studyDirectory is not null)
+            {
+                builder.Services.AddSingleton(studyDirectory);
+            }
+
             _reader = new StubTrustReader(_clock.UtcNow);
             _sender = new StubSender(_clock.UtcNow, allowOperations);
             builder.Services.AddSingleton<IKernelTrustReader>(_reader);
@@ -438,6 +530,8 @@ public sealed class KernelTrustEndpointsTests
 
     private sealed class StubSender(DateTimeOffset now, bool allow) : IKernelCommandSender
     {
+        public int CommandCount { get; private set; }
+
         public object? LastCommand { get; private set; }
 
         public Task<CommandResult<TResult>> SendAsync<TResult>(
@@ -445,6 +539,7 @@ public sealed class KernelTrustEndpointsTests
             CommandMetadata? metadata = null,
             CancellationToken cancellationToken = default)
         {
+            CommandCount++;
             LastCommand = command;
             if (!allow)
             {
@@ -481,6 +576,7 @@ public sealed class KernelTrustEndpointsTests
 
             object result = command switch
             {
+                IssueGrant i => new GrantState(i.GrantId, i.Grantee, i.Capability, i.RoleId, i.Scope, null, i.WithGrantOption, i.ValidFrom, i.ValidTo, false),
                 DelegateGrant d => new GrantState(d.GrantId, d.Grantee, d.Capability, d.RoleId, d.Scope, d.ParentGrantId, d.WithGrantOption, d.ValidFrom, d.ValidTo, false),
                 RevokeGrant r => new GrantState(r.GrantId, Pi, "collection.record", null, AuthorityScope.Tenant(), null, false, now.AddDays(-1), r.EffectiveAt, true),
                 RevokeQualification q => new QualificationState(q.QualificationId, Pi, QualificationKind.Training, "gcp", null, EvidenceId, now.AddDays(-1), q.EffectiveAt, true),
@@ -489,5 +585,60 @@ public sealed class KernelTrustEndpointsTests
             };
             return Task.FromResult(CommandResult<TResult>.Success((TResult)result));
         }
+    }
+
+    private sealed class StubStudyDirectory(StudyId expectedStudyId, SiteId expectedSiteId, StudySiteId expectedStudySiteId) : IStudyDirectory
+    {
+        private readonly StudySiteDirectoryEntry _entry = new(
+            expectedStudySiteId,
+            VersionIndex: 1,
+            expectedStudyId,
+            expectedSiteId,
+            SiteVersionIndex: 1,
+            SiteCode: "SITE-01",
+            SiteName: "Site 01",
+            Country: "US",
+            OrganizationId.New(),
+            InstitutionVersionIndex: 1,
+            InstitutionCode: "INST-01",
+            InstitutionName: "Institution 01",
+            Status: "Active",
+            StudyCode: "STUDY-01");
+
+        public Task<IReadOnlyList<StudyDirectoryEntry>> ListStudiesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<StudyDirectoryEntry>>([]);
+
+        public Task<StudyDirectoryEntry?> FindStudyAsync(TenantId tenant, StudyId studyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<StudyDirectoryEntry?>(null);
+
+        public Task<StudyDirectoryEntry?> FindStudyByCodeAsync(TenantId tenant, string studyCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<StudyDirectoryEntry?>(null);
+
+        public Task<IReadOnlyList<OrganizationDirectoryEntry>> ListOrganizationsAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<OrganizationDirectoryEntry>>([]);
+
+        public Task<OrganizationDirectoryEntry?> FindOrganizationAsync(TenantId tenant, OrganizationId organizationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OrganizationDirectoryEntry?>(null);
+
+        public Task<OrganizationDirectoryEntry?> FindOrganizationByCodeAsync(TenantId tenant, string code, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OrganizationDirectoryEntry?>(null);
+
+        public Task<IReadOnlyList<SiteDirectoryEntry>> ListSitesAsync(TenantId tenant, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SiteDirectoryEntry>>([]);
+
+        public Task<SiteDirectoryEntry?> FindSiteAsync(TenantId tenant, SiteId siteId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<SiteDirectoryEntry?>(null);
+
+        public Task<SiteDirectoryEntry?> FindSiteByCodeAsync(TenantId tenant, string siteCode, OrganizationId? institutionId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<SiteDirectoryEntry?>(null);
+
+        public Task<IReadOnlyList<StudySiteDirectoryEntry>> ListStudySitesAsync(TenantId tenant, StudyId studyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<StudySiteDirectoryEntry>>(studyId == expectedStudyId ? [_entry] : []);
+
+        public Task<StudySiteDirectoryEntry?> FindStudySiteAsync(TenantId tenant, StudySiteId studySiteId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(studySiteId == expectedStudySiteId ? _entry : null);
+
+        public Task<StudySiteDirectoryEntry?> FindStudySiteBySiteAsync(TenantId tenant, StudyId studyId, SiteId siteId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(studyId == expectedStudyId && siteId == expectedSiteId ? _entry : null);
     }
 }
