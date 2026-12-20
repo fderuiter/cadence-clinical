@@ -9,6 +9,7 @@ using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Modules;
 using Cadence.Core.GxP.Security;
 using Cadence.Core.GxP.Time;
+using Cadence.Database;
 using Cadence.Ddf;
 using Cadence.Kernel;
 using Cadence.Kernel.Commands;
@@ -102,7 +103,9 @@ public sealed class BlueprintArtifactAndPromotionTests
         }
         """;
 
-    private static (BlueprintCompilerService Compiler, BlueprintPromotionService Promotion, FakeKernelCommandSender KernelCommands, FakeSimulationEngine Simulation, BlueprintDbContext Db) CreateSut()
+    private static (BlueprintCompilerService Compiler, BlueprintPromotionService Promotion, FakeKernelCommandSender KernelCommands, FakeSimulationEngine Simulation, BlueprintDbContext Db) CreateSut(
+        bool transactionalPromotionAudit = false,
+        IProtocolVersionReader? protocolVersions = null)
     {
         var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.Zero));
         var services = new ServiceCollection();
@@ -130,7 +133,12 @@ public sealed class BlueprintArtifactAndPromotionTests
             simulationEngine: simulation,
             amendmentImpact: null,
             kernelCommands: kernelCommands);
-        var promotion = new BlueprintPromotionService(db, clock, audit, kernelCommands);
+        // The schema-bound audit service stages its entry on the caller's context, so it commits or rolls back with
+        // the build linkage exactly as it does on PostgreSQL.
+        IGxPMerkleAuditService<BlueprintDbContext> promotionAudit = transactionalPromotionAudit
+            ? new PostgresGxPMerkleAuditService<BlueprintDbContext>(sp.GetRequiredService<IServiceScopeFactory>())
+            : audit;
+        var promotion = new BlueprintPromotionService(db, clock, promotionAudit, kernelCommands, protocolVersions);
         return (compiler, promotion, kernelCommands, simulation, db);
     }
 
@@ -214,7 +222,8 @@ public sealed class BlueprintArtifactAndPromotionTests
     public async Task PromoteBuild_DispatchesImportProtocolDraftWithStagedConcepts_EnforcesIdempotencyAndTamperCheck()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var (compiler, promotion, kernelCommands, _, db) = CreateSut();
+        var kernelVersions = new FakeProtocolVersionReader();
+        var (compiler, promotion, kernelCommands, _, db) = CreateSut(protocolVersions: kernelVersions);
         await using var _ = db;
 
         ClinicalTenantId tenantKey = ClinicalTenantId.New();
@@ -262,6 +271,9 @@ public sealed class BlueprintArtifactAndPromotionTests
         persistedBuild.VersionIndex.Should().Be(2);
         persistedBuild.KernelProtocolVersionId.Should().Be(first.KernelProtocolVersionId);
 
+        // The version moves on in Core Kernel after promotion (signed off and approved).
+        kernelVersions.Set(ProtocolVersionId.FromGuid(first.KernelProtocolVersionId), StudyId.FromGuid(studyKey.Value), ProtocolVersionStatus.Approved);
+
         // Idempotent retry returns existing promotion without re-dispatching to Kernel.
         BlueprintPromotionResult retry = await promotion.PromoteBuildAsync(
             caller,
@@ -273,6 +285,9 @@ public sealed class BlueprintArtifactAndPromotionTests
 
         retry.AlreadyPromoted.Should().BeTrue();
         retry.KernelProtocolVersionId.Should().Be(first.KernelProtocolVersionId);
+        retry.KernelStatus.Should().Be(
+            nameof(ProtocolVersionStatus.Approved),
+            "a replayed receipt reports the version's current Kernel status, never an assumed Draft");
         kernelCommands.SentCommands.Should().HaveCount(1);
 
         // Conflicting target on already-promoted build throws 409.
@@ -290,6 +305,136 @@ public sealed class BlueprintArtifactAndPromotionTests
 
         (await conflicting.Should().ThrowAsync<BlueprintPromotionException>())
             .Which.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+    }
+
+    [Fact]
+    [KernelRule("K-PROV-1")]
+    public async Task PromoteBuild_RetryAfterLinkageWriteFails_ReplaysIdenticalKernelCommandAndAuditsOnce()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, promotion, kernelCommands, _, db) = CreateSut(transactionalPromotionAudit: true);
+        await using var _ = db;
+
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        ClinicalStudyId studyKey = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenantKey);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(
+                tenantKey,
+                studyKey,
+                "v1.0",
+                SampleUsdmV4,
+                [],
+                [],
+                "Compile before promotion",
+                PayloadFormat: "usdm_json"),
+            ct);
+
+        var promoteRequest = new BlueprintPromotionRequest(
+            tenantKey,
+            BlueprintPromotionMode.CreateDraft,
+            "Promote USDM v1.0 to Core Kernel");
+
+        // Core Kernel commits, then the Blueprint linkage write fails before it saves.
+        var fault = new FailOnceBeforeSaveInjector();
+        using (GxPProductTransactionFaultInjectorAmbient.Push(fault))
+        {
+            Func<Task> firstAttempt = () => promotion.PromoteBuildAsync(
+                caller,
+                compiled.BuildId,
+                promoteRequest,
+                verifiedSigner: "Dr. Study Designer",
+                signatureTokenId: "sig-jti-101",
+                ct);
+
+            await firstAttempt.Should().ThrowAsync<InvalidOperationException>().WithMessage("*linkage write fault*");
+        }
+
+        fault.Fired.Should().BeTrue();
+        kernelCommands.SentCommands.Should().ContainSingle();
+        BlueprintProtocolBuild afterFailure = await db.ProtocolBuilds.AsNoTracking().SingleAsync(b => b.Id == compiled.BuildId, ct);
+        afterFailure.KernelProtocolVersionId.Should().BeNull("the linkage write rolled back");
+        (await db.AuditLogEntries.AsNoTracking().CountAsync(e => e.Action == "PROMOTE_TO_KERNEL", ct))
+            .Should().Be(0, "the audit entry rolls back with the linkage it records");
+
+        BlueprintPromotionResult retry = await promotion.PromoteBuildAsync(
+            caller,
+            compiled.BuildId,
+            promoteRequest,
+            verifiedSigner: "Dr. Study Designer",
+            signatureTokenId: "sig-jti-102",
+            ct);
+
+        kernelCommands.SentCommands.Should().HaveCount(2);
+        ImportProtocolDraft firstCommand = kernelCommands.SentCommands[0].Should().BeOfType<ImportProtocolDraft>().Which;
+        ImportProtocolDraft retryCommand = kernelCommands.SentCommands[1].Should().BeOfType<ImportProtocolDraft>().Which;
+        retryCommand.IdempotencyKey.Should().Be(firstCommand.IdempotencyKey);
+        retryCommand.TargetVersionId.Should().Be(
+            firstCommand.TargetVersionId,
+            "the Kernel target is derived from the build, so a retry sends the same command and Kernel replays it");
+        kernelCommands.ReplayCount.Should().Be(1);
+        kernelCommands.ConflictCount.Should().Be(0);
+
+        retry.AlreadyPromoted.Should().BeFalse();
+        retry.KernelProtocolVersionId.Should().Be(firstCommand.TargetVersionId.Value);
+
+        BlueprintProtocolBuild linked = await db.ProtocolBuilds.AsNoTracking().SingleAsync(b => b.Id == compiled.BuildId, ct);
+        linked.KernelProtocolVersionId.Should().Be(retry.KernelProtocolVersionId);
+        linked.PromotionAuditBlockHash.Should().Be(retry.PromotionAuditBlockHash);
+
+        var promotionAudits = await db.AuditLogEntries.AsNoTracking()
+            .Where(e => e.Action == "PROMOTE_TO_KERNEL")
+            .Select(e => e.BlockHash)
+            .ToListAsync(ct);
+        promotionAudits.Should().ContainSingle().Which.Should().Be(retry.PromotionAuditBlockHash);
+    }
+
+    [Fact]
+    [KernelRule("K-PROV-1")]
+    public async Task PromoteBuild_DerivesTheSameKernelTargetForTheSameBuild_AndADifferentOneForAnotherBuild()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        ClinicalTenantId tenantKey = ClinicalTenantId.New();
+        GxPCallerContext caller = DesignerCaller(tenantKey);
+        var promoteRequest = new BlueprintPromotionRequest(
+            tenantKey,
+            BlueprintPromotionMode.CreateDraft,
+            "Promote USDM v1.0 to Core Kernel");
+
+        async Task<(Guid BuildId, ProtocolVersionId Target)> CompileAndPromoteAsync()
+        {
+            var (compiler, promotion, kernelCommands, _, db) = CreateSut();
+            await using var _ = db;
+            BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+                caller,
+                new BlueprintCompilationRequest(
+                    tenantKey,
+                    ClinicalStudyId.New(),
+                    "v1.0",
+                    SampleUsdmV4,
+                    [],
+                    [],
+                    "Compile before promotion",
+                    PayloadFormat: "usdm_json"),
+                ct);
+            BlueprintPromotionResult promoted = await promotion.PromoteBuildAsync(
+                caller,
+                compiled.BuildId,
+                promoteRequest,
+                verifiedSigner: "Dr. Study Designer",
+                signatureTokenId: "sig-jti-201",
+                ct);
+            promoted.AlreadyPromoted.Should().BeFalse();
+            return (compiled.BuildId, kernelCommands.SentCommands.OfType<ImportProtocolDraft>().Single().TargetVersionId);
+        }
+
+        var one = await CompileAndPromoteAsync();
+        var two = await CompileAndPromoteAsync();
+
+        one.BuildId.Should().NotBe(two.BuildId);
+        one.Target.Should().NotBe(two.Target, "each build gets its own Kernel protocol version");
     }
 
     [Fact]
@@ -400,9 +545,19 @@ public sealed class BlueprintArtifactAndPromotionTests
         report.SimulationResultHash.Should().Be("sha256:fake-sim-hash");
     }
 
+    /// <summary>
+    /// Records commands and, like the Kernel pipeline, replays the stored outcome when an idempotency key is reused with
+    /// an identical payload and answers <c>K.Command.IdempotencyConflict</c> when the payload differs.
+    /// </summary>
     private sealed class FakeKernelCommandSender : IKernelCommandSender
     {
+        private readonly Dictionary<string, (string Fingerprint, object Outcome)> _outcomes = new(StringComparer.Ordinal);
+
         public List<object> SentCommands { get; } = [];
+
+        public int ReplayCount { get; private set; }
+
+        public int ConflictCount { get; private set; }
 
         public Task<CommandResult<TResult>> SendAsync<TResult>(
             ICommand<TResult> command,
@@ -410,19 +565,101 @@ public sealed class BlueprintArtifactAndPromotionTests
             CancellationToken cancellationToken = default)
         {
             SentCommands.Add(command);
+            (string Key, string Fingerprint)? identity = command switch
+            {
+                ImportProtocolDraft i => (i.IdempotencyKey, string.Join(
+                    "|",
+                    nameof(ImportProtocolDraft),
+                    i.TenantId,
+                    i.StudyId,
+                    i.Mode,
+                    i.TargetVersionId,
+                    i.ParentVersionId,
+                    i.Content,
+                    i.ReasonForChange,
+                    string.Join(";", i.StagedConcepts.Select(c => $"{c.ConceptId}/{c.Origin}/{c.ExternalCode}/{c.Kind}/{c.PreferredLabel}/{c.Definition}")))),
+                CreateProtocolDraft c => (c.IdempotencyKey, string.Join(
+                    "|",
+                    nameof(CreateProtocolDraft),
+                    c.TenantId,
+                    c.StudyId,
+                    c.ProtocolVersionId,
+                    c.Content,
+                    c.ReasonForChange)),
+                _ => null,
+            };
+
+            if (identity is { } id && _outcomes.TryGetValue(id.Key, out var prior))
+            {
+                if (!string.Equals(prior.Fingerprint, id.Fingerprint, StringComparison.Ordinal))
+                {
+                    ConflictCount++;
+                    return Task.FromResult(CommandResult<TResult>.Failure(KernelErrors.IdempotencyConflict));
+                }
+
+                ReplayCount++;
+                return Task.FromResult(CommandResult<TResult>.Replay((TResult)prior.Outcome));
+            }
+
+            CommandResult<TResult> outcome = Execute(command);
+            if (identity is { } recorded && outcome.IsSuccess && outcome.Value is { } value)
+            {
+                _outcomes[recorded.Key] = (recorded.Fingerprint, value);
+            }
+
+            return Task.FromResult(outcome);
+        }
+
+        private static CommandResult<TResult> Execute<TResult>(ICommand<TResult> command)
+        {
             if (command is ImportProtocolDraft import)
             {
                 var state = new ProtocolVersionState(import.TargetVersionId, import.StudyId, 1, ProtocolVersionStatus.Draft, null);
-                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)state));
+                return CommandResult<TResult>.Success((TResult)(object)state);
             }
 
             if (command is CreateProtocolDraft create)
             {
                 var state = new ProtocolVersionState(create.ProtocolVersionId, create.StudyId, 1, ProtocolVersionStatus.Draft, null);
-                return Task.FromResult(CommandResult<TResult>.Success((TResult)(object)state));
+                return CommandResult<TResult>.Success((TResult)(object)state);
             }
 
             throw new NotSupportedException($"Unexpected command type: {command.GetType().Name}");
+        }
+    }
+
+    /// <summary>Core Kernel protocol version read model whose statuses a test can move on after promotion.</summary>
+    private sealed class FakeProtocolVersionReader : IProtocolVersionReader
+    {
+        private readonly Dictionary<ProtocolVersionId, ProtocolVersionSummary> _versions = [];
+
+        public void Set(ProtocolVersionId version, StudyId study, ProtocolVersionStatus status) =>
+            _versions[version] = new ProtocolVersionSummary(version, study, 1, null, status, null, null, null, null);
+
+        public Task<ProtocolVersionSummary?> GetAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
+            Task.FromResult(_versions.TryGetValue(version, out ProtocolVersionSummary? summary) ? summary : null);
+
+        public Task<IReadOnlyList<ProtocolVersionSummary>> ListForStudyAsync(TenantId tenant, StudyId study, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ProtocolVersionSummary>>(_versions.Values.Where(v => v.StudyId == study).ToList());
+
+        public Task<SoaMatrix?> GetScheduleOfActivitiesAsync(TenantId tenant, ProtocolVersionId version, CancellationToken cancellationToken) =>
+            Task.FromResult<SoaMatrix?>(null);
+    }
+
+    /// <summary>Fails the first product write once, immediately before it saves, after Core Kernel has committed.</summary>
+    private sealed class FailOnceBeforeSaveInjector : IGxPProductTransactionFaultInjector
+    {
+        public bool Fired { get; private set; }
+
+        public ValueTask OnStageAsync(GxPProductTransactionStage stage, CancellationToken cancellationToken = default)
+        {
+            if (stage == GxPProductTransactionStage.BeforeSave && !Fired)
+            {
+                Fired = true;
+                throw new InvalidOperationException("Injected Blueprint linkage write fault.");
+            }
+
+            return ValueTask.CompletedTask;
         }
     }
 

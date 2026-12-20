@@ -162,7 +162,7 @@ public sealed record BlueprintPromotionRequest(
 /// <param name="ProtocolVersion">Pinned Blueprint protocol version label.</param>
 /// <param name="KernelProtocolVersionId">Core Kernel <c>ProtocolVersion</c> identifier created or updated.</param>
 /// <param name="KernelProtocolVersionNumber">Sequential Core Kernel protocol version number.</param>
-/// <param name="KernelStatus">Core Kernel protocol version lifecycle status after promotion.</param>
+/// <param name="KernelStatus">Core Kernel protocol version lifecycle status: after promotion, or on a replayed receipt the version's current status read from Kernel (<c>Unknown</c> when this host cannot read it).</param>
 /// <param name="CanonicalUsdmSha256">Verified lowercase hex SHA-256 digest of the promoted canonical USDM JSON.</param>
 /// <param name="PromotedBy">Server-verified signer display name from the 21 CFR Part 11 signature token.</param>
 /// <param name="PromotionSignatureTokenId">Server-verified single-use signature token identifier (<c>jti</c>).</param>

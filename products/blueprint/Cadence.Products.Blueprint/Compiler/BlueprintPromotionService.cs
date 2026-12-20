@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,16 +30,28 @@ namespace Cadence.Products.Blueprint.Compiler;
 /// <see cref="IKernelCommandSender"/>, and persists Core Kernel linkage and Merkle audit provenance
 /// on <see cref="BlueprintProtocolBuild"/> with optimistic concurrency.
 /// </summary>
+/// <remarks>
+/// The Kernel command commits in its own transaction before the Blueprint linkage is written. To keep a failure
+/// between the two recoverable, the Kernel target version id is derived deterministically from the tenant, build and
+/// mode when the caller does not supply one, so a retry under the same idempotency key sends an identical command and
+/// Kernel replays the stored outcome. The <c>PROMOTE_TO_KERNEL</c> audit entry and the build linkage are then written
+/// in one product transaction, so neither can exist without the other.
+/// </remarks>
 public sealed class BlueprintPromotionService(
     BlueprintDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<BlueprintDbContext> auditService,
-    IKernelCommandSender? kernelCommands = null) : IBlueprintPromotionService
+    IKernelCommandSender? kernelCommands = null,
+    IProtocolVersionReader? protocolVersions = null) : IBlueprintPromotionService
 {
+    /// <summary>Kernel status reported on a replayed receipt when the current Kernel status cannot be read.</summary>
+    public const string UnknownKernelStatus = "Unknown";
+
     private readonly BlueprintDbContext _db = db ?? throw new ArgumentNullException(nameof(db));
     private readonly IGxPClock _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IGxPMerkleAuditService<BlueprintDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IKernelCommandSender? _kernelCommands = kernelCommands;
+    private readonly IProtocolVersionReader? _protocolVersions = protocolVersions;
 
     /// <inheritdoc />
     public async Task<BlueprintPromotionResult> PromoteBuildAsync(
@@ -90,7 +104,8 @@ public sealed class BlueprintPromotionService(
 
         if (build.KernelProtocolVersionId is { } existingKernelVersionId)
         {
-            return ResolveAlreadyPromoted(build, existingKernelVersionId, request, recomputedSha256);
+            return await ResolveAlreadyPromotedAsync(build, existingKernelVersionId, request, recomputedSha256, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         if (_kernelCommands is null)
@@ -104,7 +119,7 @@ public sealed class BlueprintPromotionService(
         IReadOnlyList<StagedProtocolConcept> stagedConcepts = DeserializeStagedConcepts(artifact.StagedConceptsJson);
         TenantId kernelTenant = TenantId.FromGuid(build.TenantId.Value);
         StudyId kernelStudy = StudyId.FromGuid(build.StudyKey.Value);
-        ProtocolVersionId targetVersionId = ResolveTargetVersionId(request);
+        ProtocolVersionId targetVersionId = ResolveTargetVersionId(request, build);
         ProtocolVersionId? parentVersionId = request.ParentKernelProtocolVersionId is { } parentGuid && parentGuid != Guid.Empty
             ? ProtocolVersionId.FromGuid(parentGuid)
             : null;
@@ -164,7 +179,7 @@ public sealed class BlueprintPromotionService(
             staged_concept_count = stagedConcepts.Count,
         });
 
-        GxPAuditChainEntry auditEntry = await _auditService.AppendAsync(new GxPAuditEntryInput(
+        var auditInput = new GxPAuditEntryInput(
             build.TenantId,
             caller.ActorId.Trim(),
             "PROMOTE_TO_KERNEL",
@@ -172,22 +187,54 @@ public sealed class BlueprintPromotionService(
             $"{build.StudyKey.Value:D}:{build.ProtocolVersion}:{build.Id:D}",
             reason,
             auditPayloadJson,
-            nowUtc), cancellationToken).ConfigureAwait(false);
+            nowUtc);
 
-        await _db.ExecuteGxPProductWriteAsync(
-            _ =>
-            {
-                build.KernelProtocolVersionId = versionState.ProtocolVersionId.Value;
-                build.KernelProtocolVersionNumber = versionState.Number;
-                build.PromotedAtUtc = nowUtc;
-                build.PromotedBy = signer;
-                build.PromotionSignatureTokenId = normalizedTokenId;
-                build.PromotionAuditBlockHash = auditEntry.BlockHash;
-                build.ReasonForChange = reason;
-                build.VersionIndex++;
-                return Task.FromResult(build.Id);
-            },
-            cancellationToken).ConfigureAwait(false);
+        string auditBlockHash;
+        try
+        {
+            auditBlockHash = await _db.ExecuteGxPProductWriteAsync(
+                async ct =>
+                {
+                    // Re-read inside the write: a retried transaction starts from a cleared change tracker.
+                    BlueprintProtocolBuild tracked = await _db.ProtocolBuilds
+                        .FirstAsync(b => b.TenantId == caller.TenantId && b.Id == buildId, ct)
+                        .ConfigureAwait(false);
+                    if (tracked.KernelProtocolVersionId is { } linkedId)
+                    {
+                        if (linkedId != versionState.ProtocolVersionId.Value)
+                        {
+                            throw new BlueprintPromotionException(
+                                "BLUEPRINT.BUILD_ALREADY_PROMOTED",
+                                StatusCodes.Status409Conflict,
+                                $"Blueprint build '{build.Id:D}' was already promoted to Core Kernel protocol version '{linkedId:D}'.");
+                        }
+
+                        // A concurrent request linked the same Kernel version first; keep its audit entry.
+                        return tracked.PromotionAuditBlockHash ?? tracked.AuditBlockHash;
+                    }
+
+                    GxPAuditChainEntry auditEntry = await _auditService
+                        .StageAppendAsync(_db, auditInput, ct)
+                        .ConfigureAwait(false);
+
+                    tracked.KernelProtocolVersionId = versionState.ProtocolVersionId.Value;
+                    tracked.KernelProtocolVersionNumber = versionState.Number;
+                    tracked.PromotedAtUtc = nowUtc;
+                    tracked.PromotedBy = signer;
+                    tracked.PromotionSignatureTokenId = normalizedTokenId;
+                    tracked.PromotionAuditBlockHash = auditEntry.BlockHash;
+                    tracked.ReasonForChange = reason;
+                    tracked.VersionIndex++;
+                    return auditEntry.BlockHash;
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Drop the staged audit entry and linkage so a retry on this context re-reads the persisted state.
+            _db.ChangeTracker.Clear();
+            throw;
+        }
 
         return new BlueprintPromotionResult(
             BuildId: build.Id,
@@ -200,16 +247,17 @@ public sealed class BlueprintPromotionService(
             CanonicalUsdmSha256: recomputedSha256,
             PromotedBy: signer,
             PromotionSignatureTokenId: normalizedTokenId,
-            PromotionAuditBlockHash: auditEntry.BlockHash,
+            PromotionAuditBlockHash: auditBlockHash,
             PromotedAtUtc: nowUtc,
             AlreadyPromoted: false);
     }
 
-    private static BlueprintPromotionResult ResolveAlreadyPromoted(
+    private async Task<BlueprintPromotionResult> ResolveAlreadyPromotedAsync(
         BlueprintProtocolBuild build,
         Guid existingKernelVersionId,
         BlueprintPromotionRequest request,
-        string recomputedSha256)
+        string recomputedSha256,
+        CancellationToken cancellationToken)
     {
         bool targetMatches = request.TargetKernelProtocolVersionId is null
             || request.TargetKernelProtocolVersionId == Guid.Empty
@@ -226,6 +274,9 @@ public sealed class BlueprintPromotionService(
                 $"Blueprint build '{build.Id:D}' was already promoted to Core Kernel protocol version '{existingKernelVersionId:D}'.");
         }
 
+        string kernelStatus = await ReadCurrentKernelStatusAsync(build, existingKernelVersionId, cancellationToken)
+            .ConfigureAwait(false);
+
         return new BlueprintPromotionResult(
             BuildId: build.Id,
             TenantKey: build.TenantId,
@@ -233,13 +284,33 @@ public sealed class BlueprintPromotionService(
             ProtocolVersion: build.ProtocolVersion,
             KernelProtocolVersionId: existingKernelVersionId,
             KernelProtocolVersionNumber: build.KernelProtocolVersionNumber ?? 0,
-            KernelStatus: ProtocolVersionStatus.Draft.ToString(),
+            KernelStatus: kernelStatus,
             CanonicalUsdmSha256: recomputedSha256,
             PromotedBy: build.PromotedBy ?? build.CreatedBy,
             PromotionSignatureTokenId: build.PromotionSignatureTokenId,
             PromotionAuditBlockHash: build.PromotionAuditBlockHash ?? build.AuditBlockHash,
             PromotedAtUtc: build.PromotedAtUtc ?? build.CompiledAtUtc,
             AlreadyPromoted: true);
+    }
+
+    /// <summary>
+    /// Reads the linked version's current lifecycle status from Core Kernel. The version may have moved on since
+    /// promotion (for example to Approved), so a replayed receipt never assumes Draft.
+    /// </summary>
+    private async Task<string> ReadCurrentKernelStatusAsync(
+        BlueprintProtocolBuild build,
+        Guid kernelVersionId,
+        CancellationToken cancellationToken)
+    {
+        if (_protocolVersions is null)
+        {
+            return UnknownKernelStatus;
+        }
+
+        ProtocolVersionSummary? summary = await _protocolVersions
+            .GetAsync(TenantId.FromGuid(build.TenantId.Value), ProtocolVersionId.FromGuid(kernelVersionId), cancellationToken)
+            .ConfigureAwait(false);
+        return summary?.Status.ToString() ?? UnknownKernelStatus;
     }
 
     private static void ValidateInputs(
@@ -301,10 +372,24 @@ public sealed class BlueprintPromotionService(
         }
     }
 
-    private static ProtocolVersionId ResolveTargetVersionId(BlueprintPromotionRequest request) =>
+    private static ProtocolVersionId ResolveTargetVersionId(BlueprintPromotionRequest request, BlueprintProtocolBuild build) =>
         request.TargetKernelProtocolVersionId is { } explicitId && explicitId != Guid.Empty
             ? ProtocolVersionId.FromGuid(explicitId)
-            : ProtocolVersionId.FromGuid(Guid.CreateVersion7());
+            : ProtocolVersionId.FromGuid(DeriveTargetVersionGuid(build.TenantId.Value, build.Id, request.Mode));
+
+    /// <summary>
+    /// Derives a stable RFC 4122 name-based (version 5 layout) identifier from the tenant, build and mode, so every
+    /// retry of one build's promotion targets the same Kernel version and Kernel can replay the first outcome.
+    /// </summary>
+    private static Guid DeriveTargetVersionGuid(Guid tenantId, Guid buildId, BlueprintPromotionMode mode)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"cadence:blueprint:promote:{tenantId:D}:{buildId:D}:{mode}"));
+        Span<byte> guidBytes = stackalloc byte[16];
+        hash.AsSpan(0, 16).CopyTo(guidBytes);
+        guidBytes[6] = (byte)((guidBytes[6] & 0x0F) | 0x50);
+        guidBytes[8] = (byte)((guidBytes[8] & 0x3F) | 0x80);
+        return new Guid(guidBytes);
+    }
 
     private static ProtocolDraftImportMode MapPromotionMode(BlueprintPromotionMode mode) => mode switch
     {
@@ -396,6 +481,14 @@ public sealed class BlueprintPromotionService(
                 "BLUEPRINT.PROMOTION_FAILED",
                 StatusCodes.Status422UnprocessableEntity,
                 "Core Kernel rejected the protocol promotion request.");
+        }
+
+        if (string.Equals(error.Code, KernelErrors.IdempotencyConflict.Code, StringComparison.Ordinal))
+        {
+            return new BlueprintPromotionException(
+                error.Code,
+                StatusCodes.Status409Conflict,
+                "An earlier promotion attempt for this build reached Core Kernel with a different reason for change or options. Retry with the same values to finish linking it.");
         }
 
         int statusCode = error.Code switch
