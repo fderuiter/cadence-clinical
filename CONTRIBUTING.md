@@ -4,9 +4,9 @@ This guide covers the maintainer workflow for setup, development, local checks, 
 For feedback and feature ideas, see the [README’s contribution guidance](README.md#contributing).
 Coding rules live in [AGENTS.md](AGENTS.md) and apply to everyone, human or AI agent.
 Everyone taking part in the project follows the [Code of Conduct](https://github.com/fderuiter/cadence-clinical/blob/main/CODE_OF_CONDUCT.md).
+Use the [project plan](docs/PROJECT_PLAN.md) to find the module owner and the [goals and priorities](docs/GOALS_AND_PRIORITIES.md) to find the active work and its verification outcome.
 
 Cadence is not looking for code contributions right now. Discussion is welcome: share feedback, questions and ideas in [GitHub Discussions](https://github.com/fderuiter/cadence-clinical/discussions).
-Use the [project plan](docs/PROJECT_PLAN.md) to find the module owner and the [goals and priorities](docs/GOALS_AND_PRIORITIES.md) to find the active work and its verification outcome.
 
 ## Quick reference
 
