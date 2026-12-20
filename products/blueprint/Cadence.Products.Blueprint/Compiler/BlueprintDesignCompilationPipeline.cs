@@ -19,13 +19,23 @@ using Microsoft.AspNetCore.Http;
 
 namespace Cadence.Products.Blueprint.Compiler;
 
+internal sealed record BlueprintStagedConceptDescriptor(
+    Guid ConceptId,
+    string Origin,
+    string? ExternalCode,
+    string Kind,
+    string PreferredLabel,
+    string Definition);
+
 internal sealed record BlueprintCompilationOutput(
     string CanonicalPayload,
     string[] ScheduleOfActivities,
     string[] EditCheckRuleIds,
     string Fingerprint,
     CompiledProtocolForm? CompiledForm,
-    IReadOnlyList<string> ImportNotes);
+    IReadOnlyList<string> ImportNotes,
+    BlueprintArtifactChecksums Checksums,
+    IReadOnlyList<BlueprintStagedConceptDescriptor> StagedConcepts);
 
 /// <summary>
 /// Orchestrates CDISC USDM v4 JSON and ODM v1.3.2 XML import via <see cref="IProtocolDesignImporter"/>
@@ -60,13 +70,21 @@ internal static class BlueprintDesignCompilationPipeline
                 normalizedSoa,
                 normalizedRules);
 
+            var plainChecksums = new BlueprintArtifactChecksums(
+                CanonicalUsdmSha256: ComputeSha256Hex(canonicalJson),
+                OpenRosaSha256: null,
+                DdfIrSha256: null,
+                OdmXmlSha256: null);
+
             return new BlueprintCompilationOutput(
                 canonicalJson,
                 normalizedSoa,
                 normalizedRules,
                 fingerprint,
                 CompiledForm: null,
-                ImportNotes: []);
+                ImportNotes: [],
+                Checksums: plainChecksums,
+                StagedConcepts: []);
         }
 
         if (designImporter is null)
@@ -83,6 +101,7 @@ internal static class BlueprintDesignCompilationPipeline
 
         byte[] payloadBytes = Encoding.UTF8.GetBytes(rawPayload);
         TenantId kernelTenant = TenantId.FromGuid(request.TenantKey.Value);
+        var stagedConcepts = new Dictionary<Guid, BlueprintStagedConceptDescriptor>();
 
         ProtocolDesignImportResult importResult = await designImporter.ImportAsync(
             new ProtocolDesignImportRequest(
@@ -90,7 +109,7 @@ internal static class BlueprintDesignCompilationPipeline
                 FileName: request.FileName,
                 Format: format,
                 FallbackTitle: $"Study {request.StudyKey.Value:D} {version}"),
-            resolveConcept: (candidate, ct) => ResolveConceptAsync(kernelTenant, candidate, conceptRegistry, ct),
+            resolveConcept: (candidate, ct) => ResolveConceptAsync(kernelTenant, candidate, conceptRegistry, stagedConcepts, ct),
             cancellationToken: cancellationToken,
             resolveTerminology: (candidate, _) => ResolveTerminologyAsync(kernelTenant, candidate))
             .ConfigureAwait(false);
@@ -163,13 +182,23 @@ internal static class BlueprintDesignCompilationPipeline
             mergedSoa,
             mergedRules);
 
+        var checksums = new BlueprintArtifactChecksums(
+            CanonicalUsdmSha256: ComputeSha256Hex(canonicalDesignJson),
+            OpenRosaSha256: ComputeOptionalSha256Hex(compiledForm?.OpenRosaXml),
+            DdfIrSha256: ComputeOptionalSha256Hex(compiledForm?.DdfIrJson),
+            OdmXmlSha256: ComputeOptionalSha256Hex(compiledForm?.OdmXml));
+
+        BlueprintStagedConceptDescriptor[] orderedStaged = [.. stagedConcepts.Values.OrderBy(static c => c.ConceptId)];
+
         return new BlueprintCompilationOutput(
             canonicalDesignJson,
             mergedSoa,
             mergedRules,
             buildFingerprint,
             compiledForm,
-            formattedNotes);
+            formattedNotes,
+            checksums,
+            orderedStaged);
     }
 
     private static ProtocolImportFormat ResolveFormat(string? payloadFormat, string? fileName, string trimmedPayload)
@@ -242,6 +271,7 @@ internal static class BlueprintDesignCompilationPipeline
         TenantId tenant,
         ProtocolConceptCandidate candidate,
         IConceptRegistry? conceptRegistry,
+        Dictionary<Guid, BlueprintStagedConceptDescriptor> stagedConcepts,
         CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(candidate.BiomedicalConceptCode) && conceptRegistry is not null)
@@ -264,6 +294,32 @@ internal static class BlueprintDesignCompilationPipeline
                 : candidate.StableKey);
         var conceptRef = new ConceptRef(ConceptId.FromGuid(derivedGuid), 1);
         bool usedFallback = !string.IsNullOrWhiteSpace(candidate.BiomedicalConceptCode);
+
+        string preferredLabel = string.IsNullOrWhiteSpace(candidate.PreferredLabel)
+            ? candidate.StableKey.Trim()
+            : candidate.PreferredLabel.Trim();
+        if (preferredLabel.Length > 500)
+        {
+            preferredLabel = preferredLabel[..500];
+        }
+
+        string definition = string.IsNullOrWhiteSpace(candidate.Definition)
+            ? preferredLabel
+            : candidate.Definition.Trim();
+
+        lock (stagedConcepts)
+        {
+            stagedConcepts.TryAdd(
+                derivedGuid,
+                new BlueprintStagedConceptDescriptor(
+                    ConceptId: derivedGuid,
+                    Origin: ConceptOrigin.Sponsor.ToString(),
+                    ExternalCode: null,
+                    Kind: candidate.Kind.ToString(),
+                    PreferredLabel: preferredLabel,
+                    Definition: definition));
+        }
+
         return new ProtocolConceptResolution(conceptRef, UsedFallbackSponsorConcept: usedFallback);
     }
 
@@ -394,6 +450,15 @@ internal static class BlueprintDesignCompilationPipeline
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexStringLower(hash);
     }
+
+    internal static string ComputeSha256Hex(string content)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(content));
+        return Convert.ToHexStringLower(hash);
+    }
+
+    private static string? ComputeOptionalSha256Hex(string? content) =>
+        string.IsNullOrEmpty(content) ? null : ComputeSha256Hex(content);
 
     private static Guid DeriveDeterministicGuid(Guid tenantId, string scope, string key)
     {

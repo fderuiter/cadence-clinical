@@ -157,7 +157,10 @@ public sealed class BlueprintPostgresFixture : ProductSchemaPostgresFixture<Blue
     {
         IGxPAuthorityStore authorityStore = services.GetRequiredService<IGxPAuthorityStore>();
         authorityStore.Grant(tenantKey, userId, "blueprint.compilations.write", studyKey.ToString());
+        authorityStore.Grant(tenantKey, userId, "blueprint.compilations.read");
         authorityStore.Grant(tenantKey, userId, "blueprint.compilations.read", studyKey.ToString());
+        authorityStore.Grant(tenantKey, userId, "blueprint.compilations.promote");
+        authorityStore.Grant(tenantKey, userId, "blueprint.compilations.promote", studyKey.ToString());
         authorityStore.Grant(tenantKey, userId, "blueprint.amendments.analyze", studyKey.ToString());
         authorityStore.Grant(tenantKey, userId, "blueprint.amendments.read", studyKey.ToString());
     }

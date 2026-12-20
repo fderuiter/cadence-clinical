@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -48,6 +49,39 @@ public static class BlueprintEndpoints
             .Produces<IReadOnlyList<BlueprintCompilationArtifact>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        group.MapGet("/compilations/{buildId:guid}", GetCompilationAsync)
+            .WithName("BlueprintGetCompilation")
+            .RequireGxPCapability("blueprint.compilations.read")
+            .Produces<BlueprintCompilationDetail>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapGet("/compilations/{buildId:guid}/artifacts/{artifactType}", DownloadCompilationArtifactAsync)
+            .WithName("BlueprintDownloadCompilationArtifact")
+            .RequireGxPCapability("blueprint.compilations.read")
+            .Produces(StatusCodes.Status200OK, contentType: "application/json")
+            .Produces(StatusCodes.Status200OK, contentType: "application/xml")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapPost("/compilations/{buildId:guid}/promote", PromoteCompilationAsync)
+            .WithName("BlueprintPromoteCompilation")
+            .RequireGxPCapability("blueprint.compilations.promote")
+            .RequireGxPProductSignature(
+                "blueprint.compilations.promote",
+                static http => http.Request.Path.Value ?? "/api/v1/blueprint/compilations/promote")
+            .Produces<BlueprintPromotionResult>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapPost("/amendments/impact", AnalyzeAmendmentImpactAsync)
             .WithName("BlueprintAnalyzeAmendmentImpact")
@@ -139,6 +173,112 @@ public static class BlueprintEndpoints
         }
 
         return TypedResults.Ok(builds);
+    }
+
+    private static async Task<IResult> GetCompilationAsync(
+        [FromRoute] Guid buildId,
+        [FromServices] IBlueprintCompilerService compilerService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        BlueprintCompilationDetail? detail = await compilerService
+            .GetCompilationAsync(caller.TenantId, buildId, cancellationToken)
+            .ConfigureAwait(false);
+        if (detail is null)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "BLUEPRINT.BUILD_NOT_FOUND",
+                detail: $"Blueprint compilation build '{buildId:D}' was not found.");
+        }
+
+        return TypedResults.Ok(detail);
+    }
+
+    private static async Task<IResult> DownloadCompilationArtifactAsync(
+        [FromRoute] Guid buildId,
+        [FromRoute] string artifactType,
+        [FromServices] IBlueprintCompilerService compilerService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        BlueprintArtifactDownload? download;
+        try
+        {
+            download = await compilerService
+                .GetCompilationArtifactAsync(caller.TenantId, buildId, artifactType, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (ArgumentException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "BLUEPRINT.INVALID_ARTIFACT_TYPE",
+                detail: ex.Message);
+        }
+
+        if (download is null)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "BLUEPRINT.ARTIFACT_NOT_FOUND",
+                detail: $"Compiled artifact '{artifactType}' for build '{buildId:D}' was not found.");
+        }
+
+        httpContext.Response.Headers.ETag = $"\"{download.Sha256}\"";
+        httpContext.Response.Headers["X-Content-SHA256"] = download.Sha256;
+        byte[] payloadBytes = Encoding.UTF8.GetBytes(download.Content);
+        return TypedResults.File(
+            payloadBytes,
+            contentType: download.ContentType,
+            fileDownloadName: download.FileName);
+    }
+
+    private static async Task<IResult> PromoteCompilationAsync(
+        [FromRoute] Guid buildId,
+        [FromBody] BlueprintPromotionRequest request,
+        [FromServices] IBlueprintPromotionService promotionService,
+        [FromServices] IGxPScopeGuard scopeGuard,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        GxPCallerContext caller = scopeGuard.ResolveCaller(httpContext);
+        if (request.TenantKey != caller.TenantId)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Forbidden",
+                detail: "Requested tenant scope does not match the authenticated caller tenant.");
+        }
+
+        string verifiedSigner = GxPProductSignatures.ResolveVerifiedSignerDisplayName(httpContext, caller);
+        string? signatureTokenId = GxPProductSignatures.ResolveVerifiedSignatureTokenId(httpContext);
+
+        try
+        {
+            BlueprintPromotionResult result = await promotionService
+                .PromoteBuildAsync(caller, buildId, request, verifiedSigner, signatureTokenId, cancellationToken)
+                .ConfigureAwait(false);
+            return TypedResults.Ok(result);
+        }
+        catch (BlueprintPromotionException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: ex.StatusCode,
+                title: ex.ErrorCode,
+                detail: ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "BLUEPRINT.INVALID_REQUEST",
+                detail: ex.Message);
+        }
     }
 
     private static async Task<IResult> AnalyzeAmendmentImpactAsync(

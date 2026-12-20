@@ -139,6 +139,250 @@
         }
       }
     },
+    "/api/v1/blueprint/compilations/{buildId}": {
+      "get": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintGetCompilation",
+        "parameters": [
+          {
+            "name": "buildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_BlueprintCompilationDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blueprint/compilations/{buildId}/artifacts/{artifactType}": {
+      "get": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintDownloadCompilationArtifact",
+        "parameters": [
+          {
+            "name": "buildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "artifactType",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blueprint/compilations/{buildId}/promote": {
+      "post": {
+        "tags": [
+          "Blueprint"
+        ],
+        "operationId": "BlueprintPromoteCompilation",
+        "parameters": [
+          {
+            "name": "buildId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Platform_BlueprintPromotionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_BlueprintPromotionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Platform_ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/blueprint/amendments/impact": {
       "post": {
         "tags": [
@@ -493,6 +737,51 @@
               "null",
               "string"
             ]
+          },
+          "target_build_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "Platform_BlueprintAmendmentClassification": {
+        "type": "integer"
+      },
+      "Platform_BlueprintArtifactChecksums": {
+        "required": [
+          "canonical_usdm_sha256",
+          "open_rosa_sha256",
+          "ddf_ir_sha256",
+          "odm_xml_sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "canonical_usdm_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "open_rosa_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ddf_ir_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "odm_xml_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -587,6 +876,187 @@
             "items": {
               "type": "string"
             }
+          },
+          "kernel_protocol_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "kernel_protocol_version_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "promoted_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "canonical_usdm_sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_BlueprintCompilationDetail": {
+        "required": [
+          "build_id",
+          "tenant_key",
+          "study_key",
+          "protocol_version",
+          "build_fingerprint",
+          "schedule_of_activities_count",
+          "edit_check_count",
+          "audit_block_hash",
+          "compiled_at_utc",
+          "compiled_form_id",
+          "compiled_form_hash",
+          "kernel_protocol_version_id",
+          "kernel_protocol_version_number",
+          "promoted_at_utc",
+          "promoted_by",
+          "promotion_signature_token_id",
+          "promotion_audit_block_hash",
+          "canonical_usdm_json",
+          "open_rosa_xml",
+          "ddf_ir_json",
+          "odm_xml",
+          "import_notes",
+          "artifact_checksums"
+        ],
+        "type": "object",
+        "properties": {
+          "build_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "protocol_version": {
+            "type": "string"
+          },
+          "build_fingerprint": {
+            "type": "string"
+          },
+          "schedule_of_activities_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "edit_check_count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "audit_block_hash": {
+            "type": "string"
+          },
+          "compiled_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "compiled_form_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "compiled_form_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kernel_protocol_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "kernel_protocol_version_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "promoted_at_utc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "promoted_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "promotion_signature_token_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "promotion_audit_block_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canonical_usdm_json": {
+            "type": "string"
+          },
+          "open_rosa_xml": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ddf_ir_json": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "odm_xml": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "import_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "artifact_checksums": {
+            "$ref": "#/components/schemas/Platform_BlueprintArtifactChecksums"
           }
         }
       },
@@ -642,6 +1112,165 @@
             ]
           }
         }
+      },
+      "Platform_BlueprintPromotionAmendment": {
+        "required": [
+          "intent",
+          "rationale",
+          "classification",
+          "summary_of_changes",
+          "impacted_elements",
+          "transition_policy"
+        ],
+        "type": "object",
+        "properties": {
+          "intent": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "classification": {
+            "$ref": "#/components/schemas/Platform_BlueprintAmendmentClassification"
+          },
+          "summary_of_changes": {
+            "type": "string"
+          },
+          "impacted_elements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transition_policy": {
+            "$ref": "#/components/schemas/Platform_BlueprintTransitionPolicy"
+          }
+        }
+      },
+      "Platform_BlueprintPromotionMode": {
+        "type": "integer"
+      },
+      "Platform_BlueprintPromotionRequest": {
+        "required": [
+          "tenant_key",
+          "mode",
+          "reason_for_change"
+        ],
+        "type": "object",
+        "properties": {
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Platform_BlueprintPromotionMode"
+          },
+          "reason_for_change": {
+            "type": "string"
+          },
+          "target_kernel_protocol_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parent_kernel_protocol_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "amendment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Platform_BlueprintPromotionAmendment"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Platform_BlueprintPromotionResult": {
+        "required": [
+          "build_id",
+          "tenant_key",
+          "study_key",
+          "protocol_version",
+          "kernel_protocol_version_id",
+          "kernel_protocol_version_number",
+          "kernel_status",
+          "canonical_usdm_sha256",
+          "promoted_by",
+          "promotion_signature_token_id",
+          "promotion_audit_block_hash",
+          "promoted_at_utc",
+          "already_promoted"
+        ],
+        "type": "object",
+        "properties": {
+          "build_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalTenantId"
+          },
+          "study_key": {
+            "$ref": "#/components/schemas/Platform_ClinicalStudyId"
+          },
+          "protocol_version": {
+            "type": "string"
+          },
+          "kernel_protocol_version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kernel_protocol_version_number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kernel_status": {
+            "type": "string"
+          },
+          "canonical_usdm_sha256": {
+            "type": "string"
+          },
+          "promoted_by": {
+            "type": "string"
+          },
+          "promotion_signature_token_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "promotion_audit_block_hash": {
+            "type": "string"
+          },
+          "promoted_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "already_promoted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Platform_BlueprintTransitionPolicy": {
+        "type": "integer"
       },
       "Platform_ClinicalStudyId": {},
       "Platform_ClinicalTenantId": {},

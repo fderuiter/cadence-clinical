@@ -42,6 +42,10 @@ public sealed record BlueprintCompilationRequest(
 /// <param name="DdfIrJson">Compiled DDF intermediate representation JSON snapshot.</param>
 /// <param name="OdmXml">Compiled CDISC ODM v1.3.2 XML metadata snapshot.</param>
 /// <param name="ImportNotes">Semantic-loss and unmapped-concept notes emitted during USDM/ODM import.</param>
+/// <param name="KernelProtocolVersionId">Core Kernel <c>ProtocolVersion</c> identifier once this build has been promoted.</param>
+/// <param name="KernelProtocolVersionNumber">Core Kernel sequential protocol version number once promoted.</param>
+/// <param name="PromotedAtUtc">UTC timestamp when this build was promoted to Core Kernel.</param>
+/// <param name="CanonicalUsdmSha256">Lowercase hex SHA-256 digest of the persisted canonical USDM JSON payload.</param>
 public sealed record BlueprintCompilationArtifact(
     Guid BuildId,
     ClinicalTenantId TenantKey,
@@ -57,7 +61,11 @@ public sealed record BlueprintCompilationArtifact(
     string? OpenRosaXml = null,
     string? DdfIrJson = null,
     string? OdmXml = null,
-    IReadOnlyList<string>? ImportNotes = null);
+    IReadOnlyList<string>? ImportNotes = null,
+    Guid? KernelProtocolVersionId = null,
+    int? KernelProtocolVersionNumber = null,
+    DateTimeOffset? PromotedAtUtc = null,
+    string? CanonicalUsdmSha256 = null);
 
 /// <summary>Single edit-check regression test case evaluated during protocol amendment impact analysis.</summary>
 /// <param name="RuleId">Identifier of the edit-check rule under test.</param>
@@ -88,6 +96,7 @@ public sealed record EditCheckRegressionCase(
 /// <param name="KnownAt">Optional knowledge-time timestamp for bitemporal simulation.</param>
 /// <param name="SaveSimulationReport">When true and <paramref name="KernelProtocolVersionId"/> is set, persists an unmasked <c>SimulationReport</c> artifact in Kernel.</param>
 /// <param name="IdempotencyKey">Optional idempotency key used when persisting a Kernel <c>SimulationReport</c>.</param>
+/// <param name="TargetBuildId">Optional Blueprint build identifier used to automatically resolve a promoted <c>KernelProtocolVersionId</c> when omitted.</param>
 public sealed record AmendmentImpactRequest(
     ClinicalTenantId TenantKey,
     ClinicalStudyId StudyKey,
@@ -105,7 +114,8 @@ public sealed record AmendmentImpactRequest(
     DateTimeOffset? ValidAt = null,
     DateTimeOffset? KnownAt = null,
     bool SaveSimulationReport = false,
-    string? IdempotencyKey = null);
+    string? IdempotencyKey = null,
+    Guid? TargetBuildId = null);
 
 /// <summary>Result of protocol amendment blast-radius analysis and edit-check regression verification.</summary>
 /// <param name="AssessmentId">Unique identifier of the amendment impact assessment.</param>

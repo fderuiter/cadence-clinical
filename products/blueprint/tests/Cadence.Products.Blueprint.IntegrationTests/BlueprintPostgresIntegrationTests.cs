@@ -37,6 +37,7 @@ public sealed class BlueprintPostgresIntegrationTests(BlueprintPostgresFixture f
     [
         "audit_log_entries",
         "blueprint_protocol_builds",
+        "blueprint_compilation_artifacts",
         "blueprint_amendment_impacts",
     ];
 
@@ -234,8 +235,43 @@ public sealed class BlueprintPostgresIntegrationTests(BlueprintPostgresFixture f
 
             persisted.Should().NotBeNull();
             persisted!.Should().HaveCount(2);
-            persisted.Should().Contain(b => b.BuildId == usdmFirst.BuildId && b.BuildFingerprint == usdmFirst.BuildFingerprint);
-            persisted.Should().Contain(b => b.BuildId == odmFirst.BuildId && b.BuildFingerprint == odmFirst.BuildFingerprint);
+            persisted.Should().Contain(b => b.BuildId == usdmFirst.BuildId && b.BuildFingerprint == usdmFirst.BuildFingerprint && b.OpenRosaXml == null && b.CanonicalUsdmSha256 != null);
+            persisted.Should().Contain(b => b.BuildId == odmFirst.BuildId && b.BuildFingerprint == odmFirst.BuildFingerprint && b.OpenRosaXml == null && b.CanonicalUsdmSha256 != null);
+
+            // Version-bound detail retrieval returns all persisted payloads and checksums across restart.
+            HttpResponseMessage detailResponse = await client2.GetAsync($"/api/v1/blueprint/compilations/{usdmFirst.BuildId:D}", Ct);
+            detailResponse.StatusCode.Should().Be(HttpStatusCode.OK, await detailResponse.Content.ReadAsStringAsync(Ct));
+            BlueprintCompilationDetail? detail = await detailResponse.Content.ReadFromJsonAsync<BlueprintCompilationDetail>(SnakeCaseJson, Ct);
+            detail.Should().NotBeNull();
+            detail!.CanonicalUsdmJson.Should().NotBeNullOrWhiteSpace();
+            detail.OpenRosaXml.Should().Be(usdmFirst.OpenRosaXml);
+            detail.DdfIrJson.Should().Be(usdmFirst.DdfIrJson);
+            detail.OdmXml.Should().Be(usdmFirst.OdmXml);
+            detail.ImportNotes.Should().Contain(n => n.Contains("C49677", StringComparison.Ordinal));
+            detail.ArtifactChecksums.CanonicalUsdmSha256.Should().HaveLength(64);
+            detail.ArtifactChecksums.OpenRosaSha256.Should().HaveLength(64);
+            detail.ArtifactChecksums.DdfIrSha256.Should().HaveLength(64);
+            detail.ArtifactChecksums.OdmXmlSha256.Should().HaveLength(64);
+
+            // Artifact download streams raw UTF-8 with ETag, X-Content-SHA256, and deterministic Content-Type.
+            foreach ((string artifactType, string expectedContentType, string expectedSha) in new[]
+            {
+                ("usdm", "application/json", detail.ArtifactChecksums.CanonicalUsdmSha256!),
+                ("openrosa", "application/xml", detail.ArtifactChecksums.OpenRosaSha256!),
+                ("ddf-ir", "application/json", detail.ArtifactChecksums.DdfIrSha256!),
+                ("odm", "application/xml", detail.ArtifactChecksums.OdmXmlSha256!),
+            })
+            {
+                HttpResponseMessage dlResp = await client2.GetAsync($"/api/v1/blueprint/compilations/{usdmFirst.BuildId:D}/artifacts/{artifactType}", Ct);
+                dlResp.StatusCode.Should().Be(HttpStatusCode.OK);
+                dlResp.Content.Headers.ContentType!.MediaType.Should().Be(expectedContentType);
+                dlResp.Headers.ETag!.Tag.Should().Be($"\"{expectedSha}\"");
+                dlResp.Headers.GetValues("X-Content-SHA256").Should().ContainSingle().Which.Should().Be(expectedSha);
+                (await dlResp.Content.ReadAsStringAsync(Ct)).Should().NotBeNullOrWhiteSpace();
+            }
+
+            HttpResponseMessage unknownTypeResp = await client2.GetAsync($"/api/v1/blueprint/compilations/{usdmFirst.BuildId:D}/artifacts/unknown", Ct);
+            unknownTypeResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }
 
         // Verify PostgreSQL audit attribution uses authenticated actor (never "system").
@@ -289,7 +325,13 @@ public sealed class BlueprintPostgresIntegrationTests(BlueprintPostgresFixture f
         const string insertBuildSql = """
             INSERT INTO blueprint.blueprint_protocol_builds
                 ("Id", tenant_id, study_key, "ProtocolVersion", "BuildFingerprint", "ScheduleOfActivitiesCount", "EditCheckCount", "AuditBlockHash", "CompiledAtUtc", "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
-            VALUES (gen_random_uuid(), @tenant, gen_random_uuid(), 'v1.0', repeat('a', 64), 2, 1, repeat('b', 64), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'bp-rls-proof', 'Seed RLS build', 1)
+            VALUES (@id, @tenant, @study, 'v1.0', repeat('a', 64), 2, 1, repeat('b', 64), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'bp-rls-proof', 'Seed RLS build', 1)
+            """;
+
+        const string insertArtifactSql = """
+            INSERT INTO blueprint.blueprint_compilation_artifacts
+                ("BuildId", tenant_id, study_key, "CanonicalUsdmJson", "ImportNotesJson", "StagedConceptsJson", "CreatedAt", "CreatedBy", "ReasonForChange", "VersionIndex")
+            VALUES (@id, @tenant, @study, '{"study":"rls-proof"}', '[]', '[]', CURRENT_TIMESTAMP, 'bp-rls-proof', 'Seed RLS artifact', 1)
             """;
 
         const string insertImpactSql = """
@@ -298,11 +340,29 @@ public sealed class BlueprintPostgresIntegrationTests(BlueprintPostgresFixture f
             VALUES (gen_random_uuid(), @tenant, gen_random_uuid(), 'v1.0', 'v2.0', '["V1"]', '["DM"]', '["EC1"]', '[]', true, repeat('c', 64), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'bp-rls-proof', 'Seed RLS impact', 1)
             """;
 
+        Guid buildIdTenantA = Guid.Empty;
         foreach (Guid t in new[] { tenantA, tenantB })
         {
+            Guid buildId = Guid.CreateVersion7();
+            Guid studyId = Guid.CreateVersion7();
+            if (t == tenantA)
+            {
+                buildIdTenantA = buildId;
+            }
+
             await using (var cmd = new NpgsqlCommand(insertBuildSql, adminConn))
             {
+                cmd.Parameters.AddWithValue("id", buildId);
                 cmd.Parameters.AddWithValue("tenant", t);
+                cmd.Parameters.AddWithValue("study", studyId);
+                await cmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using (var cmd = new NpgsqlCommand(insertArtifactSql, adminConn))
+            {
+                cmd.Parameters.AddWithValue("id", buildId);
+                cmd.Parameters.AddWithValue("tenant", t);
+                cmd.Parameters.AddWithValue("study", studyId);
                 await cmd.ExecuteNonQueryAsync(Ct);
             }
 
@@ -313,21 +373,46 @@ public sealed class BlueprintPostgresIntegrationTests(BlueprintPostgresFixture f
             }
         }
 
+        // Direct SQL UPDATE and DELETE on blueprint_compilation_artifacts must be rejected with SQLSTATE 23000.
+        await using (var updateCmd = new NpgsqlCommand(
+            """UPDATE blueprint.blueprint_compilation_artifacts SET "CanonicalUsdmJson" = '{}' WHERE "BuildId" = @id""",
+            adminConn))
+        {
+            updateCmd.Parameters.AddWithValue("id", buildIdTenantA);
+            Func<Task> attempt = async () => { await updateCmd.ExecuteNonQueryAsync(Ct); };
+            (await attempt.Should().ThrowAsync<PostgresException>())
+                .Which.SqlState.Should().Be("23000", "BEFORE UPDATE trigger must enforce artifact immutability");
+        }
+
+        await using (var deleteCmd = new NpgsqlCommand(
+            """DELETE FROM blueprint.blueprint_compilation_artifacts WHERE "BuildId" = @id""",
+            adminConn))
+        {
+            deleteCmd.Parameters.AddWithValue("id", buildIdTenantA);
+            Func<Task> attempt = async () => { await deleteCmd.ExecuteNonQueryAsync(Ct); };
+            (await attempt.Should().ThrowAsync<PostgresException>())
+                .Which.SqlState.Should().Be("23000", "BEFORE DELETE trigger must enforce artifact immutability");
+        }
+
         await using var rls = new NpgsqlConnection(rlsConn);
         await rls.OpenAsync(Ct);
 
         // No tenant context set -> 0 rows visible.
         (await CountRowsAsync(rls, "blueprint.blueprint_protocol_builds", Ct)).Should().Be(0L);
+        (await CountRowsAsync(rls, "blueprint.blueprint_compilation_artifacts", Ct)).Should().Be(0L);
         (await CountRowsAsync(rls, "blueprint.blueprint_amendment_impacts", Ct)).Should().Be(0L);
 
         // Tenant B context -> sees only Tenant B (1 row each), and inserting Tenant A is rejected by RLS.
         await SetTenantAsync(rls, tenantB, Ct);
         (await CountRowsAsync(rls, "blueprint.blueprint_protocol_builds", Ct)).Should().Be(1L);
+        (await CountRowsAsync(rls, "blueprint.blueprint_compilation_artifacts", Ct)).Should().Be(1L);
         (await CountRowsAsync(rls, "blueprint.blueprint_amendment_impacts", Ct)).Should().Be(1L);
 
         await using (var crossTenantInsert = new NpgsqlCommand(insertBuildSql, rls))
         {
+            crossTenantInsert.Parameters.AddWithValue("id", Guid.CreateVersion7());
             crossTenantInsert.Parameters.AddWithValue("tenant", tenantA);
+            crossTenantInsert.Parameters.AddWithValue("study", Guid.CreateVersion7());
             Func<Task> attempt = async () => { await crossTenantInsert.ExecuteNonQueryAsync(Ct); };
             (await attempt.Should().ThrowAsync<PostgresException>())
                 .Which.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
@@ -336,6 +421,7 @@ public sealed class BlueprintPostgresIntegrationTests(BlueprintPostgresFixture f
         // Tenant A context -> sees only Tenant A (1 row each).
         await SetTenantAsync(rls, tenantA, Ct);
         (await CountRowsAsync(rls, "blueprint.blueprint_protocol_builds", Ct)).Should().Be(1L);
+        (await CountRowsAsync(rls, "blueprint.blueprint_compilation_artifacts", Ct)).Should().Be(1L);
         (await CountRowsAsync(rls, "blueprint.blueprint_amendment_impacts", Ct)).Should().Be(1L);
     }
 

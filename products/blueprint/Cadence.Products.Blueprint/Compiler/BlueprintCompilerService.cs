@@ -26,7 +26,7 @@ namespace Cadence.Products.Blueprint.Compiler;
 /// Durable PostgreSQL RLS-backed USDM/ODM protocol compiler and bitemporal amendment blast-radius analyzer
 /// for Cadence Blueprint (<c>blueprint</c> schema).
 /// </summary>
-public sealed class BlueprintCompilerService(
+public sealed partial class BlueprintCompilerService(
     BlueprintDbContext db,
     IGxPClock clock,
     IGxPMerkleAuditService<BlueprintDbContext> auditService,
@@ -97,6 +97,9 @@ public sealed class BlueprintCompilerService(
             payloadJson,
             nowUtc), cancellationToken).ConfigureAwait(false);
 
+        string importNotesJson = JsonSerializer.Serialize(compiled.ImportNotes);
+        string stagedConceptsJson = JsonSerializer.Serialize(compiled.StagedConcepts);
+
         await _db.ExecuteGxPProductWriteAsync(
             _ =>
             {
@@ -112,7 +115,27 @@ public sealed class BlueprintCompilerService(
                     AuditBlockHash = auditEntry.BlockHash,
                     CompiledFormId = compiled.CompiledForm?.FormId,
                     CompiledFormHash = compiled.CompiledForm?.FormHash,
+                    CanonicalUsdmSha256 = compiled.Checksums.CanonicalUsdmSha256,
+                    OpenRosaSha256 = compiled.Checksums.OpenRosaSha256,
+                    DdfIrSha256 = compiled.Checksums.DdfIrSha256,
+                    OdmXmlSha256 = compiled.Checksums.OdmXmlSha256,
                     CompiledAtUtc = nowUtc,
+                    CreatedAt = nowUtc.UtcDateTime,
+                    CreatedBy = actorId,
+                    ReasonForChange = reason,
+                    VersionIndex = 1,
+                });
+                _db.CompilationArtifacts.Add(new BlueprintCompilationArtifactRecord
+                {
+                    BuildId = buildId,
+                    TenantId = request.TenantKey,
+                    StudyKey = request.StudyKey,
+                    CanonicalUsdmJson = compiled.CanonicalPayload,
+                    OpenRosaXml = compiled.CompiledForm?.OpenRosaXml,
+                    DdfIrJson = compiled.CompiledForm?.DdfIrJson,
+                    OdmXml = compiled.CompiledForm?.OdmXml,
+                    ImportNotesJson = importNotesJson,
+                    StagedConceptsJson = stagedConceptsJson,
                     CreatedAt = nowUtc.UtcDateTime,
                     CreatedBy = actorId,
                     ReasonForChange = reason,
@@ -137,7 +160,8 @@ public sealed class BlueprintCompilerService(
             OpenRosaXml: compiled.CompiledForm?.OpenRosaXml,
             DdfIrJson: compiled.CompiledForm?.DdfIrJson,
             OdmXml: compiled.CompiledForm?.OdmXml,
-            ImportNotes: compiled.ImportNotes.Count > 0 ? compiled.ImportNotes : null);
+            ImportNotes: compiled.ImportNotes.Count > 0 ? compiled.ImportNotes : null,
+            CanonicalUsdmSha256: compiled.Checksums.CanonicalUsdmSha256);
     }
 
     /// <inheritdoc />
@@ -171,7 +195,11 @@ public sealed class BlueprintCompilerService(
             row.AuditBlockHash,
             row.CompiledAtUtc,
             CompiledFormId: row.CompiledFormId,
-            CompiledFormHash: row.CompiledFormHash))];
+            CompiledFormHash: row.CompiledFormHash,
+            KernelProtocolVersionId: row.KernelProtocolVersionId,
+            KernelProtocolVersionNumber: row.KernelProtocolVersionNumber,
+            PromotedAtUtc: row.PromotedAtUtc,
+            CanonicalUsdmSha256: row.CanonicalUsdmSha256))];
     }
 
     /// <inheritdoc />
@@ -192,9 +220,24 @@ public sealed class BlueprintCompilerService(
         string actorId = caller.ActorId.Trim();
         string reason = request.ReasonForChange.Trim();
 
+        AmendmentImpactRequest effectiveRequest = request;
+        if (request.KernelProtocolVersionId is null || request.KernelProtocolVersionId == Guid.Empty)
+        {
+            Guid? resolvedKernelVersionId = await ResolvePromotedKernelVersionIdAsync(
+                request.TenantKey,
+                request.StudyKey,
+                request.TargetBuildId,
+                targetVersion,
+                cancellationToken).ConfigureAwait(false);
+            if (resolvedKernelVersionId is { } kernelId && kernelId != Guid.Empty)
+            {
+                effectiveRequest = request with { KernelProtocolVersionId = kernelId };
+            }
+        }
+
         BlueprintAmendmentEvaluation evaluation = await BlueprintAmendmentSimulationPipeline.EvaluateAsync(
             caller,
-            request,
+            effectiveRequest,
             baselineVersion,
             targetVersion,
             _simulationEngine,
@@ -330,6 +373,37 @@ public sealed class BlueprintCompilerService(
             StructuralDiffCount: row.StructuralDiffCount,
             AffectedParticipantCount: row.AffectedParticipantCount,
             ReconsentParticipantCount: row.ReconsentParticipantCount))];
+    }
+
+    private async Task<Guid?> ResolvePromotedKernelVersionIdAsync(
+        ClinicalTenantId tenantKey,
+        ClinicalStudyId studyKey,
+        Guid? targetBuildId,
+        string targetVersion,
+        CancellationToken cancellationToken)
+    {
+        if (targetBuildId is { } buildId && buildId != Guid.Empty)
+        {
+            return await _db.ProtocolBuilds
+                .AsNoTracking()
+                .Where(b => b.TenantId == tenantKey && b.StudyKey == studyKey && b.Id == buildId && b.KernelProtocolVersionId != null)
+                .Select(b => b.KernelProtocolVersionId)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return await _db.ProtocolBuilds
+            .AsNoTracking()
+            .Where(b => b.TenantId == tenantKey
+                && b.StudyKey == studyKey
+                && b.ProtocolVersion == targetVersion
+                && b.KernelProtocolVersionId != null)
+            .OrderByDescending(b => b.PromotedAtUtc)
+            .ThenByDescending(b => b.CompiledAtUtc)
+            .ThenByDescending(b => b.Id)
+            .Select(b => b.KernelProtocolVersionId)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static IReadOnlyList<string> DeserializeStringList(string json) =>

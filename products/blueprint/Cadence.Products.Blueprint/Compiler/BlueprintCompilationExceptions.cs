@@ -56,3 +56,25 @@ public sealed class BlueprintSimulationException : Exception
 
     public int StatusCode { get; }
 }
+
+/// <summary>
+/// Structured promotion failure thrown when artifact integrity checks, idempotency conflict guards,
+/// or Core Kernel <c>ImportProtocolDraft</c>/<c>CreateProtocolDraft</c> dispatch rejects a promotion request.
+/// </summary>
+public sealed class BlueprintPromotionException : Exception
+{
+    public BlueprintPromotionException(
+        string errorCode,
+        int statusCode,
+        string message,
+        Exception? innerException = null)
+        : base(message, innerException)
+    {
+        ErrorCode = errorCode;
+        StatusCode = statusCode;
+    }
+
+    public string ErrorCode { get; }
+
+    public int StatusCode { get; }
+}
