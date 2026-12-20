@@ -8,3 +8,6 @@ Generated from `docs/openapi/blueprint_openapi.json` by `pnpm cadence generate-a
 | `POST` | `/api/v1/blueprint/amendments/impact` | BlueprintAnalyzeAmendmentImpact |  |
 | `GET` | `/api/v1/blueprint/compilations` | BlueprintListCompilations |  |
 | `POST` | `/api/v1/blueprint/compilations` | BlueprintCompileProtocol |  |
+| `GET` | `/api/v1/blueprint/compilations/{buildId}` | BlueprintGetCompilation |  |
+| `GET` | `/api/v1/blueprint/compilations/{buildId}/artifacts/{artifactType}` | BlueprintDownloadCompilationArtifact |  |
+| `POST` | `/api/v1/blueprint/compilations/{buildId}/promote` | BlueprintPromoteCompilation |  |

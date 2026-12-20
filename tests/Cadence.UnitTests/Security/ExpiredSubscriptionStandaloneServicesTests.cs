@@ -279,7 +279,7 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
         byte[] secret = GatewayIdentity.EncodeSecret(TestSecurityContext.GatewaySecret);
         var now = Cadence.Kernel.Time.SystemClock.Instance.UtcNow;
 
-        int standaloneSignatureRoutesVerified = 0;
+        var verifiedStandaloneSignatureRoutes = new List<string>();
         int kernelSignatureRoutesVerified = 0;
         int closeoutSignatureRoutesFound = 0;
         int readExportSignatureRoutesFound = 0;
@@ -353,7 +353,7 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
                 {
                     Content = new StringContent("{}", Encoding.UTF8, "application/json"),
                 };
-                request.Headers.TryAddWithoutValidation("Idempotency-Key", $"esig-exp-{standaloneSignatureRoutesVerified + kernelSignatureRoutesVerified}");
+                request.Headers.TryAddWithoutValidation("Idempotency-Key", $"esig-exp-{verifiedStandaloneSignatureRoutes.Count + kernelSignatureRoutesVerified}");
                 foreach (var (key, value) in expiredCaller.ToSignedHeaders(now, secret))
                 {
                     request.Headers.TryAddWithoutValidation(key, value);
@@ -379,14 +379,18 @@ public sealed class ExpiredSubscriptionStandaloneServicesTests
                 }
                 else
                 {
-                    standaloneSignatureRoutesVerified++;
+                    string rawRoute = sigEndpoint.RoutePattern.RawText ?? url;
+                    verifiedStandaloneSignatureRoutes.Add($"{host} {method} {rawRoute}");
                 }
             }
         }
 
-        standaloneSignatureRoutesVerified.Should().Be(
-            41,
-            "all 41 mutating standalone ElectronicSignatureRequired clinical routes across ctms, econsent, etmf, platform-host, imaging, interop, knowledge, payments, safety, and tickets must be verified");
+        verifiedStandaloneSignatureRoutes.Should().Contain(
+            "platform-host POST /api/v1/blueprint/compilations/{buildId:guid}/promote",
+            "Blueprint Part 11 Kernel promotion endpoint must be explicitly verified to refuse expired tenants with 403 K.Subscription.Expired before consuming X-Sig-Token");
+        verifiedStandaloneSignatureRoutes.Should().HaveCount(
+            42,
+            "all 42 mutating standalone ElectronicSignatureRequired clinical routes across ctms, econsent, etmf, platform-host (including Blueprint promotion POST /api/v1/blueprint/compilations/{buildId:guid}/promote), imaging, interop, knowledge, payments, safety, and tickets must be verified");
         readExportSignatureRoutesFound.Should().Be(
             1,
             "ctms GET /api/v1/ctms/doa/sites/{site_id}/export-pdf is a safe-read inspection export preserved for expired tenants under PRD-SYS-053");

@@ -20,6 +20,8 @@ public sealed class BlueprintDbContext(DbContextOptions<BlueprintDbContext> opti
 
     public DbSet<BlueprintProtocolBuild> ProtocolBuilds => Set<BlueprintProtocolBuild>();
 
+    public DbSet<BlueprintCompilationArtifactRecord> CompilationArtifacts => Set<BlueprintCompilationArtifactRecord>();
+
     public DbSet<BlueprintAmendmentImpact> AmendmentImpacts => Set<BlueprintAmendmentImpact>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -37,10 +39,44 @@ public sealed class BlueprintDbContext(DbContextOptions<BlueprintDbContext> opti
             entity.Property(e => e.AuditBlockHash).HasMaxLength(128).IsRequired();
             entity.Property(e => e.CompiledFormId).HasMaxLength(256);
             entity.Property(e => e.CompiledFormHash).HasMaxLength(128);
+            entity.Property(e => e.KernelProtocolVersionId).HasColumnType("uuid");
+            entity.Property(e => e.PromotedBy).HasMaxLength(256);
+            entity.Property(e => e.PromotionSignatureTokenId).HasMaxLength(128);
+            entity.Property(e => e.PromotionAuditBlockHash).HasMaxLength(128);
+            entity.Property(e => e.CanonicalUsdmSha256).HasMaxLength(64);
+            entity.Property(e => e.OpenRosaSha256).HasMaxLength(64);
+            entity.Property(e => e.DdfIrSha256).HasMaxLength(64);
+            entity.Property(e => e.OdmXmlSha256).HasMaxLength(64);
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();
             entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ProtocolVersion });
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.KernelProtocolVersionId });
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey, e.ProtocolVersion, e.CompiledAtUtc });
+        });
+
+        modelBuilder.Entity<BlueprintCompilationArtifactRecord>(entity =>
+        {
+            entity.ToTable("blueprint_compilation_artifacts", BlueprintSchemaName);
+            entity.HasKey(e => e.BuildId);
+            entity.Property(e => e.BuildId).HasColumnType("uuid");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid").HasConversion(TenantConverter).IsRequired();
+            entity.Property(e => e.StudyKey).HasColumnName("study_key").HasColumnType("uuid").HasConversion(StudyConverter).IsRequired();
+            entity.Property(e => e.CanonicalUsdmJson).HasColumnType("text").IsRequired();
+            entity.Property(e => e.OpenRosaXml).HasColumnType("text");
+            entity.Property(e => e.DdfIrJson).HasColumnType("text");
+            entity.Property(e => e.OdmXml).HasColumnType("text");
+            entity.Property(e => e.ImportNotesJson).HasColumnType("text").HasDefaultValue("[]").IsRequired();
+            entity.Property(e => e.StagedConceptsJson).HasColumnType("text").HasDefaultValue("[]").IsRequired();
+            entity.Property(e => e.CreatedAt).IsRequired();
+            entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.VersionIndex).IsConcurrencyToken();
+            entity.HasOne<BlueprintProtocolBuild>()
+                .WithOne()
+                .HasForeignKey<BlueprintCompilationArtifactRecord>(e => e.BuildId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(e => new { e.TenantId, e.StudyKey });
         });
 
         modelBuilder.Entity<BlueprintAmendmentImpact>(entity =>

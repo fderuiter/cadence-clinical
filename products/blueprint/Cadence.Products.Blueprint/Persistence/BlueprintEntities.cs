@@ -30,7 +30,60 @@ public sealed class BlueprintProtocolBuild : IGxPAuditable
 
     public string? CompiledFormHash { get; init; }
 
+    public Guid? KernelProtocolVersionId { get; set; }
+
+    public int? KernelProtocolVersionNumber { get; set; }
+
+    public DateTimeOffset? PromotedAtUtc { get; set; }
+
+    public string? PromotedBy { get; set; }
+
+    public string? PromotionSignatureTokenId { get; set; }
+
+    public string? PromotionAuditBlockHash { get; set; }
+
+    public string? CanonicalUsdmSha256 { get; init; }
+
+    public string? OpenRosaSha256 { get; init; }
+
+    public string? DdfIrSha256 { get; init; }
+
+    public string? OdmXmlSha256 { get; init; }
+
     public DateTimeOffset CompiledAtUtc { get; init; }
+
+    public DateTime CreatedAt { get; init; }
+
+    public string CreatedBy { get; init; } = string.Empty;
+
+    public string ReasonForChange { get; set; } = string.Empty;
+
+    public long VersionIndex { get; set; } = 1;
+}
+
+/// <summary>
+/// Append-only, immutable compiled artifact bundle bound 1:1 to a <see cref="BlueprintProtocolBuild"/>
+/// in schema <c>blueprint</c>. Enforced by forced PostgreSQL tenant RLS and a <c>BEFORE UPDATE OR DELETE</c> trigger.
+/// </summary>
+public sealed class BlueprintCompilationArtifactRecord : IGxPAuditable
+{
+    public Guid BuildId { get; init; }
+
+    public ClinicalTenantId TenantId { get; init; }
+
+    public ClinicalStudyId StudyKey { get; init; }
+
+    public string CanonicalUsdmJson { get; init; } = string.Empty;
+
+    public string? OpenRosaXml { get; init; }
+
+    public string? DdfIrJson { get; init; }
+
+    public string? OdmXml { get; init; }
+
+    public string ImportNotesJson { get; init; } = "[]";
+
+    public string StagedConceptsJson { get; init; } = "[]";
 
     public DateTime CreatedAt { get; init; }
 

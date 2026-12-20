@@ -163,6 +163,7 @@ public class GxPAuditInterceptor(
                 drafts.Select(d => d.EntityName),
                 cancellationToken)
             .ConfigureAwait(false);
+        chain.SeedDirectEntryTips(directAuditEntries);
         await chain.PrefetchTipsAsync(drafts.Select(d => d.EntityName), targetTenantId, cancellationToken).ConfigureAwait(false);
         foreach (AuditLogEntryDraft draft in drafts)
         {
@@ -352,6 +353,43 @@ public class GxPAuditInterceptor(
         private readonly Dictionary<string, string> _tips = new(StringComparer.Ordinal);
 
         public List<AuditLogEntry> Added { get; } = [];
+
+        /// <summary>
+        /// Seeds tips from direct <see cref="AuditLogEntry"/> rows already staged in the current
+        /// <see cref="DbContext"/> (for example via <c>IGxPMerkleAuditService.StageAppendAsync</c>) so
+        /// interceptor-generated entries for the same <see cref="AuditLogEntry.EntityName"/> chain onto
+        /// the staged tip instead of forking from the persisted database tip.
+        /// </summary>
+        public void SeedDirectEntryTips(IReadOnlyList<EntityEntry<AuditLogEntry>> directAuditEntries)
+        {
+            if (directAuditEntries.Count == 0)
+            {
+                return;
+            }
+
+            foreach (IGrouping<string, AuditLogEntry> group in directAuditEntries
+                .Select(static e => e.Entity)
+                .Where(static e => !string.IsNullOrWhiteSpace(e.EntityName) && !string.IsNullOrWhiteSpace(e.BlockHash))
+                .GroupBy(static e => e.EntityName, StringComparer.Ordinal))
+            {
+                var predecessors = new HashSet<string>(
+                    group.Select(static e => e.PredecessorHash),
+                    StringComparer.Ordinal);
+                AuditLogEntry tip = group
+                    .Where(e => !predecessors.Contains(e.BlockHash))
+                    .OrderByDescending(static e => e.VersionIndex)
+                    .ThenByDescending(static e => e.Timestamp)
+                    .ThenByDescending(static e => e.Id)
+                    .FirstOrDefault()
+                    ?? group
+                        .OrderByDescending(static e => e.VersionIndex)
+                        .ThenByDescending(static e => e.Timestamp)
+                        .ThenByDescending(static e => e.Id)
+                        .First();
+
+                _tips[group.Key] = tip.BlockHash;
+            }
+        }
 
         public async Task PrefetchTipsAsync(
             IEnumerable<string> entityNames,

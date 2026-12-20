@@ -32,6 +32,7 @@ public sealed class BlueprintModule : ICadenceProductModule
 
         services.AddGxPProductPostgres<BlueprintDbContext>(configuration, SchemaName);
         services.TryAddScoped<IBlueprintCompilerService, BlueprintCompilerService>();
+        services.TryAddScoped<IBlueprintPromotionService, BlueprintPromotionService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

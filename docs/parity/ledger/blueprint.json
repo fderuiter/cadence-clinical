@@ -469,11 +469,15 @@
     "scorecard_link": null,
     "code_evidence": [
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs",
-      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
+      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.Retrieval.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Persistence/BlueprintEntities.cs"
     ],
     "test_evidence": [
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
-      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintArtifactAndPromotionTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1517,12 +1521,15 @@
     "scorecard_link": null,
     "code_evidence": [
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs",
-      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
+      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.Retrieval.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs"
     ],
     "test_evidence": [
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
-      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintArtifactAndPromotionTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1818,10 +1825,14 @@
     "scorecard_link": null,
     "code_evidence": [
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs",
-      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs"
+      "platform/host/Cadence.Platform.Host/PlatformHostKernelExtensions.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintPromotionService.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs"
     ],
     "test_evidence": [
-      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPromotionAndSimulationPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostBlueprintFolioPromotionPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -1998,12 +2009,18 @@
     "scorecard_link": null,
     "code_evidence": [
       "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs",
-      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs"
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.Retrieval.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintPromotionService.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Persistence/BlueprintEntities.cs"
     ],
     "test_evidence": [
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
-      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintArtifactAndPromotionTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPromotionAndSimulationPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostBlueprintFolioPromotionPostgresTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2032,12 +2049,15 @@
     "target_phase": "Stage C-2",
     "scorecard_link": null,
     "code_evidence": [
-      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs"
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.Retrieval.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Persistence/BlueprintEntities.cs"
     ],
     "test_evidence": [
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
       "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintKernelSimulationPostgresTests.cs",
-      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs"
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintCompilerTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintArtifactAndPromotionTests.cs"
     ],
     "req_ids": [],
     "adr_refs": [],
@@ -2896,17 +2916,25 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 2,
+    "assertions_total": 2,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/blueprint/Cadence.Products.Blueprint/Persistence/Migrations/20261220020943_AddBlueprintCompilationArtifactsAndPromotionMetadata.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintPromotionService.cs"
+    ],
+    "test_evidence": [
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintArtifactAndPromotionTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPromotionAndSimulationPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -2924,17 +2952,24 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 2,
+    "assertions_total": 2,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/blueprint/Cadence.Products.Blueprint/Endpoints/BlueprintEndpoints.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintPromotionService.cs"
+    ],
+    "test_evidence": [
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintArtifactAndPromotionTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPromotionAndSimulationPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostBlueprintFolioPromotionPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -3185,17 +3220,24 @@
     "csa_risk": "High",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 2,
+    "assertions_total": 2,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintPromotionService.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintAmendmentSimulationPipeline.cs"
+    ],
+    "test_evidence": [
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintArtifactAndPromotionTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPromotionAndSimulationPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
@@ -3213,17 +3255,25 @@
     "csa_risk": "Medium",
     "surface": "backend",
     "ui_allowed": true,
-    "parity_status": "Unassessed",
-    "assertions_passed": 0,
-    "assertions_total": 0,
+    "parity_status": "Implemented",
+    "assertions_passed": 2,
+    "assertions_total": 2,
     "critical_failure": false,
-    "disposition": "Unassessed",
+    "disposition": "Verified-Complete",
     "priority": null,
     "priority_score": null,
     "target_phase": "Stage C-2",
     "scorecard_link": null,
-    "code_evidence": [],
-    "test_evidence": [],
+    "code_evidence": [
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintDesignCompilationPipeline.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintCompilerService.Retrieval.cs",
+      "products/blueprint/Cadence.Products.Blueprint/Compiler/BlueprintPromotionService.cs"
+    ],
+    "test_evidence": [
+      "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintArtifactAndPromotionTests.cs",
+      "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostBlueprintFolioPromotionPostgresTests.cs"
+    ],
     "req_ids": [],
     "adr_refs": [],
     "amb_refs": [],
