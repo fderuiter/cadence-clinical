@@ -35,7 +35,8 @@
           class="btn btn-secondary btn-sm mdr-icon-btn"
           @click="emit('open-usdm-modal')"
         >
-          <ClinicalIcon name="alert-triangle" :size="16" /> Ingest USDM
+          <ClinicalIcon name="alert-triangle" :size="16" /> Ingest &amp;
+          Synthesize USDM Protocol
         </button>
         <button
           id="btn-export-usdm"

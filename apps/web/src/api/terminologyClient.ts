@@ -30,6 +30,36 @@ export interface SearchTerminologyOptions {
   changeReason?: string;
 }
 
+async function executeBlueprintTerminologyCall<
+  T extends { service_available?: boolean },
+>(call: () => Promise<T>, fallbackMessage: string): Promise<T> {
+  try {
+    const result = await call();
+    if (result.service_available === false) {
+      throw new TerminologyNetworkError(
+        "Terminology service unavailable — certification blocked.",
+        503,
+        "Service Unavailable"
+      );
+    }
+    return result;
+  } catch (error: unknown) {
+    if (error instanceof TerminologyNetworkError) {
+      throw error;
+    }
+    const err = error as {
+      message?: string;
+      status?: number;
+      statusText?: string;
+    };
+    throw new TerminologyNetworkError(
+      err.message || fallbackMessage,
+      err.status ?? 503,
+      err.statusText ?? "Service Unavailable"
+    );
+  }
+}
+
 export const terminologyClient = {
   async validateSingleCode(
     code: string,
@@ -117,36 +147,16 @@ export const terminologyClient = {
       changeReason = "Blueprint terminology search",
     } = options;
 
-    try {
-      const result = await blueprintApi.searchTerminology({
-        term: term.trim(),
-        fromRecord,
-        pageSize,
-        reasonForChange: changeReason,
-      });
-      if (result.service_available === false) {
-        throw new TerminologyNetworkError(
-          "Terminology service unavailable — certification blocked.",
-          503,
-          "Service Unavailable"
-        );
-      }
-      return result;
-    } catch (error: unknown) {
-      if (error instanceof TerminologyNetworkError) {
-        throw error;
-      }
-      const err = error as {
-        message?: string;
-        status?: number;
-        statusText?: string;
-      };
-      throw new TerminologyNetworkError(
-        err.message || "Terminology service unavailable.",
-        err.status ?? 503,
-        err.statusText ?? "Service Unavailable"
-      );
-    }
+    return executeBlueprintTerminologyCall(
+      () =>
+        blueprintApi.searchTerminology({
+          term: term.trim(),
+          fromRecord,
+          pageSize,
+          reasonForChange: changeReason,
+        }),
+      "Terminology service unavailable."
+    );
   },
 
   async checkTerminologyCompatibility(
@@ -156,33 +166,9 @@ export const terminologyClient = {
     const changeReason =
       options.changeReason || "Blueprint terminology compatibility check";
 
-    try {
-      const result = await blueprintApi.checkTerminologyCompatibility(
-        request,
-        changeReason
-      );
-      if (result.service_available === false) {
-        throw new TerminologyNetworkError(
-          "Terminology service unavailable — certification blocked.",
-          503,
-          "Service Unavailable"
-        );
-      }
-      return result;
-    } catch (error: unknown) {
-      if (error instanceof TerminologyNetworkError) {
-        throw error;
-      }
-      const err = error as {
-        message?: string;
-        status?: number;
-        statusText?: string;
-      };
-      throw new TerminologyNetworkError(
-        err.message || "Terminology compatibility service unavailable.",
-        err.status ?? 503,
-        err.statusText ?? "Service Unavailable"
-      );
-    }
+    return executeBlueprintTerminologyCall(
+      () => blueprintApi.checkTerminologyCompatibility(request, changeReason),
+      "Terminology compatibility service unavailable."
+    );
   },
 };

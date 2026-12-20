@@ -9,46 +9,32 @@
     </div>
 
     <!-- Tab Navigation -->
-    <div
-      class="tabs-navigation"
-      style="
-        display: flex;
-        gap: 10px;
-        margin-bottom: 24px;
-        border-bottom: 2px solid var(--semantic-color-border);
-        padding-bottom: 12px;
-        flex-wrap: wrap;
-      "
-    >
+    <div class="tabs-navigation mdr-l-1">
       <button
-        class="btn tab-btn-soa"
+        class="btn tab-btn-soa mdr-l-2"
         :class="activeTab === 'soa' ? 'btn-primary' : 'btn-secondary'"
-        style="font-size: 0.9rem; padding: 8px 16px; border-radius: 8px"
         @click="activeTab = 'soa'"
       >
         Schedule of Activities (SoA)
       </button>
       <button
         id="btn-tab-canvas-top"
-        class="btn tab-btn-canvas"
+        class="btn tab-btn-canvas mdr-l-2"
         :class="activeTab === 'canvas' ? 'btn-primary' : 'btn-secondary'"
-        style="font-size: 0.9rem; padding: 8px 16px; border-radius: 8px"
         @click="activeTab = 'canvas'"
       >
         eCRF Visual Form Designer
       </button>
       <button
-        class="btn tab-btn-mdr"
+        class="btn tab-btn-mdr mdr-l-2"
         :class="activeTab === 'mdr' ? 'btn-primary' : 'btn-secondary'"
-        style="font-size: 0.9rem; padding: 8px 16px; border-radius: 8px"
         @click="activeTab = 'mdr'"
       >
         NCI Concept Registry
       </button>
       <button
-        class="btn tab-btn-diff"
+        class="btn tab-btn-diff mdr-l-2"
         :class="activeTab === 'diff' ? 'btn-primary' : 'btn-secondary'"
-        style="font-size: 0.9rem; padding: 8px 16px; border-radius: 8px"
         @click="activeTab = 'diff'"
       >
         Protocol Revision Alignment
@@ -58,86 +44,30 @@
     <!-- TAB 1: INTERACTIVE SOA WORKSPACE -->
     <div v-if="activeTab === 'soa'">
       <BlueprintCompilationsPanel
+        class="mdr-l-3"
         v-if="isLiveUuidScope"
         :study-key="liveStudyKey"
-        style="margin-bottom: 20px"
       />
       <!-- Real-time Synthesis Summary Metrics Dashboard Card (Appears upon USDM Synthesis) -->
-      <div
-        v-if="synthesisResult"
-        class="card synthesis-metrics-card"
-        style="
-          margin-bottom: 24px;
-          border-left: 5px solid var(--primary);
-          background: var(--semantic-color-surface);
-          padding: 20px;
-        "
-      >
+      <div v-if="synthesisResult" class="card synthesis-metrics-card mdr-l-4">
         <!-- Header -->
-        <div
-          class="synthesis-header"
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 14px;
-            margin-bottom: 16px;
-            flex-wrap: wrap;
-            gap: 10px;
-          "
-        >
-          <div
-            style="
-              display: flex;
-              align-items: center;
-              gap: 10px;
-              flex-wrap: wrap;
-            "
-          >
-            <h2
-              style="
-                font-weight: 800;
-                margin: 0;
-                color: var(--text-main);
-                font-size: 1.15rem;
-                display: flex;
-                align-items: center;
-                gap: 6px;
-              "
-            >
+        <div class="synthesis-header mdr-l-5">
+          <div class="mdr-l-6">
+            <h2 class="mdr-l-7">
               <span><ClinicalIcon name="alert-triangle" :size="16" /></span>
               Zero-Click USDM Study Ingestion &amp; Synthesis Metrics
             </h2>
-            <span class="badge lookup-valid" style="font-weight: 600"
-              >✓ Synthesis Ready</span
-            >
-            <span
-              class="badge"
-              style="
-                background-color: var(--semantic-color-primary);
-                color: var(--semantic-color-surface);
-                font-weight: 600;
-              "
-            >
+            <span class="badge lookup-valid mdr-l-8">✓ Synthesis Ready</span>
+            <span class="badge mdr-l-9">
               Latency: {{ synthesisResult.latencyMs }}ms (&lt; 3.0s SLA
               Compliant)
             </span>
-            <span
-              v-if="isPromoted"
-              class="badge"
-              style="
-                background-color: var(--semantic-color-success-interactive);
-                color: var(--semantic-color-text-on-solid);
-                font-weight: 600;
-              "
-            >
+            <span v-if="isPromoted" class="badge mdr-l-10">
               Active EDC Study Build
             </span>
           </div>
           <button
-            class="btn btn-secondary"
-            style="font-size: 0.78rem; padding: 4px 10px"
+            class="btn btn-secondary mdr-l-11"
             @click="synthesisResult = null"
           >
             Dismiss Metrics
@@ -145,102 +75,28 @@
         </div>
 
         <!-- Protocol Identity Banner -->
-        <div
-          style="
-            background: var(--semantic-color-surface-muted);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-md, 8px);
-            padding: 12px 16px;
-            margin-bottom: 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-          "
-        >
+        <div class="mdr-l-12">
           <div>
-            <div
-              style="
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                margin-bottom: 4px;
-              "
-            >
-              <span
-                style="
-                  font-size: 0.75rem;
-                  font-weight: 700;
-                  color: var(--semantic-color-text-secondary);
-                  text-transform: uppercase;
-                "
-                >Study ID:</span
-              >
-              <strong
-                style="
-                  font-size: 0.95rem;
-                  color: var(--text-main);
-                  font-family: var(--semantic-font-mono);
-                "
-                >{{ synthesisResult.studyId }}</strong
-              >
+            <div class="mdr-l-13">
+              <span class="mdr-l-14">Study ID:</span>
+              <strong class="mdr-l-15">{{ synthesisResult.studyId }}</strong>
             </div>
-            <div
-              style="
-                font-size: 0.88rem;
-                font-weight: 600;
-                color: var(--semantic-color-text-dark);
-              "
-            >
+            <div class="mdr-l-16">
               {{ synthesisResult.studyTitle }}
             </div>
           </div>
-          <div
-            style="
-              display: flex;
-              gap: 8px;
-              align-items: center;
-              flex-wrap: wrap;
-            "
-          >
-            <span
-              class="badge"
-              style="
-                background-color: var(--semantic-color-primary-light);
-                color: var(--semantic-color-primary);
-                font-weight: 600;
-                font-size: 0.8rem;
-                padding: 4px 10px;
-              "
-            >
+          <div class="mdr-l-17">
+            <span class="badge mdr-l-18">
               Phase: {{ synthesisResult.phase }}
             </span>
-            <span
-              class="badge"
-              style="
-                background-color: var(--semantic-color-purple-bg);
-                color: var(--semantic-color-purple-text);
-                font-weight: 600;
-                font-size: 0.8rem;
-                padding: 4px 10px;
-              "
-            >
+            <span class="badge mdr-l-19">
               TA: {{ synthesisResult.therapeuticArea }}
             </span>
           </div>
         </div>
 
         <!-- 4-Panel Metrics Grid -->
-        <div
-          class="synthesis-grid"
-          style="
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 14px;
-            margin-bottom: 20px;
-          "
-        >
+        <div class="synthesis-grid mdr-l-20">
           <!-- Panel 1: Core Graph Entities -->
           <div class="metric-panel synthesis-metric-panel">
             <div class="synthesis-metric-heading">USDM Study Entities</div>
@@ -331,56 +187,16 @@
         </div>
 
         <!-- Success notification if promoted -->
-        <div
-          v-if="promotionSuccessMessage"
-          style="
-            background-color: var(--semantic-color-success-bg-soft);
-            border: 1px solid var(--semantic-color-success-border);
-            color: var(--semantic-color-success-dark);
-            padding: 10px 14px;
-            border-radius: 6px;
-            font-size: 0.85rem;
-            font-weight: 600;
-            margin-bottom: 16px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-          "
-        >
+        <div class="mdr-l-21" v-if="promotionSuccessMessage">
           <span>✓</span> {{ promotionSuccessMessage }}
         </div>
 
         <!-- Promotion & Inspection Action Bar -->
-        <div
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-top: 1px solid var(--border);
-            padding-top: 16px;
-            flex-wrap: wrap;
-            gap: 12px;
-          "
-        >
-          <div
-            style="
-              display: flex;
-              gap: 10px;
-              align-items: center;
-              flex-wrap: wrap;
-            "
-          >
+        <div class="mdr-l-22">
+          <div class="mdr-l-23">
             <button
               id="btn-promote-to-edc"
-              class="btn btn-primary"
-              style="
-                font-size: 0.9rem;
-                padding: 8px 18px;
-                display: inline-flex;
-                align-items: center;
-                gap: 8px;
-                font-weight: 700;
-              "
+              class="btn btn-primary mdr-l-24"
               @click="openPromotionModal"
             >
               <span><ClinicalIcon name="file-text" :size="16" /></span> Promote
@@ -388,14 +204,7 @@
             </button>
             <button
               id="btn-inspect-crf"
-              class="btn btn-secondary"
-              style="
-                font-size: 0.85rem;
-                padding: 8px 14px;
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-              "
+              class="btn btn-secondary mdr-l-25"
               @click="navigateToCrf"
             >
               <span><ClinicalIcon name="file-text" :size="16" /></span> Open
@@ -403,44 +212,23 @@
             </button>
             <button
               id="btn-view-soa"
-              class="btn btn-secondary"
-              style="
-                font-size: 0.85rem;
-                padding: 8px 14px;
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-              "
+              class="btn btn-secondary mdr-l-25"
               @click="navigateToSoa"
             >
               <span><ClinicalIcon name="clipboard-list" :size="16" /></span>
               View SoA Matrix
             </button>
           </div>
-          <button
-            class="btn btn-secondary"
-            style="font-size: 0.82rem; padding: 6px 12px"
-            @click="openUsdmModal"
-          >
+          <button class="btn btn-secondary mdr-l-26" @click="openUsdmModal">
             Ingest Another USDM Protocol
           </button>
         </div>
       </div>
 
       <!-- Interactive Builder Controls -->
-      <div class="card" style="margin-bottom: 24px; padding: 16px">
-        <div
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-          "
-        >
-          <h2 style="font-weight: bold; margin: 0; color: var(--primary)">
-            SoA Authoring &amp; Builder Workspace
-          </h2>
+      <div class="card mdr-l-27">
+        <div class="mdr-l-28">
+          <h2 class="mdr-l-29">SoA Authoring &amp; Builder Workspace</h2>
           <button
             class="btn btn-builder-toggle"
             :class="builderMode ? 'btn-primary' : 'btn-secondary'"
@@ -455,80 +243,45 @@
         </div>
 
         <!-- Creator forms -->
-        <div
-          v-if="builderMode"
-          style="
-            margin-top: 16px;
-            border-top: 1px solid var(--border);
-            padding-top: 16px;
-          "
-        >
+        <div class="mdr-l-30" v-if="builderMode">
           <!-- Error alert banner -->
-          <div
-            v-if="store.soaError"
-            style="
-              background-color: var(--semantic-color-error-bg-soft);
-              border: 1px solid var(--semantic-color-error-border);
-              color: var(--semantic-color-error);
-              padding: 12px;
-              border-radius: 6px;
-              margin-bottom: 16px;
-              font-size: 0.9rem;
-            "
-          >
+          <div class="mdr-l-31" v-if="store.soaError">
             <strong>API Sync Failed (Reverting to Sandbox Local Mode):</strong>
             {{ store.soaError }}
           </div>
 
-          <div
-            style="
-              display: grid;
-              grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-              gap: 16px;
-            "
-          >
+          <div class="mdr-l-32">
             <!-- Arm Form -->
-            <fieldset
-              style="
-                border: 1px solid var(--border);
-                border-radius: 8px;
-                padding: 12px;
-              "
-            >
-              <legend style="font-weight: bold; padding: 0 6px">
-                Add Study Arm
-              </legend>
-              <div class="form-group" style="margin-bottom: 8px">
+            <fieldset class="mdr-l-33">
+              <legend class="mdr-l-34">Add Study Arm</legend>
+              <div class="form-group mdr-l-35">
                 <label for="new-arm-id">Arm ID</label>
                 <input
+                  class="mdr-l-36"
                   id="new-arm-id"
                   v-model="newArm.id"
                   type="text"
                   placeholder="e.g. ARM-C"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
-              <div class="form-group" style="margin-bottom: 8px">
+              <div class="form-group mdr-l-35">
                 <label for="new-arm-name">Arm Name</label>
                 <input
+                  class="mdr-l-36"
                   id="new-arm-name"
                   v-model="newArm.name"
                   type="text"
                   placeholder="e.g. Arm C: High Dose"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
-              <div
-                class="form-group"
-                style="margin-bottom: 8px; position: relative"
-              >
+              <div class="form-group mdr-l-37">
                 <label for="new-arm-concept">Arm Type Concept Code</label>
                 <input
+                  class="mdr-l-36"
                   id="new-arm-concept"
                   v-model="newArm.concept_code"
                   type="text"
                   placeholder="Search Arm Type CT..."
-                  style="width: 100%; padding: 6px"
                   @input="searchArmTerminology($event.target.value)"
                 />
                 <!-- Autocomplete Suggestion Dropdown -->
@@ -548,61 +301,49 @@
                   </div>
                 </div>
               </div>
-              <button
-                class="btn btn-primary"
-                style="width: 100%"
-                @click="handleAddArm"
-              >
+              <button class="btn btn-primary mdr-l-38" @click="handleAddArm">
                 Add Arm
               </button>
             </fieldset>
 
             <!-- Epoch Form -->
-            <fieldset
-              style="
-                border: 1px solid var(--border);
-                border-radius: 8px;
-                padding: 12px;
-              "
-            >
-              <legend style="font-weight: bold; padding: 0 6px">
-                Add Epoch
-              </legend>
-              <div class="form-group" style="margin-bottom: 8px">
+            <fieldset class="mdr-l-33">
+              <legend class="mdr-l-34">Add Epoch</legend>
+              <div class="form-group mdr-l-35">
                 <label for="new-epoch-id">Epoch ID</label>
                 <input
+                  class="mdr-l-36"
                   id="new-epoch-id"
                   v-model="newEpoch.id"
                   type="text"
                   placeholder="e.g. EP-FLW"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
-              <div class="form-group" style="margin-bottom: 8px">
+              <div class="form-group mdr-l-35">
                 <label for="new-epoch-name">Epoch Name</label>
                 <input
+                  class="mdr-l-36"
                   id="new-epoch-name"
                   v-model="newEpoch.name"
                   type="text"
                   placeholder="e.g. Follow-up"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
-              <div class="form-group" style="margin-bottom: 8px">
+              <div class="form-group mdr-l-35">
                 <label for="new-epoch-seq">Sequence</label>
                 <input
+                  class="mdr-l-36"
                   id="new-epoch-seq"
                   v-model.number="newEpoch.sequence"
                   type="number"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
-              <div class="form-group" style="margin-bottom: 8px">
+              <div class="form-group mdr-l-35">
                 <label for="new-epoch-arm">Associated Arm (Optional)</label>
                 <select
+                  class="mdr-l-36"
                   id="new-epoch-arm"
                   v-model="newEpoch.arm_id"
-                  style="width: 100%; padding: 6px"
                 >
                   <option value="">-- None / Shared --</option>
                   <option
@@ -614,67 +355,52 @@
                   </option>
                 </select>
               </div>
-              <button
-                class="btn btn-primary"
-                style="width: 100%"
-                @click="handleAddEpoch"
-              >
+              <button class="btn btn-primary mdr-l-38" @click="handleAddEpoch">
                 Add Epoch
               </button>
             </fieldset>
 
             <!-- Visit Form -->
-            <fieldset
-              style="
-                border: 1px solid var(--border);
-                border-radius: 8px;
-                padding: 12px;
-              "
-            >
-              <legend style="font-weight: bold; padding: 0 6px">
-                Add Visit / Encounter
-              </legend>
-              <div class="form-group" style="margin-bottom: 8px">
+            <fieldset class="mdr-l-33">
+              <legend class="mdr-l-34">Add Visit / Encounter</legend>
+              <div class="form-group mdr-l-35">
                 <label for="new-enc-id">Encounter ID</label>
                 <input
+                  class="mdr-l-36"
                   id="new-enc-id"
                   v-model="newEnc.id"
                   type="text"
                   placeholder="e.g. V-WEEK6"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
-              <div class="form-group" style="margin-bottom: 8px">
+              <div class="form-group mdr-l-35">
                 <label for="new-enc-name">Encounter Name</label>
                 <input
+                  class="mdr-l-36"
                   id="new-enc-name"
                   v-model="newEnc.name"
                   type="text"
                   placeholder="e.g. Week 6"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
 
-              <div class="form-group" style="margin-bottom: 8px">
+              <div class="form-group mdr-l-35">
                 <label for="new-enc-seq">Sequence</label>
                 <input
+                  class="mdr-l-36"
                   id="new-enc-seq"
                   v-model.number="newEnc.sequence"
                   type="number"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
-              <div
-                class="form-group"
-                style="margin-bottom: 8px; position: relative"
-              >
+              <div class="form-group mdr-l-37">
                 <label for="new-enc-concept">Visit Type Concept Code</label>
                 <input
+                  class="mdr-l-36"
                   id="new-enc-concept"
                   v-model="newEnc.concept_code"
                   type="text"
                   placeholder="Search Visit Type CT..."
-                  style="width: 100%; padding: 6px"
                   @input="searchEncTerminology($event.target.value)"
                 />
                 <!-- Autocomplete Suggestion Dropdown -->
@@ -694,12 +420,12 @@
                   </div>
                 </div>
               </div>
-              <div class="form-group" style="margin-bottom: 8px">
+              <div class="form-group mdr-l-35">
                 <label for="new-enc-epoch">Associated Epoch</label>
                 <select
+                  class="mdr-l-36"
                   id="new-enc-epoch"
                   v-model="newEnc.epoch_id"
-                  style="width: 100%; padding: 6px"
                 >
                   <option value="">-- Select Epoch --</option>
                   <option
@@ -712,8 +438,7 @@
                 </select>
               </div>
               <button
-                class="btn btn-primary"
-                style="width: 100%"
+                class="btn btn-primary mdr-l-38"
                 @click="handleAddEncounter"
               >
                 Add Visit
@@ -721,39 +446,30 @@
             </fieldset>
 
             <!-- Procedure Form -->
-            <fieldset
-              style="
-                border: 1px solid var(--border);
-                border-radius: 8px;
-                padding: 12px;
-              "
-            >
-              <legend style="font-weight: bold; padding: 0 6px">
-                Add Activity / Procedure
-              </legend>
-              <div class="form-group" style="margin-bottom: 8px">
+            <fieldset class="mdr-l-33">
+              <legend class="mdr-l-34">Add Activity / Procedure</legend>
+              <div class="form-group mdr-l-35">
                 <label for="new-proc-id">Activity ID</label>
                 <input
+                  class="mdr-l-36"
                   id="new-proc-id"
                   v-model="newProc.id"
                   type="text"
                   placeholder="e.g. ACT-LAB"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
-              <div class="form-group" style="margin-bottom: 8px">
+              <div class="form-group mdr-l-35">
                 <label for="new-proc-name">Activity Name</label>
                 <input
+                  class="mdr-l-36"
                   id="new-proc-name"
                   v-model="newProc.name"
                   type="text"
                   placeholder="e.g. Laboratory Blood Draw"
-                  style="width: 100%; padding: 6px"
                 />
               </div>
               <button
-                class="btn btn-primary"
-                style="width: 100%"
+                class="btn btn-primary mdr-l-38"
                 @click="handleAddProcedure"
               >
                 Add Procedure
@@ -762,24 +478,17 @@
           </div>
 
           <!-- Custom Interactive Link & Triggering Conditions -->
-          <fieldset
-            style="
-              border: 1px solid var(--border);
-              border-radius: 8px;
-              padding: 12px;
-              margin-top: 16px;
-            "
-          >
-            <legend style="font-weight: bold; padding: 0 6px">
+          <fieldset class="mdr-l-39">
+            <legend class="mdr-l-34">
               Applicability, Custom Timing, and Arm Filtering
             </legend>
             <div class="grid-2-responsive">
               <div class="form-group">
                 <label for="link-procedure">Select Procedure</label>
                 <select
+                  class="mdr-l-36"
                   id="link-procedure"
                   v-model="linkPayload.procedure_id"
-                  style="width: 100%; padding: 6px"
                 >
                   <option value="">-- Select Procedure --</option>
                   <option
@@ -794,9 +503,9 @@
               <div class="form-group">
                 <label for="link-visit">Select Visit</label>
                 <select
+                  class="mdr-l-36"
                   id="link-visit"
                   v-model="linkPayload.visit_id"
-                  style="width: 100%; padding: 6px"
                 >
                   <option value="">-- Select Visit --</option>
                   <option
@@ -809,33 +518,22 @@
                 </select>
               </div>
             </div>
-            <div class="form-group" style="margin-top: 8px">
+            <div class="form-group mdr-l-40">
               <label for="link-timing"
                 >Custom Timing Window / Details (e.g. "Within 10 mins", "Day
                 1")</label
               >
               <input
+                class="mdr-l-36"
                 id="link-timing"
                 v-model="linkPayload.timing"
                 type="text"
                 placeholder="Leave empty for default applicability"
-                style="width: 100%; padding: 6px"
               />
             </div>
-            <div
-              style="
-                margin-top: 12px;
-                display: flex;
-                gap: 8px;
-                justify-content: flex-end;
-              "
-            >
+            <div class="mdr-l-41">
               <button
-                class="btn"
-                style="
-                  background-color: var(--semantic-color-error-interactive);
-                  color: var(--semantic-color-text-on-solid);
-                "
+                class="btn mdr-l-42"
                 @click="handleToggleApplicability(false)"
               >
                 Remove Applicability
@@ -899,46 +597,26 @@
       <div class="card-title">
         NCI Thesaurus Concept Registry &amp; Terminology Browser
       </div>
-      <p
-        style="
-          font-size: 0.85rem;
-          color: var(--semantic-color-text-secondary);
-          margin-bottom: 16px;
-        "
-      >
+      <p class="mdr-l-43">
         Search the NCI Thesaurus (EVS) for standard controlled terminology
         concepts, or author new study concepts directly.
       </p>
 
       <div class="grid-asymmetric-responsive">
         <!-- Concept Search / Browse -->
-        <div style="border-right: 1px solid var(--border); padding-right: 24px">
-          <h2
-            style="
-              font-weight: bold;
-              font-size: 1rem;
-              margin-bottom: 12px;
-              color: var(--text-main);
-            "
-          >
-            Search Concept Codes
-          </h2>
-          <div class="form-group" style="margin-bottom: 16px">
+        <div class="mdr-l-44">
+          <h2 class="mdr-l-45">Search Concept Codes</h2>
+          <div class="form-group mdr-l-46">
             <label for="concept-search-input"
               >Search Term (e.g. "Arm", "Encounter")</label
             >
-            <div style="display: flex; gap: 8px">
+            <div class="mdr-l-47">
               <input
+                class="mdr-l-48"
                 id="concept-search-input"
                 v-model="conceptSearchQuery"
                 type="text"
                 placeholder="Type search term..."
-                style="
-                  flex: 1;
-                  padding: 8px;
-                  border: 1px solid var(--border);
-                  border-radius: 4px;
-                "
                 @keyup.enter="searchConcepts"
               />
               <button class="btn btn-primary" @click="searchConcepts">
@@ -947,13 +625,7 @@
             </div>
           </div>
 
-          <div
-            v-if="searchingConcepts"
-            style="
-              font-size: 0.85rem;
-              color: var(--semantic-color-text-secondary);
-            "
-          >
+          <div class="mdr-l-49" v-if="searchingConcepts">
             Searching terminology EVS client...
           </div>
           <div
@@ -964,65 +636,30 @@
             <span>{{ terminologyLookupError }}</span>
             <button
               type="button"
-              class="btn btn-secondary"
-              style="font-size: 0.78rem; padding: 4px 10px"
+              class="btn btn-secondary mdr-l-11"
               @click="searchConcepts"
             >
               Retry lookup
             </button>
           </div>
-          <div
-            v-else-if="conceptResults.length === 0"
-            style="
-              font-size: 0.85rem;
-              color: var(--semantic-color-text-secondary);
-              font-style: italic;
-            "
-          >
+          <div class="mdr-l-50" v-else-if="conceptResults.length === 0">
             No results found.
           </div>
-          <div v-else style="max-height: 400px; overflow-y: auto">
-            <ul
-              style="
-                list-style: none;
-                padding: 0;
-                display: flex;
-                flex-direction: column;
-                gap: 8px;
-              "
-            >
+          <div class="mdr-l-51" v-else>
+            <ul class="mdr-l-52">
               <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
               <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
               <li
+                class="mdr-l-53"
                 v-for="c in conceptResults"
                 :key="c.concept_code"
-                style="
-                  padding: 10px;
-                  border: 1px solid var(--border);
-                  border-radius: 6px;
-                  cursor: pointer;
-                  background-color: var(--semantic-color-surface-muted);
-                "
                 @click="selectConceptForEdit(c)"
               >
-                <div
-                  style="
-                    display: flex;
-                    justify-content: space-between;
-                    font-weight: bold;
-                    font-size: 0.85rem;
-                    margin-bottom: 4px;
-                  "
-                >
-                  <span style="color: var(--accent)">{{ c.concept_code }}</span>
+                <div class="mdr-l-54">
+                  <span class="mdr-l-55">{{ c.concept_code }}</span>
                   <span>{{ c.preferred_name }}</span>
                 </div>
-                <div
-                  style="
-                    font-size: 0.75rem;
-                    color: var(--semantic-color-text-secondary);
-                  "
-                >
+                <div class="mdr-l-56">
                   {{ c.definition || "No definition available." }}
                 </div>
               </li>
@@ -1032,75 +669,46 @@
 
         <!-- Create or Edit Concept Form -->
         <div>
-          <h2
-            style="
-              font-weight: bold;
-              font-size: 1rem;
-              margin-bottom: 12px;
-              color: var(--text-main);
-            "
-          >
+          <h2 class="mdr-l-45">
             {{
               editingConceptCode
                 ? "Edit Concept Definition"
                 : "Author New Concept"
             }}
           </h2>
-          <div style="display: flex; flex-direction: column; gap: 12px">
+          <div class="mdr-l-57">
             <div class="form-group">
               <label for="concept-code-input">Concept Code</label>
               <input
+                class="mdr-l-58"
                 id="concept-code-input"
                 v-model="conceptForm.concept_code"
                 type="text"
                 placeholder="e.g. C12345"
                 :disabled="!!editingConceptCode"
-                style="
-                  width: 100%;
-                  padding: 8px;
-                  border: 1px solid var(--border);
-                  border-radius: 4px;
-                "
               />
             </div>
             <div class="form-group">
               <label for="concept-name-input">Preferred Name</label>
               <input
+                class="mdr-l-58"
                 id="concept-name-input"
                 v-model="conceptForm.preferred_name"
                 type="text"
                 placeholder="e.g. Active Arm C"
-                style="
-                  width: 100%;
-                  padding: 8px;
-                  border: 1px solid var(--border);
-                  border-radius: 4px;
-                "
               />
             </div>
             <div class="form-group">
               <label for="concept-def-input">Definition</label>
               <textarea
+                class="mdr-l-58"
                 id="concept-def-input"
                 v-model="conceptForm.definition"
                 placeholder="Detailed clinical definition..."
                 rows="3"
-                style="
-                  width: 100%;
-                  padding: 8px;
-                  border: 1px solid var(--border);
-                  border-radius: 4px;
-                "
               />
             </div>
-            <div
-              style="
-                display: flex;
-                justify-content: flex-end;
-                gap: 8px;
-                margin-top: 8px;
-              "
-            >
+            <div class="mdr-l-59">
               <button
                 v-if="editingConceptCode"
                 class="btn btn-secondary"
@@ -1126,187 +734,56 @@
       <div class="card-title">
         Study Protocol Alignment &amp; Differences Report
       </div>
-      <p
-        style="
-          font-size: 0.85rem;
-          color: var(--semantic-color-text-secondary);
-          margin-bottom: 16px;
-        "
-      >
+      <p class="mdr-l-43">
         Compare the current active study schema (USDM version) against the last
         approved study baseline to audit and verify differences.
       </p>
 
-      <div
-        style="
-          background-color: var(--semantic-color-surface-muted);
-          border: 1px solid var(--border);
-          border-radius: 8px;
-          padding: 16px;
-          margin-bottom: 24px;
-        "
-      >
-        <div
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-          "
-        >
-          <span
-            style="font-weight: bold; font-size: 0.95rem; color: var(--primary)"
+      <div class="mdr-l-60">
+        <div class="mdr-l-61">
+          <span class="mdr-l-62"
             >Comparison Baseline: Last Approved Study Version (v1.0)</span
           >
-          <span class="badge lookup-valid" style="font-size: 0.75rem"
-            >Aligned and Approved</span
-          >
+          <span class="badge lookup-valid mdr-l-63">Aligned and Approved</span>
         </div>
-        <div
-          style="
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 16px;
-            text-align: center;
-          "
-        >
-          <div style="border-right: 1px solid var(--border)">
-            <div
-              style="
-                font-size: 0.8rem;
-                color: var(--semantic-color-text-secondary);
-              "
-            >
-              Baseline Study Arms
-            </div>
-            <div
-              style="
-                font-size: 1.5rem;
-                font-weight: bold;
-                color: var(--text-main);
-              "
-            >
-              2
-            </div>
+        <div class="mdr-l-64">
+          <div class="mdr-l-65">
+            <div class="mdr-l-66">Baseline Study Arms</div>
+            <div class="mdr-l-67">2</div>
           </div>
-          <div style="border-right: 1px solid var(--border)">
-            <div
-              style="
-                font-size: 0.8rem;
-                color: var(--semantic-color-text-secondary);
-              "
-            >
-              Baseline Epochs
-            </div>
-            <div
-              style="
-                font-size: 1.5rem;
-                font-weight: bold;
-                color: var(--text-main);
-              "
-            >
-              3
-            </div>
+          <div class="mdr-l-65">
+            <div class="mdr-l-66">Baseline Epochs</div>
+            <div class="mdr-l-67">3</div>
           </div>
-          <div style="border-right: 1px solid var(--border)">
-            <div
-              style="font-size: 0.8rem; color: var(--semantic-color-text-secondary) font-weight: normal;"
-            >
-              Baseline Visits
-            </div>
-            <div
-              style="
-                font-size: 1.5rem;
-                font-weight: bold;
-                color: var(--text-main);
-              "
-            >
-              4
-            </div>
+          <div class="mdr-l-65">
+            <div class="mdr-l-68">Baseline Visits</div>
+            <div class="mdr-l-67">4</div>
           </div>
           <div>
-            <div
-              style="
-                font-size: 0.8rem;
-                color: var(--semantic-color-text-secondary);
-              "
-            >
-              Baseline Procedures
-            </div>
-            <div
-              style="
-                font-size: 1.5rem;
-                font-weight: bold;
-                color: var(--text-main);
-              "
-            >
-              4
-            </div>
+            <div class="mdr-l-66">Baseline Procedures</div>
+            <div class="mdr-l-67">4</div>
           </div>
         </div>
       </div>
 
-      <h2
-        style="
-          font-weight: bold;
-          font-size: 1.1rem;
-          margin-bottom: 12px;
-          color: var(--text-main);
-        "
-      >
-        Detected Structural Differences / Amendments
-      </h2>
-      <div
-        v-if="differences.length === 0"
-        style="
-          padding: 24px;
-          border: 1px dashed var(--border);
-          text-align: center;
-          color: var(--semantic-color-text-secondary);
-          font-style: italic;
-        "
-      >
+      <h2 class="mdr-l-69">Detected Structural Differences / Amendments</h2>
+      <div class="mdr-l-70" v-if="differences.length === 0">
         No amendments or changes detected. Protocol schema is fully aligned with
         approved baseline.
       </div>
-      <div v-else style="display: flex; flex-direction: column; gap: 10px">
-        <div
-          v-for="(diff, index) in differences"
-          :key="index"
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            background-color: var(--semantic-color-surface);
-          "
-        >
+      <div class="mdr-l-71" v-else>
+        <div class="mdr-l-72" v-for="(diff, index) in differences" :key="index">
           <div>
             <span
-              class="badge"
+              class="badge mdr-l-73"
               :class="diff.type === 'added' ? 'lookup-valid' : 'lookup-invalid'"
-              style="margin-right: 12px; font-size: 0.75rem"
             >
               {{ diff.type.toUpperCase() }}
             </span>
-            <strong style="font-size: 0.9rem">{{ diff.element }}</strong>
-            <span
-              style="
-                font-size: 0.85rem;
-                color: var(--semantic-color-text-secondary);
-                margin-left: 8px;
-              "
-              >({{ diff.description }})</span
-            >
+            <strong class="mdr-l-74">{{ diff.element }}</strong>
+            <span class="mdr-l-75">({{ diff.description }})</span>
           </div>
-          <span
-            style="
-              font-size: 0.8rem;
-              font-family: var(--semantic-font-mono);
-              color: var(--semantic-color-text-secondary);
-            "
+          <span class="mdr-l-76"
             >Path: /usdm/{{ diff.category }}/{{ diff.id }}</span
           >
         </div>
@@ -1330,15 +807,7 @@
         }
       "
     >
-      <p
-        style="
-          font-size: 0.85rem;
-          color: var(--semantic-color-text-secondary);
-          margin-top: 0;
-          margin-bottom: 14px;
-          line-height: 1.4;
-        "
-      >
+      <p class="mdr-l-77">
         Ingest CDISC USDM v3.0 / v4.0 JSON protocols to automatically generate
         the USDM study design model, synthesize responsive CDASH eCRFs with
         custom widgets (VAS Pain Slider, 74-Zone Body Map), compile the Schedule
@@ -1349,20 +818,8 @@
       <!-- Dropzone Area -->
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <div
-        class="dropzone-area"
+        class="dropzone-area mdr-l-78"
         :class="{ dragging: isDragging }"
-        style="
-          border: 2px dashed var(--border);
-          border-radius: var(--radius-md, 8px);
-          padding: 20px;
-          text-align: center;
-          background-color: var(--semantic-color-surface-muted);
-          cursor: pointer;
-          margin-bottom: 14px;
-          transition:
-            background-color 0.2s ease,
-            border-color 0.2s ease;
-        "
         @dragover.prevent="isDragging = true"
         @dragleave.prevent="isDragging = false"
         @drop.prevent="handleFileDrop"
@@ -1370,61 +827,32 @@
       >
         <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
         <input
+          class="mdr-l-79"
           ref="fileInputRef"
           type="file"
           accept=".json,application/json"
-          style="display: none"
           @change="handleFileSelected"
         />
-        <div style="font-size: 1.8rem; margin-bottom: 6px">
+        <div class="mdr-l-80">
           <ClinicalIcon name="folder" :size="16" />
         </div>
-        <div style="font-size: 0.9rem; font-weight: 600; color: var(--primary)">
+        <div class="mdr-l-81">
           Drag &amp; drop a CDISC USDM protocol (.json) file here, or click to
           browse
         </div>
-        <div
-          style="
-            font-size: 0.78rem;
-            color: var(--semantic-color-text-secondary);
-            margin-top: 4px;
-          "
-        >
+        <div class="mdr-l-82">
           Supports CDISC USDM v3.0, v4.0, and DDF JSON specifications
         </div>
       </div>
 
       <!-- Quick Actions & Payload Input -->
-      <div
-        style="
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 6px;
-          flex-wrap: wrap;
-          gap: 8px;
-        "
-      >
-        <label
-          for="usdm-payload-input"
-          style="
-            font-size: 0.82rem;
-            font-weight: 700;
-            color: var(--semantic-color-text-body);
-          "
-        >
+      <div class="mdr-l-83">
+        <label class="mdr-l-84" for="usdm-payload-input">
           Or paste raw CDISC USDM JSON payload:
         </label>
         <button
           id="btn-load-sample-usdm"
-          class="btn btn-secondary"
-          style="
-            font-size: 0.78rem;
-            padding: 4px 10px;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-          "
+          class="btn btn-secondary mdr-l-85"
           type="button"
           @click="loadSampleUsdm"
         >
@@ -1436,163 +864,58 @@
       <textarea
         id="usdm-payload-input"
         v-model="rawUsdmInput"
-        class="json-editor"
+        class="json-editor mdr-l-86"
         spellcheck="false"
         placeholder="Paste CDISC USDM v3.0 / v4.0 JSON structure here..."
-        style="
-          min-height: 200px;
-          font-family: var(--semantic-font-mono);
-          font-size: 0.82rem;
-          width: 100%;
-          box-sizing: border-box;
-          border: 1px solid var(--border);
-          border-radius: var(--radius-md, 8px);
-          padding: 10px;
-        "
         @input="validateUsdmPayload"
       />
 
       <!-- Client-Side Schema Validation Feedback -->
-      <div v-if="rawUsdmInput && rawUsdmInput.trim()" style="margin-top: 12px">
+      <div class="mdr-l-87" v-if="rawUsdmInput && rawUsdmInput.trim()">
         <!-- Valid state -->
         <div
           v-if="validationStatus.isValid"
-          class="validation-status-box valid"
-          style="
-            background: var(--semantic-color-success-bg-soft);
-            border: 1px solid var(--semantic-color-success-border);
-            border-radius: 6px;
-            padding: 10px 14px;
-          "
+          class="validation-status-box valid mdr-l-88"
         >
-          <div
-            style="
-              display: flex;
-              align-items: center;
-              justify-content: space-between;
-              flex-wrap: wrap;
-              gap: 8px;
-              margin-bottom: 8px;
-            "
-          >
-            <span
-              class="badge lookup-valid"
-              style="
-                font-weight: 600;
-                display: inline-flex;
-                align-items: center;
-                gap: 4px;
-              "
+          <div class="mdr-l-89">
+            <span class="badge lookup-valid mdr-l-90"
               ><ClinicalIcon name="check" :size="14" /> Valid USDM Schema (v4.0
               Compliant)</span
             >
-            <span
-              style="
-                font-size: 0.8rem;
-                color: var(--semantic-color-success-dark);
-                font-weight: 700;
-              "
-            >
+            <span class="mdr-l-91">
               {{ validationSummary.id }}: {{ validationSummary.title }}
             </span>
           </div>
-          <div
-            style="display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.78rem"
-          >
-            <span
-              class="badge tabular-nums"
-              style="
-                background-color: var(--semantic-color-success-bg);
-                color: var(--semantic-color-success);
-                border: 1px solid var(--semantic-color-success-border);
-              "
-            >
+          <div class="mdr-l-92">
+            <span class="badge tabular-nums mdr-l-93">
               {{ validationSummary.armsCount }} Arms
             </span>
-            <span
-              class="badge tabular-nums"
-              style="
-                background-color: var(--semantic-color-success-bg);
-                color: var(--semantic-color-success);
-                border: 1px solid var(--semantic-color-success-border);
-              "
-            >
+            <span class="badge tabular-nums mdr-l-93">
               {{ validationSummary.epochsCount }} Epochs
             </span>
-            <span
-              class="badge tabular-nums"
-              style="
-                background-color: var(--semantic-color-success-bg);
-                color: var(--semantic-color-success);
-                border: 1px solid var(--semantic-color-success-border);
-              "
-            >
+            <span class="badge tabular-nums mdr-l-93">
               {{ validationSummary.visitsCount }} Encounters/Visits
             </span>
-            <span
-              class="badge tabular-nums"
-              style="
-                background-color: var(--semantic-color-success-bg);
-                color: var(--semantic-color-success);
-                border: 1px solid var(--semantic-color-success-border);
-              "
-            >
+            <span class="badge tabular-nums mdr-l-93">
               {{ validationSummary.activitiesCount }} Activities
             </span>
-            <span
-              class="badge tabular-nums"
-              style="
-                background-color: var(--semantic-color-success-bg);
-                color: var(--semantic-color-success);
-                border: 1px solid var(--semantic-color-success-border);
-              "
-            >
+            <span class="badge tabular-nums mdr-l-93">
               {{ validationSummary.criteriaCount }} Criteria
             </span>
           </div>
         </div>
 
         <!-- Invalid state -->
-        <div
-          v-else
-          class="validation-status-box invalid"
-          style="
-            background: var(--semantic-color-error-bg-soft);
-            border: 1px solid var(--semantic-color-error-border);
-            border-radius: 6px;
-            padding: 10px 14px;
-          "
-        >
-          <div
-            style="
-              display: flex;
-              align-items: center;
-              gap: 8px;
-              margin-bottom: 4px;
-            "
-          >
-            <span class="badge lookup-invalid" style="font-weight: 600">
+        <div v-else class="validation-status-box invalid mdr-l-94">
+          <div class="mdr-l-13">
+            <span class="badge lookup-invalid mdr-l-8">
               Schema Validation Issue</span
             >
-            <span
-              style="
-                font-size: 0.82rem;
-                color: var(--semantic-color-error-text-dark);
-                font-weight: 600;
-              "
-            >
+            <span class="mdr-l-95">
               {{ validationStatus.errorMessage }}
             </span>
           </div>
-          <ul
-            v-if="validationStatus.errors.length > 1"
-            style="
-              margin: 6px 0 0 0;
-              padding-left: 20px;
-              font-size: 0.78rem;
-              color: var(--semantic-color-error-text-dark);
-            "
-          >
+          <ul class="mdr-l-96" v-if="validationStatus.errors.length > 1">
             <li v-for="(err, idx) in validationStatus.errors" :key="idx">
               {{ err }}
             </li>
@@ -1611,15 +934,9 @@
         </button>
         <button
           id="btn-synthesize-usdm"
-          class="btn btn-primary"
+          class="btn btn-primary mdr-l-97"
           type="button"
           :disabled="!validationStatus.isValid || isSynthesizing"
-          style="
-            font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-          "
           @click="executeZeroClickBuild"
         >
           {{
@@ -1681,11 +998,13 @@ import { validateCandidateDefinition } from "../composables/mdrAssurance.js";
 import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { debounce } from "ui/builders";
 import ReasonModal from "../components/ReasonModal.vue";
-import CrfAuthoringCanvas from "../components/crf/CrfAuthoringCanvas.vue";
 import { useDesignerStore } from "../stores/designer.js";
 import { isDemoBuild } from "../utils/demoMode.js";
 import { defineLazyOverlay } from "../utils/lazyOverlay.js";
 import { useLiveProductScope } from "../composables/useLiveProductScope";
+const CrfAuthoringCanvas = defineLazyOverlay(
+  () => import("../components/crf/CrfAuthoringCanvas.vue")
+);
 const BlueprintCompilationsPanel = defineLazyOverlay(() =>
   isDemoBuild()
     ? Promise.resolve({ default: { render: () => null } })
@@ -1935,13 +1254,9 @@ const debouncedSearchArm = debounce(async (term) => {
     return;
   }
   try {
-    const res = isDemoBuild()
-      ? await terminologyClient.searchTerminology(term, {
-          changeReason: "Arm concept search",
-        })
-      : await terminologyClient.searchBlueprintTerminology(term, {
-          changeReason: "Arm concept search",
-        });
+    const res = await terminologyClient.searchTerminology(term, {
+      changeReason: "Arm concept search",
+    });
     armSuggestions.value = res.results || [];
   } catch (err) {
     console.warn("Failed to search arm terminology:", err);
@@ -1955,13 +1270,9 @@ const debouncedSearchEnc = debounce(async (term) => {
     return;
   }
   try {
-    const res = isDemoBuild()
-      ? await terminologyClient.searchTerminology(term, {
-          changeReason: "Encounter concept search",
-        })
-      : await terminologyClient.searchBlueprintTerminology(term, {
-          changeReason: "Encounter concept search",
-        });
+    const res = await terminologyClient.searchTerminology(term, {
+      changeReason: "Encounter concept search",
+    });
     encSuggestions.value = res.results || [];
   } catch (err) {
     console.warn("Failed to search encounter/visit terminology:", err);
@@ -3361,3 +2672,556 @@ function navigateToSoa() {
 </script>
 
 <style scoped src="./mdrView.css"></style>
+
+<style scoped>
+.mdr-l-1 {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 24px;
+  border-bottom: 2px solid var(--semantic-color-border);
+  padding-bottom: 12px;
+  flex-wrap: wrap;
+}
+.mdr-l-2 {
+  font-size: 0.9rem;
+  padding: 8px 16px;
+  border-radius: 8px;
+}
+.mdr-l-3 {
+  margin-bottom: 20px;
+}
+.mdr-l-4 {
+  margin-bottom: 24px;
+  border-left: 5px solid var(--primary);
+  background: var(--semantic-color-surface);
+  padding: 20px;
+}
+.mdr-l-5 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mdr-l-6 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mdr-l-7 {
+  font-weight: 800;
+  margin: 0;
+  color: var(--text-main);
+  font-size: 1.15rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mdr-l-8 {
+  font-weight: 600;
+}
+.mdr-l-9 {
+  background-color: var(--semantic-color-primary);
+  color: var(--semantic-color-surface);
+  font-weight: 600;
+}
+.mdr-l-10 {
+  background-color: var(--semantic-color-success-interactive);
+  color: var(--semantic-color-text-on-solid);
+  font-weight: 600;
+}
+.mdr-l-11 {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+}
+.mdr-l-12 {
+  background: var(--semantic-color-surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.mdr-l-13 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.mdr-l-14 {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--semantic-color-text-secondary);
+  text-transform: uppercase;
+}
+.mdr-l-15 {
+  font-size: 0.95rem;
+  color: var(--text-main);
+  font-family: var(--semantic-font-mono);
+}
+.mdr-l-16 {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--semantic-color-text-dark);
+}
+.mdr-l-17 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mdr-l-18 {
+  background-color: var(--semantic-color-primary-light);
+  color: var(--semantic-color-primary);
+  font-weight: 600;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+}
+.mdr-l-19 {
+  background-color: var(--semantic-color-purple-bg);
+  color: var(--semantic-color-purple-text);
+  font-weight: 600;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+}
+.mdr-l-20 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.mdr-l-21 {
+  background-color: var(--semantic-color-success-bg-soft);
+  border: 1px solid var(--semantic-color-success-border);
+  color: var(--semantic-color-success-dark);
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mdr-l-22 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.mdr-l-23 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mdr-l-24 {
+  font-size: 0.9rem;
+  padding: 8px 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.mdr-l-25 {
+  font-size: 0.85rem;
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mdr-l-26 {
+  font-size: 0.82rem;
+  padding: 6px 12px;
+}
+.mdr-l-27 {
+  margin-bottom: 24px;
+  padding: 16px;
+}
+.mdr-l-28 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.mdr-l-29 {
+  font-weight: bold;
+  margin: 0;
+  color: var(--primary);
+}
+.mdr-l-30 {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.mdr-l-31 {
+  background-color: var(--semantic-color-error-bg-soft);
+  border: 1px solid var(--semantic-color-error-border);
+  color: var(--semantic-color-error);
+  padding: 12px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+}
+.mdr-l-32 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+.mdr-l-33 {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+.mdr-l-34 {
+  font-weight: bold;
+  padding: 0 6px;
+}
+.mdr-l-35 {
+  margin-bottom: 8px;
+}
+.mdr-l-36 {
+  width: 100%;
+  padding: 6px;
+}
+.mdr-l-37 {
+  margin-bottom: 8px;
+  position: relative;
+}
+.mdr-l-38 {
+  width: 100%;
+}
+.mdr-l-39 {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 16px;
+}
+.mdr-l-40 {
+  margin-top: 8px;
+}
+.mdr-l-41 {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.mdr-l-42 {
+  background-color: var(--semantic-color-error-interactive);
+  color: var(--semantic-color-text-on-solid);
+}
+.mdr-l-43 {
+  font-size: 0.85rem;
+  color: var(--semantic-color-text-secondary);
+  margin-bottom: 16px;
+}
+.mdr-l-44 {
+  border-right: 1px solid var(--border);
+  padding-right: 24px;
+}
+.mdr-l-45 {
+  font-weight: bold;
+  font-size: 1rem;
+  margin-bottom: 12px;
+  color: var(--text-main);
+}
+.mdr-l-46 {
+  margin-bottom: 16px;
+}
+.mdr-l-47 {
+  display: flex;
+  gap: 8px;
+}
+.mdr-l-48 {
+  flex: 1;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.mdr-l-49 {
+  font-size: 0.85rem;
+  color: var(--semantic-color-text-secondary);
+}
+.mdr-l-50 {
+  font-size: 0.85rem;
+  color: var(--semantic-color-text-secondary);
+  font-style: italic;
+}
+.mdr-l-51 {
+  max-height: 400px;
+  overflow-y: auto;
+}
+.mdr-l-52 {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mdr-l-53 {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  background-color: var(--semantic-color-surface-muted);
+}
+.mdr-l-54 {
+  display: flex;
+  justify-content: space-between;
+  font-weight: bold;
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
+.mdr-l-55 {
+  color: var(--accent);
+}
+.mdr-l-56 {
+  font-size: 0.75rem;
+  color: var(--semantic-color-text-secondary);
+}
+.mdr-l-57 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mdr-l-58 {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.mdr-l-59 {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mdr-l-60 {
+  background-color: var(--semantic-color-surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 24px;
+}
+.mdr-l-61 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.mdr-l-62 {
+  font-weight: bold;
+  font-size: 0.95rem;
+  color: var(--primary);
+}
+.mdr-l-63 {
+  font-size: 0.75rem;
+}
+.mdr-l-64 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  text-align: center;
+}
+.mdr-l-65 {
+  border-right: 1px solid var(--border);
+}
+.mdr-l-66 {
+  font-size: 0.8rem;
+  color: var(--semantic-color-text-secondary);
+}
+.mdr-l-67 {
+  font-size: 1.5rem;
+  font-weight: bold;
+  color: var(--text-main);
+}
+.mdr-l-68 {
+  font-size: 0.8rem;
+  color: var(--semantic-color-text-secondary);
+  font-weight: normal;
+}
+.mdr-l-69 {
+  font-weight: bold;
+  font-size: 1.1rem;
+  margin-bottom: 12px;
+  color: var(--text-main);
+}
+.mdr-l-70 {
+  padding: 24px;
+  border: 1px dashed var(--border);
+  text-align: center;
+  color: var(--semantic-color-text-secondary);
+  font-style: italic;
+}
+.mdr-l-71 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mdr-l-72 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--semantic-color-surface);
+}
+.mdr-l-73 {
+  margin-right: 12px;
+  font-size: 0.75rem;
+}
+.mdr-l-74 {
+  font-size: 0.9rem;
+}
+.mdr-l-75 {
+  font-size: 0.85rem;
+  color: var(--semantic-color-text-secondary);
+  margin-left: 8px;
+}
+.mdr-l-76 {
+  font-size: 0.8rem;
+  font-family: var(--semantic-font-mono);
+  color: var(--semantic-color-text-secondary);
+}
+.mdr-l-77 {
+  font-size: 0.85rem;
+  color: var(--semantic-color-text-secondary);
+  margin-top: 0;
+  margin-bottom: 14px;
+  line-height: 1.4;
+}
+.mdr-l-78 {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-md, 8px);
+  padding: 20px;
+  text-align: center;
+  background-color: var(--semantic-color-surface-muted);
+  cursor: pointer;
+  margin-bottom: 14px;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+.mdr-l-79 {
+  display: none;
+}
+.mdr-l-80 {
+  font-size: 1.8rem;
+  margin-bottom: 6px;
+}
+.mdr-l-81 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+.mdr-l-82 {
+  font-size: 0.78rem;
+  color: var(--semantic-color-text-secondary);
+  margin-top: 4px;
+}
+.mdr-l-83 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mdr-l-84 {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--semantic-color-text-body);
+}
+.mdr-l-85 {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mdr-l-86 {
+  min-height: 200px;
+  font-family: var(--semantic-font-mono);
+  font-size: 0.82rem;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  padding: 10px;
+}
+.mdr-l-87 {
+  margin-top: 12px;
+}
+.mdr-l-88 {
+  background: var(--semantic-color-success-bg-soft);
+  border: 1px solid var(--semantic-color-success-border);
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+.mdr-l-89 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.mdr-l-90 {
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mdr-l-91 {
+  font-size: 0.8rem;
+  color: var(--semantic-color-success-dark);
+  font-weight: 700;
+}
+.mdr-l-92 {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+}
+.mdr-l-93 {
+  background-color: var(--semantic-color-success-bg);
+  color: var(--semantic-color-success);
+  border: 1px solid var(--semantic-color-success-border);
+}
+.mdr-l-94 {
+  background: var(--semantic-color-error-bg-soft);
+  border: 1px solid var(--semantic-color-error-border);
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+.mdr-l-95 {
+  font-size: 0.82rem;
+  color: var(--semantic-color-error-text-dark);
+  font-weight: 600;
+}
+.mdr-l-96 {
+  margin: 6px 0 0 0;
+  padding-left: 20px;
+  font-size: 0.78rem;
+  color: var(--semantic-color-error-text-dark);
+}
+.mdr-l-97 {
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+</style>

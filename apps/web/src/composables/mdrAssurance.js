@@ -4,7 +4,10 @@
  * and kernel-authoritative validation request/response handling.
  */
 import { validateNumericBounds } from "ui/signing";
-import { detectRuleCycles, validateVisibilityCondition } from "../evaluator.js";
+import {
+  detectRuleCycles,
+  validateVisibilityCondition,
+} from "../assuranceEvaluator.js";
 
 export const ASSURANCE_DIAGNOSTIC_COLUMNS = [
   { key: "item_id", label: "Question" },

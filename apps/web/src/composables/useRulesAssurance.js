@@ -8,7 +8,7 @@ import {
   detectRuleCycles,
   extractFieldReferences,
   validateVisibilityCondition,
-} from "../evaluator.js";
+} from "../assuranceEvaluator.js";
 
 function pushUnique(list, seen, entry) {
   if (!entry.id || seen.has(entry.id)) return;
