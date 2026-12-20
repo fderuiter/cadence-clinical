@@ -99,6 +99,8 @@ public static class BlueprintEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        group.MapBlueprintAssuranceEndpoints();
+
         return endpoints;
     }
 

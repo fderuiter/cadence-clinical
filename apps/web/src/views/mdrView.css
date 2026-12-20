@@ -103,3 +103,227 @@
   cursor: pointer;
   border-bottom: 1px solid var(--semantic-color-surface-header);
 }
+
+.mdr-authoring-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.mdr-revision-meta {
+  font-size: 0.82rem;
+  color: var(--semantic-color-text-secondary);
+  margin: 4px 0 0 0;
+}
+
+.mdr-authoring-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .mdr-authoring-split--two-pane {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  }
+}
+
+.mdr-pane {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--semantic-color-surface);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.mdr-pane-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--semantic-color-surface-muted);
+}
+
+.mdr-pane-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.mdr-pane-meta {
+  font-size: 0.75rem;
+  font-family: var(--semantic-font-mono);
+  color: var(--semantic-color-text-secondary);
+}
+
+.mdr-pane-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mdr-inline-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.mdr-inline-notice--warning {
+  background: var(--semantic-color-warning-bg, var(--warning-bg));
+  border: 1px solid var(--semantic-color-warning-border, var(--warning));
+  color: var(--semantic-color-warning-text, var(--text-main));
+}
+
+.mdr-inline-notice--error {
+  background: var(--semantic-color-error-bg-soft);
+  border: 1px solid var(--semantic-color-error-border);
+  color: var(--semantic-color-error-text-dark, var(--semantic-color-error));
+}
+
+.mdr-json-textarea {
+  width: 100%;
+  min-height: 360px;
+  box-sizing: border-box;
+  font-family: var(--semantic-font-mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--semantic-color-surface-muted);
+  color: var(--text-main);
+  resize: vertical;
+}
+
+.mdr-json-textarea--error {
+  border-color: var(--semantic-color-error-border);
+}
+
+.assurance-diagnostics-dock {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--semantic-color-surface);
+  overflow: hidden;
+}
+
+.assurance-diagnostics-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--semantic-color-surface-muted);
+}
+
+.assurance-diagnostics-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.assurance-certification-badge {
+  font-size: var(--font-size-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--semantic-color-error);
+}
+
+.assurance-diagnostics-table-wrap {
+  position: relative;
+  overflow-x: auto;
+}
+
+.assurance-diagnostics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.assurance-diagnostics-table th {
+  text-align: left;
+  padding: 8px 16px;
+  font-size: var(--font-size-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--semantic-color-text-secondary);
+  border-bottom: 1px solid var(--border);
+  background: var(--semantic-color-surface-muted);
+}
+
+.assurance-diagnostics-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-main);
+  vertical-align: middle;
+}
+
+.assurance-diagnostics-table tr:last-child td {
+  border-bottom: none;
+}
+
+.assurance-diagnostics-action-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.assurance-action-link {
+  background: transparent;
+  border: none;
+  color: var(--primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+
+.assurance-action-link:hover {
+  text-decoration: underline;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.mdr-toolbar-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.mdr-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mdr-reset-badge {
+  cursor: pointer;
+  background-color: var(--accent);
+  color: var(--semantic-color-text-on-accent);
+  border: none;
+  padding: 4px 8px;
+}

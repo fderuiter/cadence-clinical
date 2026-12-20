@@ -851,174 +851,28 @@
         </div>
       </div>
 
-      <!-- Schedule of Activities & Timeline (Full Width) -->
-      <div class="card" style="margin-bottom: 20px">
-        <div
-          class="card-header"
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 12px;
-            margin-bottom: 16px;
-          "
-        >
-          <div>
-            <span class="card-title" style="font-size: 1.1rem; font-weight: 700"
-              >Schedule of Activities (SoA) Matrix &amp; Protocol Timeline</span
-            >
-            <p
-              style="
-                font-size: 0.78rem;
-                color: var(--semantic-color-text-secondary);
-                margin: 2px 0 0 0;
-              "
-            >
-              Interactively inspect visits, epochs, study arms, and planned
-              clinical activities.
-            </p>
-          </div>
-          <div
-            style="
-              display: flex;
-              gap: 8px;
-              align-items: center;
-              flex-wrap: wrap;
-            "
-          >
-            <button
-              id="btn-open-usdm-modal"
-              class="btn btn-primary"
-              style="
-                font-size: 0.82rem;
-                padding: 6px 14px;
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                font-weight: 700;
-              "
-              @click="openUsdmModal"
-            >
-              <span><ClinicalIcon name="alert-triangle" :size="16" /></span>
-              Ingest &amp; Synthesize USDM Protocol
-            </button>
-            <button
-              id="btn-export-usdm"
-              class="btn btn-secondary"
-              style="
-                font-size: 0.82rem;
-                padding: 6px 12px;
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                font-weight: 700;
-              "
-              @click="exportUsdmJson"
-            >
-              <span><ClinicalIcon name="download" :size="16" /></span> Export
-              USDM JSON
-            </button>
-            <button
-              class="btn btn-secondary"
-              style="font-size: 0.82rem; padding: 6px 12px"
-              @click="showUsdmJson = !showUsdmJson"
-            >
-              {{
-                showUsdmJson
-                  ? "Hide USDM JSON Source"
-                  : "CDISC USDM JSON Source"
-              }}
-            </button>
-            <span
-              v-if="store.soaLoading"
-              style="
-                font-size: 0.8rem;
-                font-weight: normal;
-                color: var(--semantic-color-text-secondary);
-              "
-              >(Syncing...)</span
-            >
-          </div>
-        </div>
-
-        <div id="soa-matrix-container">
-          <ClinicalSoAMatrix :soa-data="soaData" />
-          <div style="margin-top: 24px">
-            <ClinicalGanttVisualizer />
-          </div>
-        </div>
-      </div>
-
-      <!-- Collapsible USDM JSON Source Editor -->
-      <div
-        v-if="showUsdmJson"
-        class="card json-editor-container"
-        style="margin-top: 16px"
-      >
-        <div
-          class="card-title"
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          "
-        >
-          <span>CDISC USDM Study Protocol JSON</span>
-          <button
-            id="btn-reset-usdm"
-            class="badge"
-            style="
-              cursor: pointer;
-              background-color: var(--accent);
-              color: var(--semantic-color-text-on-accent);
-              border: none;
-              padding: 4px 8px;
-            "
-            @click="resetUsdm"
-          >
-            Reset Mock JSON
-          </button>
-        </div>
-        <textarea
-          id="usdm-json"
-          v-model="usdmText"
-          class="json-editor"
-          spellcheck="false"
-          aria-label="CDISC USDM Study Protocol JSON"
-          style="
-            min-height: 220px;
-            font-family: var(--semantic-font-mono);
-            font-size: 0.85rem;
-          "
-        />
-        <div
-          style="
-            margin-top: 12px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          "
-        >
-          <p
-            style="
-              font-size: 0.8rem;
-              color: var(--semantic-color-text-secondary);
-              margin: 0;
-            "
-          >
-            Edit this CDISC USDM JSON definition and click "Update Visualizer"
-            to dynamically re-render the Matrix.
-          </p>
-          <button
-            id="btn-update-soa"
-            class="btn btn-primary"
-            @click="updateSoa"
-          >
-            Update Visualizer
-          </button>
-        </div>
-      </div>
+      <!-- Schedule of Activities & Live Explicit-Apply Authoring Workspace -->
+      <MdrAssuranceWorkspace
+        v-model:show-usdm-json="showUsdmJson"
+        v-model:usdm-text="usdmText"
+        :study-title="appliedUsdm?.studyTitle || 'Protocol Study'"
+        :applied-revision="appliedRevision"
+        :has-pending-edits="hasPendingEdits"
+        :is-applying-definition="isApplyingDefinition"
+        :soa-loading="store.soaLoading"
+        :soa-data="soaData"
+        :stale-external-refresh="staleExternalRefresh"
+        :assurance-diagnostics="assuranceDiagnostics"
+        :certification-blocked="certificationBlocked"
+        @discard="discardPendingEdits"
+        @apply="updateSoa"
+        @open-usdm-modal="openUsdmModal"
+        @export-usdm="exportUsdmJson"
+        @reset-usdm="resetUsdm"
+        @keep-pending="keepPendingEdits"
+        @reload-external="reloadExternalRevision"
+        @retry-lookup="retryTerminologyLookup"
+      />
     </div>
 
     <!-- TAB: eCRF VISUAL CANVAS DESIGNER -->
@@ -1101,6 +955,21 @@
             "
           >
             Searching terminology EVS client...
+          </div>
+          <div
+            v-else-if="terminologyLookupError"
+            class="mdr-inline-notice mdr-inline-notice--error"
+            role="alert"
+          >
+            <span>{{ terminologyLookupError }}</span>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              style="font-size: 0.78rem; padding: 4px 10px"
+              @click="searchConcepts"
+            >
+              Retry lookup
+            </button>
           </div>
           <div
             v-else-if="conceptResults.length === 0"
@@ -1805,9 +1674,10 @@ const { USDMStudySchema } = usdmSchemas;
 registerUsdmSchemas(usdmSchemas);
 import { useToastStore } from "../stores/toasts.js";
 import { useErrorPresenter } from "../composables/useErrorPresenter";
-import ClinicalSoAMatrix from "../components/clinical/ClinicalSoAMatrix.vue";
-import ClinicalGanttVisualizer from "../components/clinical/ClinicalGanttVisualizer.vue";
 import { terminologyClient } from "../api/terminologyClient.js";
+import { blueprintApi } from "../api/blueprintApi";
+import MdrAssuranceWorkspace from "../components/blueprint/MdrAssuranceWorkspace.vue";
+import { validateCandidateDefinition } from "../composables/mdrAssurance.js";
 import { ClinicalModal, ClinicalIcon } from "ui/components";
 import { debounce } from "ui/builders";
 import ReasonModal from "../components/ReasonModal.vue";
@@ -1843,7 +1713,8 @@ const { liveStudyKey, isLiveUuidScope } = useLiveProductScope({
   ],
 });
 
-const showUsdmJson = ref(false);
+const showUsdmJson = ref(true);
+const terminologyLookupError = ref("");
 const selectedFieldId = computed(() => designerStore.selectedFieldId);
 const formSchema = computed({
   get: () => designerStore.activeForm,
@@ -1993,33 +1864,32 @@ const differences = computed(() => {
   return diffs;
 });
 
-// Search terminology lookups
+// Search terminology lookups (fail-closed: never fabricate concept codes)
 async function searchConcepts() {
   if (!conceptSearchQuery.value || !conceptSearchQuery.value.trim()) {
     conceptResults.value = [];
+    terminologyLookupError.value = "";
     return;
   }
   searchingConcepts.value = true;
+  terminologyLookupError.value = "";
   try {
-    const res = await terminologyClient.searchTerminology(
-      conceptSearchQuery.value.trim(),
-      { changeReason: "Browse concepts" }
-    );
+    const query = conceptSearchQuery.value.trim();
+    const res = isDemoBuild()
+      ? await terminologyClient.searchTerminology(query, {
+          changeReason: "Browse concepts",
+        })
+      : await terminologyClient.searchBlueprintTerminology(query, {
+          changeReason: "Browse concepts",
+        });
     conceptResults.value = res.results || [];
   } catch (err) {
     console.warn("Terminology search failed:", err);
-    conceptResults.value = [
-      {
-        concept_code: "C25406",
-        preferred_name: "Arm segment",
-        definition: "A segment of a study arm description.",
-      },
-      {
-        concept_code: "C49645",
-        preferred_name: "Encounter visit",
-        definition: "A scheduled visit or clinical encounter.",
-      },
-    ];
+    conceptResults.value = [];
+    terminologyLookupError.value =
+      err?.message ||
+      "Terminology service unavailable — certification blocked.";
+    certificationBlocked.value = true;
   } finally {
     searchingConcepts.value = false;
   }
@@ -2065,12 +1935,17 @@ const debouncedSearchArm = debounce(async (term) => {
     return;
   }
   try {
-    const res = await terminologyClient.searchTerminology(term, {
-      changeReason: "Arm concept search",
-    });
+    const res = isDemoBuild()
+      ? await terminologyClient.searchTerminology(term, {
+          changeReason: "Arm concept search",
+        })
+      : await terminologyClient.searchBlueprintTerminology(term, {
+          changeReason: "Arm concept search",
+        });
     armSuggestions.value = res.results || [];
   } catch (err) {
     console.warn("Failed to search arm terminology:", err);
+    armSuggestions.value = [];
   }
 }, 300);
 
@@ -2080,12 +1955,17 @@ const debouncedSearchEnc = debounce(async (term) => {
     return;
   }
   try {
-    const res = await terminologyClient.searchTerminology(term, {
-      changeReason: "Encounter concept search",
-    });
+    const res = isDemoBuild()
+      ? await terminologyClient.searchTerminology(term, {
+          changeReason: "Encounter concept search",
+        })
+      : await terminologyClient.searchBlueprintTerminology(term, {
+          changeReason: "Encounter concept search",
+        });
     encSuggestions.value = res.results || [];
   } catch (err) {
     console.warn("Failed to search encounter/visit terminology:", err);
+    encSuggestions.value = [];
   }
 }, 300);
 
@@ -2108,7 +1988,18 @@ function selectEncConcept(sug) {
 }
 
 const builderMode = ref(false);
-const usdmText = ref(JSON.stringify(store.currentUsdm, null, 2));
+const initialAppliedText = JSON.stringify(store.currentUsdm, null, 2);
+const appliedUsdm = ref(JSON.parse(initialAppliedText));
+const appliedRevision = ref(1);
+const lastAppliedText = ref(initialAppliedText);
+const usdmText = ref(initialAppliedText);
+const hasPendingEdits = computed(
+  () => usdmText.value !== lastAppliedText.value
+);
+const staleExternalRefresh = ref(false);
+const assuranceDiagnostics = ref([]);
+const certificationBlocked = ref(false);
+const isApplyingDefinition = ref(false);
 
 // Creation Forms States
 const newArm = reactive({ id: "", name: "", concept_code: "" });
@@ -2132,52 +2023,92 @@ const pendingMutation = ref(null);
 watch(
   () => store.currentUsdm,
   (newVal) => {
-    usdmText.value = JSON.stringify(newVal, null, 2);
+    const serialized = JSON.stringify(newVal, null, 2);
+    if (serialized === lastAppliedText.value) {
+      return;
+    }
+    if (hasPendingEdits.value) {
+      staleExternalRefresh.value = true;
+      return;
+    }
+    appliedUsdm.value = JSON.parse(serialized);
+    lastAppliedText.value = serialized;
+    usdmText.value = serialized;
+    staleExternalRefresh.value = false;
   },
   { deep: true }
 );
 
 const soaData = computed(() => {
-  try {
-    const parsed = JSON.parse(usdmText.value);
-    if (!parsed) return null;
-    if (parsed.rows || parsed.encounters || parsed.epochs) {
-      return parsed;
-    }
-    // Adapt flat/old shape (visits, forms) to the rich shape
-    const visits = parsed.visits || [];
-    const forms = parsed.forms || [];
-    const encounters = visits.map((v, idx) => ({
-      encounter_id: v,
-      encounter_name: v,
-      epoch_id: "EP-DEFAULT",
-      sequence: idx + 1,
-    }));
-    const epochs = [
-      { epoch_id: "EP-DEFAULT", epoch_name: "Default Epoch", sequence: 1 },
-    ];
-    const rows = forms.map((form) => ({
-      activity_id: form.name,
-      activity_name: form.name,
-      cells: form.statuses.map((status, idx) => ({
-        encounter_id: visits[idx],
-        is_applicable: status === "Complete" || status === "Pending",
-        details: status,
-      })),
-    }));
-    return {
-      epochs,
-      encounters,
-      rows,
-      arms: [],
-    };
-  } catch {
-    return null;
+  const parsed = appliedUsdm.value;
+  if (!parsed) return null;
+  if (parsed.rows || parsed.encounters || parsed.epochs) {
+    return parsed;
   }
+  // Adapt flat/old shape (visits, forms) to the rich shape
+  const visits = parsed.visits || [];
+  const forms = parsed.forms || [];
+  const encounters = visits.map((v, idx) => ({
+    encounter_id: v,
+    encounter_name: v,
+    epoch_id: "EP-DEFAULT",
+    sequence: idx + 1,
+  }));
+  const epochs = [
+    { epoch_id: "EP-DEFAULT", epoch_name: "Default Epoch", sequence: 1 },
+  ];
+  const rows = forms.map((form) => ({
+    activity_id: form.name,
+    activity_name: form.name,
+    cells: form.statuses.map((status, idx) => ({
+      encounter_id: visits[idx],
+      is_applicable: status === "Complete" || status === "Pending",
+      details: status,
+    })),
+  }));
+  return {
+    epochs,
+    encounters,
+    rows,
+    arms: [],
+  };
 });
 
+function discardPendingEdits() {
+  usdmText.value = lastAppliedText.value;
+  assuranceDiagnostics.value = [];
+  certificationBlocked.value = false;
+  staleExternalRefresh.value = false;
+}
+
+function keepPendingEdits() {
+  staleExternalRefresh.value = false;
+}
+
+function reloadExternalRevision() {
+  const serialized = JSON.stringify(store.currentUsdm, null, 2);
+  appliedUsdm.value = JSON.parse(serialized);
+  lastAppliedText.value = serialized;
+  usdmText.value = serialized;
+  staleExternalRefresh.value = false;
+  assuranceDiagnostics.value = [];
+  certificationBlocked.value = false;
+}
+
+async function retryTerminologyLookup() {
+  await updateSoa();
+}
+
 function resetUsdm() {
-  store.currentUsdm = cloneDefaultClinicalUsdm();
+  const cloned = cloneDefaultClinicalUsdm();
+  const serialized = JSON.stringify(cloned, null, 2);
+  appliedUsdm.value = JSON.parse(serialized);
+  lastAppliedText.value = serialized;
+  usdmText.value = serialized;
+  staleExternalRefresh.value = false;
+  assuranceDiagnostics.value = [];
+  certificationBlocked.value = false;
+  store.currentUsdm = cloned;
   store.addLedgerBlock(
     "USDM_RESET",
     { studyId: store.currentUsdm.studyId },
@@ -2185,29 +2116,51 @@ function resetUsdm() {
   );
 }
 
-function updateSoa() {
+async function updateSoa() {
+  isApplyingDefinition.value = true;
   try {
-    const parsed = JSON.parse(usdmText.value);
-    if (!parsed.visits && !parsed.encounters) {
-      toasts.push({
-        tone: "error",
-        title: "Invalid USDM Structure",
-        message:
-          "Invalid USDM Structure! Must contain either 'visits' or 'encounters'.",
-      });
+    const outcome = await validateCandidateDefinition({
+      rawText: usdmText.value,
+      demoMode: isDemoBuild(),
+      blueprintApi,
+      studyKey: isLiveUuidScope.value ? liveStudyKey.value : null,
+      expectedRevision: appliedRevision.value,
+    });
+
+    if (!outcome.ok) {
+      assuranceDiagnostics.value = outcome.diagnostics;
+      certificationBlocked.value = true;
+      if (outcome.parseError) {
+        presentError(outcome.parseError, {
+          title: "Parsing Error",
+          fallback: "Failed to parse USDM JSON.",
+        });
+      } else if (outcome.toast) {
+        toasts.push(outcome.toast);
+      }
       return;
     }
-    store.currentUsdm = parsed;
+
+    const canonicalText = JSON.stringify(outcome.parsed, null, 2);
+    appliedUsdm.value = JSON.parse(canonicalText);
+    appliedRevision.value += 1;
+    lastAppliedText.value = canonicalText;
+    usdmText.value = canonicalText;
+    staleExternalRefresh.value = false;
+    assuranceDiagnostics.value = [];
+    certificationBlocked.value = false;
+
+    store.currentUsdm = outcome.parsed;
     store.addLedgerBlock(
       "USDM_UPDATE",
-      { studyId: store.currentUsdm.studyId },
+      {
+        studyId: store.currentUsdm.studyId,
+        appliedRevision: appliedRevision.value,
+      },
       "User modified and compiled a custom USDM study protocol."
     );
-  } catch (err) {
-    presentError(err, {
-      title: "Parsing Error",
-      fallback: "Failed to parse USDM JSON.",
-    });
+  } finally {
+    isApplyingDefinition.value = false;
   }
 }
 
@@ -3352,8 +3305,15 @@ async function confirmPromotion(finalReason) {
   store.activeStudyId = result.studyId;
   store.activeStudyVersionId = `${result.studyId}_v1`;
   if (result.protocolData) {
-    store.currentUsdm = JSON.parse(JSON.stringify(result.protocolData));
-    usdmText.value = JSON.stringify(result.protocolData, null, 2);
+    const promotedSerialized = JSON.stringify(result.protocolData, null, 2);
+    appliedUsdm.value = JSON.parse(promotedSerialized);
+    lastAppliedText.value = promotedSerialized;
+    usdmText.value = promotedSerialized;
+    appliedRevision.value += 1;
+    staleExternalRefresh.value = false;
+    assuranceDiagnostics.value = [];
+    certificationBlocked.value = false;
+    store.currentUsdm = JSON.parse(promotedSerialized);
   }
 
   // 2. Add Part 11 audit ledger entry

@@ -806,6 +806,14 @@ import {
 } from "ui/builders";
 import { canonicalSerialize, sha256 } from "ui/signing";
 import { ClinicalIcon } from "ui/components";
+import { isDemoBuild } from "../utils/demoMode.js";
+import {
+  deriveStudyFormsFromUsdm,
+  deriveStudyFieldsFromUsdm,
+  buildRuleAssurancePayload,
+  validateRuleAssuranceLocally,
+  runRuleDryRunPreview,
+} from "../composables/useRulesAssurance.js";
 
 const rulesReasonOptions = [
   { value: "Initial Entry", text: "Initial Data Entry" },
@@ -1032,6 +1040,18 @@ const mockStudyFields = [
   { id: "aeterm", name: "Adverse Event Term (aeterm)", formId: "form_ae" },
 ];
 
+const studyForms = computed(() =>
+  isDemoBuild() ? mockStudyForms : deriveStudyFormsFromUsdm(store.currentUsdm)
+);
+
+const studyFields = computed(() =>
+  isDemoBuild()
+    ? mockStudyFields
+    : deriveStudyFieldsFromUsdm(store.currentUsdm, store.ecrfFields)
+);
+
+const knownFieldIds = computed(() => studyFields.value.map((f) => f.id));
+
 // Authorization gating
 const hasEditAccess = computed(() => {
   // Check if user has sponsor_designer, data_manager, sponsor_admin or admin roles
@@ -1059,6 +1079,9 @@ const targetForm = ref("");
 const queryMessage = ref("");
 const matchOperator = ref("and");
 const conditions = ref([]);
+const numericMin = ref("");
+const numericMax = ref("");
+const derivedDependencies = ref("");
 
 // Preview state
 const previewXpath = ref("");
@@ -1071,7 +1094,7 @@ const pendingAction = ref(null); // { type: 'save' | 'delete' | 'query_state', r
 
 // Reusable rule-builder widget reactive state bridge
 const ruleEditorHtml = computed(() => {
-  return createRuleEditorHTML(mockStudyForms, mockStudyFields, {
+  return createRuleEditorHTML(studyForms.value, studyFields.value, {
     conditions: conditions.value,
     matchOperator: matchOperator.value,
     ruleType: ruleType.value,
@@ -1079,6 +1102,9 @@ const ruleEditorHtml = computed(() => {
     ruleAction: ruleAction.value,
     targetForm: targetForm.value,
     queryMessage: queryMessage.value,
+    numericMin: numericMin.value,
+    numericMax: numericMax.value,
+    derivedDependencies: derivedDependencies.value,
   });
 });
 
@@ -1133,6 +1159,12 @@ function handleEditorInput(e) {
 
   if (target.classList.contains("query-message-input")) {
     queryMessage.value = target.value;
+  } else if (target.classList.contains("numeric-min-input")) {
+    numericMin.value = target.value;
+  } else if (target.classList.contains("numeric-max-input")) {
+    numericMax.value = target.value;
+  } else if (target.classList.contains("derived-dependencies-input")) {
+    derivedDependencies.value = target.value;
   } else if (index !== null && !isNaN(index) && conditions.value[index]) {
     if (target.classList.contains("cond-right-value")) {
       conditions.value[index].rightValue = target.value;
@@ -1208,102 +1240,44 @@ function serializeConditions() {
   return serializeConditionsTree(conditions.value, matchOperator.value);
 }
 
+function buildRulePayload() {
+  return buildRuleAssurancePayload({
+    ruleType: ruleType.value,
+    targetField: targetField.value,
+    targetForm: targetForm.value,
+    ruleAction: ruleAction.value,
+    queryMessage: queryMessage.value,
+    numericMin: numericMin.value,
+    numericMax: numericMax.value,
+    derivedDependencies: derivedDependencies.value,
+    condition: serializeConditions(),
+    knownFieldIds: knownFieldIds.value,
+    activeRules: activeRules.value,
+    editingRuleId: editingRuleId.value,
+  });
+}
+
+function runLocalAssuranceValidation(payload) {
+  return validateRuleAssuranceLocally(
+    payload,
+    knownFieldIds.value,
+    editingRuleId.value
+  );
+}
+
 // Dry-run preview REST API compilation
 async function triggerPreview() {
-  const payload = {
-    type: ruleType.value,
-    condition: serializeConditions(),
-    target_field:
-      ruleType.value !== "cross_form_check" ? targetField.value || null : null,
-    target_form:
-      ruleType.value === "skip_logic" ? targetForm.value || null : null,
-    action: ruleType.value === "skip_logic" ? ruleAction.value : null,
-    query_message:
-      ruleType.value !== "skip_logic" ? queryMessage.value || null : null,
-  };
-
-  try {
-    try {
-      await rulesApi.validateStudyRule(
-        "study_1",
-        payload,
-        "Rule compilation preview"
-      );
-    } catch (vErr) {
-      console.warn("Live-validation endpoint returned errors:", vErr);
-    }
-
-    const data = await rulesApi.previewStudyRule(
-      "study_1",
-      payload,
-      "Rule compilation preview"
-    );
-    previewXpath.value = data.xpath;
-    previewFailures.value = data.failures || [];
-    previewCircularCycles.value = data.circular_cycles || [];
-  } catch (err) {
-    // Graceful degraded local compiling sandbox
-    console.warn(
-      "Dry-run preview API failed, performing fallback local compilation:",
-      err
-    );
-    compileLocalFallback(payload);
-  }
-}
-
-function compileLocalFallback(payload) {
-  function compileNode(node) {
-    if (!node) return "";
-    if (node.type === "constant") {
-      return typeof node.value === "string"
-        ? `'${node.value}'`
-        : String(node.value);
-    }
-    if (node.type === "field_ref") {
-      return `/clinical_data/${node.field_ref.form_id ? node.field_ref.form_id + "/" : ""}${node.field_ref.field_id}`;
-    }
-    if (node.type === "function") {
-      const fnName = node.operator === "is_empty" ? "empty" : "not(empty";
-      const closing = node.operator === "is_not_empty" ? ")" : "";
-      return `${fnName}(${compileNode(node.operands[0])})${closing}`;
-    }
-    if (node.type === "comparison") {
-      return `(${compileNode(node.operands[0])} ${node.operator === "==" ? "=" : node.operator} ${compileNode(node.operands[1])})`;
-    }
-    if (node.type === "logical") {
-      const ops = node.operands
-        .map(compileNode)
-        .join(` ${node.operator.toUpperCase()} `);
-      return `(${ops})`;
-    }
-    return "";
-  }
-
-  previewXpath.value = compileNode(payload.condition);
-  previewFailures.value = [];
-  previewCircularCycles.value = [];
-
-  // Basic circular validation
-  if (payload.type === "skip_logic" && payload.target_field) {
-    const refs = traverseRefs(payload.condition);
-    if (refs.includes(payload.target_field)) {
-      previewCircularCycles.value.push(
-        `Circular dependency: ${payload.target_field} -> ${payload.target_field}`
-      );
-    }
-  }
-}
-
-function traverseRefs(node) {
-  if (!node) return [];
-  if (node.type === "field_ref") return [node.field_ref.field_id];
-  let refs = [];
-  if (node.operands) {
-    node.operands.forEach((op) => {
-      refs = refs.concat(traverseRefs(op));
-    });
-  }
-  return refs;
+  const payload = buildRulePayload();
+  const localCheck = runLocalAssuranceValidation(payload);
+  const result = await runRuleDryRunPreview(
+    rulesApi,
+    "study_1",
+    payload,
+    localCheck
+  );
+  previewXpath.value = result.xpath;
+  previewFailures.value = result.failures;
+  previewCircularCycles.value = result.cycles;
 }
 
 function openRuleEditor(rule = null) {
@@ -1314,6 +1288,13 @@ function openRuleEditor(rule = null) {
     ruleAction.value = rule.action || "show";
     targetForm.value = rule.target_form || "";
     queryMessage.value = rule.query_message || "";
+    numericMin.value =
+      rule.numeric_bounds?.min != null ? String(rule.numeric_bounds.min) : "";
+    numericMax.value =
+      rule.numeric_bounds?.max != null ? String(rule.numeric_bounds.max) : "";
+    derivedDependencies.value = Array.isArray(rule.dependencies)
+      ? rule.dependencies.join(", ")
+      : "";
 
     const deserialized = deserializeConditionsTree(rule.condition);
     conditions.value = deserialized.conditions;
@@ -1329,6 +1310,9 @@ function openRuleEditor(rule = null) {
     ruleAction.value = "show";
     targetForm.value = "";
     queryMessage.value = "";
+    numericMin.value = "";
+    numericMax.value = "";
+    derivedDependencies.value = "";
     conditions.value = [];
     matchOperator.value = "and";
     addConditionRow();
@@ -1364,17 +1348,23 @@ function promptSaveRule() {
     return;
   }
 
-  const payload = {
-    type: ruleType.value,
-    condition: serializeConditions(),
-    target_field:
-      ruleType.value !== "cross_form_check" ? targetField.value || null : null,
-    target_form:
-      ruleType.value === "skip_logic" ? targetForm.value || null : null,
-    action: ruleType.value === "skip_logic" ? ruleAction.value : null,
-    query_message:
-      ruleType.value !== "skip_logic" ? queryMessage.value || null : null,
-  };
+  const payload = buildRulePayload();
+  const localCheck = runLocalAssuranceValidation(payload);
+  previewFailures.value = localCheck.failures;
+  previewCircularCycles.value = localCheck.cycles;
+
+  if (localCheck.failures.length > 0 || localCheck.cycles.length > 0) {
+    const firstIssue =
+      localCheck.cycles[0] ||
+      localCheck.failures[0] ||
+      "Rule failed kernel assurance validation.";
+    toasts.push({
+      tone: "error",
+      title: "Rule Validation Blocked",
+      message: firstIssue,
+    });
+    return;
+  }
 
   pendingAction.value = {
     type: "save",
@@ -1537,7 +1527,17 @@ watch(
 );
 
 watch(
-  [ruleType, targetField, ruleAction, targetForm, queryMessage, matchOperator],
+  [
+    ruleType,
+    targetField,
+    ruleAction,
+    targetForm,
+    queryMessage,
+    matchOperator,
+    numericMin,
+    numericMax,
+    derivedDependencies,
+  ],
   () => {
     triggerPreview();
   }

@@ -172,6 +172,50 @@ export async function sha256(message) {
 }
 
 /**
+ * Validates numeric bound definitions (`min`, `max`) at authoring and runtime.
+ * Rejects non-finite numbers and inverted bounds where `min > max`.
+ *
+ * @param {number|string|null|undefined} min - Optional lower bound.
+ * @param {number|string|null|undefined} max - Optional upper bound.
+ * @returns {{ valid: boolean, message?: string }}
+ */
+export function validateNumericBounds(min, max) {
+  const hasMin = min !== undefined && min !== null && min !== "";
+  const hasMax = max !== undefined && max !== null && max !== "";
+
+  let parsedMin;
+  if (hasMin) {
+    parsedMin = typeof min === "number" ? min : Number(min);
+    if (!Number.isFinite(parsedMin)) {
+      return {
+        valid: false,
+        message: "Minimum bound must be a finite numeric value.",
+      };
+    }
+  }
+
+  let parsedMax;
+  if (hasMax) {
+    parsedMax = typeof max === "number" ? max : Number(max);
+    if (!Number.isFinite(parsedMax)) {
+      return {
+        valid: false,
+        message: "Maximum bound must be a finite numeric value.",
+      };
+    }
+  }
+
+  if (hasMin && hasMax && parsedMin > parsedMax) {
+    return {
+      valid: false,
+      message: `Minimum (${parsedMin}) exceeds maximum (${parsedMax}).`,
+    };
+  }
+
+  return { valid: true };
+}
+
+/**
  * Standard CDASH clinical standard field validation logic.
  *
  * @param {Object} fieldMeta - Metadata of the field containing validation rules.
@@ -189,6 +233,14 @@ export function validateField(
   if (!fieldMeta) return { valid: true };
 
   const rules = fieldMeta.validation || {};
+
+  // Reject invalid numeric bound definitions (e.g. min > max or non-finite bounds)
+  if (rules.min !== undefined || rules.max !== undefined) {
+    const boundsCheck = validateNumericBounds(rules.min, rules.max);
+    if (!boundsCheck.valid) {
+      return boundsCheck;
+    }
+  }
 
   // Required check
   if (

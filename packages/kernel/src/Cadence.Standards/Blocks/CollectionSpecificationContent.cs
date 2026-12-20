@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using Cadence.Kernel.Evidence;
 using Cadence.Kernel.Standards;
 
 namespace Cadence.Standards.Blocks;
@@ -24,6 +25,35 @@ public sealed record CollectionSpecificationDefinition(string Name, string? Desc
 /// <param name="Description">Optional human-readable explanation of the restriction.</param>
 public sealed record EditabilityCondition(string Expression, string? Description = null);
 
+/// <summary>Conditional visibility rule attached to a question in a versioned form definition (<c>WORK-FEAT-726</c>).</summary>
+/// <param name="Expression">The supported visibility condition expression (non-blank).</param>
+/// <param name="ControllingItemIds">Item identifiers within the specification that control visibility.</param>
+/// <param name="Description">Optional human-readable explanation of the visibility rule.</param>
+public sealed record VisibilityCondition(
+    string Expression,
+    IReadOnlyList<string> ControllingItemIds,
+    string? Description = null);
+
+/// <summary>Declared inclusive numeric range bounds attached to a numeric question (<c>WORK-FEAT-728</c>).</summary>
+/// <param name="Min">Optional inclusive lower bound.</param>
+/// <param name="Max">Optional inclusive upper bound.</param>
+/// <param name="Unit">Optional display or UCUM unit associated with the bounds.</param>
+/// <param name="Precision">Optional decimal precision.</param>
+public sealed record NumericAnswerBounds(
+    double? Min,
+    double? Max,
+    string? Unit = null,
+    int? Precision = null);
+
+/// <summary>Declared calculated answer definition with explicit source dependencies (<c>WORK-FEAT-729</c>).</summary>
+/// <param name="Expression">The deterministic calculation expression (non-blank).</param>
+/// <param name="Dependencies">Item identifiers referenced by the calculation expression.</param>
+/// <param name="Description">Optional human-readable explanation of the calculation.</param>
+public sealed record CalculatedAnswerDefinition(
+    string Expression,
+    IReadOnlyList<string> Dependencies,
+    string? Description = null);
+
 /// <summary>One item of a <see cref="CollectionSpecificationDefinition"/>.</summary>
 /// <param name="Id">The item's id within the specification.</param>
 /// <param name="BiomedicalConcept">The CDISC Biomedical Concept the item records, by C-code (for example <c>C25298</c>).</param>
@@ -31,13 +61,21 @@ public sealed record EditabilityCondition(string Expression, string? Description
 /// <param name="Terminology">The pinned terminology its values come from, when it is coded.</param>
 /// <param name="Required">Whether the item must be collected.</param>
 /// <param name="ReadOnlyWhen">Optional conditional editability restriction (<c>WORK-FEAT-727</c>).</param>
+/// <param name="VisibleWhen">Optional conditional visibility rule (<c>WORK-FEAT-726</c>).</param>
+/// <param name="NumericBounds">Optional numeric range bounds (<c>WORK-FEAT-728</c>).</param>
+/// <param name="CalculatedAnswer">Optional calculated answer definition (<c>WORK-FEAT-729</c>).</param>
+/// <param name="AnswerType">Optional explicit answer value kind persisted onto <c>CollectionItem.ValueKind</c> (<c>WORK-FEAT-732</c>).</param>
 public sealed record CollectionItemDefinition(
     string Id,
     string BiomedicalConcept,
     string? Unit,
     TerminologyReference? Terminology,
     bool Required,
-    EditabilityCondition? ReadOnlyWhen = null);
+    EditabilityCondition? ReadOnlyWhen = null,
+    VisibilityCondition? VisibleWhen = null,
+    NumericAnswerBounds? NumericBounds = null,
+    CalculatedAnswerDefinition? CalculatedAnswer = null,
+    ObservationValueKind? AnswerType = null);
 
 /// <summary>A code-system version by its URI and version, optionally narrowed to one codelist (by C-code).</summary>
 /// <param name="CodeSystem">The code-system URI, for example <c>https://library.cdisc.org/api/mdr/ct/packages/sdtmct</c>.</param>
@@ -69,7 +107,19 @@ public static partial class CollectionSpecificationJson
     public const int MaxItemIdLength = 63;
 
     private static readonly string[] RootProperties = ["name", "description", "items"];
-    private static readonly string[] ItemProperties = ["id", "concept", "unit", "terminology", "required", "readOnlyWhen"];
+    private static readonly string[] ItemProperties =
+    [
+        "id",
+        "concept",
+        "unit",
+        "terminology",
+        "required",
+        "readOnlyWhen",
+        "visibleWhen",
+        "numericBounds",
+        "calculatedAnswer",
+        "answerType",
+    ];
     private static readonly string[] TerminologyProperties = ["codeSystem", "version", "codelist"];
     private static readonly string[] EditabilityProperties = ["expression", "description"];
 
@@ -110,6 +160,10 @@ public static partial class CollectionSpecificationJson
 
                     items.Add(item);
                 }
+            }
+            if (items.Count > 0)
+            {
+                ValidateAssuranceRules(items, problems);
             }
         }
 
@@ -180,7 +234,43 @@ public static partial class CollectionSpecificationJson
             readOnlyWhen = ReadEditability(editability, where, problems);
         }
 
-        return problems.Count > before ? null : new CollectionItemDefinition(id!, concept!, unit, terminology, required, readOnlyWhen);
+        VisibilityCondition? visibleWhen = null;
+        if (element.TryGetProperty("visibleWhen", out var visibility))
+        {
+            visibleWhen = ReadVisibility(visibility, where, problems);
+        }
+
+        NumericAnswerBounds? numericBounds = null;
+        if (element.TryGetProperty("numericBounds", out var bounds))
+        {
+            numericBounds = ReadNumericBounds(bounds, where, problems);
+        }
+
+        CalculatedAnswerDefinition? calculatedAnswer = null;
+        if (element.TryGetProperty("calculatedAnswer", out var calculation))
+        {
+            calculatedAnswer = ReadCalculatedAnswer(calculation, where, problems);
+        }
+
+        ObservationValueKind? answerType = null;
+        if (element.TryGetProperty("answerType", out var answerTypeElem))
+        {
+            answerType = ReadAnswerType(answerTypeElem, where, problems);
+        }
+
+        return problems.Count > before
+            ? null
+            : new CollectionItemDefinition(
+                id!,
+                concept!,
+                unit,
+                terminology,
+                required,
+                readOnlyWhen,
+                visibleWhen,
+                numericBounds,
+                calculatedAnswer,
+                answerType);
     }
 
     private static EditabilityCondition? ReadEditability(JsonElement editability, string where, List<string> problems)

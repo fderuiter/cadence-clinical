@@ -1,4 +1,5 @@
 import { createOpenApiClient, unwrapResponse } from "./client";
+import { encodeChangeReason } from "./changeReason";
 import type { components, paths } from "./generated/blueprint";
 import {
   buildProductGovernanceHeaders,
@@ -51,11 +52,128 @@ export interface AnalyzeAmendmentImpactInput {
   sigToken?: string;
 }
 
+export type BlueprintAssuranceDiagnostic =
+  components["schemas"]["Platform_BlueprintAssuranceDiagnostic"];
+export type BlueprintSpecificationValidationRequest =
+  components["schemas"]["Platform_BlueprintSpecificationValidationRequest"];
+export type BlueprintSpecificationValidationResponse =
+  components["schemas"]["Platform_BlueprintSpecificationValidationResponse"];
+export type BlueprintRuleValidationRequest =
+  components["schemas"]["Platform_BlueprintRuleValidationRequest"];
+export type BlueprintRuleValidationResponse =
+  components["schemas"]["Platform_BlueprintRuleValidationResponse"];
+export type BlueprintRulePreviewResponse =
+  components["schemas"]["Platform_BlueprintRulePreviewResponse"];
+export type BlueprintTerminologySearchResponse =
+  components["schemas"]["Platform_BlueprintTerminologySearchResponse"];
+export type BlueprintTerminologyCompatibilityRequest =
+  components["schemas"]["Platform_BlueprintTerminologyCompatibilityRequest"];
+export type BlueprintTerminologyCompatibilityResponse =
+  components["schemas"]["Platform_BlueprintTerminologyCompatibilityResponse"];
+
+export interface ValidateSpecificationInput {
+  specificationJson: string;
+  studyKey?: string | null;
+  expectedRevision?: number | null;
+  validateTerminology?: boolean;
+  reasonForChange?: string;
+}
+
+export interface SearchBlueprintTerminologyInput {
+  term: string;
+  fromRecord?: number;
+  pageSize?: number;
+  reasonForChange?: string;
+}
+
 export const blueprintClient = createOpenApiClient<paths>();
 
 export const buildBlueprintGovernanceHeaders = buildProductGovernanceHeaders;
 
+function buildOptionalReasonHeaders(
+  reasonForChange?: string
+): Record<string, string> | undefined {
+  if (!reasonForChange?.trim()) {
+    return undefined;
+  }
+  return { "X-Change-Reason": encodeChangeReason(reasonForChange.trim()) };
+}
+
 export const blueprintApi = {
+  validateSpecification(
+    input: ValidateSpecificationInput
+  ): Promise<BlueprintSpecificationValidationResponse> {
+    const body: BlueprintSpecificationValidationRequest = {
+      specification_json: input.specificationJson,
+      study_key: input.studyKey ?? null,
+      expected_revision: input.expectedRevision ?? null,
+      validate_terminology: input.validateTerminology ?? true,
+    };
+    return unwrapResponse<BlueprintSpecificationValidationResponse>(
+      blueprintClient.POST("/api/v1/blueprint/specifications/validate", {
+        body,
+        headers: buildOptionalReasonHeaders(input.reasonForChange),
+      })
+    );
+  },
+
+  validateRule(
+    body: BlueprintRuleValidationRequest,
+    reasonForChange?: string
+  ): Promise<BlueprintRuleValidationResponse> {
+    return unwrapResponse<BlueprintRuleValidationResponse>(
+      blueprintClient.POST("/api/v1/blueprint/rules/validate", {
+        body,
+        headers: buildOptionalReasonHeaders(reasonForChange),
+      })
+    );
+  },
+
+  previewRule(
+    body: BlueprintRuleValidationRequest,
+    reasonForChange?: string
+  ): Promise<BlueprintRulePreviewResponse> {
+    return unwrapResponse<BlueprintRulePreviewResponse>(
+      blueprintClient.POST("/api/v1/blueprint/rules/preview", {
+        body,
+        headers: buildOptionalReasonHeaders(reasonForChange),
+      })
+    );
+  },
+
+  searchTerminology(
+    input: SearchBlueprintTerminologyInput
+  ): Promise<BlueprintTerminologySearchResponse> {
+    return unwrapResponse<BlueprintTerminologySearchResponse>(
+      blueprintClient.GET("/api/v1/blueprint/terminology/search", {
+        params: {
+          query: {
+            term: input.term.trim(),
+            ...(input.fromRecord !== undefined
+              ? { fromRecord: input.fromRecord }
+              : {}),
+            ...(input.pageSize !== undefined
+              ? { pageSize: input.pageSize }
+              : {}),
+          },
+        },
+        headers: buildOptionalReasonHeaders(input.reasonForChange),
+      })
+    );
+  },
+
+  checkTerminologyCompatibility(
+    body: BlueprintTerminologyCompatibilityRequest,
+    reasonForChange?: string
+  ): Promise<BlueprintTerminologyCompatibilityResponse> {
+    return unwrapResponse<BlueprintTerminologyCompatibilityResponse>(
+      blueprintClient.POST("/api/v1/blueprint/terminology/compatibility", {
+        body,
+        headers: buildOptionalReasonHeaders(reasonForChange),
+      })
+    );
+  },
+
   listCompilations(
     studyKey: string,
     protocolVersion?: string

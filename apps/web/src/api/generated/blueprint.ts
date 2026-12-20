@@ -84,6 +84,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/blueprint/specifications/validate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["BlueprintValidateSpecification"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/blueprint/rules/validate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["BlueprintValidateRule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/blueprint/rules/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["BlueprintPreviewRule"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/blueprint/terminology/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["BlueprintSearchTerminology"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/blueprint/terminology/compatibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["BlueprintCheckTerminologyCompatibility"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -148,6 +228,15 @@ export interface components {
       open_rosa_sha256: null | string;
       ddf_ir_sha256: null | string;
       odm_xml_sha256: null | string;
+    };
+    Platform_BlueprintAssuranceDiagnostic: {
+      item_id: string;
+      rule_type: string;
+      severity: string;
+      message: string;
+      /** Format: int32 */
+      line_number?: null | number | string;
+      cycle_path?: null | string;
     };
     Platform_BlueprintCompilationArtifact: {
       /** Format: uuid */
@@ -220,6 +309,13 @@ export interface components {
       payload_format?: null | string;
       file_name?: null | string;
     };
+    Platform_BlueprintNumericBoundsInput: {
+      /** Format: double */
+      min?: null | number | string;
+      /** Format: double */
+      max?: null | number | string;
+      answer_type?: null | string;
+    };
     Platform_BlueprintPromotionAmendment: {
       intent: string;
       rationale: string;
@@ -259,6 +355,93 @@ export interface components {
       /** Format: date-time */
       promoted_at_utc: string;
       already_promoted: boolean;
+    };
+    Platform_BlueprintRuleEdgeInput: {
+      rule_id: string;
+      type: string;
+      target_field: string;
+      dependencies: string[];
+    };
+    Platform_BlueprintRulePreviewResponse: {
+      valid: boolean;
+      xpath: string;
+      failures: string[];
+      circular_cycles: string[];
+      diagnostics: components["schemas"]["Platform_BlueprintAssuranceDiagnostic"][];
+      topological_order: string[];
+    };
+    Platform_BlueprintRuleValidationRequest: {
+      type: string;
+      condition?: unknown;
+      target_field?: null | string;
+      target_form?: null | string;
+      action?: null | string;
+      query_message?: null | string;
+      known_field_ids?: null | string[];
+      numeric_bounds?:
+        null | components["schemas"]["Platform_BlueprintNumericBoundsInput"];
+      dependencies?: null | string[];
+      existing_rules?:
+        null | components["schemas"]["Platform_BlueprintRuleEdgeInput"][];
+      sample_values?: null | Record<string, never>;
+    };
+    Platform_BlueprintRuleValidationResponse: {
+      valid: boolean;
+      xpath: string;
+      diagnostics: components["schemas"]["Platform_BlueprintAssuranceDiagnostic"][];
+      circular_cycles: string[];
+      topological_order: string[];
+    };
+    Platform_BlueprintSpecificationValidationRequest: {
+      specification_json: string;
+      /** Format: uuid */
+      study_key?: null | string;
+      /** Format: int32 */
+      expected_revision?: null | number | string;
+      /** @default true */
+      validate_terminology: boolean;
+    };
+    Platform_BlueprintSpecificationValidationResponse: {
+      valid: boolean;
+      certification_blocked: boolean;
+      revision_token: string;
+      /** Format: int32 */
+      applied_revision: number | string;
+      topological_order: string[];
+      diagnostics: components["schemas"]["Platform_BlueprintAssuranceDiagnostic"][];
+      /** Format: date-time */
+      validated_at_utc: string;
+    };
+    Platform_BlueprintTerminologyBindingItem: {
+      item_id: string;
+      concept_code: string;
+      answer_type?: null | string;
+      unit?: null | string;
+      code_system?: null | string;
+      code_system_version?: null | string;
+      codelist?: null | string;
+    };
+    Platform_BlueprintTerminologyCompatibilityRequest: {
+      items: components["schemas"]["Platform_BlueprintTerminologyBindingItem"][];
+    };
+    Platform_BlueprintTerminologyCompatibilityResponse: {
+      compatible: boolean;
+      certified: boolean;
+      service_available: boolean;
+      diagnostics: components["schemas"]["Platform_BlueprintAssuranceDiagnostic"][];
+    };
+    Platform_BlueprintTerminologyConceptDto: {
+      concept_code: string;
+      preferred_name: string;
+      definition: string;
+      kind: string;
+      status: string;
+    };
+    Platform_BlueprintTerminologySearchResponse: {
+      results: components["schemas"]["Platform_BlueprintTerminologyConceptDto"][];
+      /** Format: int32 */
+      total_count: number | string;
+      service_available: boolean;
     };
     Platform_BlueprintTransitionPolicy: number;
     Platform_ClinicalStudyId: unknown;
@@ -673,6 +856,286 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintValidateSpecification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_BlueprintSpecificationValidationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_BlueprintSpecificationValidationResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintValidateRule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_BlueprintRuleValidationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_BlueprintRuleValidationResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintPreviewRule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_BlueprintRuleValidationRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_BlueprintRulePreviewResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintSearchTerminology: {
+    parameters: {
+      query: {
+        term: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_BlueprintTerminologySearchResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+    };
+  };
+  BlueprintCheckTerminologyCompatibility: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Platform_BlueprintTerminologyCompatibilityRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_BlueprintTerminologyCompatibilityResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Platform_ProblemDetails"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Platform_BlueprintTerminologyCompatibilityResponse"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
         headers: {
           [name: string]: unknown;
         };

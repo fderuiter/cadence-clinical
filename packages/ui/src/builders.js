@@ -151,6 +151,9 @@ export function createRuleEditorHTML(forms = [], fields = [], options = {}) {
     ruleAction: "show",
     targetForm: "",
     queryMessage: "",
+    numericMin: "",
+    numericMax: "",
+    derivedDependencies: "",
     ...options,
   };
 
@@ -231,9 +234,24 @@ export function createRuleEditorHTML(forms = [], fields = [], options = {}) {
             </select>
           </div>
 
-          <div id="query-message-wrapper" class="form-group" style="grid-column: span 2; ${opt.ruleType === "skip_logic" ? "display: none;" : ""}">
+          <div id="query-message-wrapper" class="form-group" style="grid-column: span 2; ${opt.ruleType === "skip_logic" || opt.ruleType === "derived_field" ? "display: none;" : ""}">
             <label for="query-message-input" style="display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.85rem;">Auto-Query Discrepancy Message</label>
             <input id="query-message-input" class="query-message-input" type="text" placeholder="e.g., Systolic BP is out of logical range" value="${opt.queryMessage}" style="width: 100%; padding: 8px; border: 1px solid var(--semantic-color-border-control); border-radius: 6px;" />
+          </div>
+
+          <div id="numeric-bounds-min-wrapper" class="form-group" style="${opt.ruleType !== "constraint" ? "display: none;" : ""}">
+            <label for="numeric-min-input" style="display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.85rem;">Numeric Minimum (Optional)</label>
+            <input id="numeric-min-input" class="numeric-min-input" type="number" step="any" placeholder="e.g., 40" value="${opt.numericMin ?? ""}" style="width: 100%; padding: 8px; border: 1px solid var(--semantic-color-border-control); border-radius: 6px;" />
+          </div>
+
+          <div id="numeric-bounds-max-wrapper" class="form-group" style="${opt.ruleType !== "constraint" ? "display: none;" : ""}">
+            <label for="numeric-max-input" style="display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.85rem;">Numeric Maximum (Optional)</label>
+            <input id="numeric-max-input" class="numeric-max-input" type="number" step="any" placeholder="e.g., 260" value="${opt.numericMax ?? ""}" style="width: 100%; padding: 8px; border: 1px solid var(--semantic-color-border-control); border-radius: 6px;" />
+          </div>
+
+          <div id="derived-dependencies-wrapper" class="form-group" style="grid-column: span 2; ${opt.ruleType !== "derived_field" ? "display: none;" : ""}">
+            <label for="derived-dependencies-input" style="display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.85rem;">Derived Field Dependencies (comma-separated field IDs)</label>
+            <input id="derived-dependencies-input" class="derived-dependencies-input" type="text" placeholder="e.g., weight, height" value="${opt.derivedDependencies ?? ""}" style="width: 100%; padding: 8px; border: 1px solid var(--semantic-color-border-control); border-radius: 6px;" />
           </div>
         </div>
       </fieldset>

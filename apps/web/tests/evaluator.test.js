@@ -1,13 +1,16 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import { mount } from "@vue/test-utils";
-import { validateField } from "ui/signing";
+import { validateField, validateNumericBounds } from "ui/signing";
 import {
   evaluateAST,
   compilerCache,
   getCompiledExpression,
   renderFormFromJSON,
   validateField as indexValidateField,
+  validateVisibilityCondition,
+  detectRuleCycles,
+  evaluateDerivedFields,
 } from "../src/evaluator.js";
 import { useClinicalStore } from "../src/stores/clinical";
 import HeadlessFormRenderer from "../src/components/crf/HeadlessFormRenderer.vue";
@@ -795,6 +798,112 @@ describe("Client-side AST Evaluator & Cascading Nullification", () => {
 
       expect(wrapper.vm.fieldErrors.vssbp).toBeUndefined();
       expect(wrapper.vm.fieldErrors.height).toBeUndefined();
+    });
+  });
+
+  describe("Form Assurance Contract (Bounds, Visibility Targets, DAG Cycles)", () => {
+    it("rejects inverted numeric bounds (min > max) and non-finite bounds in validateNumericBounds and validateField", () => {
+      const inverted = validateNumericBounds(180, 90);
+      expect(inverted.valid).toBe(false);
+      expect(inverted.message).toContain("Minimum (180) exceeds maximum (90)");
+
+      const nonFinite = validateNumericBounds(Number.NaN, 100);
+      expect(nonFinite.valid).toBe(false);
+
+      const fieldCheck = validateField(
+        { id: "sysbp", validation: { min: 180, max: 90 } },
+        120
+      );
+      expect(fieldCheck.valid).toBe(false);
+      expect(fieldCheck.message).toContain(
+        "Minimum (180) exceeds maximum (90)"
+      );
+    });
+
+    it("fails closed and emits explicit diagnostics when visibility condition references an unknown field", () => {
+      const fields = [
+        {
+          id: "follow_up_note",
+          relevant: {
+            type: "comparison",
+            operator: "==",
+            operands: [
+              { type: "field_ref", field_ref: { field_id: "missing_field" } },
+              { type: "constant", value: "YES" },
+            ],
+          },
+        },
+      ];
+
+      const vis = validateVisibilityCondition(fields[0].relevant, [
+        "pulse",
+        "follow_up_note",
+      ]);
+      expect(vis.valid).toBe(false);
+      expect(vis.unresolvedFields).toEqual(["missing_field"]);
+
+      const rendered = renderFormFromJSON(
+        fields,
+        { follow_up_note: "stale" },
+        null,
+        { knownFieldIds: ["pulse", "follow_up_note"] }
+      );
+      expect(rendered.visibleFields.follow_up_note).toBe(false);
+      expect(rendered.updatedValues.follow_up_note).toBe("");
+      expect(rendered.diagnostics).toHaveLength(1);
+      expect(rendered.diagnostics[0].message).toContain("missing_field");
+    });
+
+    it("detects multi-hop dependency cycles (A -> B -> C -> A) via Kahn's algorithm and evaluates acyclic derived fields topologically", () => {
+      const cyclic = detectRuleCycles([
+        { target_field: "A", dependencies: ["B"] },
+        { target_field: "B", dependencies: ["C"] },
+        { target_field: "C", dependencies: ["A"] },
+      ]);
+      expect(cyclic.hasCycles).toBe(true);
+      expect(cyclic.cycles[0]).toContain("A -> B -> C -> A");
+
+      const derivedResult = evaluateDerivedFields(
+        [
+          {
+            target_field: "bmi",
+            dependencies: ["weight", "height_m"],
+            condition: {
+              type: "comparison",
+              operator: "/",
+              operands: [
+                { type: "field_ref", field_ref: { field_id: "weight" } },
+                {
+                  type: "comparison",
+                  operator: "*",
+                  operands: [
+                    { type: "field_ref", field_ref: { field_id: "height_m" } },
+                    { type: "field_ref", field_ref: { field_id: "height_m" } },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            target_field: "height_m",
+            dependencies: ["height_cm"],
+            condition: {
+              type: "comparison",
+              operator: "/",
+              operands: [
+                { type: "field_ref", field_ref: { field_id: "height_cm" } },
+                { type: "constant", value: 100 },
+              ],
+            },
+          },
+        ],
+        { weight: 70, height_cm: 175 }
+      );
+
+      expect(derivedResult.valid).toBe(true);
+      expect(derivedResult.cycles).toEqual([]);
+      expect(derivedResult.values.height_m).toBeCloseTo(1.75, 4);
+      expect(derivedResult.values.bmi).toBeCloseTo(22.857, 2);
     });
   });
 });

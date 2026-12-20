@@ -205,4 +205,117 @@ describe("Terminology API Client Unit Tests", () => {
       expect(parsedUrl.searchParams.get("page_size")).toBe("5");
     });
   });
+
+  describe("Blueprint live terminology & compatibility (fail-closed)", () => {
+    it("queries /api/v1/blueprint/terminology/search and returns resolved concepts", async () => {
+      const mockResult = {
+        results: [
+          {
+            concept_code: "C25298",
+            preferred_name: "Systolic Blood Pressure",
+            definition: "Peak arterial pressure",
+            kind: "Observation",
+            status: "Active",
+          },
+        ],
+        total_count: 1,
+        service_available: true,
+      };
+
+      mockFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify(mockResult), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+      const result = await terminologyClient.searchBlueprintTerminology(
+        "Systolic",
+        { changeReason: "Test blueprint search" }
+      );
+
+      expect(result.results).toHaveLength(1);
+      expect(result.results[0].concept_code).toBe("C25298");
+      const [callArg] = mockFetch.mock.calls[0];
+      const url = typeof callArg === "string" ? callArg : callArg.url;
+      expect(new URL(url).pathname).toBe(
+        "/api/v1/blueprint/terminology/search"
+      );
+    });
+
+    it("fails closed with TerminologyNetworkError when Blueprint terminology returns 503", async () => {
+      mockFetch.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ detail: "Terminology service unavailable" }),
+          {
+            status: 503,
+            statusText: "Service Unavailable",
+            headers: { "Content-Type": "application/problem+json" },
+          }
+        )
+      );
+
+      await expect(
+        terminologyClient.searchBlueprintTerminology("Systolic")
+      ).rejects.toBeInstanceOf(TerminologyNetworkError);
+    });
+
+    it("posts to /api/v1/blueprint/terminology/compatibility and fails closed when unavailable", async () => {
+      const compatResponse = {
+        compatible: false,
+        certified: false,
+        service_available: true,
+        diagnostics: [
+          {
+            item_id: "SYSBP",
+            rule_type: "Terminology binding",
+            severity: "error",
+            message: "Concept is retired and cannot be certified.",
+          },
+        ],
+      };
+
+      mockFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify(compatResponse), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+      const res = await terminologyClient.checkTerminologyCompatibility({
+        items: [
+          {
+            item_id: "SYSBP",
+            concept_code: "C99999",
+            answer_type: "numeric",
+          },
+        ],
+      });
+
+      expect(res.compatible).toBe(false);
+      expect(res.certified).toBe(false);
+      expect(res.diagnostics).toHaveLength(1);
+
+      mockFetch.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            compatible: false,
+            certified: false,
+            service_available: false,
+            diagnostics: [],
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }
+        )
+      );
+
+      await expect(
+        terminologyClient.checkTerminologyCompatibility({
+          items: [{ item_id: "SYSBP", concept_code: "C25298" }],
+        })
+      ).rejects.toBeInstanceOf(TerminologyNetworkError);
+    });
+  });
 });
