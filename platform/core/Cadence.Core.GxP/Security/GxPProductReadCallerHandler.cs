@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +15,24 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Cadence.Core.GxP.Security;
+
+/// <summary>
+/// Typed <see cref="HttpRequestMessage.Options"/> keys carrying per-request GxP mutation metadata
+/// to <see cref="GxPProductKernelCallerHandler"/> for inclusion in the signed <see cref="GatewayIdentity"/> payload.
+/// </summary>
+public static class GxPKernelRequestOptions
+{
+    /// <summary>
+    /// Decoded 21 CFR Part 11 reason for change to sign into <c>X-Gateway-Signature</c> and emit as an
+    /// RFC 8187-encoded <c>X-Change-Reason</c> header.
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<string> ChangeReason = new("Cadence.GxP.ChangeReason");
+
+    /// <summary>
+    /// Server-verified e-signature token to sign into <c>X-Gateway-Signature</c> and emit on <c>X-Sig-Token</c>.
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<string> SigToken = new("Cadence.GxP.SigToken");
+}
 
 /// <summary>
 /// Outgoing HTTP delegating handler that propagates the verified staff caller's signed
@@ -81,13 +101,19 @@ public sealed class GxPProductKernelCallerHandler(
             throw new HttpRequestException("Core kernel calls require a verified staff caller and signing configuration.");
         }
 
+        string? changeReason = ExtractChangeReason(request);
+        string? sigToken = ExtractSigToken(request);
+        StripGatewaySignedHeaders(request);
+
         var identity = new GatewayIdentity(
             caller.UserId,
             caller.RawRoles,
             caller.AssignedSites,
             SponsorId: caller.SponsorId,
             TenantId: caller.TenantId,
+            ChangeReason: changeReason,
             StudyIds: caller.AssignedStudies,
+            SigToken: sigToken,
             TenantReadOnly: caller.TenantReadOnly,
             ProductFamilies: caller.ProductFamilies,
             TenantScoping: caller.TenantScoping);
@@ -97,6 +123,61 @@ public sealed class GxPProductKernelCallerHandler(
         }
 
         return base.SendAsync(request, cancellationToken);
+    }
+
+    private static string? ExtractChangeReason(HttpRequestMessage request)
+    {
+        if (request.Options.TryGetValue(GxPKernelRequestOptions.ChangeReason, out string? optionReason)
+            && !string.IsNullOrWhiteSpace(optionReason))
+        {
+            return optionReason.Trim();
+        }
+
+        if (!request.Headers.TryGetValues(GatewayHeaders.ChangeReason, out IEnumerable<string>? values))
+        {
+            return null;
+        }
+
+        string? raw = values.FirstOrDefault(static v => !string.IsNullOrWhiteSpace(v));
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        if (!ChangeReasonHeader.TryDecode(raw, out string? decoded))
+        {
+            throw new HttpRequestException("X-Change-Reason header is not a valid RFC 8187 UTF-8 value.");
+        }
+
+        return string.IsNullOrWhiteSpace(decoded) ? null : decoded.Trim();
+    }
+
+    private static string? ExtractSigToken(HttpRequestMessage request)
+    {
+        if (request.Options.TryGetValue(GxPKernelRequestOptions.SigToken, out string? optionSigToken)
+            && !string.IsNullOrWhiteSpace(optionSigToken))
+        {
+            return optionSigToken.Trim();
+        }
+
+        if (!request.Headers.TryGetValues(GatewayHeaders.SigToken, out IEnumerable<string>? values))
+        {
+            return null;
+        }
+
+        string? raw = values.FirstOrDefault(static v => !string.IsNullOrWhiteSpace(v));
+        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+    }
+
+    private static void StripGatewaySignedHeaders(HttpRequestMessage request)
+    {
+        foreach (string headerName in GatewayHeaders.GatewayAsserted)
+        {
+            request.Headers.Remove(headerName);
+        }
+
+        request.Headers.Remove(GatewayHeaders.ChangeReason);
+        request.Headers.Remove(GatewayHeaders.SigToken);
     }
 }
 

@@ -212,6 +212,8 @@ export interface components {
       /** @default false */
       with_grant_option: boolean;
       grant_id?: null | string;
+      study_id?: null | string;
+      site_id?: null | string;
     };
     Kernel_KernelGrantResponse: {
       ref: string;
@@ -264,6 +266,8 @@ export interface components {
       /** @default false */
       with_grant_option: boolean;
       grant_id?: null | string;
+      study_id?: null | string;
+      site_id?: null | string;
     };
     Kernel_KernelQualificationRequirementResponse: {
       ref: string;

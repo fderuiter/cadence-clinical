@@ -1909,6 +1909,18 @@
               "null",
               "string"
             ]
+          },
+          "study_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_id": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2192,6 +2204,18 @@
             "default": false
           },
           "grant_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "study_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site_id": {
             "type": [
               "null",
               "string"

@@ -1509,7 +1509,11 @@
     "target_phase": "Stage C-2",
     "scorecard_link": null,
     "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustResponses.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustScopeResolver.cs",
       "platform/core/Cadence.Core.GxP/Modules/GxPModules.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPProductReadCallerHandler.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.Endpoints.cs",
       "platform/core/Cadence.Core.GxP/Security/HttpKernelTrustAuthorityBridge.cs",
       "platform/core/Cadence.Core.GxP/Security/IGxPAuthorityMutationPort.cs",
@@ -1525,11 +1529,15 @@
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/PlatformHost/AtlasKernelTrustDoaPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/AtlasSplitHostKernelTrustDoaPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Api/KernelTrustEndpointsTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasModuleIntegrationTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationHttpEndpointTests.cs",
-      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaHardeningTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaHardeningTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaKernelBridgeTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSplitHostCallerSigningTests.cs"
     ],
     "req_ids": [
       "PRD-SSU-003",
@@ -1567,7 +1575,11 @@
     "target_phase": "Stage C-2",
     "scorecard_link": null,
     "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustResponses.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustScopeResolver.cs",
       "platform/core/Cadence.Core.GxP/Modules/GxPModules.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPProductReadCallerHandler.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.Endpoints.cs",
       "platform/core/Cadence.Core.GxP/Security/HttpKernelTrustAuthorityBridge.cs",
       "platform/core/Cadence.Core.GxP/Security/IGxPAuthorityMutationPort.cs",
@@ -1583,11 +1595,15 @@
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/PlatformHost/AtlasKernelTrustDoaPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/AtlasSplitHostKernelTrustDoaPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Api/KernelTrustEndpointsTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasModuleIntegrationTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationHttpEndpointTests.cs",
-      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaHardeningTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaHardeningTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaKernelBridgeTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSplitHostCallerSigningTests.cs"
     ],
     "req_ids": [
       "PRD-SSU-003",
@@ -1625,7 +1641,11 @@
     "target_phase": "Stage C-2",
     "scorecard_link": null,
     "code_evidence": [
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustEndpoints.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustResponses.cs",
+      "packages/kernel/src/Cadence.Kernel.Api/KernelTrustScopeResolver.cs",
       "platform/core/Cadence.Core.GxP/Modules/GxPModules.cs",
+      "platform/core/Cadence.Core.GxP/Security/GxPProductReadCallerHandler.cs",
       "platform/core/Cadence.Core.GxP/Security/GxPProductSignatures.Endpoints.cs",
       "platform/core/Cadence.Core.GxP/Security/HttpKernelTrustAuthorityBridge.cs",
       "platform/core/Cadence.Core.GxP/Security/IGxPAuthorityMutationPort.cs",
@@ -1641,11 +1661,15 @@
     ],
     "test_evidence": [
       "tests/Cadence.IntegrationTests/PlatformHost/AtlasKernelTrustDoaPostgresTests.cs",
+      "tests/Cadence.IntegrationTests/PlatformHost/AtlasSplitHostKernelTrustDoaPostgresTests.cs",
+      "tests/Cadence.UnitTests/Kernel/Api/KernelTrustEndpointsTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasModuleIntegrationTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.IntegrationTests/AtlasPersistencePostgresTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationAndIsolationTests.cs",
       "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDelegationHttpEndpointTests.cs",
-      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaHardeningTests.cs"
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaHardeningTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasDoaKernelBridgeTests.cs",
+      "products/atlas/tests/Cadence.Products.Atlas.UnitTests/AtlasSplitHostCallerSigningTests.cs"
     ],
     "req_ids": [
       "PRD-SSU-003",

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 
 using Cadence.Core.GxP.Identity;
 using Cadence.Core.GxP.Time;
+using Cadence.Kernel.Authorization;
 
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -48,51 +49,30 @@ public sealed class HttpKernelTrustAuthorityBridge(
             return new GxPDelegatorAuthorityCheck(IsAuthorized: false);
         }
 
-        string path = QueryHelpers.AddQueryString(
-            "/api/v1/kernel/grants",
-            new Dictionary<string, string?>
-            {
-                ["grantee_id"] = caller.ActorId.Trim(),
-                ["include_inactive"] = "false",
-            });
-
-        try
-        {
-            using HttpResponseMessage response = await _client.GetAsync(path, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                return new GxPDelegatorAuthorityCheck(IsAuthorized: false);
-            }
-
-            List<RemoteGrantDto>? grants = await response.Content
-                .ReadFromJsonAsync<List<RemoteGrantDto>>(WireJson, cancellationToken)
-                .ConfigureAwait(false);
-            if (grants is null || grants.Count == 0)
-            {
-                return new GxPDelegatorAuthorityCheck(IsAuthorized: false);
-            }
-
-            string normalizedCap = capability.Trim();
-            List<RemoteGrantDto> matching = grants
-                .Where(g => MatchesGrant(g, normalizedCap, studyId, siteId, scopeKey))
-                .ToList();
-
-            RemoteGrantDto? delegable = matching.FirstOrDefault(static g => g.WithGrantOption);
-            if (delegable is not null)
-            {
-                return new GxPDelegatorAuthorityCheck(true, delegable.GrantId, HasGrantOption: true);
-            }
-
-            bool holdsIssue = grants.Any(g => MatchesGrant(g, "grant.issue", studyId, siteId, scopeKey));
-            return matching.Count > 0 && holdsIssue
-                ? new GxPDelegatorAuthorityCheck(true, ParentGrantId: null, HasGrantOption: false)
-                : new GxPDelegatorAuthorityCheck(false);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException
-            || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        List<RemoteGrantDto>? grants = await FetchActiveGrantsAsync(caller.ActorId.Trim(), cancellationToken)
+            .ConfigureAwait(false);
+        if (grants is null || grants.Count == 0)
         {
             return new GxPDelegatorAuthorityCheck(IsAuthorized: false);
         }
+
+        string normalizedCap = capability.Trim();
+        List<RemoteGrantDto> matching = grants
+            .Where(g => MatchesGrant(g, normalizedCap, studyId, siteId, scopeKey))
+            .ToList();
+
+        RemoteGrantDto? delegable = matching
+            .OrderByDescending(static g => GetScopeSpecificity(g.ScopeLevel))
+            .FirstOrDefault(static g => g.WithGrantOption);
+        if (delegable is not null)
+        {
+            return new GxPDelegatorAuthorityCheck(true, delegable.GrantId, HasGrantOption: true);
+        }
+
+        bool holdsIssue = grants.Any(g => MatchesGrant(g, "grant.issue", studyId, siteId, scopeKey));
+        return matching.Count > 0 && holdsIssue
+            ? new GxPDelegatorAuthorityCheck(true, ParentGrantId: null, HasGrantOption: false)
+            : new GxPDelegatorAuthorityCheck(false);
     }
 
     /// <inheritdoc />
@@ -121,6 +101,8 @@ public sealed class HttpKernelTrustAuthorityBridge(
             capability = request.Capability.Trim(),
             scope_level = scopeLevel,
             scope_target_id = scopeTargetId,
+            study_id = request.StudyId is { IsEmpty: false } st ? st.Value : (Guid?)null,
+            site_id = request.SiteId is { IsEmpty: false } s ? s.Value : (Guid?)null,
             valid_from = _clock.UtcNow,
             with_grant_option = request.WithGrantOption,
             grant_id = grantId,
@@ -131,25 +113,28 @@ public sealed class HttpKernelTrustAuthorityBridge(
             Content = JsonContent.Create(payload, options: WireJson),
         };
         message.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
-        message.Headers.TryAddWithoutValidation("X-Change-Reason", request.ReasonForChange.Trim());
+        message.Options.Set(GxPKernelRequestOptions.ChangeReason, request.ReasonForChange.Trim());
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         using HttpResponseMessage response = await _client.SendAsync(message, cancellationToken).ConfigureAwait(false);
-        stopwatch.Stop();
 
         if (!response.IsSuccessStatusCode)
         {
+            stopwatch.Stop();
             throw MapHttpError(response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
         }
 
-        RemoteGrantDto? created = await response.Content
-            .ReadFromJsonAsync<RemoteGrantDto>(WireJson, cancellationToken)
-            .ConfigureAwait(false);
+        RemoteGrantDto? created = await TryReadGrantDtoAsync(response, cancellationToken).ConfigureAwait(false);
         Guid effectiveGrantId = created is { GrantId: { } returnedId } && returnedId != Guid.Empty
             ? returnedId
             : grantId;
+        bool responseActive = created is not null && created.InEffect && !created.Revoked;
+        bool effectiveImmediately = responseActive
+            && await VerifyLiveGrantStateAsync(request.AssigneeActorId.Trim(), effectiveGrantId, expectActive: true, cancellationToken)
+                .ConfigureAwait(false);
+        stopwatch.Stop();
 
-        return new GxPAuthorityMutationResult(effectiveGrantId, EffectiveImmediately: true, stopwatch.Elapsed.TotalMilliseconds);
+        return new GxPAuthorityMutationResult(effectiveGrantId, effectiveImmediately, stopwatch.Elapsed.TotalMilliseconds);
     }
 
     /// <inheritdoc />
@@ -174,33 +159,104 @@ public sealed class HttpKernelTrustAuthorityBridge(
             Content = JsonContent.Create(new { effective_at = _clock.UtcNow }, options: WireJson),
         };
         message.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
-        message.Headers.TryAddWithoutValidation("X-Change-Reason", request.ReasonForChange.Trim());
+        message.Options.Set(GxPKernelRequestOptions.ChangeReason, request.ReasonForChange.Trim());
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         using HttpResponseMessage response = await _client.SendAsync(message, cancellationToken).ConfigureAwait(false);
-        stopwatch.Stop();
 
         if (!response.IsSuccessStatusCode)
         {
+            stopwatch.Stop();
             throw MapHttpError(response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
         }
 
-        return new GxPAuthorityMutationResult(grantId, EffectiveImmediately: true, stopwatch.Elapsed.TotalMilliseconds);
+        RemoteGrantDto? revoked = await TryReadGrantDtoAsync(response, cancellationToken).ConfigureAwait(false);
+        bool responseRevoked = revoked is not null && (revoked.Revoked || !revoked.InEffect);
+        bool effectiveImmediately = responseRevoked
+            && await VerifyLiveGrantStateAsync(request.AssigneeActorId.Trim(), grantId, expectActive: false, cancellationToken)
+                .ConfigureAwait(false);
+        stopwatch.Stop();
+
+        return new GxPAuthorityMutationResult(grantId, effectiveImmediately, stopwatch.Elapsed.TotalMilliseconds);
+    }
+
+    private async Task<List<RemoteGrantDto>?> FetchActiveGrantsAsync(
+        string granteeId,
+        CancellationToken cancellationToken)
+    {
+        string path = QueryHelpers.AddQueryString(
+            "/api/v1/kernel/grants",
+            new Dictionary<string, string?>
+            {
+                ["grantee_id"] = granteeId,
+                ["include_inactive"] = "false",
+            });
+
+        try
+        {
+            using HttpResponseMessage response = await _client.GetAsync(path, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            return await response.Content
+                .ReadFromJsonAsync<List<RemoteGrantDto>>(WireJson, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException
+            || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    private async Task<bool> VerifyLiveGrantStateAsync(
+        string granteeId,
+        Guid grantId,
+        bool expectActive,
+        CancellationToken cancellationToken)
+    {
+        List<RemoteGrantDto>? activeGrants = await FetchActiveGrantsAsync(granteeId, cancellationToken)
+            .ConfigureAwait(false);
+        if (activeGrants is null)
+        {
+            return false;
+        }
+
+        bool isPresentAndActive = activeGrants.Any(g => g.GrantId == grantId && g.InEffect && !g.Revoked);
+        return expectActive ? isPresentAndActive : !isPresentAndActive;
+    }
+
+    private static async Task<RemoteGrantDto?> TryReadGrantDtoAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await response.Content
+                .ReadFromJsonAsync<RemoteGrantDto>(WireJson, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static (string ScopeLevel, Guid? TargetId) ResolveScope(ClinicalStudyId? studyId, ClinicalSiteId? siteId)
     {
         if (siteId is { IsEmpty: false } s)
         {
-            return ("study_site", s.Value);
+            return (nameof(ScopeLevel.StudySite), s.Value);
         }
 
         if (studyId is { IsEmpty: false } st)
         {
-            return ("study", st.Value);
+            return (nameof(ScopeLevel.Study), st.Value);
         }
 
-        return ("tenant", null);
+        return (nameof(ScopeLevel.Tenant), null);
     }
 
     private static bool MatchesGrant(
@@ -225,25 +281,76 @@ public sealed class HttpKernelTrustAuthorityBridge(
             return false;
         }
 
-        if (string.Equals(grant.ScopeLevel, "tenant", StringComparison.OrdinalIgnoreCase))
+        ScopeLevel? parsedLevel = TryParseScopeLevel(grant.ScopeLevel);
+        if (parsedLevel == ScopeLevel.Tenant)
         {
             return true;
         }
 
-        if (studyId is { IsEmpty: false } st && grant.ScopeTargetId == st.Value)
+        if (studyId is { IsEmpty: false } st && parsedLevel == ScopeLevel.Study)
         {
-            return true;
+            return grant.StudyId == st.Value || grant.ScopeTargetId == st.Value;
         }
 
-        if (siteId is { IsEmpty: false } s && grant.ScopeTargetId == s.Value)
+        if (parsedLevel == ScopeLevel.StudySite)
         {
-            return true;
+            // A site can serve several studies, so a site-level grant covers the request only for its own study.
+            // A grant that names no study cannot be shown to cover a study-bound request, so it fails closed.
+            if (siteId is not { IsEmpty: false } s)
+            {
+                return false;
+            }
+
+            if (studyId is { IsEmpty: false } requestedStudy && grant.StudyId != requestedStudy.Value)
+            {
+                return false;
+            }
+
+            return grant.StudySiteId == s.Value
+                || grant.SiteId == s.Value
+                || grant.ScopeTargetId == s.Value;
         }
 
-        return !string.IsNullOrWhiteSpace(scopeKey)
-            && (string.Equals(grant.StudyCode, scopeKey.Trim(), StringComparison.OrdinalIgnoreCase)
-                || string.Equals(grant.SiteCode, scopeKey.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (parsedLevel == ScopeLevel.StudyCountry)
+        {
+            // The bridge does not know the target site's country, so a country-limited grant never covers a
+            // site or study request here; matching it on the study id or code would widen it to the whole study.
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(scopeKey))
+        {
+            string expected = scopeKey.Trim();
+            return MatchesToken(grant.StudyCode, expected)
+                || MatchesToken(grant.SiteCode, expected)
+                || MatchesToken(grant.StudyId?.ToString("D"), expected)
+                || MatchesToken(grant.SiteId?.ToString("D"), expected)
+                || MatchesToken(grant.StudySiteId?.ToString("D"), expected)
+                || MatchesToken(grant.ScopeTargetId?.ToString("D"), expected);
+        }
+
+        return false;
     }
+
+    private static ScopeLevel? TryParseScopeLevel(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        string normalized = raw.Trim();
+        return Enum.TryParse(normalized, ignoreCase: true, out ScopeLevel parsed) && Enum.IsDefined(parsed)
+            ? parsed
+            : null;
+    }
+
+    private static int GetScopeSpecificity(string? scopeLevel) =>
+        TryParseScopeLevel(scopeLevel) is { } parsed ? (int)parsed : -1;
+
+    private static bool MatchesToken(string? candidate, string expected) =>
+        !string.IsNullOrWhiteSpace(candidate)
+        && string.Equals(candidate.Trim(), expected, StringComparison.OrdinalIgnoreCase);
 
     private static Exception MapHttpError(HttpStatusCode statusCode, string body) =>
         statusCode switch
@@ -260,8 +367,11 @@ public sealed class HttpKernelTrustAuthorityBridge(
         IReadOnlyList<string>? Capabilities,
         string? ScopeLevel,
         Guid? ScopeTargetId,
+        Guid? StudyId,
         string? StudyCode,
+        Guid? SiteId,
         string? SiteCode,
+        Guid? StudySiteId,
         bool WithGrantOption,
         bool InEffect,
         bool Revoked);

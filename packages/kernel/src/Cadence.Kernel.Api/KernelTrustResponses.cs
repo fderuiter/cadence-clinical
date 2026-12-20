@@ -32,7 +32,9 @@ public sealed record KernelIssueGrantRequest(
     DateTimeOffset? ValidFrom = null,
     DateTimeOffset? ValidTo = null,
     bool WithGrantOption = false,
-    GrantId? GrantId = null);
+    GrantId? GrantId = null,
+    StudyId? StudyId = null,
+    SiteId? SiteId = null);
 
 /// <summary>Request body for <c>POST /api/v1/kernel/grants/{grantRef}/delegate</c> (<see cref="DelegateGrant"/>).</summary>
 public sealed record KernelDelegateGrantRequest(
@@ -50,7 +52,9 @@ public sealed record KernelDelegateGrantRequest(
     DateTimeOffset? ValidFrom = null,
     DateTimeOffset? ValidTo = null,
     bool WithGrantOption = false,
-    GrantId? GrantId = null);
+    GrantId? GrantId = null,
+    StudyId? StudyId = null,
+    SiteId? SiteId = null);
 
 /// <summary>Request body for <c>POST /api/v1/kernel/grants/{grantRef}/revoke</c> (<see cref="RevokeGrant"/>).</summary>
 public sealed record KernelRevokeGrantRequest(

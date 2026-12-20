@@ -172,20 +172,26 @@ public sealed class AtlasDoaReviewFollowupTests
         {
             if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/v1/kernel/grants")
             {
-                string json = JsonSerializer.Serialize(new[]
-                {
-                    new
-                    {
-                        grant_id = parentGrantId,
-                        capability = "collection.record",
-                        capabilities = new[] { "collection.record" },
-                        scope_level = "study_site",
-                        scope_target_id = siteId.Value,
-                        with_grant_option = true,
-                        in_effect = true,
-                        revoked = false,
-                    },
-                });
+                bool isPi = req.RequestUri.Query.Contains("grantee_id=pi-http", StringComparison.Ordinal);
+                object[] rows = isPi
+                    ? [
+                        new
+                        {
+                            grant_id = parentGrantId,
+                            capability = "collection.record",
+                            capabilities = new[] { "collection.record" },
+                            scope_level = "StudySite",
+                            scope_target_id = siteId.Value,
+                            study_id = studyId.Value,
+                            site_id = siteId.Value,
+                            study_site_id = siteId.Value,
+                            with_grant_option = true,
+                            in_effect = true,
+                            revoked = false,
+                        },
+                    ]
+                    : [];
+                string json = JsonSerializer.Serialize(rows);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(json, Encoding.UTF8, "application/json"),
@@ -204,8 +210,13 @@ public sealed class AtlasDoaReviewFollowupTests
             if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath.EndsWith("/revoke", StringComparison.Ordinal))
             {
                 string[] segments = req.RequestUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                revokedOnRemoteKernel.Add(Guid.Parse(segments[^2]));
-                return new HttpResponseMessage(HttpStatusCode.OK);
+                Guid revokedId = Guid.Parse(segments[^2]);
+                revokedOnRemoteKernel.Add(revokedId);
+                string json = JsonSerializer.Serialize(new { grant_id = revokedId, in_effect = false, revoked = true });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                };
             }
 
             return new HttpResponseMessage(HttpStatusCode.BadRequest);
