@@ -4,7 +4,7 @@
 
 What changes, why, and how.
 
-Linear issue: <!-- Use Fixes CAD-<number> if this merge completes the ticket, or Refs CAD-<number> if it contributes. If no CAD ticket applies or filing is blocked, explain why. -->
+Linear issue: <!-- Use Fixes CAD-<number> if this merge meets the ticket's acceptance criteria, or Refs CAD-<number> if it contributes. A merge moves the ticket to In Review, not Done. Link only public-safe tickets. If no CAD ticket applies or filing is blocked, explain why. -->
 
 Public GitHub report (optional): <!-- Link the report, or use Closes #<number> only if this merge resolves it. -->
 
