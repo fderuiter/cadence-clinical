@@ -47,10 +47,12 @@ export interface EvaluateSiteGreenlightInput {
   siteCode?: string | null;
   isOverridden?: boolean;
   overrideJustification?: string | null;
+  expectedReadinessRevision?: string | null;
   idempotencyKey?: string;
 }
 
 export interface CertifySiteGreenlightInput extends EvaluateSiteGreenlightInput {
+  expectedReadinessRevision: string;
   sigToken: string;
 }
 

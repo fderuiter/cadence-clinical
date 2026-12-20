@@ -207,6 +207,7 @@ public sealed class AtlasDelegationAndIsolationTests
         }
 
         // 3. Re-evaluate readiness -> 6/6 Ready, but NOT yet certified (IsGreenlit == false).
+        string readyRevision;
         using (IServiceScope readyScope = sp.CreateScope())
         {
             IAtlasSiteStartupService startup = readyScope.ServiceProvider.GetRequiredService<IAtlasSiteStartupService>();
@@ -233,6 +234,8 @@ public sealed class AtlasDelegationAndIsolationTests
             ready.IsGreenlit.Should().BeFalse("greenlight requires Part 11 certification");
             ready.Status.Should().Be("Ready");
             ready.GreenlightToken.Should().BeNull();
+            ready.ReadinessRevision.Should().NotBeNullOrWhiteSpace();
+            readyRevision = ready.ReadinessRevision!;
         }
 
         // 4. Certify with Part 11 signature receipt -> IsGreenlit == true with verifiable HMAC token.
@@ -255,7 +258,8 @@ public sealed class AtlasDelegationAndIsolationTests
                     SupplyReady: true,
                     ReasonForChange: "Part 11 greenlight certification",
                     StudyCode: "STUDY-01",
-                    SiteCode: "SITE-101"),
+                    SiteCode: "SITE-101",
+                    ExpectedReadinessRevision: readyRevision),
                 verifiedSignerDisplayName: "ctm-atlas-1",
                 signatureReceiptId: "sig-jti-001",
                 ct);

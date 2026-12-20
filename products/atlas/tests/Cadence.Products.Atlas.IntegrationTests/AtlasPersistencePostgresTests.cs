@@ -145,22 +145,24 @@ public sealed class AtlasPersistencePostgresTests(AtlasPostgresFixture fixture)
                 Ct);
             scheduledVisitId = visit.VisitId;
 
+            var greenlightRequest = new SiteGreenlightRequest(
+                tenantA,
+                studyId,
+                siteId,
+                "US",
+                RegulatoryApproved: true,
+                ContractExecuted: true,
+                EssentialDocumentsFiled: true,
+                StaffDelegated: true,
+                TrainingComplete: true,
+                SupplyReady: true,
+                ReasonForChange: "Persist certified greenlight in Postgres",
+                StudyCode: "STUDY-PG-1",
+                SiteCode: "SITE-PG-1");
+            SiteGreenlightStatus evaluated = await startup.EvaluateGreenlightAsync(piCallerA, greenlightRequest, Ct);
             SiteGreenlightStatus certified = await startup.CertifyGreenlightAsync(
                 piCallerA,
-                new SiteGreenlightRequest(
-                    tenantA,
-                    studyId,
-                    siteId,
-                    "US",
-                    RegulatoryApproved: true,
-                    ContractExecuted: true,
-                    EssentialDocumentsFiled: true,
-                    StaffDelegated: true,
-                    TrainingComplete: true,
-                    SupplyReady: true,
-                    ReasonForChange: "Persist certified greenlight in Postgres",
-                    StudyCode: "STUDY-PG-1",
-                    SiteCode: "SITE-PG-1"),
+                greenlightRequest with { ExpectedReadinessRevision = evaluated.ReadinessRevision },
                 verifiedSignerDisplayName: "pi-pg-a",
                 signatureReceiptId: "sig-pg-001",
                 Ct);

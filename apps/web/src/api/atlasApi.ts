@@ -10,6 +10,7 @@ export {
   atlasClient,
   buildAtlasDoaSignatureAction,
   buildAtlasGovernanceHeaders,
+  buildAtlasGreenlightCertifySignatureAction,
 } from "./atlas/shared";
 
 export const atlasApi = {

@@ -29,6 +29,17 @@ export function buildAtlasDoaSignatureAction(
   return `atlas.delegation.${operation}:${studyKey.trim().toLowerCase()}:${siteKey.trim().toLowerCase()}:${assigneeActorId.trim()}:${capability.trim().toLowerCase()}:${(scopeKey ?? "").trim()}`;
 }
 
+/**
+ * Mirrors AtlasEndpoints.BuildGreenlightCertifySignatureAction for revision-bound 21 CFR Part 11 X-Sig-Token verification.
+ */
+export function buildAtlasGreenlightCertifySignatureAction(
+  studyKey: string,
+  siteKey: string,
+  expectedReadinessRevision: string
+): string {
+  return `atlas.greenlight.certify:${studyKey.trim().toLowerCase()}:${siteKey.trim().toLowerCase()}:${expectedReadinessRevision.trim()}`;
+}
+
 export const atlasClient = createOpenApiClient<paths>();
 
 export const createAtlasIdempotencyKey = createProductIdempotencyKey;

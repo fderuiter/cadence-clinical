@@ -38,6 +38,8 @@ function buildGreenlightBody(
     site_code: input.siteCode ?? null,
     is_overridden: input.isOverridden ?? false,
     override_justification: input.overrideJustification ?? null,
+    expected_readiness_revision:
+      input.expectedReadinessRevision?.trim() || null,
   };
 }
 
@@ -82,14 +84,19 @@ export const atlasStartupAndDelegationApi = {
     const idempotencyKey =
       input.idempotencyKey?.trim() ||
       createAtlasIdempotencyKey("atlas-greenlight-certify");
+    const expectedRevision = input.expectedReadinessRevision.trim();
+    const headers: Record<string, string> = {
+      ...buildAtlasGovernanceHeaders(
+        input.reasonForChange,
+        idempotencyKey,
+        input.sigToken
+      ),
+      ...(expectedRevision ? { "If-Match": `"${expectedRevision}"` } : {}),
+    };
     return unwrapResponse<SiteGreenlightStatus>(
       atlasClient.POST("/api/v1/atlas/startup/greenlight/certify", {
         body: buildGreenlightBody(input),
-        headers: buildAtlasGovernanceHeaders(
-          input.reasonForChange,
-          idempotencyKey,
-          input.sigToken
-        ),
+        headers,
       })
     );
   },

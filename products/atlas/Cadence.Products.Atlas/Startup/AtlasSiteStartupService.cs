@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,7 +24,8 @@ namespace Cadence.Products.Atlas.Startup;
 
 /// <summary>
 /// Evaluates and certifies 6-facet clinical site startup greenlight readiness in <see cref="AtlasDbContext"/>
-/// with server-side eTMF/DoA verification, Part 11 e-signature binding, HMAC-SHA256 token issuance, and Merkle audit.
+/// with server-side eTMF/DoA verification, atomic readiness-revision optimistic concurrency, Part 11 e-signature binding,
+/// HMAC-SHA256 token issuance, and Merkle audit.
 /// </summary>
 public sealed class AtlasSiteStartupService(
     AtlasDbContext db,
@@ -41,13 +45,7 @@ public sealed class AtlasSiteStartupService(
         GxPCallerContext caller,
         SiteGreenlightRequest request,
         CancellationToken cancellationToken) =>
-        PersistGreenlightAsync(
-            caller,
-            request,
-            certify: false,
-            verifiedSignerDisplayName: null,
-            signatureReceiptId: null,
-            cancellationToken);
+        EvaluateInternalAsync(caller, request, cancellationToken);
 
     public Task<SiteGreenlightStatus> CertifyGreenlightAsync(
         GxPCallerContext caller,
@@ -59,10 +57,9 @@ public sealed class AtlasSiteStartupService(
         ArgumentException.ThrowIfNullOrWhiteSpace(verifiedSignerDisplayName);
         ArgumentException.ThrowIfNullOrWhiteSpace(signatureReceiptId);
 
-        return PersistGreenlightAsync(
+        return CertifyInternalAsync(
             caller,
             request,
-            certify: true,
             verifiedSignerDisplayName.Trim(),
             signatureReceiptId.Trim(),
             cancellationToken);
@@ -87,15 +84,47 @@ public sealed class AtlasSiteStartupService(
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return record is null ? null : MapToStatus(record);
+        if (record is null)
+        {
+            return null;
+        }
+
+        ExternalReadinessSnapshot external = await LoadExternalReadinessSnapshotAsync(
+            record.TenantId,
+            record.StudyKey,
+            record.SiteKey,
+            record.StudyCode,
+            record.SiteCode,
+            cancellationToken).ConfigureAwait(false);
+
+        string readinessRevision = ComputeReadinessRevision(record, external);
+
+        if (record.IsGreenlit)
+        {
+            return MapToStatus(record, readinessRevision);
+        }
+
+        FacetVerificationResult liveVerified = EvaluateFacets(
+            record.RegulatoryApproved,
+            record.ContractExecuted,
+            essentialDocumentsFiled: external.HasVerifiedEssentialDocuments,
+            staffDelegated: external.HasActiveDoa,
+            record.TrainingComplete,
+            record.SupplyReady,
+            external);
+        string liveStatus = liveVerified.CompletedCount == 6 ? "Ready" : "Pending";
+
+        return MapToStatus(
+            record,
+            readinessRevision,
+            unfulfilledOverride: liveVerified.UnfulfilledFacets,
+            completedFacetCountOverride: liveVerified.CompletedCount,
+            statusOverride: liveStatus);
     }
 
-    private async Task<SiteGreenlightStatus> PersistGreenlightAsync(
+    private async Task<SiteGreenlightStatus> EvaluateInternalAsync(
         GxPCallerContext caller,
         SiteGreenlightRequest request,
-        bool certify,
-        string? verifiedSignerDisplayName,
-        string? signatureReceiptId,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
@@ -103,58 +132,13 @@ public sealed class AtlasSiteStartupService(
         cancellationToken.ThrowIfCancellationRequested();
 
         EnsureValidCallerAndTenant(caller, request.TenantKey);
-        ValidateRequest(request);
+        ValidateRequest(request, requireExpectedRevision: false);
 
         string normalizedCountry = request.CountryCode.Trim().ToUpperInvariant();
         string trimmedReason = request.ReasonForChange.Trim();
         string? studyCode = NormalizeOptionalCode(request.StudyCode);
         string? siteCode = NormalizeOptionalCode(request.SiteCode);
         DateTimeOffset nowUtc = _clock.UtcNow;
-
-        FacetVerificationResult verified = await VerifyFacetsAsync(request, studyCode, siteCode, cancellationToken)
-            .ConfigureAwait(false);
-
-        bool canCertify = certify && (verified.CompletedCount == 6 || request.IsOverridden);
-        string statusText;
-        if (canCertify)
-        {
-            statusText = "Greenlit";
-        }
-        else if (verified.CompletedCount == 6)
-        {
-            statusText = "Ready";
-        }
-        else
-        {
-            statusText = "Pending";
-        }
-
-        string? greenlightToken = null;
-        string? certifiedBy = null;
-        DateTimeOffset? certifiedAtUtc = null;
-        string? storedSignatureReceiptId = null;
-
-        if (canCertify)
-        {
-            string secret = AtlasGreenlightTokenService.ResolveSecret(_configuration);
-            long issuedAt = nowUtc.ToUnixTimeSeconds();
-            long expiresAt = issuedAt + TokenLifetimeSeconds;
-            string siteIdentifier = siteCode ?? request.SiteKey.Value.ToString("D");
-            string studyIdentifier = studyCode ?? request.StudyKey.Value.ToString("D");
-
-            greenlightToken = AtlasGreenlightTokenService.GenerateToken(
-                siteIdentifier,
-                studyIdentifier,
-                normalizedCountry,
-                verifiedSignerDisplayName!,
-                secret,
-                issuedAt,
-                expiresAt,
-                request.IsOverridden);
-            certifiedBy = verifiedSignerDisplayName;
-            certifiedAtUtc = nowUtc;
-            storedSignatureReceiptId = signatureReceiptId;
-        }
 
         return await _db.ExecuteGxPProductWriteAsync(async ct =>
         {
@@ -166,6 +150,27 @@ public sealed class AtlasSiteStartupService(
                     ct)
                 .ConfigureAwait(false);
 
+            string? effectiveStudyCode = studyCode ?? existing?.StudyCode;
+            string? effectiveSiteCode = siteCode ?? existing?.SiteCode;
+
+            ExternalReadinessSnapshot external = await LoadExternalReadinessSnapshotAsync(
+                request.TenantKey,
+                request.StudyKey,
+                request.SiteKey,
+                effectiveStudyCode,
+                effectiveSiteCode,
+                ct).ConfigureAwait(false);
+
+            FacetVerificationResult verified = EvaluateFacets(
+                request.RegulatoryApproved,
+                request.ContractExecuted,
+                request.EssentialDocumentsFiled,
+                request.StaffDelegated,
+                request.TrainingComplete,
+                request.SupplyReady,
+                external);
+
+            string statusText = verified.CompletedCount == 6 ? "Ready" : "Pending";
             Guid recordId = existing?.Id ?? Guid.CreateVersion7();
 
             string payloadJson = JsonSerializer.Serialize(new
@@ -173,22 +178,22 @@ public sealed class AtlasSiteStartupService(
                 greenlight_record_id = recordId,
                 study_key = request.StudyKey.Value,
                 site_key = request.SiteKey.Value,
-                study_code = studyCode,
-                site_code = siteCode,
+                study_code = effectiveStudyCode,
+                site_code = effectiveSiteCode,
                 country_code = normalizedCountry,
                 completed_facet_count = verified.CompletedCount,
-                is_greenlit = canCertify,
+                is_greenlit = false,
                 status = statusText,
-                certified_by = certifiedBy,
-                signature_receipt_id = storedSignatureReceiptId,
-                is_overridden = canCertify && request.IsOverridden,
+                certified_by = (string?)null,
+                signature_receipt_id = (string?)null,
+                is_overridden = false,
                 unfulfilled_facets = verified.UnfulfilledFacets,
             });
 
             GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
                 request.TenantKey,
                 caller.ActorId,
-                canCertify ? "CERTIFY_GREENLIGHT" : "EVALUATE_GREENLIGHT",
+                "EVALUATE_GREENLIGHT",
                 "AtlasSiteGreenlightRecord",
                 $"{request.StudyKey.Value:D}:{request.SiteKey.Value:D}",
                 trimmedReason,
@@ -199,8 +204,8 @@ public sealed class AtlasSiteStartupService(
             if (existing is not null)
             {
                 existing.CountryCode = normalizedCountry;
-                existing.StudyCode = studyCode ?? existing.StudyCode;
-                existing.SiteCode = siteCode ?? existing.SiteCode;
+                existing.StudyCode = effectiveStudyCode;
+                existing.SiteCode = effectiveSiteCode;
                 existing.RegulatoryApproved = request.RegulatoryApproved;
                 existing.ContractExecuted = request.ContractExecuted;
                 existing.EssentialDocumentsFiled = verified.EssentialDocumentsFiled;
@@ -208,14 +213,14 @@ public sealed class AtlasSiteStartupService(
                 existing.TrainingComplete = request.TrainingComplete;
                 existing.SupplyReady = request.SupplyReady;
                 existing.CompletedFacetCount = verified.CompletedCount;
-                existing.IsGreenlit = canCertify;
+                existing.IsGreenlit = false;
                 existing.Status = statusText;
-                existing.GreenlightToken = greenlightToken;
-                existing.CertifiedBy = certifiedBy;
-                existing.CertifiedAtUtc = certifiedAtUtc;
-                existing.SignatureReceiptId = storedSignatureReceiptId;
-                existing.IsOverridden = canCertify && request.IsOverridden;
-                existing.OverrideJustification = canCertify && request.IsOverridden ? request.OverrideJustification?.Trim() : null;
+                existing.GreenlightToken = null;
+                existing.CertifiedBy = null;
+                existing.CertifiedAtUtc = null;
+                existing.SignatureReceiptId = null;
+                existing.IsOverridden = false;
+                existing.OverrideJustification = null;
                 existing.AuditBlockHash = audit.BlockHash;
                 existing.EvaluatedAtUtc = nowUtc;
                 existing.ReasonForChange = trimmedReason;
@@ -231,8 +236,8 @@ public sealed class AtlasSiteStartupService(
                     StudyKey = request.StudyKey,
                     SiteKey = request.SiteKey,
                     CountryCode = normalizedCountry,
-                    StudyCode = studyCode,
-                    SiteCode = siteCode,
+                    StudyCode = effectiveStudyCode,
+                    SiteCode = effectiveSiteCode,
                     RegulatoryApproved = request.RegulatoryApproved,
                     ContractExecuted = request.ContractExecuted,
                     EssentialDocumentsFiled = verified.EssentialDocumentsFiled,
@@ -240,14 +245,14 @@ public sealed class AtlasSiteStartupService(
                     TrainingComplete = request.TrainingComplete,
                     SupplyReady = request.SupplyReady,
                     CompletedFacetCount = verified.CompletedCount,
-                    IsGreenlit = canCertify,
+                    IsGreenlit = false,
                     Status = statusText,
-                    GreenlightToken = greenlightToken,
-                    CertifiedBy = certifiedBy,
-                    CertifiedAtUtc = certifiedAtUtc,
-                    SignatureReceiptId = storedSignatureReceiptId,
-                    IsOverridden = canCertify && request.IsOverridden,
-                    OverrideJustification = canCertify && request.IsOverridden ? request.OverrideJustification?.Trim() : null,
+                    GreenlightToken = null,
+                    CertifiedBy = null,
+                    CertifiedAtUtc = null,
+                    SignatureReceiptId = null,
+                    IsOverridden = false,
+                    OverrideJustification = null,
                     AuditBlockHash = audit.BlockHash,
                     EvaluatedAtUtc = nowUtc,
                     CreatedAt = nowUtc.UtcDateTime,
@@ -258,46 +263,149 @@ public sealed class AtlasSiteStartupService(
                 await _db.SiteGreenlightRecords.AddAsync(entity, ct).ConfigureAwait(false);
             }
 
-            return MapToStatus(entity, canCertify ? [] : verified.UnfulfilledFacets);
+            string readinessRevision = ComputeReadinessRevision(entity, external);
+            return MapToStatus(entity, readinessRevision, verified.UnfulfilledFacets);
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<FacetVerificationResult> VerifyFacetsAsync(
+    private async Task<SiteGreenlightStatus> CertifyInternalAsync(
+        GxPCallerContext caller,
         SiteGreenlightRequest request,
-        string? studyCode,
-        string? siteCode,
+        string verifiedSignerDisplayName,
+        string signatureReceiptId,
         CancellationToken cancellationToken)
     {
-        bool hasVerifiedEssentialDocs = await HasVerifiedEssentialDocumentsAsync(
-            request.TenantKey, request.StudyKey, request.SiteKey, studyCode, siteCode, cancellationToken)
-            .ConfigureAwait(false);
-        bool essentialDocsVerified = request.EssentialDocumentsFiled && hasVerifiedEssentialDocs;
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        bool hasActiveDoa = await HasActiveDoaAssignmentAsync(
-            request.TenantKey, request.StudyKey, request.SiteKey, cancellationToken)
-            .ConfigureAwait(false);
-        bool staffDelegatedVerified = request.StaffDelegated && hasActiveDoa;
+        EnsureValidCallerAndTenant(caller, request.TenantKey);
+        ValidateRequest(request, requireExpectedRevision: true);
 
-        int completedCount =
-            (request.RegulatoryApproved ? 1 : 0)
-            + (request.ContractExecuted ? 1 : 0)
-            + (essentialDocsVerified ? 1 : 0)
-            + (staffDelegatedVerified ? 1 : 0)
-            + (request.TrainingComplete ? 1 : 0)
-            + (request.SupplyReady ? 1 : 0);
+        string expectedRevision = request.ExpectedReadinessRevision!.Trim();
+        string trimmedReason = request.ReasonForChange.Trim();
+        DateTimeOffset nowUtc = _clock.UtcNow;
 
-        IReadOnlyList<string> unfulfilled = BuildUnfulfilledFacets(
-            request.RegulatoryApproved,
-            request.ContractExecuted,
-            essentialDocsVerified,
-            staffDelegatedVerified,
-            request.TrainingComplete,
-            request.SupplyReady);
+        return await _db.ExecuteGxPProductWriteAsync(async ct =>
+        {
+            AtlasSiteGreenlightRecord? existing = await _db.SiteGreenlightRecords
+                .FirstOrDefaultAsync(
+                    r => r.TenantId == request.TenantKey
+                        && r.StudyKey == request.StudyKey
+                        && r.SiteKey == request.SiteKey,
+                    ct)
+                .ConfigureAwait(false);
 
-        return new FacetVerificationResult(essentialDocsVerified, staffDelegatedVerified, completedCount, unfulfilled);
+            if (existing is null)
+            {
+                throw new AtlasGreenlightRevisionConflictException(expectedRevision, currentRevision: null);
+            }
+
+            ExternalReadinessSnapshot external = await LoadExternalReadinessSnapshotAsync(
+                existing.TenantId,
+                existing.StudyKey,
+                existing.SiteKey,
+                existing.StudyCode,
+                existing.SiteCode,
+                ct).ConfigureAwait(false);
+
+            string currentRevision = ComputeReadinessRevision(existing, external);
+            if (!string.Equals(currentRevision, expectedRevision, StringComparison.Ordinal))
+            {
+                throw new AtlasGreenlightRevisionConflictException(expectedRevision, currentRevision);
+            }
+
+            // Certify strictly against the persisted record's reviewed manual facets and live server-verified eTMF/DoA state,
+            // never trusting stale client-reasserted booleans.
+            FacetVerificationResult verified = EvaluateFacets(
+                existing.RegulatoryApproved,
+                existing.ContractExecuted,
+                essentialDocumentsFiled: external.HasVerifiedEssentialDocuments,
+                staffDelegated: external.HasActiveDoa,
+                existing.TrainingComplete,
+                existing.SupplyReady,
+                external);
+
+            bool canCertify = verified.CompletedCount == 6 || request.IsOverridden;
+            if (!canCertify)
+            {
+                return MapToStatus(
+                    existing,
+                    currentRevision,
+                    unfulfilledOverride: verified.UnfulfilledFacets,
+                    completedFacetCountOverride: verified.CompletedCount,
+                    statusOverride: "Pending");
+            }
+
+            string normalizedCountry = existing.CountryCode;
+            string? studyCode = existing.StudyCode;
+            string? siteCode = existing.SiteCode;
+            string secret = AtlasGreenlightTokenService.ResolveSecret(_configuration);
+            long issuedAt = nowUtc.ToUnixTimeSeconds();
+            long expiresAt = issuedAt + TokenLifetimeSeconds;
+            string siteIdentifier = siteCode ?? existing.SiteKey.Value.ToString("D");
+            string studyIdentifier = studyCode ?? existing.StudyKey.Value.ToString("D");
+
+            string greenlightToken = AtlasGreenlightTokenService.GenerateToken(
+                siteIdentifier,
+                studyIdentifier,
+                normalizedCountry,
+                verifiedSignerDisplayName,
+                secret,
+                issuedAt,
+                expiresAt,
+                request.IsOverridden);
+
+            string payloadJson = JsonSerializer.Serialize(new
+            {
+                greenlight_record_id = existing.Id,
+                study_key = existing.StudyKey.Value,
+                site_key = existing.SiteKey.Value,
+                study_code = studyCode,
+                site_code = siteCode,
+                country_code = normalizedCountry,
+                expected_readiness_revision = expectedRevision,
+                completed_facet_count = verified.CompletedCount,
+                is_greenlit = true,
+                status = "Greenlit",
+                certified_by = verifiedSignerDisplayName,
+                signature_receipt_id = signatureReceiptId,
+                is_overridden = request.IsOverridden,
+                unfulfilled_facets = Array.Empty<string>(),
+            });
+
+            GxPAuditChainEntry audit = await _auditService.AppendAsync(new GxPAuditEntryInput(
+                existing.TenantId,
+                caller.ActorId,
+                "CERTIFY_GREENLIGHT",
+                "AtlasSiteGreenlightRecord",
+                $"{existing.StudyKey.Value:D}:{existing.SiteKey.Value:D}",
+                trimmedReason,
+                payloadJson,
+                nowUtc), ct).ConfigureAwait(false);
+
+            existing.EssentialDocumentsFiled = verified.EssentialDocumentsFiled;
+            existing.StaffDelegated = verified.StaffDelegated;
+            existing.CompletedFacetCount = verified.CompletedCount;
+            existing.IsGreenlit = true;
+            existing.Status = "Greenlit";
+            existing.GreenlightToken = greenlightToken;
+            existing.CertifiedBy = verifiedSignerDisplayName;
+            existing.CertifiedAtUtc = nowUtc;
+            existing.SignatureReceiptId = signatureReceiptId;
+            existing.IsOverridden = request.IsOverridden;
+            existing.OverrideJustification = request.IsOverridden ? request.OverrideJustification?.Trim() : null;
+            existing.AuditBlockHash = audit.BlockHash;
+            existing.EvaluatedAtUtc = nowUtc;
+            existing.ReasonForChange = trimmedReason;
+            existing.VersionIndex++;
+
+            string nextRevision = ComputeReadinessRevision(existing, external);
+            return MapToStatus(existing, nextRevision, []);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<bool> HasVerifiedEssentialDocumentsAsync(
+    private async Task<ExternalReadinessSnapshot> LoadExternalReadinessSnapshotAsync(
         ClinicalTenantId tenantKey,
         ClinicalStudyId studyKey,
         ClinicalSiteId siteKey,
@@ -305,6 +413,9 @@ public sealed class AtlasSiteStartupService(
         string? siteCode,
         CancellationToken cancellationToken)
     {
+        string complianceFingerprint = "none";
+        bool? complianceComplete = null;
+
         if (studyCode is not null && siteCode is not null)
         {
             var typedStudyCode = new AtlasStudyCode(studyCode);
@@ -321,43 +432,104 @@ public sealed class AtlasSiteStartupService(
 
             if (compliance is not null)
             {
-                return compliance.IsComplete;
+                complianceComplete = compliance.IsComplete;
+                complianceFingerprint = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{compliance.Id:D}:{compliance.VersionIndex}:{compliance.Version}:{compliance.IsComplete}:{compliance.IsActivated}");
             }
         }
 
-        return await _db.EssentialDocumentRecords
-            .AsNoTracking()
-            .AnyAsync(
-                d => d.TenantId == tenantKey && d.StudyKey == studyKey && d.SiteKey == siteKey,
-                cancellationToken)
-            .ConfigureAwait(false);
-    }
-
-    private async Task<bool> HasActiveDoaAssignmentAsync(
-        ClinicalTenantId tenantKey,
-        ClinicalStudyId studyKey,
-        ClinicalSiteId siteKey,
-        CancellationToken cancellationToken)
-    {
-        List<AtlasDoaAssignmentRecord> assignments = await _db.DoaAssignmentRecords
+        var documents = await _db.EssentialDocumentRecords
             .AsNoTracking()
             .Where(d => d.TenantId == tenantKey && d.StudyKey == studyKey && d.SiteKey == siteKey)
+            .OrderByDescending(d => d.FiledAtUtc)
+            .ThenByDescending(d => d.Id)
+            .Select(d => new { d.Id, d.VersionIndex, d.Status })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        if (assignments.Count == 0)
-        {
-            return false;
-        }
+        bool hasVerifiedEssentialDocs = complianceComplete ?? documents.Count > 0;
+        string documentsFingerprint = documents.Count == 0
+            ? "0"
+            : string.Join(
+                ",",
+                documents.Select(static d => string.Create(CultureInfo.InvariantCulture, $"{d.Id:D}:{d.VersionIndex}:{d.Status}")));
 
-        return assignments
-            .GroupBy(
-                static d => (
-                    Actor: d.AssigneeActorId.ToUpperInvariant(),
-                    Cap: d.Capability.ToUpperInvariant(),
-                    Scope: (d.ScopeKey ?? string.Empty).ToUpperInvariant()))
-            .Select(static g => g.OrderByDescending(static r => r.RecordedAtUtc).ThenByDescending(static r => r.Id).First())
-            .Any(static latest => string.Equals(latest.Status, "Active", StringComparison.OrdinalIgnoreCase));
+        List<AtlasDoaAssignmentRecord> assignments = await _db.DoaAssignmentRecords
+            .AsNoTracking()
+            .Where(d => d.TenantId == tenantKey && d.StudyKey == studyKey && d.SiteKey == siteKey)
+            .OrderByDescending(d => d.RecordedAtUtc)
+            .ThenByDescending(d => d.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        bool hasActiveDoa = assignments.Count > 0
+            && assignments
+                .GroupBy(
+                    static d => (
+                        Actor: d.AssigneeActorId.ToUpperInvariant(),
+                        Cap: d.Capability.ToUpperInvariant(),
+                        Scope: (d.ScopeKey ?? string.Empty).ToUpperInvariant()))
+                .Select(static g => g.OrderByDescending(static r => r.RecordedAtUtc).ThenByDescending(static r => r.Id).First())
+                .Any(static latest => string.Equals(latest.Status, "Active", StringComparison.OrdinalIgnoreCase));
+
+        string doaFingerprint = assignments.Count == 0
+            ? "0"
+            : string.Join(
+                ",",
+                assignments.Select(static a => string.Create(CultureInfo.InvariantCulture, $"{a.Id:D}:{a.VersionIndex}:{a.Status}")));
+
+        return new ExternalReadinessSnapshot(
+            hasVerifiedEssentialDocs,
+            hasActiveDoa,
+            complianceFingerprint,
+            documentsFingerprint,
+            doaFingerprint);
+    }
+
+    private static string ComputeReadinessRevision(
+        AtlasSiteGreenlightRecord record,
+        ExternalReadinessSnapshot external)
+    {
+        string canonical = string.Create(
+            CultureInfo.InvariantCulture,
+            $"id={record.Id:D}|v={record.VersionIndex}|st={record.Status}|gl={record.IsGreenlit}|cc={record.CountryCode}|sc={record.StudyCode ?? string.Empty}|si={record.SiteCode ?? string.Empty}|reg={record.RegulatoryApproved}|cta={record.ContractExecuted}|doc={record.EssentialDocumentsFiled}|doa={record.StaffDelegated}|trn={record.TrainingComplete}|sup={record.SupplyReady}|comp={external.ComplianceFingerprint}|docs={external.DocumentsFingerprint}|doas={external.DoaFingerprint}|hdoc={external.HasVerifiedEssentialDocuments}|hdoa={external.HasActiveDoa}");
+
+        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"v{record.VersionIndex}-{Convert.ToHexStringLower(digest.AsSpan(0, 16))}");
+    }
+
+    private static FacetVerificationResult EvaluateFacets(
+        bool regulatoryApproved,
+        bool contractExecuted,
+        bool essentialDocumentsFiled,
+        bool staffDelegated,
+        bool trainingComplete,
+        bool supplyReady,
+        ExternalReadinessSnapshot external)
+    {
+        bool essentialDocsVerified = essentialDocumentsFiled && external.HasVerifiedEssentialDocuments;
+        bool staffDelegatedVerified = staffDelegated && external.HasActiveDoa;
+
+        int completedCount =
+            (regulatoryApproved ? 1 : 0)
+            + (contractExecuted ? 1 : 0)
+            + (essentialDocsVerified ? 1 : 0)
+            + (staffDelegatedVerified ? 1 : 0)
+            + (trainingComplete ? 1 : 0)
+            + (supplyReady ? 1 : 0);
+
+        IReadOnlyList<string> unfulfilled = BuildUnfulfilledFacets(
+            regulatoryApproved,
+            contractExecuted,
+            essentialDocsVerified,
+            staffDelegatedVerified,
+            trainingComplete,
+            supplyReady);
+
+        return new FacetVerificationResult(essentialDocsVerified, staffDelegatedVerified, completedCount, unfulfilled);
     }
 
     internal static IReadOnlyList<string> BuildUnfulfilledFacets(
@@ -404,7 +576,10 @@ public sealed class AtlasSiteStartupService(
 
     private static SiteGreenlightStatus MapToStatus(
         AtlasSiteGreenlightRecord record,
-        IReadOnlyList<string>? unfulfilledOverride = null)
+        string readinessRevision,
+        IReadOnlyList<string>? unfulfilledOverride = null,
+        int? completedFacetCountOverride = null,
+        string? statusOverride = null)
     {
         IReadOnlyList<string> unfulfilled = unfulfilledOverride ?? (record.IsGreenlit
             ? []
@@ -422,9 +597,9 @@ public sealed class AtlasSiteStartupService(
             record.StudyKey,
             record.SiteKey,
             record.CountryCode,
-            record.CompletedFacetCount,
+            completedFacetCountOverride ?? record.CompletedFacetCount,
             record.IsGreenlit,
-            record.Status,
+            statusOverride ?? record.Status,
             record.AuditBlockHash,
             record.EvaluatedAtUtc,
             record.StudyCode,
@@ -434,13 +609,14 @@ public sealed class AtlasSiteStartupService(
             record.CertifiedAtUtc,
             record.SignatureReceiptId,
             record.IsOverridden,
-            unfulfilled);
+            unfulfilled,
+            readinessRevision);
     }
 
     private static string? NormalizeOptionalCode(string? code) =>
         string.IsNullOrWhiteSpace(code) ? null : code.Trim();
 
-    private static void ValidateRequest(SiteGreenlightRequest request)
+    private static void ValidateRequest(SiteGreenlightRequest request, bool requireExpectedRevision)
     {
         if (request.StudyKey.IsEmpty)
         {
@@ -459,6 +635,15 @@ public sealed class AtlasSiteStartupService(
         {
             throw new ArgumentException("OverrideJustification is required when IsOverridden is true.", nameof(request));
         }
+
+        if (requireExpectedRevision
+            && (string.IsNullOrWhiteSpace(request.ExpectedReadinessRevision)
+                || string.Equals(request.ExpectedReadinessRevision.Trim(), "*", StringComparison.Ordinal)))
+        {
+            throw new ArgumentException(
+                "ExpectedReadinessRevision is required for greenlight certification and cannot be a wildcard.",
+                nameof(request));
+        }
     }
 
     private static void EnsureValidCallerAndTenant(GxPCallerContext caller, ClinicalTenantId tenantKey)
@@ -474,6 +659,13 @@ public sealed class AtlasSiteStartupService(
             throw new UnauthorizedAccessException("Caller tenant scope does not match the target site greenlight tenant.");
         }
     }
+
+    private sealed record ExternalReadinessSnapshot(
+        bool HasVerifiedEssentialDocuments,
+        bool HasActiveDoa,
+        string ComplianceFingerprint,
+        string DocumentsFingerprint,
+        string DoaFingerprint);
 
     private sealed record FacetVerificationResult(
         bool EssentialDocumentsFiled,

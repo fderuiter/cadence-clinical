@@ -133,22 +133,24 @@ public sealed class AtlasModuleIntegrationTests : IAsyncLifetime
         grant.PropagationLatencyMs.Should().BeLessThan(1000.0);
         (await evaluator.IsAuthorizedAsync(coordinatorCaller, "folio.query.respond", "SITE-202", ct)).Should().BeTrue();
 
+        var greenlightRequest = new SiteGreenlightRequest(
+            tenantKey,
+            studyKey,
+            siteKey,
+            "NL",
+            RegulatoryApproved: true,
+            ContractExecuted: true,
+            EssentialDocumentsFiled: true,
+            StaffDelegated: true,
+            TrainingComplete: true,
+            SupplyReady: true,
+            ReasonForChange: "Host integration greenlight certification",
+            StudyCode: "STUDY-HOST",
+            SiteCode: "SITE-202");
+        SiteGreenlightStatus evaluated = await startup.EvaluateGreenlightAsync(piCaller, greenlightRequest, ct);
         SiteGreenlightStatus greenlight = await startup.CertifyGreenlightAsync(
             piCaller,
-            new SiteGreenlightRequest(
-                tenantKey,
-                studyKey,
-                siteKey,
-                "NL",
-                RegulatoryApproved: true,
-                ContractExecuted: true,
-                EssentialDocumentsFiled: true,
-                StaffDelegated: true,
-                TrainingComplete: true,
-                SupplyReady: true,
-                ReasonForChange: "Host integration greenlight certification",
-                StudyCode: "STUDY-HOST",
-                SiteCode: "SITE-202"),
+            greenlightRequest with { ExpectedReadinessRevision = evaluated.ReadinessRevision },
             verifiedSignerDisplayName: "pi-host-test-1",
             signatureReceiptId: "sig-host-001",
             ct);

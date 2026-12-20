@@ -5,6 +5,7 @@ import {
   ATLAS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION,
   atlasApi,
   buildAtlasDoaSignatureAction,
+  buildAtlasGreenlightCertifySignatureAction,
 } from "../../src/api/atlasApi";
 
 const TENANT_ID = "11111111-1111-4111-8111-111111111111";
@@ -151,6 +152,15 @@ describe("atlasApi (18 Platform Atlas OpenAPI operations)", () => {
     expect(ATLAS_GREENLIGHT_CERTIFY_SEMANTIC_ACTION).toBe(
       "atlas.greenlight.certify"
     );
+    expect(
+      buildAtlasGreenlightCertifySignatureAction(
+        "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+        " FFFFFFFF-0000-4AAA-8BBB-CCCCCCCCCCCC ",
+        " v2-rev-token "
+      )
+    ).toBe(
+      "atlas.greenlight.certify:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee:ffffffff-0000-4aaa-8bbb-cccccccccccc:v2-rev-token"
+    );
   });
 
   it("invokes all 18 Atlas endpoints with required governance and signature headers", async () => {
@@ -174,8 +184,12 @@ describe("atlasApi (18 Platform Atlas OpenAPI operations)", () => {
     await atlasApi.evaluateSiteGreenlight(baseGreenlight);
     await atlasApi.certifySiteGreenlight({
       ...baseGreenlight,
+      expectedReadinessRevision: "v1-rev-test",
       sigToken: "sig-gl-123",
     });
+    expect(capturedRequest(fetchSpy, 1).headers.get("If-Match")).toBe(
+      '"v1-rev-test"'
+    );
     await atlasApi.getSiteGreenlight(STUDY_ID, SITE_ID);
 
     const doaInput = {

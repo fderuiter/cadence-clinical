@@ -113,6 +113,7 @@ describe("Blueprint & Atlas TanStack Query composables", () => {
       trainingComplete: true,
       supplyReady: true,
       reasonForChange: "Certify greenlight",
+      expectedReadinessRevision: "v1-rev-ready",
       sigToken: "sig-tok-1",
     });
 
