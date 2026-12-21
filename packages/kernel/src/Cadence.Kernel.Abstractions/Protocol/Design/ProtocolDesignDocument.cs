@@ -199,6 +199,10 @@ public static partial class ProtocolDesignDocument
             .Concat(design.Populations.OfType<Population>().Select(p => (Name: $"{p.Id}.criterionIds", Items: (IEnumerable<object?>)p.CriterionIds)))
             .Concat(design.Cohorts.OfType<Cohort>().Select(c => (Name: $"{c.Id}.armIds", Items: (IEnumerable<object?>)c.ArmIds)))
             .Concat(design.PlannedActivities.OfType<PlannedActivity>().Select(a => (Name: $"{a.Id}.collectionSpecIds", Items: (IEnumerable<object?>)a.CollectionSpecIds)))
+            .Concat(design.CollectionSpecs.OfType<CollectionSpec>()
+                .SelectMany(s => (s.Items ?? []).OfType<CollectionItem>())
+                .Where(i => i.Terminology?.AllowedCodes is not null)
+                .Select(i => (Name: $"{i.Id}.terminology.allowedCodes", Items: (IEnumerable<object?>)i.Terminology!.AllowedCodes!)))
             .Concat(design.ImportNotes is null ? [] : [(Name: "importNotes", Items: (IEnumerable<object?>)design.ImportNotes)]);
         return lists.Concat(nested).Where(list => list.Items.Any(item => item is null)).Select(list => $"{list.Name} contains null.");
     }
@@ -345,9 +349,38 @@ public static partial class ProtocolDesignDocument
                     problems.Add($"{item.Id}: unit is blank; leave it out or give a UCUM code.");
                 }
 
-                if (item.Terminology is { } binding && binding.CodeSystemVersionId.IsEmpty)
+                if (item.Terminology is { } binding)
                 {
-                    problems.Add($"{item.Id}: terminology names no code-system version.");
+                    if (binding.CodeSystemVersionId.IsEmpty)
+                    {
+                        problems.Add($"{item.Id}: terminology names no code-system version.");
+                    }
+
+                    if (binding.AllowedCodes is { } allowedCodes)
+                    {
+                        if (string.IsNullOrWhiteSpace(binding.Codelist))
+                        {
+                            problems.Add($"{item.Id}: terminology allowedCodes requires a codelist.");
+                        }
+
+                        if (allowedCodes.Count == 0)
+                        {
+                            problems.Add($"{item.Id}: terminology allowedCodes cannot be empty; omit it to allow the full codelist.");
+                        }
+
+                        var seenAllowed = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var allowedCode in allowedCodes)
+                        {
+                            if (string.IsNullOrWhiteSpace(allowedCode))
+                            {
+                                problems.Add($"{item.Id}: terminology allowedCodes contains a blank code.");
+                            }
+                            else if (!seenAllowed.Add(allowedCode))
+                            {
+                                problems.Add($"{item.Id}: terminology allowedCodes contains duplicate code '{allowedCode}'.");
+                            }
+                        }
+                    }
                 }
 
                 check.Purpose(item.Id, item.Purpose);

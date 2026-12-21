@@ -772,21 +772,17 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
         var responseCodes = ReadEnabledResponseCodes(responseSource);
         if (responseCodes.Count > 0)
         {
-            var codelistCode = FirstNonBlank(
-                PropertyStandardCode(responseSource),
-                VariableStem(Usdm.Text(responseSource, "name")),
-                Usdm.Id(responseSource),
-                code)!;
+            var propertyCode = PropertyStandardCode(responseSource);
+            var propertyName = VariableStem(Usdm.Text(responseSource, "name"));
             var codelistName = FirstNonBlank(
                 Usdm.Text(responseSource, "label"),
                 Usdm.Text(responseSource, "name"),
                 Usdm.Text(bc, "label"),
                 Usdm.Text(bc, "name"),
-                codelistCode)!;
+                code)!;
 
             if (resolveTerminology is not null)
             {
-                var groupCode = OdmDesignImporter.BoundTerminologyToken(codelistCode);
                 var entries = new List<CodeSystemEntryData>(responseCodes.Count);
                 var seenCodes = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var rc in responseCodes)
@@ -800,26 +796,20 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
                     entries.Add(new CodeSystemEntryData(
                         Code: boundedCode,
                         Display: FirstNonBlank(rc.Decode, rc.Label, rc.Code)!,
-                        GroupCode: groupCode,
+                        GroupCode: null,
                         SubmissionValue: !string.Equals(boundedCode, rc.Code, StringComparison.Ordinal) ? rc.Code : null));
                 }
 
                 var primarySystem = responseCodes.Select(r => r.CodeSystem).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
                 var primaryVersion = responseCodes.Select(r => r.CodeSystemVersion).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
-                var cacheKey = $"{codelistCode}|{primarySystem}|{primaryVersion}|{string.Join(",", entries.Select(e => e.Code))}";
+                var cacheKey = $"{code}|{propertyCode}|{propertyName}|{primarySystem}|{primaryVersion}|{string.Join(",", entries.Select(e => e.Code))}";
 
                 if (!resolvedTerminology.TryGetValue(cacheKey, out var termResolution))
                 {
-                    termResolution = await resolveTerminology(
-                        new ProtocolTerminologyCandidate(
-                            SourceKey: $"usdm:{bcId}:{Usdm.Id(responseSource)}",
-                            CodelistCode: codelistCode,
-                            CodelistName: codelistName,
-                            CodeSystemUri: primarySystem,
-                            CodeSystemName: primarySystem,
-                            CodeSystemVersion: primaryVersion,
-                            Entries: entries),
-                        cancellationToken).ConfigureAwait(false);
+                    var candidate = new ProtocolTerminologyCandidate(
+                        $"usdm:{bcId}:{Usdm.Id(responseSource)}", null, codelistName, primarySystem, primarySystem,
+                        primaryVersion, entries, code, propertyCode, propertyName);
+                    termResolution = await resolveTerminology(candidate, cancellationToken).ConfigureAwait(false);
                     resolvedTerminology[cacheKey] = termResolution;
                 }
 
@@ -827,6 +817,11 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
                 {
                     _problems.Add($"{itemId}: {termResolution.ErrorMessage}");
                     return null;
+                }
+
+                if (!string.IsNullOrWhiteSpace(termResolution.Note))
+                {
+                    _notes.Add(new UsdmImportNote(itemId, termResolution.Note));
                 }
 
                 terminology = termResolution.Binding;

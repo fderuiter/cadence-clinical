@@ -504,7 +504,7 @@ internal sealed class KernelObservationRecords(
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
                 expectedCodelistOptions = rawEntries
-                    .DistinctBy(e => e.Code, StringComparer.Ordinal)
+                    .DistinctBy(e => e.Code, StringComparer.Ordinal).Where(e => terminology.AllowsCode(e.Code))
                     .Select(e => new CodelistOptionView(e.Code, e.Display, e.SubmissionValue))
                     .ToList();
             }

@@ -87,6 +87,9 @@ public delegate ValueTask<ProtocolConceptResolution> ProtocolConceptResolver(
 /// <param name="CodeSystemName">Optional display name of the source code system.</param>
 /// <param name="CodeSystemVersion">Optional version label of the source code system.</param>
 /// <param name="Entries">Inline codelist entries supplied by the imported document, when enumerated.</param>
+/// <param name="BiomedicalConceptCode">Optional CDISC Biomedical Concept NCI code owning this terminology candidate.</param>
+/// <param name="PropertyCode">Optional NCI concept code of the Biomedical Concept property owning the response codes.</param>
+/// <param name="PropertyName">Optional variable stem or name of the Biomedical Concept property owning the response codes.</param>
 public sealed record ProtocolTerminologyCandidate(
     string SourceKey,
     string? CodelistCode,
@@ -94,14 +97,19 @@ public sealed record ProtocolTerminologyCandidate(
     string? CodeSystemUri,
     string? CodeSystemName,
     string? CodeSystemVersion,
-    IReadOnlyList<CodeSystemEntryData> Entries);
+    IReadOnlyList<CodeSystemEntryData> Entries,
+    string? BiomedicalConceptCode = null,
+    string? PropertyCode = null,
+    string? PropertyName = null);
 
 /// <summary>Result of resolving or registering a <see cref="TerminologyBinding"/> in the tenant's Concept Registry.</summary>
 /// <param name="Binding">Resolved terminology binding, or null when unresolved or empty.</param>
 /// <param name="ErrorMessage">Blocking error message when terminology registration failed.</param>
+/// <param name="Note">Optional import note recording how the terminology binding was resolved (for example a pinned CDISC mapping).</param>
 public sealed record ProtocolTerminologyResolution(
     TerminologyBinding? Binding,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    string? Note = null);
 
 /// <summary>Delegate invoked by <see cref="IProtocolDesignImporter"/> to resolve or register pinned terminology bindings.</summary>
 public delegate ValueTask<ProtocolTerminologyResolution> ProtocolTerminologyResolver(

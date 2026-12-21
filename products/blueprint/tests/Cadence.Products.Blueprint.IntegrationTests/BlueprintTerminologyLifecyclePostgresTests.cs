@@ -469,8 +469,8 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                     new DateOnly(2024, 9, 27),
                     new TerminologyPackage(originalPackageSha, "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 128, "application/json"),
                     [
-                        new CodeSystemEntryData("F", "Female", GroupCode: "SEX", SubmissionValue: "F"),
-                        new CodeSystemEntryData("M", "Male", GroupCode: "SEX", SubmissionValue: "M"),
+                        new CodeSystemEntryData("F", "Female", GroupCode: "C66731", SubmissionValue: "F"),
+                        new CodeSystemEntryData("M", "Male", GroupCode: "C66731", SubmissionValue: "M"),
                     ],
                     $"imp-sdtm-{preVersionId.Value:N}",
                     "Seed SDTM CT 2024-09-27"),
@@ -609,8 +609,8 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                     new DateOnly(2024, 9, 27),
                     new TerminologyPackage("2222222222222222222222222222222222222222222222222222222222222222", "sdtm.json", KnownCodeSystems.SdtmCt, 64, "application/json"),
                     [
-                        new CodeSystemEntryData("F", "Female (Authoritative)", GroupCode: "SEX"),
-                        new CodeSystemEntryData("M", "Male", GroupCode: "SEX"),
+                        new CodeSystemEntryData("F", "Female (Authoritative)", GroupCode: "C66731"),
+                        new CodeSystemEntryData("M", "Male", GroupCode: "C66731"),
                     ],
                     $"imp-s6a-{csvId.Value:N}",
                     "Seed authoritative CT"),
@@ -1029,7 +1029,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         string body = await resp.Content.ReadAsStringAsync(Ct);
         resp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, body);
         body.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
-        body.Should().Contain("SEX");
+        body.Should().Contain("C66731");
         body.Should().Contain("2024-09-27");
 
         // 2. Compile ODM ExternalCodeList requesting SEX codelist WITHOUT inline entries: must also fail with 422, never bind unrestricted.
@@ -1082,8 +1082,8 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                     new DateOnly(2024, 9, 27),
                     new TerminologyPackage("5555555555555555555555555555555555555555555555555555555555555555", "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 256, "application/json"),
                     [
-                        new CodeSystemEntryData("F", "Female", GroupCode: "SEX", SubmissionValue: "F"),
-                        new CodeSystemEntryData("M", "Male", GroupCode: "SEX", SubmissionValue: "M"),
+                        new CodeSystemEntryData("F", "Female", GroupCode: "C66731", SubmissionValue: "F"),
+                        new CodeSystemEntryData("M", "Male", GroupCode: "C66731", SubmissionValue: "M"),
                         new CodeSystemEntryData("Y", "Yes", GroupCode: "NY", SubmissionValue: "Y"),
                         new CodeSystemEntryData("N", "No", GroupCode: "NY", SubmissionValue: "N"),
                     ],
@@ -1184,7 +1184,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         ProtocolDesign design = ProtocolDesignDocument.Read(promotedContent).Design!;
         CollectionSpec spec = design.CollectionSpecs.Single();
         CollectionItem sexItem = spec.Items.Single();
-        sexItem.Terminology.Should().Be(new TerminologyBinding(csvId, "SEX"));
+        sexItem.Terminology.Should().Be(new TerminologyBinding(csvId, "C66731"));
 
         CollectionInstanceId colId = CollectionInstanceId.New();
         CommandResult<CollectionInstanceState> opened = await SendKernelAsync(
@@ -1209,9 +1209,9 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         rejected.Error!.Code.Should().Be(CollectionErrors.ValuesInvalid.Code);
         rejected.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
         rejected.Error.Errors.Should().ContainKey(sexItem.Id);
-        rejected.Error.Errors![sexItem.Id].Should().ContainSingle(msg => msg.Contains("SEX", StringComparison.Ordinal));
+        rejected.Error.Errors![sexItem.Id].Should().ContainSingle(msg => msg.Contains("C66731", StringComparison.Ordinal));
 
-        // 2. A valid code ("F") from the bound codelist ("SEX") MUST succeed.
+        // 2. A valid code ("F") from the bound codelist ("C66731") MUST succeed.
         CommandResult<CollectedValuesState> accepted = await SendKernelAsync(
             host,
             "term-s12-exec",
@@ -1561,6 +1561,267 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                 cleanupConn);
             await dropRolesCmd.ExecuteNonQueryAsync(Ct);
         }
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROT-2")]
+    public async Task Scenario15_UnmodifiedCdiscUsdm4Full1Fixture_CompilesPromotesAndEnforcesSubsetOnRecordAndCorrection()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s15");
+
+        // Pre-register authoritative CDISC SDTM CT 2024-09-27 with the full C66731 (Sex) codelist (4 terms).
+        CodeSystemId csId = CodeSystemId.New();
+        CodeSystemVersionId csvId = CodeSystemVersionId.New();
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s15-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, csId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open, $"reg-s15-{csId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId,
+                    csvId,
+                    csId,
+                    "2024-09-27",
+                    new DateOnly(2024, 9, 27),
+                    new TerminologyPackage("6666666666666666666666666666666666666666666666666666666666666666", "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 512, "application/json"),
+                    [
+                        new CodeSystemEntryData("C16576", "Female", GroupCode: "C66731", SubmissionValue: "F"),
+                        new CodeSystemEntryData("C17998", "Unknown", GroupCode: "C66731", SubmissionValue: "U"),
+                        new CodeSystemEntryData("C20197", "Male", GroupCode: "C66731", SubmissionValue: "M"),
+                        new CodeSystemEntryData("C45908", "Intersex", GroupCode: "C66731", SubmissionValue: "INTERSEX"),
+                    ],
+                    $"imp-s15-{csvId.Value:N}",
+                    "Seed SDTM CT 2024-09-27 with full C66731 codelist"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        string fixturePath = Path.GetFullPath(
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "..", "tests", "fixtures", "usdm", "cdisc_usdm4_full_1.json"));
+        string rawFixtureJson = await File.ReadAllTextAsync(fixturePath, Ct);
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s15-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact compiled = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", rawFixtureJson, "usdm_json", "cdisc_usdm4_full_1.json");
+        compiled.ImportNotes.Should().Contain(n =>
+            n.Contains("Activity_1.BiomedicalConcept_2", StringComparison.Ordinal)
+            && n.Contains("DM.SEX -> C66731", StringComparison.Ordinal)
+            && n.Contains("CDISC SDTMIG v3.4 / CDASHIG v2.3", StringComparison.Ordinal));
+        (await ReadStagedVersionIdsFromBlueprintDbAsync(connection, compiled.BuildId)).Should().BeEmpty();
+
+        BlueprintPromotionResult promoted = await PromoteAsync(
+            host, client, lead, clinicalTenant, compiled.BuildId, "Promote unmodified CDISC USDM4 fixture with C66731 subset");
+        ProtocolVersionId pvId = ProtocolVersionId.FromGuid(promoted.KernelProtocolVersionId);
+
+        IClock clock = host.Services.GetRequiredService<IClock>();
+        CommandResult<ProtocolVersionState> submitted = await SendKernelAsync(
+            host, "term-s15-exec", new SubmitProtocolVersionForReview(tenantId, pvId, $"sub-s15-{pvId.Value:N}", "Submit promoted fixture protocol"));
+        submitted.IsSuccess.Should().BeTrue(submitted.Error?.Message);
+
+        AttestationId approvalAttestationId = AttestationId.New();
+        (await SendKernelAsync(
+            host,
+            "term-s15-exec",
+            new Attest(
+                tenantId,
+                approvalAttestationId,
+                AttestationMeaning.Approved,
+                new AttestationTarget(AttestationTarget.ProtocolVersionKind, submitted.Value!.ProtocolVersionId.Value, submitted.Value.ContentHash!),
+                clock.UtcNow.AddMinutes(-1),
+                "pwd+otp",
+                $"att-s15-{pvId.Value:N}",
+                "Attest fixture protocol approval"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(
+            host, "term-s15-exec", new ApproveProtocolVersion(tenantId, pvId, approvalAttestationId, $"app-s15-{pvId.Value:N}", "Approve fixture protocol"))).IsSuccess.Should().BeTrue();
+
+        ArtifactId irbArtifactId = ArtifactId.New();
+        ArtifactVersionId irbVersionId = ArtifactVersionId.New();
+        CommandResult<ArtifactState> irb = await SendKernelAsync(
+            host,
+            "term-s15-exec",
+            new RegisterArtifact(
+                tenantId, irbArtifactId, irbVersionId, ArtifactKind.EthicsApproval, studyId, "IRB Approval",
+                new ArtifactContent(ContentHash.OfBytes("irb-s15"u8), 64, "application/pdf", "s3://etmf/irb-s15.pdf"),
+                $"irb-s15-{irbArtifactId.Value:N}", "Seed IRB approval"));
+        irb.IsSuccess.Should().BeTrue(irb.Error?.Message);
+
+        DateTimeOffset tEffective = clock.UtcNow.AddMinutes(-10);
+        EffectivityId effId = EffectivityId.New();
+        (await SendKernelAsync(host, "term-s15-exec", new DeclareEffectivity(tenantId, effId, pvId, EffectivityScope.Study(), tEffective, $"deff-s15-{effId.Value:N}", "Declare effectivity"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s15-exec", new ChangeEffectivityStatus(tenantId, effId, EffectivityStatus.Effective, tEffective.AddMinutes(1), [irb.Value!.LatestVersionId], $"ceff-s15-{effId.Value:N}", "Activate effectivity"))).IsSuccess.Should().BeTrue();
+
+        OrganizationId instId = OrganizationId.New();
+        SiteId siteId = SiteId.New();
+        StudySiteId studySiteId = StudySiteId.New();
+        (await SendKernelAsync(host, "term-s15-exec", new RegisterOrganization(tenantId, instId, "INST-S15", "S15 Medical Center", OrganizationKind.SiteInstitution, $"inst-s15-{instId.Value:N}", "Register site institution"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s15-exec", new RegisterSite(tenantId, siteId, instId, "SITE-S15", "Site S15", "US", $"site-s15-{siteId.Value:N}", "Register clinical site"))).IsSuccess.Should().BeTrue();
+        CommandResult<StudySiteId> linked = await SendKernelAsync(host, "term-s15-exec", new LinkSiteToStudy(tenantId, studySiteId, studyId, siteId, $"link-s15-{studySiteId.Value:N}", "Link clinical site to study"));
+        linked.IsSuccess.Should().BeTrue(linked.Error?.Message);
+        (await SendKernelAsync(host, "term-s15-exec", new ActivateStudySite(tenantId, studySiteId, $"act-s15-{studySiteId.Value:N}", "Activate study site for enrollment"))).IsSuccess.Should().BeTrue();
+
+        ParticipantId participantId = ParticipantId.New();
+        EnrollmentId enrollmentId = EnrollmentId.New();
+        DateTimeOffset tCollect = clock.UtcNow.AddMinutes(-1);
+        (await SendKernelAsync(host, "term-s15-exec", new RegisterParticipant(tenantId, participantId, $"part-s15-{participantId.Value:N}", "Register participant"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s15-exec", new ScreenParticipant(tenantId, enrollmentId, participantId, studySiteId, SubjectCode.From("S15-001"), tCollect.AddMinutes(-1), $"scr-s15-{enrollmentId.Value:N}", "Screen participant"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s15-exec", new ChangeEnrollmentStatus(tenantId, enrollmentId, EnrollmentStatus.Enrolled, tCollect, $"enr-s15-{enrollmentId.Value:N}", "Enroll participant"))).IsSuccess.Should().BeTrue();
+
+        string promotedContent = await ReadProtocolVersionContentAsync(connection, pvId.Value);
+        ProtocolDesign design = ProtocolDesignDocument.Read(promotedContent).Design!;
+        CollectionSpec spec = design.CollectionSpecs.Single(s => s.Items.Any(i => i.Id == "Activity_1.BiomedicalConcept_2"));
+        CollectionItem sexItem = spec.Items.Single(i => i.Id == "Activity_1.BiomedicalConcept_2");
+        sexItem.Terminology.Should().Be(new TerminologyBinding(csvId, "C66731", ["C16576", "C20197"]));
+
+        CollectionInstanceId colId = CollectionInstanceId.New();
+        (await SendKernelAsync(
+            host, "term-s15-exec", new OpenCollectionInstance(tenantId, colId, enrollmentId, spec.Id, PlannedActivityId: null, tCollect, $"open-s15-{colId.Value:N}", "Open Activity_1"))).IsSuccess.Should().BeTrue();
+
+        // 1. RecordCollectedValues rejects C17998 (Unknown) and C45908 (Intersex) even though both are in registered C66731.
+        CommandResult<CollectedValuesState> rejectedUnknown = await SendKernelAsync(
+            host,
+            "term-s15-exec",
+            new RecordCollectedValues(
+                tenantId, colId, enrollmentId,
+                [new CollectedValue(sexItem.Id, new CodedValue(csvId, "C17998"), 0, ObservationId.New(), tCollect)],
+                $"rec-unk-s15-{colId.Value:N}", "Attempt out-of-subset C17998"));
+        rejectedUnknown.IsSuccess.Should().BeFalse("C17998 is excluded from protocol AllowedCodes subset");
+        rejectedUnknown.Error!.Code.Should().Be(CollectionErrors.ValuesInvalid.Code);
+        rejectedUnknown.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+
+        CommandResult<CollectedValuesState> rejectedIntersex = await SendKernelAsync(
+            host,
+            "term-s15-exec",
+            new RecordCollectedValues(
+                tenantId, colId, enrollmentId,
+                [new CollectedValue(sexItem.Id, new CodedValue(csvId, "C45908"), 0, ObservationId.New(), tCollect)],
+                $"rec-int-s15-{colId.Value:N}", "Attempt out-of-subset C45908"));
+        rejectedIntersex.IsSuccess.Should().BeFalse("C45908 is excluded from protocol AllowedCodes subset");
+        rejectedIntersex.Error!.Code.Should().Be(CollectionErrors.ValuesInvalid.Code);
+        rejectedIntersex.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+
+        // 2. RecordCollectedValues accepts C20197 (Male).
+        ObservationId sexObsId = ObservationId.New();
+        CommandResult<CollectedValuesState> acceptedMale = await SendKernelAsync(
+            host,
+            "term-s15-exec",
+            new RecordCollectedValues(
+                tenantId, colId, enrollmentId,
+                [new CollectedValue(sexItem.Id, new CodedValue(csvId, "C20197"), 0, sexObsId, tCollect)],
+                $"rec-male-s15-{colId.Value:N}", "Record subset member C20197"));
+        acceptedMale.IsSuccess.Should().BeTrue(acceptedMale.Error?.Message);
+
+        // 3. CorrectObservation rejects C17998 (out-of-subset) and accepts C16576 (Female, in-subset).
+        CommandResult<ObservationState> rejectedCorrection = await SendKernelAsync(
+            host,
+            "term-s15-exec",
+            new CorrectObservation(
+                tenantId, sexObsId, enrollmentId, new CodedValue(csvId, "C17998"), 1,
+                $"corr-bad-s15-{sexObsId.Value:N}", "Attempt correction to out-of-subset C17998"));
+        rejectedCorrection.IsSuccess.Should().BeFalse("CorrectObservation must enforce protocol AllowedCodes subset");
+        rejectedCorrection.Error!.Code.Should().Be(CollectionErrors.ValuesInvalid.Code);
+        rejectedCorrection.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+
+        CommandResult<ObservationState> acceptedCorrection = await SendKernelAsync(
+            host,
+            "term-s15-exec",
+            new CorrectObservation(
+                tenantId, sexObsId, enrollmentId, new CodedValue(csvId, "C16576"), 1,
+                $"corr-ok-s15-{sexObsId.Value:N}", "Correct to subset member C16576"));
+        acceptedCorrection.IsSuccess.Should().BeTrue(acceptedCorrection.Error?.Message);
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task Scenario16_TerminologyDecisionGuardrails_RefuseCodelistLessCdiscCtAllowDictionaryWholeReleaseAndRefuseFutureSponsorDate()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s16");
+
+        CodeSystemId sdtmId = CodeSystemId.New();
+        CodeSystemVersionId sdtmVersionId = CodeSystemVersionId.New();
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s16-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, sdtmId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open, $"reg-sdtm-s16-{sdtmId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId, sdtmVersionId, sdtmId, "2024-09-27", new DateOnly(2024, 9, 27),
+                    new TerminologyPackage("7777777777777777777777777777777777777777777777777777777777777777", "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 256, "application/json"),
+                    [
+                        new CodeSystemEntryData("C16576", "Female", GroupCode: "C66731", SubmissionValue: "F"),
+                        new CodeSystemEntryData("C20197", "Male", GroupCode: "C66731", SubmissionValue: "M"),
+                    ],
+                    $"imp-sdtm-s16-{sdtmVersionId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s16-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        // 1. CDISC CT with unmapped BC property (no codelist) must fail closed with 422 (no membership matching).
+        string unmappedCdiscUsdm = BuildUsdmWithCodeSystem(KnownCodeSystems.SdtmCt, "2024-09-27")
+            .Replace("\"code\": \"C28421\"", "\"code\": \"C99999\"", StringComparison.Ordinal)
+            .Replace("\"name\": \"SEX\"", "\"name\": \"UNMAPPED_PROP\"", StringComparison.Ordinal);
+        HttpResponseMessage unmappedResp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", unmappedCdiscUsdm, [], [], "Compile unmapped CDISC CT", "usdm_json", "unmapped.usdm.json"),
+            SnakeCaseJson,
+            Ct);
+        string unmappedBody = await unmappedResp.Content.ReadAsStringAsync(Ct);
+        unmappedResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, unmappedBody);
+        unmappedBody.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+
+        // 2. Future-dated sponsor codelist (2099-01-01 > IClock compile date) must fail closed with 422 BLUEPRINT.TERMINOLOGY_INVALID.
+        string futureSponsorUsdm = BuildUsdmWithCodeSystem("https://sponsor.example.org/terminology/future", "2099-01-01");
+        HttpResponseMessage futureResp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", futureSponsorUsdm, [], [], "Compile future sponsor codelist", "usdm_json", "future.usdm.json"),
+            SnakeCaseJson,
+            Ct);
+        string futureBody = await futureResp.Content.ReadAsStringAsync(Ct);
+        futureResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, futureBody);
+        futureBody.Should().Contain("BLUEPRINT.TERMINOLOGY_INVALID");
+        futureBody.Should().Contain("2099-01-01");
+
+        // 3. Sponsor-extended CDISC CT codelist (extra code not in registered C66731) must fail closed with 409 BLUEPRINT.TERMINOLOGY_CONFLICT.
+        string extendedCdiscUsdm = BuildUsdmWithCodeSystem(KnownCodeSystems.SdtmCt, "2024-09-27")
+            .Replace("\"code\": \"F\", \"decode\": \"Female\"", "\"code\": \"C16576\", \"decode\": \"Female\"", StringComparison.Ordinal)
+            .Replace("\"code\": \"M\", \"decode\": \"Male\"", "\"code\": \"SPONSOR_EXTRA\", \"decode\": \"Sponsor Extra\"", StringComparison.Ordinal);
+        HttpResponseMessage extendedResp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", extendedCdiscUsdm, [], [], "Compile extended CDISC CT", "usdm_json", "extended.usdm.json"),
+            SnakeCaseJson,
+            Ct);
+        string extendedBody = await extendedResp.Content.ReadAsStringAsync(Ct);
+        extendedResp.StatusCode.Should().Be(HttpStatusCode.Conflict, extendedBody);
+        extendedBody.Should().Contain("BLUEPRINT.TERMINOLOGY_CONFLICT");
+
+        (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "all three rejected compilations must stage nothing");
     }
 
     private static async Task<CommandResult<TResult>> SendKernelAsync<TResult>(

@@ -1,14 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 
-using Cadence.Kernel;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Knowledge;
 
@@ -109,50 +107,99 @@ internal static class BlueprintStandardTerminologyResolver
         return false;
     }
 
-    internal static async ValueTask<(string? MatchedGroup, bool Ambiguous)> TryMatchUniqueRegisteredGroupAsync(
-        IConceptRegistry conceptRegistry,
-        TenantId tenant,
-        CodeSystemVersionId versionId,
-        IReadOnlyList<CodeSystemEntryData> candidateEntries,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Returns true when <paramref name="canonicalUri"/> is a CDISC Controlled Terminology code system
+    /// (any CDISC CT package URI or NCI Thesaurus carrying CDISC CT).
+    /// </summary>
+    internal static bool IsCdiscCtUri(string canonicalUri) =>
+        string.Equals(canonicalUri, KnownCodeSystems.NciThesaurus, StringComparison.Ordinal)
+        || KnownCodeSystems.TryGetCdiscCtPackage(canonicalUri, out _);
+
+    /// <summary>
+    /// Parses a sponsor codelist version label as a calendar date when it represents a date (ISO-8601 date,
+    /// slash-delimited date, basic YYYYMMDD date, or ISO-8601 timestamp). Non-date version labels such as
+    /// <c>v1</c> or <c>2.0</c> return <c>false</c>.
+    /// </summary>
+    internal static bool TryParseVersionDate(string? rawVersion, out DateOnly parsedDate)
     {
-        if (candidateEntries.Count == 0)
+        parsedDate = default;
+        if (string.IsNullOrWhiteSpace(rawVersion))
         {
-            return (null, false);
+            return false;
         }
 
-        IReadOnlyList<CodeSystemEntryView> firstMatches = await conceptRegistry
-            .LookupAsync(tenant, new Coding(versionId, candidateEntries[0].Code), cancellationToken)
-            .ConfigureAwait(false);
-        string[] candidateGroups = [.. firstMatches
-            .Where(static e => !string.IsNullOrWhiteSpace(e.GroupCode))
-            .Select(static e => e.GroupCode!)
+        string trimmed = rawVersion.Trim();
+        if (DateOnly.TryParseExact(
+            trimmed,
+            ["yyyy-MM-dd", "yyyy/MM/dd", "yyyyMMdd"],
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out parsedDate))
+        {
+            return true;
+        }
+
+        if (DateTimeOffset.TryParseExact(
+            trimmed,
+            ["yyyy-MM-ddTHH:mm:ssK", "yyyy-MM-ddTHH:mm:ss.fffK", "yyyy-MM-ddTHH:mm:ss.fffffffK"],
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out DateTimeOffset parsedTimestamp))
+        {
+            parsedDate = DateOnly.FromDateTime(parsedTimestamp.UtcDateTime);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Validates protocol-supplied entries against a registered standard codelist group.
+    /// Permits either an exact full-codelist match (<paramref name="allowedCodes"/> is <c>null</c>) or a strict
+    /// protocol subset (<paramref name="allowedCodes"/> contains the sorted distinct allowed codes).
+    /// Rejects any code absent from the registered codelist or any conflicting display/submission value.
+    /// </summary>
+    internal static bool ValidateStandardEntries(
+        IReadOnlyList<CodeSystemEntryView> existingGroup,
+        IReadOnlyList<CodeSystemEntryData> candidateEntries,
+        out IReadOnlyList<string>? allowedCodes,
+        out string? mismatchDetail)
+    {
+        var existingByCode = existingGroup.ToDictionary(static e => e.Code, StringComparer.Ordinal);
+        foreach (CodeSystemEntryData candidate in candidateEntries)
+        {
+            if (!existingByCode.TryGetValue(candidate.Code, out CodeSystemEntryView? existing))
+            {
+                allowedCodes = null;
+                mismatchDetail = $"code '{candidate.Code}' is not present in the registered codelist.";
+                return false;
+            }
+
+            if (!string.Equals(existing.Display, candidate.Display, StringComparison.Ordinal))
+            {
+                allowedCodes = null;
+                mismatchDetail = $"code '{candidate.Code}' display '{candidate.Display}' conflicts with registered display '{existing.Display}'.";
+                return false;
+            }
+
+            if (candidate.SubmissionValue is not null
+                && !string.Equals(existing.SubmissionValue, candidate.SubmissionValue, StringComparison.Ordinal))
+            {
+                allowedCodes = null;
+                mismatchDetail = $"code '{candidate.Code}' submission value '{candidate.SubmissionValue}' conflicts with registered '{existing.SubmissionValue ?? "(none)"}'.";
+                return false;
+            }
+        }
+
+        string[] distinctCandidateCodes = [.. candidateEntries
+            .Select(static e => e.Code)
             .Distinct(StringComparer.Ordinal)
-            .OrderBy(static g => g, StringComparer.Ordinal)];
-
-        string? matchedGroup = null;
-        foreach (string groupCode in candidateGroups)
-        {
-            IReadOnlyList<CodeSystemEntryView> groupEntries = await conceptRegistry
-                .GetGroupAsync(tenant, versionId, groupCode, cancellationToken)
-                .ConfigureAwait(false);
-            if (groupEntries.Count == 0)
-            {
-                continue;
-            }
-
-            if (EntriesMatch(groupEntries, candidateEntries, out _))
-            {
-                if (matchedGroup is not null)
-                {
-                    return (null, true);
-                }
-
-                matchedGroup = groupCode;
-            }
-        }
-
-        return (matchedGroup, false);
+            .OrderBy(static c => c, StringComparer.Ordinal)];
+        allowedCodes = distinctCandidateCodes.Length < existingByCode.Count
+            ? distinctCandidateCodes
+            : null;
+        mismatchDetail = null;
+        return true;
     }
 
     internal static bool EntriesMatch(

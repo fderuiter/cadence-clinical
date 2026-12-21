@@ -171,6 +171,62 @@ public sealed class ProtocolDesignTests
             "rand.1: artifact is empty; leave it out or name the artifact.");
     }
 
+    /// <summary>TerminologyBinding.AllowedCodes round-trips cleanly, omits JSON when null, and rejects invalid shapes.</summary>
+    [Fact(DisplayName = "Read_ValidatesAndRoundTripsTerminologyBindingAllowedCodes")]
+    [KernelRule("K-SEM-1")]
+    public void ReadValidatesAndRoundTripsTerminologyBindingAllowedCodes()
+    {
+        var complete = Complete();
+        var spec = complete.CollectionSpecs[0];
+        var csVersion = spec.Items[1].Terminology!.CodeSystemVersionId;
+
+        // 1. Valid subset round-trips and compares equal by value.
+        var subsetBinding = new TerminologyBinding(csVersion, "C66731", ["C16576", "C20197"]);
+        subsetBinding.Should().Be(new TerminologyBinding(csVersion, "C66731", ["C16576", "C20197"]));
+        subsetBinding.Should().NotBe(new TerminologyBinding(csVersion, "C66731"));
+
+        var validDesign = complete with
+        {
+            CollectionSpecs = [spec with { Items = [spec.Items[0], spec.Items[1] with { Terminology = subsetBinding }] }],
+        };
+        var validJson = ProtocolDesignDocument.Write(validDesign);
+        validJson.Should().Contain("\"allowedCodes\":[\"C16576\",\"C20197\"]");
+        var parsedValid = ProtocolDesignDocument.Read(validJson);
+        parsedValid.IsValid.Should().BeTrue(string.Join("; ", parsedValid.Problems));
+        parsedValid.Design!.CollectionSpecs[0].Items[1].Terminology.Should().Be(subsetBinding);
+
+        // 2. Null AllowedCodes omits allowedCodes from JSON (backward compatibility).
+        ProtocolDesignDocument.Write(complete).Should().NotContain("allowedCodes");
+
+        // 3. Invalid AllowedCodes shapes fail closed.
+        var invalidDesign = complete with
+        {
+            CollectionSpecs =
+            [
+                spec with
+                {
+                    Items =
+                    [
+                        spec.Items[0] with { Terminology = new TerminologyBinding(csVersion, null, ["C16576"]) },
+                        spec.Items[1] with { Terminology = new TerminologyBinding(csVersion, "C66731", ["C16576", " ", "C16576"]) },
+                    ],
+                },
+            ],
+        };
+        var parsedInvalid = ProtocolDesignDocument.Read(ProtocolDesignDocument.Write(invalidDesign));
+        parsedInvalid.IsValid.Should().BeFalse();
+        parsedInvalid.Problems.Should().Contain("item.sbp: terminology allowedCodes requires a codelist.");
+        parsedInvalid.Problems.Should().Contain("item.position: terminology allowedCodes contains a blank code.");
+        parsedInvalid.Problems.Should().Contain("item.position: terminology allowedCodes contains duplicate code 'C16576'.");
+
+        var emptySubsetDesign = complete with
+        {
+            CollectionSpecs = [spec with { Items = [spec.Items[0], spec.Items[1] with { Terminology = new TerminologyBinding(csVersion, "C66731", []) }] }],
+        };
+        ProtocolDesignDocument.Read(ProtocolDesignDocument.Write(emptySubsetDesign)).Problems
+            .Should().Contain("item.position: terminology allowedCodes cannot be empty; omit it to allow the full codelist.");
+    }
+
     /// <summary>
     /// An estimand's compared interventions must be interventions of the design, and an intercurrent-event strategy
     /// stated only in words (as USDM allows) must carry those words; the valid forms round trip.

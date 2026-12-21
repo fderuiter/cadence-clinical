@@ -177,6 +177,13 @@ public sealed class ObservationValueTests
         position.Admits(new CodedValue(CdiscCt, "C62166")).Should().BeNull();
         position.Admits(new CodedValue(CodeSystemVersionId.New(), "C62166")).Should().Contain("code-system version");
 
+        var sexSubset = new CollectionItem("sex", Systolic, Terminology: new TerminologyBinding(CdiscCt, "C66731", ["C16576", "C20197"]));
+        sexSubset.Admits(new CodedValue(CdiscCt, "C20197")).Should().BeNull();
+        sexSubset.Admits(new CodedValue(CdiscCt, "C16576")).Should().BeNull();
+        sexSubset.Admits(new CodedValue(CdiscCt, "C17998")).Should().Contain("allowed subset").And.Contain("C66731");
+        sexSubset.Admits(new CodedValue(CdiscCt, "C45908")).Should().Contain("allowed subset").And.Contain("C66731");
+        sexSubset.Admits(new MissingValue(NullFlavor.Unknown)).Should().BeNull();
+
         onset.Admits(new DateTimeValue("2026-03")).Should().BeNull();
         onset.Admits(new TextValue("March 2026")).Should().Contain("takes a DateTime value");
 

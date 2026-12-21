@@ -150,6 +150,11 @@ internal static class BlueprintDesignCompilationPipeline
                 errorCode = "BLUEPRINT.TERMINOLOGY_UNAVAILABLE";
                 statusCode = StatusCodes.Status503ServiceUnavailable;
             }
+            else if (terminologySession.HasInvalidTerminology)
+            {
+                errorCode = "BLUEPRINT.TERMINOLOGY_INVALID";
+                statusCode = StatusCodes.Status422UnprocessableEntity;
+            }
             else if (terminologySession.HasUnregisteredStandardTerminology)
             {
                 errorCode = "BLUEPRINT.TERMINOLOGY_UNREGISTERED";

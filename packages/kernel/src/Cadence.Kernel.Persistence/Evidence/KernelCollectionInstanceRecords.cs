@@ -1502,7 +1502,7 @@ internal sealed class KernelCollectionInstanceRecords(
             }
 
             mapped ??= new Dictionary<string, IReadOnlyList<CodelistOptionView>>(StringComparer.Ordinal);
-            mapped[item.Id] = groups.GetValueOrDefault((terminology.CodeSystemVersionId, terminology.Codelist)) ?? [];
+            mapped[item.Id] = [.. (groups.GetValueOrDefault((terminology.CodeSystemVersionId, terminology.Codelist)) ?? []).Where(o => terminology.AllowsCode(o.Code))];
         }
 
         return mapped;
