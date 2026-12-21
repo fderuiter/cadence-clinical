@@ -12,7 +12,7 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:2a660309f71c98a08ed4f643fa97af
 
 # Install curl, git, procps, and netcat-traditional for developer introspection
 RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install -y --no-install-recommends \
-    curl=8.18.0-1ubuntu2.8 \
+    curl=8.18.0-1ubuntu2.9 \
     git=1:2.53.0-1ubuntu1.2 \
     procps=2:4.0.4-9ubuntu1 \
     netcat-traditional=1.10-50.1build1 \
@@ -163,7 +163,7 @@ RUN set -eu; \
         sleep 5; \
     done; \
     DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install -y --no-install-recommends \
-        curl=8.18.0-1ubuntu2.8 \
+        curl=8.18.0-1ubuntu2.9 \
         libc-bin=2.43-2ubuntu2.8 \
         libc-gconv-modules-extra=2.43-2ubuntu2.8 \
         libc6=2.43-2ubuntu2.8 \
