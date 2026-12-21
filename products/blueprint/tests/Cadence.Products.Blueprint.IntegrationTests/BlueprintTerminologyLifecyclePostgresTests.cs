@@ -849,6 +849,77 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
     [Fact]
     [KernelRule("K-TRUTH-1")]
     [KernelRule("K-SEM-1")]
+    public async Task Scenario9b_NullStagedTerminologySha256AndEditedReleasedOn_RejectedAtPromotionWith422AndZeroSideEffects()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s9b");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s9b-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact build = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "tamper-null-sha.usdm.json");
+
+        // Simulate a direct DB edit that NULLs StagedTerminologySha256 on a post-migration build and changes ReleasedOn in StagedTerminologyJson.
+        await using (var conn = new NpgsqlConnection(connection))
+        {
+            await conn.OpenAsync(Ct);
+            await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(Ct);
+            await using (var bypassCmd = new NpgsqlCommand("SET LOCAL session_replication_role = 'replica';", conn, tx))
+            {
+                await bypassCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using (var nullShaCmd = new NpgsqlCommand(
+                """
+                UPDATE blueprint.blueprint_protocol_builds
+                SET "StagedTerminologySha256" = NULL
+                WHERE "Id" = @id
+                """,
+                conn,
+                tx))
+            {
+                nullShaCmd.Parameters.AddWithValue("id", build.BuildId);
+                (await nullShaCmd.ExecuteNonQueryAsync(Ct)).Should().Be(1);
+            }
+
+            await using (var editReleaseCmd = new NpgsqlCommand(
+                """
+                UPDATE blueprint.blueprint_compilation_artifacts
+                SET "StagedTerminologyJson" = regexp_replace("StagedTerminologyJson", '"ReleasedOn":"[0-9]{4}-[0-9]{2}-[0-9]{2}"', '"ReleasedOn":"2020-01-01"')
+                WHERE "BuildId" = @id
+                """,
+                conn,
+                tx))
+            {
+                editReleaseCmd.Parameters.AddWithValue("id", build.BuildId);
+                (await editReleaseCmd.ExecuteNonQueryAsync(Ct)).Should().Be(1);
+            }
+
+            await tx.CommitAsync(Ct);
+        }
+
+        HttpResponseMessage promoteResp = await SendPromoteRequestAsync(
+            host, client, lead, clinicalTenant, build.BuildId, "Attempt promote after nulling StagedTerminologySha256 and editing ReleasedOn");
+        string promoteBody = await promoteResp.Content.ReadAsStringAsync(Ct);
+
+        promoteResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, promoteBody);
+        promoteBody.Should().Contain("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
+
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(0, "null checksum + edited ReleasedOn must register nothing in Core Kernel");
+        (await CountProtocolVersionsAsync(connection, tenantId.Value)).Should().Be(0, "null checksum + edited ReleasedOn must write no promoted draft");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
     [KernelRule("K-PROT-2")]
     public async Task Scenario10_RetryAfterPartialFailure_ReusesRegisteredVersionWithoutDuplicateWritesOrAuditEvents()
     {
@@ -1150,6 +1221,68 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         accepted.IsSuccess.Should().BeTrue(accepted.Error?.Message);
     }
 
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task Scenario13_MissingCodelistInRegisteredNonStandardSystemWithNoEntries_FailsClosedWith422AndStagesNothing()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s13");
+
+        const string sponsorSystemUri = "https://sponsor.example.org/terminology/custom";
+        CodeSystemId csId = CodeSystemId.New();
+        CodeSystemVersionId csvId = CodeSystemVersionId.New();
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s13-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, csId, sponsorSystemUri, "Sponsor Custom Terminology", "Sponsor", LicenseClass.Open, $"reg-s13-{csId.Value:N}", "Seed sponsor custom terminology"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId,
+                    csvId,
+                    csId,
+                    "v1",
+                    new DateOnly(2026, 1, 15),
+                    new TerminologyPackage("6666666666666666666666666666666666666666666666666666666666666666", "sponsor-custom-v1.json", sponsorSystemUri, 128, "application/json"),
+                    [
+                        new CodeSystemEntryData("A", "Alpha", GroupCode: "OTHER", SubmissionValue: "A"),
+                        new CodeSystemEntryData("B", "Beta", GroupCode: "OTHER", SubmissionValue: "B"),
+                    ],
+                    $"imp-s13-{csvId.Value:N}",
+                    "Seed sponsor custom terminology without MISSING_CL"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s13-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        string odmMissingSponsorCodelist = BuildOdmWithExternalCodelist("MISSING_CL", sponsorSystemUri, "v1");
+        HttpResponseMessage resp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", odmMissingSponsorCodelist, [], [], "Compile missing sponsor codelist without entries", "odm_xml", "missing-sponsor-cl.odm.xml"),
+            SnakeCaseJson,
+            Ct);
+        string body = await resp.Content.ReadAsStringAsync(Ct);
+
+        resp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, body);
+        body.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        body.Should().Contain("MISSING_CL");
+        body.Should().Contain("v1");
+
+        (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "missing codelist in registered non-standard system must stage nothing");
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1, "missing codelist compile must register nothing new");
+    }
+
     private static async Task<CommandResult<TResult>> SendKernelAsync<TResult>(
         SingleProductTestHost host,
         string actorSubject,
@@ -1167,7 +1300,10 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
     }
 
     private static string BuildOdmWithExternalSexCodelist() =>
-        """
+        BuildOdmWithExternalCodelist("SEX", "sdtmct", "2024-09-27");
+
+    private static string BuildOdmWithExternalCodelist(string codelistOid, string dictionary, string version) =>
+        $$"""
         <?xml version="1.0" encoding="UTF-8"?>
         <ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2" FileType="Snapshot" FileOID="OID-ODM-PG-EXT-CL" CreationDateTime="2026-12-01T10:00:00Z">
           <Study OID="S.PGEXT1">
@@ -1191,10 +1327,10 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
               </ItemGroupDef>
               <ItemDef OID="I.SEX" Name="Sex" DataType="text">
                 <Question><TranslatedText xml:lang="en">Biological Sex</TranslatedText></Question>
-                <CodeListRef CodeListOID="SEX"/>
+                <CodeListRef CodeListOID="{{codelistOid}}"/>
               </ItemDef>
-              <CodeList OID="SEX" Name="Sex" DataType="text">
-                <ExternalCodeList Dictionary="sdtmct" Version="2024-09-27"/>
+              <CodeList OID="{{codelistOid}}" Name="{{codelistOid}}" DataType="text">
+                <ExternalCodeList Dictionary="{{dictionary}}" Version="{{version}}"/>
               </CodeList>
             </MetaDataVersion>
           </Study>

@@ -67,6 +67,7 @@ internal static class BlueprintPromotionTerminologyRegistrar
     public static async Task<IReadOnlyList<Guid>> RegisterAsync(
         TenantId tenant,
         IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> stagedVersions,
+        DateOnly compiledOnUtc,
         string promotionIdempotencyKey,
         string reasonForChange,
         IKernelCommandSender kernelCommands,
@@ -84,8 +85,8 @@ internal static class BlueprintPromotionTerminologyRegistrar
         }
 
         // Verify every staged descriptor's entries, SHA-256 digest, version label suffix, deterministic version ID,
-        // and licence class BEFORE dispatching any Core Kernel write command (CAD-3348).
-        VerifyStagedDescriptors(tenant, stagedVersions);
+        // release date bound, and licence class BEFORE dispatching any Core Kernel write command (CAD-3348).
+        VerifyStagedDescriptors(tenant, stagedVersions, compiledOnUtc);
 
         if (conceptRegistry is null)
         {
@@ -220,9 +221,10 @@ internal static class BlueprintPromotionTerminologyRegistrar
         return registeredVersionIds;
     }
 
-    private static void VerifyStagedDescriptors(
+    internal static void VerifyStagedDescriptors(
         TenantId tenant,
-        IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> stagedVersions)
+        IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> stagedVersions,
+        DateOnly compiledOnUtc)
     {
         foreach (BlueprintStagedCodeSystemVersionDescriptor staged in stagedVersions)
         {
@@ -275,6 +277,12 @@ internal static class BlueprintPromotionTerminologyRegistrar
             {
                 throw CreateIntegrityMismatch(
                     $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' package format '{staged.Package.Format}' does not match required '{BlueprintTerminologyResolutionSession.CodelistPackageFormat}'.");
+            }
+
+            if (staged.ReleasedOn > compiledOnUtc)
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' release date '{staged.ReleasedOn:yyyy-MM-dd}' cannot be after build compilation date '{compiledOnUtc:yyyy-MM-dd}'.");
             }
 
             if (staged.Entries.Any(static e => e is null || string.IsNullOrWhiteSpace(e.Code)))

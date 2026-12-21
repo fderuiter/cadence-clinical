@@ -944,17 +944,10 @@ public sealed class BlueprintTerminologyStagingTests
         commands.SentCommands.Should().BeEmpty("tampered staged terminology must be rejected before any Core Kernel command is dispatched");
     }
 
-    [Theory]
-    [InlineData("synonym")]
-    [InlineData("licence_licensed")]
-    [InlineData("system_uri")]
-    [InlineData("system_name")]
-    [InlineData("publisher")]
-    [InlineData("package_format")]
-    [InlineData("package_file_name")]
+    [Fact]
     [KernelRule("K-TRUTH-1")]
     [KernelRule("K-SEM-1")]
-    public async Task PromoteBuild_WhenLegacyBuildWithoutStagedChecksumHasTamperedDescriptor_RejectsWith422(string tamperMode)
+    public async Task PromoteBuild_WhenStagedTerminologySha256IsNullAndReleasedOnEdited_RejectsWith422AndDispatchesZeroCommands()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         var (compiler, promotion, commands, _, db) = CreateSut();
@@ -966,7 +959,7 @@ public sealed class BlueprintTerminologyStagingTests
 
         BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
             caller,
-            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile before legacy tamper", "usdm_json"),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile before null-checksum tamper", "usdm_json"),
             ct);
 
         BlueprintProtocolBuild build = await db.ProtocolBuilds.SingleAsync(x => x.Id == compiled.BuildId, ct);
@@ -974,22 +967,66 @@ public sealed class BlueprintTerminologyStagingTests
 
         BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
         JsonArray stagedArray = JsonNode.Parse(record.StagedTerminologyJson)!.AsArray();
-        ApplyTamper(stagedArray[0]!.AsObject(), tamperMode);
+        ApplyTamper(stagedArray[0]!.AsObject(), "released_on");
         db.Entry(record).Property(r => r.StagedTerminologyJson).CurrentValue = stagedArray.ToJsonString();
         await db.SaveChangesAsync(ct);
 
         Func<Task> act = () => promotion.PromoteBuildAsync(
             caller,
             compiled.BuildId,
-            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote legacy tampered descriptor"),
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote build with null checksum and edited ReleasedOn"),
             "designer-term-1",
-            "sig-tamper-legacy-1",
+            "sig-tamper-null-checksum-1",
             ct);
 
         BlueprintPromotionException ex = (await act.Should().ThrowAsync<BlueprintPromotionException>()).Which;
         ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
         ex.ErrorCode.Should().Be("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
         commands.SentCommands.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("synonym")]
+    [InlineData("licence_licensed")]
+    [InlineData("released_on_future")]
+    [InlineData("system_uri")]
+    [InlineData("system_name")]
+    [InlineData("publisher")]
+    [InlineData("package_format")]
+    [InlineData("package_file_name")]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task VerifyStagedDescriptors_WhenDescriptorTampered_RejectsWith422(string tamperMode)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, _, _, _, db) = CreateSut();
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenant);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile before descriptor verification", "usdm_json"),
+            ct);
+
+        BlueprintProtocolBuild build = await db.ProtocolBuilds.SingleAsync(x => x.Id == compiled.BuildId, ct);
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        JsonArray stagedArray = JsonNode.Parse(record.StagedTerminologyJson)!.AsArray();
+        ApplyTamper(stagedArray[0]!.AsObject(), tamperMode);
+
+        IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> descriptors =
+            BlueprintPromotionTerminologyRegistrar.DeserializeStagedTerminology(stagedArray.ToJsonString());
+
+        Action act = () => BlueprintPromotionTerminologyRegistrar.VerifyStagedDescriptors(
+            TenantId.FromGuid(tenant.Value),
+            descriptors,
+            DateOnly.FromDateTime(build.CompiledAtUtc.UtcDateTime));
+
+        BlueprintPromotionException ex = act.Should().Throw<BlueprintPromotionException>().Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        ex.ErrorCode.Should().Be("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
     }
 
     private static void ApplyTamper(JsonObject descriptor, string tamperMode)
@@ -1019,6 +1056,9 @@ public sealed class BlueprintTerminologyStagingTests
                 break;
             case "released_on":
                 descriptor["ReleasedOn"] = "2020-01-01";
+                break;
+            case "released_on_future":
+                descriptor["ReleasedOn"] = "2099-01-01";
                 break;
             case "system_uri":
                 descriptor["SystemUri"] = "urn:cadence:terminology:tampered";
@@ -1091,6 +1131,80 @@ public sealed class BlueprintTerminologyStagingTests
         session.HasUnregisteredStandardTerminology.Should().BeTrue();
         session.UnregisteredMessages.Should().ContainSingle(m => m.Contains("SEX", StringComparison.Ordinal) && m.Contains("2024-09-27", StringComparison.Ordinal));
         session.GetOrderedStagedVersions().Should().BeEmpty();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenCodelistAbsentFromRegisteredNonStandardSystemAndNoEntries_FailsClosedWith422AndStagesNothing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var (compiler, _, commands, _, db) = CreateSut(registry: registry);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
+        const string sponsorSystemUri = "https://sponsor.example.org/terminology/custom";
+        CodeSystemId existingSystemId = CodeSystemId.New();
+        CodeSystemVersionId existingVersionId = CodeSystemVersionId.New();
+
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(existingSystemId, sponsorSystemUri, "Sponsor Custom Terminology", "Sponsor", LicenseClass.Open),
+            new CodeSystemVersionView(existingVersionId, existingSystemId, sponsorSystemUri, "v1", new DateOnly(2026, 1, 15), LicenseClass.Open, "sha256:sponsor-custom", 2),
+            [
+                new CodeSystemEntryView(existingVersionId, "A", "Alpha", "OTHER", "A", null, []),
+                new CodeSystemEntryView(existingVersionId, "B", "Beta", "OTHER", "B", null, []),
+            ]);
+
+        string odmXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2" FileType="Snapshot" FileOID="OID-SPONSOR-MISSING-CL" CreationDateTime="2026-12-01T10:00:00Z">
+              <Study OID="S.SP1">
+                <GlobalVariables>
+                  <StudyName>Sponsor Missing Codelist Study</StudyName>
+                  <StudyDescription>Sponsor external codelist without entries</StudyDescription>
+                  <ProtocolName>BP-SP-MISSING-001</ProtocolName>
+                </GlobalVariables>
+                <MetaDataVersion OID="MDV.1" Name="v1.0">
+                  <Protocol>
+                    <StudyEventRef StudyEventOID="SE.SCR" OrderNumber="1" Mandatory="Yes"/>
+                  </Protocol>
+                  <StudyEventDef OID="SE.SCR" Name="Screening" Repeating="No" Type="Scheduled">
+                    <FormRef FormOID="F.DM" OrderNumber="1" Mandatory="Yes"/>
+                  </StudyEventDef>
+                  <FormDef OID="F.DM" Name="Demographics" Repeating="No">
+                    <ItemGroupRef ItemGroupOID="IG.DM" OrderNumber="1" Mandatory="Yes"/>
+                  </FormDef>
+                  <ItemGroupDef OID="IG.DM" Name="Demographics Group" Repeating="No">
+                    <ItemRef ItemOID="I.CUSTOM" OrderNumber="1" Mandatory="Yes"/>
+                  </ItemGroupDef>
+                  <ItemDef OID="I.CUSTOM" Name="Custom" DataType="text">
+                    <Question><TranslatedText xml:lang="en">Custom Field</TranslatedText></Question>
+                    <CodeListRef CodeListOID="MISSING_CL"/>
+                  </ItemDef>
+                  <CodeList OID="MISSING_CL" Name="Missing Codelist" DataType="text">
+                    <ExternalCodeList Dictionary="https://sponsor.example.org/terminology/custom" Version="v1"/>
+                  </CodeList>
+                </MetaDataVersion>
+              </Study>
+            </ODM>
+            """;
+
+        Func<Task> act = () => compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", odmXml, [], [], "Compile missing sponsor codelist without entries", "odm_xml"),
+            ct);
+
+        BlueprintCompilationException ex = (await act.Should().ThrowAsync<BlueprintCompilationException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        ex.Message.Should().Contain("MISSING_CL").And.Contain("v1");
+        (await db.ProtocolBuilds.CountAsync(ct)).Should().Be(0);
+        (await db.CompilationArtifacts.CountAsync(ct)).Should().Be(0);
+        commands.SentCommands.Should().BeEmpty();
     }
 
     [Fact]

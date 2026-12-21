@@ -154,7 +154,8 @@ internal sealed class BlueprintTerminologyResolutionSession(
                             return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
                         }
 
-                        return new ProtocolTerminologyResolution(null);
+                        return RecordUnregistered(
+                            $"Code system '{trimmedUri}' version '{trimmedVersion}' does not contain codelist '{boundedGroup}'.");
                     }
 
                     return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id));
@@ -278,6 +279,7 @@ internal sealed class BlueprintTerminologyResolutionSession(
 
         DateOnly releasedOn = !string.IsNullOrWhiteSpace(candidate.CodeSystemVersion)
             && DateOnly.TryParseExact(candidate.CodeSystemVersion.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsedRelease)
+            && parsedRelease <= _compileDate
                 ? parsedRelease
                 : _compileDate;
 

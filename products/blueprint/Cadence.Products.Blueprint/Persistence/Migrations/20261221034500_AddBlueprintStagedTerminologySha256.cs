@@ -17,6 +17,16 @@ public partial class AddBlueprintStagedTerminologySha256 : Migration
             type: "character varying(64)",
             maxLength: 64,
             nullable: true);
+
+        migrationBuilder.Sql(
+            """
+            UPDATE blueprint.blueprint_protocol_builds AS b
+            SET "StagedTerminologySha256" = encode(sha256(convert_to(a."StagedTerminologyJson", 'UTF8')), 'hex')
+            FROM blueprint.blueprint_compilation_artifacts AS a
+            WHERE a.tenant_id = b.tenant_id
+              AND a."BuildId" = b."Id"
+              AND b."StagedTerminologySha256" IS NULL;
+            """);
     }
 
     /// <inheritdoc />

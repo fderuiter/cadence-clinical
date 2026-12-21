@@ -104,16 +104,14 @@ public sealed class BlueprintPromotionService(
                 "Persisted canonical USDM payload SHA-256 digest does not match the recorded compilation checksum.");
         }
 
-        if (!string.IsNullOrWhiteSpace(build.StagedTerminologySha256))
+        string recomputedStagedTerminologySha256 = BlueprintDesignCompilationPipeline.ComputeSha256Hex(artifact.StagedTerminologyJson);
+        if (string.IsNullOrWhiteSpace(build.StagedTerminologySha256)
+            || !string.Equals(recomputedStagedTerminologySha256, build.StagedTerminologySha256, StringComparison.OrdinalIgnoreCase))
         {
-            string recomputedStagedTerminologySha256 = BlueprintDesignCompilationPipeline.ComputeSha256Hex(artifact.StagedTerminologyJson);
-            if (!string.Equals(recomputedStagedTerminologySha256, build.StagedTerminologySha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new BlueprintPromotionException(
-                    "BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH",
-                    StatusCodes.Status422UnprocessableEntity,
-                    "Persisted staged terminology payload SHA-256 digest does not match the recorded compilation checksum.");
-            }
+            throw new BlueprintPromotionException(
+                "BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH",
+                StatusCodes.Status422UnprocessableEntity,
+                "Persisted staged terminology payload SHA-256 digest does not match the recorded compilation checksum.");
         }
 
         if (build.KernelProtocolVersionId is { } existingKernelVersionId)
@@ -148,6 +146,7 @@ public sealed class BlueprintPromotionService(
             .RegisterAsync(
                 kernelTenant,
                 stagedTerminology,
+                DateOnly.FromDateTime(build.CompiledAtUtc.UtcDateTime),
                 idempotencyKey,
                 reason,
                 _kernelCommands,
