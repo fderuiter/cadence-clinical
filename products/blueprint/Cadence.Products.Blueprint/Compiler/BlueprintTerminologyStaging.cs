@@ -138,7 +138,9 @@ internal sealed class BlueprintTerminologyResolutionSession(
                 cancellationToken).ConfigureAwait(false);
         }
 
-        string? sponsorGroup = boundedGroup ?? BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.PropertyName);
+        string? sponsorGroup = boundedGroup
+            ?? BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.PropertyCode)
+            ?? BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.PropertyName);
         DateOnly? parsedSponsorVersionDate = null;
         if (BlueprintStandardTerminologyResolver.TryParseVersionDate(candidate.CodeSystemVersion, out DateOnly parsedDate))
         {

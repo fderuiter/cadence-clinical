@@ -58,16 +58,48 @@ internal static class CdiscBiomedicalConceptCodelistMap
     private static readonly PinnedCdiscCodelistMapping AeAcn =
         new("AE.AEACN", "C66767", "Action Taken with Study Treatment", CdiscSourceReference);
 
+    /// <summary>
+    /// Pinned property concept-code mappings with repo-seeded CDISC provenance.
+    /// Every target codelist code is verified against CDISC SDTMIG v3.4
+    /// (<c>docs/CDISC/Library/Data_Tabulation/SDTMIG_v3.4.json</c>).
+    /// </summary>
     private static readonly FrozenDictionary<string, PinnedCdiscCodelistMapping> ByConceptCode =
         new Dictionary<string, PinnedCdiscCodelistMapping>(StringComparer.Ordinal)
         {
+            // CDISC Glossary CT 2024-09-27 (docs/CDISC/Library/Terminology/Glossary_CT_2024-09-27.json: Code=C28421 "sex")
+            // & pilot fixture (tests/fixtures/usdm/cdisc_usdm4_full_1.json: /mdr/bc/packages/2025-04-01/biomedicalconcepts/C28421).
             ["C28421"] = DmSex,
+
+            // CDISC Glossary CT 2024-09-27 (docs/CDISC/Library/Terminology/Glossary_CT_2024-09-27.json: Code=C17049 "race")
+            // & pilot fixture (tests/fixtures/usdm/cdisc_usdm4_full_1.json: /mdr/bc/packages/2025-04-01/biomedicalconcepts/C17049).
             ["C17049"] = DmRace,
+
+            // CDISC Glossary CT 2024-09-27 (docs/CDISC/Library/Terminology/Glossary_CT_2024-09-27.json: Code=C16564 "ethnicity").
             ["C16564"] = DmEthnic,
+
+            // Pilot fixture (tests/fixtures/usdm/cdisc_usdm4_full_1.json: VSPOS property on Systolic/Diastolic Blood Pressure BCs).
             ["C62164"] = VsPos,
+
+            // CDISC SDTM v2.1 (docs/CDISC/Library/Data_Tabulation/SDTM_v2.1.json: Findings --POS "Position of Subject During Observation").
+            ["C171002"] = VsPos,
+
+            // Pilot fixture (tests/fixtures/usdm/cdisc_usdm4_full_1.json: VSLOC property on Systolic/Diastolic Blood Pressure BCs).
             ["C13717"] = VsLoc,
+
+            // Pilot fixture (tests/fixtures/usdm/cdisc_usdm4_full_1.json: VSLAT property on Systolic/Diastolic Blood Pressure BCs).
             ["C25185"] = VsLat,
+
+            // CDISC SDTM v2.1 (docs/CDISC/Library/Data_Tabulation/SDTM_v2.1.json: Events/Findings --SEV "Severity/Intensity").
             ["C25676"] = AeSev,
+
+            // CDISC SDTM v2.1 (docs/CDISC/Library/Data_Tabulation/SDTM_v2.1.json: Events --SER "Serious Event").
+            ["C82578"] = AeSer,
+
+            // CDISC SDTM v2.1 (docs/CDISC/Library/Data_Tabulation/SDTM_v2.1.json: Events --OUT "Outcome of Event").
+            ["C171001"] = AeOut,
+
+            // CDISC SDTM v2.1 (docs/CDISC/Library/Data_Tabulation/SDTM_v2.1.json: Events --ACN "Action Taken w/ Study Trtmnt or Product").
+            ["C49499"] = AeAcn,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, PinnedCdiscCodelistMapping> BySdtmVariableName =
@@ -95,10 +127,15 @@ internal static class CdiscBiomedicalConceptCodelistMap
             ["AE.AEACN"] = AeAcn,
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
+    internal static IReadOnlyDictionary<string, PinnedCdiscCodelistMapping> ConceptCodeMappings => ByConceptCode;
+
+    internal static IReadOnlyDictionary<string, PinnedCdiscCodelistMapping> SdtmVariableMappings => BySdtmVariableName;
+
     /// <summary>
     /// Resolves a pinned CDISC CT codelist mapping for a Biomedical Concept property.
-    /// Fails closed (returns <c>false</c>) whenever an explicit property concept code is unmapped or neither the
-    /// property code nor variable name has a pinned CDISC mapping.
+    /// Checks <see cref="ByConceptCode"/> first; when a property concept code has no direct entry, falls back to
+    /// <see cref="BySdtmVariableName"/> while preserving fail-closed behavior (returns <c>false</c>, no membership
+    /// matching) whenever neither concept code nor SDTM variable name resolves.
     /// </summary>
     internal static bool TryResolve(
         string? biomedicalConceptCode,
@@ -106,9 +143,10 @@ internal static class CdiscBiomedicalConceptCodelistMap
         string? propertyName,
         [NotNullWhen(true)] out PinnedCdiscCodelistMapping? mapping)
     {
-        if (!string.IsNullOrWhiteSpace(propertyCode))
+        if (!string.IsNullOrWhiteSpace(propertyCode)
+            && ByConceptCode.TryGetValue(propertyCode.Trim(), out mapping))
         {
-            return ByConceptCode.TryGetValue(propertyCode.Trim(), out mapping);
+            return true;
         }
 
         if (!string.IsNullOrWhiteSpace(propertyName)
@@ -127,7 +165,8 @@ internal static class CdiscBiomedicalConceptCodelistMap
             return true;
         }
 
-        if (!string.IsNullOrWhiteSpace(biomedicalConceptCode)
+        if (string.IsNullOrWhiteSpace(propertyCode)
+            && !string.IsNullOrWhiteSpace(biomedicalConceptCode)
             && ByConceptCode.TryGetValue(biomedicalConceptCode.Trim(), out mapping))
         {
             return true;

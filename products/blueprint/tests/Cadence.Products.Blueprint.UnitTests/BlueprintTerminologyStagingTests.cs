@@ -1461,6 +1461,165 @@ public sealed class BlueprintTerminologyStagingTests
         commands.SentCommands.Should().BeEmpty();
     }
 
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task ResolveSession_SponsorLocalUsdmCodelist_PrefersPropertyConceptCodeThenNameThenSourceKey_PreservingPreMergeCompatibility()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TenantId kernelTenant = TenantId.New();
+        DateOnly compileDate = new(2026, 12, 21);
+        CodeSystemEntryData[] entries =
+        [
+            new("F", "Female"),
+            new("M", "Male"),
+        ];
+
+        // 1. Pre-#6728 style candidate (explicit CodelistCode = property concept code "C28421")
+        //    vs post-#6728 USDM candidate (CodelistCode = null, PropertyCode = "C28421", PropertyName = "SEX").
+        var preMergeSession = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry: null, compileDate);
+        ProtocolTerminologyResolution preMerge = await preMergeSession.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                "usdm:BC_SEX:P_SEX",
+                CodelistCode: "C28421",
+                CodelistName: "Sex",
+                CodeSystemUri: "https://sponsor.example.org/codelists/study-sex",
+                CodeSystemName: "Sponsor",
+                CodeSystemVersion: "v1",
+                Entries: entries),
+            ct);
+
+        var conceptCodeFirstSession = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry: null, compileDate);
+        ProtocolTerminologyResolution withPropertyCode = await conceptCodeFirstSession.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                "usdm:BC_SEX:P_SEX",
+                CodelistCode: null,
+                CodelistName: "Sex",
+                CodeSystemUri: "https://sponsor.example.org/codelists/study-sex",
+                CodeSystemName: "Sponsor",
+                CodeSystemVersion: "v1",
+                Entries: entries,
+                BiomedicalConceptCode: "C28421",
+                PropertyCode: "C28421",
+                PropertyName: "SEX"),
+            ct);
+
+        withPropertyCode.Binding.Should().Be(preMerge.Binding,
+            "sponsor-local USDM codelist must prefer PropertyCode before PropertyName to stay compatible with pre-#6728 promoted protocols");
+        withPropertyCode.Binding!.Codelist.Should().Be("C28421");
+        conceptCodeFirstSession.GetOrderedStagedVersions().Should().ContainSingle()
+            .Which.VersionLabel.Should().StartWith("C28421-");
+
+        // 2. Fallback to PropertyName when PropertyCode is absent.
+        var nameFallbackSession = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry: null, compileDate);
+        ProtocolTerminologyResolution withPropertyNameOnly = await nameFallbackSession.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                "usdm:BC_SEX:P_SEX",
+                CodelistCode: null,
+                CodelistName: "Sex",
+                CodeSystemUri: "https://sponsor.example.org/codelists/study-sex",
+                CodeSystemName: "Sponsor",
+                CodeSystemVersion: "v1",
+                Entries: entries,
+                BiomedicalConceptCode: "C28421",
+                PropertyCode: null,
+                PropertyName: "SEX"),
+            ct);
+
+        withPropertyNameOnly.Binding!.Codelist.Should().Be("SEX");
+        nameFallbackSession.GetOrderedStagedVersions().Should().ContainSingle()
+            .Which.VersionLabel.Should().StartWith("SEX-");
+
+        // 3. Fallback to SourceKey when both PropertyCode and PropertyName are absent.
+        var sourceKeyFallbackSession = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry: null, compileDate);
+        ProtocolTerminologyResolution withSourceKeyOnly = await sourceKeyFallbackSession.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                "usdm:BC_SEX:P_SEX",
+                CodelistCode: null,
+                CodelistName: "Sex",
+                CodeSystemUri: "https://sponsor.example.org/codelists/study-sex",
+                CodeSystemName: "Sponsor",
+                CodeSystemVersion: "v1",
+                Entries: entries,
+                BiomedicalConceptCode: null,
+                PropertyCode: null,
+                PropertyName: null),
+            ct);
+
+        withSourceKeyOnly.Binding!.Codelist.Should().Be("usdm:BC_SEX:P_SEX");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CdiscBiomedicalConceptCodelistMap_AllMappedCodelistsMatchSdtmigV34_AndFallbackResolvesUnmappedPropertyCodeByName()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        // 1. Verify every mapped SdtmVariable -> CodelistCode against the repo's SDTMIG_v3.4.json.
+        string sdtmigPath = System.IO.Path.GetFullPath(
+            System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "..", "docs", "CDISC", "Library", "Data_Tabulation", "SDTMIG_v3.4.json"));
+        string sdtmigJson = (await System.IO.File.ReadAllTextAsync(sdtmigPath, ct)).Replace(": NaN", ": null", StringComparison.Ordinal);
+        using var doc = JsonDocument.Parse(sdtmigJson);
+
+        var sdtmigCodelistsByVariable = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (JsonElement variable in doc.RootElement.GetProperty("Variables").EnumerateArray())
+        {
+            string? dataset = variable.GetProperty("Dataset Name").GetString();
+            string? name = variable.GetProperty("Variable Name").GetString();
+            string? codelistCodes = variable.GetProperty("CDISC CT Codelist Code(s)").GetString();
+            if (!string.IsNullOrWhiteSpace(dataset) && !string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(codelistCodes))
+            {
+                sdtmigCodelistsByVariable[$"{dataset}.{name}"] = codelistCodes;
+            }
+        }
+
+        IReadOnlyList<PinnedCdiscCodelistMapping> allMappings = [.. CdiscBiomedicalConceptCodelistMap.ConceptCodeMappings.Values
+            .Concat(CdiscBiomedicalConceptCodelistMap.SdtmVariableMappings.Values)
+            .Distinct()];
+        allMappings.Should().NotBeEmpty();
+
+        foreach (PinnedCdiscCodelistMapping mapping in allMappings)
+        {
+            sdtmigCodelistsByVariable.Should().ContainKey(mapping.SdtmVariable,
+                $"mapped SDTM variable '{mapping.SdtmVariable}' must exist in SDTMIG_v3.4.json");
+            string[] codesInSdtmig = sdtmigCodelistsByVariable[mapping.SdtmVariable]
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            codesInSdtmig.Should().Contain(mapping.CodelistCode,
+                $"mapped codelist '{mapping.CodelistCode}' for '{mapping.SdtmVariable}' must match SDTMIG_v3.4.json");
+        }
+
+        // 2. Verify SDTM v2.1 concept-code keys for AESER, AEOUT, AEACN, and VSPOS.
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C82578", null, out PinnedCdiscCodelistMapping? aeSer).Should().BeTrue();
+        aeSer!.SdtmVariable.Should().Be("AE.AESER");
+        aeSer.CodelistCode.Should().Be("C66742");
+
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C171001", null, out PinnedCdiscCodelistMapping? aeOut).Should().BeTrue();
+        aeOut!.SdtmVariable.Should().Be("AE.AEOUT");
+        aeOut.CodelistCode.Should().Be("C66768");
+
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C49499", null, out PinnedCdiscCodelistMapping? aeAcn).Should().BeTrue();
+        aeAcn!.SdtmVariable.Should().Be("AE.AEACN");
+        aeAcn.CodelistCode.Should().Be("C66767");
+
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C171002", null, out PinnedCdiscCodelistMapping? vsPos).Should().BeTrue();
+        vsPos!.SdtmVariable.Should().Be("VS.VSPOS");
+        vsPos.CodelistCode.Should().Be("C71148");
+
+        // 3. Unmapped property concept code falls back to SDTM variable/property name lookup.
+        CdiscBiomedicalConceptCodelistMap.TryResolve("C25298", "C999999", "VSPOS", out PinnedCdiscCodelistMapping? fallbackVsPos).Should().BeTrue();
+        fallbackVsPos!.CodelistCode.Should().Be("C71148");
+
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C999999", "AESER", out PinnedCdiscCodelistMapping? fallbackAeSer).Should().BeTrue();
+        fallbackAeSer!.CodelistCode.Should().Be("C66742");
+
+        // 4. Fail closed when neither property concept code nor property name resolves (even when parent BC is mapped).
+        CdiscBiomedicalConceptCodelistMap.TryResolve("C28421", "C999999", "CUSTOM_UNMAPPED", out _).Should().BeFalse();
+
+        // 5. Reject contradictory parent BC vs property name fallback.
+        CdiscBiomedicalConceptCodelistMap.TryResolve("C17049", "C999999", "SEX", out _).Should().BeFalse();
+    }
+
     private sealed class RecordingKernelCommandSender : IKernelCommandSender
     {
         public List<object> SentCommands { get; } = [];

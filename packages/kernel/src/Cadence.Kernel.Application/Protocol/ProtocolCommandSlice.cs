@@ -12,6 +12,8 @@ internal sealed class ProtocolCommandSlice : IKernelCommandSlice
     {
         services.AddKernelProtocolHandlers();
         services.TryAddEnumerable(
+            ServiceDescriptor.Transient<IProtocolSubmissionCheck, ProtocolTerminologySubsetCheck>());
+        services.TryAddEnumerable(
             ServiceDescriptor.Singleton<ILegacyRequestHashProvider, ImportProtocolDraftLegacyRequestHashProvider>());
     }
 }

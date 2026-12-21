@@ -369,15 +369,27 @@ public static partial class ProtocolDesignDocument
                         }
 
                         var seenAllowed = new HashSet<string>(StringComparer.Ordinal);
+                        string? previousAllowed = null;
+                        var reportedUnsorted = false;
                         foreach (var allowedCode in allowedCodes)
                         {
                             if (string.IsNullOrWhiteSpace(allowedCode))
                             {
                                 problems.Add($"{item.Id}: terminology allowedCodes contains a blank code.");
                             }
-                            else if (!seenAllowed.Add(allowedCode))
+                            else
                             {
-                                problems.Add($"{item.Id}: terminology allowedCodes contains duplicate code '{allowedCode}'.");
+                                if (!seenAllowed.Add(allowedCode))
+                                {
+                                    problems.Add($"{item.Id}: terminology allowedCodes contains duplicate code '{allowedCode}'.");
+                                }
+                                else if (!reportedUnsorted && previousAllowed is not null && string.CompareOrdinal(previousAllowed, allowedCode) > 0)
+                                {
+                                    problems.Add($"{item.Id}: terminology allowedCodes must be sorted in canonical ordinal order.");
+                                    reportedUnsorted = true;
+                                }
+
+                                previousAllowed = allowedCode;
                             }
                         }
                     }

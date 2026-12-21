@@ -1824,6 +1824,123 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "all three rejected compilations must stage nothing");
     }
 
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROT-2")]
+    public async Task Scenario17_SponsorLocalConceptCodeFirstNamingStability_AndAllowedCodesSubmissionGuardrails()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s17");
+        StudyId amendmentStudyId = await SeedAdditionalStudyAsync(host, tenantId, "s17b");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        var clinicalAmendmentStudy = new ClinicalStudyId(amendmentStudyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s17-lead", clinicalStudy, clinicalAmendmentStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        // 1. Sponsor-local USDM codelist where the property carries a standardCode (C28421) and name (SEX):
+        //    must use concept-code-first naming ("C28421") compatible with pre-#6728 protocols, and reuse across recompilation.
+        string sponsorWithPropertyCode = UsdmWithSponsorCodelistV1.Replace(
+            "\"id\": \"P_SEX\",",
+            "\"id\": \"P_SEX\", \"code\": { \"id\": \"AC_PROP_1\", \"standardCode\": { \"code\": \"C28421\", \"decode\": \"Sex\" } },",
+            StringComparison.Ordinal);
+        sponsorWithPropertyCode.Should().Contain("AC_PROP_1");
+
+        BlueprintCompilationArtifact build1 = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", sponsorWithPropertyCode, "usdm_json", "sponsor-prop-code-v1.usdm.json");
+        JsonElement staged1 = await ReadSingleStagedDescriptorAsync(connection, build1.BuildId);
+        Guid stagedVersionId = staged1.GetProperty("CodeSystemVersionId").GetGuid();
+        staged1.GetProperty("VersionLabel").GetString().Should().StartWith("C28421-");
+
+        BlueprintPromotionResult promoted1 = await PromoteAsync(
+            host, client, lead, clinicalTenant, build1.BuildId, "Promote sponsor codelist with property concept code");
+        await SubmitProtocolForReviewAsync(host, tenantId, ProtocolVersionId.FromGuid(promoted1.KernelProtocolVersionId), "term-s17-lead");
+
+        using (IServiceScope verifyScope = host.Services.CreateScope())
+        {
+            IConceptRegistry registry = verifyScope.ServiceProvider.GetRequiredService<IConceptRegistry>();
+            (await registry.GetGroupAsync(tenantId, CodeSystemVersionId.FromGuid(stagedVersionId), "C28421", Ct))
+                .Select(static e => e.Code).Should().BeEquivalentTo("F", "M");
+        }
+
+        // Recompiling an amendment with the same sponsor-local codelist reuses the registered C28421 version with zero new staging.
+        BlueprintCompilationArtifact build2 = await CompileAsync(
+            client, clinicalTenant, clinicalAmendmentStudy, "v2.0", sponsorWithPropertyCode, "usdm_json", "sponsor-prop-code-v2.usdm.json");
+        (await ReadStagedVersionIdsFromBlueprintDbAsync(connection, build2.BuildId)).Should().BeEmpty();
+
+        // 2. AllowedCodes guardrails on Core Kernel: unsorted rejected at Read/CreateProtocolDraft; out-of-codelist rejected at SubmitProtocolVersionForReview.
+        CodeSystemId sdtmCsId = CodeSystemId.New();
+        CodeSystemVersionId sdtmCsvId = CodeSystemVersionId.New();
+        ConceptRef sexConcept;
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s17-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            sexConcept = await SeedConceptAsync(sender, tenantId, "C28421", "Sex");
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, sdtmCsId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open, $"reg-s17-{sdtmCsId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId, sdtmCsvId, sdtmCsId, "2024-09-27", new DateOnly(2024, 9, 27),
+                    new TerminologyPackage("8888888888888888888888888888888888888888888888888888888888888888", "sdtmct-s17.json", KnownCodeSystems.SdtmCt, 256, "application/json"),
+                    [
+                        new CodeSystemEntryData("C16576", "Female", GroupCode: "C66731", SubmissionValue: "F"),
+                        new CodeSystemEntryData("C20197", "Male", GroupCode: "C66731", SubmissionValue: "M"),
+                    ],
+                    $"imp-s17-{sdtmCsvId.Value:N}", "Seed SDTM CT C66731"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        StudyId subsetStudyId = await SeedAdditionalStudyAsync(host, tenantId, "s17c");
+
+        // 2a. Unsorted AllowedCodes rejected at draft creation (ProtocolDesignDocument.Check -> K.Protocol.ContentInvalid, 422).
+        string unsortedJson = BuildMinimalProtocolContentJson(sexConcept, sdtmCsvId, "C66731", ["C20197", "C16576"]);
+        CommandResult<ProtocolVersionState> unsortedDraft = await SendKernelAsync(
+            host, "term-s17-exec",
+            new CreateProtocolDraft(tenantId, subsetStudyId, ProtocolVersionId.New(), unsortedJson, $"create-unsorted-{Guid.NewGuid():N}", "Attempt unsorted AllowedCodes"));
+        unsortedDraft.IsSuccess.Should().BeFalse("unsorted AllowedCodes must be rejected by ProtocolDesignDocument.Check");
+        unsortedDraft.Error!.Code.Should().Be(ProtocolErrors.ConformanceRejected.Code);
+        unsortedDraft.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        unsortedDraft.Error.Message.Should().Contain("canonical ordinal order");
+
+        // 2b. Sorted AllowedCodes containing an out-of-codelist code rejected at SubmitProtocolVersionForReview (ProtocolTerminologySubsetCheck -> K.Protocol.ReferenceUnknown, 422).
+        ProtocolVersionId outOfCodelistPvId = ProtocolVersionId.New();
+        string outOfCodelistJson = BuildMinimalProtocolContentJson(sexConcept, sdtmCsvId, "C66731", ["C16576", "C99999"]);
+        CommandResult<ProtocolVersionState> outOfCodelistDraft = await SendKernelAsync(
+            host, "term-s17-exec",
+            new CreateProtocolDraft(tenantId, subsetStudyId, outOfCodelistPvId, outOfCodelistJson, $"create-ooc-{outOfCodelistPvId.Value:N}", "Draft with out-of-codelist AllowedCodes"));
+        outOfCodelistDraft.IsSuccess.Should().BeTrue(outOfCodelistDraft.Error?.Message);
+
+        CommandResult<ProtocolVersionState> outOfCodelistSubmit = await SendKernelAsync(
+            host, "term-s17-exec",
+            new SubmitProtocolVersionForReview(tenantId, outOfCodelistPvId, $"sub-ooc-{outOfCodelistPvId.Value:N}", "Attempt submit with out-of-codelist AllowedCodes"));
+        outOfCodelistSubmit.IsSuccess.Should().BeFalse("out-of-codelist AllowedCodes must fail closed at SubmitProtocolVersionForReview");
+        outOfCodelistSubmit.Error!.Code.Should().Be(ProtocolErrors.ReferenceUnknown.Code);
+        outOfCodelistSubmit.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        outOfCodelistSubmit.Error.Message.Should().Contain("C99999").And.Contain("C66731");
+
+        // 2c. Revising to a valid sorted in-codelist subset submits cleanly to InReview.
+        string validSubsetJson = BuildMinimalProtocolContentJson(sexConcept, sdtmCsvId, "C66731", ["C16576", "C20197"]);
+        CommandResult<ProtocolVersionState> revised = await SendKernelAsync(
+            host, "term-s17-exec",
+            new ReviseProtocolDraft(tenantId, outOfCodelistPvId, validSubsetJson, null, $"rev-ok-{outOfCodelistPvId.Value:N}", "Fix AllowedCodes to valid C66731 subset"));
+        revised.IsSuccess.Should().BeTrue(revised.Error?.Message);
+
+        CommandResult<ProtocolVersionState> validSubmit = await SendKernelAsync(
+            host, "term-s17-exec",
+            new SubmitProtocolVersionForReview(tenantId, outOfCodelistPvId, $"sub-ok-{outOfCodelistPvId.Value:N}", "Submit valid sorted AllowedCodes"));
+        validSubmit.IsSuccess.Should().BeTrue(validSubmit.Error?.Message);
+        validSubmit.Value!.Status.Should().Be(ProtocolVersionStatus.InReview);
+    }
+
     private static async Task<CommandResult<TResult>> SendKernelAsync<TResult>(
         SingleProductTestHost host,
         string actorSubject,
@@ -2131,7 +2248,11 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         return res.Value;
     }
 
-    private static string BuildMinimalProtocolContentJson(ConceptRef concept, CodeSystemVersionId csvId, string codelist)
+    private static string BuildMinimalProtocolContentJson(
+        ConceptRef concept,
+        CodeSystemVersionId csvId,
+        string codelist,
+        IReadOnlyList<string>? allowedCodes = null)
     {
         var design = new ProtocolDesign
         {
@@ -2145,7 +2266,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                         new CollectionItem(
                             "ITEM1",
                             concept,
-                            Terminology: new TerminologyBinding(csvId, codelist),
+                            Terminology: new TerminologyBinding(csvId, codelist, allowedCodes),
                             Required: true,
                             ValueKind: ObservationValueKind.Coded,
                             Prompt: "Sex"),
