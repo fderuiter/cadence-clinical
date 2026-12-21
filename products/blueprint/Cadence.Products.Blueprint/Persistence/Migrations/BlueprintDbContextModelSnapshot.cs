@@ -16,7 +16,7 @@ partial class BlueprintDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220020943_AddBlueprintCompilationArtifactsAndPromotionMetadata";
+    public override string LastMigrationId => "20261220232357_AddBlueprintStagedTerminologyJson"; // pragma: allowlist secret
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -221,6 +221,12 @@ partial class BlueprintDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(512)");
 
                 b.Property<string>("StagedConceptsJson")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text")
+                    .HasDefaultValue("[]");
+
+                b.Property<string>("StagedTerminologyJson")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("text")

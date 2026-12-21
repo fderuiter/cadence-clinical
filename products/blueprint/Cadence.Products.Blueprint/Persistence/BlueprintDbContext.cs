@@ -68,6 +68,7 @@ public sealed class BlueprintDbContext(DbContextOptions<BlueprintDbContext> opti
             entity.Property(e => e.OdmXml).HasColumnType("text");
             entity.Property(e => e.ImportNotesJson).HasColumnType("text").HasDefaultValue("[]").IsRequired();
             entity.Property(e => e.StagedConceptsJson).HasColumnType("text").HasDefaultValue("[]").IsRequired();
+            entity.Property(e => e.StagedTerminologyJson).HasColumnType("text").HasDefaultValue("[]").IsRequired();
             entity.Property(e => e.CreatedAt).IsRequired();
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();

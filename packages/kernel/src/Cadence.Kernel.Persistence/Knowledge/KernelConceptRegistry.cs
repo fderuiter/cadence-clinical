@@ -181,6 +181,18 @@ internal sealed class KernelConceptRegistry(KernelTenantDbContextFactory context
         return header is null ? null : await CurrentViewAsync(db, header, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<CodeSystemView?> FindCodeSystemAsync(TenantId tenant, string codeSystemUri, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(codeSystemUri);
+        await using var db = contexts.Create(tenant);
+        var trimmed = codeSystemUri.Trim();
+        return await db.CodeSystems.AsNoTracking()
+            .Where(s => s.TenantId == tenant && s.Uri == trimmed)
+            .Select(s => new CodeSystemView(s.Id, s.Uri, s.Name, s.Publisher, s.License))
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task<CodeSystemVersionView?> FindCodeSystemVersionAsync(TenantId tenant, string codeSystemUri, string version, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(codeSystemUri);
@@ -190,7 +202,23 @@ internal sealed class KernelConceptRegistry(KernelTenantDbContextFactory context
         return await (
                 from v in db.CodeSystemVersions.AsNoTracking()
                 join s in db.CodeSystems.AsNoTracking() on v.CodeSystemId equals s.Id
-                where s.Uri == codeSystemUri && v.Version == trimmed
+                where v.TenantId == tenant && s.TenantId == tenant && s.Uri == codeSystemUri && v.Version == trimmed
+                select new CodeSystemVersionView(v.Id, s.Id, s.Uri, v.Version, v.ReleasedOn, s.License, v.PackageSha256, v.EntryCount))
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<CodeSystemVersionView?> GetCodeSystemVersionAsync(TenantId tenant, CodeSystemVersionId versionId, CancellationToken cancellationToken = default)
+    {
+        if (versionId.IsEmpty)
+        {
+            return null;
+        }
+
+        await using var db = contexts.Create(tenant);
+        return await (
+                from v in db.CodeSystemVersions.AsNoTracking()
+                join s in db.CodeSystems.AsNoTracking() on v.CodeSystemId equals s.Id
+                where v.TenantId == tenant && s.TenantId == tenant && v.Id == versionId
                 select new CodeSystemVersionView(v.Id, s.Id, s.Uri, v.Version, v.ReleasedOn, s.License, v.PackageSha256, v.EntryCount))
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
     }

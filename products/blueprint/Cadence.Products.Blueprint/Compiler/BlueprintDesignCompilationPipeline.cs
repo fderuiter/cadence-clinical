@@ -35,7 +35,8 @@ internal sealed record BlueprintCompilationOutput(
     CompiledProtocolForm? CompiledForm,
     IReadOnlyList<string> ImportNotes,
     BlueprintArtifactChecksums Checksums,
-    IReadOnlyList<BlueprintStagedConceptDescriptor> StagedConcepts);
+    IReadOnlyList<BlueprintStagedConceptDescriptor> StagedConcepts,
+    IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> StagedTerminology);
 
 /// <summary>
 /// Orchestrates CDISC USDM v4 JSON and ODM v1.3.2 XML import via <see cref="IProtocolDesignImporter"/>
@@ -84,7 +85,8 @@ internal static class BlueprintDesignCompilationPipeline
                 CompiledForm: null,
                 ImportNotes: [],
                 Checksums: plainChecksums,
-                StagedConcepts: []);
+                StagedConcepts: [],
+                StagedTerminology: []);
         }
 
         if (designImporter is null)
@@ -102,6 +104,7 @@ internal static class BlueprintDesignCompilationPipeline
         byte[] payloadBytes = Encoding.UTF8.GetBytes(rawPayload);
         TenantId kernelTenant = TenantId.FromGuid(request.TenantKey.Value);
         var stagedConcepts = new Dictionary<Guid, BlueprintStagedConceptDescriptor>();
+        var terminologySession = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry);
 
         ProtocolDesignImportResult importResult = await designImporter.ImportAsync(
             new ProtocolDesignImportRequest(
@@ -111,7 +114,7 @@ internal static class BlueprintDesignCompilationPipeline
                 FallbackTitle: $"Study {request.StudyKey.Value:D} {version}"),
             resolveConcept: (candidate, ct) => ResolveConceptAsync(kernelTenant, candidate, conceptRegistry, stagedConcepts, ct),
             cancellationToken: cancellationToken,
-            resolveTerminology: (candidate, _) => ResolveTerminologyAsync(kernelTenant, candidate))
+            resolveTerminology: terminologySession.ResolveAsync)
             .ConfigureAwait(false);
 
         string[] formattedNotes = [.. importResult.Notes
@@ -129,20 +132,29 @@ internal static class BlueprintDesignCompilationPipeline
                 StatusCodes.Status413PayloadTooLarge);
         }
 
-        if (!importResult.IsSuccess || importResult.Design is null)
+        if (!importResult.IsSuccess || importResult.Design is null || terminologySession.HasConflicts)
         {
-            string errorCode = format == ProtocolImportFormat.OdmXml
+            string formatErrorCode = format == ProtocolImportFormat.OdmXml
                 ? "BLUEPRINT.INVALID_ODM_XML"
                 : "BLUEPRINT.INVALID_USDM_DESIGN";
-            string detail = importResult.Problems.Count > 0
-                ? string.Join("; ", importResult.Problems)
+            string errorCode = terminologySession.HasConflicts
+                ? "BLUEPRINT.TERMINOLOGY_CONFLICT"
+                : formatErrorCode;
+            int statusCode = terminologySession.HasConflicts
+                ? StatusCodes.Status409Conflict
+                : StatusCodes.Status400BadRequest;
+            IReadOnlyList<string> problems = importResult.Problems.Count > 0
+                ? importResult.Problems
+                : terminologySession.ConflictMessages;
+            string detail = problems.Count > 0
+                ? string.Join("; ", problems)
                 : "Protocol design import failed validation.";
             throw new BlueprintCompilationException(
                 errorCode,
                 detail,
-                importResult.Problems,
+                problems,
                 formattedNotes,
-                StatusCodes.Status400BadRequest);
+                statusCode);
         }
 
         CompiledProtocolForm? compiledForm = null;
@@ -189,6 +201,7 @@ internal static class BlueprintDesignCompilationPipeline
             OdmXmlSha256: ComputeOptionalSha256Hex(compiledForm?.OdmXml));
 
         BlueprintStagedConceptDescriptor[] orderedStaged = [.. stagedConcepts.Values.OrderBy(static c => c.ConceptId)];
+        IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> orderedTerminology = terminologySession.GetOrderedStagedVersions();
 
         return new BlueprintCompilationOutput(
             canonicalDesignJson,
@@ -198,7 +211,8 @@ internal static class BlueprintDesignCompilationPipeline
             compiledForm,
             formattedNotes,
             checksums,
-            orderedStaged);
+            orderedStaged,
+            orderedTerminology);
     }
 
     private static ProtocolImportFormat ResolveFormat(string? payloadFormat, string? fileName, string trimmedPayload)
@@ -321,22 +335,6 @@ internal static class BlueprintDesignCompilationPipeline
         }
 
         return new ProtocolConceptResolution(conceptRef, UsedFallbackSponsorConcept: usedFallback);
-    }
-
-    private static ValueTask<ProtocolTerminologyResolution> ResolveTerminologyAsync(
-        TenantId tenant,
-        ProtocolTerminologyCandidate candidate)
-    {
-        if (string.IsNullOrWhiteSpace(candidate.CodelistCode) && candidate.Entries.Count == 0)
-        {
-            return ValueTask.FromResult(new ProtocolTerminologyResolution(null));
-        }
-
-        Guid derivedGuid = DeriveDeterministicGuid(tenant.Value, "blueprint-codelist", candidate.SourceKey);
-        var binding = new TerminologyBinding(
-            CodeSystemVersionId.FromGuid(derivedGuid),
-            string.IsNullOrWhiteSpace(candidate.CodelistCode) ? candidate.SourceKey : candidate.CodelistCode.Trim());
-        return ValueTask.FromResult(new ProtocolTerminologyResolution(binding));
     }
 
     private static IEnumerable<string> ExtractImportedRuleIds(ImportedRulePack? rulePack)

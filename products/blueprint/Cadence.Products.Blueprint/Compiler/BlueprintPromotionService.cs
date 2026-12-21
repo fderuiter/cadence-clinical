@@ -42,7 +42,8 @@ public sealed class BlueprintPromotionService(
     IGxPClock clock,
     IGxPMerkleAuditService<BlueprintDbContext> auditService,
     IKernelCommandSender? kernelCommands = null,
-    IProtocolVersionReader? protocolVersions = null) : IBlueprintPromotionService
+    IProtocolVersionReader? protocolVersions = null,
+    IConceptRegistry? conceptRegistry = null) : IBlueprintPromotionService
 {
     /// <summary>Kernel status reported on a replayed receipt when the current Kernel status cannot be read.</summary>
     public const string UnknownKernelStatus = "Unknown";
@@ -52,6 +53,7 @@ public sealed class BlueprintPromotionService(
     private readonly IGxPMerkleAuditService<BlueprintDbContext> _auditService = auditService ?? throw new ArgumentNullException(nameof(auditService));
     private readonly IKernelCommandSender? _kernelCommands = kernelCommands;
     private readonly IProtocolVersionReader? _protocolVersions = protocolVersions;
+    private readonly IConceptRegistry? _conceptRegistry = conceptRegistry;
 
     /// <inheritdoc />
     public async Task<BlueprintPromotionResult> PromoteBuildAsync(
@@ -117,6 +119,8 @@ public sealed class BlueprintPromotionService(
         }
 
         IReadOnlyList<StagedProtocolConcept> stagedConcepts = DeserializeStagedConcepts(artifact.StagedConceptsJson);
+        IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> stagedTerminology =
+            BlueprintPromotionTerminologyRegistrar.DeserializeStagedTerminology(artifact.StagedTerminologyJson);
         TenantId kernelTenant = TenantId.FromGuid(build.TenantId.Value);
         StudyId kernelStudy = StudyId.FromGuid(build.StudyKey.Value);
         ProtocolVersionId targetVersionId = ResolveTargetVersionId(request, build);
@@ -127,6 +131,18 @@ public sealed class BlueprintPromotionService(
         string idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
             ? $"blueprint-promote-{build.StudyKey.Value:N}-{build.Id:N}-{request.Mode}"
             : request.IdempotencyKey.Trim();
+
+        IReadOnlyList<Guid> registeredCodeSystemVersionIds = await BlueprintPromotionTerminologyRegistrar
+            .RegisterAsync(
+                kernelTenant,
+                stagedTerminology,
+                idempotencyKey,
+                reason,
+                _kernelCommands,
+                _conceptRegistry,
+                MapKernelError,
+                cancellationToken)
+            .ConfigureAwait(false);
 
         CommandResult<ProtocolVersionState> kernelOutcome;
         if (request.Mode == BlueprintPromotionMode.CreateDraft && stagedConcepts.Count == 0)
@@ -177,6 +193,8 @@ public sealed class BlueprintPromotionService(
             verified_signer = signer,
             signature_token_id = normalizedTokenId,
             staged_concept_count = stagedConcepts.Count,
+            staged_terminology_count = stagedTerminology.Count,
+            registered_code_system_version_ids = registeredCodeSystemVersionIds,
         });
 
         var auditInput = new GxPAuditEntryInput(
