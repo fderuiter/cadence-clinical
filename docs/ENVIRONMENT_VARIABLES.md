@@ -303,7 +303,18 @@ Vite inlines `VITE_*` values at build time. Put overrides in `apps/<app>/.env.lo
 
 - `CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM`: Asymmetric PKCS#8 ECDSA P-256 private key PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) used to sign externalizable `AuditCheckpointEnvelope` records. Required outside `Development` (fail-closed via `AuditCheckpointKeyStartupCheck`).
 - `CADENCE_AUDIT_CHECKPOINT_PUBLIC_KEY_PEM`: Public-key-only SubjectPublicKeyInfo PEM (`packages/security/src/Audit/AuditCheckpointCrypto.cs`) distributed to independent verifiers for DB-free offline audit stream verification.
+- `CADENCE_AUDIT_CHECKPOINT_RETIRED_PUBLIC_KEYS_JSON`: Optional JSON object mapping retired `kid` values to SubjectPublicKeyInfo ECDSA P-256 public key PEMs (`packages/security/src/Audit/AuditCheckpointTrustStore.cs`) so historical audit chain seals remain verifiable after key rotation.
 - `CADENCE_AUDIT_CHECKPOINT_KEY_ID`: Key identifier (`kid`) embedded in signed `AuditCheckpointEnvelope` records (`packages/security/src/Audit/AuditCheckpointCrypto.cs`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_PROVIDER`: Independent WORM custody provider for signed audit checkpoint envelopes (`packages/storage/src/AuditCheckpointCustodyOptions.cs`: `s3` or `minio`; `logging` permitted only in `Development`/`Testing`, fail-closed via `AuditCheckpointCustodyStartupCheck`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_BUCKET`: Dedicated S3/MinIO bucket name storing immutable WORM audit checkpoint envelopes (`packages/storage/src/S3WormAuditCheckpointCustodySink.cs`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_REGION`: AWS region for the audit checkpoint WORM custody bucket (`packages/storage/src/AuditCheckpointCustodyOptions.cs`, default `us-east-1`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_SERVICE_URL`: Optional S3-compatible endpoint URL for audit checkpoint WORM custody (required when `CADENCE_AUDIT_CHECKPOINT_CUSTODY_PROVIDER=minio`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_FORCE_PATH_STYLE`: Optional boolean override for S3 path-style addressing on the audit checkpoint custody client (`packages/storage/src/AuditCheckpointCustodyOptions.cs`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_SSE`: Server-side encryption algorithm for WORM audit checkpoint objects (`packages/storage/src/S3WormAuditCheckpointCustodySink.cs`, default `AES256`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_OBJECT_LOCK_MODE`: S3 Object Lock retention mode for audit checkpoint envelopes (`Compliance` default or `Governance`; `packages/storage/src/AuditCheckpointCustodyOptions.cs`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_RETENTION_DAYS`: S3 Object Lock retention duration in days for audit checkpoint envelopes (`packages/storage/src/AuditCheckpointCustodyOptions.cs`, minimum `365` outside `Development`/`Testing`, default `3650`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_ACCESS_KEY_ID`: Optional dedicated AWS/MinIO access key ID for the isolated audit checkpoint WORM custody bucket (`packages/storage/src/AuditCheckpointCustodyOptions.cs`).
+- `CADENCE_AUDIT_CHECKPOINT_CUSTODY_SECRET_ACCESS_KEY`: Optional dedicated AWS/MinIO secret access key for the isolated audit checkpoint WORM custody bucket (`packages/storage/src/AuditCheckpointCustodyOptions.cs`).
 - `CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS`: Minimum audit-retention floor in days (`packages/database/src/Signatures/SigTokenPruneBackgroundService.cs`, `packages/database/src/Signatures/PostgresSigTokenUseStore.cs`) enforced before background pruning deletes expired `ConsumedSignatureToken` rows (`Audit retention >= subject record retention`, default `.env.example` value `9125` days / 25 years; unset or below minimum floor fails closed).
 
 ### Protected Exports (`CORE-NFR-710`)
