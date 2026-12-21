@@ -219,6 +219,14 @@ public sealed class ProtocolDesignTests
         parsedInvalid.Problems.Should().Contain("item.position: terminology allowedCodes contains a blank code.");
         parsedInvalid.Problems.Should().Contain("item.position: terminology allowedCodes contains duplicate code 'C16576'.");
 
+        var unsortedSubsetDesign = complete with
+        {
+            CollectionSpecs = [spec with { Items = [spec.Items[0], spec.Items[1] with { Terminology = new TerminologyBinding(csVersion, "C66731", ["C20197", "C16576"]) }] }],
+        };
+        var parsedUnsorted = ProtocolDesignDocument.Read(ProtocolDesignDocument.Write(unsortedSubsetDesign));
+        parsedUnsorted.IsValid.Should().BeFalse();
+        parsedUnsorted.Problems.Should().Contain("item.position: terminology allowedCodes must be sorted in ordinal order.");
+
         var emptySubsetDesign = complete with
         {
             CollectionSpecs = [spec with { Items = [spec.Items[0], spec.Items[1] with { Terminology = new TerminologyBinding(csVersion, "C66731", []) }] }],

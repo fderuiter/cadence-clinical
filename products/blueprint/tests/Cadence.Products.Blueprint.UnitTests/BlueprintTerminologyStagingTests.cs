@@ -1461,6 +1461,211 @@ public sealed class BlueprintTerminologyStagingTests
         commands.SentCommands.Should().BeEmpty();
     }
 
+    [Fact]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-TRUTH-1")]
+    public void CdiscBiomedicalConceptCodelistMap_ResolvesAePropertyCodes_AndFailsClosedOnUnknownCodeWithMappedName()
+    {
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C82578", "AESER", out PinnedCdiscCodelistMapping? aeser)
+            .Should().BeTrue();
+        aeser!.CodelistCode.Should().Be("C66742");
+        aeser.SdtmVariable.Should().Be("AE.AESER");
+
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C171001", "AEOUT", out PinnedCdiscCodelistMapping? aeout)
+            .Should().BeTrue();
+        aeout!.CodelistCode.Should().Be("C66768");
+        aeout.SdtmVariable.Should().Be("AE.AEOUT");
+
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C49499", "AEACN", out PinnedCdiscCodelistMapping? aeacn)
+            .Should().BeTrue();
+        aeacn!.CodelistCode.Should().Be("C66767");
+        aeacn.SdtmVariable.Should().Be("AE.AEACN");
+
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C171002", "VSPOS", out PinnedCdiscCodelistMapping? vspos)
+            .Should().BeTrue();
+        vspos!.CodelistCode.Should().Be("C71148");
+        vspos.SdtmVariable.Should().Be("VS.VSPOS");
+
+        // Fail-closed policy: an explicit unknown propertyCode must NOT fall back to a mapped propertyName.
+        CdiscBiomedicalConceptCodelistMap.TryResolve(null, "C999999", "AESER", out PinnedCdiscCodelistMapping? unmapped)
+            .Should().BeFalse();
+        unmapped.Should().BeNull();
+    }
+
+    [Fact]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-TRUTH-1")]
+    public void CdiscBiomedicalConceptCodelistMap_EveryConceptCodeAndCodelistMatchesSeededCdiscLibraryFiles()
+    {
+        string repoRoot = System.IO.Path.GetFullPath(
+            System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", ".."));
+
+        var seededConceptCodes = new HashSet<string>(StringComparer.Ordinal);
+
+        static JsonDocument ParseCdiscJson(string path) =>
+            JsonDocument.Parse(System.IO.File.ReadAllText(path).Replace(": NaN", ": null", StringComparison.Ordinal));
+
+        using (var sdtmDoc = ParseCdiscJson(
+            System.IO.Path.Combine(repoRoot, "docs", "CDISC", "Library", "Data_Tabulation", "SDTM_v2.1.json")))
+        {
+            foreach (JsonElement row in sdtmDoc.RootElement.GetProperty("Variables").EnumerateArray())
+            {
+                if (row.TryGetProperty("Variable C-Code", out JsonElement ccode)
+                    && ccode.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(ccode.GetString()))
+                {
+                    seededConceptCodes.Add(ccode.GetString()!.Trim());
+                }
+            }
+        }
+
+        using (var glossaryDoc = ParseCdiscJson(
+            System.IO.Path.Combine(repoRoot, "docs", "CDISC", "Library", "Terminology", "Glossary_CT_2024-09-27.json")))
+        {
+            foreach (JsonProperty sheet in glossaryDoc.RootElement.EnumerateObject())
+            {
+                if (sheet.Value.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (JsonElement row in sheet.Value.EnumerateArray())
+                {
+                    if (row.ValueKind == JsonValueKind.Object
+                        && row.TryGetProperty("Code", out JsonElement codeEl)
+                        && codeEl.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(codeEl.GetString()))
+                    {
+                        seededConceptCodes.Add(codeEl.GetString()!.Trim());
+                    }
+                }
+            }
+        }
+
+        using (var usdmDoc = ParseCdiscJson(
+            System.IO.Path.Combine(repoRoot, "tests", "fixtures", "usdm", "cdisc_usdm4_full_1.json")))
+        {
+            JsonElement sv = usdmDoc.RootElement.GetProperty("study").GetProperty("versions")[0];
+            foreach (JsonElement bc in sv.GetProperty("biomedicalConcepts").EnumerateArray())
+            {
+                if (bc.TryGetProperty("code", out JsonElement bcCode)
+                    && bcCode.TryGetProperty("standardCode", out JsonElement bcStd)
+                    && bcStd.TryGetProperty("code", out JsonElement bcVal)
+                    && bcVal.ValueKind == JsonValueKind.String)
+                {
+                    seededConceptCodes.Add(bcVal.GetString()!.Trim());
+                }
+
+                if (bc.TryGetProperty("properties", out JsonElement props))
+                {
+                    foreach (JsonElement prop in props.EnumerateArray())
+                    {
+                        if (prop.TryGetProperty("code", out JsonElement pCode)
+                            && pCode.TryGetProperty("standardCode", out JsonElement pStd)
+                            && pStd.TryGetProperty("code", out JsonElement pVal)
+                            && pVal.ValueKind == JsonValueKind.String)
+                        {
+                            seededConceptCodes.Add(pVal.GetString()!.Trim());
+                        }
+                    }
+                }
+            }
+        }
+
+        var sdtmigCodelistsByVar = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using (var sdtmigDoc = ParseCdiscJson(
+            System.IO.Path.Combine(repoRoot, "docs", "CDISC", "Library", "Data_Tabulation", "SDTMIG_v3.4.json")))
+        {
+            foreach (JsonElement row in sdtmigDoc.RootElement.GetProperty("Variables").EnumerateArray())
+            {
+                if (row.TryGetProperty("Dataset Name", out JsonElement ds)
+                    && row.TryGetProperty("Variable Name", out JsonElement vn)
+                    && row.TryGetProperty("CDISC CT Codelist Code(s)", out JsonElement cl)
+                    && ds.ValueKind == JsonValueKind.String
+                    && vn.ValueKind == JsonValueKind.String
+                    && cl.ValueKind == JsonValueKind.String)
+                {
+                    sdtmigCodelistsByVar[$"{ds.GetString()}.{vn.GetString()}"] = cl.GetString()!;
+                }
+            }
+        }
+
+        foreach ((string conceptCode, PinnedCdiscCodelistMapping mapping) in CdiscBiomedicalConceptCodelistMap.ByConceptCode)
+        {
+            seededConceptCodes.Should().Contain(
+                conceptCode,
+                $"ByConceptCode key '{conceptCode}' ({mapping.SdtmVariable} -> {mapping.CodelistCode}) must be backed by seeded CDISC Library or USDM fixture data");
+            sdtmigCodelistsByVar.Should().ContainKey(mapping.SdtmVariable);
+            sdtmigCodelistsByVar[mapping.SdtmVariable].Should().Contain(
+                mapping.CodelistCode,
+                $"SDTMIG v3.4 variable '{mapping.SdtmVariable}' must map to codelist '{mapping.CodelistCode}'");
+        }
+    }
+
+    [Fact]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-TRUTH-1")]
+    public async Task ResolveSession_SponsorUsdmCodelist_PreservesPropertyCodeThenPropertyNameThenPropertyIdPrecedence()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TenantId kernelTenant = TenantId.New();
+        var session = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry: null, new DateOnly(2026, 12, 21));
+
+        IReadOnlyList<CodeSystemEntryData> entries =
+        [
+            new CodeSystemEntryData("Y", "Yes"),
+            new CodeSystemEntryData("N", "No"),
+        ];
+
+        // 1. PropertyCode takes precedence over PropertyName and USDM property id (matches pre-merge UsdmDesignReader).
+        ProtocolTerminologyResolution withPropertyCode = await session.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                SourceKey: "usdm:BC_1:P_1",
+                CodelistCode: null,
+                CodelistName: "Sponsor Flag",
+                CodeSystemUri: "https://sponsor.example.org/codelists/flag",
+                CodeSystemName: "Sponsor",
+                CodeSystemVersion: "v1",
+                Entries: entries,
+                BiomedicalConceptCode: "BC_CODE_1",
+                PropertyCode: "SPONSOR_STD_CODE",
+                PropertyName: "FLAG_VAR"),
+            ct);
+        withPropertyCode.Binding!.Codelist.Should().Be("SPONSOR_STD_CODE");
+
+        // 2. Without PropertyCode, falls back to PropertyName.
+        ProtocolTerminologyResolution withPropertyName = await session.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                SourceKey: "usdm:BC_2:P_2",
+                CodelistCode: null,
+                CodelistName: "Sponsor Flag 2",
+                CodeSystemUri: "https://sponsor.example.org/codelists/flag",
+                CodeSystemName: "Sponsor",
+                CodeSystemVersion: "v1",
+                Entries: entries,
+                BiomedicalConceptCode: "BC_CODE_2",
+                PropertyCode: null,
+                PropertyName: "FLAG_VAR"),
+            ct);
+        withPropertyName.Binding!.Codelist.Should().Be("FLAG_VAR");
+
+        // 3. Without PropertyCode or PropertyName, falls back to the USDM property id from SourceKey.
+        ProtocolTerminologyResolution withPropertyId = await session.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                SourceKey: "usdm:BC_3:P_ONLY_ID",
+                CodelistCode: null,
+                CodelistName: "Sponsor Flag 3",
+                CodeSystemUri: "https://sponsor.example.org/codelists/flag",
+                CodeSystemName: "Sponsor",
+                CodeSystemVersion: "v1",
+                Entries: entries,
+                BiomedicalConceptCode: "BC_CODE_3",
+                PropertyCode: null,
+                PropertyName: null),
+            ct);
+        withPropertyId.Binding!.Codelist.Should().Be("P_ONLY_ID");
+    }
+
     private sealed class RecordingKernelCommandSender : IKernelCommandSender
     {
         public List<object> SentCommands { get; } = [];

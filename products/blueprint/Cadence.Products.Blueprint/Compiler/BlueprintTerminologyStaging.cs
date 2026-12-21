@@ -138,7 +138,11 @@ internal sealed class BlueprintTerminologyResolutionSession(
                 cancellationToken).ConfigureAwait(false);
         }
 
-        string? sponsorGroup = boundedGroup ?? BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.PropertyName);
+        string? sponsorGroup = boundedGroup
+            ?? BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.PropertyCode)
+            ?? BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.PropertyName)
+            ?? ExtractUsdmPropertyId(candidate.SourceKey)
+            ?? BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.BiomedicalConceptCode);
         DateOnly? parsedSponsorVersionDate = null;
         if (BlueprintStandardTerminologyResolver.TryParseVersionDate(candidate.CodeSystemVersion, out DateOnly parsedDate))
         {
@@ -470,6 +474,22 @@ internal sealed class BlueprintTerminologyResolutionSession(
 
     internal static Guid DeriveDeterministicGuid(Guid tenantId, string scope, string key) =>
         BlueprintStandardTerminologyResolver.DeriveDeterministicGuid(tenantId, scope, key);
+
+    private static string? ExtractUsdmPropertyId(string? sourceKey)
+    {
+        if (string.IsNullOrWhiteSpace(sourceKey) || !sourceKey.StartsWith("usdm:", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        int secondColon = sourceKey.IndexOf(':', 5);
+        if (secondColon < 0 || secondColon + 1 >= sourceKey.Length)
+        {
+            return null;
+        }
+
+        return BlueprintStandardTerminologyResolver.BoundTerminologyToken(sourceKey[(secondColon + 1)..]);
+    }
 
     private ProtocolTerminologyResolution RecordConflict(string message)
     {

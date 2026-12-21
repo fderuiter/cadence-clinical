@@ -58,16 +58,20 @@ internal static class CdiscBiomedicalConceptCodelistMap
     private static readonly PinnedCdiscCodelistMapping AeAcn =
         new("AE.AEACN", "C66767", "Action Taken with Study Treatment", CdiscSourceReference);
 
-    private static readonly FrozenDictionary<string, PinnedCdiscCodelistMapping> ByConceptCode =
+    internal static readonly FrozenDictionary<string, PinnedCdiscCodelistMapping> ByConceptCode =
         new Dictionary<string, PinnedCdiscCodelistMapping>(StringComparer.Ordinal)
         {
-            ["C28421"] = DmSex,
-            ["C17049"] = DmRace,
-            ["C16564"] = DmEthnic,
-            ["C62164"] = VsPos,
-            ["C13717"] = VsLoc,
-            ["C25185"] = VsLat,
-            ["C25676"] = AeSev,
+            ["C28421"] = DmSex,      // CDISC Glossary CT 2024-09-27 ("sex") & USDM 4.0 BC C28421 (DM.SEX)
+            ["C17049"] = DmRace,     // CDISC Glossary CT 2024-09-27 ("race") & USDM 4.0 BC C17049 (DM.RACE)
+            ["C16564"] = DmEthnic,   // CDISC Glossary CT 2024-09-27 ("ethnicity" / Ethnic Group)
+            ["C62164"] = VsPos,      // USDM 4.0 BC property code (Body Position, VS.VSPOS)
+            ["C171002"] = VsPos,     // CDISC SDTM v2.1 --POS Variable C-Code (Position of Subject During Observation)
+            ["C13717"] = VsLoc,      // USDM 4.0 BC property code (Anatomic Site, VS.VSLOC)
+            ["C25185"] = VsLat,      // USDM 4.0 BC property code (Laterality, VS.VSLAT)
+            ["C25676"] = AeSev,      // CDISC SDTM v2.1 --SEV Variable C-Code (Severity/Intensity)
+            ["C82578"] = AeSer,      // CDISC SDTM v2.1 --SER Variable C-Code (Serious Event)
+            ["C171001"] = AeOut,     // CDISC SDTM v2.1 --OUT Variable C-Code (Outcome of Event)
+            ["C49499"] = AeAcn,      // CDISC SDTM v2.1 --ACN Variable C-Code (Action Taken w/ Study Trtmnt or Product)
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, PinnedCdiscCodelistMapping> BySdtmVariableName =

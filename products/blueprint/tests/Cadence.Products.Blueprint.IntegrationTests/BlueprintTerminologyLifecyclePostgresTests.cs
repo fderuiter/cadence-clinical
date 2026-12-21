@@ -1824,6 +1824,214 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "all three rejected compilations must stage nothing");
     }
 
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROT-2")]
+    public async Task Scenario17_SponsorUsdmCodelistWithPropertyStandardCode_ReimportReusesExactVersionIdAndCodelist()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s17");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s17-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        // USDM fixture with a sponsor-local codelist whose BC property carries an explicit standardCode ("SPONSOR_CL_01")
+        // in addition to its variable stem ("CUSTOM_SEX").
+        const string sponsorUsdmWithPropertyStdCode = """
+            {
+              "usdmVersion": "4.0.0",
+              "study": {
+                "id": "Study_TERM_SPONSOR_S17",
+                "name": "CADENCE-TERM-SPONSOR-S17",
+                "versions": [
+                  {
+                    "id": "SV_1",
+                    "titles": [
+                      { "id": "T_1", "text": "Sponsor Codelist Precedence Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                    ],
+                    "biomedicalConcepts": [
+                      {
+                        "id": "BC_CUSTOM",
+                        "name": "Custom Flag",
+                        "label": "Custom Sponsor Flag",
+                        "code": { "id": "AC_1", "standardCode": { "code": "C990001", "decode": "Custom Flag" } },
+                        "properties": [
+                          {
+                            "id": "P_CUSTOM",
+                            "name": "CUSTOM_SEX",
+                            "label": "Custom Sex",
+                            "datatype": "string",
+                            "isRequired": true,
+                            "code": { "id": "AC_PROP_1", "standardCode": { "code": "SPONSOR_CL_01", "decode": "Sponsor Codelist 01" } },
+                            "responseCodes": [
+                              { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/custom-sex", "codeSystemVersion": "v1" } },
+                              { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/custom-sex", "codeSystemVersion": "v1" } }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "studyDesigns": [
+                      {
+                        "id": "SD_1",
+                        "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                        "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                        "activities": [
+                          { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_CUSTOM" ] }
+                        ],
+                        "scheduleTimelines": [
+                          {
+                            "id": "TL_1",
+                            "mainTimeline": true,
+                            "entryId": "SAI_1",
+                            "instances": [
+                              {
+                                "id": "SAI_1",
+                                "instanceType": "ScheduledActivityInstance",
+                                "epochId": "EP_1",
+                                "encounterId": "ENC_1",
+                                "activityIds": [ "ACT_DM" ]
+                              }
+                            ],
+                            "timings": [
+                              {
+                                "id": "TIM_1",
+                                "type": { "code": "C71148", "decode": "Fixed Reference" },
+                                "value": "P1D",
+                                "relativeFromScheduledInstanceId": "SAI_1",
+                                "relativeToScheduledInstanceId": "SAI_1"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+            """;
+
+        // 1. First import and compile: binds using property standard code ("SPONSOR_CL_01") and stages one version.
+        BlueprintCompilationArtifact firstBuild = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", sponsorUsdmWithPropertyStdCode, "usdm_json", "sponsor-s17.usdm.json");
+        (await ReadStagedVersionIdsFromBlueprintDbAsync(connection, firstBuild.BuildId)).Should().HaveCount(1);
+
+        BlueprintPromotionResult promotion = await PromoteAsync(
+            host, client, lead, clinicalTenant, firstBuild.BuildId, "Promote sponsor codelist with property standard code");
+
+        string firstContent = await ReadProtocolVersionContentAsync(connection, promotion.KernelProtocolVersionId);
+        ProtocolDesign firstDesign = ProtocolDesignDocument.Read(firstContent).Design!;
+        TerminologyBinding firstBinding = firstDesign.CollectionSpecs.SelectMany(static s => s.Items).Single().Terminology!;
+        firstBinding.Codelist.Should().Be("SPONSOR_CL_01", "sponsor USDM codelists must preserve PropertyStandardCode precedence over PropertyName");
+
+        // 2. Re-import the exact same USDM document: must reuse the promoted CodeSystemVersionId and Codelist without staging a new version.
+        BlueprintCompilationArtifact secondBuild = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.1", sponsorUsdmWithPropertyStdCode, "usdm_json", "sponsor-s17-reimport.usdm.json");
+        (await ReadStagedVersionIdsFromBlueprintDbAsync(connection, secondBuild.BuildId)).Should().BeEmpty(
+            "re-importing the same sponsor USDM document must reuse the existing CodeSystemVersion");
+
+        string secondContent = await ReadCompiledDesignFromBlueprintDbAsync(connection, secondBuild.BuildId);
+        ProtocolDesign secondDesign = ProtocolDesignDocument.Read(secondContent).Design!;
+        TerminologyBinding secondBinding = secondDesign.CollectionSpecs.SelectMany(static s => s.Items).Single().Terminology!;
+        secondBinding.CodeSystemVersionId.Should().Be(firstBinding.CodeSystemVersionId);
+        secondBinding.Codelist.Should().Be(firstBinding.Codelist);
+    }
+
+    [Fact]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-TRUTH-1")]
+    public async Task Scenario18_ProtocolSubmission_WithNonMemberAllowedCode_RefusedWithReferenceUnknown()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s18");
+
+        CodeSystemId sdtmId = CodeSystemId.New();
+        CodeSystemVersionId csvId = CodeSystemVersionId.New();
+        ConceptRef sexConcept;
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s18-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            sexConcept = await SeedConceptAsync(sender, tenantId, "C28421", "Sex");
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, sdtmId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open, $"reg-sdtm-s18-{sdtmId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId, csvId, sdtmId, "2024-09-27", new DateOnly(2024, 9, 27),
+                    new TerminologyPackage("8888888888888888888888888888888888888888888888888888888888888888", "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 256, "application/json"),
+                    [
+                        new CodeSystemEntryData("C16576", "Female", GroupCode: "C66731", SubmissionValue: "F"),
+                        new CodeSystemEntryData("C20197", "Male", GroupCode: "C66731", SubmissionValue: "M"),
+                    ],
+                    $"imp-sdtm-s18-{csvId.Value:N}", "Seed SDTM CT C66731"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        // Hand-authored protocol with sorted AllowedCodes containing a non-member code ("C999999").
+        var badDesign = new ProtocolDesign
+        {
+            Title = "Non-Member AllowedCode Protocol",
+            CollectionSpecs =
+            [
+                new CollectionSpec(
+                    "SPEC1",
+                    "Demographics Form",
+                    [
+                        new CollectionItem(
+                            "ITEM_SEX",
+                            sexConcept,
+                            Terminology: new TerminologyBinding(csvId, "C66731", ["C16576", "C999999"]),
+                            Required: true,
+                            ValueKind: ObservationValueKind.Coded,
+                            Prompt: "Sex"),
+                    ]),
+            ],
+        };
+        string badContent = ProtocolDesignDocument.Write(badDesign);
+
+        ProtocolVersionId pvId = ProtocolVersionId.New();
+        CommandResult<ProtocolVersionState> draftRes = await SendKernelAsync(
+            host,
+            "term-s18-author",
+            new CreateProtocolDraft(tenantId, studyId, pvId, badContent, $"draft-s18-{pvId.Value:N}", "Create draft with non-member allowed code"));
+        draftRes.IsSuccess.Should().BeTrue(draftRes.Error?.Message);
+
+        CommandResult<ProtocolVersionState> submitRes = await SendKernelAsync(
+            host,
+            "term-s18-author",
+            new SubmitProtocolVersionForReview(tenantId, pvId, $"submit-s18-{pvId.Value:N}", "Submit draft with non-member allowed code"));
+        submitRes.IsSuccess.Should().BeFalse("protocol submission must refuse allowedCodes not present in the registered codelist");
+        submitRes.Error!.Code.Should().Be(ProtocolErrors.ReferenceUnknown.Code);
+        submitRes.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        submitRes.Error.Message.Should().Contain("C999999").And.Contain("C66731");
+    }
+
+    private static async Task<string> ReadCompiledDesignFromBlueprintDbAsync(string connection, Guid buildId)
+    {
+        await using var conn = new NpgsqlConnection(connection);
+        await conn.OpenAsync(Ct);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT \"CanonicalUsdmJson\" FROM blueprint.blueprint_compilation_artifacts WHERE \"BuildId\" = @id",
+            conn);
+        cmd.Parameters.AddWithValue("id", buildId);
+        return (string)(await cmd.ExecuteScalarAsync(Ct))!;
+    }
+
     private static async Task<CommandResult<TResult>> SendKernelAsync<TResult>(
         SingleProductTestHost host,
         string actorSubject,

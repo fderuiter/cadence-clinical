@@ -369,6 +369,8 @@ public static partial class ProtocolDesignDocument
                         }
 
                         var seenAllowed = new HashSet<string>(StringComparer.Ordinal);
+                        string? previousAllowed = null;
+                        bool unsortedReported = false;
                         foreach (var allowedCode in allowedCodes)
                         {
                             if (string.IsNullOrWhiteSpace(allowedCode))
@@ -378,6 +380,18 @@ public static partial class ProtocolDesignDocument
                             else if (!seenAllowed.Add(allowedCode))
                             {
                                 problems.Add($"{item.Id}: terminology allowedCodes contains duplicate code '{allowedCode}'.");
+                            }
+                            else
+                            {
+                                if (!unsortedReported
+                                    && previousAllowed is not null
+                                    && string.CompareOrdinal(previousAllowed, allowedCode) > 0)
+                                {
+                                    problems.Add($"{item.Id}: terminology allowedCodes must be sorted in ordinal order.");
+                                    unsortedReported = true;
+                                }
+
+                                previousAllowed = allowedCode;
                             }
                         }
                     }
