@@ -1,10 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Cadence.Kernel;
+using Cadence.Kernel.Application.Commands;
+using Cadence.Kernel.Application.Protocol;
 using Cadence.Kernel.Application.Simulation;
+using Cadence.Kernel.Commands;
 using Cadence.Kernel.Knowledge;
+using Cadence.Kernel.Modules;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.Simulation;
 using Cadence.Testing;
@@ -225,6 +231,72 @@ public sealed class ProtocolDesignTests
         };
         ProtocolDesignDocument.Read(ProtocolDesignDocument.Write(emptySubsetDesign)).Problems
             .Should().Contain("item.position: terminology allowedCodes cannot be empty; omit it to allow the full codelist.");
+
+        // 4. Unsorted AllowedCodes fail closed (canonical ordinal order required).
+        var unsortedSubsetDesign = complete with
+        {
+            CollectionSpecs = [spec with { Items = [spec.Items[0], spec.Items[1] with { Terminology = new TerminologyBinding(csVersion, "C66731", ["C20197", "C16576"]) }] }],
+        };
+        var parsedUnsorted = ProtocolDesignDocument.Read(ProtocolDesignDocument.Write(unsortedSubsetDesign));
+        parsedUnsorted.IsValid.Should().BeFalse();
+        parsedUnsorted.Problems.Should().Contain("item.position: terminology allowedCodes must be sorted in canonical ordinal order.");
+    }
+
+    /// <summary>ProtocolTerminologySubsetCheck verifies AllowedCodes membership in the bound codelist at submission time.</summary>
+    [Fact(DisplayName = "ProtocolTerminologySubsetCheck_RejectsOutOfCodelistAllowedCodesAndMissingRegistry_AcceptsValidSubset")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROT-2")]
+    public async Task ProtocolTerminologySubsetCheckRejectsOutOfCodelistAllowedCodesAndMissingRegistryAcceptsValidSubset()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = TenantId.New();
+        var study = StudyId.New();
+        var complete = Complete();
+        var spec = complete.CollectionSpecs[0];
+        var csVersion = spec.Items[1].Terminology!.CodeSystemVersionId;
+        var context = new StubCommandContext(tenant);
+
+        var registry = new StubConceptRegistry(
+        [
+            new CodeSystemEntryView(csVersion, "C16576", "Female", "C66731", "F", null, []),
+            new CodeSystemEntryView(csVersion, "C20197", "Male", "C66731", "M", null, []),
+            new CodeSystemEntryView(csVersion, "C17998", "Unknown", "C66731", "U", null, []),
+        ]);
+
+        var check = new ProtocolTerminologySubsetCheck(registry);
+
+        // 1. Valid sorted subset passes.
+        var validDesign = complete with
+        {
+            CollectionSpecs = [spec with { Items = [spec.Items[0], spec.Items[1] with { Terminology = new TerminologyBinding(csVersion, "C66731", ["C16576", "C20197"]) }] }],
+        };
+        (await check.CheckAsync(study, validDesign, context, ct)).Should().BeNull();
+
+        // 2. Out-of-codelist code fails closed with K.Protocol.ReferenceUnknown (422).
+        var invalidCodeDesign = complete with
+        {
+            CollectionSpecs = [spec with { Items = [spec.Items[0], spec.Items[1] with { Terminology = new TerminologyBinding(csVersion, "C66731", ["C16576", "C99999"]) }] }],
+        };
+        var invalidCodeError = await check.CheckAsync(study, invalidCodeDesign, context, ct);
+        invalidCodeError.Should().NotBeNull();
+        invalidCodeError!.Code.Should().Be(ProtocolErrors.ReferenceUnknown.Code);
+        invalidCodeError.HttpStatus.Should().Be(422);
+        invalidCodeError.Message.Should().Contain("C99999").And.Contain("C66731");
+
+        // 3. Unknown codelist (zero registered entries) fails closed.
+        var missingCodelistDesign = complete with
+        {
+            CollectionSpecs = [spec with { Items = [spec.Items[0], spec.Items[1] with { Terminology = new TerminologyBinding(csVersion, "C_UNKNOWN", ["C16576"]) }] }],
+        };
+        var missingCodelistError = await check.CheckAsync(study, missingCodelistDesign, context, ct);
+        missingCodelistError.Should().NotBeNull();
+        missingCodelistError!.Code.Should().Be(ProtocolErrors.ReferenceUnknown.Code);
+
+        // 4. Unavailable IConceptRegistry fails closed when AllowedCodes is present, but passes when AllowedCodes is null.
+        var checkWithoutRegistry = new ProtocolTerminologySubsetCheck(concepts: null);
+        (await checkWithoutRegistry.CheckAsync(study, validDesign, context, ct))!.Code
+            .Should().Be(ProtocolErrors.ReferenceUnknown.Code);
+        (await checkWithoutRegistry.CheckAsync(study, complete, context, ct)).Should().BeNull();
     }
 
     /// <summary>
@@ -373,5 +445,50 @@ public sealed class ProtocolDesignTests
         references.CodeSystemVersions.Should().BeEquivalentTo([CodeSystemVersion]);
         references.Artifacts.Should().BeEquivalentTo([Artifact]);
         ProtocolDesignSamples.MinimalDesign().ExternalReferences().Concepts.Should().BeEmpty();
+    }
+
+    private sealed class StubCommandContext(TenantId tenantId) : ICommandContext
+    {
+        public Actor Actor => Actor.Person("unit-test");
+
+        public TenantId TenantId => tenantId;
+
+        public DateTimeOffset RecordedAt => new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+
+        public IKernelUnitOfWork Work => throw new NotSupportedException();
+    }
+
+    private sealed class StubConceptRegistry(IReadOnlyList<CodeSystemEntryView> entries) : IConceptRegistry
+    {
+        public Task<ConceptVersionView?> ResolveAsync(TenantId tenant, ConceptRef concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<ConceptVersionView?> GetCurrentAsync(TenantId tenant, ConceptId concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<ConceptVersionView?> FindBiomedicalConceptAsync(TenantId tenant, string cdiscConceptCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ConceptVersionView?>(null);
+
+        public Task<CodeSystemView?> FindCodeSystemAsync(TenantId tenant, string codeSystemUri, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CodeSystemView?>(null);
+
+        public Task<CodeSystemVersionView?> GetCodeSystemVersionAsync(TenantId tenant, CodeSystemVersionId versionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CodeSystemVersionView?>(null);
+
+        public Task<CodeSystemVersionView?> FindCodeSystemVersionAsync(TenantId tenant, string codeSystemUri, string version, CancellationToken cancellationToken = default) =>
+            Task.FromResult<CodeSystemVersionView?>(null);
+
+        public Task<IReadOnlyList<CodeSystemEntryView>> LookupAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CodeSystemEntryView>>([]);
+
+        public Task<IReadOnlyList<CodeSystemEntryView>> GetGroupAsync(TenantId tenant, CodeSystemVersionId version, string groupCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CodeSystemEntryView>>(
+                entries.Where(e => e.CodeSystemVersionId == version && string.Equals(e.GroupCode, groupCode, StringComparison.Ordinal)).ToList());
+
+        public Task<IReadOnlyList<ConceptMappingView>> ResolveCodingAsync(TenantId tenant, Coding coding, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConceptMappingView>>([]);
+
+        public Task<IReadOnlyList<ConceptMappingView>> GetMappingsAsync(TenantId tenant, ConceptId concept, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConceptMappingView>>([]);
     }
 }
