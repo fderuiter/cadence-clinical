@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 664,
-    "active": 442,
+    "total": 665,
+    "active": 443,
     "byStatus": {
-      "Accepted": 184,
+      "Accepted": 185,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 312,
+    "activeWithConcreteEnforcement": 313,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.59
+    "enforcementCoveragePercent": 70.65
   },
   "adrs": [
     {
@@ -16059,6 +16059,40 @@
       "enforcedBy": [
         "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintTerminologyStagingTests.cs",
         "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintTerminologyLifecyclePostgresTests.cs",
+        "tests/architecture/Cadence.Architecture.Tests.csproj"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261220-worm-audit-checkpoint-custody-and-multi-schema-sealing",
+      "title": "Independent S3/WORM Audit Checkpoint Custody, Cryptographic Seal Verification, and Decoupled Multi-Schema Sealing",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-20-worm-audit-checkpoint-custody-and-multi-schema-sealing.md",
+      "date": "2026-12-20",
+      "lastRevised": "2026-12-20",
+      "status": "Accepted",
+      "scope": [
+        "Cross-Cutting"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "Data Integrity",
+        "Blinding/RLS"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-2250",
+        "ADR-2449",
+        "ADR-2515",
+        "ADR-2601",
+        "ADR-2668",
+        "ADR-SECURITY-20261212-asymmetric-audit-checkpoints-and-unified-legal-hold-guard"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Platform/AuditCheckpointCustodyAndVerificationTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/AuditCheckpointCustodyAndMultiSchemaSealingPostgresTests.cs",
+        "tests/Cadence.IntegrationTests/Kernel/PlatFeat703PostgresQualificationTests.cs",
         "tests/architecture/Cadence.Architecture.Tests.csproj"
       ]
     },
