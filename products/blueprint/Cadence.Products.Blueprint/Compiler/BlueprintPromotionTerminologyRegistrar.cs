@@ -240,7 +240,42 @@ internal static class BlueprintPromotionTerminologyRegistrar
                     "Staged terminology descriptor is missing required identity, package, or entry fields.");
             }
 
-            _ = ParseLicence(staged.License);
+            if (!string.Equals(staged.SystemUri, BlueprintTerminologyResolutionSession.SponsorCodelistSystemUri, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' system URI '{staged.SystemUri}' does not match required sponsor-local URI '{BlueprintTerminologyResolutionSession.SponsorCodelistSystemUri}'.");
+            }
+
+            LicenseClass licence = ParseLicence(staged.License);
+            if (licence != LicenseClass.Open)
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' licence '{licence}' does not match required sponsor-local licence '{LicenseClass.Open}'.");
+            }
+
+            if (!string.Equals(staged.SystemName, BlueprintTerminologyResolutionSession.DefaultSystemName, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' system name '{staged.SystemName}' does not match required '{BlueprintTerminologyResolutionSession.DefaultSystemName}'.");
+            }
+
+            if (!string.Equals(staged.Publisher, BlueprintTerminologyResolutionSession.DefaultPublisher, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' publisher '{staged.Publisher}' does not match required '{BlueprintTerminologyResolutionSession.DefaultPublisher}'.");
+            }
+
+            if (!string.Equals(staged.Package.SourceUri, staged.SystemUri, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' package source URI '{staged.Package.SourceUri}' does not match system URI '{staged.SystemUri}'.");
+            }
+
+            if (!string.Equals(staged.Package.Format, BlueprintTerminologyResolutionSession.CodelistPackageFormat, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' package format '{staged.Package.Format}' does not match required '{BlueprintTerminologyResolutionSession.CodelistPackageFormat}'.");
+            }
 
             if (staged.Entries.Any(static e => e is null || string.IsNullOrWhiteSpace(e.Code)))
             {
@@ -265,10 +300,18 @@ internal static class BlueprintPromotionTerminologyRegistrar
             }
 
             string expectedSuffix = $"-{recomputedDigest[..BlueprintTerminologyResolutionSession.DigestPrefixLength]}";
-            if (!staged.VersionLabel.EndsWith(expectedSuffix, StringComparison.Ordinal))
+            if (!staged.VersionLabel.EndsWith(expectedSuffix, StringComparison.Ordinal)
+                || staged.VersionLabel.Length <= expectedSuffix.Length)
             {
                 throw CreateIntegrityMismatch(
                     $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' version label '{staged.VersionLabel}' does not end with expected content digest prefix '{expectedSuffix}'.");
+            }
+
+            string expectedFileName = $"{staged.VersionLabel[..^expectedSuffix.Length]}.json";
+            if (!string.Equals(staged.Package.FileName, expectedFileName, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' package file name '{staged.Package.FileName}' does not match expected '{expectedFileName}'.");
             }
 
             Guid expectedVersionId = BlueprintTerminologyResolutionSession.DeriveDeterministicGuid(

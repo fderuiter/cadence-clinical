@@ -892,10 +892,18 @@ public sealed class BlueprintTerminologyStagingTests
 
     [Theory]
     [InlineData("display")]
+    [InlineData("synonym")]
     [InlineData("sha256")]
     [InlineData("version_label")]
     [InlineData("version_id")]
     [InlineData("licence")]
+    [InlineData("licence_licensed")]
+    [InlineData("released_on")]
+    [InlineData("system_uri")]
+    [InlineData("system_name")]
+    [InlineData("publisher")]
+    [InlineData("package_format")]
+    [InlineData("package_file_name")]
     [KernelRule("K-TRUTH-1")]
     [KernelRule("K-SEM-1")]
     public async Task PromoteBuild_WhenStagedTerminologyTampered_RejectsWith422AndDispatchesZeroCommands(string tamperMode)
@@ -917,26 +925,7 @@ public sealed class BlueprintTerminologyStagingTests
         JsonArray stagedArray = JsonNode.Parse(record.StagedTerminologyJson)!.AsArray();
         JsonObject descriptor = stagedArray[0]!.AsObject();
 
-        switch (tamperMode)
-        {
-            case "display":
-                descriptor["Entries"]!.AsArray()[0]!.AsObject()["Display"] = "Female (Tampered)";
-                break;
-            case "sha256":
-                descriptor["Package"]!.AsObject()["Sha256"] = new string('a', 64);
-                break;
-            case "version_label":
-                descriptor["VersionLabel"] = "SEX-0000000000000000";
-                break;
-            case "version_id":
-                descriptor["CodeSystemVersionId"] = Guid.NewGuid().ToString("D");
-                break;
-            case "licence":
-                descriptor["License"] = "NotARealLicence";
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(tamperMode));
-        }
+        ApplyTamper(descriptor, tamperMode);
 
         db.Entry(record).Property(r => r.StagedTerminologyJson).CurrentValue = stagedArray.ToJsonString();
         await db.SaveChangesAsync(ct);
@@ -953,6 +942,274 @@ public sealed class BlueprintTerminologyStagingTests
         ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
         ex.ErrorCode.Should().Be("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
         commands.SentCommands.Should().BeEmpty("tampered staged terminology must be rejected before any Core Kernel command is dispatched");
+    }
+
+    [Theory]
+    [InlineData("synonym")]
+    [InlineData("licence_licensed")]
+    [InlineData("system_uri")]
+    [InlineData("system_name")]
+    [InlineData("publisher")]
+    [InlineData("package_format")]
+    [InlineData("package_file_name")]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task PromoteBuild_WhenLegacyBuildWithoutStagedChecksumHasTamperedDescriptor_RejectsWith422(string tamperMode)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, promotion, commands, _, db) = CreateSut();
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenant);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile before legacy tamper", "usdm_json"),
+            ct);
+
+        BlueprintProtocolBuild build = await db.ProtocolBuilds.SingleAsync(x => x.Id == compiled.BuildId, ct);
+        db.Entry(build).Property(b => b.StagedTerminologySha256).CurrentValue = null;
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        JsonArray stagedArray = JsonNode.Parse(record.StagedTerminologyJson)!.AsArray();
+        ApplyTamper(stagedArray[0]!.AsObject(), tamperMode);
+        db.Entry(record).Property(r => r.StagedTerminologyJson).CurrentValue = stagedArray.ToJsonString();
+        await db.SaveChangesAsync(ct);
+
+        Func<Task> act = () => promotion.PromoteBuildAsync(
+            caller,
+            compiled.BuildId,
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote legacy tampered descriptor"),
+            "designer-term-1",
+            "sig-tamper-legacy-1",
+            ct);
+
+        BlueprintPromotionException ex = (await act.Should().ThrowAsync<BlueprintPromotionException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        ex.ErrorCode.Should().Be("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
+        commands.SentCommands.Should().BeEmpty();
+    }
+
+    private static void ApplyTamper(JsonObject descriptor, string tamperMode)
+    {
+        switch (tamperMode)
+        {
+            case "display":
+                descriptor["Entries"]!.AsArray()[0]!.AsObject()["Display"] = "Female (Tampered)";
+                break;
+            case "synonym":
+                descriptor["Entries"]!.AsArray()[0]!.AsObject()["Synonyms"] = new JsonArray("TamperedSynonym");
+                break;
+            case "sha256":
+                descriptor["Package"]!.AsObject()["Sha256"] = new string('a', 64);
+                break;
+            case "version_label":
+                descriptor["VersionLabel"] = "SEX-0000000000000000";
+                break;
+            case "version_id":
+                descriptor["CodeSystemVersionId"] = Guid.NewGuid().ToString("D");
+                break;
+            case "licence":
+                descriptor["License"] = "NotARealLicence";
+                break;
+            case "licence_licensed":
+                descriptor["License"] = "Licensed";
+                break;
+            case "released_on":
+                descriptor["ReleasedOn"] = "2020-01-01";
+                break;
+            case "system_uri":
+                descriptor["SystemUri"] = "urn:cadence:terminology:tampered";
+                break;
+            case "system_name":
+                descriptor["SystemName"] = "Tampered System Name";
+                break;
+            case "publisher":
+                descriptor["Publisher"] = "Tampered Publisher";
+                break;
+            case "package_format":
+                descriptor["Package"]!.AsObject()["Format"] = "application/json";
+                break;
+            case "package_file_name":
+                descriptor["Package"]!.AsObject()["FileName"] = "tampered.json";
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(tamperMode));
+        }
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenCodelistAbsentFromRegisteredCdiscVersion_WithAndWithoutEntries_FailsClosedWith422AndStagesNothing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var (compiler, _, commands, _, db) = CreateSut(registry: registry);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
+        CodeSystemId existingSystemId = CodeSystemId.New();
+        CodeSystemVersionId existingVersionId = CodeSystemVersionId.New();
+
+        // Register SDTM CT 2024-09-27 with codes F/M under OTHER and Y/N under NY, but WITHOUT codelist SEX.
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(existingSystemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
+            new CodeSystemVersionView(existingVersionId, existingSystemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting-cdisc", 4),
+            [
+                new CodeSystemEntryView(existingVersionId, "F", "Female", "OTHER", "F", null, []),
+                new CodeSystemEntryView(existingVersionId, "M", "Male", "OTHER", "M", null, []),
+                new CodeSystemEntryView(existingVersionId, "Y", "Yes", "NY", "Y", null, []),
+                new CodeSystemEntryView(existingVersionId, "N", "No", "NY", "N", null, []),
+            ]);
+
+        // 1. With entries supplied (even though F/M exist in OTHER): must fail closed with 422, never bind unrestricted.
+        Func<Task> act = () => compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile missing codelist with entries", "usdm_json"),
+            ct);
+
+        BlueprintCompilationException ex = (await act.Should().ThrowAsync<BlueprintCompilationException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        ex.Message.Should().Contain("SEX").And.Contain("2024-09-27");
+        (await db.ProtocolBuilds.CountAsync(ct)).Should().Be(0);
+        (await db.CompilationArtifacts.CountAsync(ct)).Should().Be(0);
+        commands.SentCommands.Should().BeEmpty();
+
+        // 2. Without entries supplied: must also fail closed with 422, never bind unrestricted.
+        var session = new BlueprintTerminologyResolutionSession(kernelTenant, registry, new DateOnly(2026, 12, 20));
+        ProtocolTerminologyResolution noEntriesResolution = await session.ResolveAsync(
+            new ProtocolTerminologyCandidate("src-sex", "SEX", "Sex", "sdtmct", "CDISC SDTM CT", "2024-09-27", []),
+            ct);
+        noEntriesResolution.Binding.Should().BeNull();
+        session.HasUnregisteredStandardTerminology.Should().BeTrue();
+        session.UnregisteredMessages.Should().ContainSingle(m => m.Contains("SEX", StringComparison.Ordinal) && m.Contains("2024-09-27", StringComparison.Ordinal));
+        session.GetOrderedStagedVersions().Should().BeEmpty();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task ResolveSession_WhenStandardEntriesSuppliedWithoutCodelistCode_BindsOnlyOnUniqueGroupMatchOtherwiseFailsClosed()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        TenantId kernelTenant = TenantId.New();
+        CodeSystemId systemId = CodeSystemId.New();
+        CodeSystemVersionId versionId = CodeSystemVersionId.New();
+
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(systemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
+            new CodeSystemVersionView(versionId, systemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting-unique", 4),
+            [
+                new CodeSystemEntryView(versionId, "F", "Female", "SEX", "F", null, []),
+                new CodeSystemEntryView(versionId, "M", "Male", "SEX", "M", null, []),
+                new CodeSystemEntryView(versionId, "Y", "Yes", "NY", "Y", null, []),
+                new CodeSystemEntryView(versionId, "N", "No", "NY", "N", null, []),
+            ]);
+
+        var session = new BlueprintTerminologyResolutionSession(kernelTenant, registry, new DateOnly(2026, 12, 20));
+
+        // Exact match to unique registered group SEX -> binds WITH Codelist = "SEX".
+        ProtocolTerminologyResolution matched = await session.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                "src-unique",
+                CodelistCode: null,
+                CodelistName: string.Empty,
+                CodeSystemUri: "sdtmct",
+                CodeSystemName: "CDISC SDTM CT",
+                CodeSystemVersion: "2024-09-27",
+                Entries: [new CodeSystemEntryData("F", "Female"), new CodeSystemEntryData("M", "Male")]),
+            ct);
+        matched.Binding.Should().Be(new TerminologyBinding(versionId, "SEX"));
+        session.HasErrors.Should().BeFalse();
+
+        // Cross-group entries (F + Y) without codelist code -> fails closed (422), never binds unrestricted.
+        ProtocolTerminologyResolution mismatched = await session.ResolveAsync(
+            new ProtocolTerminologyCandidate(
+                "src-cross",
+                CodelistCode: null,
+                CodelistName: string.Empty,
+                CodeSystemUri: "sdtmct",
+                CodeSystemName: "CDISC SDTM CT",
+                CodeSystemVersion: "2024-09-27",
+                Entries: [new CodeSystemEntryData("F", "Female"), new CodeSystemEntryData("Y", "Yes")]),
+            ct);
+        mismatched.Binding.Should().BeNull();
+        session.HasUnregisteredStandardTerminology.Should().BeTrue();
+        session.GetOrderedStagedVersions().Should().BeEmpty();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenSponsorExtendsRegisteredCdiscCodelist_FailsClosedWith409AndGuidance()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var (compiler, _, _, _, db) = CreateSut(registry: registry);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
+        CodeSystemId systemId = CodeSystemId.New();
+        CodeSystemVersionId versionId = CodeSystemVersionId.New();
+
+        // Register SDTM CT SEX with only F; protocol supplies F and M (simulating sponsor extension).
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(systemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
+            new CodeSystemVersionView(versionId, systemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting-ext", 1),
+            [
+                new CodeSystemEntryView(versionId, "F", "Female", "SEX", "F", null, []),
+            ]);
+
+        Func<Task> act = () => compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile sponsor-extended CT", "usdm_json"),
+            ct);
+
+        BlueprintCompilationException ex = (await act.Should().ThrowAsync<BlueprintCompilationException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_CONFLICT");
+        ex.Message.Should().Contain("sponsor-extended").And.Contain("sponsor-local");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task ResolveSession_WhenSponsorCodelistsDifferOnlyInSynonyms_ProducesDistinctVersionIds_AndIgnoresSynonymOrder()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TenantId kernelTenant = TenantId.New();
+
+        var sessionA = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry: null, new DateOnly(2026, 12, 20));
+        var sessionB = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry: null, new DateOnly(2026, 12, 20));
+        var sessionReordered = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry: null, new DateOnly(2026, 12, 20));
+
+        ProtocolTerminologyResolution resA = await sessionA.ResolveAsync(
+            new ProtocolTerminologyCandidate("src-1", "SEX", "Sex", "https://sponsor.example.org/cl", "Sponsor", "v1",
+                [new CodeSystemEntryData("F", "Female", Synonyms: ["Woman", "F"])]),
+            ct);
+        ProtocolTerminologyResolution resB = await sessionB.ResolveAsync(
+            new ProtocolTerminologyCandidate("src-1", "SEX", "Sex", "https://sponsor.example.org/cl", "Sponsor", "v1",
+                [new CodeSystemEntryData("F", "Female", Synonyms: ["Female Person", "F"])]),
+            ct);
+        ProtocolTerminologyResolution resReordered = await sessionReordered.ResolveAsync(
+            new ProtocolTerminologyCandidate("src-1", "SEX", "Sex", "https://sponsor.example.org/cl", "Sponsor", "v1",
+                [new CodeSystemEntryData("F", "Female", Synonyms: ["F", "Woman"])]),
+            ct);
+
+        resA.Binding!.CodeSystemVersionId.Should().NotBe(resB.Binding!.CodeSystemVersionId, "synonym differences must produce distinct content-addressed version IDs");
+        resA.Binding.CodeSystemVersionId.Should().Be(resReordered.Binding!.CodeSystemVersionId, "sorted synonym serialization must be order-independent");
     }
 
     [Fact]

@@ -21,4 +21,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cadence.Products.Blueprint.UnitTests" />
+  </ItemGroup>
+
 </Project>

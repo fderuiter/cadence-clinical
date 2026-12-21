@@ -59,10 +59,10 @@ internal sealed class BlueprintTerminologyResolutionSession(
 {
     internal const int DigestPrefixLength = 16;
 
-    private const string SponsorCodelistSystemUri = "urn:cadence:terminology:protocol-codelists";
-    private const string DefaultSystemName = "Protocol Imported Codelists";
-    private const string DefaultPublisher = "Cadence Blueprint Compiler";
-    private const string CodelistPackageFormat = "application/vnd.cadence.codelist+json";
+    internal const string SponsorCodelistSystemUri = "urn:cadence:terminology:protocol-codelists";
+    internal const string DefaultSystemName = "Protocol Imported Codelists";
+    internal const string DefaultPublisher = "Cadence Blueprint Compiler";
+    internal const string CodelistPackageFormat = "application/vnd.cadence.codelist+json";
 
     private readonly TenantId _tenant = tenant;
     private readonly IConceptRegistry? _conceptRegistry = conceptRegistry;
@@ -153,6 +153,8 @@ internal sealed class BlueprintTerminologyResolutionSession(
                         {
                             return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
                         }
+
+                        return new ProtocolTerminologyResolution(null);
                     }
 
                     return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id));
@@ -331,6 +333,7 @@ internal sealed class BlueprintTerminologyResolutionSession(
         }
 
         string? lastMismatchError = null;
+        string? lastMissingCodelistError = null;
         foreach (string candidateUri in candidateUris)
         {
             CodeSystemVersionView? preExisting = await _conceptRegistry
@@ -341,60 +344,63 @@ internal sealed class BlueprintTerminologyResolutionSession(
                 continue;
             }
 
-            if (normalizedEntries.Count == 0)
-            {
-                if (boundedGroup is not null)
-                {
-                    IReadOnlyList<CodeSystemEntryView> emptyCheckGroup = await _conceptRegistry
-                        .GetGroupAsync(_tenant, preExisting.Id, boundedGroup, cancellationToken)
-                        .ConfigureAwait(false);
-                    if (emptyCheckGroup.Count > 0)
-                    {
-                        return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
-                    }
-                }
-
-                return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id));
-            }
-
             if (boundedGroup is not null)
             {
                 IReadOnlyList<CodeSystemEntryView> existingGroup = await _conceptRegistry
                     .GetGroupAsync(_tenant, preExisting.Id, boundedGroup, cancellationToken)
                     .ConfigureAwait(false);
-                if (existingGroup.Count > 0)
+                if (existingGroup.Count == 0)
                 {
-                    if (BlueprintStandardTerminologyResolver.EntriesMatch(existingGroup, normalizedEntries, out string? groupMismatch))
-                    {
-                        return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
-                    }
-
-                    lastMismatchError =
-                        $"Conflicting terminology definition for standard code system '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' codelist '{boundedGroup}': {groupMismatch}";
+                    lastMissingCodelistError =
+                        $"Standard terminology '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' does not contain codelist '{boundedGroup}'.";
                     continue;
                 }
+
+                if (normalizedEntries.Count == 0)
+                {
+                    return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
+                }
+
+                if (BlueprintStandardTerminologyResolver.EntriesMatch(existingGroup, normalizedEntries, out string? groupMismatch))
+                {
+                    return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
+                }
+
+                lastMismatchError =
+                    $"Conflicting terminology definition for standard code system '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' codelist '{boundedGroup}': {groupMismatch} "
+                    + "Standard terminologies cannot be silently modified or extended at compile time; if this is a sponsor-extended codelist, move the extended value set to a sponsor-local codelist URI.";
+                continue;
             }
 
-            (bool allLookupMatch, string? lookupMismatch) = await BlueprintStandardTerminologyResolver.EntriesMatchByLookupAsync(
+            if (normalizedEntries.Count == 0)
+            {
+                return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id));
+            }
+
+            (string? matchedGroup, bool ambiguous) = await BlueprintStandardTerminologyResolver.TryMatchUniqueRegisteredGroupAsync(
                 _conceptRegistry,
                 _tenant,
                 preExisting.Id,
                 normalizedEntries,
                 cancellationToken).ConfigureAwait(false);
-            if (allLookupMatch)
+            if (matchedGroup is not null)
             {
-                return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id));
+                return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, matchedGroup));
             }
 
-            lastMismatchError =
-                $"Conflicting terminology definition for standard code system '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}'"
-                + (boundedGroup is not null ? $" codelist '{boundedGroup}'" : string.Empty)
-                + $": {lookupMismatch}";
+            lastMissingCodelistError = ambiguous
+                ? $"Standard terminology '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' has multiple registered codelists matching the supplied entries; specify an explicit codelist code."
+                : $"Standard terminology '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' requires an explicit codelist code when enumerated entries are supplied, and the supplied entries do not match any single registered codelist.";
         }
 
         if (lastMismatchError is not null)
         {
             return RecordConflict(lastMismatchError);
+        }
+
+        if (lastMissingCodelistError is not null)
+        {
+            return RecordUnregistered(lastMissingCodelistError);
         }
 
         return RecordUnregistered(

@@ -104,6 +104,7 @@ public sealed partial class BlueprintCompilerService(
         string importNotesJson = JsonSerializer.Serialize(compiled.ImportNotes);
         string stagedConceptsJson = JsonSerializer.Serialize(compiled.StagedConcepts);
         string stagedTerminologyJson = JsonSerializer.Serialize(compiled.StagedTerminology);
+        string stagedTerminologySha256 = BlueprintDesignCompilationPipeline.ComputeSha256Hex(stagedTerminologyJson);
 
         await _db.ExecuteGxPProductWriteAsync(
             _ =>
@@ -124,6 +125,7 @@ public sealed partial class BlueprintCompilerService(
                     OpenRosaSha256 = compiled.Checksums.OpenRosaSha256,
                     DdfIrSha256 = compiled.Checksums.DdfIrSha256,
                     OdmXmlSha256 = compiled.Checksums.OdmXmlSha256,
+                    StagedTerminologySha256 = stagedTerminologySha256,
                     CompiledAtUtc = nowUtc,
                     CreatedAt = nowUtc.UtcDateTime,
                     CreatedBy = actorId,

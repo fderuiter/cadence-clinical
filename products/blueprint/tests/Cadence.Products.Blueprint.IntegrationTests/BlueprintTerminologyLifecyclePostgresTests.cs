@@ -18,6 +18,7 @@ using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Persistence;
@@ -27,6 +28,7 @@ using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Time;
+using Cadence.Kernel.Trust;
 using Cadence.Products.Blueprint.Contracts;
 using Cadence.Products.Blueprint.Persistence;
 using Cadence.Security.Authentication;
@@ -894,6 +896,320 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         (await CountKernelTerminologyAuditRowsAsync(connection, tenantId.Value)).Should().Be(
             terminologyAuditAfterFirstAttempt,
             "retry must reuse the registered terminology without emitting duplicate Core Kernel audit events");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task Scenario11_MissingCodelistInRegisteredCdiscVersion_FailsClosedWith422AndStagesNothing()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s11");
+
+        // Pre-register CDISC SDTM CT 2024-09-27 with codes F/M under OTHER and Y/N under NY, but WITHOUT codelist SEX.
+        CodeSystemId csId = CodeSystemId.New();
+        CodeSystemVersionId csvId = CodeSystemVersionId.New();
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s11-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, csId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open, $"reg-s11-{csId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId,
+                    csvId,
+                    csId,
+                    "2024-09-27",
+                    new DateOnly(2024, 9, 27),
+                    new TerminologyPackage("4444444444444444444444444444444444444444444444444444444444444444", "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 256, "application/json"),
+                    [
+                        new CodeSystemEntryData("F", "Female", GroupCode: "OTHER", SubmissionValue: "F"),
+                        new CodeSystemEntryData("M", "Male", GroupCode: "OTHER", SubmissionValue: "M"),
+                        new CodeSystemEntryData("Y", "Yes", GroupCode: "NY", SubmissionValue: "Y"),
+                        new CodeSystemEntryData("N", "No", GroupCode: "NY", SubmissionValue: "N"),
+                    ],
+                    $"imp-s11-{csvId.Value:N}",
+                    "Seed SDTM CT without SEX codelist"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s11-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        // 1. Compile requesting SEX codelist with entries (even though F/M exist in OTHER): must fail with 422, never bind unrestricted.
+        HttpResponseMessage resp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile missing SEX codelist with entries", "usdm_json", "missing-cl.usdm.json"),
+            SnakeCaseJson,
+            Ct);
+        string body = await resp.Content.ReadAsStringAsync(Ct);
+        resp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, body);
+        body.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        body.Should().Contain("SEX");
+        body.Should().Contain("2024-09-27");
+
+        // 2. Compile ODM ExternalCodeList requesting SEX codelist WITHOUT inline entries: must also fail with 422, never bind unrestricted.
+        string odmMissingCodelistNoEntries = BuildOdmWithExternalSexCodelist();
+        HttpResponseMessage noEntriesResp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", odmMissingCodelistNoEntries, [], [], "Compile missing SEX codelist without entries", "odm_xml", "missing-cl-no-entries.odm.xml"),
+            SnakeCaseJson,
+            Ct);
+        string noEntriesBody = await noEntriesResp.Content.ReadAsStringAsync(Ct);
+        noEntriesResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, noEntriesBody);
+        noEntriesBody.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        noEntriesBody.Should().Contain("SEX");
+        noEntriesBody.Should().Contain("2024-09-27");
+
+        (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "missing codelist compile must stage nothing");
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1, "missing codelist compile must register nothing new");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROT-2")]
+    public async Task Scenario12_PromotedItemBoundWithCodelist_RejectsValidCodeFromAnotherCodelistInRecordCollectedValues()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s12");
+
+        // Pre-register CDISC SDTM CT 2024-09-27 with BOTH SEX (F, M) and NY (Y, N) codelists.
+        CodeSystemId csId = CodeSystemId.New();
+        CodeSystemVersionId csvId = CodeSystemVersionId.New();
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s12-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, csId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open, $"reg-s12-{csId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId,
+                    csvId,
+                    csId,
+                    "2024-09-27",
+                    new DateOnly(2024, 9, 27),
+                    new TerminologyPackage("5555555555555555555555555555555555555555555555555555555555555555", "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 256, "application/json"),
+                    [
+                        new CodeSystemEntryData("F", "Female", GroupCode: "SEX", SubmissionValue: "F"),
+                        new CodeSystemEntryData("M", "Male", GroupCode: "SEX", SubmissionValue: "M"),
+                        new CodeSystemEntryData("Y", "Yes", GroupCode: "NY", SubmissionValue: "Y"),
+                        new CodeSystemEntryData("N", "No", GroupCode: "NY", SubmissionValue: "N"),
+                    ],
+                    $"imp-s12-{csvId.Value:N}",
+                    "Seed SDTM CT with SEX and NY"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s12-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact compiled = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "sex-enforced.usdm.json");
+        BlueprintPromotionResult promoted = await PromoteAsync(
+            host, client, lead, clinicalTenant, compiled.BuildId, "Promote protocol bound to SEX codelist");
+        ProtocolVersionId pvId = ProtocolVersionId.FromGuid(promoted.KernelProtocolVersionId);
+
+        IClock clock = host.Services.GetRequiredService<IClock>();
+
+        // Submit, attest, approve, and make protocol version effective.
+        CommandResult<ProtocolVersionState> submitted = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new SubmitProtocolVersionForReview(tenantId, pvId, $"sub-s12-{pvId.Value:N}", "Submit promoted protocol for review"));
+        submitted.IsSuccess.Should().BeTrue(submitted.Error?.Message);
+
+        AttestationId approvalAttestationId = AttestationId.New();
+        CommandResult<AttestationId> attested = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new Attest(
+                tenantId,
+                approvalAttestationId,
+                AttestationMeaning.Approved,
+                new AttestationTarget(AttestationTarget.ProtocolVersionKind, submitted.Value!.ProtocolVersionId.Value, submitted.Value.ContentHash!),
+                clock.UtcNow.AddMinutes(-1),
+                "pwd+otp",
+                $"att-s12-{pvId.Value:N}",
+                "Attest protocol version approval"));
+        attested.IsSuccess.Should().BeTrue(attested.Error?.Message);
+
+        CommandResult<ProtocolVersionState> approved = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new ApproveProtocolVersion(tenantId, pvId, approvalAttestationId, $"app-s12-{pvId.Value:N}", "Approve promoted protocol version"));
+        approved.IsSuccess.Should().BeTrue(approved.Error?.Message);
+
+        ArtifactId irbArtifactId = ArtifactId.New();
+        ArtifactVersionId irbVersionId = ArtifactVersionId.New();
+        CommandResult<ArtifactState> irb = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new RegisterArtifact(
+                tenantId,
+                irbArtifactId,
+                irbVersionId,
+                ArtifactKind.EthicsApproval,
+                studyId,
+                "IRB Approval",
+                new ArtifactContent(ContentHash.OfBytes("irb-s12"u8), 64, "application/pdf", "s3://etmf/irb-s12.pdf"),
+                $"irb-s12-{irbArtifactId.Value:N}",
+                "Seed IRB approval artifact for effectivity"));
+        irb.IsSuccess.Should().BeTrue(irb.Error?.Message);
+
+        DateTimeOffset tEffective = clock.UtcNow.AddMinutes(-10);
+        EffectivityId effId = EffectivityId.New();
+        CommandResult<EffectivityState> declared = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new DeclareEffectivity(tenantId, effId, pvId, EffectivityScope.Study(), tEffective, $"deff-s12-{effId.Value:N}", "Declare study-wide protocol effectivity"));
+        declared.IsSuccess.Should().BeTrue(declared.Error?.Message);
+        CommandResult<EffectivityState> activated = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new ChangeEffectivityStatus(tenantId, effId, EffectivityStatus.Effective, tEffective.AddMinutes(1), [irb.Value!.LatestVersionId], $"ceff-s12-{effId.Value:N}", "Activate protocol effectivity"));
+        activated.IsSuccess.Should().BeTrue(activated.Error?.Message);
+
+        // Register site, enroll participant, and open collection instance for the promoted Demographics spec.
+        OrganizationId instId = OrganizationId.New();
+        SiteId siteId = SiteId.New();
+        StudySiteId studySiteId = StudySiteId.New();
+        (await SendKernelAsync(host, "term-s12-exec", new RegisterOrganization(tenantId, instId, "INST-S12", "S12 Medical Center", OrganizationKind.SiteInstitution, $"inst-s12-{instId.Value:N}", "Register site institution"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new RegisterSite(tenantId, siteId, instId, "SITE-S12", "Site S12", "US", $"site-s12-{siteId.Value:N}", "Register clinical site"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new LinkSiteToStudy(tenantId, studySiteId, studyId, siteId, $"link-s12-{studySiteId.Value:N}", "Link clinical site to study"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new ActivateStudySite(tenantId, studySiteId, $"act-s12-{studySiteId.Value:N}", "Activate study site for enrollment"))).IsSuccess.Should().BeTrue();
+
+        ParticipantId participantId = ParticipantId.New();
+        EnrollmentId enrollmentId = EnrollmentId.New();
+        DateTimeOffset tCollect = clock.UtcNow.AddMinutes(-1);
+        (await SendKernelAsync(host, "term-s12-exec", new RegisterParticipant(tenantId, participantId, $"part-s12-{participantId.Value:N}", "Register study participant"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new ScreenParticipant(tenantId, enrollmentId, participantId, studySiteId, SubjectCode.From("S12-001"), tCollect.AddMinutes(-1), $"scr-s12-{enrollmentId.Value:N}", "Screen participant at site"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new ChangeEnrollmentStatus(tenantId, enrollmentId, EnrollmentStatus.Enrolled, tCollect, $"enr-s12-{enrollmentId.Value:N}", "Enroll screened participant"))).IsSuccess.Should().BeTrue();
+
+        // Read the promoted protocol design to get the exact CollectionSpecId and Sex CollectionItem Id.
+        string promotedContent = await ReadProtocolVersionContentAsync(connection, pvId.Value);
+        ProtocolDesign design = ProtocolDesignDocument.Read(promotedContent).Design!;
+        CollectionSpec spec = design.CollectionSpecs.Single();
+        CollectionItem sexItem = spec.Items.Single();
+        sexItem.Terminology.Should().Be(new TerminologyBinding(csvId, "SEX"));
+
+        CollectionInstanceId colId = CollectionInstanceId.New();
+        CommandResult<CollectionInstanceState> opened = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new OpenCollectionInstance(tenantId, colId, enrollmentId, spec.Id, PlannedActivityId: null, tCollect, $"open-s12-{colId.Value:N}", "Open Demographics form"));
+        opened.IsSuccess.Should().BeTrue(opened.Error?.Message);
+
+        // 1. A valid code ("Y") from ANOTHER codelist ("NY") in the SAME CodeSystemVersionId MUST be rejected.
+        CommandResult<CollectedValuesState> rejected = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new RecordCollectedValues(
+                tenantId,
+                colId,
+                enrollmentId,
+                [new CollectedValue(sexItem.Id, new CodedValue(csvId, "Y"), 0, ObservationId.New(), tCollect)],
+                $"rec-bad-s12-{colId.Value:N}",
+                "Attempt to store NY code Y into SEX item"));
+        rejected.IsSuccess.Should().BeFalse("item bound to SEX codelist must reject valid code 'Y' from codelist NY");
+        rejected.Error.Should().NotBeNull();
+        rejected.Error!.Code.Should().Be(CollectionErrors.ValuesInvalid.Code);
+        rejected.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        rejected.Error.Errors.Should().ContainKey(sexItem.Id);
+        rejected.Error.Errors![sexItem.Id].Should().ContainSingle(msg => msg.Contains("SEX", StringComparison.Ordinal));
+
+        // 2. A valid code ("F") from the bound codelist ("SEX") MUST succeed.
+        CommandResult<CollectedValuesState> accepted = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new RecordCollectedValues(
+                tenantId,
+                colId,
+                enrollmentId,
+                [new CollectedValue(sexItem.Id, new CodedValue(csvId, "F"), 0, ObservationId.New(), tCollect)],
+                $"rec-ok-s12-{colId.Value:N}",
+                "Store valid SEX code F"));
+        accepted.IsSuccess.Should().BeTrue(accepted.Error?.Message);
+    }
+
+    private static async Task<CommandResult<TResult>> SendKernelAsync<TResult>(
+        SingleProductTestHost host,
+        string actorSubject,
+        ICommand<TResult> command)
+    {
+        if (host.Services.GetRequiredService<IClock>() is Cadence.Testing.Time.FakeClock fakeClock)
+        {
+            fakeClock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        using IServiceScope scope = host.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person(actorSubject);
+        IKernelCommandSender sender = scope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+        return await sender.SendAsync(command, cancellationToken: Ct);
+    }
+
+    private static string BuildOdmWithExternalSexCodelist() =>
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2" FileType="Snapshot" FileOID="OID-ODM-PG-EXT-CL" CreationDateTime="2026-12-01T10:00:00Z">
+          <Study OID="S.PGEXT1">
+            <GlobalVariables>
+              <StudyName>ODM External CodeList Missing Study</StudyName>
+              <StudyDescription>ODM external codelist without entries test</StudyDescription>
+              <ProtocolName>BP-ODM-EXT-001</ProtocolName>
+            </GlobalVariables>
+            <MetaDataVersion OID="MDV.1" Name="v1.0">
+              <Protocol>
+                <StudyEventRef StudyEventOID="SE.SCR" OrderNumber="1" Mandatory="Yes"/>
+              </Protocol>
+              <StudyEventDef OID="SE.SCR" Name="Screening" Repeating="No" Type="Scheduled">
+                <FormRef FormOID="F.DM" OrderNumber="1" Mandatory="Yes"/>
+              </StudyEventDef>
+              <FormDef OID="F.DM" Name="Demographics" Repeating="No">
+                <ItemGroupRef ItemGroupOID="IG.DM" OrderNumber="1" Mandatory="Yes"/>
+              </FormDef>
+              <ItemGroupDef OID="IG.DM" Name="Demographics Group" Repeating="No">
+                <ItemRef ItemOID="I.SEX" OrderNumber="1" Mandatory="Yes"/>
+              </ItemGroupDef>
+              <ItemDef OID="I.SEX" Name="Sex" DataType="text">
+                <Question><TranslatedText xml:lang="en">Biological Sex</TranslatedText></Question>
+                <CodeListRef CodeListOID="SEX"/>
+              </ItemDef>
+              <CodeList OID="SEX" Name="Sex" DataType="text">
+                <ExternalCodeList Dictionary="sdtmct" Version="2024-09-27"/>
+              </CodeList>
+            </MetaDataVersion>
+          </Study>
+        </ODM>
+        """;
+
+    private static async Task<string> ReadProtocolVersionContentAsync(string connection, Guid protocolVersionId)
+    {
+        await using var conn = new NpgsqlConnection(connection);
+        await conn.OpenAsync(Ct);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT content FROM kernel.protocol_versions WHERE id = @id",
+            conn);
+        cmd.Parameters.AddWithValue("id", protocolVersionId);
+        return (string)(await cmd.ExecuteScalarAsync(Ct))!;
     }
 
     private static string BuildUsdmWithCodeSystem(string codeSystem, string? codeSystemVersion)

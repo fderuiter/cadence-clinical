@@ -109,35 +109,50 @@ internal static class BlueprintStandardTerminologyResolver
         return false;
     }
 
-    internal static async ValueTask<(bool Matched, string? MismatchDetail)> EntriesMatchByLookupAsync(
+    internal static async ValueTask<(string? MatchedGroup, bool Ambiguous)> TryMatchUniqueRegisteredGroupAsync(
         IConceptRegistry conceptRegistry,
         TenantId tenant,
         CodeSystemVersionId versionId,
         IReadOnlyList<CodeSystemEntryData> candidateEntries,
         CancellationToken cancellationToken)
     {
-        foreach (CodeSystemEntryData candidate in candidateEntries)
+        if (candidateEntries.Count == 0)
         {
-            IReadOnlyList<CodeSystemEntryView> found = await conceptRegistry
-                .LookupAsync(tenant, new Coding(versionId, candidate.Code), cancellationToken)
+            return (null, false);
+        }
+
+        IReadOnlyList<CodeSystemEntryView> firstMatches = await conceptRegistry
+            .LookupAsync(tenant, new Coding(versionId, candidateEntries[0].Code), cancellationToken)
+            .ConfigureAwait(false);
+        string[] candidateGroups = [.. firstMatches
+            .Where(static e => !string.IsNullOrWhiteSpace(e.GroupCode))
+            .Select(static e => e.GroupCode!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(static g => g, StringComparer.Ordinal)];
+
+        string? matchedGroup = null;
+        foreach (string groupCode in candidateGroups)
+        {
+            IReadOnlyList<CodeSystemEntryView> groupEntries = await conceptRegistry
+                .GetGroupAsync(tenant, versionId, groupCode, cancellationToken)
                 .ConfigureAwait(false);
-            if (found.Count == 0)
+            if (groupEntries.Count == 0)
             {
-                return (false, $"code '{candidate.Code}' is not present in the registered code-system version.");
+                continue;
             }
 
-            bool exactMatch = found.Any(existing =>
-                string.Equals(existing.Display, candidate.Display, StringComparison.Ordinal)
-                && (candidate.SubmissionValue is null
-                    || string.Equals(existing.SubmissionValue, candidate.SubmissionValue, StringComparison.Ordinal)));
-            if (!exactMatch)
+            if (EntriesMatch(groupEntries, candidateEntries, out _))
             {
-                CodeSystemEntryView first = found[0];
-                return (false, $"code '{candidate.Code}' display '{candidate.Display}' conflicts with registered display '{first.Display}'.");
+                if (matchedGroup is not null)
+                {
+                    return (null, true);
+                }
+
+                matchedGroup = groupCode;
             }
         }
 
-        return (true, null);
+        return (matchedGroup, false);
     }
 
     internal static bool EntriesMatch(
@@ -241,19 +256,21 @@ internal static class BlueprintStandardTerminologyResolver
             }
 
             string? definition = string.IsNullOrWhiteSpace(entry.Definition) ? null : entry.Definition.Trim();
+            string[]? normalizedSynonyms = NormalizeSynonyms(entry.Synonyms);
             var candidate = new CodeSystemEntryData(
                 boundedCode,
                 display,
                 GroupCode: group,
                 SubmissionValue: submission,
                 Definition: definition,
-                Synonyms: entry.Synonyms);
+                Synonyms: normalizedSynonyms);
 
             if (seen.TryGetValue((group, boundedCode), out CodeSystemEntryData? prior))
             {
                 if (!string.Equals(prior.Display, candidate.Display, StringComparison.Ordinal)
                     || !string.Equals(prior.SubmissionValue, candidate.SubmissionValue, StringComparison.Ordinal)
-                    || !string.Equals(prior.Definition, candidate.Definition, StringComparison.Ordinal))
+                    || !string.Equals(prior.Definition, candidate.Definition, StringComparison.Ordinal)
+                    || !SynonymsEqual(prior.Synonyms, candidate.Synonyms))
                 {
                     conflictError = $"Conflicting duplicate code '{boundedCode}' in codelist '{group ?? "(none)"}': '{prior.Display}' vs '{candidate.Display}'.";
                     return [];
@@ -295,6 +312,17 @@ internal static class BlueprintStandardTerminologyResolver
                     writer.WriteString("definition", entry.Definition);
                 }
 
+                if (entry.Synonyms is { Count: > 0 })
+                {
+                    writer.WriteStartArray("synonyms");
+                    foreach (string synonym in entry.Synonyms.OrderBy(static s => s, StringComparer.Ordinal))
+                    {
+                        writer.WriteStringValue(synonym);
+                    }
+
+                    writer.WriteEndArray();
+                }
+
                 writer.WriteEndObject();
             }
 
@@ -326,6 +354,44 @@ internal static class BlueprintStandardTerminologyResolver
 
         string prefix = sb.ToString().Trim('-', '.', '_');
         return string.IsNullOrEmpty(prefix) ? "codelist" : prefix;
+    }
+
+    private static string[]? NormalizeSynonyms(IReadOnlyList<string>? synonyms)
+    {
+        if (synonyms is null || synonyms.Count == 0)
+        {
+            return null;
+        }
+
+        string[] normalized = [.. synonyms
+            .Where(static s => !string.IsNullOrWhiteSpace(s))
+            .Select(static s => s.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(static s => s, StringComparer.Ordinal)];
+        return normalized.Length == 0 ? null : normalized;
+    }
+
+    private static bool SynonymsEqual(IReadOnlyList<string>? left, IReadOnlyList<string>? right)
+    {
+        if (left is null || left.Count == 0)
+        {
+            return right is null || right.Count == 0;
+        }
+
+        if (right is null || left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < left.Count; i++)
+        {
+            if (!string.Equals(left[i], right[i], StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal static Guid DeriveDeterministicGuid(Guid tenantId, string scope, string key)

@@ -50,6 +50,8 @@ public sealed class BlueprintProtocolBuild : IGxPAuditable
 
     public string? OdmXmlSha256 { get; init; }
 
+    public string? StagedTerminologySha256 { get; init; }
+
     public DateTimeOffset CompiledAtUtc { get; init; }
 
     public DateTime CreatedAt { get; init; }

@@ -104,6 +104,18 @@ public sealed class BlueprintPromotionService(
                 "Persisted canonical USDM payload SHA-256 digest does not match the recorded compilation checksum.");
         }
 
+        if (!string.IsNullOrWhiteSpace(build.StagedTerminologySha256))
+        {
+            string recomputedStagedTerminologySha256 = BlueprintDesignCompilationPipeline.ComputeSha256Hex(artifact.StagedTerminologyJson);
+            if (!string.Equals(recomputedStagedTerminologySha256, build.StagedTerminologySha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BlueprintPromotionException(
+                    "BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH",
+                    StatusCodes.Status422UnprocessableEntity,
+                    "Persisted staged terminology payload SHA-256 digest does not match the recorded compilation checksum.");
+            }
+        }
+
         if (build.KernelProtocolVersionId is { } existingKernelVersionId)
         {
             return await ResolveAlreadyPromotedAsync(build, existingKernelVersionId, request, recomputedSha256, cancellationToken)
