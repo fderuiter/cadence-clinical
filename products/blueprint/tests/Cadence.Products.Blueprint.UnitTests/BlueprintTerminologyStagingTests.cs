@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -42,6 +43,155 @@ namespace Cadence.Products.Blueprint.UnitTests;
 [Trait("Category", "Unit")]
 public sealed class BlueprintTerminologyStagingTests
 {
+    private const string UsdmWithSponsorCodelistV1 = """
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_SPONSOR_1",
+            "name": "CADENCE-TERM-SPONSOR",
+            "versions": [
+              {
+                "id": "SV_1",
+                "titles": [
+                  { "id": "T_1", "text": "Sponsor Codelist Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
+
+    private const string UsdmWithSponsorCodelistV2Revised = """
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_SPONSOR_1",
+            "name": "CADENCE-TERM-SPONSOR",
+            "versions": [
+              {
+                "id": "SV_2",
+                "titles": [
+                  { "id": "T_1", "text": "Sponsor Codelist Trial v2", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } },
+                          { "id": "RC_U", "code": { "code": "U", "decode": "Unknown", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
+
     private const string UsdmWithSexCodelistV1 = """
         {
           "usdmVersion": "4.0.0",
@@ -116,81 +266,6 @@ public sealed class BlueprintTerminologyStagingTests
         }
         """;
 
-    private const string UsdmWithSexCodelistV2Revised = """
-        {
-          "usdmVersion": "4.0.0",
-          "study": {
-            "id": "Study_TERM_1",
-            "name": "CADENCE-TERM",
-            "versions": [
-              {
-                "id": "SV_2",
-                "titles": [
-                  { "id": "T_1", "text": "Terminology Staging Trial v2", "type": { "code": "C207616", "decode": "Official Study Title" } }
-                ],
-                "biomedicalConcepts": [
-                  {
-                    "id": "BC_SEX",
-                    "name": "Sex",
-                    "label": "Biological Sex",
-                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
-                    "properties": [
-                      {
-                        "id": "P_SEX",
-                        "name": "SEX",
-                        "label": "Sex",
-                        "datatype": "string",
-                        "isRequired": true,
-                        "responseCodes": [
-                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_U", "code": { "code": "U", "decode": "Unknown", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
-                        ]
-                      }
-                    ]
-                  }
-                ],
-                "studyDesigns": [
-                  {
-                    "id": "SD_1",
-                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
-                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
-                    "activities": [
-                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
-                    ],
-                    "scheduleTimelines": [
-                      {
-                        "id": "TL_1",
-                        "mainTimeline": true,
-                        "entryId": "SAI_1",
-                        "instances": [
-                          {
-                            "id": "SAI_1",
-                            "instanceType": "ScheduledActivityInstance",
-                            "epochId": "EP_1",
-                            "encounterId": "ENC_1",
-                            "activityIds": [ "ACT_DM" ]
-                          }
-                        ],
-                        "timings": [
-                          {
-                            "id": "TIM_1",
-                            "type": { "code": "C71148", "decode": "Fixed Reference" },
-                            "value": "P1D",
-                            "relativeFromScheduledInstanceId": "SAI_1",
-                            "relativeToScheduledInstanceId": "SAI_1"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        }
-        """;
-
     private const string UsdmWithIntraProtocolConflictingCodelist = """
         {
           "usdmVersion": "4.0.0",
@@ -217,8 +292,8 @@ public sealed class BlueprintTerminologyStagingTests
                         "datatype": "string",
                         "isRequired": true,
                         "responseCodes": [
-                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } }
                         ]
                       }
                     ]
@@ -236,9 +311,9 @@ public sealed class BlueprintTerminologyStagingTests
                         "datatype": "string",
                         "isRequired": true,
                         "responseCodes": [
-                          { "id": "RC_F2", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_M2", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_U2", "code": { "code": "U", "decode": "Unknown", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                          { "id": "RC_F2", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } },
+                          { "id": "RC_M2", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } },
+                          { "id": "RC_U2", "code": { "code": "U", "decode": "Unknown", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } }
                         ]
                       }
                     ]
@@ -322,7 +397,8 @@ public sealed class BlueprintTerminologyStagingTests
 
     private static (BlueprintCompilerService Compiler, BlueprintPromotionService Promotion, RecordingKernelCommandSender Commands, InMemoryConceptRegistry Registry, BlueprintDbContext Db) CreateSut(
         InMemoryConceptRegistry? registry = null,
-        RecordingKernelCommandSender? commands = null)
+        RecordingKernelCommandSender? commands = null,
+        bool omitPromotionConceptRegistry = false)
     {
         var clock = new FakeGxPClock(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero));
         var services = new ServiceCollection();
@@ -358,9 +434,89 @@ public sealed class BlueprintTerminologyStagingTests
             audit,
             kernelCommands,
             protocolVersions: null,
-            conceptRegistry: conceptRegistry);
+            conceptRegistry: omitPromotionConceptRegistry ? null : conceptRegistry);
 
         return (compiler, promotion, kernelCommands, conceptRegistry, db);
+    }
+
+    private static string BuildUsdmWithCodeSystem(string codeSystem, string? codeSystemVersion)
+    {
+        string versionProperty = codeSystemVersion is null
+            ? string.Empty
+            : $", \"codeSystemVersion\": \"{codeSystemVersion}\"";
+        return $$"""
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_STD",
+            "name": "CADENCE-TERM-STD",
+            "versions": [
+              {
+                "id": "SV_1",
+                "titles": [
+                  { "id": "T_1", "text": "Standard Terminology Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "{{codeSystem}}"{{versionProperty}} } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "{{codeSystem}}"{{versionProperty}} } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
     }
 
     private static GxPCallerContext DesignerCaller(ClinicalTenantId tenantKey) =>
@@ -395,15 +551,15 @@ public sealed class BlueprintTerminologyStagingTests
 
         BlueprintCompilationArtifact buildA = await compiler.CompileProtocolAsync(
             caller,
-            new BlueprintCompilationRequest(tenant, studyA, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile v1 study A", "usdm_json"),
+            new BlueprintCompilationRequest(tenant, studyA, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile v1 study A", "usdm_json"),
             ct);
         BlueprintCompilationArtifact buildB = await compiler.CompileProtocolAsync(
             caller,
-            new BlueprintCompilationRequest(tenant, studyB, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile v1 study B", "usdm_json"),
+            new BlueprintCompilationRequest(tenant, studyB, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile v1 study B", "usdm_json"),
             ct);
         BlueprintCompilationArtifact buildV2 = await compiler.CompileProtocolAsync(
             caller,
-            new BlueprintCompilationRequest(tenant, studyA, "v2.0", UsdmWithSexCodelistV2Revised, [], [], "Compile v2 revised codelist", "usdm_json"),
+            new BlueprintCompilationRequest(tenant, studyA, "v2.0", UsdmWithSponsorCodelistV2Revised, [], [], "Compile v2 revised codelist", "usdm_json"),
             ct);
 
         BlueprintCompilationArtifactRecord recA = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == buildA.BuildId, ct);
@@ -417,6 +573,11 @@ public sealed class BlueprintTerminologyStagingTests
         stagedA.Should().ContainSingle();
         stagedB.Should().ContainSingle();
         stagedV2.Should().ContainSingle();
+
+        stagedA[0].GetProperty("SystemUri").GetString().Should().Be("urn:cadence:terminology:protocol-codelists",
+            "arbitrary sponsor https:// URIs must be staged as sponsor-local codelists rather than misclassified as standard");
+        stagedA[0].GetProperty("ReleasedOn").GetString().Should().Be("2026-12-20",
+            "missing yyyy-MM-dd release date must default to the compile date from IGxPClock rather than 2026-01-01");
 
         Guid versionIdA = stagedA[0].GetProperty("CodeSystemVersionId").GetGuid();
         Guid versionIdB = stagedB[0].GetProperty("CodeSystemVersionId").GetGuid();
@@ -590,7 +751,7 @@ public sealed class BlueprintTerminologyStagingTests
 
         BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
             caller,
-            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile before conflict", "usdm_json"),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile before conflict", "usdm_json"),
             ct);
 
         BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
@@ -632,6 +793,198 @@ public sealed class BlueprintTerminologyStagingTests
         ex.StatusCode.Should().Be(StatusCodes.Status409Conflict);
         ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_CONFLICT");
         commands.SentCommands.OfType<ImportProtocolDraft>().Should().BeEmpty("protocol draft must not be created when terminology registration fails");
+    }
+
+    [Theory]
+    [InlineData("sdtmct", "2024-09-27")]
+    [InlineData("http://www.cdisc.org", "2024-09-27")]
+    [InlineData("CDISC", "2024-09-27")]
+    [InlineData("NCI", "2024-09-27")]
+    [InlineData(KnownCodeSystems.NciThesaurus, "24.09e")]
+    [InlineData(KnownCodeSystems.Loinc, "2.77")]
+    [InlineData(KnownCodeSystems.Ucum, "2.1")]
+    [InlineData(KnownCodeSystems.SnomedCt, "2024-09-01")]
+    [InlineData(KnownCodeSystems.RxNorm, "2024-09-03")]
+    [InlineData(KnownCodeSystems.Icd10, "2024")]
+    [InlineData(KnownCodeSystems.Icd11, "2024-01")]
+    [InlineData(KnownCodeSystems.MedDra, "27.0")]
+    [InlineData(KnownCodeSystems.WhoDrug, "2024-03")]
+    [InlineData("sdtmct", null)]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenStandardTerminologyMissingOrUnregistered_FailsClosedWithoutStaging(
+        string codeSystem,
+        string? codeSystemVersion)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, _, commands, _, db) = CreateSut();
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        string payload = BuildUsdmWithCodeSystem(codeSystem, codeSystemVersion);
+
+        Func<Task> act = () => compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", payload, [], [], "Compile unregistered standard CT", "usdm_json"),
+            ct);
+
+        BlueprintCompilationException ex = (await act.Should().ThrowAsync<BlueprintCompilationException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        ex.Message.Should().Contain(codeSystem);
+        if (codeSystemVersion is not null)
+        {
+            ex.Message.Should().Contain(codeSystemVersion);
+        }
+
+        (await db.ProtocolBuilds.CountAsync(ct)).Should().Be(0, "no build may be persisted when standard terminology fails closed");
+        (await db.CompilationArtifacts.CountAsync(ct)).Should().Be(0, "no staged terminology may be persisted when standard terminology fails closed");
+        commands.SentCommands.Should().BeEmpty();
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task CompileProtocol_WhenCdiscAliasRegisteredInCore_BindsToRealVersionWithoutStaging()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var registry = new InMemoryConceptRegistry();
+        var (compiler, promotion, commands, _, db) = CreateSut(registry: registry);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        TenantId kernelTenant = TenantId.FromGuid(tenant.Value);
+        CodeSystemId existingSystemId = CodeSystemId.New();
+        CodeSystemVersionId existingVersionId = CodeSystemVersionId.New();
+
+        registry.SeedVersion(
+            kernelTenant,
+            new CodeSystemView(existingSystemId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open),
+            new CodeSystemVersionView(existingVersionId, existingSystemId, KnownCodeSystems.SdtmCt, "2024-09-27", new DateOnly(2024, 9, 27), LicenseClass.Open, "sha256:preexisting-cdisc", 2),
+            [
+                new CodeSystemEntryView(existingVersionId, "F", "Female", "SEX", "F", null, []),
+                new CodeSystemEntryView(existingVersionId, "M", "Male", "SEX", "M", null, []),
+            ]);
+
+        string payload = BuildUsdmWithCodeSystem("http://www.cdisc.org", "2024-09-27");
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            DesignerCaller(tenant),
+            new BlueprintCompilationRequest(tenant, study, "v1.0", payload, [], [], "Compile reusing CDISC alias", "usdm_json"),
+            ct);
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        ParseStagedArray(record.StagedTerminologyJson).Should().BeEmpty();
+        record.CanonicalUsdmJson.Should().Contain(existingVersionId.Value.ToString("D"));
+
+        await promotion.PromoteBuildAsync(
+            DesignerCaller(tenant),
+            compiled.BuildId,
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote reusing CDISC alias"),
+            "designer-term-1",
+            "sig-cdisc-alias-1",
+            ct);
+
+        commands.SentCommands.OfType<RegisterCodeSystem>().Should().BeEmpty();
+        commands.SentCommands.OfType<ImportCodeSystemVersion>().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("display")]
+    [InlineData("sha256")]
+    [InlineData("version_label")]
+    [InlineData("version_id")]
+    [InlineData("licence")]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task PromoteBuild_WhenStagedTerminologyTampered_RejectsWith422AndDispatchesZeroCommands(string tamperMode)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, promotion, commands, _, db) = CreateSut();
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenant);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile before tamper", "usdm_json"),
+            ct);
+
+        BlueprintCompilationArtifactRecord record = await db.CompilationArtifacts.SingleAsync(x => x.BuildId == compiled.BuildId, ct);
+        JsonArray stagedArray = JsonNode.Parse(record.StagedTerminologyJson)!.AsArray();
+        JsonObject descriptor = stagedArray[0]!.AsObject();
+
+        switch (tamperMode)
+        {
+            case "display":
+                descriptor["Entries"]!.AsArray()[0]!.AsObject()["Display"] = "Female (Tampered)";
+                break;
+            case "sha256":
+                descriptor["Package"]!.AsObject()["Sha256"] = new string('a', 64);
+                break;
+            case "version_label":
+                descriptor["VersionLabel"] = "SEX-0000000000000000";
+                break;
+            case "version_id":
+                descriptor["CodeSystemVersionId"] = Guid.NewGuid().ToString("D");
+                break;
+            case "licence":
+                descriptor["License"] = "NotARealLicence";
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(tamperMode));
+        }
+
+        db.Entry(record).Property(r => r.StagedTerminologyJson).CurrentValue = stagedArray.ToJsonString();
+        await db.SaveChangesAsync(ct);
+
+        Func<Task> act = () => promotion.PromoteBuildAsync(
+            caller,
+            compiled.BuildId,
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote tampered staged terminology"),
+            "designer-term-1",
+            "sig-tamper-1",
+            ct);
+
+        BlueprintPromotionException ex = (await act.Should().ThrowAsync<BlueprintPromotionException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        ex.ErrorCode.Should().Be("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
+        commands.SentCommands.Should().BeEmpty("tampered staged terminology must be rejected before any Core Kernel command is dispatched");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task PromoteBuild_WhenConceptRegistryUnavailableAndTerminologyStaged_FailsFastWith503()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var (compiler, promotion, commands, _, db) = CreateSut(omitPromotionConceptRegistry: true);
+        await using var _ = db;
+
+        ClinicalTenantId tenant = ClinicalTenantId.New();
+        ClinicalStudyId study = ClinicalStudyId.New();
+        GxPCallerContext caller = DesignerCaller(tenant);
+
+        BlueprintCompilationArtifact compiled = await compiler.CompileProtocolAsync(
+            caller,
+            new BlueprintCompilationRequest(tenant, study, "v1.0", UsdmWithSponsorCodelistV1, [], [], "Compile before 503 promote", "usdm_json"),
+            ct);
+
+        Func<Task> act = () => promotion.PromoteBuildAsync(
+            caller,
+            compiled.BuildId,
+            new BlueprintPromotionRequest(tenant, BlueprintPromotionMode.CreateDraft, "Promote without IConceptRegistry"),
+            "designer-term-1",
+            "sig-503-1",
+            ct);
+
+        BlueprintPromotionException ex = (await act.Should().ThrowAsync<BlueprintPromotionException>()).Which;
+        ex.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+        ex.ErrorCode.Should().Be("BLUEPRINT.TERMINOLOGY_UNAVAILABLE");
+        commands.SentCommands.Should().BeEmpty();
     }
 
     private sealed class RecordingKernelCommandSender : IKernelCommandSender

@@ -60,17 +60,17 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
 {
     private static readonly JsonSerializerOptions SnakeCaseJson = BlueprintPostgresFixture.SnakeCaseJson;
 
-    private const string UsdmWithSexCodelistV1 = """
+    private const string UsdmWithSponsorCodelistV1 = """
         {
           "usdmVersion": "4.0.0",
           "study": {
-            "id": "Study_TERM_PG_1",
-            "name": "CADENCE-TERM-PG",
+            "id": "Study_TERM_SPONSOR_PG_1",
+            "name": "CADENCE-TERM-SPONSOR-PG",
             "versions": [
               {
                 "id": "SV_1",
                 "titles": [
-                  { "id": "T_1", "text": "Terminology Lifecycle Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                  { "id": "T_1", "text": "Sponsor Codelist Lifecycle Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
                 ],
                 "biomedicalConcepts": [
                   {
@@ -86,8 +86,8 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                         "datatype": "string",
                         "isRequired": true,
                         "responseCodes": [
-                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } }
                         ]
                       }
                     ]
@@ -134,7 +134,82 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         }
         """;
 
-    private const string UsdmWithSexCodelistV2Revised = """
+    private const string UsdmWithSponsorCodelistV2Revised = """
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_SPONSOR_PG_1",
+            "name": "CADENCE-TERM-SPONSOR-PG",
+            "versions": [
+              {
+                "id": "SV_2",
+                "titles": [
+                  { "id": "T_1", "text": "Sponsor Codelist Lifecycle Trial v2", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } },
+                          { "id": "RC_U", "code": { "code": "U", "decode": "Unknown", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
+
+    private const string UsdmWithSexCodelistV1 = """
         {
           "usdmVersion": "4.0.0",
           "study": {
@@ -142,9 +217,9 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
             "name": "CADENCE-TERM-PG",
             "versions": [
               {
-                "id": "SV_2",
+                "id": "SV_1",
                 "titles": [
-                  { "id": "T_1", "text": "Terminology Lifecycle Trial v2", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                  { "id": "T_1", "text": "Terminology Lifecycle Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
                 ],
                 "biomedicalConcepts": [
                   {
@@ -161,8 +236,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                         "isRequired": true,
                         "responseCodes": [
                           { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_U", "code": { "code": "U", "decode": "Unknown", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
                         ]
                       }
                     ]
@@ -306,9 +380,9 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s2-lead", clinicalUsdmStudy, clinicalOdmStudy);
         using HttpClient client = host.CreateSignedClient(lead);
 
-        // 1. USDM v4 with inline responseCodes: compile -> signed promote -> Kernel SubmitProtocolVersionForReview.
+        // 1. USDM v4 with sponsor-local inline responseCodes (including non-standard https:// URI): compile -> signed promote -> Kernel SubmitProtocolVersionForReview.
         BlueprintCompilationArtifact usdmBuild = await CompileAsync(
-            client, clinicalTenant, clinicalUsdmStudy, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "sex.usdm.json");
+            client, clinicalTenant, clinicalUsdmStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "sex.usdm.json");
         BlueprintPromotionResult usdmPromoted = await PromoteAsync(
             host, client, lead, clinicalTenant, usdmBuild.BuildId, "Promote USDM v1 with inline codelist");
 
@@ -455,9 +529,9 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
 
         // Compile study 1 and study 2 BEFORE either is promoted (both stage the exact same content-addressed CodeSystemVersionId).
         BlueprintCompilationArtifact build1 = await CompileAsync(
-            client, clinicalTenant, clinicalStudy1, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "s1.usdm.json");
+            client, clinicalTenant, clinicalStudy1, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "s1.usdm.json");
         BlueprintCompilationArtifact build2 = await CompileAsync(
-            client, clinicalTenant, clinicalStudy2, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "s2.usdm.json");
+            client, clinicalTenant, clinicalStudy2, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "s2.usdm.json");
 
         IReadOnlyList<Guid> staged1 = await ReadStagedVersionIdsFromBlueprintDbAsync(connection, build1.BuildId);
         IReadOnlyList<Guid> staged2 = await ReadStagedVersionIdsFromBlueprintDbAsync(connection, build2.BuildId);
@@ -481,7 +555,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
 
         // 3. Revised codelist in study 3 (v2 with code "U") registers a distinct immutable version, preserving v1 history.
         BlueprintCompilationArtifact buildV2 = await CompileAsync(
-            client, clinicalTenant, clinicalStudy3, "v2.0", UsdmWithSexCodelistV2Revised, "usdm_json", "s3v2.usdm.json");
+            client, clinicalTenant, clinicalStudy3, "v2.0", UsdmWithSponsorCodelistV2Revised, "usdm_json", "s3v2.usdm.json");
         IReadOnlyList<Guid> stagedV2 = await ReadStagedVersionIdsFromBlueprintDbAsync(connection, buildV2.BuildId);
         stagedV2.Should().ContainSingle();
         stagedV2[0].Should().NotBe(staged1[0]);
@@ -560,7 +634,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         using HttpClient clientB = host.CreateSignedClient(leadB);
 
         BlueprintCompilationArtifact buildB = await CompileAsync(
-            clientB, clinicalTenantB, clinicalStudyB, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "race-conflict.usdm.json");
+            clientB, clinicalTenantB, clinicalStudyB, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "race-conflict.usdm.json");
         JsonElement stagedB = await ReadSingleStagedDescriptorAsync(connection, buildB.BuildId);
 
         string stagedSystemUri = stagedB.GetProperty("SystemUri").GetString()!;
@@ -617,7 +691,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
             using HttpClient clientAuth = authHost.CreateSignedClient(leadAuth);
 
             BlueprintCompilationArtifact buildAuth = await CompileAsync(
-                clientAuth, clinicalTenantAuth, clinicalStudyAuth, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "unauth.usdm.json");
+                clientAuth, clinicalTenantAuth, clinicalStudyAuth, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "unauth.usdm.json");
             HttpResponseMessage promoteResp = await SendPromoteRequestAsync(
                 authHost, clientAuth, leadAuth, clinicalTenantAuth, buildAuth.BuildId, "Promote without terminology import authority");
 
@@ -636,7 +710,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         using HttpClient clientA = host.CreateSignedClient(leadA);
 
         BlueprintCompilationArtifact buildA = await CompileAsync(
-            clientA, clinicalTenantA, clinicalStudyA, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "tenantA.usdm.json");
+            clientA, clinicalTenantA, clinicalStudyA, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "tenantA.usdm.json");
         await PromoteAsync(host, clientA, leadA, clinicalTenantA, buildA.BuildId, "Promote Tenant A terminology");
         Guid tenantACsvId = (await ReadStagedVersionIdsFromBlueprintDbAsync(connection, buildA.BuildId)).Single();
 
@@ -662,6 +736,244 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         crossTenantSubmit.IsSuccess.Should().BeFalse("Tenant B must not be able to submit a protocol referencing Tenant A's terminology");
         crossTenantSubmit.Error!.Code.Should().Be("K.Protocol.ReferenceUnknown");
         crossTenantSubmit.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task Scenario8_StandardTerminologyMissingOrUnregistered_FailsClosedAtCompileWithNothingStagedOrRegistered()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s8");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s8-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        foreach ((string codeSystem, string? version) in new (string, string?)[]
+        {
+            ("sdtmct", "2024-09-27"),
+            ("http://www.cdisc.org", null),
+            (KnownCodeSystems.MedDra, "27.0"),
+            (KnownCodeSystems.Loinc, "2.77"),
+        })
+        {
+            string payload = BuildUsdmWithCodeSystem(codeSystem, version);
+            HttpResponseMessage resp = await client.PostAsJsonAsync(
+                "/api/v1/blueprint/compilations",
+                new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", payload, [], [], $"Compile unregistered {codeSystem}", "usdm_json", "std.usdm.json"),
+                SnakeCaseJson,
+                Ct);
+            string body = await resp.Content.ReadAsStringAsync(Ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, body);
+            body.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+            body.Should().Contain(codeSystem);
+            if (version is not null)
+            {
+                body.Should().Contain(version);
+            }
+        }
+
+        (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "failed standard terminology compiles must stage nothing");
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(0, "failed standard terminology compiles must register nothing");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROV-1")]
+    public async Task Scenario9_ModifiedStagedTerminologyJson_RejectedAtPromotionWith422AndZeroSideEffects()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s9");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s9-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact build = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "tamper.usdm.json");
+
+        // Simulate out-of-band corruption/tampering of one staged entry's display text in StagedTerminologyJson directly in PostgreSQL.
+        await using (var conn = new NpgsqlConnection(connection))
+        {
+            await conn.OpenAsync(Ct);
+            await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(Ct);
+            await using (var bypassCmd = new NpgsqlCommand("SET LOCAL session_replication_role = 'replica';", conn, tx))
+            {
+                await bypassCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using (var updateCmd = new NpgsqlCommand(
+                """
+                UPDATE blueprint.blueprint_compilation_artifacts
+                SET "StagedTerminologyJson" = replace("StagedTerminologyJson", '"Display":"Female"', '"Display":"Female (Tampered)"')
+                WHERE "BuildId" = @id
+                """,
+                conn,
+                tx))
+            {
+                updateCmd.Parameters.AddWithValue("id", build.BuildId);
+                int rows = await updateCmd.ExecuteNonQueryAsync(Ct);
+                rows.Should().Be(1);
+            }
+
+            await tx.CommitAsync(Ct);
+        }
+
+        HttpResponseMessage promoteResp = await SendPromoteRequestAsync(
+            host, client, lead, clinicalTenant, build.BuildId, "Attempt promote after SQL tamper on StagedTerminologyJson");
+        string promoteBody = await promoteResp.Content.ReadAsStringAsync(Ct);
+
+        promoteResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, promoteBody);
+        promoteBody.Should().Contain("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
+
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(0, "tampered staged terminology must register nothing in Core Kernel");
+        (await CountProtocolVersionsAsync(connection, tenantId.Value)).Should().Be(0, "tampered staged terminology must write no promoted draft");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROT-2")]
+    public async Task Scenario10_RetryAfterPartialFailure_ReusesRegisteredVersionWithoutDuplicateWritesOrAuditEvents()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        var toggleAuthorizer = new ToggleDenyAuthorizer(typeof(ImportProtocolDraft), typeof(CreateProtocolDraft))
+        {
+            DenyActive = true,
+        };
+        await using SingleProductTestHost host = await StartHostAsync(appConnection, toggleAuthorizer);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s10");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s10-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact build = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "retry.usdm.json");
+
+        // Attempt 1: terminology registers in Core Kernel, then protocol draft write fails closed.
+        HttpResponseMessage firstAttempt = await SendPromoteRequestAsync(
+            host, client, lead, clinicalTenant, build.BuildId, "First promotion attempt failing at draft write");
+        firstAttempt.StatusCode.Should().Be(HttpStatusCode.Forbidden, await firstAttempt.Content.ReadAsStringAsync(Ct));
+
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1,
+            "correctly registered terminology remains in Core Kernel after a later protocol draft write failure");
+        (await CountProtocolVersionsAsync(connection, tenantId.Value)).Should().Be(0);
+        int terminologyAuditAfterFirstAttempt = await CountKernelTerminologyAuditRowsAsync(connection, tenantId.Value);
+        terminologyAuditAfterFirstAttempt.Should().Be(2, "1 CodeSystem + 1 CodeSystemVersion audit event recorded on first attempt");
+
+        // Attempt 2: retry succeeds and reuses the registered terminology without duplicate writes or duplicate audit events.
+        toggleAuthorizer.DenyActive = false;
+        BlueprintPromotionResult secondAttempt = await PromoteAsync(
+            host, client, lead, clinicalTenant, build.BuildId, "Retry promotion after transient draft failure");
+        secondAttempt.AlreadyPromoted.Should().BeFalse();
+
+        await SubmitProtocolForReviewAsync(host, tenantId, ProtocolVersionId.FromGuid(secondAttempt.KernelProtocolVersionId), "term-s10-lead");
+
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1, "retry must reuse the registered version without creating duplicates");
+        (await CountProtocolVersionsAsync(connection, tenantId.Value)).Should().Be(1);
+        (await CountKernelTerminologyAuditRowsAsync(connection, tenantId.Value)).Should().Be(
+            terminologyAuditAfterFirstAttempt,
+            "retry must reuse the registered terminology without emitting duplicate Core Kernel audit events");
+    }
+
+    private static string BuildUsdmWithCodeSystem(string codeSystem, string? codeSystemVersion)
+    {
+        string versionProperty = codeSystemVersion is null
+            ? string.Empty
+            : $", \"codeSystemVersion\": \"{codeSystemVersion}\"";
+        return $$"""
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_STD_PG",
+            "name": "CADENCE-TERM-STD-PG",
+            "versions": [
+              {
+                "id": "SV_1",
+                "titles": [
+                  { "id": "T_1", "text": "Standard Terminology PG Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "{{codeSystem}}"{{versionProperty}} } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "{{codeSystem}}"{{versionProperty}} } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
     }
 
     private static async Task<SingleProductTestHost> StartHostAsync(string connection, IAuthorizer? authorizer = null) =>
@@ -881,6 +1193,17 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         return doc.RootElement.EnumerateArray().Single().Clone();
     }
 
+    private static async Task<int> CountBlueprintArtifactsAsync(string connection, Guid tenantId)
+    {
+        await using var conn = new NpgsqlConnection(connection);
+        await conn.OpenAsync(Ct);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM blueprint.blueprint_compilation_artifacts WHERE tenant_id = @t",
+            conn);
+        cmd.Parameters.AddWithValue("t", tenantId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(Ct));
+    }
+
     private static async Task<int> CountCodeSystemVersionsAsync(string connection, Guid tenantId)
     {
         await using var conn = new NpgsqlConnection(connection);
@@ -1038,6 +1361,18 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         public ValueTask<AuthorizationDecision> AuthorizeAsync(Actor actor, ICommand command, CancellationToken cancellationToken) =>
             ValueTask.FromResult(command.GetType() == denyCommandType
                 ? new AuthorizationDecision(false, $"Denied {denyCommandType.Name} for authorization test.")
+                : AuthorizationDecision.Permit());
+    }
+
+    private sealed class ToggleDenyAuthorizer(params Type[] denyCommandTypes) : IAuthorizer
+    {
+        private readonly HashSet<Type> _denyTypes = [.. denyCommandTypes];
+
+        public bool DenyActive { get; set; }
+
+        public ValueTask<AuthorizationDecision> AuthorizeAsync(Actor actor, ICommand command, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(DenyActive && _denyTypes.Contains(command.GetType())
+                ? new AuthorizationDecision(false, $"Temporarily denied {command.GetType().Name} for partial-failure retry test.")
                 : AuthorizationDecision.Permit());
     }
 

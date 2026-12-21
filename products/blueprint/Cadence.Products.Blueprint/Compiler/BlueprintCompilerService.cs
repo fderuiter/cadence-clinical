@@ -64,15 +64,18 @@ public sealed partial class BlueprintCompilerService(
         string actorId = caller.ActorId.Trim();
         string reason = request.ReasonForChange.Trim();
 
+        DateTimeOffset nowUtc = _clock.UtcNow;
+        DateOnly compileDate = DateOnly.FromDateTime(nowUtc.UtcDateTime);
+
         BlueprintCompilationOutput compiled = await BlueprintDesignCompilationPipeline.ExecuteAsync(
             request,
             version,
+            compileDate,
             _designImporter,
             _formCompiler,
             _conceptRegistry,
             cancellationToken).ConfigureAwait(false);
 
-        DateTimeOffset nowUtc = _clock.UtcNow;
         Guid buildId = Guid.CreateVersion7();
 
         string payloadJson = JsonSerializer.Serialize(new
