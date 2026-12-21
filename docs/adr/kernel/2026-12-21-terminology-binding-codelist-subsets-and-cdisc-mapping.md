@@ -27,10 +27,10 @@ During the `CAD-3262` pilot rerun of the unmodified CDISC USDM v4 fixture (`test
 
 ## 2. Decision Drivers & Constraints
 
-- **Authoritative Terminology & Fail-Closed Resolution (`K-SEM-1`, `K-TRUTH-1`):** Every CDISC CT binding must identify a real registered CDISC codelist without guessing by term membership or fabricating codelist codes from Biomedical Concept concept codes, names, or IDs.
-- **Protocol Subset Enforcement on Capture (`K-FACT-3`, `K-PROT-2`):** When a protocol restricts a registered CDISC codelist to a subset, Core Kernel must enforce both registered codelist membership and protocol subset membership on capture (`RecordCollectedValues`, `CorrectObservation`) and filter hydrated codelist options accordingly.
+- **Authoritative Terminology & Fail-Closed Resolution (`PRD-DDF-001`, `K-SEM-1`, `K-TRUTH-1`):** Every CDISC CT binding must identify a real registered CDISC codelist without guessing by term membership or fabricating codelist codes from Biomedical Concept concept codes, names, or IDs.
+- **Protocol Subset Enforcement on Capture (`PRD-MDR-001`, `K-FACT-3`, `K-PROT-2`):** When a protocol restricts a registered CDISC codelist to a subset, Core Kernel must enforce both registered codelist membership and protocol subset membership on capture (`RecordCollectedValues`, `CorrectObservation`) and filter hydrated codelist options accordingly.
 - **Additive Backward-Compatible Kernel Contract:** Existing `ProtocolDesign` JSON documents without subset restrictions must deserialize and validate identically with zero breaking changes.
-- **Deterministic GxP Time Governance:** Compile-time date checks for sponsor codelist version labels must derive the compile date from `IClock` / `IGxPClock` and never raw system clocks.
+- **Deterministic GxP Time Governance (`PRD-SYS-001`):** Compile-time date checks for sponsor codelist version labels must derive the compile date from `IClock` / `IGxPClock` and never raw system clocks.
 
 ## 3. Options Considered
 
