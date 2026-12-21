@@ -47,6 +47,7 @@ public sealed class BlueprintDbContext(DbContextOptions<BlueprintDbContext> opti
             entity.Property(e => e.OpenRosaSha256).HasMaxLength(64);
             entity.Property(e => e.DdfIrSha256).HasMaxLength(64);
             entity.Property(e => e.OdmXmlSha256).HasMaxLength(64);
+            entity.Property(e => e.StagedTerminologySha256).HasMaxLength(64);
             entity.Property(e => e.CreatedBy).HasMaxLength(256).IsRequired();
             entity.Property(e => e.ReasonForChange).HasMaxLength(512).IsRequired();
             entity.Property(e => e.VersionIndex).IsConcurrencyToken();

@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -55,39 +52,66 @@ internal sealed record BlueprintStagedCodeSystemVersionDescriptor(
 /// <see cref="IConceptRegistry"/>, detects conflicting definitions fail-closed, and stages new content-addressed
 /// codelist versions for authoritative registration during Blueprint promotion.
 /// </summary>
-internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, IConceptRegistry? conceptRegistry)
+internal sealed class BlueprintTerminologyResolutionSession(
+    TenantId tenant,
+    IConceptRegistry? conceptRegistry,
+    DateOnly compileDate)
 {
-    private const string DefaultSystemName = "Protocol Imported Codelists";
-    private const string DefaultPublisher = "Cadence Blueprint Compiler";
-    private const string CodelistPackageFormat = "application/vnd.cadence.codelist+json";
+    internal const int DigestPrefixLength = 16;
+
+    internal const string SponsorCodelistSystemUri = "urn:cadence:terminology:protocol-codelists";
+    internal const string DefaultSystemName = "Protocol Imported Codelists";
+    internal const string DefaultPublisher = "Cadence Blueprint Compiler";
+    internal const string CodelistPackageFormat = "application/vnd.cadence.codelist+json";
 
     private readonly TenantId _tenant = tenant;
     private readonly IConceptRegistry? _conceptRegistry = conceptRegistry;
+    private readonly DateOnly _compileDate = compileDate;
     private readonly Dictionary<string, ProtocolTerminologyResolution> _resolvedByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _logicalDigestByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, BlueprintStagedCodeSystemVersionDescriptor> _stagedVersions = [];
 
     private readonly List<string> _conflictMessages = [];
+    private readonly List<string> _unregisteredMessages = [];
+    private readonly List<string> _unavailableMessages = [];
 
     /// <summary>True when one or more conflicting terminology definitions were detected during compilation.</summary>
     public bool HasConflicts => _conflictMessages.Count > 0;
 
+    /// <summary>True when one or more standard terminologies were missing a version or unregistered in Core Kernel.</summary>
+    public bool HasUnregisteredStandardTerminology => _unregisteredMessages.Count > 0;
+
+    /// <summary>True when Core Kernel <see cref="IConceptRegistry"/> was unavailable to resolve a standard terminology.</summary>
+    public bool HasUnavailableRegistry => _unavailableMessages.Count > 0;
+
+    /// <summary>True when any blocking terminology resolution error occurred during compilation.</summary>
+    public bool HasErrors => HasConflicts || HasUnregisteredStandardTerminology || HasUnavailableRegistry;
+
     /// <summary>Recorded conflict diagnostics detected during compilation.</summary>
     public IReadOnlyList<string> ConflictMessages => _conflictMessages;
+
+    /// <summary>Recorded unregistered or unversioned standard terminology diagnostics detected during compilation.</summary>
+    public IReadOnlyList<string> UnregisteredMessages => _unregisteredMessages;
+
+    /// <summary>Recorded registry-unavailable diagnostics detected during compilation.</summary>
+    public IReadOnlyList<string> UnavailableMessages => _unavailableMessages;
+
+    /// <summary>All recorded terminology diagnostics in failure priority order.</summary>
+    public IReadOnlyList<string> AllErrorMessages => [.. _conflictMessages, .. _unavailableMessages, .. _unregisteredMessages];
 
     /// <summary>Deterministically ordered list of staged code-system versions requiring Core Kernel registration on promotion.</summary>
     public IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> GetOrderedStagedVersions() =>
         [.. _stagedVersions.Values.OrderBy(static v => v.CodeSystemVersionId)];
 
-    /// <summary>Resolves an existing tenant code-system version or stages a new content-addressed codelist version.</summary>
+    /// <summary>Resolves an existing tenant code-system version or stages a new content-addressed sponsor-local codelist version.</summary>
     public async ValueTask<ProtocolTerminologyResolution> ResolveAsync(
         ProtocolTerminologyCandidate candidate,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(candidate);
 
-        string? boundedGroup = BoundTerminologyToken(candidate.CodelistCode);
-        List<CodeSystemEntryData> normalizedEntries = NormalizeTerminologyEntries(
+        string? boundedGroup = BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.CodelistCode);
+        List<CodeSystemEntryData> normalizedEntries = BlueprintStandardTerminologyResolver.NormalizeTerminologyEntries(
             candidate.Entries,
             boundedGroup,
             out string? entryConflict);
@@ -96,21 +120,28 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
             return RecordConflict(entryConflict);
         }
 
+        if (BlueprintStandardTerminologyResolver.TryResolveStandardTerminologyUris(candidate.CodeSystemUri, out IReadOnlyList<string> standardUris))
+        {
+            return await ResolveStandardTerminologyAsync(
+                candidate.CodeSystemUri!.Trim(),
+                candidate.CodeSystemVersion,
+                standardUris,
+                boundedGroup,
+                normalizedEntries,
+                cancellationToken).ConfigureAwait(false);
+        }
+
         if (_conceptRegistry is not null
             && !string.IsNullOrWhiteSpace(candidate.CodeSystemUri)
             && !string.IsNullOrWhiteSpace(candidate.CodeSystemVersion))
         {
+            string trimmedUri = candidate.CodeSystemUri.Trim();
             string trimmedVersion = candidate.CodeSystemVersion.Trim();
-            foreach (string candidateUri in CandidateCodeSystemUris(candidate.CodeSystemUri))
+            CodeSystemVersionView? preExisting = await _conceptRegistry
+                .FindCodeSystemVersionAsync(_tenant, trimmedUri, trimmedVersion, cancellationToken)
+                .ConfigureAwait(false);
+            if (preExisting is not null)
             {
-                CodeSystemVersionView? preExisting = await _conceptRegistry
-                    .FindCodeSystemVersionAsync(_tenant, candidateUri, trimmedVersion, cancellationToken)
-                    .ConfigureAwait(false);
-                if (preExisting is null)
-                {
-                    continue;
-                }
-
                 if (normalizedEntries.Count == 0)
                 {
                     if (boundedGroup is not null)
@@ -122,6 +153,9 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
                         {
                             return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
                         }
+
+                        return RecordUnregistered(
+                            $"Code system '{trimmedUri}' version '{trimmedVersion}' does not contain codelist '{boundedGroup}'.");
                     }
 
                     return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id));
@@ -134,13 +168,13 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
                         .ConfigureAwait(false);
                     if (existingGroup.Count > 0)
                     {
-                        if (EntriesMatch(existingGroup, normalizedEntries, out string? mismatchDetail))
+                        if (BlueprintStandardTerminologyResolver.EntriesMatch(existingGroup, normalizedEntries, out string? mismatchDetail))
                         {
                             return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
                         }
 
                         return RecordConflict(
-                            $"Conflicting terminology definition for code system '{candidateUri}' version '{trimmedVersion}' codelist '{boundedGroup}': {mismatchDetail}");
+                            $"Conflicting terminology definition for code system '{trimmedUri}' version '{trimmedVersion}' codelist '{boundedGroup}': {mismatchDetail}");
                     }
                 }
             }
@@ -151,20 +185,15 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
             return new ProtocolTerminologyResolution(null);
         }
 
-        string effectiveGroup = boundedGroup ?? BoundTerminologyToken(candidate.SourceKey) ?? "codelist";
+        string effectiveGroup = boundedGroup ?? BlueprintStandardTerminologyResolver.BoundTerminologyToken(candidate.SourceKey) ?? "codelist";
         List<CodeSystemEntryData> groupedEntries = [.. normalizedEntries
             .Select(e => string.Equals(e.GroupCode, effectiveGroup, StringComparison.Ordinal) ? e : e with { GroupCode = effectiveGroup })
             .OrderBy(static e => e.Code, StringComparer.Ordinal)];
 
-        LicenseClass licence = InferLicenceClass(candidate.CodeSystemUri);
-        string systemUri = licence switch
-        {
-            LicenseClass.Licensed => "urn:cadence:terminology:protocol-codelists:licensed",
-            LicenseClass.AcceptedTerms => "urn:cadence:terminology:protocol-codelists:accepted-terms",
-            _ => "urn:cadence:terminology:protocol-codelists",
-        };
+        const LicenseClass licence = LicenseClass.Open;
+        const string systemUri = SponsorCodelistSystemUri;
 
-        byte[] packageBytes = SerializeTerminologyEntries(groupedEntries);
+        byte[] packageBytes = BlueprintStandardTerminologyResolver.SerializeTerminologyEntries(groupedEntries);
         string digest = Convert.ToHexStringLower(SHA256.HashData(packageBytes));
 
         if (!string.IsNullOrWhiteSpace(boundedGroup))
@@ -174,14 +203,14 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
                 && !string.Equals(priorDigest, digest, StringComparison.Ordinal))
             {
                 return RecordConflict(
-                    $"Conflicting terminology definitions within protocol for codelist '{boundedGroup}' (prior digest '{priorDigest[..16]}', conflicting digest '{digest[..16]}').");
+                    $"Conflicting terminology definitions within protocol for codelist '{boundedGroup}' (prior digest '{priorDigest[..DigestPrefixLength]}', conflicting digest '{digest[..DigestPrefixLength]}').");
             }
 
             _logicalDigestByKey[logicalKey] = digest;
         }
 
-        string versionPrefix = SanitizeVersionPrefix(effectiveGroup);
-        string versionLabel = $"{versionPrefix}-{digest[..16]}";
+        string versionPrefix = BlueprintStandardTerminologyResolver.SanitizeVersionPrefix(effectiveGroup);
+        string versionLabel = $"{versionPrefix}-{digest[..DigestPrefixLength]}";
         string cacheKey = $"{systemUri}|{versionLabel}|{effectiveGroup}";
         if (_resolvedByKey.TryGetValue(cacheKey, out ProtocolTerminologyResolution? cached))
         {
@@ -207,7 +236,8 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
             }
         }
 
-        CodeSystemId codeSystemId = CodeSystemId.FromGuid(DeriveDeterministicGuid(_tenant.Value, "import-codesystem", systemUri));
+        CodeSystemId codeSystemId = CodeSystemId.FromGuid(
+            BlueprintStandardTerminologyResolver.DeriveDeterministicGuid(_tenant.Value, "import-codesystem", systemUri));
         if (_conceptRegistry is not null)
         {
             CodeSystemView? existingSystem = await _conceptRegistry
@@ -226,7 +256,7 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
         }
 
         CodeSystemVersionId versionId = CodeSystemVersionId.FromGuid(
-            DeriveDeterministicGuid(_tenant.Value, "import-codesystem-version", $"{systemUri}:{versionLabel}"));
+            BlueprintStandardTerminologyResolver.DeriveDeterministicGuid(_tenant.Value, "import-codesystem-version", $"{systemUri}:{versionLabel}"));
 
         if (_conceptRegistry is not null)
         {
@@ -249,8 +279,9 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
 
         DateOnly releasedOn = !string.IsNullOrWhiteSpace(candidate.CodeSystemVersion)
             && DateOnly.TryParseExact(candidate.CodeSystemVersion.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsedRelease)
+            && parsedRelease <= _compileDate
                 ? parsedRelease
-                : new DateOnly(2026, 1, 1);
+                : _compileDate;
 
         var descriptor = new BlueprintStagedCodeSystemVersionDescriptor(
             CodeSystemVersionId: versionId.Value,
@@ -282,6 +313,102 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
         return created;
     }
 
+    private async ValueTask<ProtocolTerminologyResolution> ResolveStandardTerminologyAsync(
+        string requestedCodeSystem,
+        string? rawVersion,
+        IReadOnlyList<string> candidateUris,
+        string? boundedGroup,
+        List<CodeSystemEntryData> normalizedEntries,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawVersion))
+        {
+            return RecordUnregistered(
+                $"Standard terminology '{requestedCodeSystem}' requires an explicit version in the protocol; no version was supplied.");
+        }
+
+        string trimmedVersion = rawVersion.Trim();
+        if (_conceptRegistry is null)
+        {
+            return RecordUnavailable(
+                $"Standard terminology '{requestedCodeSystem}' version '{trimmedVersion}' cannot be resolved because Core Kernel IConceptRegistry is unavailable.");
+        }
+
+        string? lastMismatchError = null;
+        string? lastMissingCodelistError = null;
+        foreach (string candidateUri in candidateUris)
+        {
+            CodeSystemVersionView? preExisting = await _conceptRegistry
+                .FindCodeSystemVersionAsync(_tenant, candidateUri, trimmedVersion, cancellationToken)
+                .ConfigureAwait(false);
+            if (preExisting is null)
+            {
+                continue;
+            }
+
+            if (boundedGroup is not null)
+            {
+                IReadOnlyList<CodeSystemEntryView> existingGroup = await _conceptRegistry
+                    .GetGroupAsync(_tenant, preExisting.Id, boundedGroup, cancellationToken)
+                    .ConfigureAwait(false);
+                if (existingGroup.Count == 0)
+                {
+                    lastMissingCodelistError =
+                        $"Standard terminology '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' does not contain codelist '{boundedGroup}'.";
+                    continue;
+                }
+
+                if (normalizedEntries.Count == 0)
+                {
+                    return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
+                }
+
+                if (BlueprintStandardTerminologyResolver.EntriesMatch(existingGroup, normalizedEntries, out string? groupMismatch))
+                {
+                    return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, boundedGroup));
+                }
+
+                lastMismatchError =
+                    $"Conflicting terminology definition for standard code system '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' codelist '{boundedGroup}': {groupMismatch} "
+                    + "Standard terminologies cannot be silently modified or extended at compile time; if this is a sponsor-extended codelist, move the extended value set to a sponsor-local codelist URI.";
+                continue;
+            }
+
+            if (normalizedEntries.Count == 0)
+            {
+                return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id));
+            }
+
+            (string? matchedGroup, bool ambiguous) = await BlueprintStandardTerminologyResolver.TryMatchUniqueRegisteredGroupAsync(
+                _conceptRegistry,
+                _tenant,
+                preExisting.Id,
+                normalizedEntries,
+                cancellationToken).ConfigureAwait(false);
+            if (matchedGroup is not null)
+            {
+                return new ProtocolTerminologyResolution(new TerminologyBinding(preExisting.Id, matchedGroup));
+            }
+
+            lastMissingCodelistError = ambiguous
+                ? $"Standard terminology '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' has multiple registered codelists matching the supplied entries; specify an explicit codelist code."
+                : $"Standard terminology '{candidateUri}' (requested '{requestedCodeSystem}') version '{trimmedVersion}' requires an explicit codelist code when enumerated entries are supplied, and the supplied entries do not match any single registered codelist.";
+        }
+
+        if (lastMismatchError is not null)
+        {
+            return RecordConflict(lastMismatchError);
+        }
+
+        if (lastMissingCodelistError is not null)
+        {
+            return RecordUnregistered(lastMissingCodelistError);
+        }
+
+        return RecordUnregistered(
+            $"Standard terminology '{requestedCodeSystem}' version '{trimmedVersion}' is not registered in the tenant's Core Kernel Concept Registry.");
+    }
+
     internal static bool MatchesPinnedVersion(
         CodeSystemVersionView existing,
         string expectedSystemUri,
@@ -295,268 +422,27 @@ internal sealed class BlueprintTerminologyResolutionSession(TenantId tenant, ICo
         && string.Equals(existing.PackageSha256, expectedSha256, StringComparison.OrdinalIgnoreCase)
         && existing.EntryCount == expectedEntryCount;
 
+    internal static byte[] SerializeTerminologyEntries(IReadOnlyList<CodeSystemEntryData> entries) =>
+        BlueprintStandardTerminologyResolver.SerializeTerminologyEntries(entries);
+
+    internal static Guid DeriveDeterministicGuid(Guid tenantId, string scope, string key) =>
+        BlueprintStandardTerminologyResolver.DeriveDeterministicGuid(tenantId, scope, key);
+
     private ProtocolTerminologyResolution RecordConflict(string message)
     {
         _conflictMessages.Add(message);
         return new ProtocolTerminologyResolution(null, ErrorMessage: message);
     }
 
-    private static bool EntriesMatch(
-        IReadOnlyList<CodeSystemEntryView> existingGroup,
-        IReadOnlyList<CodeSystemEntryData> candidateEntries,
-        out string? mismatchDetail)
+    private ProtocolTerminologyResolution RecordUnregistered(string message)
     {
-        var existingByCode = existingGroup.ToDictionary(static e => e.Code, StringComparer.Ordinal);
-        if (existingByCode.Count != candidateEntries.Count)
-        {
-            mismatchDetail = $"registered codelist has {existingByCode.Count} entries, protocol supplied {candidateEntries.Count}.";
-            return false;
-        }
-
-        foreach (CodeSystemEntryData candidate in candidateEntries)
-        {
-            if (!existingByCode.TryGetValue(candidate.Code, out CodeSystemEntryView? existing))
-            {
-                mismatchDetail = $"code '{candidate.Code}' is not present in the registered codelist.";
-                return false;
-            }
-
-            if (!string.Equals(existing.Display, candidate.Display, StringComparison.Ordinal))
-            {
-                mismatchDetail = $"code '{candidate.Code}' display '{candidate.Display}' conflicts with registered display '{existing.Display}'.";
-                return false;
-            }
-
-            if (candidate.SubmissionValue is not null
-                && !string.Equals(existing.SubmissionValue, candidate.SubmissionValue, StringComparison.Ordinal))
-            {
-                mismatchDetail = $"code '{candidate.Code}' submission value '{candidate.SubmissionValue}' conflicts with registered '{existing.SubmissionValue ?? "(none)"}'.";
-                return false;
-            }
-        }
-
-        mismatchDetail = null;
-        return true;
+        _unregisteredMessages.Add(message);
+        return new ProtocolTerminologyResolution(null, ErrorMessage: message);
     }
 
-    private static IReadOnlyList<string> CandidateCodeSystemUris(string rawCodeSystem)
+    private ProtocolTerminologyResolution RecordUnavailable(string message)
     {
-        string trimmed = rawCodeSystem.Trim();
-        var candidates = new List<string>();
-        if (KnownCodeSystems.UriFor(trimmed) is { } canonical)
-        {
-            candidates.Add(canonical);
-        }
-
-        if (!candidates.Contains(trimmed, StringComparer.Ordinal))
-        {
-            candidates.Add(trimmed);
-        }
-
-        if (string.Equals(trimmed, "http://www.cdisc.org", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "https://www.cdisc.org", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "NCI", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "CDISC", StringComparison.OrdinalIgnoreCase))
-        {
-            foreach (string fallback in (string[])[KnownCodeSystems.NciThesaurus, KnownCodeSystems.SdtmCt, KnownCodeSystems.CdashCt, KnownCodeSystems.ProtocolCt])
-            {
-                if (!candidates.Contains(fallback, StringComparer.Ordinal))
-                {
-                    candidates.Add(fallback);
-                }
-            }
-        }
-
-        return candidates;
-    }
-
-    private static LicenseClass InferLicenceClass(string? rawCodeSystem)
-    {
-        if (string.IsNullOrWhiteSpace(rawCodeSystem))
-        {
-            return LicenseClass.Open;
-        }
-
-        string trimmed = rawCodeSystem.Trim();
-        if (KnownCodeSystems.UriFor(trimmed) is { } canonical
-            && KnownCodeSystems.RequiredLicence(canonical) is { } knownLicence)
-        {
-            return knownLicence;
-        }
-
-        if (trimmed.Contains("snomed", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("meddra", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("whodrug", StringComparison.OrdinalIgnoreCase))
-        {
-            return LicenseClass.Licensed;
-        }
-
-        if (trimmed.Contains("loinc", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("rxnorm", StringComparison.OrdinalIgnoreCase))
-        {
-            return LicenseClass.AcceptedTerms;
-        }
-
-        return LicenseClass.Open;
-    }
-
-    private static string? BoundTerminologyToken(string? rawToken)
-    {
-        if (string.IsNullOrWhiteSpace(rawToken))
-        {
-            return null;
-        }
-
-        string trimmed = rawToken.Trim();
-        if (trimmed.Length <= 64)
-        {
-            return trimmed;
-        }
-
-        string suffix = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(trimmed)))[..8];
-        return $"{trimmed[..55]}-{suffix}";
-    }
-
-    private static List<CodeSystemEntryData> NormalizeTerminologyEntries(
-        IReadOnlyList<CodeSystemEntryData>? rawEntries,
-        string? defaultGroup,
-        out string? conflictError)
-    {
-        conflictError = null;
-        if (rawEntries is null || rawEntries.Count == 0)
-        {
-            return [];
-        }
-
-        var normalized = new List<CodeSystemEntryData>(rawEntries.Count);
-        var seen = new Dictionary<(string? Group, string Code), CodeSystemEntryData>();
-        foreach (CodeSystemEntryData entry in rawEntries)
-        {
-            if (entry is null || string.IsNullOrWhiteSpace(entry.Code))
-            {
-                continue;
-            }
-
-            string rawCode = entry.Code.Trim();
-            string boundedCode = BoundTerminologyToken(rawCode)!;
-            string? group = BoundTerminologyToken(entry.GroupCode) ?? defaultGroup;
-
-            string display = string.IsNullOrWhiteSpace(entry.Display) ? rawCode : entry.Display.Trim();
-            if (display.Length > 1000)
-            {
-                display = display[..1000];
-            }
-
-            string? submission = null;
-            if (!string.IsNullOrWhiteSpace(entry.SubmissionValue))
-            {
-                submission = entry.SubmissionValue.Trim();
-            }
-            else if (!string.Equals(boundedCode, rawCode, StringComparison.Ordinal))
-            {
-                submission = rawCode;
-            }
-
-            if (submission is { Length: > 255 })
-            {
-                submission = submission[..255];
-            }
-
-            string? definition = string.IsNullOrWhiteSpace(entry.Definition) ? null : entry.Definition.Trim();
-            var candidate = new CodeSystemEntryData(
-                boundedCode,
-                display,
-                GroupCode: group,
-                SubmissionValue: submission,
-                Definition: definition,
-                Synonyms: entry.Synonyms);
-
-            if (seen.TryGetValue((group, boundedCode), out CodeSystemEntryData? prior))
-            {
-                if (!string.Equals(prior.Display, candidate.Display, StringComparison.Ordinal)
-                    || !string.Equals(prior.SubmissionValue, candidate.SubmissionValue, StringComparison.Ordinal)
-                    || !string.Equals(prior.Definition, candidate.Definition, StringComparison.Ordinal))
-                {
-                    conflictError = $"Conflicting duplicate code '{boundedCode}' in codelist '{group ?? "(none)"}': '{prior.Display}' vs '{candidate.Display}'.";
-                    return [];
-                }
-
-                continue;
-            }
-
-            seen[(group, boundedCode)] = candidate;
-            normalized.Add(candidate);
-        }
-
-        return normalized;
-    }
-
-    private static byte[] SerializeTerminologyEntries(IReadOnlyList<CodeSystemEntryData> entries)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-        {
-            writer.WriteStartArray();
-            foreach (CodeSystemEntryData entry in entries)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("code", entry.Code);
-                writer.WriteString("display", entry.Display);
-                if (entry.GroupCode is not null)
-                {
-                    writer.WriteString("group", entry.GroupCode);
-                }
-
-                if (entry.SubmissionValue is not null)
-                {
-                    writer.WriteString("submissionValue", entry.SubmissionValue);
-                }
-
-                if (entry.Definition is not null)
-                {
-                    writer.WriteString("definition", entry.Definition);
-                }
-
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-        }
-
-        return stream.ToArray();
-    }
-
-    private static string SanitizeVersionPrefix(string raw)
-    {
-        var sb = new StringBuilder();
-        foreach (char ch in raw)
-        {
-            if (char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-')
-            {
-                sb.Append(ch);
-            }
-            else if (sb.Length > 0 && sb[^1] != '-')
-            {
-                sb.Append('-');
-            }
-
-            if (sb.Length >= 32)
-            {
-                break;
-            }
-        }
-
-        string prefix = sb.ToString().Trim('-', '.', '_');
-        return string.IsNullOrEmpty(prefix) ? "codelist" : prefix;
-    }
-
-    private static Guid DeriveDeterministicGuid(Guid tenantId, string scope, string key)
-    {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{tenantId:D}|{scope}|{key}"));
-        Span<byte> bytes = stackalloc byte[16];
-        hash.AsSpan(0, 16).CopyTo(bytes);
-        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x50);
-        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
-        return new Guid(bytes);
+        _unavailableMessages.Add(message);
+        return new ProtocolTerminologyResolution(null, ErrorMessage: message);
     }
 }

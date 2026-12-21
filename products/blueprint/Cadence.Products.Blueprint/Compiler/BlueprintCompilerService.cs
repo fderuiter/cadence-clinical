@@ -64,15 +64,18 @@ public sealed partial class BlueprintCompilerService(
         string actorId = caller.ActorId.Trim();
         string reason = request.ReasonForChange.Trim();
 
+        DateTimeOffset nowUtc = _clock.UtcNow;
+        DateOnly compileDate = DateOnly.FromDateTime(nowUtc.UtcDateTime);
+
         BlueprintCompilationOutput compiled = await BlueprintDesignCompilationPipeline.ExecuteAsync(
             request,
             version,
+            compileDate,
             _designImporter,
             _formCompiler,
             _conceptRegistry,
             cancellationToken).ConfigureAwait(false);
 
-        DateTimeOffset nowUtc = _clock.UtcNow;
         Guid buildId = Guid.CreateVersion7();
 
         string payloadJson = JsonSerializer.Serialize(new
@@ -101,6 +104,7 @@ public sealed partial class BlueprintCompilerService(
         string importNotesJson = JsonSerializer.Serialize(compiled.ImportNotes);
         string stagedConceptsJson = JsonSerializer.Serialize(compiled.StagedConcepts);
         string stagedTerminologyJson = JsonSerializer.Serialize(compiled.StagedTerminology);
+        string stagedTerminologySha256 = BlueprintDesignCompilationPipeline.ComputeSha256Hex(stagedTerminologyJson);
 
         await _db.ExecuteGxPProductWriteAsync(
             _ =>
@@ -121,6 +125,7 @@ public sealed partial class BlueprintCompilerService(
                     OpenRosaSha256 = compiled.Checksums.OpenRosaSha256,
                     DdfIrSha256 = compiled.Checksums.DdfIrSha256,
                     OdmXmlSha256 = compiled.Checksums.OdmXmlSha256,
+                    StagedTerminologySha256 = stagedTerminologySha256,
                     CompiledAtUtc = nowUtc,
                     CreatedAt = nowUtc.UtcDateTime,
                     CreatedBy = actorId,

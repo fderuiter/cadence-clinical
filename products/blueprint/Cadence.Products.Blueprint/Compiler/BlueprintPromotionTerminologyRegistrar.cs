@@ -31,25 +31,43 @@ internal static class BlueprintPromotionTerminologyRegistrar
             return [];
         }
 
-        BlueprintStagedCodeSystemVersionDescriptor[]? descriptors =
-            JsonSerializer.Deserialize<BlueprintStagedCodeSystemVersionDescriptor[]>(json);
+        BlueprintStagedCodeSystemVersionDescriptor[]? descriptors;
+        try
+        {
+            descriptors = JsonSerializer.Deserialize<BlueprintStagedCodeSystemVersionDescriptor[]>(json);
+        }
+        catch (JsonException ex)
+        {
+            throw CreateIntegrityMismatch(
+                $"Persisted staged terminology JSON is malformed and failed integrity verification: {ex.Message}");
+        }
+
         if (descriptors is null || descriptors.Length == 0)
         {
             return [];
         }
 
-        return [.. descriptors
-            .Where(static d => d is not null && d.CodeSystemVersionId != Guid.Empty && d.CodeSystemId != Guid.Empty)
-            .OrderBy(static d => d.CodeSystemVersionId)];
+        foreach (BlueprintStagedCodeSystemVersionDescriptor? descriptor in descriptors)
+        {
+            if (descriptor is null || descriptor.CodeSystemVersionId == Guid.Empty || descriptor.CodeSystemId == Guid.Empty)
+            {
+                throw CreateIntegrityMismatch(
+                    "Persisted staged terminology JSON contains a null or empty-identifier descriptor.");
+            }
+        }
+
+        return [.. descriptors.OrderBy(static d => d.CodeSystemVersionId)];
     }
 
     /// <summary>
-    /// Ensures every staged code system and code-system version is registered in Core Kernel for <paramref name="tenant"/>.
+    /// Ensures every staged code system and code-system version passes SHA-256 content-address integrity verification
+    /// and is registered in Core Kernel for <paramref name="tenant"/>.
     /// Returns the deterministically ordered list of registered or verified <see cref="CodeSystemVersionId"/> GUIDs.
     /// </summary>
     public static async Task<IReadOnlyList<Guid>> RegisterAsync(
         TenantId tenant,
         IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> stagedVersions,
+        DateOnly compiledOnUtc,
         string promotionIdempotencyKey,
         string reasonForChange,
         IKernelCommandSender kernelCommands,
@@ -64,6 +82,18 @@ internal static class BlueprintPromotionTerminologyRegistrar
         if (stagedVersions.Count == 0)
         {
             return [];
+        }
+
+        // Verify every staged descriptor's entries, SHA-256 digest, version label suffix, deterministic version ID,
+        // release date bound, and licence class BEFORE dispatching any Core Kernel write command (CAD-3348).
+        VerifyStagedDescriptors(tenant, stagedVersions, compiledOnUtc);
+
+        if (conceptRegistry is null)
+        {
+            throw new BlueprintPromotionException(
+                "BLUEPRINT.TERMINOLOGY_UNAVAILABLE",
+                StatusCodes.Status503ServiceUnavailable,
+                "Core Kernel Concept Registry (IConceptRegistry) is not available in this host to verify and register staged terminology.");
         }
 
         var resolvedCodeSystemIds = new Dictionary<string, CodeSystemId>(StringComparer.Ordinal);
@@ -82,22 +112,19 @@ internal static class BlueprintPromotionTerminologyRegistrar
             }
 
             CodeSystemId targetCodeSystemId = CodeSystemId.FromGuid(first.CodeSystemId);
-            if (conceptRegistry is not null)
+            CodeSystemView? existingSystem = await conceptRegistry
+                .FindCodeSystemAsync(tenant, first.SystemUri, cancellationToken)
+                .ConfigureAwait(false);
+            if (existingSystem is not null)
             {
-                CodeSystemView? existingSystem = await conceptRegistry
-                    .FindCodeSystemAsync(tenant, first.SystemUri, cancellationToken)
-                    .ConfigureAwait(false);
-                if (existingSystem is not null)
+                if (existingSystem.License != licence)
                 {
-                    if (existingSystem.License != licence)
-                    {
-                        throw CreateConflict(
-                            $"Registered code system '{first.SystemUri}' has licence '{existingSystem.License}', conflicting with staged licence '{licence}'.");
-                    }
-
-                    resolvedCodeSystemIds[first.SystemUri] = existingSystem.Id;
-                    continue;
+                    throw CreateConflict(
+                        $"Registered code system '{first.SystemUri}' has licence '{existingSystem.License}', conflicting with staged licence '{licence}'.");
                 }
+
+                resolvedCodeSystemIds[first.SystemUri] = existingSystem.Id;
+                continue;
             }
 
             CommandResult<CodeSystemId> registered = await kernelCommands.SendAsync(
@@ -120,12 +147,12 @@ internal static class BlueprintPromotionTerminologyRegistrar
 
             if (string.Equals(registered.Error?.Code, KernelErrors.AlreadyExists.Code, StringComparison.Ordinal))
             {
-                CodeSystemView? existingSystem = conceptRegistry is not null
-                    ? await conceptRegistry.FindCodeSystemAsync(tenant, first.SystemUri, cancellationToken).ConfigureAwait(false)
-                    : null;
-                if (existingSystem is not null && existingSystem.License == licence)
+                CodeSystemView? concurrentSystem = await conceptRegistry
+                    .FindCodeSystemAsync(tenant, first.SystemUri, cancellationToken)
+                    .ConfigureAwait(false);
+                if (concurrentSystem is not null && concurrentSystem.License == licence)
                 {
-                    resolvedCodeSystemIds[first.SystemUri] = existingSystem.Id;
+                    resolvedCodeSystemIds[first.SystemUri] = concurrentSystem.Id;
                     continue;
                 }
 
@@ -143,8 +170,7 @@ internal static class BlueprintPromotionTerminologyRegistrar
             CodeSystemVersionId versionId = CodeSystemVersionId.FromGuid(staged.CodeSystemVersionId);
             CodeSystemId codeSystemId = resolvedCodeSystemIds[staged.SystemUri];
 
-            if (conceptRegistry is not null
-                && await TryVerifyExistingVersionAsync(tenant, staged, versionId, licence, conceptRegistry, cancellationToken).ConfigureAwait(false))
+            if (await TryVerifyExistingVersionAsync(tenant, staged, versionId, licence, conceptRegistry, cancellationToken).ConfigureAwait(false))
             {
                 registeredVersionIds.Add(versionId.Value);
                 continue;
@@ -156,13 +182,7 @@ internal static class BlueprintPromotionTerminologyRegistrar
                 staged.Package.SourceUri,
                 staged.Package.ByteLength,
                 staged.Package.Format);
-            CodeSystemEntryData[] entries = [.. staged.Entries.Select(static e => new CodeSystemEntryData(
-                e.Code,
-                e.Display,
-                e.GroupCode,
-                e.SubmissionValue,
-                e.Definition,
-                e.Synonyms))];
+            CodeSystemEntryData[] entries = ToKernelEntries(staged.Entries);
 
             CommandResult<CodeSystemVersionId> imported = await kernelCommands.SendAsync(
                 new ImportCodeSystemVersion(
@@ -185,8 +205,7 @@ internal static class BlueprintPromotionTerminologyRegistrar
 
             if (string.Equals(imported.Error?.Code, KernelErrors.AlreadyExists.Code, StringComparison.Ordinal))
             {
-                if (conceptRegistry is not null
-                    && await TryVerifyExistingVersionAsync(tenant, staged, versionId, licence, conceptRegistry, cancellationToken).ConfigureAwait(false))
+                if (await TryVerifyExistingVersionAsync(tenant, staged, versionId, licence, conceptRegistry, cancellationToken).ConfigureAwait(false))
                 {
                     registeredVersionIds.Add(versionId.Value);
                     continue;
@@ -201,6 +220,128 @@ internal static class BlueprintPromotionTerminologyRegistrar
 
         return registeredVersionIds;
     }
+
+    internal static void VerifyStagedDescriptors(
+        TenantId tenant,
+        IReadOnlyList<BlueprintStagedCodeSystemVersionDescriptor> stagedVersions,
+        DateOnly compiledOnUtc)
+    {
+        foreach (BlueprintStagedCodeSystemVersionDescriptor staged in stagedVersions)
+        {
+            if (staged is null
+                || staged.CodeSystemVersionId == Guid.Empty
+                || staged.CodeSystemId == Guid.Empty
+                || string.IsNullOrWhiteSpace(staged.SystemUri)
+                || string.IsNullOrWhiteSpace(staged.VersionLabel)
+                || staged.Package is null
+                || string.IsNullOrWhiteSpace(staged.Package.Sha256)
+                || staged.Entries is null
+                || staged.Entries.Count == 0)
+            {
+                throw CreateIntegrityMismatch(
+                    "Staged terminology descriptor is missing required identity, package, or entry fields.");
+            }
+
+            if (!string.Equals(staged.SystemUri, BlueprintTerminologyResolutionSession.SponsorCodelistSystemUri, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' system URI '{staged.SystemUri}' does not match required sponsor-local URI '{BlueprintTerminologyResolutionSession.SponsorCodelistSystemUri}'.");
+            }
+
+            LicenseClass licence = ParseLicence(staged.License);
+            if (licence != LicenseClass.Open)
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' licence '{licence}' does not match required sponsor-local licence '{LicenseClass.Open}'.");
+            }
+
+            if (!string.Equals(staged.SystemName, BlueprintTerminologyResolutionSession.DefaultSystemName, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' system name '{staged.SystemName}' does not match required '{BlueprintTerminologyResolutionSession.DefaultSystemName}'.");
+            }
+
+            if (!string.Equals(staged.Publisher, BlueprintTerminologyResolutionSession.DefaultPublisher, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' publisher '{staged.Publisher}' does not match required '{BlueprintTerminologyResolutionSession.DefaultPublisher}'.");
+            }
+
+            if (!string.Equals(staged.Package.SourceUri, staged.SystemUri, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' package source URI '{staged.Package.SourceUri}' does not match system URI '{staged.SystemUri}'.");
+            }
+
+            if (!string.Equals(staged.Package.Format, BlueprintTerminologyResolutionSession.CodelistPackageFormat, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' package format '{staged.Package.Format}' does not match required '{BlueprintTerminologyResolutionSession.CodelistPackageFormat}'.");
+            }
+
+            if (staged.ReleasedOn > compiledOnUtc)
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' release date '{staged.ReleasedOn:yyyy-MM-dd}' cannot be after build compilation date '{compiledOnUtc:yyyy-MM-dd}'.");
+            }
+
+            if (staged.Entries.Any(static e => e is null || string.IsNullOrWhiteSpace(e.Code)))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' contains a null or empty-code entry.");
+            }
+
+            CodeSystemEntryData[] entries = ToKernelEntries(staged.Entries);
+            byte[] recomputedBytes = BlueprintTerminologyResolutionSession.SerializeTerminologyEntries(entries);
+            string recomputedDigest = Convert.ToHexStringLower(SHA256.HashData(recomputedBytes));
+
+            if (!string.Equals(recomputedDigest, staged.Package.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' ('{staged.SystemUri}' version '{staged.VersionLabel}') SHA-256 digest mismatch: recomputed '{recomputedDigest}' does not match recorded '{staged.Package.Sha256}'.");
+            }
+
+            if (staged.Package.ByteLength != recomputedBytes.LongLength)
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' byte length mismatch: recomputed {recomputedBytes.LongLength} does not match recorded {staged.Package.ByteLength}.");
+            }
+
+            string expectedSuffix = $"-{recomputedDigest[..BlueprintTerminologyResolutionSession.DigestPrefixLength]}";
+            if (!staged.VersionLabel.EndsWith(expectedSuffix, StringComparison.Ordinal)
+                || staged.VersionLabel.Length <= expectedSuffix.Length)
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' version label '{staged.VersionLabel}' does not end with expected content digest prefix '{expectedSuffix}'.");
+            }
+
+            string expectedFileName = $"{staged.VersionLabel[..^expectedSuffix.Length]}.json";
+            if (!string.Equals(staged.Package.FileName, expectedFileName, StringComparison.Ordinal))
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' package file name '{staged.Package.FileName}' does not match expected '{expectedFileName}'.");
+            }
+
+            Guid expectedVersionId = BlueprintTerminologyResolutionSession.DeriveDeterministicGuid(
+                tenant.Value,
+                "import-codesystem-version",
+                $"{staged.SystemUri}:{staged.VersionLabel}");
+            if (staged.CodeSystemVersionId != expectedVersionId)
+            {
+                throw CreateIntegrityMismatch(
+                    $"Staged terminology descriptor '{staged.CodeSystemVersionId:D}' does not match deterministic CodeSystemVersionId '{expectedVersionId:D}' for tenant '{tenant.Value:D}', system '{staged.SystemUri}', version '{staged.VersionLabel}'.");
+            }
+        }
+    }
+
+    private static CodeSystemEntryData[] ToKernelEntries(IReadOnlyList<BlueprintStagedTerminologyEntryDescriptor> entries) =>
+        [.. entries.Select(static e => new CodeSystemEntryData(
+            e.Code,
+            e.Display,
+            e.GroupCode,
+            e.SubmissionValue,
+            e.Definition,
+            e.Synonyms))];
 
     private static async Task<bool> TryVerifyExistingVersionAsync(
         TenantId tenant,
@@ -242,10 +383,21 @@ internal static class BlueprintPromotionTerminologyRegistrar
         return false;
     }
 
-    private static LicenseClass ParseLicence(string? value) =>
-        Enum.TryParse(value, ignoreCase: true, out LicenseClass parsed)
-            ? parsed
-            : LicenseClass.Open;
+    private static LicenseClass ParseLicence(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)
+            || !Enum.TryParse(value.Trim(), ignoreCase: true, out LicenseClass parsed)
+            || !Enum.IsDefined(parsed))
+        {
+            throw CreateIntegrityMismatch(
+                $"Staged terminology descriptor contains an unrecognized licence class '{value ?? "(null)"}'.");
+        }
+
+        return parsed;
+    }
+
+    private static BlueprintPromotionException CreateIntegrityMismatch(string detail) =>
+        new("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH", StatusCodes.Status422UnprocessableEntity, detail);
 
     private static BlueprintPromotionException CreateConflict(string detail) =>
         new("BLUEPRINT.TERMINOLOGY_CONFLICT", StatusCodes.Status409Conflict, detail);

@@ -47,6 +47,7 @@ internal static class BlueprintDesignCompilationPipeline
     public static async Task<BlueprintCompilationOutput> ExecuteAsync(
         BlueprintCompilationRequest request,
         string version,
+        DateOnly compileDate,
         IProtocolDesignImporter? designImporter,
         IProtocolFormCompiler? formCompiler,
         IConceptRegistry? conceptRegistry,
@@ -104,7 +105,7 @@ internal static class BlueprintDesignCompilationPipeline
         byte[] payloadBytes = Encoding.UTF8.GetBytes(rawPayload);
         TenantId kernelTenant = TenantId.FromGuid(request.TenantKey.Value);
         var stagedConcepts = new Dictionary<Guid, BlueprintStagedConceptDescriptor>();
-        var terminologySession = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry);
+        var terminologySession = new BlueprintTerminologyResolutionSession(kernelTenant, conceptRegistry, compileDate);
 
         ProtocolDesignImportResult importResult = await designImporter.ImportAsync(
             new ProtocolDesignImportRequest(
@@ -132,20 +133,31 @@ internal static class BlueprintDesignCompilationPipeline
                 StatusCodes.Status413PayloadTooLarge);
         }
 
-        if (!importResult.IsSuccess || importResult.Design is null || terminologySession.HasConflicts)
+        if (!importResult.IsSuccess || importResult.Design is null || terminologySession.HasErrors)
         {
             string formatErrorCode = format == ProtocolImportFormat.OdmXml
                 ? "BLUEPRINT.INVALID_ODM_XML"
                 : "BLUEPRINT.INVALID_USDM_DESIGN";
-            string errorCode = terminologySession.HasConflicts
-                ? "BLUEPRINT.TERMINOLOGY_CONFLICT"
-                : formatErrorCode;
-            int statusCode = terminologySession.HasConflicts
-                ? StatusCodes.Status409Conflict
-                : StatusCodes.Status400BadRequest;
+            string errorCode = formatErrorCode;
+            int statusCode = StatusCodes.Status400BadRequest;
+            if (terminologySession.HasConflicts)
+            {
+                errorCode = "BLUEPRINT.TERMINOLOGY_CONFLICT";
+                statusCode = StatusCodes.Status409Conflict;
+            }
+            else if (terminologySession.HasUnavailableRegistry)
+            {
+                errorCode = "BLUEPRINT.TERMINOLOGY_UNAVAILABLE";
+                statusCode = StatusCodes.Status503ServiceUnavailable;
+            }
+            else if (terminologySession.HasUnregisteredStandardTerminology)
+            {
+                errorCode = "BLUEPRINT.TERMINOLOGY_UNREGISTERED";
+                statusCode = StatusCodes.Status422UnprocessableEntity;
+            }
             IReadOnlyList<string> problems = importResult.Problems.Count > 0
                 ? importResult.Problems
-                : terminologySession.ConflictMessages;
+                : terminologySession.AllErrorMessages;
             string detail = problems.Count > 0
                 ? string.Join("; ", problems)
                 : "Protocol design import failed validation.";

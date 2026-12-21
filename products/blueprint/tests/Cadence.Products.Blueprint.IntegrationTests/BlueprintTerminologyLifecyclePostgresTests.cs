@@ -4,6 +4,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +20,7 @@ using Cadence.Kernel.Authorization;
 using Cadence.Kernel.Commands;
 using Cadence.Kernel.Domain.Entities;
 using Cadence.Kernel.Evidence;
+using Cadence.Kernel.Execution;
 using Cadence.Kernel.Knowledge;
 using Cadence.Kernel.Lineage;
 using Cadence.Kernel.Persistence;
@@ -27,6 +30,7 @@ using Cadence.Kernel.Protocol;
 using Cadence.Kernel.Protocol.Design;
 using Cadence.Kernel.References;
 using Cadence.Kernel.Time;
+using Cadence.Kernel.Trust;
 using Cadence.Products.Blueprint.Contracts;
 using Cadence.Products.Blueprint.Persistence;
 using Cadence.Security.Authentication;
@@ -39,6 +43,8 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -60,17 +66,17 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
 {
     private static readonly JsonSerializerOptions SnakeCaseJson = BlueprintPostgresFixture.SnakeCaseJson;
 
-    private const string UsdmWithSexCodelistV1 = """
+    private const string UsdmWithSponsorCodelistV1 = """
         {
           "usdmVersion": "4.0.0",
           "study": {
-            "id": "Study_TERM_PG_1",
-            "name": "CADENCE-TERM-PG",
+            "id": "Study_TERM_SPONSOR_PG_1",
+            "name": "CADENCE-TERM-SPONSOR-PG",
             "versions": [
               {
                 "id": "SV_1",
                 "titles": [
-                  { "id": "T_1", "text": "Terminology Lifecycle Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                  { "id": "T_1", "text": "Sponsor Codelist Lifecycle Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
                 ],
                 "biomedicalConcepts": [
                   {
@@ -86,8 +92,8 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                         "datatype": "string",
                         "isRequired": true,
                         "responseCodes": [
-                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v1" } }
                         ]
                       }
                     ]
@@ -134,7 +140,82 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         }
         """;
 
-    private const string UsdmWithSexCodelistV2Revised = """
+    private const string UsdmWithSponsorCodelistV2Revised = """
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_SPONSOR_PG_1",
+            "name": "CADENCE-TERM-SPONSOR-PG",
+            "versions": [
+              {
+                "id": "SV_2",
+                "titles": [
+                  { "id": "T_1", "text": "Sponsor Codelist Lifecycle Trial v2", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } },
+                          { "id": "RC_U", "code": { "code": "U", "decode": "Unknown", "codeSystem": "https://sponsor.example.org/codelists/study-sex", "codeSystemVersion": "v2" } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
+
+    private const string UsdmWithSexCodelistV1 = """
         {
           "usdmVersion": "4.0.0",
           "study": {
@@ -142,9 +223,9 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
             "name": "CADENCE-TERM-PG",
             "versions": [
               {
-                "id": "SV_2",
+                "id": "SV_1",
                 "titles": [
-                  { "id": "T_1", "text": "Terminology Lifecycle Trial v2", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                  { "id": "T_1", "text": "Terminology Lifecycle Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
                 ],
                 "biomedicalConcepts": [
                   {
@@ -161,8 +242,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
                         "isRequired": true,
                         "responseCodes": [
                           { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } },
-                          { "id": "RC_U", "code": { "code": "U", "decode": "Unknown", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "sdtmct", "codeSystemVersion": "2024-09-27" } }
                         ]
                       }
                     ]
@@ -306,9 +386,9 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s2-lead", clinicalUsdmStudy, clinicalOdmStudy);
         using HttpClient client = host.CreateSignedClient(lead);
 
-        // 1. USDM v4 with inline responseCodes: compile -> signed promote -> Kernel SubmitProtocolVersionForReview.
+        // 1. USDM v4 with sponsor-local inline responseCodes (including non-standard https:// URI): compile -> signed promote -> Kernel SubmitProtocolVersionForReview.
         BlueprintCompilationArtifact usdmBuild = await CompileAsync(
-            client, clinicalTenant, clinicalUsdmStudy, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "sex.usdm.json");
+            client, clinicalTenant, clinicalUsdmStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "sex.usdm.json");
         BlueprintPromotionResult usdmPromoted = await PromoteAsync(
             host, client, lead, clinicalTenant, usdmBuild.BuildId, "Promote USDM v1 with inline codelist");
 
@@ -455,9 +535,9 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
 
         // Compile study 1 and study 2 BEFORE either is promoted (both stage the exact same content-addressed CodeSystemVersionId).
         BlueprintCompilationArtifact build1 = await CompileAsync(
-            client, clinicalTenant, clinicalStudy1, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "s1.usdm.json");
+            client, clinicalTenant, clinicalStudy1, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "s1.usdm.json");
         BlueprintCompilationArtifact build2 = await CompileAsync(
-            client, clinicalTenant, clinicalStudy2, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "s2.usdm.json");
+            client, clinicalTenant, clinicalStudy2, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "s2.usdm.json");
 
         IReadOnlyList<Guid> staged1 = await ReadStagedVersionIdsFromBlueprintDbAsync(connection, build1.BuildId);
         IReadOnlyList<Guid> staged2 = await ReadStagedVersionIdsFromBlueprintDbAsync(connection, build2.BuildId);
@@ -481,7 +561,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
 
         // 3. Revised codelist in study 3 (v2 with code "U") registers a distinct immutable version, preserving v1 history.
         BlueprintCompilationArtifact buildV2 = await CompileAsync(
-            client, clinicalTenant, clinicalStudy3, "v2.0", UsdmWithSexCodelistV2Revised, "usdm_json", "s3v2.usdm.json");
+            client, clinicalTenant, clinicalStudy3, "v2.0", UsdmWithSponsorCodelistV2Revised, "usdm_json", "s3v2.usdm.json");
         IReadOnlyList<Guid> stagedV2 = await ReadStagedVersionIdsFromBlueprintDbAsync(connection, buildV2.BuildId);
         stagedV2.Should().ContainSingle();
         stagedV2[0].Should().NotBe(staged1[0]);
@@ -560,7 +640,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         using HttpClient clientB = host.CreateSignedClient(leadB);
 
         BlueprintCompilationArtifact buildB = await CompileAsync(
-            clientB, clinicalTenantB, clinicalStudyB, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "race-conflict.usdm.json");
+            clientB, clinicalTenantB, clinicalStudyB, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "race-conflict.usdm.json");
         JsonElement stagedB = await ReadSingleStagedDescriptorAsync(connection, buildB.BuildId);
 
         string stagedSystemUri = stagedB.GetProperty("SystemUri").GetString()!;
@@ -617,7 +697,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
             using HttpClient clientAuth = authHost.CreateSignedClient(leadAuth);
 
             BlueprintCompilationArtifact buildAuth = await CompileAsync(
-                clientAuth, clinicalTenantAuth, clinicalStudyAuth, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "unauth.usdm.json");
+                clientAuth, clinicalTenantAuth, clinicalStudyAuth, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "unauth.usdm.json");
             HttpResponseMessage promoteResp = await SendPromoteRequestAsync(
                 authHost, clientAuth, leadAuth, clinicalTenantAuth, buildAuth.BuildId, "Promote without terminology import authority");
 
@@ -636,7 +716,7 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         using HttpClient clientA = host.CreateSignedClient(leadA);
 
         BlueprintCompilationArtifact buildA = await CompileAsync(
-            clientA, clinicalTenantA, clinicalStudyA, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "tenantA.usdm.json");
+            clientA, clinicalTenantA, clinicalStudyA, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "tenantA.usdm.json");
         await PromoteAsync(host, clientA, leadA, clinicalTenantA, buildA.BuildId, "Promote Tenant A terminology");
         Guid tenantACsvId = (await ReadStagedVersionIdsFromBlueprintDbAsync(connection, buildA.BuildId)).Single();
 
@@ -662,6 +742,970 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         crossTenantSubmit.IsSuccess.Should().BeFalse("Tenant B must not be able to submit a protocol referencing Tenant A's terminology");
         crossTenantSubmit.Error!.Code.Should().Be("K.Protocol.ReferenceUnknown");
         crossTenantSubmit.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task Scenario8_StandardTerminologyMissingOrUnregistered_FailsClosedAtCompileWithNothingStagedOrRegistered()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s8");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s8-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        foreach ((string codeSystem, string? version) in new (string, string?)[]
+        {
+            ("sdtmct", "2024-09-27"),
+            ("http://www.cdisc.org", null),
+            (KnownCodeSystems.MedDra, "27.0"),
+            (KnownCodeSystems.Loinc, "2.77"),
+        })
+        {
+            string payload = BuildUsdmWithCodeSystem(codeSystem, version);
+            HttpResponseMessage resp = await client.PostAsJsonAsync(
+                "/api/v1/blueprint/compilations",
+                new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", payload, [], [], $"Compile unregistered {codeSystem}", "usdm_json", "std.usdm.json"),
+                SnakeCaseJson,
+                Ct);
+            string body = await resp.Content.ReadAsStringAsync(Ct);
+            resp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, body);
+            body.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+            body.Should().Contain(codeSystem);
+            if (version is not null)
+            {
+                body.Should().Contain(version);
+            }
+        }
+
+        (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "failed standard terminology compiles must stage nothing");
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(0, "failed standard terminology compiles must register nothing");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROV-1")]
+    public async Task Scenario9_ModifiedStagedTerminologyJson_RejectedAtPromotionWith422AndZeroSideEffects()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s9");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s9-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact build = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "tamper.usdm.json");
+
+        // Simulate out-of-band corruption/tampering of one staged entry's display text in StagedTerminologyJson directly in PostgreSQL.
+        await using (var conn = new NpgsqlConnection(connection))
+        {
+            await conn.OpenAsync(Ct);
+            await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(Ct);
+            await using (var bypassCmd = new NpgsqlCommand("SET LOCAL session_replication_role = 'replica';", conn, tx))
+            {
+                await bypassCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using (var updateCmd = new NpgsqlCommand(
+                """
+                UPDATE blueprint.blueprint_compilation_artifacts
+                SET "StagedTerminologyJson" = replace("StagedTerminologyJson", '"Display":"Female"', '"Display":"Female (Tampered)"')
+                WHERE "BuildId" = @id
+                """,
+                conn,
+                tx))
+            {
+                updateCmd.Parameters.AddWithValue("id", build.BuildId);
+                int rows = await updateCmd.ExecuteNonQueryAsync(Ct);
+                rows.Should().Be(1);
+            }
+
+            await tx.CommitAsync(Ct);
+        }
+
+        HttpResponseMessage promoteResp = await SendPromoteRequestAsync(
+            host, client, lead, clinicalTenant, build.BuildId, "Attempt promote after SQL tamper on StagedTerminologyJson");
+        string promoteBody = await promoteResp.Content.ReadAsStringAsync(Ct);
+
+        promoteResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, promoteBody);
+        promoteBody.Should().Contain("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
+
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(0, "tampered staged terminology must register nothing in Core Kernel");
+        (await CountProtocolVersionsAsync(connection, tenantId.Value)).Should().Be(0, "tampered staged terminology must write no promoted draft");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task Scenario9b_NullStagedTerminologySha256AndEditedReleasedOn_RejectedAtPromotionWith422AndZeroSideEffects()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s9b");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s9b-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact build = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "tamper-null-sha.usdm.json");
+
+        // Simulate a direct DB edit that NULLs StagedTerminologySha256 on a post-migration build and changes ReleasedOn in StagedTerminologyJson.
+        await using (var conn = new NpgsqlConnection(connection))
+        {
+            await conn.OpenAsync(Ct);
+            await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(Ct);
+            await using (var bypassCmd = new NpgsqlCommand("SET LOCAL session_replication_role = 'replica';", conn, tx))
+            {
+                await bypassCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using (var nullShaCmd = new NpgsqlCommand(
+                """
+                UPDATE blueprint.blueprint_protocol_builds
+                SET "StagedTerminologySha256" = NULL
+                WHERE "Id" = @id
+                """,
+                conn,
+                tx))
+            {
+                nullShaCmd.Parameters.AddWithValue("id", build.BuildId);
+                (await nullShaCmd.ExecuteNonQueryAsync(Ct)).Should().Be(1);
+            }
+
+            await using (var editReleaseCmd = new NpgsqlCommand(
+                """
+                UPDATE blueprint.blueprint_compilation_artifacts
+                SET "StagedTerminologyJson" = regexp_replace("StagedTerminologyJson", '"ReleasedOn":"[0-9]{4}-[0-9]{2}-[0-9]{2}"', '"ReleasedOn":"2020-01-01"')
+                WHERE "BuildId" = @id
+                """,
+                conn,
+                tx))
+            {
+                editReleaseCmd.Parameters.AddWithValue("id", build.BuildId);
+                (await editReleaseCmd.ExecuteNonQueryAsync(Ct)).Should().Be(1);
+            }
+
+            await tx.CommitAsync(Ct);
+        }
+
+        HttpResponseMessage promoteResp = await SendPromoteRequestAsync(
+            host, client, lead, clinicalTenant, build.BuildId, "Attempt promote after nulling StagedTerminologySha256 and editing ReleasedOn");
+        string promoteBody = await promoteResp.Content.ReadAsStringAsync(Ct);
+
+        promoteResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, promoteBody);
+        promoteBody.Should().Contain("BLUEPRINT.ARTIFACT_INTEGRITY_MISMATCH");
+
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(0, "null checksum + edited ReleasedOn must register nothing in Core Kernel");
+        (await CountProtocolVersionsAsync(connection, tenantId.Value)).Should().Be(0, "null checksum + edited ReleasedOn must write no promoted draft");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROT-2")]
+    public async Task Scenario10_RetryAfterPartialFailure_ReusesRegisteredVersionWithoutDuplicateWritesOrAuditEvents()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        var toggleAuthorizer = new ToggleDenyAuthorizer(typeof(ImportProtocolDraft), typeof(CreateProtocolDraft))
+        {
+            DenyActive = true,
+        };
+        await using SingleProductTestHost host = await StartHostAsync(appConnection, toggleAuthorizer);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s10");
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s10-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact build = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "retry.usdm.json");
+
+        // Attempt 1: terminology registers in Core Kernel, then protocol draft write fails closed.
+        HttpResponseMessage firstAttempt = await SendPromoteRequestAsync(
+            host, client, lead, clinicalTenant, build.BuildId, "First promotion attempt failing at draft write");
+        firstAttempt.StatusCode.Should().Be(HttpStatusCode.Forbidden, await firstAttempt.Content.ReadAsStringAsync(Ct));
+
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1,
+            "correctly registered terminology remains in Core Kernel after a later protocol draft write failure");
+        (await CountProtocolVersionsAsync(connection, tenantId.Value)).Should().Be(0);
+        int terminologyAuditAfterFirstAttempt = await CountKernelTerminologyAuditRowsAsync(connection, tenantId.Value);
+        terminologyAuditAfterFirstAttempt.Should().Be(2, "1 CodeSystem + 1 CodeSystemVersion audit event recorded on first attempt");
+
+        // Attempt 2: retry succeeds and reuses the registered terminology without duplicate writes or duplicate audit events.
+        toggleAuthorizer.DenyActive = false;
+        BlueprintPromotionResult secondAttempt = await PromoteAsync(
+            host, client, lead, clinicalTenant, build.BuildId, "Retry promotion after transient draft failure");
+        secondAttempt.AlreadyPromoted.Should().BeFalse();
+
+        await SubmitProtocolForReviewAsync(host, tenantId, ProtocolVersionId.FromGuid(secondAttempt.KernelProtocolVersionId), "term-s10-lead");
+
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1, "retry must reuse the registered version without creating duplicates");
+        (await CountProtocolVersionsAsync(connection, tenantId.Value)).Should().Be(1);
+        (await CountKernelTerminologyAuditRowsAsync(connection, tenantId.Value)).Should().Be(
+            terminologyAuditAfterFirstAttempt,
+            "retry must reuse the registered terminology without emitting duplicate Core Kernel audit events");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task Scenario11_MissingCodelistInRegisteredCdiscVersion_FailsClosedWith422AndStagesNothing()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s11");
+
+        // Pre-register CDISC SDTM CT 2024-09-27 with codes F/M under OTHER and Y/N under NY, but WITHOUT codelist SEX.
+        CodeSystemId csId = CodeSystemId.New();
+        CodeSystemVersionId csvId = CodeSystemVersionId.New();
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s11-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, csId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open, $"reg-s11-{csId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId,
+                    csvId,
+                    csId,
+                    "2024-09-27",
+                    new DateOnly(2024, 9, 27),
+                    new TerminologyPackage("4444444444444444444444444444444444444444444444444444444444444444", "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 256, "application/json"),
+                    [
+                        new CodeSystemEntryData("F", "Female", GroupCode: "OTHER", SubmissionValue: "F"),
+                        new CodeSystemEntryData("M", "Male", GroupCode: "OTHER", SubmissionValue: "M"),
+                        new CodeSystemEntryData("Y", "Yes", GroupCode: "NY", SubmissionValue: "Y"),
+                        new CodeSystemEntryData("N", "No", GroupCode: "NY", SubmissionValue: "N"),
+                    ],
+                    $"imp-s11-{csvId.Value:N}",
+                    "Seed SDTM CT without SEX codelist"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s11-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        // 1. Compile requesting SEX codelist with entries (even though F/M exist in OTHER): must fail with 422, never bind unrestricted.
+        HttpResponseMessage resp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", UsdmWithSexCodelistV1, [], [], "Compile missing SEX codelist with entries", "usdm_json", "missing-cl.usdm.json"),
+            SnakeCaseJson,
+            Ct);
+        string body = await resp.Content.ReadAsStringAsync(Ct);
+        resp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, body);
+        body.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        body.Should().Contain("SEX");
+        body.Should().Contain("2024-09-27");
+
+        // 2. Compile ODM ExternalCodeList requesting SEX codelist WITHOUT inline entries: must also fail with 422, never bind unrestricted.
+        string odmMissingCodelistNoEntries = BuildOdmWithExternalSexCodelist();
+        HttpResponseMessage noEntriesResp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", odmMissingCodelistNoEntries, [], [], "Compile missing SEX codelist without entries", "odm_xml", "missing-cl-no-entries.odm.xml"),
+            SnakeCaseJson,
+            Ct);
+        string noEntriesBody = await noEntriesResp.Content.ReadAsStringAsync(Ct);
+        noEntriesResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, noEntriesBody);
+        noEntriesBody.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        noEntriesBody.Should().Contain("SEX");
+        noEntriesBody.Should().Contain("2024-09-27");
+
+        (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "missing codelist compile must stage nothing");
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1, "missing codelist compile must register nothing new");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-PROT-2")]
+    public async Task Scenario12_PromotedItemBoundWithCodelist_RejectsValidCodeFromAnotherCodelistInRecordCollectedValues()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s12");
+
+        // Pre-register CDISC SDTM CT 2024-09-27 with BOTH SEX (F, M) and NY (Y, N) codelists.
+        CodeSystemId csId = CodeSystemId.New();
+        CodeSystemVersionId csvId = CodeSystemVersionId.New();
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s12-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, csId, KnownCodeSystems.SdtmCt, "CDISC SDTM CT", "CDISC", LicenseClass.Open, $"reg-s12-{csId.Value:N}", "Seed SDTM CT"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId,
+                    csvId,
+                    csId,
+                    "2024-09-27",
+                    new DateOnly(2024, 9, 27),
+                    new TerminologyPackage("5555555555555555555555555555555555555555555555555555555555555555", "sdtmct-2024-09-27.json", KnownCodeSystems.SdtmCt, 256, "application/json"),
+                    [
+                        new CodeSystemEntryData("F", "Female", GroupCode: "SEX", SubmissionValue: "F"),
+                        new CodeSystemEntryData("M", "Male", GroupCode: "SEX", SubmissionValue: "M"),
+                        new CodeSystemEntryData("Y", "Yes", GroupCode: "NY", SubmissionValue: "Y"),
+                        new CodeSystemEntryData("N", "No", GroupCode: "NY", SubmissionValue: "N"),
+                    ],
+                    $"imp-s12-{csvId.Value:N}",
+                    "Seed SDTM CT with SEX and NY"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s12-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        BlueprintCompilationArtifact compiled = await CompileAsync(
+            client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSexCodelistV1, "usdm_json", "sex-enforced.usdm.json");
+        BlueprintPromotionResult promoted = await PromoteAsync(
+            host, client, lead, clinicalTenant, compiled.BuildId, "Promote protocol bound to SEX codelist");
+        ProtocolVersionId pvId = ProtocolVersionId.FromGuid(promoted.KernelProtocolVersionId);
+
+        IClock clock = host.Services.GetRequiredService<IClock>();
+
+        // Submit, attest, approve, and make protocol version effective.
+        CommandResult<ProtocolVersionState> submitted = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new SubmitProtocolVersionForReview(tenantId, pvId, $"sub-s12-{pvId.Value:N}", "Submit promoted protocol for review"));
+        submitted.IsSuccess.Should().BeTrue(submitted.Error?.Message);
+
+        AttestationId approvalAttestationId = AttestationId.New();
+        CommandResult<AttestationId> attested = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new Attest(
+                tenantId,
+                approvalAttestationId,
+                AttestationMeaning.Approved,
+                new AttestationTarget(AttestationTarget.ProtocolVersionKind, submitted.Value!.ProtocolVersionId.Value, submitted.Value.ContentHash!),
+                clock.UtcNow.AddMinutes(-1),
+                "pwd+otp",
+                $"att-s12-{pvId.Value:N}",
+                "Attest protocol version approval"));
+        attested.IsSuccess.Should().BeTrue(attested.Error?.Message);
+
+        CommandResult<ProtocolVersionState> approved = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new ApproveProtocolVersion(tenantId, pvId, approvalAttestationId, $"app-s12-{pvId.Value:N}", "Approve promoted protocol version"));
+        approved.IsSuccess.Should().BeTrue(approved.Error?.Message);
+
+        ArtifactId irbArtifactId = ArtifactId.New();
+        ArtifactVersionId irbVersionId = ArtifactVersionId.New();
+        CommandResult<ArtifactState> irb = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new RegisterArtifact(
+                tenantId,
+                irbArtifactId,
+                irbVersionId,
+                ArtifactKind.EthicsApproval,
+                studyId,
+                "IRB Approval",
+                new ArtifactContent(ContentHash.OfBytes("irb-s12"u8), 64, "application/pdf", "s3://etmf/irb-s12.pdf"),
+                $"irb-s12-{irbArtifactId.Value:N}",
+                "Seed IRB approval artifact for effectivity"));
+        irb.IsSuccess.Should().BeTrue(irb.Error?.Message);
+
+        DateTimeOffset tEffective = clock.UtcNow.AddMinutes(-10);
+        EffectivityId effId = EffectivityId.New();
+        CommandResult<EffectivityState> declared = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new DeclareEffectivity(tenantId, effId, pvId, EffectivityScope.Study(), tEffective, $"deff-s12-{effId.Value:N}", "Declare study-wide protocol effectivity"));
+        declared.IsSuccess.Should().BeTrue(declared.Error?.Message);
+        CommandResult<EffectivityState> activated = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new ChangeEffectivityStatus(tenantId, effId, EffectivityStatus.Effective, tEffective.AddMinutes(1), [irb.Value!.LatestVersionId], $"ceff-s12-{effId.Value:N}", "Activate protocol effectivity"));
+        activated.IsSuccess.Should().BeTrue(activated.Error?.Message);
+
+        // Register site, enroll participant, and open collection instance for the promoted Demographics spec.
+        OrganizationId instId = OrganizationId.New();
+        SiteId siteId = SiteId.New();
+        StudySiteId studySiteId = StudySiteId.New();
+        (await SendKernelAsync(host, "term-s12-exec", new RegisterOrganization(tenantId, instId, "INST-S12", "S12 Medical Center", OrganizationKind.SiteInstitution, $"inst-s12-{instId.Value:N}", "Register site institution"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new RegisterSite(tenantId, siteId, instId, "SITE-S12", "Site S12", "US", $"site-s12-{siteId.Value:N}", "Register clinical site"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new LinkSiteToStudy(tenantId, studySiteId, studyId, siteId, $"link-s12-{studySiteId.Value:N}", "Link clinical site to study"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new ActivateStudySite(tenantId, studySiteId, $"act-s12-{studySiteId.Value:N}", "Activate study site for enrollment"))).IsSuccess.Should().BeTrue();
+
+        ParticipantId participantId = ParticipantId.New();
+        EnrollmentId enrollmentId = EnrollmentId.New();
+        DateTimeOffset tCollect = clock.UtcNow.AddMinutes(-1);
+        (await SendKernelAsync(host, "term-s12-exec", new RegisterParticipant(tenantId, participantId, $"part-s12-{participantId.Value:N}", "Register study participant"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new ScreenParticipant(tenantId, enrollmentId, participantId, studySiteId, SubjectCode.From("S12-001"), tCollect.AddMinutes(-1), $"scr-s12-{enrollmentId.Value:N}", "Screen participant at site"))).IsSuccess.Should().BeTrue();
+        (await SendKernelAsync(host, "term-s12-exec", new ChangeEnrollmentStatus(tenantId, enrollmentId, EnrollmentStatus.Enrolled, tCollect, $"enr-s12-{enrollmentId.Value:N}", "Enroll screened participant"))).IsSuccess.Should().BeTrue();
+
+        // Read the promoted protocol design to get the exact CollectionSpecId and Sex CollectionItem Id.
+        string promotedContent = await ReadProtocolVersionContentAsync(connection, pvId.Value);
+        ProtocolDesign design = ProtocolDesignDocument.Read(promotedContent).Design!;
+        CollectionSpec spec = design.CollectionSpecs.Single();
+        CollectionItem sexItem = spec.Items.Single();
+        sexItem.Terminology.Should().Be(new TerminologyBinding(csvId, "SEX"));
+
+        CollectionInstanceId colId = CollectionInstanceId.New();
+        CommandResult<CollectionInstanceState> opened = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new OpenCollectionInstance(tenantId, colId, enrollmentId, spec.Id, PlannedActivityId: null, tCollect, $"open-s12-{colId.Value:N}", "Open Demographics form"));
+        opened.IsSuccess.Should().BeTrue(opened.Error?.Message);
+
+        // 1. A valid code ("Y") from ANOTHER codelist ("NY") in the SAME CodeSystemVersionId MUST be rejected.
+        CommandResult<CollectedValuesState> rejected = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new RecordCollectedValues(
+                tenantId,
+                colId,
+                enrollmentId,
+                [new CollectedValue(sexItem.Id, new CodedValue(csvId, "Y"), 0, ObservationId.New(), tCollect)],
+                $"rec-bad-s12-{colId.Value:N}",
+                "Attempt to store NY code Y into SEX item"));
+        rejected.IsSuccess.Should().BeFalse("item bound to SEX codelist must reject valid code 'Y' from codelist NY");
+        rejected.Error.Should().NotBeNull();
+        rejected.Error!.Code.Should().Be(CollectionErrors.ValuesInvalid.Code);
+        rejected.Error.HttpStatus.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        rejected.Error.Errors.Should().ContainKey(sexItem.Id);
+        rejected.Error.Errors![sexItem.Id].Should().ContainSingle(msg => msg.Contains("SEX", StringComparison.Ordinal));
+
+        // 2. A valid code ("F") from the bound codelist ("SEX") MUST succeed.
+        CommandResult<CollectedValuesState> accepted = await SendKernelAsync(
+            host,
+            "term-s12-exec",
+            new RecordCollectedValues(
+                tenantId,
+                colId,
+                enrollmentId,
+                [new CollectedValue(sexItem.Id, new CodedValue(csvId, "F"), 0, ObservationId.New(), tCollect)],
+                $"rec-ok-s12-{colId.Value:N}",
+                "Store valid SEX code F"));
+        accepted.IsSuccess.Should().BeTrue(accepted.Error?.Message);
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    public async Task Scenario13_MissingCodelistInRegisteredNonStandardSystemWithNoEntries_FailsClosedWith422AndStagesNothing()
+    {
+        database.SkipIfUnavailable();
+        string connection = database.AdminDatabaseConnectionString!;
+        string appConnection = database.ConnectionString!;
+        await MigrateSchemasAsync(connection, appConnection, Ct);
+
+        await using SingleProductTestHost host = await StartHostAsync(appConnection);
+        var (tenantId, studyId) = await SeedTenantAndStudyAsync(host, "s13");
+
+        const string sponsorSystemUri = "https://sponsor.example.org/terminology/custom";
+        CodeSystemId csId = CodeSystemId.New();
+        CodeSystemVersionId csvId = CodeSystemVersionId.New();
+        using (IServiceScope seedScope = host.Services.CreateScope())
+        {
+            seedScope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person("term-s13-admin");
+            IKernelCommandSender sender = seedScope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+            (await sender.SendAsync(
+                new RegisterCodeSystem(tenantId, csId, sponsorSystemUri, "Sponsor Custom Terminology", "Sponsor", LicenseClass.Open, $"reg-s13-{csId.Value:N}", "Seed sponsor custom terminology"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+            (await sender.SendAsync(
+                new ImportCodeSystemVersion(
+                    tenantId,
+                    csvId,
+                    csId,
+                    "v1",
+                    new DateOnly(2026, 1, 15),
+                    new TerminologyPackage("6666666666666666666666666666666666666666666666666666666666666666", "sponsor-custom-v1.json", sponsorSystemUri, 128, "application/json"),
+                    [
+                        new CodeSystemEntryData("A", "Alpha", GroupCode: "OTHER", SubmissionValue: "A"),
+                        new CodeSystemEntryData("B", "Beta", GroupCode: "OTHER", SubmissionValue: "B"),
+                    ],
+                    $"imp-s13-{csvId.Value:N}",
+                    "Seed sponsor custom terminology without MISSING_CL"),
+                cancellationToken: Ct)).IsSuccess.Should().BeTrue();
+        }
+
+        var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+        var clinicalStudy = new ClinicalStudyId(studyId.Value);
+        GatewayIdentity lead = CreateLeadIdentity(host, clinicalTenant, "term-s13-lead", clinicalStudy);
+        using HttpClient client = host.CreateSignedClient(lead);
+
+        string odmMissingSponsorCodelist = BuildOdmWithExternalCodelist("MISSING_CL", sponsorSystemUri, "v1");
+        HttpResponseMessage resp = await client.PostAsJsonAsync(
+            "/api/v1/blueprint/compilations",
+            new BlueprintCompilationRequest(clinicalTenant, clinicalStudy, "v1.0", odmMissingSponsorCodelist, [], [], "Compile missing sponsor codelist without entries", "odm_xml", "missing-sponsor-cl.odm.xml"),
+            SnakeCaseJson,
+            Ct);
+        string body = await resp.Content.ReadAsStringAsync(Ct);
+
+        resp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, body);
+        body.Should().Contain("BLUEPRINT.TERMINOLOGY_UNREGISTERED");
+        body.Should().Contain("MISSING_CL");
+        body.Should().Contain("v1");
+
+        (await CountBlueprintArtifactsAsync(connection, tenantId.Value)).Should().Be(0, "missing codelist in registered non-standard system must stage nothing");
+        (await CountCodeSystemVersionsAsync(connection, tenantId.Value)).Should().Be(1, "missing codelist compile must register nothing new");
+    }
+
+    [Fact]
+    [KernelRule("K-TRUTH-1")]
+    [KernelRule("K-SEM-1")]
+    [KernelRule("K-SCOPE-1")]
+    public async Task Scenario14_AddBlueprintStagedTerminologySha256Migration_BackfillsExistingBuildUnderNoBypassRlsSchemaOwnerAndPromotes()
+    {
+        database.SkipIfUnavailable();
+        var adminBaseBuilder = new NpgsqlConnectionStringBuilder(database.AdminDatabaseConnectionString!);
+        string suffix = Guid.NewGuid().ToString("N")[..12];
+        string isolatedDbName = $"bp_mig_{suffix}";
+        string ownerRole = $"bp_owner_{suffix}";
+        string appRole = $"bp_app_{suffix}";
+        string rolePassword = $"Pw_{suffix}_1!";
+
+        var serverAdminBuilder = new NpgsqlConnectionStringBuilder(adminBaseBuilder.ConnectionString)
+        {
+            Database = "postgres",
+        };
+        var isolatedAdminBuilder = new NpgsqlConnectionStringBuilder(adminBaseBuilder.ConnectionString)
+        {
+            Database = isolatedDbName,
+        };
+        var ownerBuilder = new NpgsqlConnectionStringBuilder(isolatedAdminBuilder.ConnectionString)
+        {
+            Username = ownerRole,
+            Password = rolePassword,
+        };
+        var appBuilder = new NpgsqlConnectionStringBuilder(isolatedAdminBuilder.ConnectionString)
+        {
+            Username = appRole,
+            Password = rolePassword,
+        };
+
+        await using (var serverConn = new NpgsqlConnection(serverAdminBuilder.ConnectionString))
+        {
+            await serverConn.OpenAsync(Ct);
+            await using (var createRolesCmd = new NpgsqlCommand(
+                $"""
+                CREATE ROLE "{ownerRole}" LOGIN PASSWORD '{rolePassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                CREATE ROLE "{appRole}" LOGIN PASSWORD '{rolePassword}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                """,
+                serverConn))
+            {
+                await createRolesCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using var createDbCmd = new NpgsqlCommand($"""CREATE DATABASE "{isolatedDbName}";""", serverConn);
+            await createDbCmd.ExecuteNonQueryAsync(Ct);
+        }
+
+        try
+        {
+            await KernelDatabase.MigrateAsync(isolatedAdminBuilder.ConnectionString, Ct);
+            await BlueprintPostgresFixture.MigrateCoreSchemasAsync(isolatedAdminBuilder.ConnectionString, Ct);
+
+            await using (var initConn = new NpgsqlConnection(isolatedAdminBuilder.ConnectionString))
+            {
+                await initConn.OpenAsync(Ct);
+                await using var schemaCmd = new NpgsqlCommand(
+                    $"""
+                    GRANT CONNECT ON DATABASE "{isolatedDbName}" TO "{ownerRole}", "{appRole}";
+                    CREATE SCHEMA blueprint AUTHORIZATION "{ownerRole}";
+                    GRANT USAGE ON SCHEMA "kernel" TO "{ownerRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "kernel" TO "{ownerRole}";
+                    """,
+                    initConn);
+                await schemaCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            DbContextOptions<BlueprintDbContext> ownerBpOptions = new DbContextOptionsBuilder<BlueprintDbContext>()
+                .UseNpgsql(ownerBuilder.ConnectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", BlueprintDbContext.BlueprintSchemaName))
+                .Options;
+
+            // Migrate Blueprint schema as the NOSUPERUSER NOBYPASSRLS schema owner so it owns all tables.
+            await using (var initialOwnerDb = new BlueprintDbContext(ownerBpOptions))
+            {
+                await initialOwnerDb.Database.MigrateAsync(Ct);
+            }
+
+            await using (var grantConn = new NpgsqlConnection(isolatedAdminBuilder.ConnectionString))
+            {
+                await grantConn.OpenAsync(Ct);
+                await using var grantCmd = new NpgsqlCommand(
+                    $"""
+                    GRANT USAGE ON SCHEMA "kernel", "core", "blueprint", "identity_vault" TO "{appRole}";
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "kernel" TO "{appRole}";
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "core" TO "{appRole}";
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "blueprint" TO "{appRole}";
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "identity_vault" TO "{appRole}";
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "kernel" TO "{appRole}";
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "core" TO "{appRole}";
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "blueprint" TO "{appRole}";
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "identity_vault" TO "{appRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "kernel" TO "{appRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "core" TO "{appRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "blueprint" TO "{appRole}";
+                    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "identity_vault" TO "{appRole}";
+                    """,
+                    grantConn);
+                await grantCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            // Compile a genuine build in this isolated DB so we have an authentic build + staged terminology artifact.
+            TenantId tenantId;
+            StudyId studyId;
+            BlueprintCompilationArtifact build;
+            await using (SingleProductTestHost compileHost = await StartHostAsync(appBuilder.ConnectionString))
+            {
+                (tenantId, studyId) = await SeedTenantAndStudyAsync(compileHost, "s14");
+                var clinicalTenant = new ClinicalTenantId(tenantId.Value);
+                var clinicalStudy = new ClinicalStudyId(studyId.Value);
+                GatewayIdentity lead = CreateLeadIdentity(compileHost, clinicalTenant, "term-s14-lead", clinicalStudy);
+                using HttpClient client = compileHost.CreateSignedClient(lead);
+
+                build = await CompileAsync(
+                    client, clinicalTenant, clinicalStudy, "v1.0", UsdmWithSponsorCodelistV1, "usdm_json", "pre-migration.usdm.json");
+            }
+
+            // Roll back the checksum migration as the NOSUPERUSER NOBYPASSRLS schema owner so the DB is in
+            // the exact pre-migration state (build + artifact exist, StagedTerminologySha256 column absent).
+            await using (var rollbackOwnerDb = new BlueprintDbContext(ownerBpOptions))
+            {
+                await rollbackOwnerDb.GetService<IMigrator>()
+                    .MigrateAsync("20261220232357_AddBlueprintStagedTerminologyJson", Ct); // pragma: allowlist secret
+            }
+
+            // Verify preconditions as the migration role with no tenant GUC set:
+            // non-superuser, NOBYPASSRLS, table owner, FORCE RLS enabled, and 0 visible rows without tenant context.
+            await using (var preCheckConn = new NpgsqlConnection(ownerBuilder.ConnectionString))
+            {
+                await preCheckConn.OpenAsync(Ct);
+
+                await using (var roleCmd = new NpgsqlCommand(
+                    "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user",
+                    preCheckConn))
+                await using (NpgsqlDataReader reader = await roleCmd.ExecuteReaderAsync(Ct))
+                {
+                    (await reader.ReadAsync(Ct)).Should().BeTrue();
+                    reader.GetBoolean(0).Should().BeFalse("migration role must be NOSUPERUSER");
+                    reader.GetBoolean(1).Should().BeFalse("migration role must be NOBYPASSRLS");
+                }
+
+                await using var hiddenCmd = new NpgsqlCommand(
+                    "SELECT COUNT(*) FROM blueprint.blueprint_protocol_builds",
+                    preCheckConn);
+                Convert.ToInt32(await hiddenCmd.ExecuteScalarAsync(Ct)).Should().Be(
+                    0,
+                    "FORCE ROW LEVEL SECURITY must hide tenant rows from the NOBYPASSRLS table owner when no tenant GUC is set");
+            }
+
+            // Apply AddBlueprintStagedTerminologySha256 as the NOSUPERUSER NOBYPASSRLS schema owner with NO tenant GUC set.
+            await using (var migrateOwnerDb = new BlueprintDbContext(ownerBpOptions))
+            {
+                await migrateOwnerDb.Database.MigrateAsync(Ct);
+            }
+
+            // Verify FORCE ROW LEVEL SECURITY was restored on both tables and the checksum was backfilled accurately.
+            await using (var postCheckConn = new NpgsqlConnection(ownerBuilder.ConnectionString))
+            {
+                await postCheckConn.OpenAsync(Ct);
+
+                await using (var rlsCmd = new NpgsqlCommand(
+                    """
+                    SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, pg_get_userbyid(c.relowner)
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'blueprint'
+                      AND c.relname IN ('blueprint_protocol_builds', 'blueprint_compilation_artifacts')
+                    ORDER BY c.relname
+                    """,
+                    postCheckConn))
+                await using (NpgsqlDataReader reader = await rlsCmd.ExecuteReaderAsync(Ct))
+                {
+                    var checkedTables = new List<string>();
+                    while (await reader.ReadAsync(Ct))
+                    {
+                        string tableName = reader.GetString(0);
+                        checkedTables.Add(tableName);
+                        reader.GetBoolean(1).Should().BeTrue($"{tableName} must keep ENABLE ROW LEVEL SECURITY");
+                        reader.GetBoolean(2).Should().BeTrue($"{tableName} must restore FORCE ROW LEVEL SECURITY after backfill");
+                        reader.GetString(3).Should().Be(ownerRole);
+                    }
+
+                    checkedTables.Should().BeEquivalentTo("blueprint_compilation_artifacts", "blueprint_protocol_builds");
+                }
+
+                await using (var stillHiddenCmd = new NpgsqlCommand(
+                    "SELECT COUNT(*) FROM blueprint.blueprint_protocol_builds",
+                    postCheckConn))
+                {
+                    Convert.ToInt32(await stillHiddenCmd.ExecuteScalarAsync(Ct)).Should().Be(
+                        0,
+                        "FORCE ROW LEVEL SECURITY must still hide rows from the table owner after migration commits");
+                }
+
+                await using NpgsqlTransaction tenantTx = await postCheckConn.BeginTransactionAsync(Ct);
+                await using (var setTenantCmd = new NpgsqlCommand(
+                    "SELECT set_config('cadence.tenant_id', @t, true)",
+                    postCheckConn,
+                    tenantTx))
+                {
+                    setTenantCmd.Parameters.AddWithValue("t", tenantId.Value.ToString("D"));
+                    await setTenantCmd.ExecuteNonQueryAsync(Ct);
+                }
+
+                await using (var verifyShaCmd = new NpgsqlCommand(
+                    """
+                    SELECT b."StagedTerminologySha256", a."StagedTerminologyJson"
+                    FROM blueprint.blueprint_protocol_builds AS b
+                    JOIN blueprint.blueprint_compilation_artifacts AS a
+                      ON a."BuildId" = b."Id" AND a.tenant_id = b.tenant_id
+                    WHERE b."Id" = @id
+                    """,
+                    postCheckConn,
+                    tenantTx))
+                {
+                    verifyShaCmd.Parameters.AddWithValue("id", build.BuildId);
+                    await using NpgsqlDataReader reader = await verifyShaCmd.ExecuteReaderAsync(Ct);
+                    (await reader.ReadAsync(Ct)).Should().BeTrue();
+                    (await reader.IsDBNullAsync(0, Ct)).Should().BeFalse("migration must backfill StagedTerminologySha256 under NOBYPASSRLS schema owner");
+                    string backfilledSha = reader.GetString(0);
+                    string stagedJson = reader.GetString(1);
+                    string expectedSha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(stagedJson)));
+                    backfilledSha.Should().Be(expectedSha);
+                }
+
+                await tenantTx.CommitAsync(Ct);
+            }
+
+            // Verify the backfilled build promotes cleanly and passes Core Kernel SubmitProtocolVersionForReview.
+            await using SingleProductTestHost promoteHost = await StartHostAsync(appBuilder.ConnectionString);
+            var promoteTenant = new ClinicalTenantId(tenantId.Value);
+            var promoteStudy = new ClinicalStudyId(studyId.Value);
+            GatewayIdentity promoteLead = CreateLeadIdentity(promoteHost, promoteTenant, "term-s14-promote", promoteStudy);
+            using HttpClient promoteClient = promoteHost.CreateSignedClient(promoteLead);
+
+            BlueprintPromotionResult promoted = await PromoteAsync(
+                promoteHost, promoteClient, promoteLead, promoteTenant, build.BuildId, "Promote pre-migration build after NOBYPASSRLS backfill");
+            promoted.AlreadyPromoted.Should().BeFalse();
+            promoted.KernelProtocolVersionId.Should().NotBe(Guid.Empty);
+
+            await SubmitProtocolForReviewAsync(
+                promoteHost, tenantId, ProtocolVersionId.FromGuid(promoted.KernelProtocolVersionId), "term-s14-promote");
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var cleanupConn = new NpgsqlConnection(serverAdminBuilder.ConnectionString);
+            await cleanupConn.OpenAsync(Ct);
+            await using (var termCmd = new NpgsqlCommand(
+                """
+                SELECT pg_terminate_backend(pid)
+                FROM pg_stat_activity
+                WHERE datname = @db AND pid <> pg_backend_pid();
+                """,
+                cleanupConn))
+            {
+                termCmd.Parameters.AddWithValue("db", isolatedDbName);
+                await termCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using (var dropDbCmd = new NpgsqlCommand($"""DROP DATABASE IF EXISTS "{isolatedDbName}";""", cleanupConn))
+            {
+                await dropDbCmd.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using var dropRolesCmd = new NpgsqlCommand(
+                $"""
+                DROP ROLE IF EXISTS "{appRole}";
+                DROP ROLE IF EXISTS "{ownerRole}";
+                """,
+                cleanupConn);
+            await dropRolesCmd.ExecuteNonQueryAsync(Ct);
+        }
+    }
+
+    private static async Task<CommandResult<TResult>> SendKernelAsync<TResult>(
+        SingleProductTestHost host,
+        string actorSubject,
+        ICommand<TResult> command)
+    {
+        if (host.Services.GetRequiredService<IClock>() is Cadence.Testing.Time.FakeClock fakeClock)
+        {
+            fakeClock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        using IServiceScope scope = host.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ServiceActorScope>().Actor = Actor.Person(actorSubject);
+        IKernelCommandSender sender = scope.ServiceProvider.GetRequiredService<IKernelCommandSender>();
+        return await sender.SendAsync(command, cancellationToken: Ct);
+    }
+
+    private static string BuildOdmWithExternalSexCodelist() =>
+        BuildOdmWithExternalCodelist("SEX", "sdtmct", "2024-09-27");
+
+    private static string BuildOdmWithExternalCodelist(string codelistOid, string dictionary, string version) =>
+        $$"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2" FileType="Snapshot" FileOID="OID-ODM-PG-EXT-CL" CreationDateTime="2026-12-01T10:00:00Z">
+          <Study OID="S.PGEXT1">
+            <GlobalVariables>
+              <StudyName>ODM External CodeList Missing Study</StudyName>
+              <StudyDescription>ODM external codelist without entries test</StudyDescription>
+              <ProtocolName>BP-ODM-EXT-001</ProtocolName>
+            </GlobalVariables>
+            <MetaDataVersion OID="MDV.1" Name="v1.0">
+              <Protocol>
+                <StudyEventRef StudyEventOID="SE.SCR" OrderNumber="1" Mandatory="Yes"/>
+              </Protocol>
+              <StudyEventDef OID="SE.SCR" Name="Screening" Repeating="No" Type="Scheduled">
+                <FormRef FormOID="F.DM" OrderNumber="1" Mandatory="Yes"/>
+              </StudyEventDef>
+              <FormDef OID="F.DM" Name="Demographics" Repeating="No">
+                <ItemGroupRef ItemGroupOID="IG.DM" OrderNumber="1" Mandatory="Yes"/>
+              </FormDef>
+              <ItemGroupDef OID="IG.DM" Name="Demographics Group" Repeating="No">
+                <ItemRef ItemOID="I.SEX" OrderNumber="1" Mandatory="Yes"/>
+              </ItemGroupDef>
+              <ItemDef OID="I.SEX" Name="Sex" DataType="text">
+                <Question><TranslatedText xml:lang="en">Biological Sex</TranslatedText></Question>
+                <CodeListRef CodeListOID="{{codelistOid}}"/>
+              </ItemDef>
+              <CodeList OID="{{codelistOid}}" Name="{{codelistOid}}" DataType="text">
+                <ExternalCodeList Dictionary="{{dictionary}}" Version="{{version}}"/>
+              </CodeList>
+            </MetaDataVersion>
+          </Study>
+        </ODM>
+        """;
+
+    private static async Task<string> ReadProtocolVersionContentAsync(string connection, Guid protocolVersionId)
+    {
+        await using var conn = new NpgsqlConnection(connection);
+        await conn.OpenAsync(Ct);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT content FROM kernel.protocol_versions WHERE id = @id",
+            conn);
+        cmd.Parameters.AddWithValue("id", protocolVersionId);
+        return (string)(await cmd.ExecuteScalarAsync(Ct))!;
+    }
+
+    private static string BuildUsdmWithCodeSystem(string codeSystem, string? codeSystemVersion)
+    {
+        string versionProperty = codeSystemVersion is null
+            ? string.Empty
+            : $", \"codeSystemVersion\": \"{codeSystemVersion}\"";
+        return $$"""
+        {
+          "usdmVersion": "4.0.0",
+          "study": {
+            "id": "Study_TERM_STD_PG",
+            "name": "CADENCE-TERM-STD-PG",
+            "versions": [
+              {
+                "id": "SV_1",
+                "titles": [
+                  { "id": "T_1", "text": "Standard Terminology PG Trial", "type": { "code": "C207616", "decode": "Official Study Title" } }
+                ],
+                "biomedicalConcepts": [
+                  {
+                    "id": "BC_SEX",
+                    "name": "Sex",
+                    "label": "Biological Sex",
+                    "code": { "id": "AC_1", "standardCode": { "code": "C28421", "decode": "Sex" } },
+                    "properties": [
+                      {
+                        "id": "P_SEX",
+                        "name": "SEX",
+                        "label": "Sex",
+                        "datatype": "string",
+                        "isRequired": true,
+                        "responseCodes": [
+                          { "id": "RC_F", "code": { "code": "F", "decode": "Female", "codeSystem": "{{codeSystem}}"{{versionProperty}} } },
+                          { "id": "RC_M", "code": { "code": "M", "decode": "Male", "codeSystem": "{{codeSystem}}"{{versionProperty}} } }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "studyDesigns": [
+                  {
+                    "id": "SD_1",
+                    "epochs": [ { "id": "EP_1", "name": "Screening" } ],
+                    "encounters": [ { "id": "ENC_1", "name": "Screening Visit" } ],
+                    "activities": [
+                      { "id": "ACT_DM", "name": "Demographics", "biomedicalConceptIds": [ "BC_SEX" ] }
+                    ],
+                    "scheduleTimelines": [
+                      {
+                        "id": "TL_1",
+                        "mainTimeline": true,
+                        "entryId": "SAI_1",
+                        "instances": [
+                          {
+                            "id": "SAI_1",
+                            "instanceType": "ScheduledActivityInstance",
+                            "epochId": "EP_1",
+                            "encounterId": "ENC_1",
+                            "activityIds": [ "ACT_DM" ]
+                          }
+                        ],
+                        "timings": [
+                          {
+                            "id": "TIM_1",
+                            "type": { "code": "C71148", "decode": "Fixed Reference" },
+                            "value": "P1D",
+                            "relativeFromScheduledInstanceId": "SAI_1",
+                            "relativeToScheduledInstanceId": "SAI_1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
     }
 
     private static async Task<SingleProductTestHost> StartHostAsync(string connection, IAuthorizer? authorizer = null) =>
@@ -881,6 +1925,17 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         return doc.RootElement.EnumerateArray().Single().Clone();
     }
 
+    private static async Task<int> CountBlueprintArtifactsAsync(string connection, Guid tenantId)
+    {
+        await using var conn = new NpgsqlConnection(connection);
+        await conn.OpenAsync(Ct);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM blueprint.blueprint_compilation_artifacts WHERE tenant_id = @t",
+            conn);
+        cmd.Parameters.AddWithValue("t", tenantId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(Ct));
+    }
+
     private static async Task<int> CountCodeSystemVersionsAsync(string connection, Guid tenantId)
     {
         await using var conn = new NpgsqlConnection(connection);
@@ -1038,6 +2093,18 @@ public sealed class BlueprintTerminologyLifecyclePostgresTests(ThrowawayPostgres
         public ValueTask<AuthorizationDecision> AuthorizeAsync(Actor actor, ICommand command, CancellationToken cancellationToken) =>
             ValueTask.FromResult(command.GetType() == denyCommandType
                 ? new AuthorizationDecision(false, $"Denied {denyCommandType.Name} for authorization test.")
+                : AuthorizationDecision.Permit());
+    }
+
+    private sealed class ToggleDenyAuthorizer(params Type[] denyCommandTypes) : IAuthorizer
+    {
+        private readonly HashSet<Type> _denyTypes = [.. denyCommandTypes];
+
+        public bool DenyActive { get; set; }
+
+        public ValueTask<AuthorizationDecision> AuthorizeAsync(Actor actor, ICommand command, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(DenyActive && _denyTypes.Contains(command.GetType())
+                ? new AuthorizationDecision(false, $"Temporarily denied {command.GetType().Name} for partial-failure retry test.")
                 : AuthorizationDecision.Permit());
     }
 
