@@ -1,18 +1,18 @@
 {
   "summary": {
-    "total": 662,
-    "active": 440,
+    "total": 664,
+    "active": 442,
     "byStatus": {
-      "Accepted": 182,
+      "Accepted": 184,
       "Amended": 258,
       "Proposed": 0,
       "Superseded": 179,
       "Deprecated": 43
     },
-    "activeWithConcreteEnforcement": 310,
+    "activeWithConcreteEnforcement": 312,
     "activeWithScheduledEnforcement": 118,
     "activeWithProcessEnforcement": 12,
-    "enforcementCoveragePercent": 70.45
+    "enforcementCoveragePercent": 70.59
   },
   "adrs": [
     {
@@ -14862,6 +14862,36 @@
       ]
     },
     {
+      "id": "ADR-FRONTEND-20261220-kernel-authoritative-collectionspecification-assurance-and-shared-ui-validation-bounds",
+      "title": "Kernel-Authoritative CollectionSpecification Assurance and Shared UI Validation Bounds",
+      "category": "frontend",
+      "path": "docs/adr/frontend/2026-12-20-kernel-authoritative-collectionspecification-assurance-and-shared-ui-validation-bounds.md",
+      "date": "2026-12-20",
+      "lastRevised": "2026-12-20",
+      "status": "Accepted",
+      "scope": [
+        "Workspace",
+        "Blueprint"
+      ],
+      "gxpImpact": [
+        "USDM/DDF",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-FRONTEND-20261201-vue-frontend-constitution"
+      ],
+      "enforcedBy": [
+        "tests/Cadence.UnitTests/Kernel/CollectionSpecificationAssuranceTests.cs",
+        "tests/Cadence.UnitTests/Blueprint/BlueprintAssuranceEndpointsTests.cs",
+        "apps/web/tests/views/MdrViewAssurance.spec.ts",
+        "apps/web/tests/views/RulesViewAssurance.spec.ts",
+        "apps/web/tests/cold_boot_bundle.spec.ts"
+      ]
+    },
+    {
       "id": "ADR-KERNEL-20261128-consolidate-delegation-of-authority-onto-kernel-grants-and-unify-protocol-training-in-knowledge",
       "title": "Consolidate Delegation of Authority onto Kernel Grants and Unify Protocol Training in Knowledge",
       "category": "kernel",
@@ -15998,6 +16028,37 @@
         "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPostgresIntegrationTests.cs",
         "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintPromotionAndSimulationPostgresTests.cs",
         "tests/Cadence.IntegrationTests/PlatformHost/PlatformHostBlueprintFolioPromotionPostgresTests.cs",
+        "tests/architecture/Cadence.Architecture.Tests.csproj"
+      ]
+    },
+    {
+      "id": "ADR-PLATFORM-20261220-blueprint-terminology-registration-lifecycle",
+      "title": "Blueprint Terminology Staging and Authoritative Core Kernel Registration Lifecycle",
+      "category": "platform",
+      "path": "docs/adr/platform/2026-12-20-blueprint-terminology-registration-lifecycle.md",
+      "date": "2026-12-20",
+      "lastRevised": "2026-12-20",
+      "status": "Accepted",
+      "scope": [
+        "Core",
+        "Blueprint"
+      ],
+      "gxpImpact": [
+        "21 CFR Part 11",
+        "USDM/DDF",
+        "Blinding/RLS",
+        "Data Integrity"
+      ],
+      "supersedes": [],
+      "supersededBy": [],
+      "amends": [],
+      "relatedAdrs": [
+        "ADR-PLATFORM-20261220-blueprint-immutable-compilation-artifacts-and-kernel-promotion",
+        "ADR-PLATFORM-20261202-gxp-product-audited-write-transaction"
+      ],
+      "enforcedBy": [
+        "products/blueprint/tests/Cadence.Products.Blueprint.UnitTests/BlueprintTerminologyStagingTests.cs",
+        "products/blueprint/tests/Cadence.Products.Blueprint.IntegrationTests/BlueprintTerminologyLifecyclePostgresTests.cs",
         "tests/architecture/Cadence.Architecture.Tests.csproj"
       ]
     },
