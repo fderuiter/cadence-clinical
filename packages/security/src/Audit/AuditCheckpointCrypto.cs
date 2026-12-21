@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -305,9 +307,35 @@ public sealed class AuditCheckpointSignerOptions
     /// <summary>Optional explicit key identifier (<c>kid</c>) embedded into signed checkpoints.</summary>
     public const string KeyIdEnvironmentVariable = "CADENCE_AUDIT_CHECKPOINT_KEY_ID";
 
+    /// <summary>Optional JSON object mapping retired <c>kid</c> values to SubjectPublicKeyInfo ECDSA P-256 PEM keys for verification after rotation.</summary>
+    public const string RetiredPublicKeysJsonEnvironmentVariable = "CADENCE_AUDIT_CHECKPOINT_RETIRED_PUBLIC_KEYS_JSON";
+
     public string? PrivateKeyPem { get; set; }
 
     public string? KeyId { get; set; }
+
+    public string? RetiredPublicKeysJson { get; set; }
+
+    /// <summary>Parses a JSON object mapping retired <c>kid</c> values to SubjectPublicKeyInfo ECDSA P-256 PEM strings.</summary>
+    public static IReadOnlyDictionary<string, string>? ParseRetiredPublicKeysJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+        }
+        catch (JsonException ex)
+        {
+            throw new ArgumentException(
+                $"Invalid JSON in {RetiredPublicKeysJsonEnvironmentVariable}: {ex.Message}",
+                nameof(json),
+                ex);
+        }
+    }
 }
 
 /// <summary>

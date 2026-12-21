@@ -359,6 +359,14 @@ public static class SignedClientExtensions
     public static IWebHostBuilder UseTestAuditCheckpointKey(this IWebHostBuilder builder) =>
         builder.UseSetting(AuditCheckpointSignerOptions.PrivateKeyPemEnvironmentVariable, TestSecurityContext.AuditCheckpointPrivateKeyPem);
 
+    /// <summary>Supplies test S3 Object Lock audit checkpoint custody configuration so kernel and platform host startup validation passes outside Development.</summary>
+    public static IWebHostBuilder UseTestAuditCheckpointCustody(this IWebHostBuilder builder) =>
+        builder
+            .UseSetting("CADENCE_AUDIT_CHECKPOINT_CUSTODY_PROVIDER", "s3")
+            .UseSetting("CADENCE_AUDIT_CHECKPOINT_CUSTODY_BUCKET", "cadence-test-audit-custody")
+            .UseSetting("CADENCE_AUDIT_CHECKPOINT_CUSTODY_REGION", "us-east-1")
+            .UseSetting("CADENCE_AUDIT_CHECKPOINT_CUSTODY_RETENTION_DAYS", "365");
+
     /// <summary>Supplies an ephemeral test ECDSA P-256 private key PEM (<c>CADENCE_EXPORT_SIGNING_PRIVATE_KEY_PEM</c>) so protected export signing startup validation passes outside Development.</summary>
     public static IWebHostBuilder UseTestExportSigningKey(this IWebHostBuilder builder) =>
         builder.UseSetting(ProtectedExportSignerOptions.PrivateKeyPemEnvironmentVariable, TestSecurityContext.ExportSigningPrivateKeyPem);

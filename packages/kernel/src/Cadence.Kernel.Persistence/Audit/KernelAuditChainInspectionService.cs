@@ -22,6 +22,9 @@ namespace Cadence.Kernel.Persistence.Audit;
 /// <param name="BrokenAtSequence">Sequence number of the first broken link or seal discrepancy.</param>
 /// <param name="Problem">Diagnostic problem description when <paramref name="IsIntact"/> is false.</param>
 /// <param name="OrderedEntryHashes">Ordered entry hashes verified up to <paramref name="EntriesChecked"/>.</param>
+/// <param name="LatestVerifiedSealSequence">Highest cryptographically verified seal sequence, or 0 if unverified/unsealed.</param>
+/// <param name="LatestSealKeyId">Key identifier of the latest verified seal, or <see langword="null"/>.</param>
+/// <param name="SealSignatureVerified">True when at least one seal existed and every seal passed cryptographic signature verification.</param>
 public sealed record KernelAuditChainInspectionResult(
     bool IsIntact,
     long EntriesChecked,
@@ -29,7 +32,19 @@ public sealed record KernelAuditChainInspectionResult(
     string LastHash,
     long? BrokenAtSequence,
     string? Problem,
-    IReadOnlyList<string> OrderedEntryHashes);
+    IReadOnlyList<string> OrderedEntryHashes,
+    long LatestVerifiedSealSequence = 0,
+    string? LatestSealKeyId = null,
+    bool SealSignatureVerified = false);
+
+/// <summary>Result of cryptographically verifying persisted <c>kernel.audit_chain_seals</c> rows for a single product/core schema.</summary>
+public sealed record SchemaSealInspectionResult(
+    string SchemaName,
+    bool IsIntact,
+    long LatestSealSequence,
+    bool SealSignatureVerified,
+    string? LatestSealKeyId = null,
+    string? Problem = null);
 
 /// <summary>
 /// Public persistence-layer inspection port bridging <see cref="KernelAuditChainVerifier"/>
@@ -41,6 +56,15 @@ public interface IKernelAuditChainInspectionService
     /// <param name="tenant">Kernel tenant identifier.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task<KernelAuditChainInspectionResult> InspectAsync(TenantId tenant, CancellationToken cancellationToken = default);
+
+    /// <summary>Verifies persisted seals for a single non-kernel schema against its verified count and Merkle root.</summary>
+    Task<SchemaSealInspectionResult> InspectSchemaSealsAsync(
+        TenantId tenant,
+        string schemaName,
+        long entryCount,
+        string finalDigest,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new SchemaSealInspectionResult(schemaName, IsIntact: true, LatestSealSequence: 0, SealSignatureVerified: false));
 }
 
 internal sealed class KernelAuditChainInspectionService(
@@ -55,10 +79,11 @@ internal sealed class KernelAuditChainInspectionService(
         CancellationToken cancellationToken = default)
     {
         AuditChainVerification verification = await _verifier.VerifyAsync(tenant, cancellationToken).ConfigureAwait(false);
+        string kernelChainId = KernelAuditChainSealer.ChainIdFor(tenant);
 
         await using KernelDbContext db = _contextFactory.Create(tenant);
         long latestSeal = await db.AuditChainSeals.AsNoTracking()
-            .Where(s => s.TenantId == tenant)
+            .Where(s => s.TenantId == tenant && s.ChainId == kernelChainId)
             .Select(s => (long?)s.Sequence)
             .MaxAsync(cancellationToken)
             .ConfigureAwait(false) ?? 0L;
@@ -79,6 +104,17 @@ internal sealed class KernelAuditChainInspectionService(
             verification.LastHash,
             verification.BrokenAtSequence,
             verification.Problem,
-            hashes);
+            hashes,
+            verification.LatestVerifiedSealSequence,
+            verification.LatestSealKeyId,
+            verification.IsIntact && verification.SealSignatureVerified);
     }
+
+    public Task<SchemaSealInspectionResult> InspectSchemaSealsAsync(
+        TenantId tenant,
+        string schemaName,
+        long entryCount,
+        string finalDigest,
+        CancellationToken cancellationToken = default) =>
+        _verifier.VerifySchemaSealsAsync(tenant, schemaName, entryCount, finalDigest, cancellationToken);
 }

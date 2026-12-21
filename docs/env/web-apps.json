@@ -131,6 +131,11 @@
           "example_value": ""
         },
         {
+          "key": "CADENCE_AUDIT_CHECKPOINT_RETIRED_PUBLIC_KEYS_JSON",
+          "description": "Optional JSON object mapping retired `kid` values to SubjectPublicKeyInfo ECDSA P-256 public key PEMs (`packages/security/src/Audit/AuditCheckpointTrustStore.cs`) so historical audit chain seals remain verifiable after key rotation.",
+          "example_value": ""
+        },
+        {
           "key": "CADENCE_AUDIT_CHECKPOINT_KEY_ID",
           "description": "Key identifier (`kid`) embedded in signed `AuditCheckpointEnvelope` records (`packages/security/src/Audit/AuditCheckpointCrypto.cs`).",
           "example_value": "audit-checkpoint-dev-1",
@@ -138,6 +143,60 @@
             "Audit Checkpoints (asymmetric ECDSA-P256-SHA256 signing / offline public-key verification; PLAT-FEAT-703)"
           ],
           "env_blank_before": true
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_PROVIDER",
+          "description": "Independent WORM custody provider for signed audit checkpoint envelopes (`packages/storage/src/AuditCheckpointCustodyOptions.cs`: `s3` or `minio`; `logging` permitted only in `Development`/`Testing`, fail-closed via `AuditCheckpointCustodyStartupCheck`).",
+          "example_value": "minio",
+          "example_comment": [
+            "Audit Checkpoint WORM Custody (independent S3/MinIO Object Lock sink; PLAT-FEAT-703)"
+          ],
+          "env_blank_before": true
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_BUCKET",
+          "description": "Dedicated S3/MinIO bucket name storing immutable WORM audit checkpoint envelopes (`packages/storage/src/S3WormAuditCheckpointCustodySink.cs`).",
+          "example_value": "cadence-audit-checkpoints-worm"
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_REGION",
+          "description": "AWS region for the audit checkpoint WORM custody bucket (`packages/storage/src/AuditCheckpointCustodyOptions.cs`, default `us-east-1`).",
+          "example_value": "us-east-1"
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_SERVICE_URL",
+          "description": "Optional S3-compatible endpoint URL for audit checkpoint WORM custody (required when `CADENCE_AUDIT_CHECKPOINT_CUSTODY_PROVIDER=minio`).",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_FORCE_PATH_STYLE",
+          "description": "Optional boolean override for S3 path-style addressing on the audit checkpoint custody client (`packages/storage/src/AuditCheckpointCustodyOptions.cs`).",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_SSE",
+          "description": "Server-side encryption algorithm for WORM audit checkpoint objects (`packages/storage/src/S3WormAuditCheckpointCustodySink.cs`, default `AES256`).",
+          "example_value": "AES256"
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_OBJECT_LOCK_MODE",
+          "description": "S3 Object Lock retention mode for audit checkpoint envelopes (`Compliance` default or `Governance`; `packages/storage/src/AuditCheckpointCustodyOptions.cs`).",
+          "example_value": "Compliance"
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_RETENTION_DAYS",
+          "description": "S3 Object Lock retention duration in days for audit checkpoint envelopes (`packages/storage/src/AuditCheckpointCustodyOptions.cs`, minimum `365` outside `Development`/`Testing`, default `3650`).",
+          "example_value": "3650"
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_ACCESS_KEY_ID",
+          "description": "Optional dedicated AWS/MinIO access key ID for the isolated audit checkpoint WORM custody bucket (`packages/storage/src/AuditCheckpointCustodyOptions.cs`).",
+          "example_value": ""
+        },
+        {
+          "key": "CADENCE_AUDIT_CHECKPOINT_CUSTODY_SECRET_ACCESS_KEY",
+          "description": "Optional dedicated AWS/MinIO secret access key for the isolated audit checkpoint WORM custody bucket (`packages/storage/src/AuditCheckpointCustodyOptions.cs`).",
+          "example_value": ""
         },
         {
           "key": "CADENCE_SIG_TOKEN_AUDIT_RETENTION_FLOOR_DAYS",

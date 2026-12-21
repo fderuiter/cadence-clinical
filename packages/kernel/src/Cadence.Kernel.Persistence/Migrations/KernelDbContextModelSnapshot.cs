@@ -18,7 +18,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217203038_AddKernelProductWriteReceipts";
+    public override string LastMigrationId => "20261221010338_AddMultiSchemaAuditChainSealKey";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4085,6 +4085,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("algorithm");
 
                 b.Property<string>("ChainId")
+                    .IsRequired()
                     .HasMaxLength(128)
                     .HasColumnType("character varying(128)")
                     .HasColumnName("chain_id");
@@ -4134,7 +4135,7 @@ partial class KernelDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("TenantId", "Sequence")
+                b.HasIndex("TenantId", "ChainId", "Sequence")
                     .IsUnique();
 
                 b.ToTable("audit_chain_seals", "kernel");

@@ -314,6 +314,13 @@ public static class CadenceSecurityServiceCollectionExtensions
             return new AsymmetricAuditCheckpointSigner(privateKeyPem, keyId);
         });
         services.TryAddSingleton<IAuditCheckpointSigner>(sp => sp.GetRequiredService<AsymmetricAuditCheckpointSigner>());
+        services.TryAddSingleton<IAuditCheckpointTrustStore>(sp =>
+        {
+            var cfg = configuration ?? sp.GetService<IConfiguration>();
+            IReadOnlyDictionary<string, string>? retiredPublicKeys = AuditCheckpointSignerOptions.ParseRetiredPublicKeysJson(
+                cfg?[AuditCheckpointSignerOptions.RetiredPublicKeysJsonEnvironmentVariable]);
+            return new AuditCheckpointTrustStore(sp.GetRequiredService<IAuditCheckpointSigner>(), retiredPublicKeys);
+        });
         services.TryAddSingleton<IAuditCheckpointVerifier>(AuditCheckpointVerifier.Instance);
         services.AddHostedService<AuditCheckpointKeyStartupCheck>();
         return services;

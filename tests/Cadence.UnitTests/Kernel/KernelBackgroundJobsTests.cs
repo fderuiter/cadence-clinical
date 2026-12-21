@@ -86,6 +86,38 @@ public sealed class KernelBackgroundJobsTests
         act.Should().Throw<ArgumentOutOfRangeException>();
     }
 
+    /// <summary>
+    /// Validates that <see cref="KernelAuditSealingService"/> and its sibling background jobs stop cleanly when the
+    /// host shuts down during a database outage or with an unreachable connection string (PR #6720).
+    /// </summary>
+    [Fact(DisplayName = "KernelBackgroundJobs_WithUnreachableDatabase_StopCleanlyDuringShutdown")]
+    public async Task KernelBackgroundJobsWithUnreachableDatabaseStopCleanlyDuringShutdown()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            using IHost host = new HostBuilder()
+                .ConfigureServices(services => services
+                    .AddSingleton<IClock>(new FakeClock())
+                    .AddSingleton<IKernelEventPublisher>(new NoOpPublisher())
+                    .AddSingleton<INodeVisibility>(new ShowAll())
+                    .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
+                    .AddKernelPersistence("Host=127.0.0.1;Port=1;Database=unused;Timeout=1;Command Timeout=1")
+                    .AddKernelBackgroundJobs())
+                .Build();
+
+            await host.StartAsync(ct);
+            if (attempt > 0)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(25 * attempt), ct);
+            }
+
+            Func<Task> stop = () => host.StopAsync(ct);
+            await stop.Should().NotThrowAsync("stopping a host while the database is unreachable must not rethrow NpgsqlException");
+        }
+    }
+
     private sealed class ShowAll : INodeVisibility
     {
         public ValueTask<IReadOnlyDictionary<NodeRef, MaskReason>> MaskAsync(

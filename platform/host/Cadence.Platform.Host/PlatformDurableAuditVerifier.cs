@@ -54,6 +54,7 @@ internal sealed class PlatformDurableAuditVerifier(
         // 1. Verify Kernel durable audit chain + seals (kernel schema only).
         long kernelChecked = 0;
         long latestSeal = 0;
+        bool kernelSealSignatureVerified = false;
         var rootLeaves = new List<string>();
         var schemaResults = new List<GxPSchemaAuditVerificationResult>(_schemaVerifiers.Length);
 
@@ -66,6 +67,7 @@ internal sealed class PlatformDurableAuditVerifier(
 
             kernelChecked = kernelResult.EntriesChecked;
             latestSeal = kernelResult.LatestSealSequence;
+            kernelSealSignatureVerified = kernelResult.SealSignatureVerified && kernelResult.LatestVerifiedSealSequence > 0;
             rootLeaves.AddRange(kernelResult.OrderedEntryHashes);
 
             if (!kernelResult.IsIntact)
@@ -97,6 +99,34 @@ internal sealed class PlatformDurableAuditVerifier(
             GxPSchemaAuditVerificationResult schemaResult = await verifier
                 .VerifySchemaAsync(tenantId, entityName, cancellationToken)
                 .ConfigureAwait(false);
+
+            if (schemaResult.Verified
+                && _kernelAuditInspector is not null
+                && string.IsNullOrWhiteSpace(entityName))
+            {
+                SchemaSealInspectionResult sealCheck = await _kernelAuditInspector
+                    .InspectSchemaSealsAsync(
+                        new TenantId(tenantId.Value),
+                        schemaResult.SchemaName,
+                        schemaResult.VerifiedCount,
+                        schemaResult.SchemaMerkleRootSha256,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (!sealCheck.IsIntact)
+                {
+                    string sealReason = string.Equals(schemaResult.SchemaName, "allocate", StringComparison.OrdinalIgnoreCase)
+                        ? "Blinded allocate audit checkpoint seal verification failed."
+                        : sealCheck.Problem ?? $"Audit checkpoint seal verification failed for schema '{schemaResult.SchemaName}'.";
+
+                    schemaResult = schemaResult with
+                    {
+                        Verified = false,
+                        Status = GxPAuditVerificationStatus.Tampered,
+                        FailureReason = sealReason,
+                    };
+                }
+            }
 
             schemaResults.Add(schemaResult);
             productChecked += schemaResult.VerifiedCount;
@@ -153,9 +183,19 @@ internal sealed class PlatformDurableAuditVerifier(
                 SchemaResults: schemaResults);
         }
 
-        string sealNote = latestSeal > 0
-            ? $"anchored to Kernel Seal #{latestSeal}"
-            : "with intact sequential PostgreSQL chaining";
+        string sealNote;
+        if (kernelSealSignatureVerified)
+        {
+            sealNote = $"anchored to verified Kernel Seal #{latestSeal}";
+        }
+        else if (latestSeal > 0)
+        {
+            sealNote = $"anchored to Kernel Seal #{latestSeal}";
+        }
+        else
+        {
+            sealNote = "with intact sequential PostgreSQL chaining";
+        }
 
         return new GxPDurableAuditVerificationResult(
             Verified: true,

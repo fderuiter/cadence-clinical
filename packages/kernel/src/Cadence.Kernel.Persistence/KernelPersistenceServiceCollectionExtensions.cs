@@ -96,6 +96,26 @@ public static class KernelPersistenceServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers only the periodic leader-elected <see cref="KernelAuditSealingService"/> (<c>"audit-sealing"</c>)
+    /// for hosts such as <c>Cadence.Platform.Host</c> that manage outbox/lineage separately (<c>PLAT-FEAT-703</c> Req 5).
+    /// </summary>
+    public static IServiceCollection AddKernelAuditSealingBackgroundJob(
+        this IServiceCollection services, Action<KernelBackgroundOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        var options = new KernelBackgroundOptions();
+        configure?.Invoke(options);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.SealInterval, TimeSpan.Zero);
+
+        services.TryAddSingleton(options);
+        services.TryAddSingleton<KernelLeaderLock>();
+        services.TryAddSingleton<IKernelLeaderLock>(sp => sp.GetRequiredService<KernelLeaderLock>());
+        services.AddHostedService<KernelAuditSealingService>();
+        return services;
+    }
+
     private static IReadOnlyList<IKernelPersistenceSlice> DiscoverBuiltInSlices() =>
         typeof(KernelPersistenceServiceCollectionExtensions).Assembly
             .GetTypes()

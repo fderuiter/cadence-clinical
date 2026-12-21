@@ -67,12 +67,21 @@ internal sealed partial class KernelOutboxRelayService(
                     async ct => backlog = (await relay.RelayBatchAsync(options.RelayBatchSize, ct).ConfigureAwait(false)).MoreDue,
                     stoppingToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Host shutdown.
+                break;
+            }
+            catch (Exception ex)
             {
                 string errorSummary = KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, 512);
                 activity?.SetTag("error.type", ex.GetType().Name);
                 activity?.SetStatus(ActivityStatusCode.Error, errorSummary);
                 LogPassFailed(logger, errorSummary);
+                if (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
 
             if (!backlog)
@@ -117,12 +126,21 @@ internal sealed partial class KernelAuditSealingService(
             {
                 await leader.TryRunAsync("audit-sealing", sealer.SealAllAsync, stoppingToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Host shutdown.
+                break;
+            }
+            catch (Exception ex)
             {
                 string errorSummary = KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, 512);
                 activity?.SetTag("error.type", ex.GetType().Name);
                 activity?.SetStatus(ActivityStatusCode.Error, errorSummary);
                 LogPassFailed(logger, errorSummary);
+                if (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
 
             await KernelOutboxRelayService.Delay(options.SealInterval, stoppingToken).ConfigureAwait(false);
@@ -152,12 +170,21 @@ internal sealed partial class KernelLineageCheckService(
             {
                 await leader.TryRunAsync("lineage-check", check.CheckAllAsync, stoppingToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Host shutdown.
+                break;
+            }
+            catch (Exception ex)
             {
                 string errorSummary = KernelTelemetryDiagnostics.SanitizeErrorSummary(ex, 512);
                 activity?.SetTag("error.type", ex.GetType().Name);
                 activity?.SetStatus(ActivityStatusCode.Error, errorSummary);
                 LogPassFailed(logger, errorSummary);
+                if (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
 
             await KernelOutboxRelayService.Delay(options.LineageCheckInterval, stoppingToken).ConfigureAwait(false);

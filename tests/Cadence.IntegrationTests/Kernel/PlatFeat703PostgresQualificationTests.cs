@@ -546,21 +546,36 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
             .UseTestAuditCheckpointKey()
+            .UseTestAuditCheckpointCustody()
             .UseTestExportSigningKey()
             .UseTestIdentityVaultMasterKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString)
-            .UseSetting(AuditCheckpointSignerOptions.KeyIdEnvironmentVariable, "kernel-host-di-test"));
+            .UseSetting(AuditCheckpointSignerOptions.KeyIdEnvironmentVariable, "kernel-host-di-test")
+            .ConfigureServices(s =>
+            {
+                ServiceDescriptor? sealingLoop = s.FirstOrDefault(d => d.ImplementationType?.Name == "KernelAuditSealingService");
+                if (sealingLoop is not null)
+                {
+                    s.Remove(sealingLoop);
+                }
+            }));
 
         IServiceProvider services = host.Services;
         IAuditCheckpointSigner signer = services.GetRequiredService<IAuditCheckpointSigner>();
         IAuditCheckpointVerifier verifier = services.GetRequiredService<IAuditCheckpointVerifier>();
+        IAuditCheckpointTrustStore trustStore = services.GetRequiredService<IAuditCheckpointTrustStore>();
+        IAuditCheckpointCustodySink custodySink = services.GetRequiredService<IAuditCheckpointCustodySink>();
         IEnumerable<IHostedService> hostedServices = services.GetServices<IHostedService>();
 
         signer.Should().BeOfType<AsymmetricAuditCheckpointSigner>();
         signer.IsExplicitlyConfigured.Should().BeTrue();
         signer.KeyId.Should().Be("kernel-host-di-test");
         verifier.Should().NotBeNull();
+        trustStore.TrustedKeyIds.Should().Contain("kernel-host-di-test");
+        custodySink.IsIndependentDurableCustody.Should().BeTrue();
+        custodySink.ProviderName.Should().Be("s3-worm");
         hostedServices.Should().ContainSingle(s => s is AuditCheckpointKeyStartupCheck);
+        hostedServices.Should().ContainSingle(s => s is Cadence.Storage.AuditCheckpointCustodyStartupCheck);
 
         // Production host without checkpoint signing configuration MUST fail closed at startup.
         await using var unconfiguredHost = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
@@ -568,6 +583,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
             .UseTestGatewaySecret()
             .UseTestBiometricLivenessKey()
+            .UseTestAuditCheckpointCustody()
             .UseTestExportSigningKey()
             .UseTestIdentityVaultMasterKey()
             .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString));
@@ -575,6 +591,21 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
         Action startWithoutKey = () => _ = unconfiguredHost.Services;
         startWithoutKey.Should().Throw<InvalidOperationException>()
             .WithMessage("*CADENCE_AUDIT_CHECKPOINT_PRIVATE_KEY_PEM*");
+
+        // Production host without independent WORM custody configuration MUST fail closed at startup.
+        await using var unconfiguredCustodyHost = new WebApplicationFactory<Cadence.Kernel.Host.Program>().WithWebHostBuilder(builder => builder
+            .UseEnvironment(Environments.Production)
+            .UseSetting("CADENCE_ALLOWED_HOSTS", "localhost")
+            .UseTestGatewaySecret()
+            .UseTestBiometricLivenessKey()
+            .UseTestAuditCheckpointKey()
+            .UseTestExportSigningKey()
+            .UseTestIdentityVaultMasterKey()
+            .UseSetting("ConnectionStrings:cadence", fixture.ConnectionString));
+
+        Action startWithoutCustody = () => _ = unconfiguredCustodyHost.Services;
+        startWithoutCustody.Should().Throw<InvalidOperationException>()
+            .WithMessage("*CADENCE_AUDIT_CHECKPOINT_CUSTODY_BUCKET*");
     }
 
     [Fact(DisplayName = "PLAT-FEAT-703 Req 8: Transitive Participant->Person->Study holds, linked Person Subject holds, null vault fail-closed, and PlaceLegalHold idempotency")]
@@ -850,7 +881,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
 
         public List<AuditCheckpointEnvelope> Published { get; } = [];
 
-        public Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
+        public Task<AuditCheckpointEnvelope> PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref _attempts) == 1)
             {
@@ -858,7 +889,7 @@ public sealed class PlatFeat703PostgresQualificationTests(KernelPostgresFixture 
             }
 
             Published.Add(checkpoint);
-            return Task.CompletedTask;
+            return Task.FromResult(checkpoint);
         }
     }
 

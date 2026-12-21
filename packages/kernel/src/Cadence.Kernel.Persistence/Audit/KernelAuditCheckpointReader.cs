@@ -28,9 +28,10 @@ internal sealed class KernelAuditCheckpointReader(
             return null;
         }
 
+        string kernelChainId = KernelAuditChainSealer.ChainIdFor(tenant);
         await using KernelDbContext db = contextFactory.Create(tenant);
         AuditChainSeal? latest = await db.AuditChainSeals.AsNoTracking()
-            .Where(s => s.TenantId == tenant && s.SignatureBase64 != null)
+            .Where(s => s.TenantId == tenant && s.ChainId == kernelChainId && s.SignatureBase64 != null)
             .OrderByDescending(s => s.Sequence)
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -47,7 +48,7 @@ internal sealed class KernelAuditCheckpointReader(
         return new AuditCheckpointEnvelope(
             latest.Id,
             latest.TenantId,
-            latest.ChainId ?? KernelAuditChainSealer.ChainIdFor(latest.TenantId),
+            string.IsNullOrWhiteSpace(latest.ChainId) ? kernelChainId : latest.ChainId,
             latest.Sequence,
             latest.Hash,
             latest.CutoffAtUtc ?? latest.SealedAt,
@@ -62,12 +63,16 @@ internal sealed class KernelAuditCheckpointReader(
 
 /// <summary>
 /// Default <see cref="IAuditCheckpointCustodySink"/> that records structured telemetry when a signed checkpoint is
-/// published; production hosts may replace this with an external WORM / object-lock / immutable ledger sink.
+/// published; production hosts must replace this with an external WORM / object-lock / immutable ledger sink.
 /// </summary>
 internal sealed partial class LoggingAuditCheckpointCustodySink(
     ILogger<LoggingAuditCheckpointCustodySink> logger) : IAuditCheckpointCustodySink
 {
-    public Task PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
+    public bool IsIndependentDurableCustody => false;
+
+    public string ProviderName => "logging";
+
+    public Task<AuditCheckpointEnvelope> PublishAsync(AuditCheckpointEnvelope checkpoint, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
         LogCheckpointPublished(
@@ -77,7 +82,7 @@ internal sealed partial class LoggingAuditCheckpointCustodySink(
             checkpoint.ChainId,
             checkpoint.EntryCount,
             checkpoint.KeyId);
-        return Task.CompletedTask;
+        return Task.FromResult(checkpoint);
     }
 
     [LoggerMessage(
