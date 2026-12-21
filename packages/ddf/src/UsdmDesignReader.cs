@@ -1180,22 +1180,8 @@ internal sealed class UsdmDesignReader(UsdmImportOptions options)
         string? CodeSystem,
         string? CodeSystemVersion);
 
-    private void NoteUncarried(JsonElement version, JsonElement design)
-    {
-        _notes.Add(new UsdmImportNote("activities", "USDM does not say why data is collected; items have no purpose until an author adds one (K-PROT-3)."));
-        foreach (var property in (string[])["indications", "biospecimenRetentions", "notes"])
-        {
-            if (Usdm.Arr(design, property).Count > 0)
-            {
-                _notes.Add(new UsdmImportNote(property, $"{property} are not carried by the protocol design."));
-            }
-        }
-
-        if (Usdm.Arr(version, "conditions").Count + Usdm.Arr(design, "conditions").Count > 0)
-        {
-            _notes.Add(new UsdmImportNote("conditions", "conditions and conditional collection rules are not carried by the protocol design."));
-        }
-    }
+    private void NoteUncarried(JsonElement version, JsonElement design) =>
+        UsdmUncarriedReporter.Collect(version, design, _notes);
 
     /// <summary>
     /// The element's <c>text</c> as written. USDM tags in it (<c>&lt;usdm:tag&gt;</c>, <c>&lt;usdm:ref&gt;</c>) are

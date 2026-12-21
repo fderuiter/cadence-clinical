@@ -460,6 +460,82 @@ public sealed class UsdmDesignImporterTests
     }
 
     /// <summary>
+    /// Nonempty <c>medicalDevices</c>, non-pharmacologic intervention types (such as <c>Device</c>), and administration
+    /// <c>medicalDeviceId</c> references emit explicit, deterministic import notes rather than being dropped silently.
+    /// </summary>
+    [Fact(DisplayName = "Import_NotesUnsupportedMedicalDevicesAndInterventionType")]
+    public async Task ImportNotesUnsupportedMedicalDevicesAndInterventionType()
+    {
+        var json = EditVersion(Mini, version =>
+        {
+            version["medicalDevices"] = new JsonArray(
+                new JsonObject
+                {
+                    ["id"] = "MedicalDevice_1",
+                    ["name"] = "ARC-P1",
+                    ["instanceType"] = "MedicalDevice",
+                });
+            var intervention = version["studyInterventions"]![0]!;
+            intervention["type"] = new JsonObject
+            {
+                ["id"] = "Code_Device",
+                ["code"] = "C16830",
+                ["decode"] = "Medical Device",
+            };
+            intervention["administrations"]![0]!["medicalDeviceId"] = "MedicalDevice_1";
+        });
+
+        var result = await ImportAsync(json);
+
+        result.IsSuccess.Should().BeTrue(string.Join("; ", result.Problems));
+        result.Notes.Select(n => $"{n.Source}: {n.Message}").Should().Contain(
+        [
+            "medicalDevices: medicalDevices (1) are not carried by the protocol design.",
+            "SI_1: intervention type 'Medical Device' is not carried by the protocol design.",
+            "Admin_1: medicalDeviceId 'MedicalDevice_1' is not carried by the protocol design.",
+        ]);
+
+        // Also verify medicalDevices placed on StudyDesign is reported.
+        var designLevelJson = Edit(Mini, design =>
+        {
+            design["medicalDevices"] = new JsonArray(
+                new JsonObject { ["id"] = "MedicalDevice_2", ["name"] = "ARC-P2" });
+        });
+        var designLevelResult = await ImportAsync(designLevelJson);
+
+        designLevelResult.IsSuccess.Should().BeTrue(string.Join("; ", designLevelResult.Problems));
+        designLevelResult.Notes.Should().Contain(
+            n => n.Source == "medicalDevices" && n.Message == "medicalDevices (1) are not carried by the protocol design.");
+    }
+
+    /// <summary>
+    /// Empty <c>medicalDevices</c> arrays, omitted device fields, and pharmacologic intervention types do not emit
+    /// spurious unsupported-construct notes.
+    /// </summary>
+    [Fact(DisplayName = "Import_EmptyMedicalDevicesAndPharmacologicInterventionType_EmitNoSpuriousNotes")]
+    public async Task ImportEmptyMedicalDevicesAndPharmacologicInterventionTypeEmitNoSpuriousNotes()
+    {
+        var json = EditVersion(Mini, version =>
+        {
+            version["medicalDevices"] = new JsonArray();
+            var intervention = version["studyInterventions"]![0]!;
+            intervention["type"] = new JsonObject
+            {
+                ["id"] = "Code_Pharm",
+                ["code"] = "C1909",
+                ["decode"] = "Pharmacologic Substance",
+            };
+            intervention["administrations"]![0]!["medicalDeviceId"] = null;
+        });
+
+        var result = await ImportAsync(json);
+
+        result.IsSuccess.Should().BeTrue(string.Join("; ", result.Problems));
+        result.Notes.Should().ContainSingle()
+            .Which.Source.Should().Be("activities", "empty medicalDevices and pharmacologic intervention type must not emit false-positive notes");
+    }
+
+    /// <summary>
     /// A Biomedical Concept the tenant's Concept Registry does not have fails the import with every such concept named,
     /// and each concept code is resolved once however many activities use it.
     /// </summary>
